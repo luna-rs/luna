@@ -287,7 +287,7 @@ object RandomEvents {
      */
     private fun generalKind(random: (Int) -> Int): Kind? {
         val slot = random(6)
-        return Kind.entries.firstOrNull { it.generalSlot == slot }
+        return Kind.entries.firstOrNull { it.generalSlot == slot && it != Kind.CANDLELIGHT }
     }
 
     /**
@@ -318,7 +318,8 @@ object RandomEvents {
      * Genie save identifiers remain unchanged as the catalogue grows.
      */
     fun startEncounter(player: Player, kind: Kind): Boolean =
-        if (kind == Kind.CANDLELIGHT && !CandlelightRandomEvent.available()) false else
+        if (kind == Kind.CANDLELIGHT &&
+            (!CandlelightRandomEvent.inRoom(player.position) || !CandlelightRandomEvent.available())) false else
             spawnEncounter(player, kind.npcId, kind.followsLogout) { npc ->
                 when (kind) {
                     Kind.SWARM -> SwarmRandomEvent(player, npc)
@@ -450,7 +451,10 @@ object RandomEvents {
         WoodcuttingRandomEvents.login(player)
         player.randomEventClock.consume()
         player.generalEventTicks = 0
-        if (Kind.entries.none { it.followsLogout && it.name == player.pendingRandomEvent }) player.pendingRandomEvent = ""
+        val pending = Kind.entries.firstOrNull { it.followsLogout && it.name == player.pendingRandomEvent }
+        if (pending == null || pending == Kind.CANDLELIGHT && !CandlelightRandomEvent.inRoom(player.position)) {
+            player.pendingRandomEvent = ""
+        }
     }
 
     /**
