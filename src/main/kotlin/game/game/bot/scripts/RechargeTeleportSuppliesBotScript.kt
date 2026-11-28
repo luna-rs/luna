@@ -1,6 +1,7 @@
 package game.bot.scripts
 
 import api.bot.action.BotNpcDialogues
+import api.bot.Suspendable.waitFor
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.StationaryInventoryBotScript
@@ -10,6 +11,7 @@ import api.bot.zone.SubZone
 import api.predef.*
 import api.predef.ext.*
 import com.google.gson.JsonObject
+import game.content.fremennikTrials.BardTrial
 import game.item.teleport.Camulet
 import game.item.teleport.EctophialTeleport
 import game.item.teleport.EnchantedLyre
@@ -20,7 +22,9 @@ import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.dialogue.OptionDialogue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Restores one owned, depleted native teleport supply through its ordinary item or NPC interaction.
@@ -138,8 +142,7 @@ class RechargeTeleportSuppliesBotScript(bot: Bot, val type: SpecialTeleport, dur
                 SpecialTeleport.ECTOPHIAL -> world.locator.findObjectsOnTile(Position(3658, 3518)) {
                     it.id == EctophialTeleport.ECTOFUNTUS
                 }.firstOrNull()?.let { handler.inventory.useItem(EctophialTeleport.EMPTY).onObject(it) } ?: false
-                SpecialTeleport.LYRE -> world.locator.findObjectsOnTile(Position(2626, 3598)) { it.id == 4141 }
-                    .firstOrNull()?.let { altar -> offering()?.let { handler.inventory.useItem(it).onObject(altar) } } ?: false
+                SpecialTeleport.LYRE -> rechargeLyre(before)
                 SpecialTeleport.CRYSTAL -> {
                     val npc = world.locator.findNpcs(SubZone.ELUNED_CLEARING.inside, 16) {
                         it.id == TeleportCrystal.ELUNED_ISAFDAR
@@ -155,6 +158,19 @@ class RechargeTeleportSuppliesBotScript(bot: Bot, val type: SpecialTeleport, dur
         chant = bot.overlays.getOverlay(TeleportCrystalChantDialogue::class.java)
         if (type.charges(bot) > before) { completedRecharge = true; stop() }
         return true
+    }
+
+    private suspend fun rechargeLyre(before: Int): Boolean {
+        val fish = offering() ?: return false
+        val altar = world.locator.findObjectsOnTile(Position(2626, 3598)) { it.id == 4141 }.firstOrNull() ?: return false
+        val hasTrialChoice = BardTrial.canBless(bot)
+        if (!handler.inventory.useItem(fish).onObject(altar) { isActionSafe() }) return false
+        if (!hasTrialChoice) return true
+        val arrived = waitFor(10.seconds) {
+            type.charges(bot) > before || bot.overlays.getOverlay(OptionDialogue::class.java)
+                ?.options?.contains(BardTrial.CHARGE) == true
+        }
+        return arrived && (type.charges(bot) > before || isActionSafe() && handler.widgets.clickDialogueOption(BardTrial.CHARGE))
     }
 
     /**

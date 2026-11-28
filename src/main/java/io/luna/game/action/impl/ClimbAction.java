@@ -6,6 +6,8 @@ import io.luna.game.model.Position;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.block.Animation;
 
+import java.util.function.Consumer;
+
 /**
  * A {@link LockedAction} that performs a simple two-step "climb" sequence for a {@link Player}.
  * <p>
@@ -31,6 +33,8 @@ public final class ClimbAction extends LockedAction implements DeathInterruptibl
      */
     private final String message;
 
+    private final Consumer<Player> onArrival;
+
     /**
      * Creates a new {@link ClimbAction}.
      *
@@ -40,10 +44,19 @@ public final class ClimbAction extends LockedAction implements DeathInterruptibl
      * @param message The message to send when the climb starts.
      */
     public ClimbAction(Player player, Position destination, Direction direction, String message) {
+        this(player, destination, direction, message, null);
+    }
+
+    /**
+     * Creates a climb with an optional callback after the player reaches the landing.
+     */
+    public ClimbAction(Player player, Position destination, Direction direction, String message,
+                       Consumer<Player> onArrival) {
         super(player);
         this.destination = destination;
         this.direction = direction;
         this.message = message;
+        this.onArrival = onArrival;
     }
 
     @Override
@@ -66,6 +79,9 @@ public final class ClimbAction extends LockedAction implements DeathInterruptibl
         } else if (getExecutions() == 1) {
             mob.move(destination);
             mob.face(direction);
+            if (onArrival != null) {
+                onArrival.accept(mob);
+            }
 
             // Complete after placing the player.
             return false;

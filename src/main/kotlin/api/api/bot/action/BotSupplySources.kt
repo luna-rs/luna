@@ -97,12 +97,16 @@ object BotSupplySources {
             }.sortedBy { it.third }.map { (shop, quote) -> shop to quote }.toList()
     }
 
-    private fun quoteStock(world: World, id: Int, maxQuantity: Int): Quote? {
+    internal fun reachableQuote(bot: Bot, id: Int, maxQuantity: Int): Quote? =
+        quoteStock(bot.world, id, maxQuantity) { bot.actionHandler.shop.shopDistance(it) != null }
+
+    private fun quoteStock(world: World, id: Int, maxQuantity: Int, available: (Shop) -> Boolean = { true }): Quote? {
         if (id < 0 || maxQuantity < 1) return null
         val limit = maxQuantity.coerceAtMost(MAX_QUANTITY)
         val base = io.luna.game.model.def.ItemDefinition.ALL.get(id).map { it.unnotedId.orElse(id) }.orElse(id)
         val sources = index(world).shops[base].orEmpty().mapNotNull { reference ->
             val shop = reference.get() ?: return@mapNotNull null
+            if (!available(shop)) return@mapNotNull null
             nativeQuote(shop, id, limit)?.let { Source(shop, it) }
         }.sortedWith(compareBy<Source> { it.quote.maximumUnitPrice }.thenBy { it.shop.name })
         var quantity = 0

@@ -70,11 +70,7 @@ internal object BossFood {
     fun plan(stock: Map<Int, Int>, policy: Policy, slots: Int = 20): List<Item>? {
         if (policy.requiredHealing <= 0) return emptyList()
         var remainingSlots = slots.coerceIn(0, 20)
-        val candidates = stock.entries.mapNotNull { (id, amount) ->
-            if (amount <= 0) null else portion(id)?.takeIf { it.biteHealing >= policy.minimumBiteHealing }
-                ?.let { Triple(id, amount, it) }
-        }.sortedWith(compareByDescending<Triple<Int, Int, Portion>> { it.third.healing }
-            .thenByDescending { it.third.biteHealing }.thenBy { it.first })
+        val candidates = suitableStock(stock, policy)
         val result = ArrayList<Item>()
         var healing = 0L
         for ((id, available, portion) in candidates) {
@@ -89,6 +85,24 @@ internal object BossFood {
         }
         return null
     }
+
+    fun availableHealing(stock: Map<Int, Int>, policy: Policy): Int {
+        var slots = 20
+        var healing = 0
+        for ((_, amount, portion) in suitableStock(stock, policy)) {
+            val packed = minOf(slots, amount)
+            healing += packed * portion.healing
+            slots -= packed
+            if (slots == 0) break
+        }
+        return healing
+    }
+
+    private fun suitableStock(stock: Map<Int, Int>, policy: Policy) = stock.entries.mapNotNull { (id, amount) ->
+        if (amount <= 0) null else portion(id)?.takeIf { it.biteHealing >= policy.minimumBiteHealing }
+            ?.let { Triple(id, amount, it) }
+    }.sortedWith(compareByDescending<Triple<Int, Int, Portion>> { it.third.healing }
+        .thenByDescending { it.third.biteHealing }.thenBy { it.first })
 
     /**
      * Reads physical container quantities without consulting trade wishes, pending orders or hypothetical supplies.

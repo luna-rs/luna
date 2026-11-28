@@ -11,11 +11,6 @@
 */
 [
   {
-    "id": 0, // Dwarf remains
-    "initial_price": 25,
-    "initial_popularity": 60
-  },
-  {
     "id": 2, // Cannonball
     "initial_price": 233,
     "initial_popularity": 150
@@ -4141,56 +4136,6 @@
     "initial_popularity": 40
   },
   {
-    "id": 1796, // Silver necklace
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1797, // Silver necklace
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1804, // Silver needle
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1805, // Silver needle
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1806, // Silver pot
-    "initial_price": 25,
-    "initial_popularity": 20
-  },
-  {
-    "id": 1807, // Silver pot
-    "initial_price": 25,
-    "initial_popularity": 20
-  },
-  {
-    "id": 1808, // Criminal's thread
-    "initial_price": 25,
-    "initial_popularity": 40
-  },
-  {
-    "id": 1809, // Criminal's thread
-    "initial_price": 25,
-    "initial_popularity": 40
-  },
-  {
-    "id": 1810, // Criminal's thread
-    "initial_price": 25,
-    "initial_popularity": 40
-  },
-  {
-    "id": 1812, // Pungent pot
-    "initial_price": 25,
-    "initial_popularity": 20
-  },
-  {
     "id": 1823, // Waterskin(4)
     "initial_price": 30,
     "initial_popularity": 20
@@ -7334,11 +7279,6 @@
     "id": 3702, // Custom bow string
     "initial_price": 25,
     "initial_popularity": 40
-  },
-  {
-    "id": 3711, // Keg of beer
-    "initial_price": 25,
-    "initial_popularity": 80
   },
   {
     "id": 3719, // Blue thread

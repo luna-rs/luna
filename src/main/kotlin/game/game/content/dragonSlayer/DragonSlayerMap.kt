@@ -11,6 +11,8 @@ import api.predef.ext.addItem
 import api.predef.ext.addObject
 import api.predef.ext.removeObject
 import api.predef.ext.scheduleOnce
+import game.obj.doors.DoorPassageAction
+import game.obj.doors.DoorType
 import game.obj.doors.Doors
 import game.obj.doors.QuestDoors
 import game.player.Sound
@@ -63,20 +65,38 @@ object DragonSlayerMap {
     private val wormbrainPrice = Item(995, 10_000)
 
     /**
-     * Opens a maze door with its key, from either side. The entrance key is kept and each coloured key is used up.
+     * Starts a keyed crossing from either side. The entrance key is kept and a coloured key is spent when the door opens.
      */
     fun useMazeKey(player: Player, door: GameObject, key: Int) {
-        if (!player.inventory.contains(key)) return
-        if (door.id == MAZE_ENTRANCE) {
-            player.mazeDoorsUsed = 1
-            player.sendMessage("You use the key Oziach gave you.")
-        } else {
-            val index = mazeDoors.indexOf(door.id)
-            player.inventory.remove(key)
-            if (player.mazeDoorsUsed == index + 1) player.mazeDoorsUsed = index + 2
-            player.sendMessage("The key disintegrates as it unlocks the door...")
+        val index = mazeDoors.indexOf(door.id)
+        val requiredKey = if (door.id == MAZE_ENTRANCE) DragonSlayerDialogue.MAZE_KEY else colouredKeys.getOrNull(index)
+        if (key != requiredKey || !player.inventory.contains(key) ||
+            player.actions.first(MazeKeyPassage::class.java) != null) {
+            return
         }
-        QuestDoors.cross(player, door)
+        val type = DoorType(door.id, QuestDoors.dragonSlayerDoors.getValue(door.id), null, null, null, 3)
+        player.submitAction(MazeKeyPassage(player, door, type, key, index + 1))
+    }
+
+    /**
+     * Rechecks the key once the player reaches the door and records progress only after the door opens.
+     *
+     * @author lare96
+     */
+    private class MazeKeyPassage(player: Player, door: GameObject, type: DoorType, private val key: Int,
+                                private val step: Int) : DoorPassageAction(player, door, type) {
+        override fun checkAccess(entering: Boolean): Boolean = mob.inventory.contains(key)
+
+        override fun onPassage(entering: Boolean) {
+            if (step == 0) {
+                mob.mazeDoorsUsed = 1
+                mob.sendMessage("You use the key Oziach gave you.")
+            } else {
+                mob.inventory.remove(key)
+                if (mob.mazeDoorsUsed == step) mob.mazeDoorsUsed = step + 1
+                mob.sendMessage("The key disintegrates as it unlocks the door...")
+            }
+        }
     }
 
     fun lockedMazeDoor(player: Player, door: GameObject) {

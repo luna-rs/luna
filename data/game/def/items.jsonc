@@ -5,6 +5,18 @@
 */
 [
   {
+    "id": 0, // Dwarf remains
+    "tradeable": false
+  },
+  {
+    "id": 1, // Tool kit
+    "tradeable": false
+  },
+  {
+    "id": 3, // Nulodion's notes
+    "tradeable": false
+  },
+  {
     "id": 4, // Ammo mould
     "weight": 4.0,
     "tradeable": true
@@ -28,6 +40,10 @@
     "id": 12, // Cannon furnace
     "weight": 5.0,
     "tradeable": true
+  },
+  {
+    "id": 14, // Railing
+    "tradeable": false
   },
   {
     "id": 16, // Magic whistle
@@ -2576,12 +2592,112 @@
   {
     "id": 1796, // Silver necklace
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 1797, // Silver necklace
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
+  },
+  {
+    "id": 1798, // Silver cup
+    "tradeable": false
+  },
+  {
+    "id": 1799, // Silver cup
+    "tradeable": false
+  },
+  {
+    "id": 1800, // Silver bottle
+    "tradeable": false
+  },
+  {
+    "id": 1801, // Silver bottle
+    "tradeable": false
+  },
+  {
+    "id": 1802, // Silver book
+    "tradeable": false
+  },
+  {
+    "id": 1803, // Silver book
+    "tradeable": false
+  },
+  {
+    "id": 1804, // Silver needle
+    "tradeable": false
+  },
+  {
+    "id": 1805, // Silver needle
+    "tradeable": false
+  },
+  {
+    "id": 1806, // Silver pot
+    "tradeable": false
+  },
+  {
+    "id": 1807, // Silver pot
+    "tradeable": false
+  },
+  {
+    "id": 1808, // Criminal's thread
+    "tradeable": false
+  },
+  {
+    "id": 1809, // Criminal's thread
+    "tradeable": false
+  },
+  {
+    "id": 1810, // Criminal's thread
+    "tradeable": false
+  },
+  {
+    "id": 1811, // Flypaper
+    "tradeable": false
+  },
+  {
+    "id": 1812, // Pungent pot
+    "tradeable": false
+  },
+  {
+    "id": 1813, // Criminal's dagger
+    "tradeable": false
+  },
+  {
+    "id": 1814, // Criminal's dagger
+    "tradeable": false
+  },
+  {
+    "id": 1815, // Killer's print
+    "tradeable": false
+  },
+  {
+    "id": 1816, // Anna's print
+    "tradeable": false
+  },
+  {
+    "id": 1817, // Bob's print
+    "tradeable": false
+  },
+  {
+    "id": 1818, // Carol's print
+    "tradeable": false
+  },
+  {
+    "id": 1819, // David's print
+    "tradeable": false
+  },
+  {
+    "id": 1820, // Elizabeth's print
+    "tradeable": false
+  },
+  {
+    "id": 1821, // Frank's print
+    "tradeable": false
+  },
+  {
+    "id": 1822, // Unknown print
+    "tradeable": false
   },
   {
     "id": 1823, // Waterskin(4)
@@ -5351,7 +5467,7 @@
   {
     "id": 3690, // Enchanted lyre
     "weight": 1.8,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 3691, // Enchanted lyre(1)
@@ -5374,9 +5490,14 @@
     "tradeable": true
   },
   {
+    "id": 3695, // Pet rock
+    "weight": 0.0,
+    "tradeable": false
+  },
+  {
     "id": 3711, // Keg of beer
     "weight": 20.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 3712, // Low alcohol keg
