@@ -231,6 +231,11 @@ public class Player extends Mob {
     private String hashedPassword;
 
     /**
+     * Epoch milliseconds of the last durable self-service password change, or zero.
+     */
+    private long lastPasswordChangeAt;
+
+    /**
      * Invalidates password changes prepared for an older credential state. Game-thread only.
      */
     private long passwordRevision;
@@ -1064,7 +1069,7 @@ public class Player extends Mob {
 
     /**
      * Sets the plaintext password and clears any previously stored hash.
-     * Active accounts should use {@link io.luna.game.LoginService#changePassword(Player, String)} so hashing stays
+     * Active accounts should use {@link io.luna.game.LoginService} so hashing stays
      * off the game thread.
      *
      * @param password The plaintext password.
@@ -1073,6 +1078,22 @@ public class Player extends Mob {
         credentials.setPassword(password);
         hashedPassword = null;
         passwordRevision++;
+    }
+
+    /**
+     * @return The epoch milliseconds of the last saved password change, or zero.
+     */
+    public long getLastPasswordChangeAt() {
+        return lastPasswordChangeAt;
+    }
+
+    /**
+     * Restores the saved password change timestamp when loading the account.
+     *
+     * @param changedAt The epoch milliseconds of the last saved change.
+     */
+    public void setLastPasswordChangeAt(long changedAt) {
+        lastPasswordChangeAt = changedAt;
     }
 
     /**

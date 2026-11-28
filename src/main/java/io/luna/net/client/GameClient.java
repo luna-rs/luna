@@ -14,6 +14,7 @@ import io.netty.channel.Channel;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,12 +41,14 @@ public class GameClient extends Client<GameMessage> {
 
     /**
      * The maximum number of incoming messages that can be processed in a single game cycle.
-     * <p>
-     * This hard limit prevents potential abuse from excessive packet spam or malformed clients
-     * attempting to saturate the message queue.
-     * </p>
      */
     private static final int MAX_READ_MESSAGES = 100;
+
+    /**
+     * Allows queued client input to survive a short delay on the game thread.
+     */
+    static final int MAX_PENDING_READ_MESSAGES = 1024;
+    static final int MAX_PENDING_READ_BYTES = 256 * 1024;
 
     /**
      * The logger.
@@ -55,7 +58,7 @@ public class GameClient extends Client<GameMessage> {
     /**
      * A queue of decoded messages awaiting processing.
      */
-    protected final Queue<GameMessage> pendingReadMessages = new ConcurrentLinkedQueue<>();
+    final PendingReadMessages pendingReadMessages = new PendingReadMessages();
 
     /**
      * A queue of outgoing messages held back until the game encoder is installed on the channel. Only used while
@@ -107,12 +110,32 @@ public class GameClient extends Client<GameMessage> {
 
     @Override
     public void onInactive() {
+        releasePendingMessages();
         sendLogoutRequest();
     }
 
     @Override
     public void onMessageReceived(GameMessage msg) {
+        if (!pendingReadMessages.offer(msg)) {
+            msg.getPayload().releaseAll();
+            channel.close();
+        }
+    }
+
+    /**
+     * Queues trusted game-thread input from a simulated client.
+     *
+     * @param msg The synthetic game message.
+     */
+    protected final void queueSimulatedReadMessage(GameMessage msg) {
         pendingReadMessages.add(msg);
+    }
+
+    /**
+     * Discards queued synthetic game messages while keeping the simulated client open.
+     */
+    protected final void clearSimulatedReadMessages() {
+        pendingReadMessages.clear();
     }
 
     /**
@@ -224,13 +247,12 @@ public class GameClient extends Client<GameMessage> {
      * buffers do not cause memory leaks.
      */
     public void releasePendingMessages() {
-        GameMessage msg;
-
-        while ((msg = pendingReadMessages.poll()) != null) {
-            if (msg.getPayload().refCnt() > 0) {
-                msg.getPayload().releaseAll();
-            }
+        if (this instanceof BotClient) {
+            pendingReadMessages.clear();
+        } else {
+            pendingReadMessages.close();
         }
+        GameMessage msg;
         while ((msg = heldMessages.poll()) != null) {
             if (msg.getPayload().refCnt() > 0) {
                 msg.getPayload().releaseAll();
@@ -302,5 +324,53 @@ public class GameClient extends Client<GameMessage> {
      */
     public GameMessageRepository getRepository() {
         return repository;
+    }
+
+    /**
+     * Owns the inbound buffer backlog and its byte count across the network and game threads.
+     *
+     * @author lare96
+     */
+    static final class PendingReadMessages {
+        private final Queue<GameMessage> messages = new ArrayDeque<>();
+        private long bytes;
+        private boolean closed;
+
+        synchronized boolean offer(GameMessage msg) {
+            if (closed) {
+                return false;
+            }
+            if (messages.size() >= MAX_PENDING_READ_MESSAGES || bytes + msg.getSize() > MAX_PENDING_READ_BYTES) {
+                close();
+                return false;
+            }
+            add(msg);
+            return true;
+        }
+
+        synchronized void add(GameMessage msg) {
+            messages.add(msg);
+            bytes += msg.getSize();
+        }
+
+        synchronized GameMessage poll() {
+            GameMessage msg = messages.poll();
+            if (msg != null) {
+                bytes -= msg.getSize();
+            }
+            return msg;
+        }
+
+        synchronized void clear() {
+            GameMessage msg;
+            while ((msg = poll()) != null) {
+                msg.getPayload().releaseAll();
+            }
+        }
+
+        synchronized void close() {
+            closed = true;
+            clear();
+        }
     }
 }

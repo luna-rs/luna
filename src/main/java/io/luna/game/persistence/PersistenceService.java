@@ -8,6 +8,7 @@ import io.luna.game.GameService;
 import io.luna.game.LogoutService;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.Player;
+import io.luna.game.model.mob.PlayerCredentials;
 import io.luna.util.ExecutorUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -15,6 +16,7 @@ import org.apache.logging.log4j.Logger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -70,6 +72,24 @@ public final class PersistenceService extends AbstractIdleService {
     private final Map<String, Long> lastWritten = new ConcurrentHashMap<>();
 
     /**
+     * Committed credentials that may be newer than a queued player snapshot.
+     */
+    private final Map<String, SavedPassword> savedPasswords = new ConcurrentHashMap<>();
+
+    /**
+     * Writes whose result could not be read back. Every later save resolves them under the account lock.
+     */
+    private final Map<String, SavedPassword> unresolvedPasswordWrites = new ConcurrentHashMap<>();
+
+    /**
+     * A hash and cooldown timestamp saved together by a password change.
+     *
+     * @author lare96
+     */
+    private record SavedPassword(String hash, long changedAt, long sequence) {
+    }
+
+    /**
      * Creates a new {@link PersistenceService}.
      *
      * @param world The world this service belongs to.
@@ -108,6 +128,24 @@ public final class PersistenceService extends AbstractIdleService {
     }
 
     /**
+     * Loads durable player data under the same lock as account writes. Call on a worker thread.
+     *
+     * @param username The canonical name of the account.
+     * @return The saved account data, or {@code null} if no record exists.
+     */
+    public PlayerData loadSavedPlayer(String username) {
+        Lock lock = writeLocks.get(username);
+        lock.lock();
+        try {
+            PlayerData data = world.getSerializerManager().getSerializer().loadPlayer(world, username);
+            settlePasswordWrite(username, data);
+            return data;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * Loads a player's data, applies a mutation, and saves or reapplies the result.
      * <p>
      * If the player is online, a fresh save snapshot is created from the live player on the game thread, transformed,
@@ -136,9 +174,8 @@ public final class PersistenceService extends AbstractIdleService {
         };
         Runnable playerOffline = () -> {
             Stopwatch timer = Stopwatch.createStarted();
-            GameSerializerManager serializerManager = world.getSerializerManager();
             try {
-                PlayerData data = serializerManager.getSerializer().loadPlayer(world, username);
+                PlayerData data = loadSavedPlayer(username);
                 if (data == null) {
                     logger.warn("No player data available for {}.", username);
                     return;
@@ -184,7 +221,7 @@ public final class PersistenceService extends AbstractIdleService {
         }
         return CompletableFuture.supplyAsync(() -> {
             var timer = Stopwatch.createStarted();
-            var data = world.getSerializerManager().getSerializer().loadPlayer(world, username);
+            var data = loadSavedPlayer(username);
             logger.debug("Finished loading {}'s data (took {}ms).", username, box(timer.elapsed().toMillis()));
             return data;
         }, worker);
@@ -232,6 +269,61 @@ public final class PersistenceService extends AbstractIdleService {
 
             long ms = timer.elapsed().toMillis();
             logger.debug("Finished saving {}'s data (took {}ms).", username, box(ms));
+        }, worker);
+    }
+
+    /**
+     * Commits a password change on the account write lock without changing live credentials before the write.
+     *
+     * @param snapshot The player's normal snapshot taken on the game thread.
+     * @param hash The prepared password hash.
+     * @return The epoch milliseconds saved atomically with the hash.
+     */
+    public CompletableFuture<Long> savePasswordChange(PlayerData snapshot, String hash) {
+        String username = snapshot.getUsername();
+        Objects.requireNonNull(hash);
+        return CompletableFuture.supplyAsync(() -> {
+            Lock lock = writeLocks.get(username);
+            lock.lock();
+            try {
+                var serializer = world.getSerializerManager().getSerializer();
+                if (serializer instanceof PassiveGameSerializer) {
+                    throw new IllegalStateException("Password changes require a persistent account.");
+                }
+                resolvePasswordWrite(username);
+                Long last = lastWritten.get(username);
+                PlayerData data = last != null && snapshot.getSequence() < last
+                        ? Objects.requireNonNull(serializer.loadPlayer(world, username))
+                        : snapshot;
+                retainSavedPassword(username, data);
+                long changedAt = System.currentTimeMillis();
+                if (PlayerCredentials.passwordChangeWaitMillis(data.lastPasswordChangeAt, changedAt) > 0) {
+                    throw new IllegalStateException("The password change cooldown has not elapsed.");
+                }
+                data.password = hash;
+                data.lastPasswordChangeAt = changedAt;
+                var change = new SavedPassword(hash, changedAt, data.getSequence());
+                try {
+                    saveSnapshot(username, data);
+                } catch (RuntimeException error) {
+                    // An error while returning a connection can follow an already committed transaction.
+                    unresolvedPasswordWrites.put(username, change);
+                    PlayerData stored;
+                    try {
+                        stored = serializer.loadPlayer(world, username);
+                    } catch (RuntimeException verificationError) {
+                        error.addSuppressed(verificationError);
+                        throw error;
+                    }
+                    if (!settlePasswordWrite(username, stored)) {
+                        throw error;
+                    }
+                }
+                savedPasswords.put(username, change);
+                return changedAt;
+            } finally {
+                lock.unlock();
+            }
         }, worker);
     }
 
@@ -343,17 +435,58 @@ public final class PersistenceService extends AbstractIdleService {
         Lock lock = writeLocks.get(username);
         lock.lock();
         try {
+            resolvePasswordWrite(username);
             Long last = lastWritten.get(username);
             if (last != null && data.getSequence() < last) {
                 logger.debug("Skipped an older snapshot of {}.", username);
                 return false;
             }
-            world.getSerializerManager().getSerializer().savePlayer(world, username, data);
-            lastWritten.put(username, data.getSequence());
+            saveSnapshot(username, data);
             return true;
         } finally {
             lock.unlock();
         }
+    }
+
+    private void saveSnapshot(String username, PlayerData data) {
+        retainSavedPassword(username, data);
+        world.getSerializerManager().getSerializer().savePlayer(world, username, data);
+        lastWritten.merge(username, data.getSequence(), Math::max);
+    }
+
+    /**
+     * Preserves a password change in snapshots captured before the game thread installed it.
+     */
+    private void retainSavedPassword(String username, PlayerData data) {
+        SavedPassword saved = savedPasswords.get(username);
+        if (saved != null && data.lastPasswordChangeAt < saved.changedAt) {
+            data.password = saved.hash;
+            data.lastPasswordChangeAt = saved.changedAt;
+        }
+    }
+
+    /**
+     * Reads the authoritative state before a full save if a password commit had an unknown result.
+     */
+    private void resolvePasswordWrite(String username) {
+        if (unresolvedPasswordWrites.containsKey(username)) {
+            var serializer = world.getSerializerManager().getSerializer();
+            settlePasswordWrite(username, serializer.loadPlayer(world, username));
+        }
+    }
+
+    /**
+     * Protects a verified commit from later snapshots and clears a failed attempt after a successful read.
+     */
+    private boolean settlePasswordWrite(String username, PlayerData stored) {
+        SavedPassword change = unresolvedPasswordWrites.remove(username);
+        if (change == null || stored == null || stored.lastPasswordChangeAt != change.changedAt ||
+                !change.hash.equals(stored.password)) {
+            return false;
+        }
+        savedPasswords.put(username, change);
+        lastWritten.merge(username, change.sequence, Math::max);
+        return true;
     }
 
     /**
@@ -381,7 +514,19 @@ public final class PersistenceService extends AbstractIdleService {
                 world.getLogoutService().waitForSave(username);
             }
             Stopwatch timer = Stopwatch.createStarted();
-            boolean successful = world.getSerializerManager().getSerializer().deletePlayer(world, username);
+            boolean successful;
+            Lock lock = writeLocks.get(username);
+            lock.lock();
+            try {
+                successful = world.getSerializerManager().getSerializer().deletePlayer(world, username);
+                if (successful) {
+                    lastWritten.remove(username);
+                    savedPasswords.remove(username);
+                    unresolvedPasswordWrites.remove(username);
+                }
+            } finally {
+                lock.unlock();
+            }
             if (successful) {
                 world.getBotManager().getClanRegistry().update(username, false);
                 logger.info("Save record for {} has been deleted (took {}ms).", username, box(timer.elapsed().toMillis()));

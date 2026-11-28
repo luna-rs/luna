@@ -26,14 +26,15 @@ public final class SqlGameSerializer extends GameSerializer {
     public PlayerData loadPlayer(World world, String username) {
         PlayerData data = null;
         try (var connection = world.getConnectionPool().take();
-             var loadData = connection.prepareStatement("SELECT bot, json_data FROM main WHERE username = ?;")) {
+             var loadData = connection.prepareStatement("SELECT id, bot, json_data FROM main WHERE username = ?;")) {
             loadData.setString(1, username);
 
             try (var results = loadData.executeQuery()) {
                 if (results.next()) {
-                    boolean isBot = results.getBoolean("bot");
                     String jsonData = results.getString("json_data");
                     data = Attribute.getGsonInstance().fromJson(jsonData, PlayerData.class);
+                    data.isBot = results.getBoolean("bot");
+                    data.databaseId = results.getInt("id");
                 }
             }
         } catch (Exception e) {
@@ -44,18 +45,34 @@ public final class SqlGameSerializer extends GameSerializer {
 
     @Override
     public void savePlayer(World world, String username, PlayerData data) {
+        int previousDatabaseId = data.databaseId;
         try (var connection = world.getConnectionPool().take()) {
             connection.setAutoCommit(false);
             try {
+                if (data.databaseId == -1) {
+                    // A preceding snapshot may have created the account after this snapshot was taken.
+                    try (var findId = connection.prepareStatement("SELECT id FROM main WHERE username = ?;")) {
+                        findId.setString(1, username);
+                        try (var results = findId.executeQuery()) {
+                            if (results.next()) {
+                                data.databaseId = results.getInt("id");
+                            }
+                        }
+                    }
+                }
                 if (data.databaseId == -1) {
                     saveNewPlayer(connection, username, data);
                 } else {
                     saveExistingPlayer(connection, data);
                 }
-            } finally {
-                connection.setAutoCommit(true);
+                connection.commit();
+            } catch (Exception failure) {
+                rollbackAfterFailure(connection, failure);
+                throw failure;
             }
+            connection.setAutoCommit(true);
         } catch (Exception e) {
+            data.databaseId = previousDatabaseId;
             throw new RuntimeException(username + "'s data could not be saved.", e);
         }
     }
@@ -122,7 +139,9 @@ public final class SqlGameSerializer extends GameSerializer {
             insertPlayer.setBoolean(3, data.isBot);
             insertPlayer.setString(4, data.rights.name());
             insertPlayer.setString(5, "[]");
-            insertPlayer.executeUpdate();
+            if (insertPlayer.executeUpdate() < 1) {
+                throw new SQLException("The player row was not inserted.");
+            }
 
             // Get database ID.
             int databaseId = -1;
@@ -132,16 +151,14 @@ public final class SqlGameSerializer extends GameSerializer {
                 }
             }
             if (databaseId == -1) {
-                connection.rollback();
-                return;
+                throw new SQLException("The player insert returned no row ID.");
             }
 
             // Insert player data to the skills table.
             insertSkills.setInt(1, databaseId);
             addSkillParameters(2, data.skills, insertSkills);
             if (insertSkills.executeUpdate() < 1) {
-                connection.rollback();
-                return;
+                throw new SQLException("The player skill row was not inserted.");
             }
 
             // Update json data with database ID.
@@ -149,15 +166,8 @@ public final class SqlGameSerializer extends GameSerializer {
             updateJsonData.setString(1, Attribute.getGsonInstance().toJson(data));
             updateJsonData.setInt(2, databaseId);
             if (updateJsonData.executeUpdate() < 1) {
-                connection.rollback();
-                return;
+                throw new SQLException("The player snapshot was not initialized.");
             }
-
-            // Commit transaction.
-            connection.commit();
-        } catch (Exception e) {
-            connection.rollback();
-            throw new IllegalStateException(e);
         }
     }
 
@@ -181,23 +191,32 @@ public final class SqlGameSerializer extends GameSerializer {
             updatePlayer.setString(3, Attribute.getGsonInstance().toJson(data));
             updatePlayer.setInt(4, data.databaseId);
             if (updatePlayer.executeUpdate() < 1) {
-                connection.rollback();
-                return;
+                throw new SQLException("The player snapshot was not updated.");
             }
 
             // Update player data in the skills table.
             int index = addSkillParameters(1, data.skills, updateSkills);
             updateSkills.setInt(index, data.databaseId);
             if (updateSkills.executeUpdate() < 1) {
-                connection.rollback();
-                return;
+                throw new SQLException("The player skill row was not updated.");
             }
+        }
+    }
 
-            // Commit transaction.
-            connection.commit();
-        } catch (Exception e) {
+    /**
+     * Resolves a failed save before changing autocommit, or discards the connection if rollback fails.
+     */
+    private static void rollbackAfterFailure(Connection connection, Exception failure) {
+        try {
             connection.rollback();
-            throw new IllegalStateException(e);
+            connection.setAutoCommit(true);
+        } catch (Exception cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+            try {
+                connection.abort(Runnable::run);
+            } catch (Exception abortFailure) {
+                failure.addSuppressed(abortFailure);
+            }
         }
     }
 

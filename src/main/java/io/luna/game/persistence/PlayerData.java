@@ -39,6 +39,7 @@ public class PlayerData {
        the 'old' way simply declare a field then add it to the 'save' and 'load' functions. */
     public int databaseId;
     public volatile String password;
+    public long lastPasswordChangeAt;
     public Position position;
     public PlayerRights rights;
     public String lastIp;
@@ -106,9 +107,10 @@ public class PlayerData {
      * Bot identity is restored before queued scripts, whose constructors may cache personality or preference choices.
      */
     public void load(Player player) {
-        player.getAttributes().load(attributes);
+        player.getAttributes().load(BankPinCredential.migrateLegacy(player.getUsernameHash(), attributes));
         player.setDatabaseId(databaseId);
         player.setHashedPassword(password);
+        player.setLastPasswordChangeAt(lastPasswordChangeAt);
         player.setPosition(position);
         player.setRights(rights);
         player.setLastIp(lastIp);
@@ -159,6 +161,7 @@ public class PlayerData {
             // We have a hashed password, use it.
             password = hashedPw;
         }
+        lastPasswordChangeAt = player.getLastPasswordChangeAt();
 
         databaseId = player.getDatabaseId();
         // Private space is recycled and is not restored with this save. Recovery must not run activity cleanup.
