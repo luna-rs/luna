@@ -1382,8 +1382,14 @@ class PkBotScript(bot: Bot, val duration: Duration,
             patrolDestination = anchor
 
             bot.log("Bot is outside hunting area. Walking to entry anchor $anchor")
-            val reached = if (isGroupOuting()) walkHuntingRoute(anchor, PkClanPolicy.FOLLOW_RADIUS, fallback = false)
+            val radius = if (isGroupOuting()) PkClanPolicy.FOLLOW_RADIUS else 0
+            var reached = if (isGroupOuting()) walkHuntingRoute(anchor, radius, fallback = false)
                 else walkHuntingRoute(anchor, fallback = event == null)
+            if (!reached && !huntingTravelInterrupted && !bot.inWilderness()) {
+                // The hunting route spends only carried coins, so a bot that banked them behind a paid exit (the Shilo
+                // Village cart) has no way out. It tries once more with its banked coins for fares, outside the race.
+                reached = handler.webWalkTo(anchor, radius = radius, bank = BankAccess.COINS, fallback = false)
+            }
             if (!reached && !huntingTravelInterrupted) {
                 if (event == null) PkCoverage.live.recordFailure(bot, PkCoverage.Failure.TRAVEL)
                 patrolDestination = null
