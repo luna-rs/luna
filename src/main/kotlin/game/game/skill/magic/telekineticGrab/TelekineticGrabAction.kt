@@ -2,6 +2,7 @@ package game.skill.magic.telekineticGrab
 
 import api.predef.*
 import engine.spawn.PersistentGroundItem
+import game.content.murderMystery.MurderEvidence
 import game.content.randomEvents.RandomEvents
 import game.content.treasureTrails.TreasureTrails
 import game.player.Messages
@@ -122,6 +123,8 @@ class TelekineticGrabAction(plr: Player, private val groundItem: GroundItem) : L
                 val item = groundItem.toItem()
                 if (groundItem.state == EntityState.INACTIVE) {
                     mob.sendMessage("You were too late!")
+                } else if (MurderEvidence.takeFromScene(mob, groundItem)) {
+                    // Crime-scene clues remain available to other investigators.
                 } else if (!TreasureTrails.canAcquire(mob, item.id)) {
                     // Another clue may have been acquired while the projectile was travelling.
                 } else if (!mob.inventory.hasSpaceFor(item)) {

@@ -3,6 +3,7 @@ package game.content.nativeTravel
 import api.predef.ext.*
 import engine.obj.LadderDestination
 import game.content.gnomeGliders.GnomeGliders
+import game.content.fremennikTrials.MerchantTrial
 import game.content.minecart.KeldagrimMinecart
 import game.content.sailing.Sailing
 import game.player.Jingles
@@ -15,6 +16,7 @@ import io.luna.game.model.mob.MobDeathAction
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
+import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 import io.luna.game.model.mob.interact.InteractionPolicy
 import io.luna.game.model.mob.interact.InteractionType
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
@@ -105,13 +107,13 @@ object NativeVoyages {
         val route = route(npc) ?: return
         if (!canBoard(player, npc, route)) return
         var answered = false
-        player.newDialogue().npc(npc.id, route.question).options(AGREE, {
+        player.newDialogue().npc(npc.id, route.question).options(MerchantTrial.menu(player, npc.id, DialogueOption(AGREE) {
             if (!answered) {
                 answered = true
                 it.overlays.closeWindows()
                 travel(it, npc)
             }
-        }, DECLINE, { it.overlays.closeWindows() }).open()
+        }, DialogueOption(DECLINE) { it.overlays.closeWindows() })).open()
     }
 
     /**
@@ -120,7 +122,6 @@ object NativeVoyages {
     fun travel(player: Player, npc: Npc): Boolean {
         val route = route(npc) ?: return false
         if (!canBoard(player, npc, route) || !LadderDestination.canLand(route.destination)) return false
-        // TODO: Check Fremennik Trials for Miscellania when its quest progress is implemented.
         // TODO: Check Rum Deal progress and its quest-derived Slayer admission when implemented.
         // The temporary Rum Deal waiver does not change Fever Spider combat requirements.
         // TODO: Restore Monkey Madness admission when its quest progression is implemented.

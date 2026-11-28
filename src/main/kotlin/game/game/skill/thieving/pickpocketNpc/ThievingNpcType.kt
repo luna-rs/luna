@@ -192,11 +192,7 @@ enum class ThievingNpcType(val level: Int,
          },
          chance = 5 to 100),
 
-    // TODO The Fremennik Trials: until it's complete, citizens can't be pickpocketed ("They are too suspicious of you
-    //  for you to get close enough to steal from them." and the citizen says "You stay away from me outerlander!").
-    //  After it, a citizen who catches the player uses their Fremennik name: "You shame us, <name>!", "How can you
-    //  steal from me, <name>?", "You have betrayed your heritage, <name>!" or "Why would you try to steal from me,
-    //  <name>?".
+    // Fremennik citizens can be pickpocketed at every quest stage.
     FREMENNIK_CITIZEN(level = 45,
                       xp = 65.0,
                       stunTicks = 8,

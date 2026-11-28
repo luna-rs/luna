@@ -1,6 +1,7 @@
 package game.content.quests
 
 import game.content.dragonSlayer.DragonSlayer
+import game.content.fremennikTrials.FremennikTrials
 import game.content.lostCity.LostCity
 import game.content.runeMysteries.RuneMysteries
 import io.luna.game.model.mob.Player
@@ -45,8 +46,7 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
     // TODO Roving Elves: read its completion once the quest exists.
     ROVING_ELVES(null),
 
-    // TODO The Fremennik Trials: read its completion once the quest exists.
-    FREMENNIK_TRIALS(null),
+    FREMENNIK_TRIALS({ FremennikTrials.stage(it) == FremennikTrials.COMPLETE }),
 
     // TODO Icthlarin's Little Helper: read its completion once the quest exists.
     ICTHLARINS_LITTLE_HELPER(null),

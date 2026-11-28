@@ -1,16 +1,14 @@
 package game.npc.spawn.rellekka
 
-import api.attr.Attr
-import api.attr.getValue
-import api.attr.setValue
 import api.predef.*
 import api.shop.dsl.ShopHandler
+import game.content.fremennikTrials.MerchantTrial
 import game.npc.spawn.GeneralStore
 import io.luna.game.model.item.shop.BuyPolicy
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.item.shop.RestockPolicy
-import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.dialogue.DialogueUtils
+import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 import io.luna.game.model.mob.dialogue.Expression
 
 /**
@@ -49,55 +47,29 @@ ShopHandler.create("Sigmund The Merchant") {
     }
 }
 
-/**
- * The first halves of the names given to new Fremennik.
- */
-val NAME_STARTS = listOf("Rak", "Bal", "Bar", "Dal", "Dar", "Den", "Dok", "Jar", "Jik", "Lar", "Ral", "Ril", "Sig",
-                         "Tal", "Thor", "Ton")
+val fremennik = Fremennik
 
-/**
- * The second halves of the names given to new Fremennik.
- */
-val NAME_ENDS = listOf("lak", "dar", "dor", "dur", "kal", "kar", "kir", "kur", "lah", "lim", "lor", "rak", "tin", "ton",
-                       "tor", "vald")
-
-/**
- * The player's Fremennik name, or an empty string if they haven't been given one yet.
- */
-var Player.fremennikName by Attr.string().persist("fremennik_name")
-
-/**
- * Returns [plr]'s Fremennik name, giving them one first if they don't have one yet.
- */
-fun nameOf(plr: Player): String {
-    if (plr.fremennikName.isEmpty()) {
-        plr.fremennikName = NAME_STARTS.random() + NAME_ENDS.random()
-    }
-    return plr.fremennikName
-}
-
-// Sigmund only trades with the Fremennik.
-// TODO Once The Fremennik Trials is added, turn away outerlanders and give players their Fremennik name when they
-//  finish the quest instead.
 npc1(1282) {
-    val name = nameOf(plr)
+    val recordedName = fremennik.nameOf(plr)
+    val name = recordedName.ifEmpty { plr.username }
     val kin = if (plr.appearance.isFemale) "sister" else "brother"
     plr.newDialogue()
         .player("Hello there!")
         .npc(1282, Expression.QUIZZICAL,
-             *DialogueUtils.splitChatLines("Greetings again $kin $name! What can I do for you this day?"))
-        .options("Can I see your wares?", {
+             *DialogueUtils.splitChatLines(if (recordedName.isEmpty()) "Greetings! What can I do for you?"
+                 else "Greetings again $kin $name! What can I do for you this day?"))
+        .options(MerchantTrial.menu(plr, targetNpc.id, DialogueOption("Can I see your wares?") {
             it.newDialogue()
                 .player(Expression.QUIZZICAL, "Can I see your wares?")
                 .npc(1282, Expression.HAPPY, "Certainly, $name.")
                 .then { GeneralStore.open(it, "Sigmund The Merchant") }
                 .open()
-        }, "Nothin thanks.", { // The option's missing letter is how it was in the 377 era.
+        }, DialogueOption("Nothin thanks.") {
             it.newDialogue()
                 .player(Expression.HAPPY, "Nothing thanks.")
                 .npc(1282, Expression.HAPPY, *DialogueUtils.splitChatLines(
                     "Well, feel free to stop by anytime that you wish $name. You are always welcome here!"))
                 .open()
-        })
+        }))
         .open()
 }

@@ -1,5 +1,8 @@
 package game.npc.spawn.rellekka
 
+import game.content.fremennikTrials.MerchantTrial
+import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
+
 import api.predef.*
 import api.shop.dsl.ShopHandler
 import io.luna.game.model.area.SimpleBoxArea
@@ -64,16 +67,15 @@ npc1(YRSA_ID) {
     if (Fremennik.isFremennik(plr)) {
         plr.newDialogue()
             .npc(targetNpc.id, "Hi. You wanted to buy some clothes?")
-            .options(
-                "I'd like to buy some clothes.", { it.overlays.open(ShopInterface(world, SHOP_NAME)) },
-                "Neither thanks.",
-                {
+            .options(MerchantTrial.menu(plr, targetNpc.id,
+                DialogueOption("I'd like to buy some clothes.") { it.overlays.open(ShopInterface(world, SHOP_NAME)) },
+                DialogueOption("Neither thanks.") {
                     plr.newDialogue()
                         .player("Neither thanks.")
                         .npc(targetNpc.id, "As you wish.")
                         .open()
                 }
-            ).open()
+            )).open()
     } else {
         plr.newDialogue()
             .player("Hello!")

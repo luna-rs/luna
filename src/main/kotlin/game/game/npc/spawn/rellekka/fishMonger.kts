@@ -92,14 +92,13 @@ fun catchThief(plr: Player, vararg text: String): Boolean {
  * The fish monger only sells to Fremenniks, turns outerlanders away, and calls the guards on recent thieves.
  */
 npc1(FISH_MONGER_ID) {
-    // TODO The Fremennik Trials: call the thief by their Fremennik name.
-    if (catchThief(plr, "It is ${plr.username} the thief!")) {
+    val name = Fremennik.nameOf(plr).ifEmpty { plr.username }
+    if (catchThief(plr, "It is $name the thief!")) {
         return@npc1
     }
     if (Fremennik.isFremennik(plr)) {
-        // TODO The Fremennik Trials: greet the player by their Fremennik name.
         plr.newDialogue()
-            .npc(targetNpc.id, "Hello there ${plr.username}. Looking for fresh fish?")
+            .npc(targetNpc.id, "Hello there $name. Looking for fresh fish?")
             .then { it.overlays.open(ShopInterface(world, SHOP_NAME)) }
             .open()
     } else {

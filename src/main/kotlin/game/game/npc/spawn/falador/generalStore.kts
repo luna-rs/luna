@@ -24,6 +24,7 @@ ShopHandler.create("Falador General Store") {
         "Bowl" x 2 every 50
         "Cake tin" x 2 every 50
         "Tinderbox" x 2 every 100
+        4531 x 10 every 100 // Lit candle lantern.
         "Chisel" x 2 every 100
         "Hammer" x 5 every 100
         "Newcomer map" x 5 every 100

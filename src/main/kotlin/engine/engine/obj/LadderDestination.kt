@@ -1,6 +1,8 @@
 package engine.obj
 
 import api.predef.*
+import game.content.fremennikTrials.SwensenMaze
+import game.content.fremennikTrials.WarriorTrial
 import io.luna.game.model.Direction
 import io.luna.game.model.EntityType
 import io.luna.game.model.Position
@@ -28,6 +30,8 @@ object LadderDestination {
      * @return The destination, or `null` if the ladder can't be climbed that way.
      */
     fun destination(ladder: GameObject, from: Position, up: Boolean): Position? {
+        if (ladder.id == SwensenMaze.ESCAPE && up && canLand(SwensenMaze.retreat)) return SwensenMaze.retreat
+        if (ladder.id == WarriorTrial.DOWN && !up && canLand(WarriorTrial.arena)) return WarriorTrial.arena
         val start = if (canClimbFrom(ladder, from)) from else
             climbingTiles(ladder).minByOrNull { it.computeLongestDistance(from) } ?: from
         val special = SpecialLadder.forPosition(ladder.position)

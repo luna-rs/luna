@@ -15355,30 +15355,6 @@
     ]
   },
   {
-    // Silver necklace
-    "id": 1796,
-    "min": 1,
-    "target": 2,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "STANDARD",
-    "tags": [
-      "COSMETIC_EQUIPMENT"
-    ]
-  },
-  {
-    // Silver necklace
-    "id": 1797,
-    "min": 1,
-    "target": 2,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "STANDARD",
-    "tags": [
-      "COSMETIC_EQUIPMENT"
-    ]
-  },
-  {
     // Desert shirt
     "id": 1833,
     "min": 1,

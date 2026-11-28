@@ -25,18 +25,15 @@ object QuestGates {
         "You need to complete the Legends' Quest."))
     private val regicide = EquipGate(Quest.REGICIDE, listOf("You have not earned the right to wear this yet.",
         "You need to complete the Regicide quest."))
-    private val fremennikTrials = EquipGate(Quest.FREMENNIK_TRIALS, listOf("Only Fremenniks are worthy of wearing this helm.",
-        "You need to complete The Fremennik Trials first."))
 
     /**
      * Every rune platebody and the green d'hide body need Dragon Slayer, the dragon dagger and longsword Lost City,
-     * the dragon sq shield Legends' Quest, the dragon halberd Regicide, and the Fremennik helms The Fremennik Trials.
+     * the dragon sq shield Legends' Quest, and the dragon halberd Regicide.
      */
     private val equipment: Map<Int, EquipGate> =
         listOf(1127, 2615, 2623, 2653, 2661, 2669, 3481, 1135).associateWith { dragonSlayer } +
             listOf(1215, 1231, 5680, 5698, 1305).associateWith { lostCity } +
-            mapOf(1187 to legendsQuest, 3204 to regicide) +
-            listOf(3749, 3751, 3753, 3755).associateWith { fremennikTrials }
+            mapOf(1187 to legendsQuest, 3204 to regicide)
 
     /**
      * Whether quest gates are on.
