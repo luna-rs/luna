@@ -5,6 +5,18 @@
 */
 [
   {
+    "id": 0, // Dwarf remains
+    "tradeable": false
+  },
+  {
+    "id": 1, // Tool kit
+    "tradeable": false
+  },
+  {
+    "id": 3, // Nulodion's notes
+    "tradeable": false
+  },
+  {
     "id": 4, // Ammo mould
     "weight": 4.0,
     "tradeable": true
@@ -28,6 +40,10 @@
     "id": 12, // Cannon furnace
     "weight": 5.0,
     "tradeable": true
+  },
+  {
+    "id": 14, // Railing
+    "tradeable": false
   },
   {
     "id": 16, // Magic whistle
@@ -267,7 +283,11 @@
   {
     "id": 290, // Research package
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
+  },
+  {
+    "id": 291, // Notes
+    "tradeable": false
   },
   {
     "id": 301, // Lobster pot
@@ -1055,6 +1075,21 @@
     "tradeable": true
   },
   {
+    "id": 755, // Juliet's message
+    "weight": 0.02,
+    "tradeable": false
+  },
+  {
+    "id": 756, // Cadava potion
+    "weight": 0.025,
+    "tradeable": false
+  },
+  {
+    "id": 759, // Phoenix weapons store key
+    "weight": 0.01,
+    "tradeable": true
+  },
+  {
     "id": 763, // Broken shield
     "weight": 2.7,
     "tradeable": true
@@ -1067,6 +1102,11 @@
   {
     "id": 767, // Phoenix crossbow
     "weight": 3.0,
+    "tradeable": true
+  },
+  {
+    "id": 769, // Certificate for the Shield of Arrav
+    "weight": 0.02,
     "tradeable": true
   },
   {
@@ -2360,6 +2400,16 @@
     "tradeable": true
   },
   {
+    "id": 1549, // Stake
+    "weight": 0.085,
+    "tradeable": false
+  },
+  {
+    "id": 1577, // Pete's candlestick
+    "weight": 0.5,
+    "tradeable": true
+  },
+  {
     "id": 1580, // Ice gloves
     "weight": 0.2,
     "tradeable": false
@@ -3575,6 +3625,21 @@
     "tradeable": true
   },
   {
+    "id": 2399, // Traiborn's Demon Slayer key
+    "weight": 1.0,
+    "tradeable": false
+  },
+  {
+    "id": 2400, // Rovin's Demon Slayer key
+    "weight": 1.0,
+    "tradeable": false
+  },
+  {
+    "id": 2401, // Demon Slayer drain key
+    "weight": 1.0,
+    "tradeable": false
+  },
+  {
     "id": 2402, // Silverlight
     "weight": 1.8,
     "tradeable": false
@@ -3620,9 +3685,34 @@
     "tradeable": false
   },
   {
+    "id": 2418, // Bronze key (Prince Ali Rescue)
+    "weight": 0.01,
+    "tradeable": false
+  },
+  {
+    "id": 2419, // Blonde wig
+    "weight": 0.454,
+    "tradeable": false
+  },
+  {
     "id": 2420, // Brass monkey
     "weight": 0.4,
     "tradeable": true
+  },
+  {
+    "id": 2421, // Plain wig
+    "weight": 0.01,
+    "tradeable": false
+  },
+  {
+    "id": 2423, // Key print
+    "weight": 0.01,
+    "tradeable": false
+  },
+  {
+    "id": 2424, // Skin paste
+    "weight": 0.015,
+    "tradeable": false
   },
   {
     "id": 2425, // Orbital knife

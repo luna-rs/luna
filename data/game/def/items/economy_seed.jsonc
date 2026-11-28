@@ -11,11 +11,6 @@
 */
 [
   {
-    "id": 0, // Dwarf remains
-    "initial_price": 25,
-    "initial_popularity": 60
-  },
-  {
     "id": 2, // Cannonball
     "initial_price": 233,
     "initial_popularity": 150
@@ -718,11 +713,6 @@
   {
     "id": 288, // Goblin mail
     "initial_price": 40,
-    "initial_popularity": 5
-  },
-  {
-    "id": 290, // Research package
-    "initial_price": 25,
     "initial_popularity": 5
   },
   {

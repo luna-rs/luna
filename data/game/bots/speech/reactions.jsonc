@@ -10,8 +10,37 @@
  * DIED:
  * Lines a bot may say shortly after dying and losing items.
  *
+ * DIED_AGAIN:
+ * Lines a bot may say after dying when it has already died today, in place of a DIED line. Use <count> to reference
+ * how many times it has died today.
+ *
+ * PK_DEATH_PM:
+ * First private message to a player who killed the bot in the Wilderness.
+ *
+ * PK_DEATH_PM_FOLLOWUP:
+ * Later private messages to the same player, when the bot remembers the earlier PM.
+ *
+ * GOAL_ANSWER:
+ * Lines a bot may say when a real player asks what it is going for. The goal tags are <skill> (the skill's name, or
+ * combat or total), <level> (the level now), <target> (the level aimed for), <left> (the levels to go), <unlock> (what
+ * the target unlocks) and <ambition> (the bigger goal behind it, such as 99 fishing). A line whose <unlock> or
+ * <ambition> the bot doesn't have is skipped.
+ *
+ * GOAL_CLOSE:
+ * Lines a bot may say after a level that leaves its aim a few levels off. Uses the goal tags.
+ *
+ * GOAL_NONE:
+ * Lines a bot may say when asked what it is going for, if it has no aim.
+ *
+ * GOAL_REACHED:
+ * Lines a bot may say after reaching a level it was working toward. Uses the goal tags.
+ *
  * GREETED:
  * Lines a bot may say back to a real player who greets it or the people around it. Use <name> to reference the
+ * player being greeted.
+ *
+ * GREETED_AGAIN:
+ * Lines a bot may say back to a real player it remembers, in place of a GREETED line. Use <name> to reference the
  * player being greeted.
  *
  * IMPRESSED:
@@ -22,6 +51,26 @@
  * Lines a bot may say after it gains a level. Use <skill> and <level> to reference the skill and level that were
  * advanced, respectively.
  *
+ * LEVEL_UP_BAD_RUN:
+ * Lines a bot may say after it gains a level while things have been going badly for it, in place of a LEVEL_UP line.
+ * Uses <skill> and <level>.
+ *
+ * LEVEL_UP_GOOD_RUN:
+ * Lines a bot may say after it gains a level while things have been going well for it, in place of a LEVEL_UP line.
+ * Uses <skill> and <level>.
+ *
+ * MOOD_BAD:
+ * Lines a bot may say when a real player asks how it is doing, if things have been going badly. Use <why> to reference
+ * the reason in a few words, such as "died twice" or "got scammed". A line whose <why> the bot doesn't have is skipped.
+ *
+ * MOOD_GOOD:
+ * Lines a bot may say when a real player asks how it is doing, if things have been going well. Use <why> to reference
+ * the reason in a few words, such as "hit my goal" or "got 2 kills". A line whose <why> the bot doesn't have is
+ * skipped.
+ *
+ * MOOD_OK:
+ * Lines a bot may say when a real player asks how it is doing, if nothing much has happened either way.
+ *
  * OTHER_DIED:
  * Lines a bot may say after seeing another player die.
  *
@@ -30,6 +79,9 @@
  *
  * RARE_DROP:
  * Lines a bot may say after receiving a rare or valuable drop. Use <drop> as the drop-name placeholder.
+ *
+ * REVENGE:
+ * Lines a bot may say as it attacks a player it holds a grudge against.
  *
  * SCAMMED:
  * Lines a bot may say after being scammed. Use <name> as the scammer-name placeholder.
@@ -1023,6 +1075,131 @@
     "i am losing to death today",
     "i'll get it back maybe"
   ],
+  "DIED_AGAIN": [
+    "not again",
+    "again??",
+    "omg again",
+    "died again lol",
+    "thats <count> times today",
+    "<count> deaths today.. nice",
+    "<count> times now",
+    "died <count> times today lol",
+    "why do i keep dying",
+    "i keep dying",
+    "im having a terrible day",
+    "today is not my day",
+    "not my day",
+    "this is just not my day",
+    "i give up",
+    "ok im done dying for today",
+    "cant stop dying today",
+    "seriously again",
+    "ffs again",
+    "<count> deaths and counting",
+    "another one.. thats <count>",
+    "how many is that now.. <count>?",
+    "rip me again",
+    "im so bad today",
+    "worst day ever",
+    "what is going on today",
+    "i should just go skill",
+    "maybe i should stick to fishing",
+    "thats it im going skilling",
+    "death number <count>"
+  ],
+  "GOAL_ANSWER": [
+    "<target> <skill>",
+    "going for <target> <skill>",
+    "<target> <skill>, <left> to go",
+    "trying to get <target> <skill>",
+    "working on <target> <skill>",
+    "aiming for <target> <skill>",
+    "<target> <skill> atm",
+    "just <target> <skill> for now",
+    "<target> <skill> hopefully",
+    "<target> <skill>, then we'll see",
+    "<level> <skill> now, going for <target>",
+    "<left> left till <target> <skill>",
+    "<target> <skill> for <unlock>",
+    "need <target> <skill> for <unlock>",
+    "<unlock>, need <target> <skill>",
+    "want <unlock>, so <target> <skill>",
+    "<target> <skill> then <ambition>",
+    "<ambition> eventually, <target> <skill> first",
+    "<ambition> one day",
+    "going for <ambition>, slowly",
+    "<target> <skill> on the way to <ambition>"
+  ],
+  "GOAL_CLOSE": [
+    "<left> to go for <target> <skill>",
+    "almost <target> <skill>",
+    "nearly <target> <skill>",
+    "<left> left till <target>",
+    "so close to <target> <skill>",
+    "<target> <skill> soon",
+    "getting there, <target> soon",
+    "<left> more till <unlock>",
+    "<unlock> soon",
+    "<level> <skill>, <target> soon",
+    "<level>, <left> to go",
+    "come on <target>",
+    "not long till <target> <skill>",
+    "almost at <unlock>",
+    "<level> <skill>, almost there"
+  ],
+  "GOAL_NONE": [
+    "nothing really",
+    "nothing atm",
+    "just training",
+    "no goal atm",
+    "nothing in particular",
+    "just playing",
+    "dunno yet",
+    "not sure yet",
+    "just whatever",
+    "nothing much"
+  ],
+  "GOAL_REACHED": [
+    "finally <target> <skill>",
+    "<target> <skill> at last",
+    "got my <target> <skill>",
+    "yes!! <target> <skill>",
+    "<target> <skill>!! been waiting for that",
+    "<target> <skill>, time for <unlock>",
+    "<unlock> here i come",
+    "<target> <skill> done",
+    "goal done, <target> <skill>",
+    "<target> <skill> finally, now for <ambition>",
+    "one step closer to <ambition>",
+    "<target> <skill> :D",
+    "woo <target> <skill>",
+    "<target> <skill>, that took ages",
+    "done with that, <target> <skill>"
+  ],
+  "PK_DEATH_PM": [
+    "fk you, i hope your mouse rolls off the desk",
+    "hope u misclick a cow next fight",
+    "grats on killing me, hope your next drop is a bucket",
+    "eat my bones you absolute cabbage",
+    "you fight like a rat that found a scimmy",
+    "u absolute spoon im actually fuming",
+    "nice kill. i hope every door you click shuts in your face",
+    "oh fk off, im gonna go kick a chicken",
+    "hope your next kill is a man in lumby and he wins",
+    "enjoy the kill you walking pile of bronze"
+  ],
+  "PK_DEATH_PM_FOLLOWUP": [
+    "yo i remember you killed me last time too, fk you",
+    "you again? fk off and find another hobby",
+    "remember my last pm? still applies, you cabbage",
+    "again? at this point just put me on your slayer task",
+    "last time was bad enough. go bother a greater demon",
+    "oh its you again. i was having a perfectly good day you little rat",
+    "fancy seeing you again. thats a lie, fk off",
+    "i remembered your name and still managed to die to you. ffs",
+    "you want me to copy my last pm or can u read it yourself",
+    "same idiot, same death. i mean you btw"
+  ],
   "GREETED": [
     "hi",
     "hello",
@@ -1041,6 +1218,20 @@
     "sup <name>",
     "yo <name>",
     "hiya <name>"
+  ],
+  "GREETED_AGAIN": [
+    "hey again",
+    "hi again",
+    "hello again",
+    "oh hey <name>",
+    "hey <name> again",
+    "oh its <name>",
+    "hi again <name>",
+    "wb",
+    "wb <name>",
+    "sup again",
+    "yo <name> again",
+    "back again <name>?"
   ],
   "IMPRESSED": [
     "hey nice gear <name>",
@@ -15329,6 +15520,118 @@
     "<level> <skill> bruh finally",
     "<level> <skill> took foreverrr",
     "<level> <skill> took so longgg"
+  ],
+  "LEVEL_UP_BAD_RUN": [
+    "finally something good, <level> <skill>",
+    "at least i got <level> <skill>",
+    "<level> <skill>.. at least thats something",
+    "well <level> <skill> makes up for it a bit",
+    "<level> <skill>, needed that",
+    "<level> <skill>. about time something went right",
+    "bad day but <level> <skill>",
+    "ok <level> <skill> cheers me up a little",
+    "<level> <skill>, first good thing today",
+    "got <level> <skill> at least",
+    "<level> <skill>.. still a bad day",
+    "something went right for once, <level> <skill>",
+    "<level> <skill>, ill take it",
+    "meh <level> <skill>",
+    "<level> <skill>, today isnt all bad then"
+  ],
+  "LEVEL_UP_GOOD_RUN": [
+    "<level> <skill>!! what a day",
+    "<level> <skill> too, today is great",
+    "and <level> <skill>! cant stop",
+    "<level> <skill>, im on a roll",
+    "another lvl! <level> <skill>",
+    "<level> <skill> :D best day",
+    "<level> <skill>, today just keeps getting better",
+    "woo <level> <skill>, good day",
+    "<level> <skill> on top of everything",
+    "<level> <skill>! everything is going right today",
+    "yes <level> <skill>, loving today",
+    "<level> <skill>, on fire today",
+    "<level> <skill>!! so happy today",
+    "<level> <skill> as well, what a day",
+    "good day gets better, <level> <skill>"
+  ],
+  "MOOD_BAD": [
+    "not great",
+    "not good tbh",
+    "bad day",
+    "been better",
+    "ive been better",
+    "terrible lol",
+    "awful",
+    "dont ask",
+    "dont even ask lol",
+    "rough day",
+    "not my day",
+    "having a bad day",
+    "pretty bad, u?",
+    "meh, bad day. u?",
+    "not great, <why>",
+    "terrible, <why> today",
+    "awful.. <why>",
+    "bad, <why> earlier",
+    "<why> so not great",
+    "<why> today so yeah.. bad",
+    "dont ask, <why>",
+    "rough, <why>",
+    "been better, <why> today",
+    "<why>.. so not good lol",
+    "annoyed, <why>",
+    "pretty mad, <why>",
+    "<why>, worst day"
+  ],
+  "MOOD_GOOD": [
+    "good thx",
+    "good, u?",
+    "great thx",
+    "great, u?",
+    "really good today",
+    "pretty good!",
+    "good day so far",
+    "having a good day",
+    "awesome",
+    "doing great",
+    "good good",
+    "great, <why>",
+    "good! <why>",
+    "really good, <why> today",
+    "awesome, <why>",
+    "<why> so im happy",
+    "<why> today so pretty good",
+    "great day, <why>",
+    "so good, <why> earlier",
+    "<why>! good day",
+    "happy, <why>",
+    "good thx, <why> today",
+    "<why> so yeah good day"
+  ],
+  "MOOD_OK": [
+    "not bad",
+    "not bad, u?",
+    "ok",
+    "im ok",
+    "im ok, u?",
+    "alright",
+    "alright thx",
+    "fine thx",
+    "fine, u?",
+    "good u?",
+    "same as always",
+    "same old",
+    "cant complain",
+    "ok i guess",
+    "meh",
+    "doing ok",
+    "yeah not bad",
+    "alright, just training",
+    "nm, u?",
+    "all good",
+    "busy lol",
+    "not much going on"
   ],
   "OTHER_DIED": [
     "damn! ill try and save your stuff...",
@@ -38854,6 +39157,16 @@
     "lets gooo, finally pulled my <drop>!!",
     "lets gooo, finally pulled the <drop>!",
     "lets gooo, finally pulled this <drop>"
+  ],
+  "REVENGE": [
+    "remember me?",
+    "payback",
+    "payback time",
+    "this is for last time",
+    "u killed me before",
+    "not this time",
+    "ur turn now",
+    "i owe u one"
   ],
   "SCAMMED": [
     "ATTENTION !!!! <name> is a scammer!!",

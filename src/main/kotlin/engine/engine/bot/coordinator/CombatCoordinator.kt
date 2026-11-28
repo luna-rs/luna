@@ -4,6 +4,8 @@ import api.bot.boss.BossRecruitment
 import api.bot.boss.BossTarget
 import api.bot.boss.BossReadiness
 
+import api.bot.script.byRememberedPlaces
+import api.bot.script.findsDangerous
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
 import api.predef.*
@@ -125,7 +127,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             Camp(SubZone.VARROCK_DARK_WIZARDS, 25, setOf("Dark wizard")),
             Camp(SubZone.AL_KHARID_MINE, 25, setOf("Scorpion")),
             Camp(SubZone.DWARVEN_MINE, 35, setOf("Scorpion")),
-            Camp(SubZone.CRAFTING_GUILD_COW_FIELD, 35, setOf("Cow", "Cow calf", HOBGOBLIN)),
+            Camp(SubZone.CRAFTING_GUILD_COW_FIELD, 35, setOf(HOBGOBLIN)),
             Camp(SubZone.WHITE_KNIGHTS_CASTLE, 40, setOf("White Knight")),
             Camp(SubZone.VARROCK_SEWERS, 50, setOf("Moss giant"), true),
             Camp(SubZone.CHAOS_DRUID_TOWER_DUNGEON, 55, setOf("Ogre"), true),
@@ -294,6 +296,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 if (current >= goal.stockCap || world.economy.getPrice(goal.itemId) <= 0) continue
                 val available = dropCamps.filter { it.zone in goal.zones && it.minimum <= readiness &&
                     (zone == null || zone == it.zone && bot.recentEscape?.avoids(zone) != true) &&
+                    !bot.findsDangerous(it.zone) &&
                     canUseCamp(it.zone, BotGearPurpose.MELEE, shieldReady) &&
                     it.zone.entryBlocker(bot) == null && NpcCombatScript.campSuppliesOwned(bot, it.zone) }
                 val options = campGroups(available).shuffled().take(3).flatten()
@@ -319,7 +322,8 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 SubZone.SOUTH_FALADOR_FARM_WEST_CHICKENS, SubZone.SOUTH_FALADOR_FARM_EAST_CHICKENS)
             fun options(zones: Set<SubZone>) = camps.filter {
                 it.zone in zones && it.minimum <= readiness && it.zone.entryBlocker(bot) == null &&
-                    bot.recentEscape?.avoids(it.zone) != true && NpcCombatScript.campSuppliesOwned(bot, it.zone)
+                    bot.recentEscape?.avoids(it.zone) != true && !bot.findsDangerous(it.zone) &&
+                    NpcCombatScript.campSuppliesOwned(bot, it.zone)
             }.sortedBy { bot.position.computeLongestDistance(it.zone.inside) }.take(3)
 
             val higher = if (bot.personality.isDextrous) options(giants) else emptyList()
@@ -372,22 +376,23 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 moleReady = GiantMoleTrip.ready(bot))
                 .filter { camp ->
                     val boss = BossTarget.entries.firstOrNull { it.zone == camp.zone }
-                    camp.zone.entryBlocker(bot) == null &&
+                    camp.zone.entryBlocker(bot) == null && !bot.findsDangerous(camp.zone) &&
                         (if (boss != null) BossReadiness.ready(bot, boss, false, purpose)
                         else NpcCombatScript.campSuppliesOwned(bot, camp.zone))
                 }
-            val groups = campGroups(candidates).shuffled()
+            val groups = bot.byRememberedPlaces(campGroups(candidates)) { it.first().zone }
             val first = groups.firstOrNull()?.first()?.zone
-            if (first in RockCrabBotScript.CAMPS) {
+            val (crabGroups, otherGroups) = groups.partition { it.first().zone in RockCrabBotScript.CAMPS }
+            val prefersCrabs = training && (bot.personality.isDextrous || bot.personality.isIntelligent)
+            if (crabGroups.isNotEmpty() && (first in RockCrabBotScript.CAMPS || prefersCrabs && rand(1.0 / 3.0))) {
                 return RockCrabBotScript(bot, duration, purpose, loadout.spell?.spell,
-                    zones = groups.flatten().filter { it.zone in RockCrabBotScript.CAMPS }.map { it.zone }.toMutableList(),
+                    zones = crabGroups.flatten().map { it.zone }.toMutableList(),
                     magicOnly = magicOnly).also { if (training) it.trainingGoal = if (magicOnly) SKILL_MAGIC else -1 }
             }
             val dedicated = setOf(SubZone.KBD_LAIR, SubZone.KALPHITE_QUEEN, SubZone.GIANT_MOLE_LAIR,
                 SubZone.CHAOS_ELEMENTAL_WILDERNESS)
             val selected = if (first in dedicated) groups.first()
-                else groups.filter { it.first().zone !in dedicated && it.first().zone !in RockCrabBotScript.CAMPS }
-                    .take(4).flatten()
+                else otherGroups.filter { it.first().zone !in dedicated }.take(4).flatten()
             if (selected.isEmpty()) return null
             val names = HashMultimap.create<SubZone, String>()
             selected.forEach { names.putAll(it.zone, it.names) }

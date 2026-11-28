@@ -8,6 +8,7 @@ import api.combat.death.PlayerDeathItems
 import api.bot.social.BotWildernessLures
 import api.predef.*
 import api.predef.ext.*
+import engine.bot.speech.BotPkDeathMessages
 import engine.bot.speech.BotReactions
 import engine.bot.speech.BotPkingSpeechPool
 import engine.controllers.Controllers.inWilderness
@@ -35,7 +36,10 @@ DeathHookHandler.setDefaultHook(Player::class) {
         victim.playJingle(Jingles.DEATH_2)
         BotReactions.reactToOtherDied(source, victim)
         if (victim.isRealBot()) {
-            (victim as? Bot)?.let { engine.bot.coordinator.EquipmentDropJobs.death(it) }
+            (victim as? Bot)?.let {
+                engine.bot.coordinator.EquipmentDropJobs.death(it)
+                it.memory.diary.died()
+            }
             // The damage stack only counts players, so an NPC killer is the attacker of the last hit.
             val killer = source ?: victim.combat.lastDamageReceived?.attacker?.takeIf { it != victim }
             victim.lastKiller = killer
@@ -76,6 +80,7 @@ DeathHookHandler.setDefaultHook(Player::class) {
 
     postDeath {
         if (source.isRealBot() && victim.inWilderness()) BotPkingSpeechPool.knockout(source, victim)
+        BotPkDeathMessages.live.onDeath(victim, source)
         victim.move(RespawnPoint.position(victim))
     }
 }

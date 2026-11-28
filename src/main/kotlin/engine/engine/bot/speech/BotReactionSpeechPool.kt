@@ -1,12 +1,13 @@
 package engine.bot.speech
 
+import api.bot.script.BotGoals.goalLine
 import engine.bot.speech.BotGreetings.lastGreetedBy
 import engine.bot.speech.BotReactionSpeechPool.ReactionSpeech
 import engine.bot.speech.BotReactions.lastImpressedBy
 import engine.bot.speech.BotReactions.lastRareDrop
-import engine.bot.speech.BotReactions.lastScammedBy
 import engine.bot.speech.BotReactions.lastSkillAdvanced
 import engine.bot.speech.BotReactions.lastWitnessedSkillAdvance
+import io.luna.game.model.mob.bot.memory.BotPeopleMemory.Event
 import io.luna.game.model.mob.bot.speech.BotSpeechPool
 import java.nio.file.Paths
 
@@ -17,7 +18,7 @@ import java.nio.file.Paths
  * to a [ReactionSpeech] category and contains short chat lines that can be selected when the matching event occurs.
  *
  * Some reaction lines support runtime tags. These tags are replaced when the line is selected, allowing reactions to
- * reference the relevant player, skill, level, drop, or scammer.
+ * reference the relevant player, skill, level, drop, scammer, or the reason for the bot's mood.
  *
  * @author lare96
  */
@@ -28,7 +29,7 @@ object BotReactionSpeechPool :
      * Enumerates event-triggered bot reaction speech categories.
      *
      * Each category corresponds to a top-level key in `reactions.jsonc`. The lines in each category are intended to be
-     * short, casual, and suitable for public chat after the matching event occurs.
+     * short and casual, with delivery determined by the matching event.
      */
     enum class ReactionSpeech {
 
@@ -47,11 +48,35 @@ object BotReactionSpeechPool :
         DIED,
 
         /**
+         * Lines a bot may say after dying when it has already died today, in place of a [DIED] line.
+         *
+         * Supports `<count>` for how many times it has died today.
+         */
+        DIED_AGAIN,
+
+        /**
+         * Lines a bot may privately send to the player who killed it in the Wilderness.
+         */
+        PK_DEATH_PM,
+
+        /**
+         * Private follow-ups for a killer the bot previously messaged after a PK.
+         */
+        PK_DEATH_PM_FOLLOWUP,
+
+        /**
          * Lines a bot may say back to a real player who greets it or the people around it.
          *
          * Supports `<name>` for the name of the player being greeted.
          */
         GREETED,
+
+        /**
+         * Lines a bot may say back to a real player it remembers, in place of a [GREETED] line.
+         *
+         * Supports `<name>` for the name of the player being greeted.
+         */
+        GREETED_AGAIN,
 
         /**
          * Lines a bot may say when reacting positively to another player, item, achievement, or display of wealth.
@@ -61,11 +86,76 @@ object BotReactionSpeechPool :
         IMPRESSED,
 
         /**
+         * Lines a bot may say when a real player asks what it is going for.
+         *
+         * Supports the goal tags: `<skill>`, `<level>`, `<target>`, `<left>`, `<unlock>` and `<ambition>`.
+         */
+        GOAL_ANSWER,
+
+        /**
+         * Lines a bot may say after gaining a level that leaves its aim a few levels off.
+         *
+         * Supports the goal tags.
+         */
+        GOAL_CLOSE,
+
+        /**
+         * Lines a bot may say when asked what it is going for, if it has no aim.
+         *
+         * This category does not currently define any runtime tags.
+         */
+        GOAL_NONE,
+
+        /**
+         * Lines a bot may say after reaching a level it was working toward.
+         *
+         * Supports the goal tags.
+         */
+        GOAL_REACHED,
+
+        /**
          * Lines a bot may say after gaining a level.
          *
          * Supports `<skill>` for the advanced skill name and `<level>` for the new level.
          */
         LEVEL_UP,
+
+        /**
+         * Lines a bot may say after gaining a level while things have been going badly for it, in place of a
+         * [LEVEL_UP] line.
+         *
+         * Supports `<skill>` for the advanced skill name and `<level>` for the new level.
+         */
+        LEVEL_UP_BAD_RUN,
+
+        /**
+         * Lines a bot may say after gaining a level while things have been going well for it, in place of a
+         * [LEVEL_UP] line.
+         *
+         * Supports `<skill>` for the advanced skill name and `<level>` for the new level.
+         */
+        LEVEL_UP_GOOD_RUN,
+
+        /**
+         * Lines a bot may say when a real player asks how it is doing, if things have been going badly.
+         *
+         * Supports `<why>` for the reason in a few words.
+         */
+        MOOD_BAD,
+
+        /**
+         * Lines a bot may say when a real player asks how it is doing, if things have been going well.
+         *
+         * Supports `<why>` for the reason in a few words.
+         */
+        MOOD_GOOD,
+
+        /**
+         * Lines a bot may say when a real player asks how it is doing, if nothing much has happened either way.
+         *
+         * This category does not currently define any runtime tags.
+         */
+        MOOD_OK,
 
         /**
          * Lines a bot may say after witnessing another player die.
@@ -89,6 +179,13 @@ object BotReactionSpeechPool :
         RARE_DROP,
 
         /**
+         * Lines a bot may say as it attacks a player it holds a grudge against.
+         *
+         * This category does not currently define any runtime tags.
+         */
+        REVENGE,
+
+        /**
          * Lines a bot may say after being scammed.
          *
          * Supports `<name>` for the name of the bot that scammed this bot.
@@ -100,12 +197,29 @@ object BotReactionSpeechPool :
      * Registers runtime tag resolvers for reaction lines.
      */
     init {
+        setTag(ReactionSpeech.DIED_AGAIN, "<count>") { BotReactions.deathsToday(it) }
         setTag(ReactionSpeech.GREETED, "<name>") { it.lastGreetedBy }
+        setTag(ReactionSpeech.GREETED_AGAIN, "<name>") { it.lastGreetedBy }
         setTag(ReactionSpeech.IMPRESSED, "<name>") { it.lastImpressedBy }
-        setTag(ReactionSpeech.LEVEL_UP, "<skill>") { it.lastSkillAdvanced.first }
-        setTag(ReactionSpeech.LEVEL_UP, "<level>") { it.lastSkillAdvanced.second }
+        for (goal in listOf(ReactionSpeech.GOAL_ANSWER, ReactionSpeech.GOAL_CLOSE, ReactionSpeech.GOAL_REACHED)) {
+            setTag(goal, "<skill>") { it.goalLine.skill }
+            setTag(goal, "<level>") { it.goalLine.level }
+            setTag(goal, "<target>") { it.goalLine.target }
+            setTag(goal, "<left>") { it.goalLine.left }
+            setTag(goal, "<unlock>") { it.goalLine.unlock }
+            setTag(goal, "<ambition>") { it.goalLine.ambition }
+        }
+        for (levelUp in listOf(ReactionSpeech.LEVEL_UP, ReactionSpeech.LEVEL_UP_BAD_RUN,
+                               ReactionSpeech.LEVEL_UP_GOOD_RUN)) {
+            setTag(levelUp, "<skill>") { it.lastSkillAdvanced.first }
+            setTag(levelUp, "<level>") { it.lastSkillAdvanced.second }
+        }
+        setTag(ReactionSpeech.MOOD_BAD, "<why>") { BotMoodQuestions.why(it) }
+        setTag(ReactionSpeech.MOOD_GOOD, "<why>") { BotMoodQuestions.why(it) }
         setTag(ReactionSpeech.OTHER_LEVEL_UP, "<name>") { it.lastWitnessedSkillAdvance }
         setTag(ReactionSpeech.RARE_DROP, "<drop>") { it.lastRareDrop }
-        setTag(ReactionSpeech.SCAMMED, "<name>") { it.lastScammedBy }
+        setTag(ReactionSpeech.SCAMMED, "<name>") {
+            it.memory.people.latest(Event.SCAMMED_ME, Event.LURED_ME) ?: "null"
+        }
     }
 }

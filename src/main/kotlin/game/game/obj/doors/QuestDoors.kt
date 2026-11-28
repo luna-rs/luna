@@ -15,11 +15,8 @@ import io.luna.game.model.`object`.ObjectType
 import java.util.concurrent.CompletableFuture
 
 /**
- * Doors and gates that a quest keeps shut. Those quests don't exist yet, so for now each one lets every player
- * through: the clicked door swings open, the player steps across and it shuts again behind them. A leaf standing
- * beside a partner leaf opens together with it.
- *
- * Each group in [doors] names its quest and the check to restore once that quest is added.
+ * Door crossings used in quest locations. The clicked door opens, the player steps across, and the door shuts
+ * again behind them. A leaf standing beside a partner leaf opens together with it.
  *
  * @author TheLining
  */
@@ -41,11 +38,26 @@ object QuestDoors {
     private const val MAX_TICKS = 30
 
     /**
+     * Public fortress passages. The quest checks the disguise at the grill.
+     */
+    val fortressDoors = mapOf(2337 to 1535, 2338 to 1532, 2339 to 1535, 2341 to 1588)
+
+    /**
+     * Public passages to the Cauldron of Thunder.
+     */
+    val cauldronDoors = mapOf(2143 to 1541, 2144 to 1546)
+
+    /**
+     * Public Brimhaven passages. Heroes' Quest checks its passwords and keys when awarding the proof.
+     */
+    val heroesDoors = mapOf(2621 to 1534, 2622 to 1534, 2626 to 1534, 2627 to 1534, 2628 to 1534, 2629 to 2629)
+
+    /**
      * Every quest door, mapped to the object that is shown while it stands open. A door mapped to itself has no
      * separate open object, so the same one is shown turned.
      */
     val doors: Map<Int, Int> = mapOf(
-        // TODO Dwarf Cannon: the Captain's task.
+        // The Black Guard's cannon shed is open to ordinary passage.
         4 to 2527,
         // TODO Holy Grail: the magic whistles and Merlin's workshop stage.
         22 to 1535, 24 to 1535,
@@ -72,8 +84,6 @@ object QuestDoors {
         2054 to 2055, 2526 to 2527, 2528 to 2529, 2535 to 2536, 2537 to 2538,
         // TODO Pirate's Treasure: Wydin's white apron.
         2069 to 2070,
-        // TODO Druidic Ritual: the suits of armour that attack at the cauldron doors.
-        2143 to 1541, 2144 to 1546,
         // TODO Tree Gnome Village: Khazard's stronghold.
         2184 to 1532,
         // TODO Observatory Quest: the keep key.
@@ -81,19 +91,14 @@ object QuestDoors {
         // TODO Shilo Village: Rashiliyia's tomb, the bone key and village entry.
         2246 to 2246, 2247 to 2247, 2255 to 2255, 2256 to 2256, 2259 to 2259, 2260 to 2260, 2261 to 2261,
         2262 to 2262,
-        // TODO Black Knights' Fortress: the guard disguise.
-        2337 to 1535, 2338 to 1532, 2339 to 1535,
-        // TODO Shield of Arrav: gang membership.
+        // Shield of Arrav checks membership at the quest handovers. The hideouts stay open.
         2397 to 1534, 2398 to 1534, 2399 to 1534,
         // TODO Family Crest: the lever puzzle.
         2427 to 2428, 2429 to 2428, 2430 to 2428, 2431 to 2428,
         // TODO The Grand Tree: the shipyard password.
         2438 to 2438, 2439 to 2439,
-        // Dragon Slayer records key uses and offerings separately from ordinary passage.
-        2586 to 1535, 2595 to 1535, 2596 to 9464, 2597 to 9465, 2598 to 9466, 2599 to 9467, 2600 to 9468,
-        2601 to 9469, 2602 to 1535, 2606 to 1588, 2607 to 1563, 2608 to 1562,
-        // TODO Heroes' Quest: the gang hideouts and Scarface Pete's keys.
-        2621 to 1534, 2622 to 1534, 2626 to 1534, 2627 to 1534, 2628 to 1534,
+        // Dragon Slayer: the Crandor secret door and Elvarg's gate.
+        2606 to 1588, 2607 to 1563, 2608 to 1562,
         // TODO The Tourist Trap: the mining camp disguise and cell key.
         2673 to 1562, 2674 to 1563, 2685 to 1562, 2686 to 1563, 2687 to 1562, 2688 to 1563,
         // TODO Tribal Totem: the combination lock.
@@ -102,7 +107,7 @@ object QuestDoors {
         2786 to 1562, 2787 to 1563, 2788 to 1562, 2789 to 1563, 2814 to 2814, 2815 to 2815,
         // TODO Witch's House: the door key, the gloves and the shed key.
         2861 to 1534, 2862 to 1535, 2863 to 1532, 2865 to 1562, 2866 to 1563,
-        // TODO Prince Ali Rescue: the bronze key.
+        // Draynor jail stays open to ordinary passage. The rescue handles the bronze key separately.
         2881 to 1541,
         // TODO Legends' Quest: the lock-pick and strength trials.
         2912 to 2914, 2913 to 2915, 2922 to 2924, 2923 to 2925,
@@ -151,7 +156,14 @@ object QuestDoors {
         // TODO Recipe for Disaster: the Lumbridge dining room and Evil Dave's pen.
         12348 to 7260, 12349 to 12349, 12350 to 12350, 12467 to 12469, 12468 to 12470,
         // TODO In Aid of the Myreque: the Burgh de Rott gate.
-        12816 to 12818, 12817 to 12819)
+        12816 to 12818, 12817 to 12819) + fortressDoors + cauldronDoors + heroesDoors
+
+    /**
+     * Melzar's Maze and the Oracle's magic door. Dragon Slayer locks these itself and calls [cross] once a player may
+     * pass, so they are not in [doors].
+     */
+    val dragonSlayerDoors = mapOf(2586 to 1535, 2595 to 1535, 2596 to 9464, 2597 to 9465, 2598 to 9466, 2599 to 9467,
+        2600 to 9468, 2601 to 9469, 2602 to 1535)
 
     /**
      * The doors that sound like a metal grate.
@@ -181,7 +193,7 @@ object QuestDoors {
      * Takes [plr] through [door], together with its partner leaf if it has one.
      */
     fun cross(plr: Player, door: GameObject) {
-        val open = doors[door.id] ?: return
+        val open = doors[door.id] ?: dragonSlayerDoors[door.id] ?: return
         cross(plr, door, open)
     }
 
@@ -212,6 +224,7 @@ object QuestDoors {
     private fun soundOf(id: Int): Sound? = when (id) {
         in grates -> Sound.GRATE_OPEN
         in gates -> Sound.GATE_OPEN
+        2341 -> Sound.COFFIN_OPEN
         else -> null
     }
 
@@ -293,7 +306,7 @@ object QuestDoors {
     /**
      * Takes the player through a door that stands alone, using the shared passage.
      */
-    private class Single(plr: Player, door: GameObject, type: DoorType) : DoorPassageAction(plr, door, type) {
+    private class Single(plr: Player, door: GameObject, private val type: DoorType) : DoorPassageAction(plr, door, type) {
 
         private val leafTile = across(door)
 
@@ -301,6 +314,7 @@ object QuestDoors {
         override fun checkAccess(entering: Boolean): Boolean = true
 
         override fun onPassage(entering: Boolean) {
+            if (type.closed == 2341) mob.sendMessage("You push against the wall and find a secret passage.")
             swung += leafTile
             world.scheduleOnce(OPEN_TICKS) { swung -= leafTile }
         }
