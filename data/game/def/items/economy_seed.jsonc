@@ -4136,46 +4136,6 @@
     "initial_popularity": 40
   },
   {
-    "id": 1804, // Silver needle
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1805, // Silver needle
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1806, // Silver pot
-    "initial_price": 25,
-    "initial_popularity": 20
-  },
-  {
-    "id": 1807, // Silver pot
-    "initial_price": 25,
-    "initial_popularity": 20
-  },
-  {
-    "id": 1808, // Criminal's thread
-    "initial_price": 25,
-    "initial_popularity": 40
-  },
-  {
-    "id": 1809, // Criminal's thread
-    "initial_price": 25,
-    "initial_popularity": 40
-  },
-  {
-    "id": 1810, // Criminal's thread
-    "initial_price": 25,
-    "initial_popularity": 40
-  },
-  {
-    "id": 1812, // Pungent pot
-    "initial_price": 25,
-    "initial_popularity": 20
-  },
-  {
     "id": 1823, // Waterskin(4)
     "initial_price": 30,
     "initial_popularity": 20
