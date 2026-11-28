@@ -7281,11 +7281,6 @@
     "initial_popularity": 40
   },
   {
-    "id": 3711, // Keg of beer
-    "initial_price": 25,
-    "initial_popularity": 80
-  },
-  {
     "id": 3719, // Blue thread
     "initial_price": 25,
     "initial_popularity": 40

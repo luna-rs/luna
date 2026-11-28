@@ -5467,7 +5467,7 @@
   {
     "id": 3690, // Enchanted lyre
     "weight": 1.8,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 3691, // Enchanted lyre(1)
@@ -5490,9 +5490,14 @@
     "tradeable": true
   },
   {
+    "id": 3695, // Pet rock
+    "weight": 0.0,
+    "tradeable": false
+  },
+  {
     "id": 3711, // Keg of beer
     "weight": 20.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 3712, // Low alcohol keg

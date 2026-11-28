@@ -2,6 +2,8 @@ package engine.widget
 
 import api.predef.*
 import game.content.dwarfCannon.DwarfCannon
+import game.content.fremennikTrials.BardTrial
+import game.content.fremennikTrials.ManniTrial
 import game.content.mageArena.MageArena
 import game.content.heroesQuest.HeroesProofs
 import game.content.heroesQuest.HeroesQuest
@@ -49,6 +51,10 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
             plr.sendMessage("That's somebody else's stick!")
         pickupItem.id == DwarfCannon.REMAINS && !DwarfCannon.canTakeRemains(plr) ->
             plr.sendMessage("You don't need to pick up those remains.")
+        pickupItem.id == ManniTrial.KEG && !ManniTrial.canTakeKeg(plr) ->
+            plr.sendMessage("The keg is reserved for Manni's drinking contest.")
+        pickupItem.id == BardTrial.ROCK && !BardTrial.canTakeRock(plr) ->
+            plr.sendMessage("Askeladden's pet rock is for Olaf's trial.")
         !TreasureTrails.canAcquire(plr, pickupItem.id) -> Unit
         pickupItem.id == HeroesQuest.FIRE_FEATHER && !HeroesProofs.canTakeFeather(plr) -> Unit
         ZamorakWine.onPickup(plr, groundItem) -> Unit

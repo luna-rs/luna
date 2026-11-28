@@ -125,7 +125,7 @@ object QuestDoors {
         3810 to 3764,
         // Interior shade catacomb doors.
         4107 to 4107, 4108 to 4108, 4109 to 4109,
-        // TODO The Fremennik Trials: Olaf's and Peer's trials.
+        // The longhall backstage and Peer's house are open to all players.
         4148 to 4248, 4165 to 4248, 4166 to 4248,
         // TODO Throne of Miscellania: the throne room.
         4672 to 1515,
@@ -192,9 +192,9 @@ object QuestDoors {
     /**
      * Takes [plr] through [door], together with its partner leaf if it has one.
      */
-    fun cross(plr: Player, door: GameObject) {
+    fun cross(plr: Player, door: GameObject, afterSinglePassage: (() -> Unit)? = null) {
         val open = doors[door.id] ?: dragonSlayerDoors[door.id] ?: return
-        cross(plr, door, open)
+        cross(plr, door, open, afterSinglePassage)
     }
 
     /**
@@ -204,14 +204,15 @@ object QuestDoors {
         cross(plr, door, door.id)
     }
 
-    private fun cross(plr: Player, door: GameObject, open: Int) {
+    private fun cross(plr: Player, door: GameObject, open: Int, afterSinglePassage: (() -> Unit)? = null) {
         if (door.objectType != ObjectType.STRAIGHT_WALL || door.position in swung) {
             return
         }
         val partner = partnerOf(door)
         if (partner == null) {
             if (plr.actions.first(Single::class.java) == null) {
-                plr.submitAction(Single(plr, door, DoorType(door.id, open, null, soundOf(door.id), null, OPEN_TICKS)))
+                plr.submitAction(Single(plr, door, DoorType(door.id, open, null, soundOf(door.id), null, OPEN_TICKS),
+                    afterSinglePassage))
             }
         } else if (plr.actions.first(Double::class.java) == null) {
             plr.submitAction(Double(plr, door, partner.first, partner.second))
@@ -306,7 +307,8 @@ object QuestDoors {
     /**
      * Takes the player through a door that stands alone, using the shared passage.
      */
-    private class Single(plr: Player, door: GameObject, private val type: DoorType) : DoorPassageAction(plr, door, type) {
+    private class Single(plr: Player, door: GameObject, private val type: DoorType,
+                         private val afterPassage: (() -> Unit)?) : DoorPassageAction(plr, door, type) {
 
         private val leafTile = across(door)
 
@@ -317,6 +319,7 @@ object QuestDoors {
             if (type.closed == 2341) mob.sendMessage("You push against the wall and find a secret passage.")
             swung += leafTile
             world.scheduleOnce(OPEN_TICKS) { swung -= leafTile }
+            afterPassage?.invoke()
         }
     }
 
