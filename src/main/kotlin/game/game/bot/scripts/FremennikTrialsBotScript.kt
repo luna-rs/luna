@@ -8,7 +8,9 @@ import api.bot.action.BotNpcDialogues
 import api.bot.action.eating.PvmEating
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.webwalk.plan.BankAccess
 import com.google.gson.JsonObject
+import engine.obj.LadderDestination
 import game.bot.scripts.quests.QuestBotActions
 import game.content.fremennikTrials.BardTrial
 import game.content.fremennikTrials.DraugenHunt
@@ -42,6 +44,7 @@ import io.luna.net.msg.out.GameChatboxMessageWriter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -564,50 +567,113 @@ class FremennikTrialsBotScript(bot: Bot, private val data: TrialsData = TrialsDa
     private suspend fun approach(target: Entity): Boolean =
         handler.interactions.approach(target, timeout = 300.seconds, allowOutOfView = true, canContinue = ::live)
 
-    private suspend fun trackDraugen(): Boolean {
+    private suspend fun trackDraugen(): Boolean = withTimeoutOrNull(8 * 60_000L) {
         val inbox = bot.input.received[GameChatboxMessageWriter::class.java]
-        val visited = mutableSetOf<Position>()
-        repeat(75) {
-            if (!live()) return false
-            if (bot.inventory.contains(DraugenHunt.CHARGED)) return true
+        val recent = ArrayDeque<Position>()
+        var possibleAreas = DraugenHunt.trackingAreas
+        val approached = mutableSetOf<Position>()
+        var localSteps = 0
+        var stalled = 0
+        repeat(100) {
+            if (!live()) return@withTimeoutOrNull false
+            if (bot.inventory.contains(DraugenHunt.CHARGED)) return@withTimeoutOrNull true
             val existing = bot.world.locator.findNpcs(bot.position, 15) {
-                it is DraugenHunt.Draugen && it.owner === bot && it.isAlive
-            }.firstOrNull()
+                it is DraugenHunt.Draugen && it.owner === bot && it.state == EntityState.ACTIVE && it.isAlive
+            }.firstOrNull() as? DraugenHunt.Draugen
             if (existing != null) {
-                val fought = try {
-                    withTimeoutOrNull(150.seconds) {
-                        var nextAttackCheck = 0L
-                        while (live() && existing.isAlive) {
-                            eating.attend()
-                            if (bot.healthPercent <= 45 && !handler.inventory.eatAnyFood()) return@withTimeoutOrNull false
-                            val now = System.currentTimeMillis()
-                            if (now >= nextAttackCheck && (bot.combat.target !== existing ||
-                                    !bot.world.collisionManager.reached(bot, existing, InteractionPolicy.STANDARD_SIZE))) {
-                                nextAttackCheck = now + 5_000L
-                                handler.interactions.interactLocally(2, existing, timeout = 5.seconds, allowed = ::live)
-                            }
-                            delay(400)
-                        }
-                        bot.inventory.contains(DraugenHunt.CHARGED)
-                    }
-                } finally {
-                    eating.stopAttending()
-                }
-                return fought == true
+                if (fightDraugen(existing)) return@withTimeoutOrNull true
+                if (existing.state == EntityState.ACTIVE) return@withTimeoutOrNull false
+                recent.clear()
+                stalled = 0
+                return@repeat
             }
+
+            var guidance: String? = null
             inbox.clear()
-            if (!handler.inventory.clickItem(1, DraugenHunt.EMPTY) || !waitFor(4.seconds) { inbox.isNotEmpty() }) return false
-            val guidance = inbox.map { (it.message as GameChatboxMessageWriter).message.toString() }
-                .firstOrNull { it.startsWith(DraugenHunt.TRACK_PREFIX) }
-            if (guidance == null) return@repeat
-            val direction = guidance.removePrefix(DraugenHunt.TRACK_PREFIX).removeSuffix(".")
+            if (!handler.inventory.clickItem(1, DraugenHunt.EMPTY) || !waitFor(4.seconds) {
+                    guidance = inbox.asSequence().map { (it.message as GameChatboxMessageWriter).message.toString() }
+                        .firstOrNull { it == DraugenHunt.FOUND || it.startsWith(DraugenHunt.TRACK_PREFIX) }
+                    guidance != null
+                }) return@withTimeoutOrNull false
+            if (guidance == DraugenHunt.FOUND) return@repeat
+            val direction = checkNotNull(guidance).removePrefix(DraugenHunt.TRACK_PREFIX).removeSuffix(".")
             val dx = when { "east" in direction -> 1; "west" in direction -> -1; else -> 0 }
             val dy = when { "north" in direction -> 1; "south" in direction -> -1; else -> 0 }
             val origin = bot.position
-            val next = listOf(8, 5, 3, 1).map { origin.translate(dx * it, dy * it) }
-            if (next.none { visited.add(it) && handler.webWalkTo(it, radius = 0, attempts = 1, fallback = false) }) return false
+            // Bearings can rule out areas even when the Butterfly moves between talisman uses.
+            val matches = possibleAreas.filter { bearingCanReach(it.x - origin.x, dx) && bearingCanReach(it.y - origin.y, dy) }
+            if (matches.isNotEmpty()) possibleAreas = matches
+            val area = possibleAreas.filterNot { it in approached }.minByOrNull { origin.computeLongestDistance(it) }
+            if (area != null && (possibleAreas.none { origin.isWithinDistance(it, DraugenHunt.WANDER_RADIUS + 4) } ||
+                    localSteps >= 10 || stalled >= 2)) {
+                approached.add(area)
+                if (withTimeoutOrNull(120.seconds) {
+                        handler.webWalkTo(area, radius = 4, bank = BankAccess.NONE, fallback = false)
+                    } == true) {
+                    recent.clear()
+                    localSteps = 0
+                    stalled = 0
+                }
+                return@repeat
+            }
+            localSteps++
+            if (followDraugenHint(dx, dy, recent)) {
+                stalled = 0
+            } else if (++stalled >= 6) {
+                return@withTimeoutOrNull false
+            }
+        }
+        false
+    } == true
+
+    private fun bearingCanReach(delta: Int, step: Int): Boolean = when (step) {
+        -1 -> delta < DraugenHunt.WANDER_RADIUS
+        1 -> delta > -DraugenHunt.WANDER_RADIUS
+        else -> abs(delta) <= DraugenHunt.WANDER_RADIUS
+    }
+
+    private suspend fun followDraugenHint(dx: Int, dy: Int, recent: ArrayDeque<Position>): Boolean {
+        val origin = bot.position
+        for ((forward, side) in listOf(8 to 0, 5 to 0, 5 to -3, 5 to 3, 3 to 0, 1 to 0, 2 to -3, 2 to 3)) {
+            if (!live()) return false
+            val next = origin.translate(forward * dx + side * dy, forward * dy - side * dx)
+            if (next in recent || !LadderDestination.canLand(next)) continue
+            val walk = bot.navigator.navigate(next, true)
+            try {
+                waitFor(10.seconds) { walk.isDone }
+            } finally {
+                if (bot.navigator.currentPending === walk) {
+                    bot.navigator.cancel()
+                    bot.walking.clear()
+                }
+            }
+            if (bot.position != origin) {
+                if (recent.size == 8) recent.removeFirst()
+                recent.addLast(origin)
+                return true
+            }
         }
         return false
+    }
+
+    private suspend fun fightDraugen(prey: DraugenHunt.Draugen): Boolean = try {
+        withTimeoutOrNull(150.seconds) {
+            var nextAttackCheck = 0L
+            while (live() && prey.state == EntityState.ACTIVE && prey.isAlive) {
+                eating.attend()
+                if (bot.healthPercent <= 45 && !handler.inventory.eatAnyFood()) return@withTimeoutOrNull false
+                val now = System.currentTimeMillis()
+                if (now >= nextAttackCheck && (bot.combat.target !== prey ||
+                        !bot.world.collisionManager.reached(bot, prey, InteractionPolicy.STANDARD_SIZE))) {
+                    nextAttackCheck = now + 5_000L
+                    handler.interactions.interactLocally(2, prey, timeout = 5.seconds, allowed = ::live)
+                }
+                delay(400)
+            }
+            bot.inventory.contains(DraugenHunt.CHARGED)
+        } == true
+    } finally {
+        eating.stopAttending()
     }
 
     private suspend fun talk(id: Int, options: List<String>, done: () -> Boolean): Boolean {

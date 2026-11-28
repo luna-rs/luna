@@ -7,6 +7,7 @@ import api.predef.*
 import api.predef.ext.scheduleOnce
 import game.skill.crafting.textileCrafting.TextileType
 import io.luna.game.event.impl.DefaultTabOpenedEvent
+import io.luna.game.event.impl.LogoutEvent
 import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
@@ -55,6 +56,7 @@ useItem(ManniTrial.LOW_ALCOHOL_KEG).onItem(ManniTrial.KEG) { ManniTrial.swap(plr
 
 item1(DraugenHunt.EMPTY) { DraugenHunt.track(plr) }
 item1(DraugenHunt.CHARGED) { plr.sendMessage("The Draugen's essence is already inside the talisman.") }
+on(LogoutEvent::class) { DraugenHunt.logout(plr) }
 NpcCombatHandler.typeMap[DraugenHunt.Draugen::class] = NpcCombatReceiver().apply {
     afterDamage { (this as DraugenHunt.Draugen).defeatedBy(it.attacker) }
 }

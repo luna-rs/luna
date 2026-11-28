@@ -17,6 +17,7 @@ import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.NpcAggressionProfile
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.combat.CombatRestriction
+import io.luna.game.model.mob.movement.wandering.WanderingFrequency
 
 /**
  * Sigli's talisman tracks an individual Draugen and stores proof that its owner defeated it.
@@ -31,9 +32,14 @@ object DraugenHunt {
     const val OFFER = "Ask about the Huntsman's trial"
     const val ACCEPT = "Yes, I'll hunt the Draugen."
     const val TRACK_PREFIX = "The talisman guides you "
-    private val trackingAreas = listOf(Position(2688, 3572), Position(2720, 3616), Position(2656, 3616),
+    const val FOUND = "The Draugen is here! Beware!"
+    private const val BUTTERFLY = 1280
+    internal const val WANDER_RADIUS = 20
+    // Saved area numbers are one-based; keep these entries in order.
+    internal val trackingAreas = listOf(Position(2688, 3572), Position(2720, 3616), Position(2656, 3616),
         Position(2720, 3680))
-    private var Player.trail by Attr.nullableObj(Position::class)
+    private var Player.trailArea by Attr.int().persist("fremennik_trials_draugen_area")
+    private var Player.butterfly by Attr.nullableObj(Butterfly::class)
     private var Player.prey by Attr.nullableObj(Draugen::class)
 
     fun offer(player: Player) {
@@ -77,15 +83,17 @@ object DraugenHunt {
     fun track(player: Player) {
         if (!hunting(player) || player.z != 0) return
         val current = player.prey
-        if (current != null && current.canFight(player)) {
-            player.sendMessage("The Draugen is here! Beware!")
-            return
-        }
-        val trail = player.trail ?: trackingAreas.shuffled().firstNotNullOfOrNull { anchor ->
-            (-5..5).shuffled().firstNotNullOfOrNull { x ->
-                (-5..5).shuffled().map { y -> anchor.translate(x, y) }.firstOrNull(LadderDestination::canLand)
+        if (current != null) {
+            if (current.canFight(player)) {
+                player.sendMessage(FOUND)
+                return
             }
-        }?.also { player.trail = it } ?: return
+            player.prey = null
+            if (current.state == EntityState.ACTIVE && current.isAlive) player.world.npcs.remove(current)
+        }
+        val butterfly = player.butterfly?.takeIf { it.state == EntityState.ACTIVE }
+            ?: startTrail(player) ?: return
+        val trail = butterfly.position
         if (player.position.isWithinDistance(trail, 3)) {
             val spawn = Direction.NESW.firstNotNullOfOrNull { direction ->
                 player.position.translate(1, direction).takeIf { tile ->
@@ -96,7 +104,8 @@ object DraugenHunt {
             val draugen = Draugen(player, spawn)
             if (player.world.npcs.add(draugen)) {
                 player.prey = draugen
-                player.sendMessage("The Draugen is here! Beware!")
+                clearTrail(player)
+                player.sendMessage(FOUND)
                 draugen.combat.attack(player)
             }
             return
@@ -114,10 +123,54 @@ object DraugenHunt {
         player.sendMessage("$TRACK_PREFIX${listOf(northSouth, eastWest).filter(String::isNotEmpty).joinToString("-")}.")
     }
 
-    private fun hunting(player: Player): Boolean = FremennikTrials.active(player) &&
+    private fun hunting(player: Player): Boolean = player.state == EntityState.ACTIVE && player.isAlive &&
+        FremennikTrials.active(player) &&
         FremennikTrials.trialStage(player, Trial.SIGLI) == 1 && player.inventory.contains(EMPTY)
 
+    private fun startTrail(player: Player): Butterfly? {
+        if (player.trailArea !in 1..trackingAreas.size) player.trailArea = (1..trackingAreas.size).random()
+        val butterfly = Butterfly(player, trackingAreas[player.trailArea - 1])
+        return butterfly.takeIf { player.world.npcs.add(it) }?.also { player.butterfly = it }
+    }
+
+    private fun clearTrail(player: Player) {
+        val butterfly = player.butterfly
+        player.butterfly = null
+        if (butterfly?.state == EntityState.ACTIVE) player.world.npcs.remove(butterfly)
+    }
+
+    fun logout(player: Player) {
+        clearTrail(player)
+        val prey = player.prey
+        player.prey = null
+        if (prey?.state == EntityState.ACTIVE && prey.isAlive) player.world.npcs.remove(prey)
+    }
+
     private fun owns(player: Player, id: Int): Boolean = player.inventory.contains(id) || player.bank.contains(id)
+
+    /**
+     * The visible trail wanders from its verified surface anchor and follows one hunter's attempt.
+     *
+     * @author lare96
+     */
+    private class Butterfly(private val owner: Player, anchor: Position) : Npc(owner.context, BUTTERFLY, anchor) {
+        init {
+            respawnTicks = -1
+        }
+
+        override fun getAggressionProfile(): NpcAggressionProfile? = null
+
+        override fun onSpawn() {
+            startWandering(WANDER_RADIUS, WanderingFrequency.NORMAL)
+            world.schedule(1) { task ->
+                if (state != EntityState.ACTIVE) task.cancel()
+                else if (!hunting(owner)) {
+                    clearTrail(owner)
+                    task.cancel()
+                }
+            }
+        }
+    }
 
     /**
      * This adversary belongs to one hunter and clears on logout, retreat or expiration.
@@ -132,7 +185,7 @@ object DraugenHunt {
 
         override fun getAggressionProfile(): NpcAggressionProfile? = null
 
-        override fun canFight(opponent: Mob): Boolean = opponent === owner && isAlive && owner.isAlive &&
+        override fun canFight(opponent: Mob): Boolean = opponent === owner && state == EntityState.ACTIVE && isAlive &&
             hunting(owner) && owner.position.isWithinDistance(position, 15)
 
         override fun onSpawn() {
@@ -140,6 +193,7 @@ object DraugenHunt {
             world.schedule(1) { task ->
                 if (state != EntityState.ACTIVE || !isAlive) task.cancel()
                 else if (!canFight(owner) || ++age >= 1000) {
+                    if (owner.prey === this) owner.prey = null
                     world.npcs.remove(this)
                     task.cancel()
                 }
@@ -151,7 +205,7 @@ object DraugenHunt {
             val slot = owner.inventory.computeIndexForId(EMPTY)
             if (slot >= 0 && FremennikTrials.advanceTrial(owner, Trial.SIGLI, 1, 2)) {
                 owner.inventory.set(slot, Item(CHARGED))
-                owner.trail = null
+                owner.trailArea = 0
                 owner.prey = null
                 owner.sendMessage("The talisman absorbs the Draugen's essence.")
             }
