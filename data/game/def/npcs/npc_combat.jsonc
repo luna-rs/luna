@@ -10166,7 +10166,7 @@
     "poisonous": false,
     "immune_poison": false,
     "hitpoints": 120,
-    "maximum_hit": 20,
+    "maximum_hit": 8,
     "attack_speed": 7,
     "attack_animation": 80,
     "defence_animation": 89,
@@ -10178,11 +10178,11 @@
     "magic_bonus": 0,
     "ranged_bonus": 0,
     "skills": [
-      210,
-      210,
+      70,
+      70,
       70,
       1,
-      210
+      70
     ],
     "bonuses": [
       20,
