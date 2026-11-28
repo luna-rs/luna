@@ -25,8 +25,9 @@ import java.util.Map;
  * <b>Prices</b> are what the bot itself last paid and last got for an item in a trade with another player. They are
  * about the world, so they go by real time, and one older than {@link #PRICE_KEPT} is forgotten.
  * <p>
- * <b>Lessons</b> are tricks the bot fell for. Each time makes it {@link #wiseTo(Lesson) wiser} to that trick whoever
- * tries it next, and the lesson wears off over months of play.
+ * <b>Lessons</b> are tricks the bot fell for and dangers it found out the hard way. Each time makes it
+ * {@link #wiseTo(Lesson) wiser} to that trick whoever tries it next, or readier for that danger, and the lesson wears
+ * off over months of play.
  * <p>
  * The number of monsters and prices is limited by how intelligent the bot is. When a limit is reached, the monster it
  * remembers least or the oldest price makes room.
@@ -55,7 +56,7 @@ public final class BotKnowHowMemory implements BotMemoryPart {
     }
 
     /**
-     * A trick a bot can fall for and learn from.
+     * A trick or a danger a bot can fall for and learn from.
      */
     public enum Lesson {
 
@@ -72,7 +73,12 @@ public final class BotKnowHowMemory implements BotMemoryPart {
         /**
          * Taking Zamorak's wine from under its guardians. Once burned, never forgotten.
          */
-        WINE_THEFT(1.0, 0);
+        WINE_THEFT(1.0, 0),
+
+        /**
+         * Going into the Karamja jungle without a cure. A tribesman's poison kills a bot that can't cure it.
+         */
+        JUNGLE_POISON(0.5, hours(720));
 
         /**
          * The share of what the bot has left to learn that falling for the trick once teaches it.
