@@ -1,0 +1,2 @@
+# The drift test compares this snapshot byte-for-byte with generated LF output.
+src/test/resources/api/bot/webwalk/obstacles.jsonc text eol=lf

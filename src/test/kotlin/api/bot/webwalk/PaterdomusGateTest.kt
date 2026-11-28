@@ -3,13 +3,14 @@ package api.bot.webwalk
 import api.bot.webwalk.generate.WebWalkDoorGenerator
 import api.bot.webwalk.model.EdgeType
 import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
-import java.nio.file.Files
 import java.nio.file.Path
 
 /**
  * Checks that the Paterdomus members fence and temple doors generate usable native crossings.
+ *
+ * The door placements come from the 377 cache, which must be installed in `data/game/cache`. A missing cache fails the
+ * test rather than skipping it, so a CI run cannot silently lose this coverage.
  *
  * @author lare96
  */
@@ -32,7 +33,7 @@ class PaterdomusGateTest {
             assertEquals(if (gate) WebWalkDoorGenerator.Swing.GATE else WebWalkDoorGenerator.Swing.DOUBLE, it.swing)
         }
 
-        assumeTrue(Files.isRegularFile(Path.of("data/game/cache/main_file_cache.dat")))
+        TestCache.require377()
         val table = WebWalkDoorGenerator.loadMap()
         val placements = table.objectSet.filter { it.objectId in closedIds }
         assertEquals(closedIds, placements.map { it.objectId }.toSet())
