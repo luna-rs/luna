@@ -22,7 +22,9 @@ internal class BotSupplyPurchase(private val bot: Bot, private val handler: BotA
      *
      * @author lare96
      */
-    data class Quote(val item: Item, val unitPrice: Long, val coins: Long, val direct: Boolean)
+    data class Quote(val item: Item, val unitPrice: Long, val coins: Long, val direct: Boolean) {
+        val alternate: Boolean get() = direct
+    }
 
     fun shopQuote(id: Int, amount: Int): Quote? =
         BotSupplySources.quote(bot, id, amount)?.takeIf { it.quantity >= amount }?.let {
@@ -40,6 +42,8 @@ internal class BotSupplyPurchase(private val bot: Bot, private val handler: BotA
         return offers.asSequence().filter { it.quantity >= amount && it.unitPrice in 1..Int.MAX_VALUE.toLong() }
             .minByOrNull { it.unitPrice }?.let { Quote(Item(id, amount), it.unitPrice, it.unitPrice * amount, true) }
     }
+
+    fun alternateQuote(id: Int, amount: Int): Quote? = directQuote(id, amount)
 
     suspend fun buy(quote: Quote, allowed: () -> Boolean) {
         val item = quote.item
