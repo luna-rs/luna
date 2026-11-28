@@ -5,6 +5,8 @@ import game.content.brimhavenArena.BrimhavenArena
 import game.content.dragonSlayer.DragonSlayerShip
 import game.content.ernestTheChicken.DraynorManor
 import game.content.ernestTheChicken.ManorLeverPuzzle
+import game.content.fremennikTrials.SwensenMaze
+import game.content.fremennikTrials.WarriorTrial
 import game.content.miningGuild.MiningGuild
 import io.luna.game.action.impl.ClimbAction
 import io.luna.game.event.impl.ObjectClickEvent
@@ -72,7 +74,15 @@ fun climb(plr: Player, ladder: GameObject, up: Boolean) {
     if (ladder.id == DraynorManor.LADDER_UP || ladder.id == DraynorManor.LADDER_DOWN) {
         ManorLeverPuzzle.reset(plr)
     }
-    plr.submitAction(ClimbAction(plr, destination, dir, message))
+    when {
+        ladder.id == SwensenMaze.EXIT && up ->
+            plr.submitAction(ClimbAction(plr, destination, dir, message, SwensenMaze::climbedOut))
+        ladder.id == WarriorTrial.DOWN && !up && destination == WarriorTrial.arena ->
+            plr.submitAction(ClimbAction(plr, destination, dir, message, WarriorTrial::entered))
+        ladder.id == WarriorTrial.UP && up ->
+            plr.submitAction(ClimbAction(plr, destination, dir, message, WarriorTrial::exited))
+        else -> plr.submitAction(ClimbAction(plr, destination, dir, message))
+    }
 }
 
 /**
