@@ -44,6 +44,8 @@ class CombatCampBehavior(private val script: NpcCombatScript, private val accept
     private var rivalUntil = 0L
     private var partner: Player? = null
     private var talkedUntil = 0L
+    /** The tick this camp was last looked after. A longer gap means the bot was away, and that time doesn't count. */
+    private var lastTick = -1L
 
     val tone: Tone get() = when {
         mean -> Tone.MEAN
@@ -74,7 +76,15 @@ class CombatCampBehavior(private val script: NpcCombatScript, private val accept
             lostLives.clear()
             rival = null
             crowded = false
+        } else if (lastTick >= 0 && now - lastTick > AWAY_TICKS) {
+            // Back from a bank trip or a pause: only time spent here counts, and the camp is looked at afresh.
+            val away = now - lastTick
+            if (poorSince >= 0) poorSince += away
+            lastKill += away
+            crowded = false
+            nextSample = now
         }
+        lastTick = now
         BotConversations.tick(bot)
         if (!script.canSocialize()) return
         if (now >= rivalUntil || rival?.let { !nearby(it) } == true) rival = null
@@ -152,7 +162,9 @@ class CombatCampBehavior(private val script: NpcCombatScript, private val accept
     }
 
     fun shouldLeave(): Boolean {
-        if (!crowded || poorSince < 0 || holdingConversation || bot.combat.inCombat()) return false
+        // A bot just back has not looked at the camp yet; what it saw before it went away is out of date.
+        if (!crowded || poorSince < 0 || holdingConversation || bot.combat.inCombat() ||
+            lastTick < 0 || now - lastTick > AWAY_TICKS) return false
         val intelligence = bot.personality.intelligence
         val seconds = when {
             mean -> 150 + 150 * bot.personality.confidence
@@ -306,6 +318,9 @@ class CombatCampBehavior(private val script: NpcCombatScript, private val accept
     }
 
     companion object : BotChatHandler {
+        /** A gap between camp ticks longer than this, 30 seconds, means the bot was away from the camp. */
+        private const val AWAY_TICKS = 50L
+
         // Only deadlines are shared. Participants and conversations remain owned by their normal script/speech state.
         private val nextCampConversation = EnumMap<SubZone, Long>(SubZone::class.java)
         private val hello = Regex("\\b(hi|hey|hello|sup|yo)\\b")
