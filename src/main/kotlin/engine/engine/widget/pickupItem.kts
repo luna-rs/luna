@@ -5,6 +5,7 @@ import game.content.dwarfCannon.DwarfCannon
 import game.content.mageArena.MageArena
 import game.content.heroesQuest.HeroesProofs
 import game.content.heroesQuest.HeroesQuest
+import game.content.murderMystery.MurderEvidence
 import game.content.treasureTrails.TreasureTrails
 import game.player.Messages
 import game.player.Sound
@@ -51,6 +52,7 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
         !TreasureTrails.canAcquire(plr, pickupItem.id) -> Unit
         pickupItem.id == HeroesQuest.FIRE_FEATHER && !HeroesProofs.canTakeFeather(plr) -> Unit
         ZamorakWine.onPickup(plr, groundItem) -> Unit
+        MurderEvidence.takeFromScene(plr, groundItem) -> Unit
 
         !plr.inventory.hasSpaceFor(pickupItem) -> plr.sendMessage(Messages.inventoryFull())
 

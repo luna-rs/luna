@@ -2592,12 +2592,12 @@
   {
     "id": 1796, // Silver necklace
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 1797, // Silver necklace
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 1823, // Waterskin(4)
