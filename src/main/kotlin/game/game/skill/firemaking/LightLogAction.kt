@@ -59,7 +59,7 @@ class LightLogAction(plr: Player, val log: Log, val removeLog: Boolean, val logI
                     return false
                 }
                 logGroundItem = groundLog?.takeIf { it.position == mob.position && it.isVisibleTo(mob) }
-                if (groundLog != null && logGroundItem == null) return false
+                    ?: return false
                 mob.sendMessage("You light the ${itemName(logId).lowercase()}...")
                 return true
             }
