@@ -27,7 +27,9 @@ import java.util.Random
  *   [api.bot.webwalk.plan.PlannerCosts.bankTicks]. The free home teleport goes to Varrock west bank, so for most bots that is
  *   the nearest bank and the walk there is short, and the question is whether the trip from Varrock is cheaper.
  * - The trip by the bank is also taken, whatever it costs, to withdraw a knife for a trip that ends where a web is
- *   expected, because the cost of the trip doesn't count the webs past its end.
+ *   expected, because the cost of the trip doesn't count the webs past its end, and to withdraw the weapon for ground
+ *   where the bot fights what attacks it (see [api.bot.webwalk.plan.ArmedGround]), because the cost doesn't count a
+ *   death.
  *
  * The costs that are compared vary a little with the intelligence of the bot, which may be given a trip that is not the best
  * (see [WebWalkPlanner]), so a less intelligent bot's choice is a little noisy. They are the costs of the trips as the search
@@ -84,7 +86,8 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
             ?: return TripPlan.NoTrip("$route.")
         // What the bot avoids depends only on what it carries, so every snapshot of the trip avoids the same ground.
         val avoided = carried.avoided
-        if (TripNeeds.of(first, top, expected).withdrawal(carried) == null) {
+        val needs = TripNeeds.of(first, top, expected)
+        if (needs.withdrawal(carried) == null) {
             return TripPlan.Direct(planner.refine(first, random, avoided))
         }
 
@@ -122,7 +125,8 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
                               ?: "with what the bot carries")
         }
         val fetchesBlade = BotConditions.SLASH_WEB in expected && candidate.withdrawal.any { it.id == Web.KNIFE }
-        if (direct != null && candidate.cost >= direct.cost && !fetchesBlade) {
+        val fetchesWeapon = needs.weapon != null && candidate.withdrawal.any { it.id == needs.weapon }
+        if (direct != null && candidate.cost >= direct.cost && !fetchesBlade && !fetchesWeapon) {
             return TripPlan.Direct(planner.refine(direct, random, avoided), candidate)
         }
         // The trip from the bank is planned again at the bank, and refined then.

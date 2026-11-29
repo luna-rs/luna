@@ -6,6 +6,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.BotActionHandler
 import api.bot.webwalk.model.EdgeType
 import api.bot.webwalk.model.TeleportKind
+import api.bot.webwalk.plan.AvoidedGround
 import api.bot.webwalk.plan.BotCapabilities
 import api.bot.webwalk.plan.CapabilitySnapshot
 import api.bot.webwalk.plan.PlanLeg
@@ -48,17 +49,22 @@ import io.luna.game.model.`object`.GameObject
  * Nothing is retried beyond a door that fails to open, and the walk stops at the first leg that fails. The bot is also done
  * as soon as it is within the radius of the destination, even if the plan has legs left.
  *
+ * A plan that walks over [danger] saves the bot's run energy for it: the bot walks up to it, runs through it, and runs
+ * again once past the last of it. A bot under attack runs anyway.
+ *
  * @param bot The bot.
  * @param handler The actions of the bot.
  * @param destination Where the bot is going.
  * @param radius How close to the destination, in tiles on the same plane, is close enough.
+ * @param danger The reach of monsters that the bot runs past (see [api.bot.action.BotRoadDanger.dangerGround]).
  *
  * @author Hydrozoa
  */
 class WebWalkExecutor(private val bot: Bot,
                       private val handler: BotActionHandler,
                       private val destination: Position,
-                      private val radius: Int = 0) {
+                      private val radius: Int = 0,
+                      private val danger: AvoidedGround = AvoidedGround.NONE) {
 
     companion object {
 
@@ -115,9 +121,16 @@ class WebWalkExecutor(private val bot: Bot,
      * @return How it went.
      */
     suspend fun execute(plan: WebWalkPlan): WebWalkResult {
+        val lastDanger = if (danger.isEmpty) -1 else
+            plan.legs.indexOfLast { it.type == EdgeType.WALK && danger.crosses(it.from, it.to) }
         for ((index, leg) in plan.legs.withIndex()) {
             if (atDestination()) {
                 return done(plan, index, "Arrived early, before leg ${index + 1} of ${plan.legs.size}.")
+            }
+            if (leg.type == EdgeType.WALK && index <= lastDanger) {
+                pace(leg)
+            } else if (index == lastDanger + 1 && lastDanger >= 0) {
+                handler.widgets.clickRunning(true)
             }
             val next = plan.legs.getOrNull(index + 1)
             val requirementsFailure = unmet(leg)
@@ -145,6 +158,16 @@ class WebWalkExecutor(private val bot: Bot,
                                  plan, plan.legs.size, failure = WebWalkFailure.EXECUTION)
         }
         return done(plan, plan.legs.size, "Arrived.")
+    }
+
+    /**
+     * Runs over [danger] and walks up to it, or runs anyway while something attacks the bot.
+     */
+    private fun pace(leg: PlanLeg) {
+        val run = danger.crosses(leg.from, leg.to) || bot.combat.inCombat()
+        if (bot.walking.isRunning != run) {
+            handler.widgets.clickRunning(run)
+        }
     }
 
     /**

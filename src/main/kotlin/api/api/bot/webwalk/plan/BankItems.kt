@@ -1,5 +1,6 @@
 package api.bot.webwalk.plan
 
+import api.bot.action.BotRoadDanger
 import game.item.degradable.jewellery.TeleportJewellery
 import api.bot.webwalk.model.SpecialTeleport
 import game.obj.webs.Web
@@ -16,8 +17,9 @@ import io.luna.game.model.mob.bot.Bot
  * [api.bot.webwalk.walk.BankWithdrawal.view]).
  *
  * Only the following items are kept: coins, runes and combination runes, teleport jewellery, the other items that
- * teleport spells take, and knives, which cut webs. They are kept in the order of the bank, so that the runes a spell
- * would take from them are the same as from the whole bank.
+ * teleport spells take, knives, which cut webs, and the weapon the bot fetches for a walk where it fights what attacks
+ * it (see [BotRoadDanger]). They are kept in the order of the bank, so that the runes a spell would take from them are
+ * the same as from the whole bank.
  *
  * @property items The items, in the order of the bank.
  *
@@ -52,7 +54,10 @@ class BankItems(val items: List<Item>) {
          * @param bot The bot.
          * @return The copy.
          */
-        fun of(bot: Bot): BankItems = BankItems(bot.bank.mapNotNull { item -> item?.takeIf { it.id in IDS } })
+        fun of(bot: Bot): BankItems {
+            val weapon = BotRoadDanger.bankedWeapon(bot)
+            return BankItems(bot.bank.mapNotNull { item -> item?.takeIf { it.id in IDS || it.id == weapon } })
+        }
     }
 
     /**

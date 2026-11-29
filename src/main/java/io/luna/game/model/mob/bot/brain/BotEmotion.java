@@ -169,7 +169,7 @@ public final class BotEmotion {
      * How much respect a kind of monster has to have earned by killing the bot before the bot runs from the next one
      * that attacks it. One death is enough; the respect fades over a day or more of play.
      */
-    private static final double RUN_FROM_KILLER = 0.2;
+    public static final double RUN_FROM_KILLER = 0.2;
 
     /**
      * The active temporary emotion modifiers grouped by emotion type.
