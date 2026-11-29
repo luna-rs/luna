@@ -1,7 +1,5 @@
 package api.bot.action
 
-import api.bot.action.trading.BotFoodDemand
-import api.bot.action.trading.BotTradeIntentions
 import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.waitFor
 import api.bot.SuspendableCondition
@@ -420,7 +418,7 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
      * be selected until the requested amount is satisfied or no more matching food remains.
      *
      * When [retry] is enabled and no food matches the requested heal range, the bank is scanned again without heal
-     * restrictions. If no withdrawal succeeds, the bot's preferred food is added to its wanted-item list.
+     * restrictions.
      *
      * @param amount The number of food items to withdraw.
      * @param minimumHeal The minimum permitted heal amount.
@@ -435,7 +433,6 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
         retry: Boolean = true
     ): Boolean {
         var currentAmount = amount.coerceAtLeast(1)
-        val previousFood = bot.inventory.filterNotNull().filter { it.id in Food.ID_TO_FOOD }.sumOf { it.amount }
 
         fun resolveWithdrawList(min: Int, max: Int): List<Item> {
             val withdraw = ArrayList<Item>()
@@ -471,18 +468,6 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
             if (withdraw(item)) {
                 success = true
             }
-        }
-
-        val requested = amount.coerceAtLeast(1)
-        val moved = (bot.inventory.filterNotNull().filter { it.id in Food.ID_TO_FOOD }.sumOf { it.amount } -
-            previousFood).coerceAtLeast(0)
-        if (!success || moved < requested || BotFoodDemand.active(bot)) {
-            val minimum = if (retry) 0 else minimumHeal
-            val carried = bot.inventory.filterNotNull().filter {
-                Food.ID_TO_FOOD[it.id]?.heal?.let { heal -> heal in minimum..maximumHeal } == true
-            }.sumOf { it.amount }
-            BotTradeIntentions.requestFood(bot, maxOf(requested, carried + (requested - moved).coerceAtLeast(0)),
-                minimum, maximumHeal)
         }
         return success
     }

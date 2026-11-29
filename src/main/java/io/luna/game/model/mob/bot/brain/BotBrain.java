@@ -1,6 +1,6 @@
 package io.luna.game.model.mob.bot.brain;
 
-import api.bot.action.FoodSupplyAcquisition;
+import api.bot.action.food.BotFood;
 import api.bot.script.BotGoals;
 import api.bot.script.BotScript;
 import api.bot.action.BotBankSpace;
@@ -97,6 +97,7 @@ public class BotBrain {
     public BotCoordinator process(Bot bot) {
         // The brain is only asked while the script stack is empty, so whatever the last choice started is over.
         BotDiaryMemory diary = bot.getMemory().getDiary();
+        BotFood.closing(bot);
         BotDiaryMemory.Closed closed = diary.isOpen() ? diary.end(standing(bot)) : null;
         if (closed != null) {
             bot.getMemory().getOutlook().sessionEnded(closed.wealth());
@@ -157,9 +158,13 @@ public class BotBrain {
         if (coverage != null) {
             return session(BotActivity.PKING, owner -> owner.getScriptStack().push(coverage));
         }
-        BotScript foodRestock = FoodSupplyAcquisition.idleScript(bot);
-        if (foodRestock != null) {
-            return owner -> owner.getScriptStack().push(foodRestock);
+        BotCoordinator afterSession = BotFood.afterSession(bot);
+        if (afterSession != null) {
+            return afterSession;
+        }
+        BotActivity plannedFight = BotFood.plannedFight(bot);
+        if (plannedFight != null) {
+            return session(plannedFight, plannedFight.getCoordinator());
         }
         BotScript minigame = MinigameCoverage.idleScript(bot);
         if (minigame != null) {
@@ -170,7 +175,8 @@ public class BotBrain {
         if (activity == null) {
             activity = BotActivity.SOCIALIZING;
         }
-        return session(activity, activity.getCoordinator());
+        BotCoordinator food = BotFood.beforeFight(bot, activity);
+        return food != null ? food : session(activity, activity.getCoordinator());
     }
 
     /**

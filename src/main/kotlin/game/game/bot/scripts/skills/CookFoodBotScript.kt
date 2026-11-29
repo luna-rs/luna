@@ -4,7 +4,6 @@ import api.bot.Suspendable.waitFor
 import io.luna.game.model.mob.bot.Bot
 import api.bot.script.InventoryBotScript
 import api.bot.action.BotPieMaintenance
-import api.bot.action.FoodSupplyAcquisition
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.productionBatch
 import engine.bot.speech.BotConversationPool.ConversationSpeech
@@ -74,6 +73,11 @@ class CookFoodBotScript(
     companion object {
 
         /**
+         * The most meals a saved owned-food batch may still cook.
+         */
+        private const val MAX_MEAL_BATCH = 100
+
+        /**
          * Saved optional factory-selected food alongside the inherited duration and candidate zones.
          * An absent food field retains the automatic selection used by legacy snapshots.
          *
@@ -91,7 +95,7 @@ class CookFoodBotScript(
             override fun load(data: JsonObject) {
                 super.load(data)
                 food = data.get("food")?.takeUnless { it.isJsonNull }?.asString?.let { Food.valueOf(it) }
-                mealBatch = data.get("mealBatch")?.asInt?.coerceIn(0, FoodSupplyAcquisition.TARGET) ?: 0
+                mealBatch = data.get("mealBatch")?.asInt?.coerceIn(0, MAX_MEAL_BATCH) ?: 0
                 legacyMealLoaded = data.get("mealsRemaining") == null && data.get("mealLoaded")?.asBoolean == true
                 mealsRemaining = data.get("mealsRemaining")?.asInt?.coerceIn(0, mealBatch)
                     ?: if (legacyMealLoaded) 0 else mealBatch

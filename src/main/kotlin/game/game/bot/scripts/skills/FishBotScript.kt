@@ -3,7 +3,6 @@ package game.bot.scripts.skills
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotPotionSupport
 import api.bot.action.BotPotionTrip
-import api.bot.action.FoodSupplyAcquisition
 import api.bot.script.ProfitGatheringGoal
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTradeManager
@@ -115,6 +114,11 @@ class FishBotScript(
         private const val SPOT_CLICK_ATTEMPTS = 3
 
         /**
+         * The most fish a saved food-reserve catch may still aim for.
+         */
+        private const val MAX_RESERVE_CATCH = 100
+
+        /**
          * Maps each fishing tool to the NPC fishing spots that use it as their first-click action.
          */
         val FIRST_CLICK_SPOTS: ImmutableSetMultimap<Tool, Int> = buildSpots { it.firstOption }
@@ -163,7 +167,7 @@ class FishBotScript(
                 super.load(data)
                 tool = Tool.valueOf(data.get("tool").asString)
                 gatherKarambwanBait = data.get("gatherKarambwanBait")?.asBoolean ?: false
-                reserveCatchTarget = data.get("reserveCatchTarget")?.asInt?.coerceIn(0, FoodSupplyAcquisition.TARGET) ?: 0
+                reserveCatchTarget = data.get("reserveCatchTarget")?.asInt?.coerceIn(0, MAX_RESERVE_CATCH) ?: 0
                 bycatchLanded = data.get("bycatchLanded")?.asInt?.coerceAtLeast(0) ?: 0
                 bycatchOpeningStock = data.get("bycatchOpeningStock")?.asInt?.coerceAtLeast(0) ?: 0
             }
