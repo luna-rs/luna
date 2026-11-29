@@ -11,7 +11,9 @@ import api.bot.webwalk.model.WebWalkEdge
 import api.bot.webwalk.model.WebWalkGraph
 import api.bot.webwalk.model.WebWalkNode
 import api.bot.webwalk.walk.crossing.BorderGateCrossing
+import api.bot.webwalk.walk.crossing.ShiloVillageTravelCrossing
 import engine.controllers.WildernessLocatableController
+import game.obj.entrances.ShiloVillageTravel
 import io.luna.game.model.Position
 import io.luna.game.model.area.SimpleBoxArea
 import java.util.PriorityQueue
@@ -185,6 +187,11 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * The most coins that one edge of the graph costs, such as the fare of a ship or a toll, or `0` if none costs any.
      */
     private val largestFare: Int = graph.edges.maxOfOrNull { it.requirements.coins } ?: 0
+
+    /**
+     * The cart quotes its fare from the coin balance on arrival, so the search must track that balance.
+     */
+    private val hasShiloCart = graph.edges.any { it.action?.handler == ShiloVillageTravelCrossing.ID }
 
     /**
      * The fairy rings, with the number of their nodes.
@@ -480,8 +487,9 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      */
     private fun budget(snapshot: CapabilitySnapshot, teleports: List<IndexedTeleport>): Budget {
         val largest = HashMap<Resource, Int>()
-        if (largestFare > 0) {
-            largest[Resource.Item(CapabilitySnapshot.COINS)] = largestFare
+        val coins = Resource.Item(CapabilitySnapshot.COINS)
+        if (hasShiloCart || largestFare > 0) {
+            largest[coins] = largestFare
         }
         for (indexed in teleports) {
             val spend = snapshot.teleportSpends[indexed.teleport.id] ?: continue
@@ -492,7 +500,9 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             is Resource.Item -> snapshot.items[resource.id] ?: 0
             is Resource.Charge -> snapshot.charges[resource.name] ?: 0
         }
-        val counted = largest.filter { (resource, most) -> held(resource).toLong() < costs.abundantUses.toLong() * most }
+        val counted = largest.filter { (resource, most) ->
+            (resource == coins && hasShiloCart) || held(resource).toLong() < costs.abundantUses.toLong() * most
+        }
             .keys.toList()
         val index = counted.withIndex().associate { it.value to it.index }
 
@@ -568,7 +578,8 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
         // where it ends.
         fun step(from: Label, to: Int, type: EdgeType, ticks: Double, extra: Double, action: EdgeAction? = null,
                  teleport: TeleportDefinition? = null, ring: FairyRing? = null, exposed: Boolean = true,
-                 requirements: Requirements = Requirements.NONE, target: Position? = null, spend: IntArray? = null) {
+                 requirements: Requirements = Requirements.NONE, target: Position? = null, spend: IntArray? = null,
+                 fare: Int = requirements.coins) {
             val exposure = if (exposed) ticks else 0.0
             val arrival = target ?: position(to)
             val arrivalLevel = if (target != null) WildernessLocatableController.levelAt(target) else level(to)
@@ -577,7 +588,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             val cost = ticks + extra + wildernessPenalty(level(from.node), arrivalLevel, exposure) + avoided
             val key = (from.node * 31 + to) * 31 + type.ordinal + (teleport?.id?.hashCode() ?: 0) + (target?.hashCode() ?: 0)
             relax(from, to, PlanLeg(type, position(from.node), arrival, cost, action, teleport, ring, requirements), key,
-                  spend, requirements.coins)
+                  spend, fare)
         }
 
         // A teleport doesn't cost the same from everywhere: one that lands in the wilderness costs the wilderness entry penalty
@@ -621,9 +632,12 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
                     if (!request.snapshot.meets(requirements, here)) {
                         continue
                     }
+                    val fare = if (edge.action?.handler == ShiloVillageTravelCrossing.ID) {
+                        ShiloVillageTravel.fare(label.left[budget.coinIndex])
+                    } else requirements.coins
                     val ticks = baseTicks(edge, node, indexed.to)
                     step(label, indexed.to, edge.type, ticks, requirements.coins * costs.coinWeight, edge.action,
-                         requirements = requirements)
+                         requirements = requirements, fare = fare)
                 }
                 request.endLinks[node]?.forEach { step(label, end, EdgeType.WALK, it.ticks.toDouble(), 0.0, target = it.destination) }
                 ringByNode[node]?.let { ring ->
