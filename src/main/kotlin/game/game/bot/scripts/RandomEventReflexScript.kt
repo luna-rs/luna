@@ -110,7 +110,8 @@ class RandomEventReflexScript @JvmOverloads constructor(
     private fun canRespond(encounter: RandomEventEncounter): Boolean =
         bot.state == EntityState.ACTIVE && RandomEvents.encounter(bot) === encounter &&
             encounter.awaitingResponse && encounter.npc.state == EntityState.ACTIVE &&
-            (dwarfAttacking(encounter) || ActionSafety.NON_COMBAT.allows(bot) &&
+            (if (dwarfAttacking(encounter)) ActionSafety.COMBAT.allows(bot)
+            else ActionSafety.NON_COMBAT.allows(bot) &&
                 (encounter is CandlelightRandomEvent || !bot.emotions.isNervousAboutHp))
 
     /**
