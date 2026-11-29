@@ -73,6 +73,7 @@ internal class NpcSpawnFileParser : JsonFileParser<PersistentNpc>(PATH) {
                 checkIndoorsSpawns(tokenObjects)
                 tokenObjects.forEach { world.npcs.add(it) }
                 engine.bot.coordinator.EquipmentDropSources.installSpawns(tokenObjects)
+                api.bot.action.BotJungleCure.installSpawns(tokenObjects)
             }
             logger.debug("Loaded ${tokenObjects.size} global NPC spawns!")
         }

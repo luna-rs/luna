@@ -297,7 +297,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             chosen = options.values.toList()[random.nextInt(options.size)]
         }
         val plan = WebWalkPlan(chosen.legs, chosen.legs.sumOf { it.cost })
-        return if (refine) refine(plan, random) else plan
+        return if (refine) refine(plan, random, snapshot.avoided) else plan
     }
 
     /**
@@ -308,10 +308,12 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      *
      * @param plan The trip, as the search found it.
      * @param random Where the variation of the waypoints comes from.
+     * @param avoided The ground that the trip was planned around (see [CapabilitySnapshot.avoided]), so that a shortened
+     * walk doesn't cut back across it.
      * @return The refined trip, with the cost of its new legs.
      */
-    fun refine(plan: WebWalkPlan, random: Random = Random()): WebWalkPlan {
-        val legs = scatter(shorten(plan.legs), random)
+    fun refine(plan: WebWalkPlan, random: Random = Random(), avoided: AvoidedGround = AvoidedGround.NONE): WebWalkPlan {
+        val legs = scatter(shorten(plan.legs, avoided), random, avoided)
         return WebWalkPlan(legs, legs.sumOf { it.cost })
     }
 
@@ -325,13 +327,14 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      *
      * @return The walk, or `null` if it can't be walked.
      */
-    private fun walk(from: Position, to: Position): PlanLeg? {
+    private fun walk(from: Position, to: Position, avoided: AvoidedGround): PlanLeg? {
         if (from.z != to.z) {
             return null
         }
         val ticks = estimator.ticks(from, to)?.toDouble() ?: return null
         val penalty = wildernessPenalty(WildernessLocatableController.levelAt(from),
-                                        WildernessLocatableController.levelAt(to), ticks)
+                                        WildernessLocatableController.levelAt(to), ticks) +
+                avoidedPenalty(avoided, from, to, ticks)
         return PlanLeg(EdgeType.WALK, from, to, ticks + penalty)
     }
 
@@ -341,9 +344,10 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * that it replaces. Walks in or into [TAVERLEY_DUNGEON] are kept as they are.
      *
      * @param legs The legs of the trip.
+     * @param avoided The ground that the trip was planned around.
      * @return The legs, with the walks that were skipped joined.
      */
-    private fun shorten(legs: List<PlanLeg>): List<PlanLeg> {
+    private fun shorten(legs: List<PlanLeg>, avoided: AvoidedGround): List<PlanLeg> {
         val shortened = ArrayList<PlanLeg>(legs.size)
         var index = 0
         while (index < legs.size) {
@@ -362,7 +366,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
                 val to = legs[end].to
                 if (leg.from.z == to.z && leg.from.computeLongestDistance(to) <= costs.shortcutRadius &&
                     leg.from !in TAVERLEY_DUNGEON && to !in TAVERLEY_DUNGEON) {
-                    val shortcut = walk(leg.from, to)
+                    val shortcut = walk(leg.from, to, avoided)
                     if (shortcut != null && shortcut.cost <= (index..end).sumOf { legs[it].cost } + 1e-9) {
                         joined = shortcut
                         break
@@ -382,9 +386,10 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      *
      * @param legs The legs of the trip.
      * @param random Where the tiles come from.
+     * @param avoided The ground that the trip was planned around.
      * @return The legs, with the waypoints moved.
      */
-    private fun scatter(legs: List<PlanLeg>, random: Random): List<PlanLeg> {
+    private fun scatter(legs: List<PlanLeg>, random: Random, avoided: AvoidedGround): List<PlanLeg> {
         val radius = costs.scatterRadius
         if (radius <= 0) {
             return legs
@@ -403,8 +408,13 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
                     continue
                 }
                 val tile = Position(into.to.x + dx, into.to.y + dy, into.to.z)
-                val first = walk(into.from, tile) ?: continue
-                val second = walk(tile, onward.to) ?: continue
+                if (!avoided.isEmpty &&
+                    ((!avoided.crosses(into.from, into.to) && avoided.crosses(into.from, tile)) ||
+                     (!avoided.crosses(onward.from, onward.to) && avoided.crosses(tile, onward.to)))) {
+                    continue
+                }
+                val first = walk(into.from, tile, avoided) ?: continue
+                val second = walk(tile, onward.to, avoided) ?: continue
                 scattered[index] = first
                 scattered[index + 1] = second
                 break
@@ -573,7 +583,9 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             val exposure = if (exposed) ticks else 0.0
             val arrival = target ?: position(to)
             val arrivalLevel = if (target != null) WildernessLocatableController.levelAt(target) else level(to)
-            val cost = ticks + extra + wildernessPenalty(level(from.node), arrivalLevel, exposure)
+            val avoided = if (type == EdgeType.WALK)
+                avoidedPenalty(request.snapshot.avoided, position(from.node), arrival, exposure) else 0.0
+            val cost = ticks + extra + wildernessPenalty(level(from.node), arrivalLevel, exposure) + avoided
             val key = (from.node * 31 + to) * 31 + type.ordinal + (teleport?.id?.hashCode() ?: 0) + (target?.hashCode() ?: 0)
             relax(from, to, PlanLeg(type, position(from.node), arrival, cost, action, teleport, ring, requirements), key,
                   spend, fare)
@@ -728,6 +740,26 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
         var penalty = exposedTicks * costs.wildernessWalkFactor * (1.0 + level * costs.wildernessLevelScale)
         if (from == 0) {
             penalty += costs.wildernessEntry
+        }
+        return penalty
+    }
+
+    /**
+     * Computes the penalty for walking over ground that the bot would rather avoid. Like the wilderness, it is large so that
+     * bots go around it, but a bot still walks over it when there is no other way.
+     *
+     * @param avoided The ground.
+     * @param from Where the walk starts.
+     * @param to Where it ends.
+     * @param exposedTicks The ticks of the walk.
+     */
+    private fun avoidedPenalty(avoided: AvoidedGround, from: Position, to: Position, exposedTicks: Double): Double {
+        if (avoided.isEmpty || !avoided.crosses(from, to)) {
+            return 0.0
+        }
+        var penalty = exposedTicks * costs.avoidedWalkFactor
+        if (!avoided.covers(from)) {
+            penalty += costs.avoidedEntry
         }
         return penalty
     }
