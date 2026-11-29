@@ -31,7 +31,7 @@ object GliderCrossing : CrossingHandler {
         val id = if (from == GliderSite.LEMANTOLLY_UNDRI) 1800 else 170
         val npc = context.findNpc(from.landing, setOf(id), 8) ?: return "no pilot at $from"
         val bot = context.bot
-        if (bot.overlays.hasWindow() || !context.handler.interactions.interactOnLeg(1, npc))
+        if (!context.closeLeftoverWindows() || !context.handler.interactions.interactOnLeg(1, npc))
             return "could not request a flight from $from"
         if (!waitFor(10.seconds) { bot.overlays.getOverlay(OptionDialogue::class.java) != null })
             return "the pilot did not offer a flight"

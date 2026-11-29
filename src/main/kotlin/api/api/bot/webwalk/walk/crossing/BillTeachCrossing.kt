@@ -30,7 +30,7 @@ object BillTeachCrossing : CrossingHandler {
         if (!BillTeach.canSail(bot)) return "the bot cannot sail with Bill Teach"
         context.walk(leg.from, 0)?.let { return it }
         val bill = context.findNpc(port.deck, setOf(port.npcId), 8) ?: return "Bill Teach is missing at $port"
-        if (bot.overlays.hasWindow()) return "another window is open before talking to Bill Teach"
+        if (!context.closeLeftoverWindows()) return "another window is open before talking to Bill Teach"
 
         val arrived = NativeDialogueControl.own(bot) {
             val previousQueue = bot.dialogues
