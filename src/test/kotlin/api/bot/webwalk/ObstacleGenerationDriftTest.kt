@@ -15,7 +15,7 @@ import java.nio.file.Path
  * body that the committed door files and the 377 cache generate, so a change to either, or to the generator, fails
  * until the snapshot is deliberately refreshed. The body is compared without the [WebWalkWriter.header].
  *
- * A missing cache fails the test instead of skipping it, so CI cannot silently lose this coverage.
+ * CI requires the cache for this check. Local runs skip it when the cache is incomplete.
  *
  * @author lare96
  */

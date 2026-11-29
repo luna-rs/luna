@@ -37,4 +37,6 @@ jobs:
         unzip -q "$RUNNER_TEMP/luna-cache.zip" -d data/game/cache
 
     - name: Build with Gradle Wrapper
+      env:
+        LUNA_REQUIRE_377_CACHE: "true"
       run: ./gradlew test

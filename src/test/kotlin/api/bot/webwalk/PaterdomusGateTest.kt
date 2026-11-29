@@ -9,8 +9,8 @@ import java.nio.file.Path
 /**
  * Checks that the Paterdomus members fence and temple doors generate usable native crossings.
  *
- * The door placements come from the 377 cache, which must be installed in `data/game/cache`. A missing cache fails the
- * test rather than skipping it, so a CI run cannot silently lose this coverage.
+ * The door placements come from the 377 cache in `data/game/cache`. CI requires it. Local runs skip this check if the
+ * cache is incomplete.
  *
  * @author lare96
  */
