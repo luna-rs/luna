@@ -79,6 +79,19 @@ class LegContext(val bot: Bot, val handler: BotActionHandler) {
         world.locator.findNpcs(near, radius, true) { it.id in ids }.firstOrNull()
 
     /**
+     * Closes a window the bot left open, such as a spirit tree's destination menu when the walk that opened it was cut
+     * short. A bot on a walk has nothing open on purpose, and a crossing can't talk through an open window.
+     *
+     * @return Whether no window is open now.
+     */
+    fun closeLeftoverWindows(): Boolean {
+        if (bot.overlays.hasWindow()) {
+            bot.overlays.closeWindows(false)
+        }
+        return !bot.overlays.hasWindow()
+    }
+
+    /**
      * Walks to a position.
      *
      * @param target The position.
