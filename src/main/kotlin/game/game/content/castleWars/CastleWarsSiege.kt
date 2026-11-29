@@ -123,6 +123,12 @@ class CastleWarsSiege(private val game: CastleWarsGame) {
         })
     }
 
+    /**
+     * Checks whether a closed door gave way or the native attack against it is running.
+     */
+    internal fun doorInteractionProgressed(player: Player, door: GameObject): Boolean =
+        !current(door) || player.actions.first(MainDoorAttackAction::class.java)?.door === door
+
     fun mainDoor(player: Player, obj: GameObject, attack: Boolean = false, repair: Boolean = false) {
         if (!allowed(player, obj.position) || !current(obj)) return
         val owner = if (obj.id in 4423..4426 || obj.id in 4431..4432) Team.SARADOMIN else Team.ZAMORAK
