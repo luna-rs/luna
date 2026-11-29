@@ -401,6 +401,11 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
                     continue
                 }
                 val tile = Position(into.to.x + dx, into.to.y + dy, into.to.z)
+                if (!avoided.isEmpty &&
+                    ((!avoided.crosses(into.from, into.to) && avoided.crosses(into.from, tile)) ||
+                     (!avoided.crosses(onward.from, onward.to) && avoided.crosses(tile, onward.to)))) {
+                    continue
+                }
                 val first = walk(into.from, tile, avoided) ?: continue
                 val second = walk(tile, onward.to, avoided) ?: continue
                 scattered[index] = first
