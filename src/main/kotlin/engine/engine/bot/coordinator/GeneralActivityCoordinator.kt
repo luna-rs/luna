@@ -2,6 +2,7 @@ package engine.bot.coordinator
 
 import api.bot.script.BotScript
 import api.predef.*
+import engine.bot.coordinator.skill.MiningScriptFactory
 import game.bot.scripts.BuyCannonBotScript
 import game.bot.scripts.BuyInitiateArmourBotScript
 import game.bot.scripts.ChampionsChallengeBotScript
@@ -55,8 +56,8 @@ import kotlin.time.Duration.Companion.minutes
  * Selects useful general activities from supplies the bot already owns.
  *
  * Owned crystal keys are used at a loaded chest, matched halves can be assembled, and empty water containers
- * are filled toward their wanted-stock target by early-game bots, who can also shear sheep. Wanted buckets of milk
- * and sand use the same native filling task.
+ * are filled toward their wanted-stock target by early-game bots, who can also mine essence or shear sheep.
+ * Wanted buckets of milk and sand use the same native filling task.
  * Owned unsearched bird nests can also be opened and their contents banked. Owned experience lamps are redeemed
  * in the highest eligible skill below 99. Depleted glories can be recharged at the native Fountain of Heroes.
  * Owned mole claws and skins can be exchanged with Wyson before the resulting nests enter ordinary nest searching.
@@ -173,6 +174,7 @@ object GeneralActivityCoordinator : BotCoordinator {
     internal fun starterScript(bot: Bot, duration: Duration): BotScript? {
         if (!bot.isEarlyGame()) return null
         val candidates = buildList<BotScript> {
+            add(MiningScriptFactory.starterEssence(bot, minOf(duration, 20.minutes)))
             if (ShearSheepBotScript.eligible(bot)) add(ShearSheepBotScript(bot, minOf(duration, 20.minutes)))
             for (source in Source.entries) {
                 for (empty in source.emptyIds) {

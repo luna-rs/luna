@@ -21,13 +21,14 @@ import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.skill.mining.Ore
 import game.skill.mining.Ore.*
 import io.luna.game.model.mob.bot.Bot
+import kotlin.time.Duration
 
 /**
  * Mining methods keep each mine's rocks together with its access and personality preferences.
- * Training retains iron-focused efficient personalities and broader casual routes. Profit progresses
- * from essence/basic ores to gold, coal, gems, and high-tier metals. Shilo gem rocks are available to
- * casual trainers and profit miners at level 40. Crafting Guild rocks also require current Crafting 40 and
- * an owned brown apron. The Mining Guild retains its existing preference once accessible.
+ * Training offers essence below level 40 alongside the usual ores. Profit progresses from essence and basic
+ * ores to gold, coal, gems, and high-tier metals. Shilo gem rocks are available to casual trainers and profit
+ * miners at level 40. Crafting Guild rocks also require current Crafting 40 and an owned brown apron.
+ * The Mining Guild retains its existing preference once accessible.
  * Power-mining training selects iron outside the guild; collecting sessions continue to bank their ores.
  * The selected method stays first, with other eligible mines that contain a preferred ore retained for reactive
  * retries. A bot discovers competition after arrival; no occupancy or live-rock estimate changes its first choice.
@@ -35,6 +36,8 @@ import io.luna.game.model.mob.bot.Bot
  * @author lare96
  */
 object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
+    private const val ESSENCE_TRAINING_LEVEL_LIMIT = 40
+
     /**
      * Supported rock types from the subzone definitions; essence is a separate mining method.
      */
@@ -70,6 +73,12 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
 
     override fun getTrainingScript(bot: Bot, level: Int, zones: MutableList<SubZone>): BotScript =
         createScript(bot, level, zones, true)
+
+    /**
+     * Mines and banks essence as a starter activity without a profit gathering goal.
+     */
+    internal fun starterEssence(bot: Bot, duration: Duration): MineBotScript =
+        MineBotScript(bot, setOf(RUNE_ESSENCE), duration, mutableListOf(SubZone.ESSENCE_MINE))
 
     override fun getProfitScript(bot: Bot, level: Int, zones: MutableList<SubZone>): BotScript =
         profitCandidate(bot, level)?.start(zones) ?: VoidBotScript(bot)
@@ -189,8 +198,12 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
                 continue
             }
             val tokens = linkedSetOf<Ore>()
-            val mineOres = if (zone == SubZone.MINING_GUILD && training && efficient && !powerTraining)
-                setOf(COAL, MITHRIL) else desired
+            val mineOres = when {
+                zone == SubZone.ESSENCE_MINE && training && !powerTraining && level < ESSENCE_TRAINING_LEVEL_LIMIT ->
+                    setOf(RUNE_ESSENCE)
+                zone == SubZone.MINING_GUILD && training && efficient && !powerTraining -> setOf(COAL, MITHRIL)
+                else -> desired
+            }
             for (ore in mineOres) {
                 if (ore in supported && ore.level <= level) {
                     tokens.add(ore)
