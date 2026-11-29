@@ -12,6 +12,7 @@ import game.content.partyRoom.dropParty.DropPartyOption
 internal object PartyRoomBotEvent {
     val activity = BotEventActivity(
         name = "Party Room",
+        lobby = DropPartyOption.eventLobby,
         defaultMinutes = 10,
         spawn = { _, _ -> SubZone.PARTY_ROOM.inside },
         prepare = { bot, _ -> bot.applyEventKit() },

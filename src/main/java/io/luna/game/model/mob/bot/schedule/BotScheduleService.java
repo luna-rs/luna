@@ -3,7 +3,6 @@ package io.luna.game.model.mob.bot.schedule;
 import api.bot.BotTypes;
 import api.bot.script.BotScript;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Range;
 import com.google.common.util.concurrent.AbstractScheduledService;
 import com.google.common.util.concurrent.AtomicDouble;
 import com.google.gson.reflect.TypeToken;
@@ -35,6 +34,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -96,15 +96,9 @@ public final class BotScheduleService extends AbstractScheduledService {
             "farm", preferences -> preferences.addSkill(Skill.FARMING)
     );
 
-    /**
-     * The total base number of bots this service may try to log in during a single scheduler pass.
-     */
-    private static final Range<Integer> BASE_LOGIN_COUNT = Range.closed(30, 60);
-
-    /**
-     * The base range amount of new bots this service may try to log in during a single scheduler pass.
-     */
-    private static final Range<Integer> NEW_LOGIN_COUNT_RANGE = Range.closed(1, 5);
+    private static final int MAX_LOGINS_PER_PASS = 120;
+    private static final int MAX_NEW_LOGINS_PER_PASS = 15;
+    private static final int LOGIN_BATCH_SIZE = 3;
 
     /**
      * Delay before retrying a failed saved-bot login so other eligible bots can use the openings.
@@ -221,7 +215,12 @@ public final class BotScheduleService extends AbstractScheduledService {
 
     @Override
     protected Scheduler scheduler() {
-        return Scheduler.newFixedDelaySchedule(Duration.ofSeconds(RandomUtils.inclusive(15, 30)), Duration.ofMinutes(1));
+        return new CustomScheduler() {
+            @Override
+            protected Schedule getNextSchedule() {
+                return new Schedule(Duration.ofSeconds(getLoginGoal() > 0 ? 10 : 60));
+            }
+        };
     }
 
     /**
@@ -287,7 +286,7 @@ public final class BotScheduleService extends AbstractScheduledService {
      * @param preferences The preferences assigned to the bot.
      * @return Whether the bot joined the world.
      */
-    private boolean login(String username, BotPersonality personality, BotPreference preferences) {
+    private CompletableFuture<Boolean> login(String username, BotPersonality personality, BotPreference preferences) {
         try {
             Bot.Builder builder = new Bot.Builder(world.getContext())
                     .setUsername(username);
@@ -302,11 +301,16 @@ public final class BotScheduleService extends AbstractScheduledService {
             if (Luna.settings().game().betaMode()) {
                 bot.getLogManager().setStreamType(BotStreamType.FILE);
             }
-            bot.login().join();
-            return world.getBots().get(username) == bot;
-        } catch (Exception e) {
+            return bot.login().handle((data, error) -> {
+                if (error != null) {
+                    logger.error("Could not log in bot {}.", username, error);
+                    return false;
+                }
+                return world.getBots().get(username) == bot;
+            });
+        } catch (RuntimeException e) {
             logger.error("Could not log in bot {}.", username, e);
-            return false;
+            return CompletableFuture.completedFuture(false);
         }
     }
 
@@ -331,23 +335,22 @@ public final class BotScheduleService extends AbstractScheduledService {
 
     /**
      * Reserves available names on the persistence worker and passes them to the event login on the game thread.
-     * Reservations are released after the game callback, including on failure.
+     * Reservations remain held until roster admission completes or is cancelled.
      *
      * @param count The number of names to reserve.
      * @param start The event start callback.
      * @param <T> The result of starting the event.
      * @return A future for the game-thread callback's result.
      */
-    public <T> CompletableFuture<T> withEventUsernames(int count, Function<List<String>, T> start) {
+    public <T> CompletableFuture<T> withEventUsernames(int count, Function<List<String>, CompletableFuture<T>> start) {
         List<String> names = new ArrayList<>(count);
         return world.getPersistenceService().execute(() -> {
             for (int index = 0; index < count; index++) {
                 names.add(reserveUsername().orElseThrow(() ->
                         new IllegalStateException("Could not find enough available names for the event.")));
             }
-        }).thenCompose(ignored -> world.getContext().getGame().sync(() -> {
-            return start.apply(List.copyOf(names));
-        }))
+        }).thenCompose(ignored -> world.getContext().getGame().sync(() -> start.apply(List.copyOf(names))))
+                .thenCompose(Function.identity())
                 .whenComplete((ignored, error) -> names.forEach(reservedUsernames::remove));
     }
 
@@ -410,11 +413,10 @@ public final class BotScheduleService extends AbstractScheduledService {
         var eligibleLogins = getEligibleLogins(Instant.now());
         double newAccountLoginChance = settings.newAccountLoginChance();
         if (!eligibleLogins.isEmpty() && newAccountLoginChance > 0.0 &&
-                RandomUtils.roll(newAccountLoginChance) && createNewBot()) {
-            if (--loginGoal == 0) {
-                return;
-            }
+                RandomUtils.roll(newAccountLoginChance) && createNewBot().join() && --loginGoal == 0) {
+            return;
         }
+        Map<String, CompletableFuture<Boolean>> batch = new LinkedHashMap<>();
         for (var request : eligibleLogins) {
             String username = request.getKey();
             // A concurrent logout can replace the offline timer after the snapshot was taken.
@@ -422,14 +424,25 @@ public final class BotScheduleService extends AbstractScheduledService {
                     !request.getValue().equals(loginRequests.getOrDefault(username, Instant.MIN))) {
                 continue;
             }
-            if (!login(username, null, null)) {
-                loginRetries.put(username, Instant.now().plus(LOGIN_RETRY_DELAY));
+            batch.put(username, login(username, null, null));
+            if (--loginGoal == 0 || batch.size() == LOGIN_BATCH_SIZE) {
+                finishSavedLogins(batch);
             }
-            if (--loginGoal == 0) {
+            if (loginGoal == 0) {
                 return;
             }
         }
-        createNewBots(loginGoal);
+        finishSavedLogins(batch);
+        createNewBots(Math.min(loginGoal, getLoginGoal()));
+    }
+
+    private void finishSavedLogins(Map<String, CompletableFuture<Boolean>> batch) {
+        batch.forEach((username, result) -> {
+            if (!result.join()) {
+                loginRetries.put(username, Instant.now().plus(LOGIN_RETRY_DELAY));
+            }
+        });
+        batch.clear();
     }
 
     /**
@@ -438,9 +451,15 @@ public final class BotScheduleService extends AbstractScheduledService {
      * @param loginGoal The number of remaining openings.
      */
     private void createNewBots(int loginGoal) {
-        loginGoal = loginGoal > NEW_LOGIN_COUNT_RANGE.upperEndpoint() ? RandomUtils.random(NEW_LOGIN_COUNT_RANGE) : loginGoal;
-        while (loginGoal-- > 0) {
-            createNewBot();
+        int remaining = Math.min(loginGoal, MAX_NEW_LOGINS_PER_PASS);
+        while (remaining > 0) {
+            int count = Math.min(LOGIN_BATCH_SIZE, remaining);
+            var batch = new CompletableFuture<?>[count];
+            for (int index = 0; index < count; index++) {
+                batch[index] = createNewBot();
+            }
+            CompletableFuture.allOf(batch).join();
+            remaining -= count;
         }
     }
 
@@ -449,7 +468,7 @@ public final class BotScheduleService extends AbstractScheduledService {
      *
      * @return Whether the new bot successfully logged in.
      */
-    private boolean createNewBot() {
+    private CompletableFuture<Boolean> createNewBot() {
         BotPersonality.Builder personalityBuilder = new BotPersonality.Builder(
                 world.getBotManager().getPersonalityManager()).randomizeSmart();
 
@@ -464,7 +483,7 @@ public final class BotScheduleService extends AbstractScheduledService {
         // Generate a username and attempt to log the bot in.
         Optional<String> generatedUsername = reserveUsername();
         if (generatedUsername.isEmpty()) {
-            return false;
+            return CompletableFuture.completedFuture(false);
         }
         String username = generatedUsername.get();
 
@@ -478,9 +497,12 @@ public final class BotScheduleService extends AbstractScheduledService {
                     entry.getValue().accept(preferences);
                 }
             }
-            return login(username, personality, preferences.build());
-        } finally {
+            return login(username, personality, preferences.build())
+                    .whenComplete((result, error) -> reservedUsernames.remove(username));
+        } catch (RuntimeException e) {
             reservedUsernames.remove(username);
+            logger.error("Could not create bot {}.", username, e);
+            return CompletableFuture.completedFuture(false);
         }
     }
 
@@ -552,29 +574,9 @@ public final class BotScheduleService extends AbstractScheduledService {
             return 0;
         }
 
-        // Randomize the target population slightly so the online count does not sit at an exact fixed number.
-        double goalCount = Math.max(
-                RandomUtils.inclusive((int) (baseCount * 0.85), (int) (baseCount * 1.15)),
-                1
-        );
-
-        /*
-         * Scale login pressure down as the world approaches the randomized target population.
-         *
-         * Examples:
-         * - 0% of target online  -> full BASE_LOGIN_COUNT pressure.
-         * - 50% of target online -> half BASE_LOGIN_COUNT pressure.
-         * - 100%+ target online  -> no automatic logins this cycle.
-         */
-        double goalPercent = 1.0 - Math.min(1.0, onlineCount / goalCount);
-        int goal = (int) Math.min((int) Math.floor(RandomUtils.random(BASE_LOGIN_COUNT) * goalPercent), goalCount);
-
         // Player list capacity includes the reserved index zero. Count online players from the thread-safe map.
         int remaining = world.getPlayers().capacity() - 1 - world.getPlayerMap().size();
-        if (remaining < 1) {
-            return 0;
-        }
-        return Math.min(remaining, goal);
+        return Math.max(0, Math.min(remaining, Math.min(baseCount - onlineCount, MAX_LOGINS_PER_PASS)));
     }
 
     /**

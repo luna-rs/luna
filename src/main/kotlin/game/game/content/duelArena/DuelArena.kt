@@ -9,6 +9,7 @@ import api.attr.setValue
 import api.combat.death.DeathHookHandler
 import api.predef.*
 import api.predef.ext.*
+import engine.bot.event.BotEventLobby
 import engine.bot.event.canJoinEventMatch
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
@@ -38,6 +39,10 @@ import engine.combat.status.StatusEffectType
  * @author lare96
  */
 object DuelArena {
+    internal val eventLobby = BotEventLobby {
+        requests.clear()
+        sessions.values.toSet().forEach { it.finish(null) }
+    }
     val LOBBY = Position(3360, 3275)
     private val sessions = mutableMapOf<Player, Duel>()
     private val requests = mutableMapOf<Player, Pair<Player, Long>>()
@@ -92,7 +97,7 @@ object DuelArena {
         (pos.x in 3333..3357 || pos.x in 3364..3388) &&
         (pos.y in 3206..3220 || pos.y in 3225..3239 || pos.y in 3244..3258)
 
-    private fun available(p: Player): Boolean = p.state == EntityState.ACTIVE && p.isAlive && !p.isLocked &&
+    private fun available(p: Player): Boolean = !eventLobby.waitingForRoster && p.state == EntityState.ACTIVE && p.isAlive && !p.isLocked &&
         !p.combat.inCombat() && inside(p.position) && !arena(p.position) &&
         p.controllers.primary.javaClass == PlayerController::class.java && !p.overlays.hasWindow() && p.canJoinEventMatch()
 

@@ -13,6 +13,10 @@ import java.util.IdentityHashMap
 import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration.Companion.minutes
 
+private const val ROSTER_BATCH_SIZE = 4
+private const val LOBBY_GRACE_TICKS = 25
+private const val LOBBY_MAX_WAIT_TICKS = 100
+
 /**
  * Manages temporary event rosters and their expiry on the game thread.
  *
@@ -30,14 +34,16 @@ internal class BotEventManager(private val world: World) {
     private val members = IdentityHashMap<Bot, Member>()
     private val logger = LogManager.getLogger()
     private val ticksPerMinute = 1.minutes.toTicks()
+    private var nextRosterBatchTick = 0L
 
     fun status(activity: BotEventActivity): Status? {
         val session = sessions[activity] ?: return null
-        val deadline = session.deadline ?: return Status(0, 0, finishing = false, starting = true)
+        val bots = session.roster.count { it.bot.state == EntityState.ACTIVE }
+        val deadline = session.deadline ?: return Status(bots, 0, finishing = session.stopping, starting = !session.stopping)
         val ticksLeft = (deadline - world.currentTick).coerceAtLeast(0)
         val accepting = session.accepting()
         return Status(
-            session.roster.count { it.bot.state == EntityState.ACTIVE },
+            bots,
             if (accepting) (ticksLeft + ticksPerMinute - 1) / ticksPerMinute else 0,
             finishing = !accepting,
             starting = false
@@ -54,11 +60,9 @@ internal class BotEventManager(private val world: World) {
         sessions[activity] = session
         val login = try {
             world.botManager.scheduleService.withEventUsernames(count) { names ->
-                if (sessions[activity] !== session) return@withEventUsernames false
+                if (sessions[activity] !== session) return@withEventUsernames CompletableFuture.completedFuture(false)
                 checkAvailableSlots(count)
-                session.deadline = world.currentTick + minutes.toLong() * ticksPerMinute
-                names.forEachIndexed { index, username -> session.login(index, count, username) }
-                true
+                session.admit(names, minutes)
             }
         } catch (error: RuntimeException) {
             sessions.remove(activity)
@@ -74,7 +78,7 @@ internal class BotEventManager(private val world: World) {
             } else {
                 world.schedule(1) { task ->
                     if (!session.advance()) {
-                        sessions.remove(activity)
+                        sessions.remove(activity, session)
                         task.cancel()
                     }
                 }
@@ -84,8 +88,11 @@ internal class BotEventManager(private val world: World) {
 
     fun stop(activity: BotEventActivity) {
         val session = sessions[activity] ?: return
-        if (session.deadline == null) sessions.remove(activity)
-        else session.stopping = true
+        if (!session.admitting && session.deadline == null && session.roster.isEmpty()) {
+            sessions.remove(activity)
+        } else {
+            session.stopping = true
+        }
     }
 
     fun onLogout(bot: Bot) {
@@ -107,10 +114,58 @@ internal class BotEventManager(private val world: World) {
         val roster = mutableListOf<Member>()
         var deadline: Long? = null
         var stopping = false
+        var admitting = false
 
-        fun accepting(): Boolean = !stopping && deadline?.let { world.currentTick < it } == true
+        fun accepting(): Boolean = !stopping && (admitting || deadline?.let { world.currentTick < it } == true)
 
-        fun login(index: Int, count: Int, username: String) {
+        fun admit(names: List<String>, minutes: Int): CompletableFuture<Boolean> {
+            val result = CompletableFuture<Boolean>()
+            val lobby = activity.lobby
+            lobby?.prepare()
+            admitting = true
+            var next = 0
+            var lastSpawnTick = 0L
+            world.schedule(1) { task ->
+                try {
+                    val tick = world.currentTick
+                    if (!stopping && next < names.size && tick >= nextRosterBatchTick) {
+                        nextRosterBatchTick = tick + 1
+                        val end = minOf(next + ROSTER_BATCH_SIZE, names.size)
+                        checkAvailableSlots(end - next)
+                        while (next < end) {
+                            login(next, names.size, names[next])
+                            next++
+                        }
+                        lastSpawnTick = tick
+                    }
+                    val gathered = next == names.size && (lobby == null || tick - lastSpawnTick >= LOBBY_MAX_WAIT_TICKS ||
+                        tick - lastSpawnTick >= LOBBY_GRACE_TICKS && roster.all {
+                            it.bot.state != EntityState.ACTIVE || lobby.arrived(it.bot)
+                        })
+                    if (stopping || gathered) {
+                        if (!stopping) {
+                            val online = roster.count { it.bot.state == EntityState.ACTIVE }
+                            check(online > 0) { "No bots stayed online for ${activity.name}." }
+                            deadline = tick + minutes.toLong() * ticksPerMinute
+                            logger.info("Started {} bot event with {} of {} bots online.", activity.name, online, names.size)
+                        }
+                        lobby?.release()
+                        admitting = false
+                        task.cancel()
+                        result.complete(!stopping)
+                    }
+                } catch (error: RuntimeException) {
+                    stopping = true
+                    lobby?.release()
+                    admitting = false
+                    task.cancel()
+                    result.completeExceptionally(error)
+                }
+            }
+            return result
+        }
+
+        private fun login(index: Int, count: Int, username: String) {
             val participant = BotEventParticipant(index, count, activity.spawn(index, count), ::accepting)
             val brain = ActivityBrain(activity, participant)
             val builder = Bot.Builder(world.context).setUsername(username).setSpawnPosition(participant.spawn)

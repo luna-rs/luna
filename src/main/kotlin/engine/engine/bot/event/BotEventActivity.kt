@@ -22,7 +22,8 @@ internal class BotEventActivity(
     val inMatch: (Bot) -> Boolean = { false },
     val leave: (Bot) -> Unit = {},
     val maxBots: Int = 100,
-    val configure: (Bot.Builder, LunaContext) -> Unit = { _, _ -> }
+    val configure: (Bot.Builder, LunaContext) -> Unit = { _, _ -> },
+    val lobby: BotEventLobby? = null
 )
 
 /**
