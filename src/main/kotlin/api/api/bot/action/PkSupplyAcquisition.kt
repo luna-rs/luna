@@ -35,7 +35,7 @@ internal class PkSupplyAcquisition(private val bot: Bot, private val handler: Bo
 
     private val purchase = BotSupplyPurchase(bot, handler)
 
-    suspend fun obtainFood(allowed: () -> Boolean): Boolean = BotFood.forPk(bot, handler, allowed)
+    suspend fun obtainFood(allowed: () -> Boolean): BotFood.PkFood = BotFood.forPk(bot, handler, allowed)
 
     /**
      * Prices a complete basket from real owned stock, shops and active sellers.

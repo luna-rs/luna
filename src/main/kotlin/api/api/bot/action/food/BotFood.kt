@@ -56,6 +56,13 @@ import kotlin.random.Random
 object BotFood {
 
     /**
+     * The food decision for a single PK preparation.
+     *
+     * @author lare96
+     */
+    enum class PkFood { STOCKED, FOODLESS, SKIP }
+
+    /**
      * How a bot thinks about food, read from its traits each time.
      */
     enum class Kind {
@@ -235,11 +242,6 @@ object BotFood {
         var fishingEnded = false
 
         /**
-         * Whether the last PK preparation let the bot go without food.
-         */
-        var withoutFood = false
-
-        /**
          * Whether a hit has taught the hunger lesson in the open session.
          */
         var hungerTaught = false
@@ -398,26 +400,20 @@ object BotFood {
      * Gets one PK trip of food for a PK outing: what the bot owns, then a quick buy nearby. A bot left with none goes
      * anyway one time in ten, or one in a hundred for a planner, and otherwise skips the outing.
      *
-     * @return Whether the PK preparation goes on, with food or, when [goesWithoutFood], without.
+     * @return Whether the PK preparation proceeds with food, proceeds without it, or skips the outing.
      */
-    suspend fun forPk(bot: Bot, handler: BotActionHandler, allowed: () -> Boolean): Boolean {
-        val food = bot.food
-        food.withoutFood = false
+    suspend fun forPk(bot: Bot, handler: BotActionHandler, allowed: () -> Boolean): PkFood {
+        if (!allowed()) return PkFood.SKIP
         val had = count(bot)
-        if (had >= PK_TRIP) return true
-        if (allowed() && !putOff(bot, Way.FOOD_SHOP)) BuyFoodNearbyScript.buy(bot, handler, PK_TRIP - had, allowed)
-        if (count(bot) > 0) return true
+        if (had >= PK_TRIP) return PkFood.STOCKED
+        if (!putOff(bot, Way.FOOD_SHOP)) BuyFoodNearbyScript.buy(bot, handler, PK_TRIP - had, allowed)
+        if (!allowed()) return PkFood.SKIP
+        if (count(bot) > 0) return PkFood.STOCKED
         val chance = if (kind(bot) == Kind.PLANNER) PLANNER_PK_WITHOUT_FOOD else PK_WITHOUT_FOOD
-        if (!allowed() || Random.nextDouble() >= chance) return false
-        food.withoutFood = true
+        if (Random.nextDouble() >= chance) return PkFood.SKIP
         bot.log("Food: none in the bank or nearby, going PKing without.")
-        return true
+        return PkFood.FOODLESS
     }
-
-    /**
-     * @return Whether the bot's PK preparation let it go without food.
-     */
-    fun goesWithoutFood(bot: Bot): Boolean = bot.food.withoutFood
 
     /**
      * Teaches [Lesson.HUNGER] when a monster's hit leaves the bot at half its Hitpoints or less with no food that

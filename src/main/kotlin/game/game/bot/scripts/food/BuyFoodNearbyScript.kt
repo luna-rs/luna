@@ -78,8 +78,9 @@ class BuyFoodNearbyScript(bot: Bot, private val needed: Int, private val bulk: B
          * @property id The food's id.
          * @property price The price of one now.
          * @property healing What one heals in all its bites.
+         * @property stock The number available to buy.
          */
-        private class Offer(val id: Int, val price: Int, val healing: Int)
+        private class Offer(val id: Int, val price: Int, val healing: Int, val stock: Int)
 
         /**
          * A shop that stocks food that counts, and the seller nearest the bot.
@@ -131,7 +132,7 @@ class BuyFoodNearbyScript(bot: Bot, private val needed: Int, private val bulk: B
             val shop = stall.shop
             val ids = BotFood.countedIds(bot)
             var budget = allowance(bot)
-            val wanted = minOf(budget, cost(offers(bot, shop, ids, budget), needed))
+            val wanted = minOf(budget, cost(shop, offers(bot, shop, ids, budget), needed))
             val carried = bot.inventory.computeAmountForId(Currency.COINS.id).toLong()
             if (carried < wanted || bot.inventory.computeRemainingSize() < minOf(needed, 27)) {
                 if (!handler.banking.travelToBankOpen() || !safe()) return false
@@ -219,25 +220,27 @@ class BuyFoodNearbyScript(bot: Bot, private val needed: Int, private val bulk: B
                 .mapNotNull { item ->
                     val price = shop.computeBuyValue(item.id, 1).orElse(-1)
                     if (price < 1 || price > coins || price > ceiling(bot, item.id)) null
-                    else Offer(item.id, price, Food.ID_TO_FOOD.getValue(item.id).heal * BotFood.bites(item.id))
+                    else Offer(item.id, price, Food.ID_TO_FOOD.getValue(item.id).heal * BotFood.bites(item.id),
+                               item.amount)
                 }
                 .sortedBy { it.price.toDouble() / it.healing }.toList()
 
         /**
-         * @return What [needed] bites of the offers cost, best value first, at one piece's price now.
+         * @return The native price of the stock that can fill [needed] bites, buying the best value offers first.
          */
-        private fun cost(offers: List<Offer>, needed: Int): Long {
+        private fun cost(shop: Shop, offers: List<Offer>, needed: Int): Long {
             var bites = 0
             var coins = 0L
             for (offer in offers) {
                 if (bites >= needed) break
                 val each = BotFood.bites(offer.id)
-                val pieces = (needed - bites + each - 1) / each
-                coins += offer.price.toLong() * pieces
+                val pieces = minOf(offer.stock, (needed - bites + each - 1) / each)
+                val price = shop.computeBuyValue(offer.id, pieces).orElse(-1)
+                if (price < 1) continue
+                coins += price
                 bites += pieces * each
             }
-            // A shop's price rises as its stock falls, so a quarter more than the first piece's price is taken along.
-            return coins + coins / 4
+            return coins
         }
 
         /**

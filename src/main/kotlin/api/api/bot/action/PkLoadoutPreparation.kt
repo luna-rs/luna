@@ -59,10 +59,18 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
      * Tests for any permanently assigned discipline with a carried weapon and its actual ammunition or spell cast.
      * Food exhaustion triggers a return to bank; no saved identity is changed because stock ran out.
      */
-    fun ready(allowMagic: Boolean = true): Boolean {
+    fun ready(allowMagic: Boolean = true): Boolean = ready(allowMagic, foodlessPatrol)
+
+    /**
+     * Whether this instance prepared its current patrol to leave without food.
+     */
+    private var foodlessPatrol = false
+
+    private fun ready(allowMagic: Boolean, allowFoodless: Boolean): Boolean {
         val purposes = purposes()
-        return clan.wearingCape() && purposes.isNotEmpty() && (BotFood.goesWithoutFood(bot) || bot.inventory.any {
-            it != null && Food.ID_TO_FOOD[it.id]?.heal?.let { heal -> heal > 0 } == true
+        val foodIds = BotFood.countedIds(bot)
+        return clan.wearingCape() && purposes.isNotEmpty() && (allowFoodless || bot.inventory.any {
+            it != null && it.id in foodIds
         }) && purposes.any { (allowMagic || it != BotGearPurpose.MAGIC) &&
             selection.select(it, carriedOnly = true)?.gear?.get(Equipment.WEAPON) != null }
     }
@@ -203,15 +211,16 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
      * Initiating PKers budget for losing every carried item. A bot that [BotFood.forPk] lets go without food needs none.
      */
     fun plan(allowMissingClanCape: Boolean = false, spellbook: Spellbook = bot.spellbook,
-             escapeDepth: Int? = null): Plan? {
+             escapeDepth: Int? = null, allowFoodless: Boolean = false): Plan? {
         val purposes = departurePurposes(spellbook).takeIf { it.isNotEmpty() } ?: return null
         val stock = (bot.inventory.filterNotNull() + bot.equipment.filterNotNull() + bot.bank.filterNotNull())
             .groupBy { it.unnotedItemDef.id() }.mapValues { (_, items) -> items.sumOf { it.amount.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
             .toMutableMap()
         if (allowMissingClanCape) clan.cape?.let { stock.putIfAbsent(it, 1) }
-        val foods = stock.keys.filter { Food.ID_TO_FOOD[it]?.heal?.let { heal -> heal > 0 } == true }
+        val foodIds = BotFood.countedIds(bot)
+        val foods = stock.keys.filter { it in foodIds }
             .sortedByDescending { Food.ID_TO_FOOD.getValue(it).heal }
-        if (foods.isEmpty() && !BotFood.goesWithoutFood(bot)) return null
+        if (foods.isEmpty() && !allowFoodless) return null
         val losesItems = PlayerDeathItems.losesItems(bot, Luna.settings().game().betaMode())
         val assess = PkRiskBudget.assessor(bot, losesItems, keepCountOverride = 0)
         val escapeItems = if (escapeDepth == null) emptyList() else TeleportJewellery.entries
@@ -285,10 +294,12 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
             }
 
             val firstFood = foods.firstOrNull { add(it) }
-            if (firstFood == null && foods.isNotEmpty()) return null
-            var foodCount = if (firstFood == null) 0 else 1
+            if (firstFood == null && !allowFoodless) return null
+            var foodCount = if (firstFood == null) 0 else BotFood.bites(firstFood)
             for (id in foods) {
-                while (foodCount < FOOD_TARGET && (quantities[id] ?: 0) < stock.getValue(id) && add(id)) foodCount++
+                while (foodCount < FOOD_TARGET && (quantities[id] ?: 0) < stock.getValue(id) && add(id)) {
+                    foodCount += BotFood.bites(id)
+                }
             }
 
             escapeItems.firstOrNull { it in quantities || add(it) }
@@ -390,9 +401,7 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
      * Keeps future food gathering enabled when preparation cannot reach the later owned-kit planning step.
      */
     private fun requestMissingFood() {
-        if ((bot.inventory.filterNotNull() + bot.equipment.filterNotNull() + bot.bank.filterNotNull()).none {
-                Food.ID_TO_FOOD[it.unnotedItemDef.id()]?.heal?.let { it > 0 } == true
-            }) BotTradeIntentions.requestFood(bot, FOOD_TARGET, minimumHeal = 1)
+        if (BotFood.count(bot) == 0) BotTradeIntentions.requestFood(bot, FOOD_TARGET, minimumHeal = BotFood.leastHeal(bot))
     }
 
     /**
@@ -404,12 +413,18 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
                         potionShopUntil: Long = Long.MAX_VALUE, allowed: () -> Boolean = { true }): Boolean {
         fun safe() = allowed() && bot.state == EntityState.ACTIVE && !bot.client.isPendingLogout &&
             ActionSafety.NON_COMBAT.allows(bot) && !bot.inWilderness()
+        foodlessPatrol = false
         val acquisition = PkSupplyAcquisition(bot, handler)
-        if (!safe() || !acquisition.obtainFood(::safe)) return false
+        val food = acquisition.obtainFood(::safe)
+        if (food == BotFood.PkFood.SKIP) return false
+        val allowFoodless = food == BotFood.PkFood.FOODLESS
         for (spellbook in preparationSpellbooks()) {
             if (!safe()) return false
             if (!handler.combat.switchSpellbook(spellbook)) continue
-            if (prepareCurrentSpellbook(optionalPotions, escapeDepth, potionShopUntil, ::safe)) return true
+            if (prepareCurrentSpellbook(optionalPotions, escapeDepth, potionShopUntil, allowFoodless, ::safe)) {
+                foodlessPatrol = allowFoodless
+                return true
+            }
         }
         return false
     }
@@ -418,14 +433,15 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
      * Rechecks stock and risk after selecting the spellbook, including after an unsuccessful preferred-book attempt.
      */
     private suspend fun prepareCurrentSpellbook(optionalPotions: Boolean, escapeDepth: Int?,
-                                                potionShopUntil: Long, safe: () -> Boolean): Boolean {
+                                                potionShopUntil: Long, allowFoodless: Boolean,
+                                                safe: () -> Boolean): Boolean {
         if (!safe()) return false
         try {
             if (!handler.banking.travelToBankOpen() || !safe()) return false
             if (!handler.banking.depositInventory() || !safe() || !handler.equipment.unequipAll() || !safe() ||
                 !handler.banking.depositInventory() || !safe()) return false
             if (!clan.ensureCape()) return false
-            if (plan() == null) {
+            if (plan(allowFoodless = allowFoodless) == null) {
                 val required = supplyRequirements() ?: run {
                     requestMissingFood()
                     return false
@@ -437,7 +453,7 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
                 if (!safe() ||
                     !handler.banking.travelToBankOpen() || !safe() || !handler.banking.depositInventory() || !safe()) return false
             }
-            val plan = plan(escapeDepth = escapeDepth) ?: run {
+            val plan = plan(escapeDepth = escapeDepth, allowFoodless = allowFoodless) ?: run {
                 requestMissingFood()
                 return false
             }
@@ -490,7 +506,7 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
             fun counts(items: List<Item>) = items.groupBy { it.id }.mapValues { (_, stacks) -> stacks.sumOf { it.amount.toLong() } }
             val carried = bot.inventory.filterNotNull()
             val supplies = if (optionalPotions) carried.filterNot { it.id in optionalPotionIds } else carried
-            return safe() && ready() && bot.equipment.filterNotNull() == plan.equipment &&
+            return safe() && ready(allowMagic = true, allowFoodless = allowFoodless) && bot.equipment.filterNotNull() == plan.equipment &&
                 counts(supplies) == counts(plan.inventory) && handler.combat.pkRiskBudget().withinBudget
         } finally {
             bot.overlays.closeWindows()

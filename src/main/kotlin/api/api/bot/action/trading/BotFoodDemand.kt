@@ -88,7 +88,8 @@ object BotFoodDemand {
                     val coins = values[6]
                     if (preferred.toInt() in foods && minimum in 1L..28L && target in minimum..250L &&
                         min in 1L..22L && max in min..22L && expires > now && coins in 0L..Int.MAX_VALUE.toLong())
-                        value.request = Request(preferred.toInt(), minimum.toInt(), target.toInt(), min.toInt(),
+                        value.request = Request(preferred.toInt(), minimum.toInt(),
+                            target.coerceAtMost(maxOf(minimum, BotFood.keep(bot).toLong())).toInt(), min.toInt(),
                             max.toInt(), expires, coins.toInt())
                 }
             }
