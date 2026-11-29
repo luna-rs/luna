@@ -12,6 +12,7 @@ import game.bot.scripts.DragonSlayerBotScript
 import game.bot.scripts.DwarfCannonBotScript
 import game.bot.scripts.FremennikTrialsBotScript
 import game.bot.scripts.DruidicRitualBotScript
+import game.bot.scripts.DruidPouchBotScript
 import game.bot.scripts.VampireSlayerBotScript
 import game.bot.scripts.PrinceAliRescueBotScript
 import game.bot.scripts.RomeoJulietBotScript
@@ -135,6 +136,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (FremennikTrialsBotScript.eligible(bot)) return FremennikTrialsBotScript(bot)
         ChampionsChallengeBotScript.select(bot)?.let { return it }
         TempleTrekkingBotScript.select(bot)?.let { return it }
+        DruidPouchBotScript.select(bot)?.let { return it }
         if (owned(bot, OpenCrystalChestBotScript.KEY) > 0) {
             chestPositions.minByOrNull { it.computeLongestDistance(bot.position) }?.let {
                 return OpenCrystalChestBotScript(bot, it, duration)

@@ -316,6 +316,7 @@ open class NpcCombatScript(bot: Bot,
          * Source-native entry and high-damage supplies are checked without inspecting camp occupancy.
          */
         internal fun campSuppliesOwned(bot: Bot, zone: SubZone): Boolean {
+            if (zone == SubZone.MORTTON_SURFACE) return MorttonSlayerSupplies.ownedReady(bot)
             if (zone == SubZone.CHAOS_ELEMENTAL_WILDERNESS && !ChaosElementalTrip.ready(bot)) return false
             if (zone == SubZone.ICE_QUEEN_LAIR && zone !in bot.subZones &&
                 (bot.mining.level < IceQueenRockSlide.LEVEL ||
@@ -1072,6 +1073,13 @@ open class NpcCombatScript(bot: Bot,
                 stop()
                 return
             }
+        } else if (SubZone.MORTTON_SURFACE in zones) {
+            if (!MorttonSlayerSupplies.withdraw(bot)) {
+                MorttonSlayerSupplies.requestFood(bot)
+                bot.log("Mort'ton food could not meet the trip's healing budget.")
+                stop()
+                return
+            }
         } else {
             val strongFood = originalZones.any { it in STRONG_FOOD_ZONES }
             if (strongFood) {
@@ -1217,6 +1225,7 @@ open class NpcCombatScript(bot: Bot,
 
     override suspend fun onNewActiveZone(lastZone: SubZone?) {
         safespotCombat.release()
+        if (activeZone == SubZone.MORTTON_SURFACE && !forceBanking) checkMorttonArrival()
         if (activeZone in DRAGON_ZONES && 1540 !in bot.equipment &&
             (1540 !in bot.inventory || !handler.equipment.equip(1540) || bot.equipment.weapon == null)) {
             stop()
@@ -1224,6 +1233,13 @@ open class NpcCombatScript(bot: Bot,
     }
 
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean {
+        if (zone == SubZone.MORTTON_SURFACE) {
+            if (!MorttonSlayerSupplies.hasArrivalFood(bot)) return false
+            tactics.stopAttending()
+            val arrived = super.travelToWorkZone(zone, bank)
+            if (arrived && isActionSafe() && !isPaused() && !isTerminated()) checkMorttonArrival()
+            return arrived
+        }
         val missing = travelTools(bot, listOf(zone)).filterNot { bot.inventory.contains(it) }
         if (missing.any { !bot.itemTracker.contains(it.id) } || !bot.inventory.hasSpaceForAll(missing)) {
             missing.forEach { bot.preferences.addWantedItem(it.id, 3) }
@@ -1258,6 +1274,15 @@ open class NpcCombatScript(bot: Bot,
             return handler.webWalkTo(zone, attempts = 2, bank = bank, fallback = false)
         }
         return super.travelToWorkZone(zone, bank)
+    }
+
+    /**
+     * Heads back to restock if the approach leaves too little healing to start the assignment.
+     */
+    private suspend fun checkMorttonArrival() {
+        if (MorttonSlayerSupplies.readyOnArrival(bot)) return
+        bot.log("Arrived in Mort'ton without enough health or food to start fighting.")
+        forceBanking = true
     }
     // todo auto bury bones after each kill
     // todo use potions, etc. when available and needed
@@ -1643,7 +1668,7 @@ open class NpcCombatScript(bot: Bot,
                 BossFood.carriedHealing(bot, BossTarget.KBD, groupBoss) <= 0)) {
             forceBanking = true
         }
-        if (!tactics.check()) {
+        if (!tactics.check() || activeZone == SubZone.MORTTON_SURFACE && !MorttonSlayerSupplies.hasCombatFood(bot)) {
             forceBanking = true
         }
         if (!ownedCombatSuppliesOnly && !forceBanking) {

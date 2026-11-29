@@ -45,6 +45,8 @@ object MortMyre {
     const val GROTTO_POOL = 3520
     const val NATURE_ALTAR = 3521
     const val BRIDGE = 3522
+    val SOUTH_BRIDGE = Position(3441, 3329)
+    val NORTH_BRIDGE = Position(3440, 3331)
 
     /**
      * DRUIDICSPIRIT_HUMAN_BLOOM and the graphics of the cast: on the player, and on each tile around them.
@@ -220,6 +222,22 @@ object MortMyre {
     private val BRIDGE_WATER = Position(3439, 3330)
 
     /**
+     * The cache places these four decorations upstairs while players walk on the lowered bridge plane.
+     * Retain the cache objects and expose their existing Jump action on the player's plane.
+     */
+    internal fun registerBridgeInteractions() {
+        for (y in listOf(SOUTH_BRIDGE.y, NORTH_BRIDGE.y)) {
+            for (x in NORTH_BRIDGE.x..SOUTH_BRIDGE.x) {
+                val position = Position(x, y)
+                if (world.objects.findAll(position).anyMatch { it.id == BRIDGE }) continue
+                val bridge = world.objects.findAll(Position(x, y, 1)).filter { it.id == BRIDGE }
+                    .findFirst().orElse(null) ?: continue
+                world.objects.register(GameObject.createStatic(ctx, BRIDGE, position, bridge.objectType, bridge.direction))
+            }
+        }
+    }
+
+    /**
      * Jumps the broken bridge to or from the grotto's island from [bridge], the half the player clicked. A fall drops
      * the player into the swamp, and they drag themselves out on the side they were heading for.
      */
@@ -227,7 +245,7 @@ object MortMyre {
         if (!ready(plr)) return
         val from = Position(bridge.position.x, bridge.position.y)
         val north = from.y < 3330
-        val landing = if (north) Position(3440, 3331) else Position(3441, 3329)
+        val landing = if (north) NORTH_BRIDGE else SOUTH_BRIDGE
         val begin = begin@{
             if (!ready(plr) || plr.position != from || bridge.state != EntityState.ACTIVE) return@begin
             if (keepsFooting(plr.agility.level, 60, 252)) {
