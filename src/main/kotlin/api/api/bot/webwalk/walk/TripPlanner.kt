@@ -82,12 +82,14 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
         // The trips that are compared are only refined (shortened and scattered) if they are the one that is walked.
         val first = planner.plan(start, destination, top, intelligence, random, refine = false)
             ?: return TripPlan.NoTrip("$route.")
+        // What the bot avoids depends only on what it carries, so every snapshot of the trip avoids the same ground.
+        val avoided = carried.avoided
         if (TripNeeds.of(first, top, expected).withdrawal(carried) == null) {
-            return TripPlan.Direct(planner.refine(first, random))
+            return TripPlan.Direct(planner.refine(first, random, avoided))
         }
 
         val direct = planner.plan(start, destination, carried, intelligence, random, refine = false)
-        fun direct(why: String): TripPlan = direct?.let { TripPlan.Direct(planner.refine(it, random)) } ?: TripPlan.NoTrip("$route $why.")
+        fun direct(why: String): TripPlan = direct?.let { TripPlan.Direct(planner.refine(it, random, avoided)) } ?: TripPlan.NoTrip("$route $why.")
 
         val toBank = planner.planToNearestBank(start, carried, intelligence, random, refine = false)
             ?: return direct("with what the bot carries, and no bank to reach")
@@ -121,10 +123,10 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
         }
         val fetchesBlade = BotConditions.SLASH_WEB in expected && candidate.withdrawal.any { it.id == Web.KNIFE }
         if (direct != null && candidate.cost >= direct.cost && !fetchesBlade) {
-            return TripPlan.Direct(planner.refine(direct, random), candidate)
+            return TripPlan.Direct(planner.refine(direct, random, avoided), candidate)
         }
         // The trip from the bank is planned again at the bank, and refined then.
-        return candidate.copy(toBank = planner.refine(candidate.toBank, random))
+        return candidate.copy(toBank = planner.refine(candidate.toBank, random, avoided))
     }
 
     /**

@@ -10,6 +10,7 @@ import com.google.common.collect.ImmutableSet;
 import game.bot.scripts.DeathReflexScript;
 import game.bot.scripts.EatFoodReflexScript;
 import game.bot.scripts.LootItemReflexScript;
+import game.bot.scripts.PoisonReflexScript;
 import game.bot.scripts.RandomEventReflexScript;
 import game.bot.scripts.RuneRunnerBotScript;
 import io.luna.Luna;
@@ -599,6 +600,7 @@ public final class Bot extends Player {
         reflex.add(new LootItemReflexScript(this));
         reflex.add(new DeathReflexScript(this));
         reflex.add(new EatFoodReflexScript(this));
+        reflex.add(new PoisonReflexScript(this));
         if (!randomEventReflexRegistered) {
             reflex.add(new RandomEventReflexScript(this));
             randomEventReflexRegistered = true;

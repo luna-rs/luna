@@ -1,12 +1,17 @@
 package api.bot.action
 
+import api.bot.webwalk.plan.AvoidedGround
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
+import engine.spawn.PersistentNpc
 import game.player.item.consume.potion.Potion
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
+import io.luna.game.model.mob.NpcAggression
+import io.luna.game.model.mob.NpcAggressionProfile.NpcAggressionPolicy
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.memory.BotKnowHowMemory.Lesson
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What a bot learns from the poison of the Karamja jungle, and what it does about it.
@@ -16,6 +21,10 @@ import io.luna.game.model.mob.bot.memory.BotKnowHowMemory.Lesson
  * whenever it banks for work in Karamja, and while it owns none it leaves that work to others and wants one. A bot
  * that has not been poisoned there yet goes as it always did, so each bot finds out for itself.
  *
+ * Most bots are poisoned passing through, on the walk to the glider at the shipyard, not working there. So a bot that
+ * knows the lesson and carries no cure also walks around the reach of the jungle's poisonous monsters when there is
+ * another way, such as a ship (see [avoidedGround]).
+ *
  * @author TheLining
  */
 object BotJungleCure {
@@ -24,6 +33,22 @@ object BotJungleCure {
      * The zones whose work lies in the jungle or past it.
      */
     private val JUNGLE = setOf(Zone.KARAMJA, Zone.BRIMHAVEN, Zone.SHILO_VILLAGE)
+
+    /**
+     * Where a poisonous monster of the jungle that attacks on sight can reach, and the highest combat level it attacks.
+     */
+    private class Lurker(val spot: AvoidedGround.Spot, val maxCombat: Int)
+
+    /**
+     * The lurkers of the jungle, found from the spawns when they load.
+     */
+    @Volatile
+    private var lurkers: List<Lurker> = emptyList()
+
+    /**
+     * The ground each combat level avoids, made once for each level.
+     */
+    private val grounds = ConcurrentHashMap<Int, AvoidedGround>()
 
     /**
      * Every dose that cures poison, the weakest potion and the fewest doses first, so a bot packs what it can best
@@ -53,6 +78,49 @@ object BotJungleCure {
      * @return Whether the bot owns a cure, carried or banked.
      */
     fun owns(bot: Bot): Boolean = cures.any { it in bot.inventory || it in bot.bank }
+
+    /**
+     * @return Whether the bot carries a cure.
+     */
+    fun carries(bot: Bot): Boolean = cures.any { it in bot.inventory }
+
+    /**
+     * @return The cure the bot would take from its bank, or `null` if it has none there.
+     */
+    fun banked(bot: Bot): Int? = cures.firstOrNull { it in bot.bank }
+
+    /**
+     * Finds the jungle's poisonous monsters that attack on sight, and how far each can reach from its spawn: as far as
+     * it wanders, and then as far as it looks for players to attack.
+     *
+     * @param loaded Every spawn.
+     */
+    fun installSpawns(loaded: Collection<PersistentNpc>) {
+        lurkers = loaded.mapNotNull { npc ->
+            val policy = npc.combatDef().aggression?.policy ?: return@mapNotNull null
+            if (!npc.combatDef().isPoisonous || Zone.of(npc) !in JUNGLE) {
+                return@mapNotNull null
+            }
+            val reach = NpcAggression.radius(policy) + (npc.wanderingRadius ?: 0)
+            val maxCombat = if (policy == NpcAggressionPolicy.COMBAT_LEVEL) npc.def().combatLevel * 2 else Int.MAX_VALUE
+            Lurker(AvoidedGround.Spot(npc.basePosition, reach), maxCombat)
+        }
+        grounds.clear()
+    }
+
+    /**
+     * The ground a bot walks around when it can: the reach of the jungle's poisonous monsters that would attack it, if it
+     * knows the jungle's poison and carries no cure. A bot that carries one is ready for them.
+     */
+    fun avoidedGround(bot: Bot): AvoidedGround {
+        if (!knows(bot) || carries(bot)) {
+            return AvoidedGround.NONE
+        }
+        return grounds.computeIfAbsent(bot.combatLevel) { combat ->
+            val spots = lurkers.filter { combat <= it.maxCombat }.map { it.spot }
+            if (spots.isEmpty()) AvoidedGround.NONE else AvoidedGround(spots)
+        }
+    }
 
     /**
      * Teaches the lesson when a poisonous monster's hit hurts the bot in Karamja. Every hit that does damage poisons.
@@ -111,7 +179,7 @@ object BotJungleCure {
     /**
      * Makes the bot want a cure, unless it already does.
      */
-    private fun want(bot: Bot) {
+    fun want(bot: Bot) {
         if (bot.preferences.getWantedItem(wanted) == null) {
             bot.preferences.addWantedItem(wanted, 1)
         }
