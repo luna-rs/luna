@@ -174,7 +174,7 @@ object GeneralActivityCoordinator : BotCoordinator {
     internal fun starterScript(bot: Bot, duration: Duration): BotScript? {
         if (!bot.isEarlyGame()) return null
         val candidates = buildList<BotScript> {
-            add(MiningScriptFactory.starterEssence(bot, minOf(duration, 20.minutes)))
+            add(MiningScriptFactory.starterEssence(bot, rand(30, 45).minutes))
             if (ShearSheepBotScript.eligible(bot)) add(ShearSheepBotScript(bot, minOf(duration, 20.minutes)))
             for (source in Source.entries) {
                 for (empty in source.emptyIds) {
