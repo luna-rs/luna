@@ -6,8 +6,10 @@ import api.bot.script.BotScript.ActionSafety
 import api.bot.script.ReflexBotScript
 import api.predef.world
 import game.content.randomEvents.RandomEvents
+import game.content.randomEvents.RandomEvents.Kind
 import game.content.randomEvents.RandomEventEncounter
 import game.content.randomEvents.CandlelightRandomEvent
+import game.content.randomEvents.VisitorRandomEvent
 import io.luna.game.model.EntityState
 import io.luna.game.model.mob.bot.Bot
 import kotlinx.coroutines.withTimeoutOrNull
@@ -20,7 +22,8 @@ import kotlin.time.Duration.Companion.seconds
  * Intelligence and dexterity determine one ignore decision per optional visitor. Dexterous bots
  * always intend to respond; danger, locks and unreachable visitors can still prevent success.
  * Reaction time passes while normal work continues, then the reflex briefly pauses that work.
- * Ignored visitors keep their native warnings and consequences.
+ * Ignored visitors keep their native warnings and consequences, except a Drunken Dwarf that has started throwing
+ * stones: running never shakes off a visitor, so the bot answers him, in combat too, the way a stoned player gives in.
  * Candlelight always pauses ordinary work in its forced church. Bots solve this mandatory puzzle after their
  * reaction delay, using the native lighter panel until Pete returns them without a recovery-teleport escape.
  *
@@ -71,6 +74,7 @@ class RandomEventReflexScript @JvmOverloads constructor(
             val maximumDelay = (9 - 4 * dexterity - 2 * intelligence).roundToInt().coerceIn(2, 9)
             respondAt = world.currentTick + random.nextInt(2, maximumDelay + 1)
         }
+        if (ignoring && dwarfAttacking(encounter)) ignoring = false
         return (encounter is CandlelightRandomEvent || !ignoring && world.currentTick >= respondAt) && canRespond(encounter)
     }
 
@@ -100,10 +104,18 @@ class RandomEventReflexScript @JvmOverloads constructor(
 
     /**
      * Rechecks ownership, native response eligibility and urgent safety after every suspension.
-     * Eating and combat recovery retain priority over collecting a visitor's gift.
+     * Eating and combat recovery retain priority over collecting a visitor's gift, but not over answering a dwarf
+     * that is attacking the bot: talking to him is what ends the attack.
      */
     private fun canRespond(encounter: RandomEventEncounter): Boolean =
         bot.state == EntityState.ACTIVE && RandomEvents.encounter(bot) === encounter &&
             encounter.awaitingResponse && encounter.npc.state == EntityState.ACTIVE &&
-            ActionSafety.NON_COMBAT.allows(bot) && (encounter is CandlelightRandomEvent || !bot.emotions.isNervousAboutHp)
+            (dwarfAttacking(encounter) || ActionSafety.NON_COMBAT.allows(bot) &&
+                (encounter is CandlelightRandomEvent || !bot.emotions.isNervousAboutHp))
+
+    /**
+     * Whether the encounter is a Drunken Dwarf that is attacking the bot.
+     */
+    private fun dwarfAttacking(encounter: RandomEventEncounter): Boolean =
+        encounter is VisitorRandomEvent && encounter.kind == Kind.DRUNKEN_DWARF && encounter.npc.combat.target === bot
 }
