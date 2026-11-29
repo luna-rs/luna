@@ -1,6 +1,8 @@
 package api.bot.webwalk.walk
 
 import api.bot.Suspendable.delay
+import api.bot.action.BotRoadDanger
+import api.bot.webwalk.plan.AvoidedGround
 import api.bot.webwalk.data.WebWalkDataException
 import api.bot.webwalk.data.WebWalkLoader
 import api.bot.webwalk.model.EdgeType
@@ -398,7 +400,8 @@ object WebWalker {
     }
 
     /**
-     * Tries a walk a number of times. Zone travel can hold the combat reflex; interaction approaches retain it.
+     * Tries a walk a number of times. Zone travel can hold the combat reflex; interaction approaches retain it. A walk
+     * that holds it answers monsters itself (see [BotRoadDanger.fightsOnRoad]), unless the script already held it.
      *
      * @param bot The bot.
      * @param attempts How many times to try.
@@ -414,8 +417,12 @@ object WebWalker {
                                      walk: suspend () -> WebWalkResult): WebWalkResult {
         val limit = if (fallback) maxOf(2, attempts) else attempts
         val disabledBefore = bot.reflex.isDisableCombatReflex
+        val travellingBefore = bot.reflex.isTravelling
         try {
-            if (disableCombatReflex) bot.reflex.isDisableCombatReflex = true
+            if (disableCombatReflex) {
+                bot.reflex.isDisableCombatReflex = true
+                bot.reflex.isTravelling = !disabledBefore || travellingBefore
+            }
             var attempt = 1
             while (true) {
                 val result = walk()
@@ -434,7 +441,10 @@ object WebWalker {
                 delay(1.seconds, 3.seconds)
             }
         } finally {
-            if (disableCombatReflex) bot.reflex.isDisableCombatReflex = disabledBefore
+            if (disableCombatReflex) {
+                bot.reflex.isDisableCombatReflex = disabledBefore
+                bot.reflex.isTravelling = travellingBefore
+            }
         }
     }
 
@@ -595,7 +605,8 @@ object WebWalker {
     }
 
     /**
-     * Takes the bot along a plan, with the combat reflex already disabled by the caller.
+     * Takes the bot along a plan, with the combat reflex already disabled by the caller. A bot whose walk crosses the
+     * reach of monsters that killed it walks up to them and runs past them (see [BotRoadDanger.dangerGround]).
      *
      * @param bot The bot.
      * @param plan The trip.
@@ -606,7 +617,8 @@ object WebWalker {
     private suspend fun follow(bot: Bot, plan: WebWalkPlan, destination: Position, radius: Int): WebWalkResult {
         bot.log("WebWalk: $plan")
         bot.actionHandler.widgets.clickRunning(true)
-        val result = WebWalkExecutor(bot, bot.actionHandler, destination, radius).execute(plan)
+        val danger = if (bot.reflex.managesRoadTravel(bot)) BotRoadDanger.dangerGround(bot) else AvoidedGround.NONE
+        val result = WebWalkExecutor(bot, bot.actionHandler, destination, radius, danger).execute(plan)
         bot.log("WebWalk: ${result.message}")
         return result
     }

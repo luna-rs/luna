@@ -38,6 +38,17 @@ class AvoidedGround(val spots: List<Spot>) {
          * walk can't step over one.
          */
         private const val STEP = 2
+
+        /**
+         * The width, in tiles, of the squares that the spots are filed under.
+         */
+        private const val CELL_BITS = 4
+
+        /**
+         * The key of the square that a tile is in.
+         */
+        private fun cell(x: Int, y: Int, z: Int): Long =
+            (z.toLong() shl 40) or ((x shr CELL_BITS).toLong() shl 20) or (y shr CELL_BITS).toLong()
     }
 
     /**
@@ -52,10 +63,29 @@ class AvoidedGround(val spots: List<Spot>) {
     private val minY = spots.minOfOrNull { it.centre.y - it.reach } ?: 0
     private val maxY = spots.maxOfOrNull { it.centre.y + it.reach } ?: -1
 
+    // The spots that reach into each square, so that a tile is only checked against the spots near it. Ground made from
+    // the monsters of the whole world can have thousands of spots.
+    private val cells: Map<Long, List<Spot>> = HashMap<Long, MutableList<Spot>>().also { cells ->
+        for (spot in spots) {
+            val centre = spot.centre
+            for (cx in ((centre.x - spot.reach) shr CELL_BITS)..((centre.x + spot.reach) shr CELL_BITS)) {
+                for (cy in ((centre.y - spot.reach) shr CELL_BITS)..((centre.y + spot.reach) shr CELL_BITS)) {
+                    cells.getOrPut(cell(cx shl CELL_BITS, cy shl CELL_BITS, centre.z)) { ArrayList(2) } += spot
+                }
+            }
+        }
+    }
+
+    /**
+     * Determines if a tile of a plane is on the ground.
+     */
+    private fun covers(x: Int, y: Int, z: Int): Boolean =
+        cells[cell(x, y, z)]?.any { it.covers(x, y, z) } == true
+
     /**
      * Determines if a position is on the ground.
      */
-    fun covers(position: Position): Boolean = spots.any { it.covers(position.x, position.y, position.z) }
+    fun covers(position: Position): Boolean = covers(position.x, position.y, position.z)
 
     /**
      * Determines if a walk between two positions on one plane passes over the ground. Walks between waypoints are short,
@@ -71,10 +101,19 @@ class AvoidedGround(val spots: List<Spot>) {
         for (point in 0..points) {
             val x = from.x + (to.x - from.x) * point / points
             val y = from.y + (to.y - from.y) * point / points
-            if (spots.any { it.covers(x, y, from.z) }) {
+            if (covers(x, y, from.z)) {
                 return true
             }
         }
         return false
+    }
+
+    /**
+     * Joins this ground with [other].
+     */
+    operator fun plus(other: AvoidedGround): AvoidedGround = when {
+        other.isEmpty -> this
+        isEmpty -> other
+        else -> AvoidedGround(spots + other.spots)
     }
 }

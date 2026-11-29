@@ -1,6 +1,6 @@
 package api.bot.webwalk.plan
 
-import api.bot.action.BotJungleCure
+import api.bot.action.BotRoadDanger
 import api.bot.boss.BossOutings
 import api.bot.webwalk.model.TeleportDefinition
 import engine.controllers.WildernessLocatableController.wildernessLevel
@@ -74,7 +74,7 @@ object BotCapabilities {
             if (bankKnife && BotConditions.SLASH_WEB !in it) it + BotConditions.SLASH_WEB else it
         }
         return CapabilitySnapshot(skills, items, flags + met, bot.wildernessLevel, usable,
-                                  TeleportAvailability.charges(bot, fromBank), spends, BotJungleCure.avoidedGround(bot))
+                                  TeleportAvailability.charges(bot, fromBank), spends, BotRoadDanger.avoidedGround(bot))
     }
 
     /**

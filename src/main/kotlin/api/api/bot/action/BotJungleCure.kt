@@ -3,12 +3,9 @@ package api.bot.action
 import api.bot.webwalk.plan.AvoidedGround
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
-import engine.spawn.PersistentNpc
 import game.player.item.consume.potion.Potion
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
-import io.luna.game.model.mob.NpcAggression
-import io.luna.game.model.mob.NpcAggressionProfile.NpcAggressionPolicy
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.memory.BotKnowHowMemory.Lesson
 import java.util.concurrent.ConcurrentHashMap
@@ -33,17 +30,6 @@ object BotJungleCure {
      * The zones whose work lies in the jungle or past it.
      */
     private val JUNGLE = setOf(Zone.KARAMJA, Zone.BRIMHAVEN, Zone.SHILO_VILLAGE)
-
-    /**
-     * Where a poisonous monster of the jungle that attacks on sight can reach, and the highest combat level it attacks.
-     */
-    private class Lurker(val spot: AvoidedGround.Spot, val maxCombat: Int)
-
-    /**
-     * The lurkers of the jungle, found from the spawns when they load.
-     */
-    @Volatile
-    private var lurkers: List<Lurker> = emptyList()
 
     /**
      * The ground each combat level avoids, made once for each level.
@@ -90,34 +76,23 @@ object BotJungleCure {
     fun banked(bot: Bot): Int? = cures.firstOrNull { it in bot.bank }
 
     /**
-     * Finds the jungle's poisonous monsters that attack on sight, and how far each can reach from its spawn: as far as
-     * it wanders, and then as far as it looks for players to attack.
-     *
-     * @param loaded Every spawn.
+     * Forgets the ground of each combat level, once the spawns have loaded (see [BotRoadDanger.installSpawns]).
      */
-    fun installSpawns(loaded: Collection<PersistentNpc>) {
-        lurkers = loaded.mapNotNull { npc ->
-            val policy = npc.combatDef().aggression?.policy ?: return@mapNotNull null
-            if (!npc.combatDef().isPoisonous || Zone.of(npc) !in JUNGLE) {
-                return@mapNotNull null
-            }
-            val reach = NpcAggression.radius(policy) + (npc.wanderingRadius ?: 0)
-            val maxCombat = if (policy == NpcAggressionPolicy.COMBAT_LEVEL) npc.def().combatLevel * 2 else Int.MAX_VALUE
-            Lurker(AvoidedGround.Spot(npc.basePosition, reach), maxCombat)
-        }
+    fun forgetGrounds() {
         grounds.clear()
     }
 
     /**
-     * The ground a bot walks around when it can: the reach of the jungle's poisonous monsters that would attack it, if it
-     * knows the jungle's poison and carries no cure. A bot that carries one is ready for them.
+     * The ground a bot walks around when it can: the reach of the jungle's poisonous monsters that attack on sight and
+     * would attack it, if it knows the jungle's poison and carries no cure. A bot that carries one is ready for them.
      */
     fun avoidedGround(bot: Bot): AvoidedGround {
         if (!knows(bot) || carries(bot)) {
             return AvoidedGround.NONE
         }
         return grounds.computeIfAbsent(bot.combatLevel) { combat ->
-            val spots = lurkers.filter { combat <= it.maxCombat }.map { it.spot }
+            val spots = BotRoadDanger.lurkers.filter { it.poisonous && it.zone in JUNGLE && combat <= it.maxCombat }
+                .map { it.spot }
             if (spots.isEmpty()) AvoidedGround.NONE else AvoidedGround(spots)
         }
     }
