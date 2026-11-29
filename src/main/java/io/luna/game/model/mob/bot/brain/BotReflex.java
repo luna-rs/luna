@@ -24,7 +24,9 @@ import io.luna.game.model.mob.dialogue.PlayerDialogue;
 import io.luna.game.model.mob.dialogue.TextDialogue;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Controls automatic low-level reactions for a {@link Bot}.
@@ -68,10 +70,9 @@ public final class BotReflex {
     private boolean travelling;
 
     /**
-     * The monster answered last on a walk, and its life, so that each attacker is weighed once.
+     * The attackers already weighed on the current walk, keyed by NPC instance and spawn count.
      */
-    private Npc roadAttacker;
-    private int roadAttackerLife = -1;
+    private final Map<Npc, Integer> roadAttackers = new IdentityHashMap<>();
 
     /**
      * Whether a running interaction owns dialogue continuation instead of the automatic reflex.
@@ -154,15 +155,15 @@ public final class BotReflex {
         Player pker = bot.isEventBot() ? null : WildernessDefence.attackingPlayer(bot);
 
         // A monster attacking a bot on a walk is fought off, or run past without stopping.
-        if (pker == null && travelling && disableCombatReflex && !bot.isEventBot() && bot.getCombat().inCombat() &&
-                answersOnRoad(bot)) {
+        if (pker == null && bot.getCombat().inCombat() && managesRoadTravel(bot)) {
+            if (!BotScript.ActionSafety.COMBAT.allows(bot) || bot.getOverlays().hasWindow()) {
+                return true;
+            }
             Mob opponent = bot.getActionHandler().getCombat().opponent();
-            if (opponent instanceof Npc) {
-                Npc npc = (Npc) opponent;
-                // An attacker that is still on the bot after it was fought is run past.
-                if (npc != roadAttacker || npc.getSpawnCount() != roadAttackerLife) {
-                    roadAttacker = npc;
-                    roadAttackerLife = npc.getSpawnCount();
+            if (opponent instanceof Npc npc) {
+                int life = npc.getSpawnCount();
+                Integer previous = roadAttackers.put(npc, life);
+                if (previous == null || previous != life) {
                     BotReactions.INSTANCE.reactToThreat(bot, npc);
                     if (BotRoadDanger.INSTANCE.fightsOnRoad(bot, npc)) {
                         bot.getScriptStack().pushHead(new CombatBotScript(bot, npc, InitialState.ATTACK, null));
@@ -219,9 +220,10 @@ public final class BotReflex {
      * @param bot The bot.
      * @return {@code true} if it answers.
      */
-    private static boolean answersOnRoad(Bot bot) {
+    public boolean managesRoadTravel(Bot bot) {
         BotScript current = bot.getScriptStack().current();
-        return current != null && current.getAllowsCombatResponse() && !(current instanceof CombatBotScript) &&
+        return travelling && disableCombatReflex && !bot.isEventBot() && current != null &&
+                current.getAllowsCombatResponse() && !(current instanceof CombatBotScript) &&
                 !bot.getScriptStack().containsActive(PkBotScript.class) &&
                 bot.getControllers().getPrimary().getClass() == PlayerController.class && bot.getDynamicMap() == null;
     }
@@ -280,6 +282,7 @@ public final class BotReflex {
      */
     public void setTravelling(boolean travelling) {
         this.travelling = travelling;
+        if (!travelling) roadAttackers.clear();
     }
 
     /**

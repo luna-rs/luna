@@ -2,6 +2,7 @@ package api.bot.webwalk.walk
 
 import api.bot.Suspendable.delay
 import api.bot.action.BotRoadDanger
+import api.bot.webwalk.plan.AvoidedGround
 import api.bot.webwalk.data.WebWalkDataException
 import api.bot.webwalk.data.WebWalkLoader
 import api.bot.webwalk.model.EdgeType
@@ -616,7 +617,7 @@ object WebWalker {
     private suspend fun follow(bot: Bot, plan: WebWalkPlan, destination: Position, radius: Int): WebWalkResult {
         bot.log("WebWalk: $plan")
         bot.actionHandler.widgets.clickRunning(true)
-        val danger = BotRoadDanger.dangerGround(bot)
+        val danger = if (bot.reflex.managesRoadTravel(bot)) BotRoadDanger.dangerGround(bot) else AvoidedGround.NONE
         val result = WebWalkExecutor(bot, bot.actionHandler, destination, radius, danger).execute(plan)
         bot.log("WebWalk: ${result.message}")
         return result
