@@ -22,6 +22,7 @@ object ShiloVillageTravel {
     const val SHILO_CART = 2265
     const val HAJEDY = 510
     const val VIGROY = 511
+    const val MIN_FARE = 10
     const val MAX_FARE = 200
     val BRIMHAVEN = Position(2776, 3214)
     val SHILO = Position(2834, 2951)
@@ -29,7 +30,22 @@ object ShiloVillageTravel {
     /**
      * Charges five percent of carried coins, between ten and two hundred, without overflowing large coin stacks.
      */
-    fun fare(coins: Int): Int = (coins.toLong() * 5L / 100L).coerceIn(10L, MAX_FARE.toLong()).toInt()
+    fun fare(coins: Int): Int =
+        (coins.toLong() * 5L / 100L).coerceIn(MIN_FARE.toLong(), MAX_FARE.toLong()).toInt()
+
+    /**
+     * Finds the smallest coin stack that can pay the fare and leave [remaining] coins for the rest of the trip.
+     */
+    fun coinsBeforeFare(remaining: Int): Int {
+        val cap = Int.MAX_VALUE.toLong()
+        var low = (remaining.toLong() + MIN_FARE).coerceAtMost(cap)
+        var high = (remaining.toLong() + MAX_FARE).coerceAtMost(cap)
+        while (low < high) {
+            val coins = (low + high) / 2
+            if (coins - fare(coins.toInt()) < remaining) low = coins + 1 else high = coins
+        }
+        return low.toInt()
+    }
 
     /**
      * Quotes one fare and offers a journey with the nearby, active driver.
