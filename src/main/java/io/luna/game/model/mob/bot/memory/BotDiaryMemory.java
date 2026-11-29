@@ -9,6 +9,7 @@ import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplat
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -35,6 +36,9 @@ import java.util.function.Predicate;
  * </ul>
  * A choice that started nothing is not kept as a session. The number of sessions is limited by how intelligent the
  * bot is, and the oldest makes room. Activities are held by name.
+ * <p>
+ * A session can set out to get an amount of something, like a stock of food. It is then scored by how much of that
+ * amount it got, and one that got none puts the bot off the same thing like a failed start.
  *
  * @author TheLining
  */
@@ -168,6 +172,21 @@ public final class BotDiaryMemory implements BotMemoryPart {
          */
         private int deaths;
 
+        /**
+         * How much of something the session set out to get, or {@code 0} if it set out to get nothing in particular.
+         */
+        private int needed;
+
+        /**
+         * How much of it the bot had when the session began.
+         */
+        private int had;
+
+        /**
+         * How much of it the bot had when the session ended, or {@code -1} if that was not recorded.
+         */
+        private int reached = -1;
+
         private Open(String activity) {
             this.activity = activity;
         }
@@ -228,6 +247,12 @@ public final class BotDiaryMemory implements BotMemoryPart {
      * The real time over which being put off by a failed start halves.
      */
     public static final long PUT_OFF_HALF_LIFE = minutes(15);
+
+    /**
+     * How a session that set out to get an amount scores when it got all of it. One that got none scores as much
+     * below neutral.
+     */
+    public static final double AIMED_SWAY = 0.6;
 
     /**
      * A session shorter than this that changed nothing never really started.
@@ -328,6 +353,70 @@ public final class BotDiaryMemory implements BotMemoryPart {
     }
 
     /**
+     * Sets out the amount of something the open session is meant to get, so it is scored by how much of it came.
+     *
+     * @param needed How much it is meant to get.
+     * @param had How much the bot has now.
+     */
+    public void aimFor(int needed, int had) {
+        if (open != null && needed > 0) {
+            open.needed = needed;
+            open.had = Math.max(0, had);
+        }
+    }
+
+    /**
+     * @return How much the open session is meant to get, or {@code 0} if it is not meant to get an amount.
+     */
+    public int openNeed() {
+        return open == null ? 0 : open.needed;
+    }
+
+    /**
+     * Records how much the bot has, for an open session meant to get an amount. Called just before it ends.
+     *
+     * @param amount How much the bot has now.
+     */
+    public void reached(int amount) {
+        if (open != null && open.needed > 0) {
+            open.reached = Math.max(0, amount);
+        }
+    }
+
+    /**
+     * @return The name of the activity of the open session, or {@code null} between sessions.
+     */
+    public String openActivity() {
+        return open == null ? null : open.activity;
+    }
+
+    /**
+     * @param activities The names of activities that set out to get an amount.
+     * @return The one among them whose session last got some of its amount, or {@code null} if none did that the
+     * bot remembers.
+     */
+    public String lastGot(Collection<String> activities) {
+        Iterator<Session> newest = sessions.descendingIterator();
+        while (newest.hasNext()) {
+            Session session = newest.next();
+            if (session.went > -AIMED_SWAY && activities.contains(session.activity)) {
+                return session.activity;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @param what An activity's name.
+     * @return How strongly the bot is put off it now, {@code 1.0} just after one failed start, halving every
+     * {@link #PUT_OFF_HALF_LIFE}.
+     */
+    public double putOffFrom(String what) {
+        PutOff mark = putOff.get(what);
+        return mark == null ? 0.0 : strength(mark, memory.realTime());
+    }
+
+    /**
      * @return Whether the bot is in a session.
      */
     public boolean isOpen() {
@@ -379,7 +468,8 @@ public final class BotDiaryMemory implements BotMemoryPart {
 
     /**
      * Closes the open session. It is kept, unless it was over at once with nothing to show, in which case the bot is
-     * put off trying the same thing again for a while.
+     * put off trying the same thing again for a while. A session meant to get an amount that got none of it puts the
+     * bot off as well, however long it lasted.
      *
      * @param standing Where the bot's account stands now.
      * @return The session that closed, or {@code null} if none was open.
@@ -394,7 +484,14 @@ public final class BotDiaryMemory implements BotMemoryPart {
         long lasted = Math.max(0, now - ended.startedAt);
         long experience = Math.max(0, standing.experience() - ended.start.experience());
         long wealthChange = standing.wealth() - ended.start.wealth();
-        if (lasted < STARTED_NOTHING && experience == 0 && wealthChange == 0 && ended.kills == 0 && ended.deaths == 0) {
+        int got = Math.max(0, ended.reached - ended.had);
+        if (ended.needed > 0 && got == 0) {
+            putOff(ended.activity, 1.0);
+            if (lasted < STARTED_NOTHING) {
+                return new Closed(ended.activity, ended.skill, false, 0.0, ended.jobSelected);
+            }
+        } else if (ended.needed == 0 && lasted < STARTED_NOTHING && experience == 0 && wealthChange == 0 &&
+                ended.kills == 0 && ended.deaths == 0) {
             // With a skill named it was the skill that would not start, and the activity may still have others.
             if (ended.skill != NO_SKILL) {
                 putOff(key(ended.skill), 1.0);
@@ -415,7 +512,8 @@ public final class BotDiaryMemory implements BotMemoryPart {
         session.kills = ended.kills;
         session.deaths = ended.deaths;
         double wealth = wealthShare(wealthChange, ended.start.wealth());
-        session.went = went(session, wealth);
+        session.went = ended.needed > 0 ? AIMED_SWAY * (2.0 * Math.min(1.0, got / (double) ended.needed) - 1.0) :
+                went(session, wealth);
         sessions.addLast(session);
         trim();
         return new Closed(ended.activity, ended.skill, true, wealth, ended.jobSelected);
@@ -499,6 +597,10 @@ public final class BotDiaryMemory implements BotMemoryPart {
             entry.addProperty("wealth", open.start.wealth());
             addUnlessZero(entry, "kills", open.kills);
             addUnlessZero(entry, "deaths", open.deaths);
+            if (open.needed > 0) {
+                entry.addProperty("needed", open.needed);
+                entry.addProperty("had", open.had);
+            }
             data.add("open", entry);
         }
         long realTime = memory.realTime();
@@ -566,6 +668,8 @@ public final class BotDiaryMemory implements BotMemoryPart {
                         (long) number(entry, "wealth", 0.0));
                 open.kills = (int) Math.max(0.0, number(entry, "kills", 0.0));
                 open.deaths = (int) Math.max(0.0, number(entry, "deaths", 0.0));
+                open.needed = (int) Math.max(0.0, number(entry, "needed", 0.0));
+                open.had = (int) Math.max(0.0, number(entry, "had", 0.0));
             }
         }
         JsonElement marks = root.get("put_off");

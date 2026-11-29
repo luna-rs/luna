@@ -4,7 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotSupplySources
-import api.bot.action.FoodSupplyAcquisition
+import api.bot.action.food.BotFood
 import api.predef.ext.allSuitableFood
 import api.predef.ext.canUseWantedItem
 import api.predef.ext.totalItemAmount
@@ -119,14 +119,14 @@ object BotFoodDemand {
         val previous = live(bot, now)
         val preferred = previous?.preferred?.let(Food.ID_TO_FOOD::get)?.takeIf { it in candidates }
             ?: choose(candidates, bot.username.orEmpty().hashCode())
-        val stockpiler = bot.personality.isDextrous || bot.personality.isIntelligent
+        val planner = BotFood.kind(bot) == BotFood.Kind.PLANNER
         val usefulMinimum = if (minimumHeal > 0) minimumHeal else candidates.minOf { it.heal }
         val usefulMaximum = if (minimumHeal > 0) maximumHeal.coerceAtMost(22) else candidates.maxOf { it.heal }
         val sameContext = previous?.takeIf { it.minimumHeal == usefulMinimum && it.maximumHeal == usefulMaximum }
         val capturedPurse = sameContext?.maximumCoins?.takeIf { it > 0 } ?: currentAllowance(bot)
         val value = Request(preferred.id, minimum.coerceIn(1, 28), maxOf(minimum.coerceIn(1, 28),
-            if (stockpiler) 250 else 112), usefulMinimum, usefulMaximum,
-            sameContext?.expires ?: (now + if (stockpiler) 7_200_000L else 1_800_000L), capturedPurse,
+            BotFood.keep(bot)), usefulMinimum, usefulMaximum,
+            sameContext?.expires ?: (now + if (planner) 7_200_000L else 1_800_000L), capturedPurse,
             sameContext?.prices ?: HashMap())
         bot.attributes()[state.attr].apply { request = value; loaded = true; selectedUntil = 0L }
         bot.savedFood = listOf(value.preferred, value.minimum, value.target, value.minimumHeal,
@@ -310,12 +310,20 @@ object BotFoodDemand {
     }
 
     private fun retentionIds(bot: Bot): Collection<Int> {
-        if (FoodSupplyAcquisition.retainedReserve(bot) > 0) return healingIds
-        val request = live(bot) ?: return emptyList()
-        return foods.filter { compatible(request, it) }
+        val counted = BotFood.countedIds(bot)
+        val request = live(bot) ?: return counted
+        return counted + foods.filter { compatible(request, it) }
     }
 
-    private fun retentionTarget(bot: Bot): Int = maxOf(reserve(bot), FoodSupplyAcquisition.retainedReserve(bot))
+    private fun retentionTarget(bot: Bot): Int = maxOf(reserve(bot), BotFood.keep(bot))
+
+    /**
+     * Held food counted by bites, as [retentionTarget] is.
+     */
+    private fun heldBites(bot: Bot, ids: Collection<Int>, offered: Map<Int, Int> = emptyMap()): Long = ids.sumOf { id ->
+        (bot.totalItemAmount(id).toLong() + (offered[id] ?: 0) -
+            BotTradeIntentions.literalSupplyTarget(bot, id)).coerceAtLeast(0L) * BotFood.bites(id)
+    }
 
     private fun stockPieces(bot: Bot, ids: Collection<Int>, offered: Map<Int, Int> = emptyMap()): Long = ids.sumOf { id ->
         (bot.totalItemAmount(id).toLong() + (offered[id] ?: 0) -
@@ -324,7 +332,7 @@ object BotFoodDemand {
 
     fun wouldRetain(bot: Bot, id: Int): Boolean {
         val ids = retentionIds(bot)
-        return id in ids && stockPieces(bot, ids) < retentionTarget(bot)
+        return id in ids && heldBites(bot, ids) < retentionTarget(bot)
     }
 
     fun retainedStock(bot: Bot): Map<Int, Int> = buildMap {
@@ -332,9 +340,10 @@ object BotFoodDemand {
         for (id in retentionIds(bot).sortedByDescending(::remainingHealing)) {
             if (remaining <= 0) break
             val literal = BotTradeIntentions.literalSupplyTarget(bot, id)
-            val held = minOf((bot.totalItemAmount(id) - literal).coerceAtLeast(0), remaining)
+            val bites = BotFood.bites(id)
+            val held = minOf((bot.totalItemAmount(id) - literal).coerceAtLeast(0), (remaining + bites - 1) / bites)
             if (held > 0) put(id, literal + held)
-            remaining -= held
+            remaining -= held * bites
         }
     }
 
@@ -343,13 +352,14 @@ object BotFoodDemand {
     fun outgoingAllowed(bot: Bot, offered: Map<Int, Int>): Boolean {
         val ids = retentionIds(bot)
         return offered.keys.none { it in ids } ||
-            stockPieces(bot, ids) >= minOf(retentionTarget(bot).toLong(), stockPieces(bot, ids, offered))
+            heldBites(bot, ids) >= minOf(retentionTarget(bot).toLong(), heldBites(bot, ids, offered))
     }
 
     fun saleableLimit(bot: Bot, id: Int, offered: Map<Int, Int> = emptyMap()): Long {
         if (id !in healingIds) return Long.MAX_VALUE
         val ids = retentionIds(bot)
-        return if (id !in ids) Long.MAX_VALUE else (stockPieces(bot, ids, offered) - retentionTarget(bot)).coerceAtLeast(0L)
+        return if (id !in ids) Long.MAX_VALUE else
+            ((heldBites(bot, ids, offered) - retentionTarget(bot)) / BotFood.bites(id)).coerceAtLeast(0L)
     }
 
     private fun receivingCapacity(bot: Bot, id: Int): Int {

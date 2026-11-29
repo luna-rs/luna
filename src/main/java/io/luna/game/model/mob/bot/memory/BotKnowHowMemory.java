@@ -22,8 +22,8 @@ import java.util.Map;
  * the kind hits. A death builds {@link #respect(Kind) respect}: for a day or more of play the bot expects more from
  * that kind than it has seen, so it eats and prays sooner. See {@link #expectedMaxHit(Kind, int, double)}.
  * <p>
- * <b>Prices</b> are what the bot itself last paid and last got for an item in a trade with another player. They are
- * about the world, so they go by real time, and one older than {@link #PRICE_KEPT} is forgotten.
+ * <b>Prices</b> are what the bot itself last paid and last got for an item in a trade with another player, or paid
+ * at a shop. They are about the world, so they go by real time, and one older than {@link #PRICE_KEPT} is forgotten.
  * <p>
  * <b>Lessons</b> are tricks the bot fell for and dangers it found out the hard way. Each time makes it
  * {@link #wiseTo(Lesson) wiser} to that trick whoever tries it next, or readier for that danger, and the lesson wears
@@ -78,7 +78,13 @@ public final class BotKnowHowMemory implements BotMemoryPart {
         /**
          * Going into the Karamja jungle without a cure. A tribesman's poison kills a bot that can't cure it.
          */
-        JUNGLE_POISON(0.5, hours(720));
+        JUNGLE_POISON(0.5, hours(720)),
+
+        /**
+         * Fighting with no food on it. A bot that a monster hurts badly, or that dies, with no food to eat learns to
+         * keep some.
+         */
+        HUNGER(0.5, hours(720));
 
         /**
          * The share of what the bot has left to learn that falling for the trick once teaches it.
@@ -471,7 +477,7 @@ public final class BotKnowHowMemory implements BotMemoryPart {
     }
 
     /**
-     * Records the price the bot traded an item at with another player.
+     * Records the price the bot traded an item at with another player, or paid at a shop.
      *
      * @param item The item's id.
      * @param price The price of one, in coins.
@@ -513,6 +519,15 @@ public final class BotKnowHowMemory implements BotMemoryPart {
         boolean bought = known.paid > 0 && (known.got <= 0 || known.paidAt >= known.gotAt);
         return new Trade(bought ? known.paid : known.got, bought,
                 Math.max(0, realTime - (bought ? known.paidAt : known.gotAt)));
+    }
+
+    /**
+     * @param item The item's id.
+     * @return The latest price the bot paid for one, or {@code 0} if it remembers none.
+     */
+    public long paid(int item) {
+        Price known = prices.get(item);
+        return known == null || known.paid <= 0 || memory.realTime() - known.paidAt > PRICE_KEPT ? 0L : known.paid;
     }
 
     /**

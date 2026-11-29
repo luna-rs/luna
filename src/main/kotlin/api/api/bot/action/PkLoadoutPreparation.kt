@@ -1,6 +1,7 @@
 package api.bot.action
 
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.food.BotFood
 import api.bot.script.BotScript.ActionSafety
 import api.combat.death.PlayerDeathItems
 import engine.bot.coordinator.EquipmentDropSources
@@ -60,9 +61,9 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
      */
     fun ready(allowMagic: Boolean = true): Boolean {
         val purposes = purposes()
-        return clan.wearingCape() && purposes.isNotEmpty() && bot.inventory.any {
+        return clan.wearingCape() && purposes.isNotEmpty() && (BotFood.goesWithoutFood(bot) || bot.inventory.any {
             it != null && Food.ID_TO_FOOD[it.id]?.heal?.let { heal -> heal > 0 } == true
-        } && purposes.any { (allowMagic || it != BotGearPurpose.MAGIC) &&
+        }) && purposes.any { (allowMagic || it != BotGearPurpose.MAGIC) &&
             selection.select(it, carriedOnly = true)?.gear?.get(Equipment.WEAPON) != null }
     }
 
@@ -199,7 +200,7 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
      * the actual cape is only replenished when the script runs. Other supplies always require physical stock.
      * A supplied weapon and one food suffice, with fifty casts before a Magic departure. Optional disciplines cannot
      * block a usable outing, and all selected switches must fit both space and the account's risk policy.
-     * Initiating PKers budget for losing every carried item.
+     * Initiating PKers budget for losing every carried item. A bot that [BotFood.forPk] lets go without food needs none.
      */
     fun plan(allowMissingClanCape: Boolean = false, spellbook: Spellbook = bot.spellbook,
              escapeDepth: Int? = null): Plan? {
@@ -210,7 +211,7 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
         if (allowMissingClanCape) clan.cape?.let { stock.putIfAbsent(it, 1) }
         val foods = stock.keys.filter { Food.ID_TO_FOOD[it]?.heal?.let { heal -> heal > 0 } == true }
             .sortedByDescending { Food.ID_TO_FOOD.getValue(it).heal }
-        if (foods.isEmpty()) return null
+        if (foods.isEmpty() && !BotFood.goesWithoutFood(bot)) return null
         val losesItems = PlayerDeathItems.losesItems(bot, Luna.settings().game().betaMode())
         val assess = PkRiskBudget.assessor(bot, losesItems, keepCountOverride = 0)
         val escapeItems = if (escapeDepth == null) emptyList() else TeleportJewellery.entries
@@ -284,8 +285,8 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
             }
 
             val firstFood = foods.firstOrNull { add(it) }
-            if (firstFood == null) return null
-            var foodCount = 1
+            if (firstFood == null && foods.isNotEmpty()) return null
+            var foodCount = if (firstFood == null) 0 else 1
             for (id in foods) {
                 while (foodCount < FOOD_TARGET && (quantities[id] ?: 0) < stock.getValue(id) && add(id)) foodCount++
             }

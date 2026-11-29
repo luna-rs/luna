@@ -2,6 +2,7 @@ package api.bot.action
 
 import api.bot.script.BotScript.ActionSafety
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.food.BotFood
 import api.predef.ext.get
 import engine.controllers.Controllers.inWilderness
 import game.item.degradable.jewellery.TeleportJewellery
@@ -34,8 +35,7 @@ internal class PkSupplyAcquisition(private val bot: Bot, private val handler: Bo
 
     private val purchase = BotSupplyPurchase(bot, handler)
 
-    suspend fun obtainFood(allowed: () -> Boolean): Boolean =
-        FoodSupplyAcquisition(bot, handler).obtainForPatrol(allowed)
+    suspend fun obtainFood(allowed: () -> Boolean): Boolean = BotFood.forPk(bot, handler, allowed)
 
     /**
      * Prices a complete basket from real owned stock, shops and active sellers.

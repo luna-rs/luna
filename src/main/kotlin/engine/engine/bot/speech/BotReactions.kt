@@ -5,6 +5,7 @@ import api.bot.isRealBot
 import api.attr.Attr
 import api.bot.action.BotCombatThreat
 import api.bot.action.eating.MonsterMemory.Companion.monsterMemory
+import api.bot.action.food.BotFood
 import api.bot.script.BotGoals
 import api.bot.script.BotGoals.goalLine
 import io.luna.game.model.mob.bot.Bot
@@ -144,7 +145,7 @@ object BotReactions {
      * Death reduces happiness, with lower-confidence bots having a chance to lose additional happiness. It also scares
      * the bot for 10 minutes, the less confident the more, and stays in its outlook for the day. The bot then queues a
      * [ReactionSpeech.DIED] line after a randomized delay, or sometimes a [ReactionSpeech.DIED_AGAIN] line if this
-     * isn't its first death of the day.
+     * isn't its first death of the day. Dying with no food on it teaches the bot to keep some.
      *
      * @param died The bot that died.
      * @param killer The mob that killed this bot.
@@ -164,6 +165,7 @@ object BotReactions {
         }
         died.memory.outlook.felt(if (killer is Player) BotOutlookMemory.Event.KILLED_BY_PLAYER
                                  else BotOutlookMemory.Event.KILLED_BY_MONSTER)
+        BotFood.learnFromDeath(died)
 
         val again = deathsToday(died) >= 2 && rand(DIED_AGAIN_CHANCE)
         val text = BotReactionSpeechPool.take(died, if (again) ReactionSpeech.DIED_AGAIN else ReactionSpeech.DIED)
