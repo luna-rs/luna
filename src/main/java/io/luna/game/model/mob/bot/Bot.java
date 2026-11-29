@@ -10,6 +10,7 @@ import com.google.common.collect.ImmutableSet;
 import game.bot.scripts.DeathReflexScript;
 import game.bot.scripts.EatFoodReflexScript;
 import game.bot.scripts.LootItemReflexScript;
+import game.bot.scripts.PoisonReflexScript;
 import game.bot.scripts.RandomEventReflexScript;
 import game.bot.scripts.RuneRunnerBotScript;
 import io.luna.Luna;
@@ -467,10 +468,9 @@ public final class Bot extends Player {
     private final BotReflex reflex;
 
     /**
-     * Keeps one visitor-response policy per bot across reconnects. Duplicate reflex instances
-     * would independently roll whether to ignore the same encounter.
+     * Keeps one poison and visitor reflex per bot across reconnects so their decisions are made once.
      */
-    private boolean randomEventReflexRegistered;
+    private boolean persistentReflexesRegistered;
 
     /**
      * The brain model used to choose new work when the script stack is idle.
@@ -599,9 +599,10 @@ public final class Bot extends Player {
         reflex.add(new LootItemReflexScript(this));
         reflex.add(new DeathReflexScript(this));
         reflex.add(new EatFoodReflexScript(this));
-        if (!randomEventReflexRegistered) {
+        if (!persistentReflexesRegistered) {
+            reflex.add(new PoisonReflexScript(this));
             reflex.add(new RandomEventReflexScript(this));
-            randomEventReflexRegistered = true;
+            persistentReflexesRegistered = true;
         }
     }
 

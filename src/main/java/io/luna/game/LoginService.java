@@ -2,6 +2,9 @@ package io.luna.game;
 
 import com.google.common.base.Stopwatch;
 import com.google.common.base.Supplier;
+import game.content.bankPin.BankPin;
+import game.content.bankPin.BankPinKt;
+import game.content.bankPin.PinState;
 import io.luna.game.LoginService.LoginRequest;
 import io.luna.game.GameSettings.PasswordStrength;
 import io.luna.game.model.EntityState;
@@ -12,7 +15,9 @@ import io.luna.game.model.mob.PlayerRights;
 import io.luna.game.model.mob.bot.PlayerAutomation;
 import io.luna.Luna;
 import io.luna.net.LunaChannelFilter;
+import io.luna.game.persistence.BankPinCredential;
 import io.luna.game.persistence.PlayerData;
+import io.luna.net.client.GameClient;
 import io.luna.net.client.LoginClient;
 import io.luna.net.msg.login.LoginRequestMessage;
 import io.luna.net.msg.login.LoginResponse;
@@ -21,10 +26,15 @@ import org.apache.logging.log4j.Logger;
 import org.mindrot.jbcrypt.BCrypt;
 
 import java.lang.ref.WeakReference;
+import java.time.Duration;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Function;
 
 import static com.google.common.util.concurrent.Uninterruptibles.awaitTerminationUninterruptibly;
@@ -48,6 +58,40 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
      * Async logger.
      */
     private static final Logger logger = LogManager.getLogger();
+
+    static final int MAX_PENDING_LOGINS = REQUESTS_THRESHOLD * 4;
+    static final int MAX_PENDING_PASSWORD_CHANGES = 16;
+    private static final long PASSWORD_CHANGE_GRANT_LIFETIME = Duration.ofMinutes(2).toNanos();
+
+    /**
+     * One short-lived password prompt earned by a fresh Bank PIN verification on this session.
+     *
+     * @author lare96
+     */
+    public static final class PasswordChangeGrant {
+        private final Player player;
+        private final GameClient client;
+        private final String pinVerifier;
+        private final long grantedAt = System.nanoTime();
+        private boolean consumed;
+
+        private PasswordChangeGrant(Player player, String pinVerifier) {
+            this.player = player;
+            client = player.getClient();
+            this.pinVerifier = pinVerifier;
+        }
+
+        private boolean consume(Player player) {
+            if (consumed || this.player != player || this.client != player.getClient()) {
+                return false;
+            }
+            consumed = true;
+            return System.nanoTime() - grantedAt < PASSWORD_CHANGE_GRANT_LIFETIME &&
+                    BankPin.INSTANCE.state(player) == PinState.ACTIVE &&
+                    BankPinKt.getBankPinLockedUntil(player) <= System.currentTimeMillis() &&
+                    pinVerifier.equals(BankPinKt.getBankPin(player));
+        }
+    }
 
     /**
      * Container for a single login attempt.
@@ -104,6 +148,13 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
      */
     private final Map<String, CompletableFuture<Boolean>> loadMap = new ConcurrentHashMap<>();
 
+    private final LoginAttemptLimiter loginAttempts = new LoginAttemptLimiter();
+
+    /**
+     * In-flight password changes sharing the authentication executor, indexed by account.
+     */
+    private final Set<String> pendingPasswordChanges = new HashSet<>();
+
     /**
      * Password preparation performed only by authentication workers.
      */
@@ -143,16 +194,31 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
             request.client.sendLoginResponse(request.player, LoginResponse.COULD_NOT_COMPLETE_LOGIN);
             return false;
         }
-        if (world.getPlayerMap().containsKey(username) || world.getLogoutService().isSavePending(username)) {
+        if (world.getPlayerMap().containsKey(username) || world.getLogoutService().isSavePending(username) ||
+                hasPendingPasswordChange(username)) {
             // Account already online, or a save in progress.
             request.client.sendLoginResponse(request.player, LoginResponse.ACCOUNT_ONLINE);
             return false;
         }
 
-        // Schedules the load in the worker pool and records the future so finishRequests() can finalize later.
-        loadMap.computeIfAbsent(username,
-                key -> CompletableFuture.supplyAsync(startWorker(username, request), workers));
-        return true;
+        LoginResponse rejection;
+        synchronized (loadMap) {
+            if (workers.isShutdown()) {
+                rejection = LoginResponse.LOGIN_SERVER_OFFLINE;
+            } else if (loadMap.size() >= MAX_PENDING_LOGINS) {
+                rejection = LoginResponse.LOGIN_ATTEMPTS_EXCEEDED;
+            } else {
+                try {
+                    loadMap.computeIfAbsent(username,
+                            key -> CompletableFuture.supplyAsync(startWorker(username, request), workers));
+                    return true;
+                } catch (RejectedExecutionException unavailable) {
+                    rejection = LoginResponse.LOGIN_SERVER_OFFLINE;
+                }
+            }
+        }
+        request.client.sendLoginResponse(request.player, rejection);
+        return false;
     }
 
     @Override
@@ -200,43 +266,96 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
 
     @Override
     protected void shutDown() {
-        workers.shutdownNow();
+        synchronized (loadMap) {
+            workers.shutdownNow();
+        }
         awaitTerminationUninterruptibly(workers);
         logger.fatal("The login service has been shutdown.");
     }
 
     /**
-     * Prepares a password on an authentication worker and installs it on the same active session before saving.
-     * Call on the game thread. Superseded requests and sessions that leave the world complete with {@code false}.
+     * Checks for a password change still hashing or being written for this account.
+     *
+     * @param username The canonical account name.
+     * @return Whether another change or a fresh login must wait.
+     */
+    public boolean hasPendingPasswordChange(String username) {
+        synchronized (pendingPasswordChanges) {
+            return pendingPasswordChanges.contains(username);
+        }
+    }
+
+    /**
+     * Verifies the active Bank PIN for one password prompt. Call on the game thread.
+     *
+     * @param player The session making the request.
+     * @param pin The digits entered on the password-change keypad.
+     * @return A grant on success, or {@code null} if verification fails.
+     */
+    public PasswordChangeGrant verifyPasswordChangePin(Player player, String pin) {
+        if (!isCurrentSession(player, player.getUsername()) || player.isBot() ||
+                BankPin.INSTANCE.state(player) != PinState.ACTIVE ||
+                BankPinKt.getBankPinLockedUntil(player) > System.currentTimeMillis()) {
+            return null;
+        }
+        String verifier = BankPinKt.getBankPin(player);
+        return BankPinCredential.get().matches(player.getUsernameHash(), pin, verifier)
+                ? new PasswordChangeGrant(player, verifier) : null;
+    }
+
+    /**
+     * Consumes a fresh PIN grant, hashes on the authentication worker and persists before changing live credentials.
+     * Call on the game thread.
      *
      * @param player The active player requesting the change.
      * @param password The new plaintext password, between one and twenty characters.
-     * @return Whether this request was saved while it still belonged to the same active session.
+     * @param grant The one-use PIN verification for the player's password prompt.
+     * @return Whether this request was durably saved.
      */
-    public CompletableFuture<Boolean> changePassword(Player player, String password) {
+    public CompletableFuture<Boolean> changePassword(Player player, String password, PasswordChangeGrant grant) {
+        String username = player.getUsername();
+        if (!isCurrentSession(player, username) || grant == null || !grant.consume(player)) {
+            return CompletableFuture.completedFuture(false);
+        }
         String normalizedPassword = password == null ? null : PlayerCredentials.normalizePassword(password);
         if (normalizedPassword == null || normalizedPassword.isEmpty() || normalizedPassword.length() > 20) {
             return CompletableFuture.failedFuture(new IllegalArgumentException("Password length must be 1-20 characters."));
         }
-        String username = player.getUsername();
-        var target = new WeakReference<>(player);
-        if (!isCurrentSession(player, username)) {
+        if (PlayerCredentials.passwordChangeWaitMillis(player.getLastPasswordChangeAt(), System.currentTimeMillis()) > 0) {
             return CompletableFuture.completedFuture(false);
         }
-        long revision = player.beginPasswordChange();
+        synchronized (pendingPasswordChanges) {
+            if (pendingPasswordChanges.size() >= MAX_PENDING_PASSWORD_CHANGES ||
+                    !pendingPasswordChanges.add(username)) {
+                return CompletableFuture.failedFuture(new RejectedExecutionException("Too many pending password changes."));
+            }
+        }
+
+        var target = new WeakReference<>(player);
         var result = new CompletableFuture<Boolean>();
+        var completed = result.whenComplete((ignored, error) -> {
+            synchronized (pendingPasswordChanges) {
+                pendingPasswordChanges.remove(username);
+            }
+        });
         try {
-            CompletableFuture.supplyAsync(() -> passwordHasher.apply(normalizedPassword), workers).
-                    whenComplete((hash, error) -> onGameThread(() ->
-                            finishPasswordChange(target, username, revision, normalizedPassword, hash, error, result), result));
+            synchronized (loadMap) {
+                if (workers.isShutdown()) {
+                    throw new RejectedExecutionException("The authentication service is unavailable.");
+                }
+                long revision = player.beginPasswordChange();
+                CompletableFuture.supplyAsync(() -> passwordHasher.apply(normalizedPassword), workers).
+                        whenComplete((hash, error) -> onGameThread(() ->
+                                finishPasswordChange(target, username, revision, normalizedPassword, hash, error, result), result));
+            }
         } catch (RuntimeException error) {
             result.completeExceptionally(error);
         }
-        return result;
+        return completed.copy();
     }
 
     /**
-     * Installs a prepared password before a game-thread save snapshot, without exposing the password to logs.
+     * Writes the new hash and cooldown before publishing either to the live account.
      */
     private void finishPasswordChange(WeakReference<Player> target, String username, long revision, String password,
                                       String hash, Throwable error, CompletableFuture<Boolean> result) {
@@ -247,18 +366,20 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
             logger.error("Issue preparing {}'s password change.", username, error);
             result.completeExceptionally(error);
         } else {
-            player.applyPasswordChange(revision, password, hash);
-            player.save().whenComplete((ignored, saveError) -> onGameThread(() -> {
-                Player current = target.get();
-                if (!isCurrentSession(current, username) || !current.isPasswordChangeCurrent(revision)) {
-                    result.complete(false);
-                } else if (saveError != null) {
-                    logger.error("Issue saving {}'s password change.", username, saveError);
-                    result.completeExceptionally(saveError);
-                } else {
-                    result.complete(true);
-                }
-            }, result));
+            world.getPersistenceService().savePasswordChange(player.createSaveData(), hash).
+                    whenComplete((changedAt, saveError) -> onGameThread(() -> {
+                        if (saveError != null) {
+                            logger.error("Issue saving {}'s password change.", username, saveError);
+                            result.completeExceptionally(saveError);
+                            return;
+                        }
+                        Player current = target.get();
+                        if (isCurrentSession(current, username) && current.isPasswordChangeCurrent(revision)) {
+                            current.applyPasswordChange(revision, password, hash);
+                            current.setLastPasswordChangeAt(changedAt);
+                        }
+                        result.complete(true);
+                    }, result));
         }
     }
 
@@ -319,11 +440,21 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
             try {
                 var player = request.player;
                 var timer = Stopwatch.createStarted();
+                String source = Objects.toString(client.getIpAddress(), "unknown");
+                if (!loginAttempts.allow(source, username)) {
+                    client.sendLoginResponse(player, LoginResponse.LOGIN_ATTEMPTS_EXCEEDED);
+                    return false;
+                }
 
-                var loadedData = world.getSerializerManager().getSerializer().loadPlayer(world, username);
+                var loadedData = world.getPersistenceService().loadSavedPlayer(username);
                 var response = client.getLoginResponse(loadedData, player.getPassword());
 
                 if (response == LoginResponse.NORMAL) {
+                    if (loadedData == null) {
+                        loginAttempts.recordSourceAttempt(source);
+                    } else {
+                        loginAttempts.recordSuccess(username);
+                    }
                     request.loadedData = loadedData;
                     request.passwordHash = loadedData == null ? passwordHasher.apply(request.message.getPassword()) :
                             loadedData.password;
@@ -331,6 +462,9 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
                     return true;
                 } else {
                     // Load/verification wasn't successful, disconnect with login response.
+                    if (response == LoginResponse.INVALID_CREDENTIALS) {
+                        loginAttempts.recordFailure(source, username);
+                    }
                     client.sendLoginResponse(player, response);
                     return false;
                 }

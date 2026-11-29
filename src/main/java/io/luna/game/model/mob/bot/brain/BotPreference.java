@@ -6,6 +6,7 @@ import com.google.common.collect.UnmodifiableIterator;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import engine.bot.coordinator.Minigame;
 import engine.bot.gear.BotGearSet;
 import io.luna.game.model.def.ItemDefinition;
 import io.luna.game.model.def.WantedItemDefinition;
@@ -396,6 +397,25 @@ public final class BotPreference {
     private BotPkPreference pk;
 
     /**
+     * The native minigame this account regularly returns to.
+     */
+    private Minigame favoriteMinigame;
+
+    /**
+     * Gets the account's dedicated minigame, if it has one.
+     */
+    public Minigame getFavoriteMinigame() {
+        return favoriteMinigame;
+    }
+
+    /**
+     * Updates the account's dedicated minigame after a successful selection or permanent completion.
+     */
+    public void setFavoriteMinigame(Minigame favoriteMinigame) {
+        this.favoriteMinigame = favoriteMinigame;
+    }
+
+    /**
      * One-off introductory allowance and PK detour cooldown, independent of the permanent account build.
      */
     private BotScavengingPreference scavenging = new BotScavengingPreference(0);
@@ -602,6 +622,9 @@ public final class BotPreference {
         preferences.add("pk", pk == null ? com.google.gson.JsonNull.INSTANCE : pk.save());
         preferences.add("scavenging", scavenging.save());
         preferences.add("runeRunning", runeRunning.save());
+        if (favoriteMinigame != null) {
+            preferences.addProperty("favoriteMinigame", favoriteMinigame.name());
+        }
         return preferences;
     }
 
@@ -632,6 +655,9 @@ public final class BotPreference {
      */
     public void load(JsonObject object) {
         newAccountInitialized = true;
+        JsonElement favorite = object.get("favoriteMinigame");
+        favoriteMinigame = favorite != null && favorite.isJsonPrimitive() && favorite.getAsJsonPrimitive().isString()
+                ? Minigame.fromSave(favorite.getAsString()) : null;
         scavenging = object.has("scavenging") && object.get("scavenging").isJsonObject()
                 ? BotScavengingPreference.load(object.getAsJsonObject("scavenging")) : new BotScavengingPreference(0);
         runeRunning = object.has("runeRunning") && object.get("runeRunning").isJsonObject()

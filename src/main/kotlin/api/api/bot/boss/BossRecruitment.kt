@@ -38,9 +38,19 @@ object BossRecruitment : BotChatHandler {
      */
     fun candidate(bot: Bot, duration: Duration): NpcCombatScript? {
         if (!bot.isRealBot() || BossOutings.member(bot) != null || BotSocialInteractions.engaged(bot)) return null
-        for (target in BossTarget.entries.shuffled()) {
-            val purpose = disciplines.shuffled().firstOrNull { BossReadiness.ready(bot, target, true, it) } ?: continue
-            return join(bot, target, meetingBank(bot, target), purpose, duration)
+        val targets = BossTarget.entries.shuffled()
+        val styles = disciplines.shuffled()
+        for (target in targets) {
+            val ready = styles.firstOrNull { BossReadiness.ready(bot, target, true, it) }
+            if (ready != null) return script(bot, target, ready, duration, group = true)
+            if (!BossTripSupplies.mayStart(bot, target)) continue
+            val purpose = styles.firstOrNull {
+                BossReadiness.levelsReady(bot, target, true, it) && BossReadiness.loadout(bot, target, true, it) != null
+            } ?: listOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC).firstOrNull {
+                BossReadiness.levelsReady(bot, target, true, it)
+            } ?: continue
+            val group = !BossReadiness.levelsReady(bot, target, false, purpose)
+            return script(bot, target, purpose, duration, group)
         }
         return null
     }
@@ -48,11 +58,15 @@ object BossRecruitment : BotChatHandler {
     private fun join(bot: Bot, target: BossTarget, bank: SubZone, purpose: BotGearPurpose,
                      duration: Duration): NpcCombatScript? {
         val membership = BossOutings.joinOrCreate(bot, target, bank) ?: return null
+        return script(bot, target, purpose, duration, group = true).also { it.outingMembership = membership }
+    }
+
+    private fun script(bot: Bot, target: BossTarget, purpose: BotGearPurpose, duration: Duration,
+                       group: Boolean): NpcCombatScript {
         val names = ImmutableSetMultimap.builder<SubZone, String>()
         target.bossNpcNames.forEach { names.put(target.zone, it) }
         return NpcCombatScript(bot, duration, mutableListOf(target.zone), names.build(), purpose,
-            BossReadiness.loadout(bot, target, true, purpose)?.spell?.spell, groupBoss = true)
-            .also { it.outingMembership = membership }
+            BossReadiness.loadout(bot, target, group, purpose)?.spell?.spell, groupBoss = group)
     }
 
     override fun handle(message: BotChatMessage): Boolean {

@@ -238,7 +238,9 @@ object MinigameCoordinator : ProgressiveCoordinator() {
                 player.partyJoinTick = 0L
                 continue
             }
-            if (!safeToAttend(player)) continue
+            if (!safeToAttend(player) ||
+                player.scriptStack.findActiveMatching { Minigame.isOuting(it) }.isPresent)
+                continue
             player.partyJoinTick = 0L
             if (player.scriptStack.current() is DropPartyBotScript) continue
             player.scriptStack.pushHead(DropPartyBotScript(player, id, DropPartyOption.currentPartyDeadline))

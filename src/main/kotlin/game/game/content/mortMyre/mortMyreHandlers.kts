@@ -41,5 +41,6 @@ DeathHookHandler.addNpcHook(MortMyreGhasts.VISIBLE) {
 }
 
 on(ServerLaunchEvent::class) {
+    MortMyre.registerBridgeInteractions()
     world.schedule(1) { MortMyreGhasts.process() }
 }

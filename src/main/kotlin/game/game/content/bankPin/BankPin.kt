@@ -4,16 +4,18 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import game.player.Sound
+import game.player.PasswordChange
 import io.luna.game.model.mob.Player
+import io.luna.game.persistence.BankPinCredential
 import java.util.concurrent.TimeUnit
 
 /**
- * The player's Bank PIN, or an empty string if none is active.
+ * The player's Bank PIN verifier, or an empty string if none is active.
  */
 var Player.bankPin by Attr.string().persist("bank_pin")
 
 /**
- * A new PIN waiting out the recovery delay, or an empty string if none is.
+ * The verifier of a new PIN waiting out the recovery delay, or an empty string if none is.
  */
 var Player.bankPinPending by Attr.string().persist("bank_pin_pending")
 
@@ -166,6 +168,18 @@ object BankPin {
     }
 
     /**
+     * Explains why password changes need an active PIN, including the existing activation delay.
+     */
+    fun requireActiveForPasswordChange(plr: Player): Boolean {
+        when (state(plr)) {
+            PinState.ACTIVE -> return true
+            PinState.PENDING -> plr.sendMessage("You can change your password after your Bank PIN becomes active.")
+            PinState.NONE -> plr.sendMessage("Set a Bank PIN at a bank and wait for it to activate before changing your password.")
+        }
+        return false
+    }
+
+    /**
      * Opens the settings window and plays its sound.
      */
     private fun showSettings(plr: Player) {
@@ -203,14 +217,22 @@ object BankPin {
     fun entered(plr: Player, keypad: PinEntryInterface) {
         val pin = keypad.entered.toString()
         when (keypad.purpose) {
-            PinPurpose.BANK, PinPurpose.SETTINGS -> checkPin(plr, pin, keypad.purpose)
+            PinPurpose.BANK, PinPurpose.SETTINGS, PinPurpose.PASSWORD_CHANGE -> checkPin(plr, pin, keypad.purpose)
             PinPurpose.NEW_PIN -> openKeypad(plr, PinPurpose.CONFIRM_PIN, pin)
             PinPurpose.CONFIRM_PIN -> confirmNewPin(plr, keypad.firstEntry!!, pin)
         }
     }
 
     private fun checkPin(plr: Player, pin: String, purpose: PinPurpose) {
-        if (pin != plr.bankPin) {
+        val changingPassword = purpose == PinPurpose.PASSWORD_CHANGE
+        if (changingPassword && !requireActiveForPasswordChange(plr)) {
+            plr.overlays.closeWindows()
+            return
+        }
+        val grant = if (changingPassword) plr.world.loginService.verifyPasswordChangePin(plr, pin) else null
+        val matches = if (changingPassword) grant != null else
+            BankPinCredential.get().matches(plr.usernameHash, pin, plr.bankPin)
+        if (!matches) {
             plr.overlays.closeWindows()
             plr.playSound(Sound.PIN_CANCEL)
             plr.bankPinWrongTries++
@@ -223,7 +245,7 @@ object BankPin {
             }
             return
         }
-        plr.bankPinEntered = true
+        if (!changingPassword) plr.bankPinEntered = true
         plr.bankPinWrongTries = 0
         if (plr.bankPinDeleteAt > 0) {
             plr.bankPinDeleteAt = 0
@@ -232,6 +254,7 @@ object BankPin {
         plr.overlays.closeWindows()
         when (purpose) {
             PinPurpose.BANK -> plr.bank.open()
+            PinPurpose.PASSWORD_CHANGE -> PasswordChange.prompt(plr, checkNotNull(grant))
             else -> showSettings(plr)
         }
     }
@@ -243,12 +266,13 @@ object BankPin {
             settings.refresh(plr, "The PINs you entered didn't match. Your PIN has not been changed.")
             return
         }
+        val verifier = BankPinCredential.get().protect(plr.usernameHash, second)
         if (state(plr) == PinState.ACTIVE) {
-            plr.bankPin = second
+            plr.bankPin = verifier
             plr.bankPinEntered = true
             settings.refresh(plr, "Your PIN has been changed.")
         } else {
-            plr.bankPinPending = second
+            plr.bankPinPending = verifier
             plr.bankPinPendingAt = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(plr.bankPinRecoveryDays.toLong())
             settings.refresh(plr)
         }

@@ -6,6 +6,7 @@ import api.attr.setValue
 import api.combat.death.DeathHookHandler
 import api.predef.*
 import api.predef.ext.*
+import engine.bot.event.BotEventLobby
 import engine.bot.event.canJoinEventMatch
 import engine.combat.status.StatusEffectType
 import game.player.Animations
@@ -27,6 +28,10 @@ import io.luna.game.model.mob.controller.PlayerController
  * @author lare96
  */
 object PestControl {
+    internal val eventLobby = BotEventLobby({ round.isWaiting(it) }) {
+        if (round.active) finish(won = false, cancelled = true)
+        round.resetDeparture()
+    }
     val DOCK = Position(2657, 2639)
     val LANDER = Position(2661, 2639)
     val START = Position(2656, 2614)
@@ -83,6 +88,7 @@ object PestControl {
 
     private fun startReadyRound(advance: Boolean = true) {
         round.waiting().filterNot { it.canJoinEventMatch() }.forEach(::leave)
+        if (eventLobby.waitingForRoster) return
         val players = round.launch(advance)
         if (players.isEmpty()) return
         defences.reset()
@@ -123,7 +129,7 @@ object PestControl {
         }
         if (!round.active) {
             startReadyRound()
-            if (clock % 100 == 0) round.waiting().forEach {
+            if (!eventLobby.waitingForRoster && clock % 100 == 0) round.waiting().forEach {
                 it.sendMessage("Lander: ${round.waiting().size} waiting; departure in ${(round.departure + 99) / 100} minutes (5 required).")
             }
             return
@@ -244,7 +250,7 @@ object PestControl {
         world.removeNpc(npc)
     }
 
-    private fun finish(won: Boolean) {
+    private fun finish(won: Boolean, cancelled: Boolean = false) {
         val settlement = round.finish(won)
         owned.toList().forEach(::remove)
         portals.fill(null)
@@ -256,7 +262,8 @@ object PestControl {
                 player.unclaimedPestCoins = (player.unclaimedPestCoins.toLong().coerceAtLeast(0) +
                     player.combatLevel * 10).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             }
-            player.sendMessage(if (!won) "The Void Knight was overwhelmed. The mission failed."
+            player.sendMessage(if (cancelled) "The mission was reset for the upcoming bot event."
+                else if (!won) "The Void Knight was overwhelmed. The mission failed."
                 else if (player.isEventBot) "Victory! The Void Knight survived."
                 else if (!eligible) "Victory! You did not contribute enough to earn a reward."
                 else "Victory! You have ${player.commendations} commendations (maximum 15).")

@@ -29,6 +29,16 @@ public class NpcAggression {
     private static final int DEFAULT_AGGRESSION_RADIUS = 5;
 
     /**
+     * Returns how far, in tiles, an NPC that isn't a boss looks for players to attack.
+     *
+     * @param policy The NPC's aggression policy.
+     * @return The radius. NPCs that are always aggressive have increased range.
+     */
+    public static int radius(NpcAggressionPolicy policy) {
+        return policy == NpcAggressionPolicy.ALWAYS ? DEFAULT_AGGRESSION_RADIUS * 2 : DEFAULT_AGGRESSION_RADIUS;
+    }
+
+    /**
      * Equipment ids considered Saradomin-aligned for aggression immunity checks.
      */
     private static final ImmutableSet<Integer> SARADOMIN_ITEMS = ImmutableSet.of(
@@ -144,12 +154,7 @@ public class NpcAggression {
      * @param policy The aggression policy currently governing this NPC.
      */
     private void scanPlayers(World world, NpcAggressionPolicy policy) {
-        int radius = DEFAULT_AGGRESSION_RADIUS;
-        if (attacker.isBoss()) {
-            radius = 0; // 0 = Attack as soon as you're in viewing distance.
-        } else if (policy == NpcAggressionPolicy.ALWAYS) {
-            radius *= 2; // NPCs that are always aggressive have increased range.
-        }
+        int radius = attacker.isBoss() ? 0 : radius(policy); // 0 = Attack as soon as you're in viewing distance.
         for (Player victim : world.getLocator().findViewablePlayers(attacker)) {
             // Bots are ignored for the first 48h of playtime.
             boolean ignored = victim.isBot() && victim.getTimePlayed().toDays() < 2;

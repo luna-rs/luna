@@ -21,7 +21,7 @@ object ContextualItemCrossing : CrossingHandler {
         val item = leg.action?.itemId ?: return "the crossing has no native inventory item"
         val bot = context.bot
         context.walk(leg.from, 0)?.let { return it }
-        if (!bot.inventory.contains(item) || bot.overlays.hasWindow()) return "the crossing item is not available"
+        if (!bot.inventory.contains(item) || !context.closeLeftoverWindows()) return "the crossing item is not available"
         val position = bot.position
         val valid = when (item) {
             ContextualTravelItems.WHISTLE -> when {

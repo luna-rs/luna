@@ -7,6 +7,8 @@ import api.predef.ext.totalItemAmount
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.boss.BossTarget
 import api.bot.boss.BossReadiness
+import api.bot.boss.BossRecruitment
+import api.bot.boss.BossTripSupplies
 import api.bot.boss.BossFood
 import api.bot.boss.BossAttendance
 import api.bot.boss.BossEncounterLearning
@@ -168,6 +170,8 @@ open class NpcCombatScript(bot: Bot,
     }
 
     internal var outingMembership: BossOutings.Member? = null
+    private var bossSupplies: BossTripSupplies? = null
+    private var bossSuppliesPrepared = false
     private var bossArrivalUntil = 0L
     private var bossCompanyEstablished = false
     private var leavingUnsupportedBoss = false
@@ -312,6 +316,7 @@ open class NpcCombatScript(bot: Bot,
          * Source-native entry and high-damage supplies are checked without inspecting camp occupancy.
          */
         internal fun campSuppliesOwned(bot: Bot, zone: SubZone): Boolean {
+            if (zone == SubZone.MORTTON_SURFACE) return MorttonSlayerSupplies.ownedReady(bot)
             if (zone == SubZone.CHAOS_ELEMENTAL_WILDERNESS && !ChaosElementalTrip.ready(bot)) return false
             if (zone == SubZone.ICE_QUEEN_LAIR && zone !in bot.subZones &&
                 (bot.mining.level < IceQueenRockSlide.LEVEL ||
@@ -807,16 +812,21 @@ open class NpcCombatScript(bot: Bot,
 
         bot.sendVarp(PersistentVarp.AUTO_RETALIATE, 1)
 
+        val boss = bossTarget
+        if (boss != null && !BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
+
         if (purpose == BotGearPurpose.MAGIC) {
             val spellbook = spell?.def?.spellbook ?: bot.spellbook
             if (!handler.combat.switchSpellbook(spellbook)) return false
             if (slayerTask == null && !prepareMagicSupplies()) return false
         }
-        loadout = (bossTarget?.let { BossReadiness.loadout(bot, it, groupBoss, purpose) }
-            ?: if (bossTarget == null) slayerLoadout(bot, purpose, encounterTask, spell,
+        if (boss != null && BossTripSupplies.supports(boss) && !bossSuppliesPrepared) {
+            if (!stockBossSupplies(boss)) return false
+            bossSuppliesPrepared = true
+        }
+        loadout = (boss?.let { BossReadiness.loadout(bot, it, groupBoss, purpose) }
+            ?: if (boss == null) slayerLoadout(bot, purpose, encounterTask, spell,
                 monsterRequirement != null) else null) ?: return false
-        val boss = bossTarget
-        if (boss != null && !BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
         if (!resumed && boss != null && !BossReadiness.ready(bot, boss, groupBoss, purpose)) return false
         if (originalZones.any { zone -> boss?.zone != zone && !campSuppliesOwned(bot, zone) }) return false
         requiredCampGear.forEach { (slot, id) -> loadout!!.gear[slot] = id }
@@ -912,6 +922,15 @@ open class NpcCombatScript(bot: Bot,
      */
     private val antiDragonShield = item("Anti-dragon shield")
     override suspend fun onBankOpen(initial: Boolean) {
+        val boss = bossTarget
+        if (!initial && boss != null && BossTripSupplies.supports(boss) &&
+            !BossReadiness.ready(bot, boss, groupBoss, purpose)) {
+            if (!stockBossSupplies(boss) || (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll())) {
+                if (!isPaused()) stop()
+                return
+            }
+            loadout = BossReadiness.loadout(bot, boss, groupBoss, purpose)
+        }
         if (allowsCannon && CannonBotSupport.canPrepare(bot, originalZones, purpose) &&
             bot.totalItemAmount(DwarfMulticannon.CANNONBALL) < DwarfMulticannon.MAX_AMMO) {
             CannonAmmoSupply.restock(bot, CannonBotSupport.ammoTarget(bot))
@@ -1054,6 +1073,13 @@ open class NpcCombatScript(bot: Bot,
                 stop()
                 return
             }
+        } else if (SubZone.MORTTON_SURFACE in zones) {
+            if (!MorttonSlayerSupplies.withdraw(bot)) {
+                MorttonSlayerSupplies.requestFood(bot)
+                bot.log("Mort'ton food could not meet the trip's healing budget.")
+                stop()
+                return
+            }
         } else {
             val strongFood = originalZones.any { it in STRONG_FOOD_ZONES }
             if (strongFood) {
@@ -1084,6 +1110,22 @@ open class NpcCombatScript(bot: Bot,
             return
         }
         if (!queenTrip && !ownedCombatSuppliesOnly) prepareTripPotions()
+        if (groupBoss && boss != null && outingMembership == null && !isPaused() && !isTerminated()) {
+            outingMembership = BossOutings.joinOrCreate(bot, boss, BossRecruitment.meetingBank(bot, boss))
+            if (outingMembership == null) stop()
+        }
+    }
+
+    private suspend fun stockBossSupplies(boss: BossTarget): Boolean {
+        if (!BossReadiness.ready(bot, boss, groupBoss, purpose)) {
+            if (!BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
+            val supplies = bossSupplies ?: BossTripSupplies(bot).also { bossSupplies = it }
+            supplies.prepare(boss, groupBoss, purpose) { !isPaused() && !isTerminated() }
+        }
+        val ready = BossReadiness.ready(bot, boss, groupBoss, purpose)
+        if (ready) bossSupplies = null
+        else if (!isPaused()) bot.log("Boss supplies unavailable for ${boss.zone}.")
+        return ready
     }
 
     /**
@@ -1183,6 +1225,7 @@ open class NpcCombatScript(bot: Bot,
 
     override suspend fun onNewActiveZone(lastZone: SubZone?) {
         safespotCombat.release()
+        if (activeZone == SubZone.MORTTON_SURFACE && !forceBanking) checkMorttonArrival()
         if (activeZone in DRAGON_ZONES && 1540 !in bot.equipment &&
             (1540 !in bot.inventory || !handler.equipment.equip(1540) || bot.equipment.weapon == null)) {
             stop()
@@ -1190,6 +1233,13 @@ open class NpcCombatScript(bot: Bot,
     }
 
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean {
+        if (zone == SubZone.MORTTON_SURFACE) {
+            if (!MorttonSlayerSupplies.hasArrivalFood(bot)) return false
+            tactics.stopAttending()
+            val arrived = super.travelToWorkZone(zone, bank)
+            if (arrived && isActionSafe() && !isPaused() && !isTerminated()) checkMorttonArrival()
+            return arrived
+        }
         val missing = travelTools(bot, listOf(zone)).filterNot { bot.inventory.contains(it) }
         if (missing.any { !bot.itemTracker.contains(it.id) } || !bot.inventory.hasSpaceForAll(missing)) {
             missing.forEach { bot.preferences.addWantedItem(it.id, 3) }
@@ -1224,6 +1274,15 @@ open class NpcCombatScript(bot: Bot,
             return handler.webWalkTo(zone, attempts = 2, bank = bank, fallback = false)
         }
         return super.travelToWorkZone(zone, bank)
+    }
+
+    /**
+     * Heads back to restock if the approach leaves too little healing to start the assignment.
+     */
+    private suspend fun checkMorttonArrival() {
+        if (MorttonSlayerSupplies.readyOnArrival(bot)) return
+        bot.log("Arrived in Mort'ton without enough health or food to start fighting.")
+        forceBanking = true
     }
     // todo auto bury bones after each kill
     // todo use potions, etc. when available and needed
@@ -1609,7 +1668,7 @@ open class NpcCombatScript(bot: Bot,
                 BossFood.carriedHealing(bot, BossTarget.KBD, groupBoss) <= 0)) {
             forceBanking = true
         }
-        if (!tactics.check()) {
+        if (!tactics.check() || activeZone == SubZone.MORTTON_SURFACE && !MorttonSlayerSupplies.hasCombatFood(bot)) {
             forceBanking = true
         }
         if (!ownedCombatSuppliesOnly && !forceBanking) {

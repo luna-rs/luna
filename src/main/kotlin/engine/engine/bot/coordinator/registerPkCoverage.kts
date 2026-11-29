@@ -12,5 +12,6 @@ on(ServerReadyEvent::class) {
         val now = System.currentTimeMillis()
         coverage.review(bots, now)?.let { logger.info(it) }
         WildernessProfitCoverage.review(bots, now)?.let { logger.info(it) }
+        MinigameCoverage.review(bots, now)?.let { logger.info(it) }
     }
 }

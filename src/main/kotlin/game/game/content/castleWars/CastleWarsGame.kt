@@ -86,9 +86,9 @@ class CastleWarsGame(val match: CastleWarsMatch<Player> = CastleWarsMatch()) {
         return true
     }
 
-    fun tick(): CastleWarsMatch.Update<Player> {
+    fun tick(advanceWaiting: Boolean = true): CastleWarsMatch.Update<Player> {
         if (!match.active) match.waitingPlayers().keys.filterNot { it.canJoinEventMatch() }.forEach(::exit)
-        val update = match.tick()
+        val update = match.tick(advanceWaiting)
         update.started.forEach { (player, team) -> start(player, team) }
         update.rewards.forEach { (player, amount) ->
             if (!player.isEventBot) player.castleWarsTickets = Math.addExact(player.castleWarsTickets, amount)

@@ -5,6 +5,7 @@ package game.content.gamesRoom
 
 import api.predef.*
 import api.predef.ext.*
+import engine.bot.event.BotEventLobby
 import engine.bot.event.canJoinEventMatch
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
@@ -26,6 +27,10 @@ import kotlin.math.abs
  * @author lare96
  */
 object GamesRoom {
+    internal val eventLobby = BotEventLobby {
+        offers.clear()
+        sessions.values.toSet().forEach { it.finish("The game was reset for the upcoming bot event.") }
+    }
     private val sessions = mutableMapOf<Player, Session>()
     private val offers = mutableMapOf<Player, Offer>()
     private var ticks = 0L
@@ -42,7 +47,7 @@ object GamesRoom {
     fun inRoom(position: Position): Boolean = position.z in 0..1 &&
         position.x in 2176..2239 && position.y in 4928..4991
 
-    private fun available(player: Player): Boolean = inRoom(player.position) &&
+    private fun available(player: Player): Boolean = !eventLobby.waitingForRoster && inRoom(player.position) &&
         player.state == EntityState.ACTIVE && player.isAlive && !player.isLocked &&
         !player.combat.inCombat() && player !in sessions && player.canJoinEventMatch()
 
@@ -281,7 +286,7 @@ object GamesRoom {
             if (!ended) finish("${players.first { it !== player }.username} wins by resignation.")
         }
 
-        private fun finish(message: String) {
+        fun finish(message: String) {
             if (ended) return
             ended = true
             players.forEach { sessions.remove(it) }

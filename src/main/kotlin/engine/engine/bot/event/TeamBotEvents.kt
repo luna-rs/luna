@@ -29,6 +29,7 @@ internal object TeamBotEvents {
     val activities: List<BotEventActivity> = listOf(
         BotEventActivity(
             name = "Pest Control",
+            lobby = PestControl.eventLobby,
             defaultMinutes = 30,
             spawn = { _, _ -> PestControl.DOCK },
             prepare = { bot, participant ->
@@ -42,6 +43,7 @@ internal object TeamBotEvents {
         ),
         BotEventActivity(
             name = "Castle Wars",
+            lobby = CastleWars.eventLobby,
             defaultMinutes = 30,
             spawn = { _, _ -> CastleWarsGame.LOBBY },
             prepare = { bot, participant -> bot.meleeKit(participant, castleWars = true) },
@@ -53,6 +55,7 @@ internal object TeamBotEvents {
         ),
         BotEventActivity(
             name = "Fight Pit",
+            lobby = FightPitRound.eventLobby,
             defaultMinutes = 20,
             spawn = { _, _ -> FightPit.OUTSIDE },
             prepare = { bot, participant -> bot.meleeKit(participant, listOf(Item(379, 8))) },
@@ -64,6 +67,7 @@ internal object TeamBotEvents {
         ),
         BotEventActivity(
             name = "Fishing Trawler",
+            lobby = FishingTrawler.eventLobby,
             defaultMinutes = 25,
             spawn = { _, _ -> FishingTrawler.DOCK },
             prepare = { bot, participant ->
@@ -80,6 +84,7 @@ internal object TeamBotEvents {
         ),
         BotEventActivity(
             name = "Duel Arena",
+            lobby = DuelArena.eventLobby,
             defaultMinutes = 20,
             spawn = { _, _ -> DuelArena.LOBBY },
             prepare = { bot, participant -> bot.meleeKit(participant, listOf(Item(379, 6))) },
@@ -91,6 +96,7 @@ internal object TeamBotEvents {
         ),
         BotEventActivity(
             name = "Games Room",
+            lobby = GamesRoom.eventLobby,
             defaultMinutes = 20,
             spawn = { _, _ -> GamesRoomBotScript.LOBBY },
             prepare = { bot, _ -> bot.applyEventKit() },

@@ -1,10 +1,13 @@
 package io.luna.game.model.mob.bot.brain;
 
+import api.bot.action.eating.MonsterMemory;
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Multimap;
 import game.bot.scripts.combat.CombatBotScript.InitialState;
 import io.luna.game.model.mob.Mob;
+import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.bot.Bot;
+import io.luna.game.model.mob.bot.memory.BotKnowHowMemory;
 import io.luna.game.model.mob.bot.memory.BotOutlookMemory;
 import io.luna.util.RandomUtils;
 
@@ -163,6 +166,12 @@ public final class BotEmotion {
     private static final double OUTLOOK_SWAY = 0.25;
 
     /**
+     * How much respect a kind of monster has to have earned by killing the bot before the bot runs from the next one
+     * that attacks it. One death is enough; the respect fades over a day or more of play.
+     */
+    public static final double RUN_FROM_KILLER = 0.2;
+
+    /**
      * The active temporary emotion modifiers grouped by emotion type.
      * <p>
      * Multiple triggers may affect the same emotion simultaneously.
@@ -307,12 +316,20 @@ public final class BotEmotion {
      * If the attacker is not considered a threat, confidence primarily determines whether the bot fights back while
      * intelligence provides a smaller influence.
      * <p>
+     * A bot that a monster of the attacker's kind killed lately runs whatever the odds look like: one wolf seems easy,
+     * but it learned that the pack joins in. See {@link BotKnowHowMemory#respect(BotKnowHowMemory.Kind)}.
+     * <p>
      * This method only determines the bot's initial response. Continued combat behavior is handled elsewhere.
      *
      * @param attacker The mob attacking this bot.
      * @return {@link InitialState#ATTACK} if the bot decides to fight, otherwise {@link InitialState#RUN}.
      */
     public InitialState getCombatResponse(Mob attacker) {
+        if (attacker instanceof Npc && bot.getMemory().getKnowHow().respect(MonsterMemory.Companion.kind((Npc) attacker)) >=
+                RUN_FROM_KILLER) {
+            bot.log("Running from " + attacker + ": one of its kind killed the bot before.");
+            return InitialState.RUN;
+        }
         double confidence = bot.getPersonality().getConfidence();
         double intelligence = bot.getPersonality().getIntelligence();
 

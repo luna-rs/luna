@@ -5,9 +5,13 @@ import io.luna.game.model.mob.PlayerCredentials;
 import io.luna.game.model.mob.attr.Attribute;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 
 /**
  * A {@link GameSerializer} implementation that stores persistent player data in local {@code JSON} files.
@@ -65,19 +69,45 @@ public final class JsonGameSerializer extends GameSerializer {
     @Override
     public void savePlayer(World world, String username, PlayerData data) {
         Path file = getDir(world, username);
-        // Unique per thread, as two threads can save one player at once. Not .json, which marks a saved bot.
-        Path temp = file.resolveSibling(username + "." + Thread.currentThread().threadId() + ".tmp");
         try {
-            // Replace the file in one step, so a crash or full disk mid-write keeps the old save.
-            Files.writeString(temp, Attribute.getGsonInstance().toJson(data));
+            writeAtomically(file, Attribute.getGsonInstance().toJson(data));
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * Replaces a JSON snapshot only after its new contents have been written and flushed.
+     */
+    static void writeAtomically(Path file, String json) throws IOException {
+        Path temp = file.resolveSibling(file.getFileName() + "." + Thread.currentThread().threadId() + ".tmp");
+        try {
+            try (FileChannel output = FileChannel.open(temp, StandardOpenOption.CREATE,
+                    StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                ByteBuffer bytes = ByteBuffer.wrap(json.getBytes(StandardCharsets.UTF_8));
+                while (bytes.hasRemaining()) output.write(bytes);
+                output.force(true);
+            }
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (Exception e) {
+            forceDirectory(file.getParent());
+        } catch (IOException | RuntimeException e) {
             try {
                 Files.deleteIfExists(temp);
             } catch (IOException cleanup) {
                 e.addSuppressed(cleanup);
             }
-            throw new RuntimeException(e);
+            throw e;
+        }
+    }
+
+    /**
+     * Flushes directory metadata on filesystems that expose directory channels.
+     */
+    private static void forceDirectory(Path directory) {
+        try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ)) {
+            channel.force(true);
+        } catch (IOException | UnsupportedOperationException ignored) {
+            // Some providers, including Windows, cannot open directories as FileChannels.
         }
     }
 

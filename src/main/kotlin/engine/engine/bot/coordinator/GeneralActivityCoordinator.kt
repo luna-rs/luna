@@ -10,7 +10,9 @@ import game.bot.scripts.BlackKnightsFortressBotScript
 import game.bot.scripts.DemonSlayerBotScript
 import game.bot.scripts.DragonSlayerBotScript
 import game.bot.scripts.DwarfCannonBotScript
+import game.bot.scripts.FremennikTrialsBotScript
 import game.bot.scripts.DruidicRitualBotScript
+import game.bot.scripts.DruidPouchBotScript
 import game.bot.scripts.VampireSlayerBotScript
 import game.bot.scripts.PrinceAliRescueBotScript
 import game.bot.scripts.RomeoJulietBotScript
@@ -22,6 +24,7 @@ import game.bot.scripts.quests.ShieldOfArravBotScript
 import game.bot.scripts.ErnestTheChickenBotScript
 import game.bot.scripts.ImpCatcherBotScript
 import game.bot.scripts.GoblinDiplomacyBotScript
+import game.bot.scripts.MurderMysteryBotScript
 import game.bot.scripts.TempleTrekkingBotScript
 import game.bot.scripts.GodBookBotScript
 import game.bot.scripts.TreasureTrailBotScript
@@ -119,6 +122,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (PrinceAliRescueBotScript.eligible(bot)) return PrinceAliRescueBotScript(bot)
         if (ImpCatcherBotScript.eligible(bot)) return ImpCatcherBotScript(bot)
         if (GoblinDiplomacyBotScript.eligible(bot)) return GoblinDiplomacyBotScript(bot)
+        if (MurderMysteryBotScript.eligible(bot)) return MurderMysteryBotScript(bot)
         if (RomeoJulietBotScript.eligible(bot)) return RomeoJulietBotScript(bot)
         if (SheepShearerBotScript.eligible(bot)) return SheepShearerBotScript(bot)
         if (CooksAssistantBotScript.eligible(bot)) return CooksAssistantBotScript(bot)
@@ -129,8 +133,10 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (ErnestTheChickenBotScript.eligible(bot)) return ErnestTheChickenBotScript(bot)
         if (DruidicRitualBotScript.eligible(bot)) return DruidicRitualBotScript(bot)
         if (DwarfCannonBotScript.eligible(bot)) return DwarfCannonBotScript(bot)
+        if (FremennikTrialsBotScript.eligible(bot)) return FremennikTrialsBotScript(bot)
         ChampionsChallengeBotScript.select(bot)?.let { return it }
         TempleTrekkingBotScript.select(bot)?.let { return it }
+        DruidPouchBotScript.select(bot)?.let { return it }
         if (owned(bot, OpenCrystalChestBotScript.KEY) > 0) {
             chestPositions.minByOrNull { it.computeLongestDistance(bot.position) }?.let {
                 return OpenCrystalChestBotScript(bot, it, duration)

@@ -1,5 +1,6 @@
 package game.item.teleport
 
+import game.content.fremennikTrials.BardTrial
 import api.predef.*
 import api.predef.ext.*
 import game.item.teleport.EnchantedLyre.LYRE
@@ -89,13 +90,18 @@ fun offer(plr: Player, fishId: Int, fishSlot: Int) {
     if (plr.inventory[fishSlot]?.id != fishId) {
         return
     }
-    // TODO The Fremennik Trials: only players who have finished the quest can make an offering.
     if (!plr.inventory.contains(LYRE)) {
         plr.sendMessage("You need a strung lyre before you can make an offering to Fossegrimen.")
         return
     }
     val enchantedId = OFFERINGS[fishId]
     when {
+        enchantedId != null && BardTrial.canBless(plr) -> {
+            summonFossegrimen(plr)
+            plr.newDialogue().npc(FOSSEGRIMEN, "What enchantment do you seek?")
+                .options(BardTrial.BLESS, { BardTrial.bless(it, fishId, fishSlot) },
+                    BardTrial.CHARGE, { enchant(it, fishId, fishSlot, enchantedId) }).open()
+        }
         enchantedId != null -> enchant(plr, fishId, fishSlot, enchantedId)
         fishId == RAW_BASS -> offerBass(plr, fishSlot)
         fishId in LESSER_OFFERINGS -> plr.sendMessage("Fossegrimen requires a greater offering to enchant your lyre.")

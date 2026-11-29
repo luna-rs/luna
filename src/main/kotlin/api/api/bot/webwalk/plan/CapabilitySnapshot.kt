@@ -20,6 +20,7 @@ import api.bot.webwalk.model.Requirements
  * @property teleportSpends What each of the [usableTeleports] uses up, keyed by teleport id, which the planner counts
  * against [items] and [charges] so that a trip doesn't use more of them than the bot has. A teleport that isn't here uses up
  * nothing.
+ * @property avoided Ground that the bot would rather not walk over, which the planner goes around when it can.
  *
  * @author Hydrozoa
  */
@@ -29,7 +30,8 @@ class CapabilitySnapshot(val skillLevels: Map<Int, Int> = emptyMap(),
                          val wildernessLevel: Int = 0,
                          val usableTeleports: Set<String> = emptySet(),
                          val charges: Map<String, Int> = emptyMap(),
-                         val teleportSpends: Map<String, Spend> = emptyMap()) {
+                         val teleportSpends: Map<String, Spend> = emptyMap(),
+                         val avoided: AvoidedGround = AvoidedGround.NONE) {
 
     companion object {
 

@@ -240,6 +240,12 @@ class StatusAction(mob: Mob) : Action<Mob>(mob, ActionType.SOFT, true, 1) {
     }
 
     /**
+     * @return The damage that this mob's poison still deals if nothing cures it, or `0` if it isn't poisoned.
+     */
+    fun poisonDamageLeft(): Int =
+        (effects[StatusEffectType.POISONED]?.takeUnless { it.hasExpired() } as? PoisonStatusEffect)?.damageLeft() ?: 0
+
+    /**
      * @return `true` if this mob currently has anti-poison protection.
      */
     fun isAntiPoison(): Boolean {

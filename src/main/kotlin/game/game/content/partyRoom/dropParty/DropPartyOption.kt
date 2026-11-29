@@ -11,6 +11,7 @@ import com.google.common.primitives.Ints
 import game.content.partyRoom.PartyRoom
 import game.content.partyRoom.PartyRoomOption
 import engine.bot.coordinator.MinigameCoordinator
+import engine.bot.event.BotEventLobby
 import game.skill.cooking.cookFood.Food
 import io.luna.Luna
 import io.luna.game.model.EntityState
@@ -38,6 +39,34 @@ import kotlin.math.roundToInt
  * @author lare96
  */
 object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
+    internal val eventLobby = BotEventLobby(reset = ::resetForEvent)
+    private var phase: Task? = null
+
+    private fun resetForEvent() {
+        if (PartyRoom.option != null && PartyRoom.option !== this) return
+        val current = phase
+        val items = when (current) {
+            is DropPartyCountdown -> current.balloonItems
+            is DropPartyTask -> current.balloonItems
+            else -> mutableListOf()
+        }
+        availableBalloons(currentPartyId).forEach {
+            if (world.removeObject(it)) items += it.item
+        }
+        if (items.isEmpty()) return
+        current?.cancel()
+        PartyRoom.option = this
+        scheduleCountdown(items, computeCountdownTime(currentPartyValue))
+    }
+
+    private fun scheduleCountdown(items: MutableList<Item>, countdown: Duration) {
+        currentPartyDeadline = System.currentTimeMillis() + countdown.toMillis() +
+            PATIENCE_THRESHOLD.plusMinutes(10).toMillis()
+        secondsLeft = Ints.saturatedCast(countdown.seconds)
+        val task = DropPartyCountdown(items, countdown)
+        phase = task
+        world.schedule(task)
+    }
 
     /**
      * Handles the countdown.
@@ -53,12 +82,18 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
          */
         private val ticksNeeded = Ints.saturatedCast((countdown.toMillis() + 599) / 600)
 
+        private var ticksLeft = ticksNeeded
+
         override fun execute() {
-            val ticksLeft = (ticksNeeded - executionCounter - 1).coerceAtLeast(0)
+            if (eventLobby.waitingForRoster) return
+            ticksLeft = (ticksLeft - 1).coerceAtLeast(0)
             secondsLeft = (ticksLeft * 600 + 999) / 1000
             if (ticksLeft == 0) {
                 secondsLeft = 0
-                world.schedule(DropPartyTask(balloonItems))
+                val task = DropPartyTask(balloonItems)
+                phase = task
+                currentPartyDeadline = System.currentTimeMillis() + PATIENCE_THRESHOLD.plusMinutes(10).toMillis()
+                world.schedule(task)
                 cancel()
             }
         }
@@ -124,6 +159,7 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
                 buildSpawnPositions(spawnPositions)
             }
             if (balloonItems.isEmpty()) {
+                if (phase === this) phase = null
                 cancel()
                 PartyRoom.resetLeverOption()
             }
@@ -399,8 +435,6 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
         currentPartyValue = computeTotalCost()
         val countdown = computeCountdownTime(currentPartyValue)
         currentPartyId = maxOf(System.currentTimeMillis(), currentPartyId + 1)
-        currentPartyDeadline = System.currentTimeMillis() + countdown.toMillis() +
-            PATIENCE_THRESHOLD.plusMinutes(10).toMillis()
         // Add all user-placed items.
         val balloonItems = mutableListOf<Item>()
         balloonItems.addAll(chest.items.filterNotNull())
@@ -411,8 +445,7 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
 
         // Start countdown, clear chest.
         chest.items.clear()
-        secondsLeft = Ints.saturatedCast(countdown.seconds)
-        world.schedule(DropPartyCountdown(balloonItems, countdown))
+        scheduleCountdown(balloonItems, countdown)
         val attendingParty = currentPartyId
         world.schedule(object : Task(true, 5) {
             override fun execute() {

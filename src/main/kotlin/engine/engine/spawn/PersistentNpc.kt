@@ -12,7 +12,7 @@ import io.luna.game.model.mob.movement.wandering.WanderingFrequency
  */
 class PersistentNpc(id: Int, position: Position,
                     private val respawnAfter: Int? = null,
-                    private val wanderingRadius: Int? = null,
+                    val wanderingRadius: Int? = null,
                     private val wanderingFrequency: WanderingFrequency? = null) : Npc(ctx, id, position) {
 
     override fun onSpawn() {

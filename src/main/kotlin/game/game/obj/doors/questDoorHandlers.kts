@@ -2,11 +2,13 @@ package game.obj.doors
 
 import api.predef.*
 import game.content.druidicRitual.CauldronArmour
+import game.content.fremennikTrials.PeerPuzzle
 
 for (id in QuestDoors.doors.keys) {
     object1(id) {
         if (id in QuestDoors.cauldronDoors) CauldronArmour.rattle(plr, gameObject)
-        QuestDoors.cross(plr, gameObject)
+        if (id == PeerPuzzle.FRONT_DOOR || id == PeerPuzzle.BACK_DOOR) PeerPuzzle.cross(plr, gameObject)
+        else QuestDoors.cross(plr, gameObject)
     }
 }
 

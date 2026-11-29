@@ -11,7 +11,7 @@ import io.luna.game.model.mob.Player
 /**
  * Jarvald's shore-to-shore ferry, separate from the deck-and-gangplank ShipRoute model.
  * The NPC identities/placements are cache-verified 377 data; the fare is later corroborated.
- * Luna's existing Fremennik membership check currently accepts everyone pending its quest implementation.
+ * Luna offers the ferry independently of Fremennik Trials progress.
  *
  * @author lare96
  */

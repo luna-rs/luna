@@ -100,6 +100,7 @@ internal object SoloBotEvents {
         ),
         BotEventActivity(
             name = "Brimhaven Agility Arena",
+            lobby = BrimhavenArena.eventLobby,
             defaultMinutes = 15,
             spawn = { _, _ -> BrimhavenArena.ENTRANCE },
             prepare = { bot, _ ->

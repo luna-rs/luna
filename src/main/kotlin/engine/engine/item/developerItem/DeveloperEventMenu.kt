@@ -40,7 +40,7 @@ internal object DeveloperEventMenu {
             return
         }
         val message = when {
-            status.starting -> "${activity.name} is preparing its roster."
+            status.starting -> "${activity.name} is gathering its roster (${status.bots} bots online)."
             status.finishing -> "${activity.name} is finishing with ${status.bots} bots online."
             else -> "${activity.name} has ${status.minutesRemaining} minutes remaining with ${status.bots} bots online."
         }

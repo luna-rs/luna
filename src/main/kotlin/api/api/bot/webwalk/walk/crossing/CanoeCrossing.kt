@@ -45,7 +45,7 @@ object CanoeCrossing : CrossingHandler {
         if (!canBuild(bot, minimum)) return "the bot lacks the Woodcutting level or axe to canoe to $to"
         context.walk(leg.from, 0)?.let { return it }
         val tree = context.find(position, checkNotNull(from.tree).id) ?: return "no canoe tree at $from"
-        if (bot.overlays.hasWindow()) return "a window is already open at $from"
+        if (!context.closeLeftoverWindows()) return "a window is already open at $from"
 
         fun state() = Canoes.state(bot, from)
         suspend fun clickStation() = context.handler.interactions.interactOnLeg(1, tree)

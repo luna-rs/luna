@@ -1,7 +1,9 @@
 package io.luna.game.model.mob.bot.brain;
 
+import api.bot.script.BotScript;
 import api.bot.script.ReflexBotScript;
 import api.bot.action.BotCombatActionHandler;
+import api.bot.action.BotRoadDanger;
 import api.bot.boss.BossOutingDefence;
 import engine.bot.speech.BotReactions;
 import game.bot.scripts.LogoutBotScript;
@@ -16,12 +18,15 @@ import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.block.PlayerAppearance;
 import io.luna.game.model.mob.bot.Bot;
+import io.luna.game.model.mob.controller.PlayerController;
 import io.luna.game.model.mob.dialogue.NpcDialogue;
 import io.luna.game.model.mob.dialogue.PlayerDialogue;
 import io.luna.game.model.mob.dialogue.TextDialogue;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Controls automatic low-level reactions for a {@link Bot}.
@@ -57,6 +62,17 @@ public final class BotReflex {
      * combat instead of this reflex controller.
      */
     private boolean disableCombatReflex;
+
+    /**
+     * Whether the combat reflex is disabled for a walk between places. A monster that attacks the bot then is fought
+     * off or run past without leaving the walk (see {@link BotRoadDanger#fightsOnRoad}).
+     */
+    private boolean travelling;
+
+    /**
+     * The attackers already weighed on the current walk, keyed by NPC instance and spawn count.
+     */
+    private final Map<Npc, Integer> roadAttackers = new IdentityHashMap<>();
 
     /**
      * Whether a running interaction owns dialogue continuation instead of the automatic reflex.
@@ -97,7 +113,9 @@ public final class BotReflex {
             for (ReflexBotScript script : reflexes) {
                 if (script.shouldReact()) {
                     // Reflex script was triggered, start it.
-                    bot.getScriptStack().pause();
+                    if (!travelling || !script.getKeepsWalking()) {
+                        bot.getScriptStack().pause();
+                    }
                     activeReflex = script;
                     activeReflex.start();
                     return false;
@@ -135,6 +153,28 @@ public final class BotReflex {
         // Automatically respond to combat if we aren't already. A player attacking the bot in the Wilderness is
         // answered even while a walk or a training script has the reflex off.
         Player pker = bot.isEventBot() ? null : WildernessDefence.attackingPlayer(bot);
+
+        // A monster attacking a bot on a walk is fought off, or run past without stopping.
+        if (pker == null && bot.getCombat().inCombat() && managesRoadTravel(bot)) {
+            if (!BotScript.ActionSafety.COMBAT.allows(bot) || bot.getOverlays().hasWindow()) {
+                return true;
+            }
+            Mob opponent = bot.getActionHandler().getCombat().opponent();
+            if (opponent instanceof Npc npc) {
+                int life = npc.getSpawnCount();
+                Integer previous = roadAttackers.put(npc, life);
+                if (previous == null || previous != life) {
+                    BotReactions.INSTANCE.reactToThreat(bot, npc);
+                    if (BotRoadDanger.INSTANCE.fightsOnRoad(bot, npc)) {
+                        bot.getScriptStack().pushHead(new CombatBotScript(bot, npc, InitialState.ATTACK, null));
+                        bot.log("Reflex [fighting off a monster on the road] triggered.");
+                        return false;
+                    }
+                }
+                BotRoadDanger.INSTANCE.runOn(bot);
+            }
+            return true;
+        }
         if (!bot.isEventBot() && (!disableCombatReflex || pker != null) && bot.getCombat().inCombat() &&
                 !(bot.getScriptStack().current() instanceof CombatBotScript)) {
             if (bot.getScriptStack().current() != null && !bot.getScriptStack().current().getAllowsCombatResponse()) {
@@ -171,6 +211,21 @@ public final class BotReflex {
 
         // No reflexes triggered; continue brain logic.
         return true;
+    }
+
+    /**
+     * Determines if a bot on a walk answers a monster's attack. Activities that own their escape, PK sessions, and
+     * minigames and instances keep their own rules.
+     *
+     * @param bot The bot.
+     * @return {@code true} if it answers.
+     */
+    public boolean managesRoadTravel(Bot bot) {
+        BotScript current = bot.getScriptStack().current();
+        return travelling && disableCombatReflex && !bot.isEventBot() && current != null &&
+                current.getAllowsCombatResponse() && !(current instanceof CombatBotScript) &&
+                !bot.getScriptStack().containsActive(PkBotScript.class) &&
+                bot.getControllers().getPrimary().getClass() == PlayerController.class && bot.getDynamicMap() == null;
     }
 
     /**
@@ -211,6 +266,23 @@ public final class BotReflex {
      */
     public void setDisableCombatReflex(boolean disableCombatReflex) {
         this.disableCombatReflex = disableCombatReflex;
+    }
+
+    /**
+     * @return {@code true} if the combat reflex is disabled for a walk between places.
+     */
+    public boolean isTravelling() {
+        return travelling;
+    }
+
+    /**
+     * Sets whether the combat reflex is disabled for a walk between places, which answers monsters itself.
+     *
+     * @param travelling {@code true} while the walker holds the combat reflex.
+     */
+    public void setTravelling(boolean travelling) {
+        this.travelling = travelling;
+        if (!travelling) roadAttackers.clear();
     }
 
     /**

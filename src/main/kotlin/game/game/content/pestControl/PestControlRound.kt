@@ -27,6 +27,11 @@ class PestControlRound<T> {
         private set
 
     fun waiting(): List<T> = queue.toList()
+    fun isWaiting(player: T): Boolean = player in queue
+
+    internal fun resetDeparture() {
+        departure = WAIT_TICKS
+    }
     fun players(): List<T> = damage.keys.toList()
     fun playing(player: T): Boolean = active && player in damage
     fun contribution(player: T): Int = damage[player] ?: 0

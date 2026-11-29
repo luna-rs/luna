@@ -1,5 +1,6 @@
 package api.bot.script
 
+import api.bot.action.BotJungleCure
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.naturalMicroDelay
@@ -244,6 +245,10 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             bot.log("Every candidate zone is one the bot stays away from after dying there. Choosing another activity.")
             return true
         }
+        if (!BotJungleCure.avoidWithoutCure(bot, zones)) {
+            bot.log("Every candidate zone is in Karamja, and the bot owns no cure for the jungle's poison. Choosing another activity.")
+            return true
+        }
         if (duration <= Duration.ZERO) return true
         if (!onInit(resumed)) {
             bot.log("Initialization hook returned false. Stopping script.")
@@ -279,6 +284,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
 
                 bot.log("Initial bank deposit complete. Running initial banking hook.")
                 if (!awaitActionSafety(ActionSafety.NON_COMBAT)) return true
+                BotJungleCure.pack(bot, zones)
                 onBankOpen(true)
                 bot.log("Initial banking hook complete.")
             } else {
@@ -991,6 +997,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         }
         if (!bankActionReady()) return
         bot.log("Running banking hook. initial=false")
+        BotJungleCure.pack(bot, listOfNotNull(activeZone))
         onBankOpen(false)
         bot.log("Banking hook complete. Returning to active zone. activeZone=$activeZone")
         if (!bankActionReady()) return

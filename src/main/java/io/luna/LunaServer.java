@@ -15,6 +15,7 @@ import io.luna.game.cache.codec.VarBitDefinitionDecoder;
 import io.luna.game.cache.codec.VarpDefinitionDecoder;
 import io.luna.game.cache.codec.WidgetDefinitionDecoder;
 import io.luna.game.model.World;
+import io.luna.game.persistence.BankPinCredential;
 import io.luna.game.persistence.UsernameMigration;
 import io.luna.net.LunaChannelFilter;
 import io.luna.net.LunaChannelInitializer;
@@ -120,6 +121,7 @@ public final class LunaServer {
      * @throws Exception If a fatal startup failure occurs.
      */
     public void init() throws Exception {
+        BankPinCredential.initialize(!Luna.settings().game().betaMode());
         try (ScanResult result = new ClassGraph().enableClassInfo().scan()) {
             classpath = result;
             Stopwatch launchTimer = Stopwatch.createStarted();

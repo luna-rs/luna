@@ -17,6 +17,22 @@ import java.util.regex.Pattern;
  */
 public final class PlayerCredentials {
 
+    private static final long PASSWORD_CHANGE_INTERVAL_MILLIS = java.time.Duration.ofHours(24).toMillis();
+
+    /**
+     * Computes the rolling cooldown from the last committed self-service password change.
+     *
+     * @param lastChange The saved epoch milliseconds, or zero for accounts without a previous change.
+     * @param now The current epoch milliseconds.
+     * @return How many milliseconds still have to elapse.
+     */
+    public static long passwordChangeWaitMillis(long lastChange, long now) {
+        if (lastChange <= 0) {
+            return 0;
+        }
+        return Math.max(0L, PASSWORD_CHANGE_INTERVAL_MILLIS - Math.max(0L, now - lastChange));
+    }
+
     /**
      * The pattern a normalized username must match: 1-12 lower-case letters, digits, underscores, or spaces.
      */

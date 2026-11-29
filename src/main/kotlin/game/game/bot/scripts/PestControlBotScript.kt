@@ -41,6 +41,7 @@ class PestControlBotScript(bot: Bot, private var boarded: Boolean = false,
                            private val deadline: Long = System.currentTimeMillis() + 2_100_000,
                            private val eventCanStart: (() -> Boolean)? = null) : BotScript(bot) {
     companion object {
+        private val BOARDING_GANGPLANK = PestControl.DOCK.translate(1, 0, 1)
         private val CLOSED_GATES = setOf(14233, 14235, 14237, 14239, 14241, 14243)
         private val DAMAGED_DEFENCES = (14216..14221).toSet() + (14227..14232) + (14237..14248)
 
@@ -129,14 +130,16 @@ class PestControlBotScript(bot: Bot, private var boarded: Boolean = false,
             }
             // Spend saved points before another win can encounter the original fifteen-point cap.
             redeem()
-            if (!eligible(bot) || !handler.webWalkTo(PestControl.DOCK, radius = 2, bank = BankAccess.NONE))
+            if (!eligible(bot) || !handler.webWalkTo(PestControl.DOCK, bank = BankAccess.NONE) || !eligible(bot))
                 return@withTimeoutOrNull true
-            val plank = world.locator.findObjects(PestControl.DOCK, 8) { it.id == 14315 }.firstOrNull()
+            // The dock stand is on plane 0. The cache stores this bridge object on plane 1.
+            val plank = world.objects.findAll(BOARDING_GANGPLANK).filter { it.id == 14315 }.findFirst().orElse(null)
                 ?: return@withTimeoutOrNull true
             boarded = true
             waitingUntil = System.currentTimeMillis() + 480_000
             // Sailing/boarding moves the player away from the click target, so membership is the acknowledgement.
-            handler.interactions.interact(1, plank) { eligible(bot) && System.currentTimeMillis() < deadline }
+            if (System.currentTimeMillis() >= deadline || !bot.output.sendObjectInteraction(1, plank))
+                return@withTimeoutOrNull true
             !waitFor(5.seconds) { member() }
         } ?: true
     }

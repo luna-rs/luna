@@ -10,6 +10,7 @@ import engine.bot.coordinator.CombatCoordinator.Companion.Camp
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.KalphiteQueenTrip
+import game.bot.scripts.MorttonSlayerSupplies
 import game.bot.scripts.NpcCombatScript
 import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.skills.SlayerBotScript
@@ -242,6 +243,9 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
             selected.forEach { (zone, targets) -> names.putAll(zone, targets) }
             return NpcCombatScript(bot, duration, selected.keys.toMutableList(), names, purpose,
                 loadout.spell?.spell, task.task, task.assignee)
+        }
+        if (task.task == SlayerTaskType.SHADE && !MorttonSlayerSupplies.ownedReady(bot)) {
+            MorttonSlayerSupplies.requestFood(bot)
         }
         return null
     }

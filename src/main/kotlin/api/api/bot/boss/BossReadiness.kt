@@ -8,6 +8,7 @@ import game.bot.scripts.ChaosElementalTrip
 import game.bot.scripts.GiantMoleTrip
 import game.bot.scripts.KalphiteQueenTrip
 import game.player.item.consume.potion.Potion
+import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.mob.bot.Bot
 
@@ -77,16 +78,22 @@ internal object BossReadiness {
     fun loadout(bot: Bot, target: BossTarget, group: Boolean,
                 purpose: BotGearPurpose = BotGearPurpose.MELEE): CombatLoadout? {
         if (!levelsReady(bot, target, group, purpose)) return null
-        val selected = CombatLoadout.find(bot, purpose,
-            requiredEquipment = if (target == BossTarget.KBD) mapOf(Equipment.SHIELD to 1540) else emptyMap(),
-            minimumCasts = if (purpose == BotGearPurpose.MAGIC) 100 else 1) ?: return null
+        val required = if (target == BossTarget.KBD) mapOf(Equipment.SHIELD to BossTripSupplies.DRAGON_SHIELD)
+            else emptyMap()
+        fun find(ammo: Int? = null) = CombatLoadout.find(bot, purpose, requiredEquipment = required,
+            requiredAmmo = ammo, minimumCasts = if (purpose == BotGearPurpose.MAGIC) 100 else 1)
+        var selected = find() ?: return null
+        if (purpose == BotGearPurpose.RANGED) {
+            val ammo = selected.gear[Equipment.AMMUNITION] ?: selected.gear[Equipment.WEAPON]
+            if (ammo == null || bot.itemTracker.count(ammo) < 100) {
+                selected = AmmoDefinition.ALL.values.asSequence().sortedByDescending { it.strength }
+                    .flatMap { it.ammo.asSequence() }.distinct().filter { bot.itemTracker.count(it) >= 100 }
+                    .firstNotNullOfOrNull { find(it) } ?: return null
+            }
+        }
         if (selected.gear[Equipment.WEAPON] == null || selected.gear[Equipment.CHEST] == null ||
             selected.gear[Equipment.LEGS] == null ||
             selected.gear.filterNotNull().any { !bot.itemTracker.contains(it) }) return null
-        if (purpose == BotGearPurpose.RANGED) {
-            val ammunition = selected.gear[Equipment.AMMUNITION] ?: selected.gear[Equipment.WEAPON]!!
-            if (bot.itemTracker.count(ammunition) < 100) return null
-        }
         return selected
     }
 

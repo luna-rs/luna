@@ -1,5 +1,6 @@
 package io.luna.game;
 
+import game.content.bankPin.BankPinKt;
 import io.luna.Luna;
 import io.luna.game.model.EntityState;
 import io.luna.game.model.Entity;
@@ -8,10 +9,13 @@ import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.Mob;
 import io.luna.game.model.mob.PlayerCredentials;
 import io.luna.game.model.mob.PlayerRights;
+import io.luna.game.model.mob.attr.AttributeMap;
 import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.model.mob.bot.PlayerAutomation;
 import io.luna.game.persistence.PlayerData;
+import io.luna.game.persistence.BankPinCredential;
 import io.luna.net.client.LoginClient;
+import io.luna.net.client.GameClient;
 import io.luna.net.msg.login.LoginRequestMessage;
 import io.luna.net.msg.login.LoginResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -48,9 +52,10 @@ final class LoginPasswordTest {
     private LoginService service;
     private ManualWorkers workers;
     private MockedStatic<Luna> luna;
+    private MockedStatic<BankPinCredential> pins;
     private final HashMap<String, Player> online = new HashMap<>();
     private final ArrayDeque<Runnable> gameTasks = new ArrayDeque<>();
-    private final List<CompletableFuture<Void>> saves = new ArrayList<>();
+    private final List<CompletableFuture<Long>> saves = new ArrayList<>();
     private final List<String> savedHashes = new ArrayList<>();
     private final List<Thread> hashThreads = new ArrayList<>();
 
@@ -63,8 +68,18 @@ final class LoginPasswordTest {
         when(settings.passwordStrength()).thenReturn(GameSettings.PasswordStrength.DEFAULT);
         luna.when(Luna::settings).thenReturn(serverSettings);
         world = mock(World.class, RETURNS_DEEP_STUBS);
+        var pin = mock(BankPinCredential.class);
+        when(pin.matches(anyLong(), eq("1234"), eq("active-test-pin-verifier"))).thenReturn(true);
+        pins = mockStatic(BankPinCredential.class);
+        pins.when(BankPinCredential::get).thenReturn(pin);
         when(world.getPlayerMap()).thenReturn(online);
-        when(world.getSerializerManager().getSerializer().loadPlayer(eq(world), anyString())).thenReturn(null);
+        when(world.getPersistenceService().loadSavedPlayer(anyString())).thenReturn(null);
+        when(world.getPersistenceService().savePasswordChange(any(PlayerData.class), anyString())).thenAnswer(call -> {
+            savedHashes.add(call.getArgument(1));
+            var future = new CompletableFuture<Long>();
+            saves.add(future);
+            return future;
+        });
         var game = world.getContext().getGame();
         doAnswer(call -> {
             Runnable action = call.getArgument(0);
@@ -93,6 +108,7 @@ final class LoginPasswordTest {
         try {
             if (workers != null) workers.shutdownNow();
         } finally {
+            if (pins != null) pins.close();
             if (luna != null) luna.close();
         }
     }
@@ -151,7 +167,7 @@ final class LoginPasswordTest {
         PlayerData data = new PlayerData(player.getUsername());
         data.password = BCrypt.hashpw("initial", BCrypt.gensalt(4));
         data.rights = PlayerRights.PLAYER;
-        when(world.getSerializerManager().getSerializer().loadPlayer(world, player.getUsername())).thenReturn(data);
+        when(world.getPersistenceService().loadSavedPlayer(player.getUsername())).thenReturn(data);
         var request = request(loginClient());
         service.addRequest(player.getUsername(), request);
         workers.runFirst();
@@ -176,30 +192,73 @@ final class LoginPasswordTest {
     }
 
     @Test
+    void exhaustedSourceIsRejectedBeforePasswordVerification() throws Exception {
+        var client = loginClient();
+        var data = new PlayerData("ordinary");
+        when(world.getPersistenceService().loadSavedPlayer(anyString())).thenReturn(data);
+        when(client.getLoginResponse(data, "initial")).thenReturn(LoginResponse.INVALID_CREDENTIALS);
+
+        for (int i = 0; i < LoginAttemptLimiter.MAX_SOURCE_FAILURES; i++) {
+            var username = "account" + i;
+            var request = request(client);
+            assertTrue(service.addRequest(username, request));
+            workers.runFirst();
+            service.finishRequest(username, request);
+        }
+        clearInvocations(client);
+        var rejected = request(client);
+        assertTrue(service.addRequest("ordinary", rejected));
+        workers.runFirst();
+        service.finishRequest("ordinary", rejected);
+        verify(client).sendLoginResponse(player, LoginResponse.LOGIN_ATTEMPTS_EXCEEDED);
+        verify(client, never()).getLoginResponse(any(), anyString());
+    }
+
+    @Test
+    void limitsOutstandingPasswordChangesUntilWorkFinishes() throws Exception {
+        var accepted = change("accepted");
+        assertTrue(accepted.cancel(false));
+        var overLimit = change("another");
+        var error = assertThrows(CompletionException.class, overLimit::join);
+        assertInstanceOf(java.util.concurrent.RejectedExecutionException.class, error.getCause());
+
+        workers.runFirst();
+        runGameTasks();
+        saves.getFirst().complete(System.currentTimeMillis());
+        runGameTasks();
+        assertEquals("accepted", player.getPassword());
+        assertFalse(change("another").join());
+    }
+
+    @Test
     void changedPasswordIsInstalledOnGameThreadAndConfirmedOnlyAfterSaving() throws Exception {
-        var result = service.changePassword(player, "changed");
+        var result = change("changed");
         assertEquals("initial", player.getPassword());
         assertTrue(hashThreads.isEmpty());
         workers.runFirst();
         assertNotSame(Thread.currentThread(), hashThreads.getFirst());
         assertEquals("initial", player.getPassword());
         runGameTasks();
-        assertEquals("changed", player.getPassword());
-        assertTrue(BCrypt.checkpw("changed", player.getHashedPassword()));
-        assertEquals(List.of(player.getHashedPassword()), savedHashes);
+        assertEquals("initial", player.getPassword());
+        assertEquals(0, player.getLastPasswordChangeAt());
+        assertEquals(1, savedHashes.size());
+        assertTrue(BCrypt.checkpw("changed", savedHashes.getFirst()));
         assertFalse(result.isDone());
-        saves.getFirst().complete(null);
+        long committedAt = System.currentTimeMillis();
+        saves.getFirst().complete(committedAt);
         assertFalse(result.isDone());
         runGameTasks();
         assertTrue(result.join());
+        assertEquals("changed", player.getPassword());
+        assertEquals(committedAt, player.getLastPasswordChangeAt());
     }
 
     @Test
     void changedPasswordUsesTheSameCanonicalFormAsOrdinaryLogin() throws Exception {
-        var result = service.changePassword(player, "  UpperCase  ");
+        var result = change("  UpperCase  ");
         workers.runFirst();
         runGameTasks();
-        saves.getFirst().complete(null);
+        saves.getFirst().complete(System.currentTimeMillis());
         runGameTasks();
         assertTrue(result.join());
         assertEquals("uppercase", player.getPassword());
@@ -223,25 +282,70 @@ final class LoginPasswordTest {
     }
 
     @Test
-    void latestRequestWinsEvenWhenItsPasswordMatchesTheOriginal() throws Exception {
-        var older = service.changePassword(player, "older");
-        var latest = service.changePassword(player, "initial");
-        workers.runLast();
-        runGameTasks();
-        saves.getFirst().complete(null);
-        runGameTasks();
+    void bankUnlockIsNotAChangeGrantAndTheActivePinIsStillRequired() {
+        BankPinKt.setBankPinEntered(player, true);
+        assertNull(service.verifyPasswordChangePin(player, "0000"));
+        assertFalse(service.changePassword(player, "changed", null).join());
+
+        var grant = service.verifyPasswordChangePin(player, "1234");
+        assertNotNull(grant);
+        BankPinKt.setBankPin(player, "");
+        BankPinKt.setBankPinPending(player, "pending-test-pin-verifier");
+        BankPinKt.setBankPinPendingAt(player, System.currentTimeMillis() + 100_000);
+        assertNull(service.verifyPasswordChangePin(player, "1234"));
+        assertFalse(service.changePassword(player, "changed", grant).join());
+        assertEquals(0, workers.tasks.size());
+    }
+
+    @Test
+    void changeGrantIsOneUseAndCannotFollowAReplacementConnection() throws Exception {
+        var first = service.verifyPasswordChangePin(player, "1234");
+        assertThrows(CompletionException.class, () -> service.changePassword(player, "", first).join());
+        assertFalse(service.changePassword(player, "valid", first).join());
+
+        var second = service.verifyPasswordChangePin(player, "1234");
+        var replacement = player(Player.class);
+        online.put(player.getUsername(), replacement);
+        assertFalse(service.changePassword(replacement, "valid", second).join());
+        online.put(player.getUsername(), player);
+        when(player.getClient()).thenReturn(mock(GameClient.class));
+        assertFalse(service.changePassword(player, "valid", second).join());
+        assertEquals(0, workers.tasks.size());
+    }
+
+    @Test
+    void logoutDuringDurableWriteBlocksLoginUntilTheResultIsKnown() throws Exception {
+        var result = change("changed");
         workers.runFirst();
         runGameTasks();
-        assertTrue(latest.join());
-        assertFalse(older.join());
+        online.clear();
+        when(player.getState()).thenReturn(EntityState.INACTIVE);
+        var client = loginClient();
+        assertFalse(service.addRequest(player.getUsername(), request(client)));
+        verify(client).sendLoginResponse(player, LoginResponse.ACCOUNT_ONLINE);
+
+        saves.getFirst().complete(System.currentTimeMillis());
+        runGameTasks();
+        assertTrue(result.join());
+        assertFalse(service.hasPendingPasswordChange(player.getUsername()));
         assertEquals("initial", player.getPassword());
-        assertTrue(BCrypt.checkpw("initial", player.getHashedPassword()));
-        assertEquals(1, saves.size());
+    }
+
+    @Test
+    void aReloadedTimestampKeepsTheFullRollingCooldown() {
+        long stamp = System.currentTimeMillis();
+        player.setLastPasswordChangeAt(stamp);
+        assertFalse(change("later").join());
+        assertEquals(0, workers.tasks.size());
+        long day = java.time.Duration.ofHours(24).toMillis();
+        assertEquals(1, PlayerCredentials.passwordChangeWaitMillis(stamp, stamp + day - 1));
+        assertEquals(0, PlayerCredentials.passwordChangeWaitMillis(stamp, stamp + day));
+        assertEquals(0, PlayerCredentials.passwordChangeWaitMillis(0, stamp));
     }
 
     @Test
     void logoutWhileHashingDiscardsThePreparedPassword() throws Exception {
-        var result = service.changePassword(player, "changed");
+        var result = change("changed");
         online.clear();
         when(player.getState()).thenReturn(EntityState.INACTIVE);
         workers.runFirst();
@@ -253,7 +357,7 @@ final class LoginPasswordTest {
 
     @Test
     void sameUsernameReplacementSessionCannotReceiveAnOldCompletion() throws Exception {
-        var result = service.changePassword(player, "changed");
+        var result = change("changed");
         Player replacement = player(Player.class);
         online.put(player.getUsername(), replacement);
         workers.runFirst();
@@ -267,7 +371,7 @@ final class LoginPasswordTest {
 
     @Test
     void reactivatingTheSamePlayerObjectCannotApplyAnOlderSessionChange() throws Exception {
-        var result = service.changePassword(player, "changed");
+        var result = change("changed");
         online.clear();
         when(player.getState()).thenReturn(EntityState.INACTIVE);
         var overlays = Player.class.getDeclaredField("overlays");
@@ -296,14 +400,14 @@ final class LoginPasswordTest {
     @Test
     void pendingLogoutRejectsRequestsWithoutHashing() {
         when(player.getClient().isPendingLogout()).thenReturn(true);
-        assertFalse(service.changePassword(player, "changed").join());
+        assertFalse(change("changed").join());
         assertEquals(0, workers.tasks.size());
         assertTrue(hashThreads.isEmpty());
     }
 
     @Test
     void pendingLogoutAfterWorkerCompletionPreventsCommit() throws Exception {
-        var result = service.changePassword(player, "changed");
+        var result = change("changed");
         workers.runFirst();
         when(world.getLogoutService().isSavePending(player.getUsername())).thenReturn(true);
         runGameTasks();
@@ -314,7 +418,7 @@ final class LoginPasswordTest {
 
     @Test
     void rawCredentialReplacementInvalidatesAnOlderPreparedChange() throws Exception {
-        var result = service.changePassword(player, "changed");
+        var result = change("changed");
         player.setPassword("administrator");
         player.setHashedPassword("prepared administrator hash");
         workers.runFirst();
@@ -328,7 +432,7 @@ final class LoginPasswordTest {
     void failedHashKeepsExistingCredentialsAndDoesNotSave() throws Exception {
         player.setHashedPassword("existing hash");
         service = service(password -> { throw new IllegalStateException("Hash worker failed"); });
-        var result = service.changePassword(player, "changed");
+        var result = change("changed");
         workers.runFirst();
         runGameTasks();
         assertThrows(CompletionException.class, result::join);
@@ -339,26 +443,32 @@ final class LoginPasswordTest {
 
     @Test
     void failedSaveDoesNotReportSuccess() throws Exception {
-        var result = service.changePassword(player, "changed");
+        var result = change("changed");
+        var originalHash = player.getHashedPassword();
         workers.runFirst();
         runGameTasks();
         saves.getFirst().completeExceptionally(new IllegalStateException("Save failed"));
         runGameTasks();
         assertThrows(CompletionException.class, result::join);
+        assertEquals("initial", player.getPassword());
+        assertEquals(originalHash, player.getHashedPassword());
+        assertEquals(0, player.getLastPasswordChangeAt());
     }
 
     @Test
-    void staleSaveFailureDoesNotOverrideOrFailANewerChange() throws Exception {
-        var older = service.changePassword(player, "older");
+    void failedSaveAllowsAnotherAttemptWithAFreshGrant() throws Exception {
+        var older = change("older");
         workers.runFirst();
         runGameTasks();
-        var latest = service.changePassword(player, "latest");
-        workers.runFirst();
-        runGameTasks();
-        saves.getLast().complete(null);
         saves.getFirst().completeExceptionally(new IllegalStateException("Older save failed"));
         runGameTasks();
-        assertFalse(older.join());
+        assertThrows(CompletionException.class, older::join);
+
+        var latest = change("latest");
+        workers.runFirst();
+        runGameTasks();
+        saves.getLast().complete(System.currentTimeMillis());
+        runGameTasks();
         assertTrue(latest.join());
         assertEquals("latest", player.getPassword());
         assertTrue(BCrypt.checkpw("latest", player.getHashedPassword()));
@@ -367,7 +477,7 @@ final class LoginPasswordTest {
     @Test
     void invalidPasswordsAreRejectedBeforeAnyWorkerTask() {
         for (String password : new String[] {null, "", "   ", "x".repeat(21)}) {
-            assertThrows(CompletionException.class, () -> service.changePassword(player, password).join());
+            assertThrows(CompletionException.class, () -> change(password).join());
         }
         assertEquals(0, workers.tasks.size());
         assertTrue(hashThreads.isEmpty());
@@ -400,6 +510,13 @@ final class LoginPasswordTest {
         return new LoginService(world, workers, hasher);
     }
 
+    private CompletableFuture<Boolean> change(String password) {
+        if (player.getHashedPassword() == null) {
+            player.setHashedPassword(BCrypt.hashpw("initial", BCrypt.gensalt(4)));
+        }
+        return service.changePassword(player, password, service.verifyPasswordChangePin(player, "1234"));
+    }
+
     private LoginClient loginClient() {
         LoginClient client = mock(LoginClient.class);
         when(client.getIpAddress()).thenReturn("198.51.100.1");
@@ -421,6 +538,8 @@ final class LoginPasswordTest {
         when(target.getUsername()).thenCallRealMethod();
         when(target.getPassword()).thenCallRealMethod();
         when(target.getHashedPassword()).thenCallRealMethod();
+        when(target.getLastPasswordChangeAt()).thenCallRealMethod();
+        doCallRealMethod().when(target).setLastPasswordChangeAt(anyLong());
         when(target.beginPasswordChange()).thenCallRealMethod();
         when(target.isPasswordChangeCurrent(anyLong())).thenCallRealMethod();
         doCallRealMethod().when(target).setPassword(any());
@@ -430,12 +549,11 @@ final class LoginPasswordTest {
         when(target.getDynamicMap()).thenReturn(null);
         when(target.getFriends()).thenReturn(java.util.Set.of());
         when(target.getIgnores()).thenReturn(java.util.Set.of());
-        when(target.save()).thenAnswer(call -> {
-            savedHashes.add(new PlayerData(target.getUsername()).save(target).password);
-            var future = new CompletableFuture<Void>();
-            saves.add(future);
-            return future;
-        });
+        var attributes = new AttributeMap();
+        when(target.getAttributes()).thenReturn(attributes);
+        when(target.attributes()).thenReturn(attributes);
+        BankPinKt.setBankPin(target, "active-test-pin-verifier");
+        when(target.createSaveData()).thenAnswer(call -> new PlayerData(target.getUsername()).save(target));
         return target;
     }
 

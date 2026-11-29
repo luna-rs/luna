@@ -175,6 +175,17 @@ final class LoginTransitionTest {
     }
 
     @Test
+    void reconnectAcceptsTheCurrentConnectionChallenge() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            LoginRequestMessage request = fixture.authenticate(false, "tester", "password", true);
+            assertNotNull(request);
+            assertTrue(fixture.finish(request));
+            fixture.channel.runPendingTasks();
+            fixture.assertSuccess();
+        }
+    }
+
+    @Test
     void preservesGamePacketsCoalescedWithTheLoginRequest() throws Exception {
         try (Fixture fixture = new Fixture()) {
             LoginRequestMessage request = fixture.authenticate(true);
@@ -457,6 +468,11 @@ final class LoginTransitionTest {
 
         private LoginRequestMessage authenticate(boolean pipelineGameInput, String username, String password)
                 throws Exception {
+            return authenticate(pipelineGameInput, username, password, false);
+        }
+
+        private LoginRequestMessage authenticate(boolean pipelineGameInput, String username, String password,
+                                                 boolean reconnecting) throws Exception {
             channel.writeInbound(Unpooled.buffer(2).writeByte(14).writeByte(0));
             ByteBuf handshake = channel.readOutbound();
             long serverHalf;
@@ -474,6 +490,9 @@ final class LoginTransitionTest {
             serverCipher = new IsaacCipher(seed);
 
             ByteBuf request = loginPacket(serverHalf, username, password);
+            if (reconnecting) {
+                request.setByte(0, 18);
+            }
             if (pipelineGameInput) {
                 ByteBuf first = gamePacket(42, 11);
                 ByteBuf second = gamePacket(43, 12);

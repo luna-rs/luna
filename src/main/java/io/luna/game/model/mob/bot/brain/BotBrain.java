@@ -6,6 +6,7 @@ import api.bot.script.BotScript;
 import api.bot.action.BotBankSpace;
 import engine.bot.coordinator.BankResourceCoordinator;
 import engine.bot.coordinator.GeneralProfitCoordinator;
+import engine.bot.coordinator.MinigameCoverage;
 import engine.bot.coordinator.ScavengingCoordinator;
 import engine.bot.coordinator.RuneRunningCoordinator;
 import engine.bot.coordinator.PkCoverage;
@@ -159,6 +160,10 @@ public class BotBrain {
         BotScript foodRestock = FoodSupplyAcquisition.idleScript(bot);
         if (foodRestock != null) {
             return owner -> owner.getScriptStack().push(foodRestock);
+        }
+        BotScript minigame = MinigameCoverage.idleScript(bot);
+        if (minigame != null) {
+            return session(BotActivity.MINIGAMES, owner -> owner.getScriptStack().push(minigame));
         }
         var map = BotActivityWeights.weights(bot);
         BotActivity activity = RandomUtils.weightedRoll(map);
