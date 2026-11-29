@@ -321,13 +321,16 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
      * Opens the bot's own castle door or attacks the enemy's, choosing among the castle doors within [radius] tiles the
      * one nearest to [toward].
      *
-     * @return Whether the bot reached and used a door.
+     * @return Whether the door gave way or the bot started attacking it.
      */
     private suspend fun clickNearestDoor(team: Team, radius: Int, toward: Position = bot.position): Boolean {
         val door = world.locator.findObjects(bot.position, radius) { it.id in CASTLE_DOORS }
             .minByOrNull { it.position.computeLongestDistance(toward) } ?: return false
         val ownDoor = (door.id in SARADOMIN_DOORS) == (team == Team.SARADOMIN)
-        return click(door, if (ownDoor) 1 else 2)
+        if (CastleWars.siege.doorInteractionProgressed(bot, door)) return true
+        return click(door, if (ownDoor) 1 else 2) && waitFor(2.seconds) {
+            CastleWars.siege.doorInteractionProgressed(bot, door)
+        }
     }
 
     private suspend fun click(obj: GameObject, option: Int = 1): Boolean {
