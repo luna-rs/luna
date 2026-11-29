@@ -17,12 +17,10 @@ import game.obj.webs.Web
  * takes once, and a charge of each jewellery.
  * @property blade Whether the trip crosses a web, or ends where one is expected, so that a bot that carries nothing
  * that cuts webs withdraws a knife (see [BotConditions.SLASH_WEB]). A knife isn't spent, so it's not in [spend].
- * @property weapon The weapon that a bot fetches when the trip walks where it fights what attacks it (see
- * [CapabilitySnapshot.armed]), or `null`. Like a knife, it isn't spent.
  *
  * @author Hydrozoa
  */
-data class TripNeeds(val spend: Spend, val buffer: Spend, val blade: Boolean = false, val weapon: Int? = null) {
+data class TripNeeds(val spend: Spend, val buffer: Spend, val blade: Boolean = false) {
 
     companion object {
 
@@ -64,8 +62,7 @@ data class TripNeeds(val spend: Spend, val buffer: Spend, val blade: Boolean = f
             }
             val blade = BotConditions.SLASH_WEB in expected ||
                     plan.legs.any { BotConditions.SLASH_WEB in it.requirements.flags }
-            val weapon = snapshot.armed.weapon?.takeIf { snapshot.armed.crossedBy(plan) }
-            return TripNeeds(Spend(items, charges), Spend(bufferItems, bufferCharges), blade, weapon)
+            return TripNeeds(Spend(items, charges), Spend(bufferItems, bufferCharges), blade)
         }
 
         /**
@@ -86,8 +83,7 @@ data class TripNeeds(val spend: Spend, val buffer: Spend, val blade: Boolean = f
      * Works out what a bot would have to withdraw from its bank for the trip.
      *
      * For each item and jewellery, what is required is what the trip spends less what the bot carries, and what is wanted
-     * is that with the [buffer] added. A knife is required too if the trip needs a [blade] and the bot carries none,
-     * and so is the [weapon] if the bot doesn't carry it.
+     * is that with the [buffer] added. A knife is required too if the trip needs a [blade] and the bot carries none.
      * The buffer never makes a bot go to its bank: there is no withdrawal unless something is required.
      *
      * @param carried What the bot carries, as a snapshot that doesn't count its bank.
@@ -95,9 +91,8 @@ data class TripNeeds(val spend: Spend, val buffer: Spend, val blade: Boolean = f
      */
     fun withdrawal(carried: CapabilitySnapshot): Withdrawal? {
         val knife = if (blade && BotConditions.SLASH_WEB !in carried.flags) mapOf(Web.KNIFE to 1) else emptyMap()
-        val arms = if (weapon != null && (carried.items[weapon] ?: 0) == 0) mapOf(weapon to 1) else emptyMap()
         val requiredItems = spend.items.mapValues { (id, amount) -> short(amount.toLong(), carried.items[id]) }
-            .filterValues { it > 0 } + knife + arms
+            .filterValues { it > 0 } + knife
         val requiredCharges = spend.charges.mapValues { (name, amount) -> short(amount.toLong(), carried.charges[name]) }
             .filterValues { it > 0 }
         if (requiredItems.isEmpty() && requiredCharges.isEmpty()) {
@@ -105,7 +100,7 @@ data class TripNeeds(val spend: Spend, val buffer: Spend, val blade: Boolean = f
         }
         val wantedItems = (spend.items.keys + buffer.items.keys).associateWith { id ->
             short((spend.items[id] ?: 0).toLong() + (buffer.items[id] ?: 0), carried.items[id])
-        }.filterValues { it > 0 } + knife + arms
+        }.filterValues { it > 0 } + knife
         val wantedCharges = (spend.charges.keys + buffer.charges.keys).associateWith { name ->
             short((spend.charges[name] ?: 0).toLong() + (buffer.charges[name] ?: 0), carried.charges[name])
         }.filterValues { it > 0 }

@@ -528,7 +528,6 @@ object WebWalker {
             return walkCarried(bot, destination, radius, "could not open the bank")
         }
         val withdrawn = BankWithdrawal.withdraw(bot, handler, items)
-        BotRoadDanger.packFood(bot, fromBank.plan)
         handler.widgets.clickCloseInterface()
         bot.log("WebWalk: withdrew ${withdrawn.joinToString { "${it.amount} x ${itemName(it.id)}" }}.")
 
@@ -605,9 +604,8 @@ object WebWalker {
     }
 
     /**
-     * Takes the bot along a plan, with the combat reflex already disabled by the caller. A bot that fights what attacks
-     * it on the way wields its weapon first, and a bot whose walk crosses the reach of monsters that killed it walks up
-     * to them and runs past them (see [BotRoadDanger]).
+     * Takes the bot along a plan, with the combat reflex already disabled by the caller. A bot whose walk crosses the
+     * reach of monsters that killed it walks up to them and runs past them (see [BotRoadDanger.dangerGround]).
      *
      * @param bot The bot.
      * @param plan The trip.
@@ -617,7 +615,6 @@ object WebWalker {
      */
     private suspend fun follow(bot: Bot, plan: WebWalkPlan, destination: Position, radius: Int): WebWalkResult {
         bot.log("WebWalk: $plan")
-        BotRoadDanger.arm(bot, plan)
         bot.actionHandler.widgets.clickRunning(true)
         val danger = BotRoadDanger.dangerGround(bot)
         val result = WebWalkExecutor(bot, bot.actionHandler, destination, radius, danger).execute(plan)

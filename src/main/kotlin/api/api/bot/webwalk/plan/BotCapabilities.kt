@@ -26,8 +26,7 @@ object BotCapabilities {
      * - [BankAccess.COINS]: the coins in the bank.
      * - [BankAccess.ALL]: the coins, the runes (and combination runes) that teleport spells would take from the bank after
      *   the inventory, and the charges of the teleport jewellery in the bank. A knife in the bank meets
-     *   [BotConditions.SLASH_WEB] too, for a bot that carries nothing that cuts webs, and [TripNeeds] withdraws it, and
-     *   so does the weapon of [CapabilitySnapshot.armed].
+     *   [BotConditions.SLASH_WEB] too, for a bot that carries nothing that cuts webs, and [TripNeeds] withdraws it.
      *
      * Keys, staves and other items in the bank never count, so the items that an edge asks for are still met by what is
      * carried. Whether a withdrawal would fit in the inventory isn't looked at here, see
@@ -75,8 +74,7 @@ object BotCapabilities {
             if (bankKnife && BotConditions.SLASH_WEB !in it) it + BotConditions.SLASH_WEB else it
         }
         return CapabilitySnapshot(skills, items, flags + met, bot.wildernessLevel, usable,
-                                  TeleportAvailability.charges(bot, fromBank), spends, BotRoadDanger.avoidedGround(bot),
-                                  BotRoadDanger.armedGround(bot, fromBank))
+                                  TeleportAvailability.charges(bot, fromBank), spends, BotRoadDanger.avoidedGround(bot))
     }
 
     /**

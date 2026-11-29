@@ -21,7 +21,6 @@ import api.bot.webwalk.model.Requirements
  * against [items] and [charges] so that a trip doesn't use more of them than the bot has. A teleport that isn't here uses up
  * nothing.
  * @property avoided Ground that the bot would rather not walk over, which the planner goes around when it can.
- * @property armed Ground where the bot fights what attacks it, and the weapon it fetches for that (see [TripNeeds]).
  *
  * @author Hydrozoa
  */
@@ -32,8 +31,7 @@ class CapabilitySnapshot(val skillLevels: Map<Int, Int> = emptyMap(),
                          val usableTeleports: Set<String> = emptySet(),
                          val charges: Map<String, Int> = emptyMap(),
                          val teleportSpends: Map<String, Spend> = emptyMap(),
-                         val avoided: AvoidedGround = AvoidedGround.NONE,
-                         val armed: ArmedGround = ArmedGround.NONE) {
+                         val avoided: AvoidedGround = AvoidedGround.NONE) {
 
     companion object {
 
