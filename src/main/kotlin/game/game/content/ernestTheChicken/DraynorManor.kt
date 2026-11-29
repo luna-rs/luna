@@ -147,9 +147,8 @@ object DraynorManor {
         val alternate = world.addObject(id, original.position, original.objectType, original.direction)
         world.scheduleOnce(3) {
             if (alternate.state == EntityState.ACTIVE) {
-                world.objects.unregister(alternate)
-                world.objects.register(original)
-                original.show()
+                // A removed object cannot be registered again. Replace the temporary object with a fresh closed one.
+                world.addObject(original.id, original.position, original.objectType, original.direction)
             }
         }
     }
