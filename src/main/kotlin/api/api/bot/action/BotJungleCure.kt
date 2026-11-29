@@ -1,5 +1,6 @@
 package api.bot.action
 
+import api.bot.webwalk.plan.AvoidedGround
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
 import game.player.item.consume.potion.Potion
@@ -7,6 +8,7 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.memory.BotKnowHowMemory.Lesson
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What a bot learns from the poison of the Karamja jungle, and what it does about it.
@@ -16,6 +18,10 @@ import io.luna.game.model.mob.bot.memory.BotKnowHowMemory.Lesson
  * whenever it banks for work in Karamja, and while it owns none it leaves that work to others and wants one. A bot
  * that has not been poisoned there yet goes as it always did, so each bot finds out for itself.
  *
+ * Most bots are poisoned passing through, on the walk to the glider at the shipyard, not working there. So a bot that
+ * knows the lesson and carries no cure also walks around the reach of the jungle's poisonous monsters when there is
+ * another way, such as a ship (see [avoidedGround]).
+ *
  * @author TheLining
  */
 object BotJungleCure {
@@ -24,6 +30,11 @@ object BotJungleCure {
      * The zones whose work lies in the jungle or past it.
      */
     private val JUNGLE = setOf(Zone.KARAMJA, Zone.BRIMHAVEN, Zone.SHILO_VILLAGE)
+
+    /**
+     * The ground each combat level avoids, made once for each level.
+     */
+    private val grounds = ConcurrentHashMap<Int, AvoidedGround>()
 
     /**
      * Every dose that cures poison, the weakest potion and the fewest doses first, so a bot packs what it can best
@@ -53,6 +64,38 @@ object BotJungleCure {
      * @return Whether the bot owns a cure, carried or banked.
      */
     fun owns(bot: Bot): Boolean = cures.any { it in bot.inventory || it in bot.bank }
+
+    /**
+     * @return Whether the bot carries a cure.
+     */
+    fun carries(bot: Bot): Boolean = cures.any { it in bot.inventory }
+
+    /**
+     * @return The cure the bot would take from its bank, or `null` if it has none there.
+     */
+    fun banked(bot: Bot): Int? = cures.firstOrNull { it in bot.bank }
+
+    /**
+     * Forgets the ground of each combat level, once the spawns have loaded (see [BotRoadDanger.installSpawns]).
+     */
+    fun forgetGrounds() {
+        grounds.clear()
+    }
+
+    /**
+     * The ground a bot walks around when it can: the reach of the jungle's poisonous monsters that attack on sight and
+     * would attack it, if it knows the jungle's poison and carries no cure. A bot that carries one is ready for them.
+     */
+    fun avoidedGround(bot: Bot): AvoidedGround {
+        if (!knows(bot) || carries(bot)) {
+            return AvoidedGround.NONE
+        }
+        return grounds.computeIfAbsent(bot.combatLevel) { combat ->
+            val spots = BotRoadDanger.lurkers.filter { it.poisonous && it.zone in JUNGLE && combat <= it.maxCombat }
+                .map { it.spot }
+            if (spots.isEmpty()) AvoidedGround.NONE else AvoidedGround(spots)
+        }
+    }
 
     /**
      * Teaches the lesson when a poisonous monster's hit hurts the bot in Karamja. Every hit that does damage poisons.
@@ -111,7 +154,7 @@ object BotJungleCure {
     /**
      * Makes the bot want a cure, unless it already does.
      */
-    private fun want(bot: Bot) {
+    fun want(bot: Bot) {
         if (bot.preferences.getWantedItem(wanted) == null) {
             bot.preferences.addWantedItem(wanted, 1)
         }

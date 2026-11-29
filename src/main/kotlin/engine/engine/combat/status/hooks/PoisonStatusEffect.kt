@@ -54,6 +54,14 @@ class PoisonStatusEffect(mob: Mob, private var severity: Int) :
         return true
     }
 
+    /**
+     * @return The damage this poison still deals if nothing cures it, before any cap on an NPC's poison damage.
+     */
+    fun damageLeft(): Int {
+        val strongest = if (mob is Player) severity else severity - 1
+        return (1..strongest).sumOf { max(1, floor((it + 4.0) / 5.0).toInt()) }
+    }
+
     override fun start(restored: Boolean) {
         if (!restored && mob is Player) {
             mob.sendMessage("You have been poisoned!")

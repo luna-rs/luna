@@ -32,6 +32,11 @@ abstract class ReflexBotScript(bot: Bot) : AbstractBotScript(bot) {
     abstract fun shouldReact(): Boolean
 
     /**
+     * Whether the bot carries on with a walk between places while this reflex runs, rather than stopping for it.
+     */
+    open val keepsWalking: Boolean = false
+
+    /**
      * Performs one reflex execution cycle.
      *
      * This is called repeatedly while the reflex remains active. Returning `true` completes the reflex and exits the
