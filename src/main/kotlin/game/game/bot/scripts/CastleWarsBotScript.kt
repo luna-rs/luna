@@ -59,6 +59,17 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
     enum class Role { RUNNER, DEFENDER, MEDIC, ENGINEER, RAIDER }
 
     companion object {
+        /**
+         * The castle doors a bot opens or breaks down, and those of the Saradomin castle among them.
+         */
+        private val CASTLE_DOORS = setOf(4423, 4424, 4427, 4428, 4465, 4467)
+        private val SARADOMIN_DOORS = setOf(4423, 4424, 4465)
+
+        /**
+         * How far a bot whose walk failed looks for a castle door: the width of a castle and its gate approach.
+         */
+        private const val CASTLE_DOOR_SEARCH = 32
+
         fun eligible(bot: Bot): Boolean = ActionSafety.NON_COMBAT.allows(bot) && !bot.inWilderness() &&
             !bot.preferences.isSkiller && !bot.preferences.scavenging.isIntroductory &&
             bot.controllers.primary.javaClass == PlayerController::class.java &&
@@ -237,15 +248,20 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
             failures = 0
         } else {
             // A closed castle gate can block the direct route. Work on the nearest door.
-            val door = world.locator.findObjects(bot.position, 12) {
-                it.id in setOf(4423, 4424, 4427, 4428, 4465, 4467)
-            }.minByOrNull { it.position.computeLongestDistance(bot.position) }
-            val ownDoor = door != null && (door.id in setOf(4423, 4424, 4465)) == (team == Team.SARADOMIN)
-            if (door != null && click(door, if (ownDoor) 1 else 2)) failures = 0
+            if (clickNearestDoor(team, 12)) failures = 0
             else {
                 val before = bot.position
-                val walked = withTimeoutOrNull(12_000) { handler.webWalkTo(actualDestination, radius = 2, bank = BankAccess.NONE) } == true
-                failures = if (walked || bot.position != before) 0 else failures + 1
+                // The arena refuses recovery teleports, so a failed walk must not ask for one.
+                val walked = withTimeoutOrNull(12_000) {
+                    handler.webWalkTo(actualDestination, radius = 2, bank = BankAccess.NONE, fallback = false)
+                } == true
+                failures = when {
+                    walked || bot.position != before -> 0
+                    // The walk graph does not pass the castle doors, so deep inside a castle, or bound for a flag
+                    // room, the way on is through a door further off: the one on the side of the destination.
+                    clickNearestDoor(team, CASTLE_DOOR_SEARCH, toward = actualDestination) -> 0
+                    else -> failures + 1
+                }
             }
         }
         delay(2.seconds)
@@ -299,6 +315,19 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
                     delivered = { lastRemark = line })
             }
         }
+    }
+
+    /**
+     * Opens the bot's own castle door or attacks the enemy's, choosing among the castle doors within [radius] tiles the
+     * one nearest to [toward].
+     *
+     * @return Whether the bot reached and used a door.
+     */
+    private suspend fun clickNearestDoor(team: Team, radius: Int, toward: Position = bot.position): Boolean {
+        val door = world.locator.findObjects(bot.position, radius) { it.id in CASTLE_DOORS }
+            .minByOrNull { it.position.computeLongestDistance(toward) } ?: return false
+        val ownDoor = (door.id in SARADOMIN_DOORS) == (team == Team.SARADOMIN)
+        return click(door, if (ownDoor) 1 else 2)
     }
 
     private suspend fun click(obj: GameObject, option: Int = 1): Boolean {
