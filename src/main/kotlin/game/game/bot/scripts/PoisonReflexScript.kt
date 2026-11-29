@@ -53,16 +53,17 @@ class PoisonReflexScript(bot: Bot) : ReflexBotScript(bot) {
             bot.scriptStack.current() is FightCaveBotScript && bot.controllers.primary is FightCaveController ||
             bot.scriptStack.current() is PestControlBotScript && PestControl.round.playing(bot) ||
             bot.scriptStack.current() is FightPitBotScript && bot.controllers.primary is FightPitController ||
-            PvmEating.isAttending(bot) || !ActionSafety.NON_COMBAT.allows(bot)) {
+            PvmEating.isAttending(bot) || !ActionSafety.NON_COMBAT.allows(bot) || bot.overlays.hasWindow()) {
             return false
         }
         if (BotJungleCure.carries(bot)) {
-            return world.currentTick >= drinkAt && !bot.overlays.hasWindow()
+            return world.currentTick >= drinkAt
         }
         return !fetched && bot.scriptStack.current() !is FetchCureBotScript && FetchCureBotScript.outlasts(bot)
     }
 
     override suspend fun run(): Boolean {
+        if (!shouldReact()) return true
         if (BotJungleCure.carries(bot)) {
             drinkAt = world.currentTick + RETRY_TICKS
             handler.potions.drink(fighting = false, dragons = false)
