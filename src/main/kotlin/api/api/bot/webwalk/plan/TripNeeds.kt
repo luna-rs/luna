@@ -2,6 +2,8 @@ package api.bot.webwalk.plan
 
 import api.bot.webwalk.model.EdgeType
 import api.bot.webwalk.model.TeleportKind
+import api.bot.webwalk.walk.crossing.ShiloVillageTravelCrossing
+import game.obj.entrances.ShiloVillageTravel
 import game.obj.webs.Web
 
 /**
@@ -42,8 +44,11 @@ data class TripNeeds(val spend: Spend, val buffer: Spend, val blade: Boolean = f
             val bufferItems = HashMap<Int, Int>()
             val bufferCharges = HashMap<String, Int>()
             val spells = HashSet<String>()
-            for (leg in plan.legs) {
-                val coins = leg.requirements.coins
+            for (leg in plan.legs.asReversed()) {
+                val coins = if (leg.action?.handler == ShiloVillageTravelCrossing.ID) {
+                    val remaining = items[CapabilitySnapshot.COINS] ?: 0
+                    ShiloVillageTravel.coinsBeforeFare(remaining) - remaining
+                } else leg.requirements.coins
                 if (coins > 0) {
                     add(items, CapabilitySnapshot.COINS, coins)
                     bufferItems.merge(CapabilitySnapshot.COINS, coins, ::maxOf)
