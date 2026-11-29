@@ -34,6 +34,20 @@ object ShiloVillageTravel {
         (coins.toLong() * 5L / 100L).coerceIn(MIN_FARE.toLong(), MAX_FARE.toLong()).toInt()
 
     /**
+     * Finds the smallest coin stack that can pay the fare and leave [remaining] coins for the rest of the trip.
+     */
+    fun coinsBeforeFare(remaining: Int): Int {
+        val cap = Int.MAX_VALUE.toLong()
+        var low = (remaining.toLong() + MIN_FARE).coerceAtMost(cap)
+        var high = (remaining.toLong() + MAX_FARE).coerceAtMost(cap)
+        while (low < high) {
+            val coins = (low + high) / 2
+            if (coins - fare(coins.toInt()) < remaining) low = coins + 1 else high = coins
+        }
+        return low.toInt()
+    }
+
+    /**
      * Quotes one fare and offers a journey with the nearby, active driver.
      */
     fun offer(plr: Player, driver: Npc) {
