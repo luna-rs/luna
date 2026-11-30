@@ -46,6 +46,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -232,7 +233,7 @@ public final class BotScheduleService extends AbstractScheduledService {
         if (loginRequests.remove(bot.getUsername()) != null) {
             saveRequested.set(true);
         }
-        addLogoutRequest(bot.getUsernameHash(), calculateNextLogout(bot.getPersonality()));
+        addLogoutRequest(bot.getUsernameHash(), BotHours.logout(bot, calculateNextLogout(bot.getPersonality())));
     }
 
     /**
@@ -243,6 +244,26 @@ public final class BotScheduleService extends AbstractScheduledService {
      */
     public void addLogoutRequest(long usernameHash, Instant instant) {
         logoutRequests.putIfAbsent(usernameHash, instant);
+    }
+
+    /**
+     * Moves the pending logout of an online bot. Does nothing if the bot has none.
+     *
+     * @param usernameHash The base-37 username hash of the bot.
+     * @param shift Gives the new logout time from the current one.
+     */
+    public void moveLogoutRequest(long usernameHash, UnaryOperator<Instant> shift) {
+        logoutRequests.computeIfPresent(usernameHash, (key, logoutAt) -> shift.apply(logoutAt));
+    }
+
+    /**
+     * Schedules a bot that is logging out to return, with its break fitted to the hours it usually plays.
+     *
+     * @param bot The bot that is logging out.
+     */
+    public void addLoginRequest(Bot bot) {
+        loginRequests.putIfAbsent(bot.getUsername(), BotHours.login(bot, calculateNextLogin(bot.getPersonality())));
+        saveRequested.set(true);
     }
 
     /**

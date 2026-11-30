@@ -154,7 +154,7 @@ public final class BotRepository {
      * @param bot The bot to remove.
      */
     public void remove(Bot bot) {
-        world.getBotManager().getScheduleService().addLoginRequest(bot.getUsername(), bot.getPersonality());
+        world.getBotManager().getScheduleService().addLoginRequest(bot);
         online.remove(bot.getUsername());
         if (bot.isTemporary()) {
             String username = bot.getUsername();
