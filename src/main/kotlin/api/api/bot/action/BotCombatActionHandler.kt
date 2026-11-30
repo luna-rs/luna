@@ -14,7 +14,6 @@ import kotlin.math.roundToInt
 import api.bot.Suspendable.waitFor
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.BotScript
-import api.bot.zone.SubZone
 import api.bot.zone.Zone
 import api.bot.webwalk.plan.BankAccess
 import api.combat.death.PlayerDeathItems
@@ -26,6 +25,7 @@ import game.bot.scripts.WitnessedPkEscapeBotScript
 import game.bot.scripts.combat.PkBotScript
 import game.skill.magic.Magic
 import game.skill.magic.Staff
+import io.luna.game.action.impl.NpcRetreatAction.RetreatPolicy
 import io.luna.game.model.mob.SkillSet
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.def.CombatStyleDefinition
@@ -288,6 +288,12 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
          * longer see.
          */
         private const val ESCAPE_DISTANCE = Position.VIEWING_DISTANCE + 3
+
+        /**
+         * How many tiles past an NPC's leash a running bot tries to get, so that a step or two back toward its work
+         * doesn't put it in reach again.
+         */
+        private const val LEASH_MARGIN = 3
 
         /**
          * How far, in tiles, a running bot looks for a place to run to.
@@ -589,10 +595,11 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
     }
 
     /**
-     * Starts the bot running from [threat], to the nearest tile at least [ESCAPE_DISTANCE] tiles away, where it gives
-     * up the chase. The bot walks the route that was searched rather than one from the pathfinder, which doesn't know
-     * about [threat]: the route never comes closer to [threat] than the bot is now (up to 3 tiles), and passes next to
-     * it only while the bot is still next to it, so the bot never doubles back past it.
+     * Starts the bot running from [threat], to the nearest tile where it gives up the chase: past its leash
+     * ([outsideLeash]), or at least [ESCAPE_DISTANCE] tiles away. The bot walks the route that was searched rather
+     * than one from the pathfinder, which doesn't know about [threat]: the route never comes closer to [threat] than
+     * the bot is now (up to 3 tiles), and passes next to it only while the bot is still next to it, so the bot never
+     * doubles back past it. A bot that is already clear of [threat] stops where it is.
      *
      * @param threat The mob to run from.
      * @return The tile the bot runs to, or `null` if there is none within [ESCAPE_SEARCH_RADIUS] tiles.
@@ -608,7 +615,7 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
         val queue = ArrayDeque(listOf(start))
         while (queue.isNotEmpty()) {
             var tile = queue.removeFirst()
-            if (!threat.isWithinDistance(tile, ESCAPE_DISTANCE - 1)) {
+            if (outsideLeash(threat, tile) || !threat.isWithinDistance(tile, ESCAPE_DISTANCE - 1)) {
                 val destination = tile
                 val route = java.util.ArrayDeque<Position>()
                 while (tile != start) {
@@ -632,6 +639,26 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
             }
         }
         return null
+    }
+
+    /**
+     * Determines if [tile] is at least [LEASH_MARGIN] tiles past the leash of [threat]. An NPC that keeps to its spawn
+     * drops a target that leaves its leash, and won't attack or chase it there. Players, and NPCs that chase anywhere,
+     * have no leash.
+     *
+     * @param threat The mob the bot runs from.
+     * @param tile The tile to check.
+     * @return `true` if [threat] gives up on a bot at [tile].
+     */
+    fun outsideLeash(threat: Mob, tile: Position): Boolean {
+        if (threat !is Npc) return false
+        val policy = threat.combat.retreatPolicy
+        if (policy == RetreatPolicy.NONE || policy == RetreatPolicy.LOW_HEALTH) return false
+        val spawn = threat.basePosition
+        if (tile.z != spawn.z) return true
+        val movement = threat.combatDef().movement
+        val leash = movement.maxRange() + maxOf(movement.attackRange(), 1)
+        return maxOf(Math.abs(tile.x - spawn.x), Math.abs(tile.y - spawn.y)) > leash + LEASH_MARGIN
     }
 
     /**
@@ -673,8 +700,8 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
     /**
      * Attempts to flee from the bot's current combat situation.
      *
-     * Wilderness combat uses the dedicated Wilderness escape behaviour. Non-Wilderness combat either routes to safety
-     * when critically low on health, or falls back to future reverse-pursuit movement logic.
+     * Wilderness combat uses the dedicated Wilderness escape behaviour. Elsewhere a bot that is nearly dead runs from
+     * its attacker until it is clear of it ([runFrom]), and any other bot steps away from it.
      */
     suspend fun fleeCombat() {
         bot.walking.isRunning = true
@@ -682,10 +709,11 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
 
         if (bot.inWilderness()) {
             handler.combat.fleeWilderness()
-        } else if (bot.healthPercent < 15) {
-            handler.webWalkTo(SubZone.HOME, bank = BankAccess.NONE, fallback = false)
-        } else {
-            (opponent() ?: bot.combat.lastAttackReceived?.attacker)?.let { stepAwayFrom(it) }
+            return
+        }
+        val attacker = opponent() ?: bot.combat.lastAttackReceived?.attacker ?: return
+        if (bot.healthPercent >= 15 || !attacker.isAlive || !attacker.isViewableFrom(bot) || runFrom(attacker) == null) {
+            stepAwayFrom(attacker)
         }
     }
 
