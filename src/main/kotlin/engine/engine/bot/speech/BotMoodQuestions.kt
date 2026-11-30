@@ -158,7 +158,7 @@ object BotMoodQuestions : BotChatHandler {
                     else -> "got $kills kills"
                 }
             BotOutlookMemory.Event.REACHED_GOAL -> "hit my goal"
-            BotOutlookMemory.Event.RARE_DROP -> "got a nice drop"
+            BotOutlookMemory.Event.RARE_DROP -> BotSelf.latestDrop(bot)?.let { "got a $it drop" } ?: "got a nice drop"
             BotOutlookMemory.Event.GAINED_WEALTH -> "made good money"
             else -> BotGoals.MISSING
         }

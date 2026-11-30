@@ -30,9 +30,11 @@ on(ServerLaunchEvent::class) {
 BotReactions.reactToOtherLevelUp()
 
 // Bots answer price checks in public chat, and ask them at the markets. Questions about monsters come first, as
-// "how much do hill giants hit" starts like a price check.
+// "how much do hill giants hit" starts like a price check. Questions about a bot's past come before them too, as
+// "whats ur best drop" starts like one as well.
 BotChatRouter.add(PlayerTradeAdvertisementMarket.live)
 BotChatRouter.add(BotMonsterQuestions)
+BotChatRouter.add(BotSelfQuestions)
 BotChatRouter.add(BotPriceChecks)
 BotChatRouter.add(BotGoalQuestions)
 BotChatRouter.add(BotMoodQuestions)
