@@ -1,9 +1,5 @@
 package game.bot.scripts.combat
 
-import api.bot.webwalk.plan.BankAccess
-
-import api.bot.zone.SubZone
-
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotLootActionHandler
 import api.bot.action.BotPotionActionHandler
@@ -52,7 +48,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -207,17 +202,6 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
         private const val SMART_RISK_HP = 35
 
         /**
-         * The run energy a bot that teleported home waits for before it goes back to work, so it can run if something
-         * goes for it again. Waiting also gives the attacker time to wander off.
-         */
-        private const val REST_RUN_ENERGY = 40.0
-
-        /**
-         * The longest a bot waits at home for its run energy.
-         */
-        private val MAX_REST = 5.minutes
-
-        /**
          * How long the bot runs from a player in the Wilderness before it looks back at whether it is getting away.
          */
         private val WILDERNESS_FLIGHT_LEG = 6.seconds
@@ -336,11 +320,6 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
     private val attackedAt = bot.position
 
     /**
-     * When the bot teleported home to get away, while it waits there for its run energy, or `null` if it isn't waiting.
-     */
-    private var restingSince: Long? = null
-
-    /**
      * The Wilderness attacker this script already decided how to answer ([WildernessDefence.respond]).
      */
     private var answered: Player? = focus as? Player
@@ -372,9 +351,10 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
     private var chasedBy: Player? = null
 
     /**
-     * Whether the bot already reacted to getting away during this escape, so resting at home doesn't repeat it.
+     * Whether the bot is getting away without fighting back, because it is nearly dead or couldn't get away from its
+     * attacker. The escape is remembered once.
      */
-    private var reactedToEscape = false
+    private var keepingAway = false
 
     /**
      * Prays against monsters, the same way bots training on them do.
@@ -736,16 +716,17 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
     }
 
     /**
-     * Runs from the fight for one cycle, to a tile far enough away that the attacker gives up the chase, then waits
-     * there until the combat timer runs out and the attacker drops it. From a player in the Wilderness the bot runs out
-     * of the Wilderness a leg at a time and may turn on a player it can't outrun ([runFromPlayer]). Elsewhere in the
-     * Wilderness, or when nearly dead, the bot uses the default escape instead, which teleports it home. A bot that can't get away (nowhere to run, too tired to
-     * run, or its attacker keeps up) fights back against an attacker that isn't much stronger, unless it already gave
-     * up on the fight; otherwise it teleports home. A bot that gets away reacts to it ([BotReactions.reactToEscape]).
-     * Outside the Wilderness, a bot that teleports home remembers where it was attacked so its work keeps it away from
-     * there for a while, and waits at home until it has the energy to run.
+     * Runs from the fight for one cycle, to the nearest tile where the attacker gives up the chase
+     * ([BotCombatActionHandler.runFrom]), then waits there until the combat timer runs out and the attacker drops it.
+     * From a player in the Wilderness the bot runs out of the Wilderness a leg at a time and may turn on a player it
+     * can't outrun ([runFromPlayer]). Elsewhere in the Wilderness the bot uses the default escape instead. A bot that
+     * is nearly dead runs from its attacker without stopping to fight. A bot that can't get away (nowhere to run, too
+     * tired to run, or its attacker keeps up) fights back against an attacker that isn't much stronger, unless it
+     * already gave up on the fight; otherwise it keeps moving away on foot. A bot that gets away reacts to it
+     * ([BotReactions.reactToEscape]) and goes back to what it was doing. Outside the Wilderness, a bot that is nearly
+     * dead or can't get away remembers where it was attacked, so its work keeps it away from there for a while.
      *
-     * @return `true` once the bot is out of combat and done waiting.
+     * @return `true` once the bot is out of combat.
      */
     private suspend fun runAway(): Boolean {
         if (bot.inWilderness() && (fleeingPlayer || WildernessDefence.attackingPlayer(bot) != null)) {
@@ -756,16 +737,7 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
         if (!bot.combat.inCombat() &&
             (threat?.combat?.target != bot || !bot.combat.timer.isRunning ||
                     bot.combat.timer.duration.seconds > MAX_KEEP_AWAY)) {
-            // React once, on getting away, while health still shows how close it was.
-            if (!reactedToEscape) {
-                BotReactions.reactToEscape(bot)
-                reactedToEscape = true
-            }
-            if (isResting()) {
-                delay(1.seconds)
-                return false
-            }
-            reactedToEscape = false
+            BotReactions.reactToEscape(bot)
             return true
         }
         if (bot.inWilderness()) {
@@ -776,12 +748,13 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
         // Auto retaliate would turn the bot back toward whatever hits it.
         bot.combat.isDisabled = true
         if (bot.healthPercent < 15) {
-            rememberEscape(threat ?: focus)
+            keepAway(threat ?: focus, "Nearly dead, running from ${threat ?: focus}.")
             handler.combat.fleeCombat()
-        } else if (threat != null && threat.combat.target == bot && threat.isViewableFrom(bot)) {
+        } else if (threat != null && threat.combat.target == bot && threat.isViewableFrom(bot) &&
+            !combatPolicy.outsideLeash(threat, bot.position)) {
             val tile = escapeTile
             if (tile == null || bot.position == tile || bot.walking.isEmpty ||
-                threat.isWithinDistance(tile, Position.VIEWING_DISTANCE)) {
+                !combatPolicy.outsideLeash(threat, tile) && threat.isWithinDistance(tile, Position.VIEWING_DISTANCE)) {
                 val stuck = when {
                     bot.runEnergy < MIN_RUN_ENERGY -> "Too tired to run from $threat"
                     caughtUp >= MAX_CAUGHT_UP -> "Can't shake off $threat"
@@ -802,9 +775,10 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
                     focusSpawn = (threat as? Npc)?.spawnCount
                     return false
                 } else {
-                    bot.log("${stuck ?: "Nowhere to run from $threat"}, routing to safety.")
-                    rememberEscape(threat)
-                    handler.webWalkTo(SubZone.HOME, bank = BankAccess.NONE, fallback = false)
+                    keepAway(threat, "${stuck ?: "Nowhere to run from $threat"}, keeping away on foot.")
+                    // Walking off still loses an attacker that keeps to its spawn, and the eat reflex eats on the way.
+                    escapeTile = if (stuck != null) combatPolicy.runFrom(threat) else null
+                    if (escapeTile == null) combatPolicy.stepAwayFrom(threat)
                 }
             }
         }
@@ -908,32 +882,17 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
     }
 
     /**
-     * Records that the bot is teleporting home to get away from [attacker], so the zoned script it goes back to and
-     * the skilling factories keep it away from where it was attacked for a while, and makes the bot wait at home for
-     * its run energy. PK sessions handle their own escapes and are left alone.
+     * Logs [why] and records that the bot is getting away from [attacker], once per fight, so the zoned script it goes
+     * back to and the skilling factories keep it away from where it was attacked for a while. PK sessions handle their
+     * own escapes and aren't recorded.
      */
-    private fun rememberEscape(attacker: Mob) {
+    private fun keepAway(attacker: Mob, why: String) {
+        if (keepingAway) return
+        keepingAway = true
+        bot.log(why)
         if (pkSession != null) return
         val zone = bot.scriptStack.findActive(ZonedBotScript::class.java).orElse(null)?.interruptedZone
         bot.escapedFrom(attacker, attackedAt, zone)
-        if (restingSince == null && bot.runEnergy < REST_RUN_ENERGY) {
-            bot.log("Will rest at home until run energy is back to $REST_RUN_ENERGY. runEnergy=${bot.runEnergy}")
-            restingSince = System.currentTimeMillis()
-        }
-    }
-
-    /**
-     * Whether the bot, having teleported home, is still waiting there for its run energy. It waits until the energy is
-     * back to [REST_RUN_ENERGY], or for at most [MAX_REST].
-     */
-    private fun isResting(): Boolean {
-        val since = restingSince ?: return false
-        if (bot.runEnergy >= REST_RUN_ENERGY || System.currentTimeMillis() - since >= MAX_REST.inWholeMilliseconds) {
-            bot.log("Done resting. runEnergy=${bot.runEnergy}")
-            restingSince = null
-            return false
-        }
-        return true
     }
 
     /**

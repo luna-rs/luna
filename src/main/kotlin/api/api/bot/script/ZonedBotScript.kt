@@ -460,7 +460,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
 
     /**
      * Drops the candidate zones the bot was recently chased out of, so that resuming or starting this script doesn't
-     * walk the bot straight back to the attacker it teleported home to escape. Like a zone rejected by
+     * walk the bot straight back to the attacker it ran from. Like a zone rejected by
      * [executeInZone], a dropped zone isn't selected again by this script.
      *
      * @return `false` if that leaves no candidate zones.
