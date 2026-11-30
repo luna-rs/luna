@@ -20,8 +20,8 @@ import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 
 /**
- * A fish seller's after-fishing session: sells the catch it holds beyond its keep at the nearest market with a free
- * trading spot, raw or cooked, whichever pays.
+ * A fish seller's after-fishing session, or a sale of what is left over after fishing for food: sells the catch the
+ * bot holds beyond its keep at the nearest market with a free trading spot, raw or cooked, whichever pays.
  *
  * A kind of fish is sold raw when a raw one fetches more than a cooked one, counting the share the bot would burn on
  * a range ([sellsRaw]); otherwise the bot cooks it first, at most [COOKED_KINDS] kinds, the best first. Then it cooks
