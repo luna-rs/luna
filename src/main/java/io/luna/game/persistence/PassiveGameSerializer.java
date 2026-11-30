@@ -10,6 +10,11 @@ import io.luna.game.model.World;
 public final class PassiveGameSerializer extends GameSerializer {
 
     @Override
+    protected boolean hasProtectedBankPins(World world) {
+        return false;
+    }
+
+    @Override
     public PlayerData loadPlayer(World world, String username) {
         return null;
     }

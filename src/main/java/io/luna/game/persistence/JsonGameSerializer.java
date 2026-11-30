@@ -1,5 +1,8 @@
 package io.luna.game.persistence;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.PlayerCredentials;
 import io.luna.game.model.mob.attr.Attribute;
@@ -45,6 +48,36 @@ public final class JsonGameSerializer extends GameSerializer {
         } catch (Exception e) {
             throw new ExceptionInInitializerError(e);
         }
+    }
+
+    @Override
+    protected boolean hasProtectedBankPins(World world) throws IOException {
+        return hasProtectedBankPins(PLAYER_DIR) || hasProtectedBankPins(BOT_DIR);
+    }
+
+    static boolean hasProtectedBankPins(Path directory) throws IOException {
+        try (var saves = Files.newDirectoryStream(directory, "*.json")) {
+            for (Path save : saves) {
+                try (var reader = Files.newBufferedReader(save)) {
+                    var attributes = JsonParser.parseReader(reader).getAsJsonObject().get("attributes");
+                    if (attributes != null && !attributes.isJsonNull()) {
+                        var values = attributes.getAsJsonObject();
+                        if (isProtectedPin(values.get(BankPinCredential.ACTIVE))
+                                || isProtectedPin(values.get(BankPinCredential.PENDING))) {
+                            return true;
+                        }
+                    }
+                } catch (IOException | JsonParseException | IllegalStateException e) {
+                    throw new IOException("Could not check saved bank PINs in " + save, e);
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isProtectedPin(JsonElement value) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+                && value.getAsString().startsWith(BankPinCredential.VERSION);
     }
 
     @Override

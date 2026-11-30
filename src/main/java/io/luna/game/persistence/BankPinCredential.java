@@ -1,22 +1,30 @@
 package io.luna.game.persistence;
 
+import io.luna.game.model.World;
 import org.mindrot.jbcrypt.BCrypt;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -29,13 +37,13 @@ public final class BankPinCredential {
 
     private static final String KEY_ALGORITHM = "HmacSHA256";
     private static final String KEY_FILE_ENV = "LUNA_BANK_PIN_KEY_FILE";
-    private static final String VERSION = "luna-pin-v1:";
+    static final String VERSION = "luna-pin-v1:";
     private static final int KEY_BYTES = 32;
     private static final int ROUNDS = 5;
     private static final Pattern PIN = Pattern.compile("[0-9]{4}");
     private static final Pattern HASH = Pattern.compile("\\$2a\\$05\\$[./a-zA-Z0-9]{53}");
-    private static final String ACTIVE = "bank_pin@java.lang.String";
-    private static final String PENDING = "bank_pin_pending@java.lang.String";
+    static final String ACTIVE = "bank_pin@java.lang.String";
+    static final String PENDING = "bank_pin_pending@java.lang.String";
     private static volatile BankPinCredential configured;
 
     private final SecretKeySpec key;
@@ -48,26 +56,39 @@ public final class BankPinCredential {
     }
 
     /**
-     * Loads the key before starting the world. Development can create a separate local key on first use.
+     * Loads an explicitly configured key or provisions a local key before starting the world.
      */
-    public static synchronized void initialize(boolean production) throws IOException {
+    public static synchronized void initialize(World world, boolean production) throws IOException {
         String configuredPath = System.getenv(KEY_FILE_ENV);
-        if (production && (configuredPath == null || configuredPath.isBlank())) {
-            throw new IllegalStateException("Set LUNA_BANK_PIN_KEY_FILE to a protected 32-byte key file before startup.");
-        }
-        boolean defaultPath = configuredPath == null || configuredPath.isBlank();
-        Path path = defaultPath ? Path.of(System.getProperty("user.home"), ".config", "luna-security",
-                "development-bank-pin.key") : Path.of(configuredPath);
-        if (defaultPath && Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
-            createDevelopmentKey(path);
+        boolean managed = configuredPath == null || configuredPath.isBlank();
+        Path path = managed ? Path.of(System.getProperty("user.home"), ".config", "luna-security",
+                production ? "bank-pin.key" : "development-bank-pin.key") : Path.of(configuredPath);
+        configured = loadKey(path, managed, world);
+    }
+
+    /**
+     * Creates a managed key only when the active save store has no PINs that require an existing key.
+     */
+    static BankPinCredential loadKey(Path path, boolean managed, World world) throws IOException {
+        if (managed && Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+            if (!world.getSerializerManager().getSerializer().hasProtectedBankPins(world)) {
+                createKey(path);
+            } else if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+                // Another startup may have published the managed key while the save store was being checked.
+                throw new IOException("Saved bank PINs require the original key. Restore " + path
+                        + " or set " + KEY_FILE_ENV + " to the original 32-byte key file.");
+            }
         }
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("The bank PIN key must be a regular file.");
+            throw new IOException("The bank PIN key must be a readable regular file: " + path);
         }
         try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
             byte[] bytes = input.readNBytes(KEY_BYTES + 1);
             try {
-                configured = new BankPinCredential(bytes);
+                if (bytes.length != KEY_BYTES) {
+                    throw new IOException("The bank PIN key must contain exactly 32 bytes: " + path);
+                }
+                return new BankPinCredential(bytes);
             } finally {
                 Arrays.fill(bytes, (byte) 0);
             }
@@ -85,26 +106,59 @@ public final class BankPinCredential {
         return credential;
     }
 
-    private static void createDevelopmentKey(Path path) throws IOException {
-        Files.createDirectories(path.getParent());
-        byte[] bytes = new byte[KEY_BYTES];
-        new SecureRandom().nextBytes(bytes);
+    private static void createKey(Path path) throws IOException {
+        Path directory = path.getParent();
+        Files.createDirectories(directory);
+        boolean posix = Files.getFileStore(directory).supportsFileAttributeView("posix");
+        Path temporary = posix ? Files.createTempFile(directory, ".bank-pin-", ".tmp",
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+                : Files.createTempFile(directory, ".bank-pin-", ".tmp");
         try {
-            if (Files.getFileStore(path.getParent()).supportsFileAttributeView("posix")) {
-                try (var output = Files.newByteChannel(path,
-                        java.util.Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
-                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))) {
+            if (!posix) {
+                restrictKeyAccess(temporary);
+            }
+            byte[] bytes = new byte[KEY_BYTES];
+            try {
+                new SecureRandom().nextBytes(bytes);
+                try (var output = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
                     ByteBuffer buffer = ByteBuffer.wrap(bytes);
                     while (buffer.hasRemaining()) {
                         output.write(buffer);
                     }
+                    output.force(true);
                 }
-            } else {
-                Files.write(path, bytes, StandardOpenOption.CREATE_NEW);
+            } finally {
+                Arrays.fill(bytes, (byte) 0);
+            }
+            try {
+                // Publish complete contents without replacing a key another process has already installed.
+                if (posix) {
+                    Files.createLink(path, temporary);
+                } else {
+                    // The Windows provider renames within the directory without replacing the destination.
+                    Files.move(temporary, path);
+                }
+            } catch (FileAlreadyExistsException ignored) {
+                return;
+            }
+            if (posix) {
+                try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
+                    parent.force(true);
+                }
             }
         } finally {
-            Arrays.fill(bytes, (byte) 0);
+            Files.deleteIfExists(temporary);
         }
+    }
+
+    private static void restrictKeyAccess(Path path) throws IOException {
+        var acl = Files.getFileAttributeView(path, AclFileAttributeView.class);
+        if (acl == null) {
+            throw new IOException("The bank PIN key directory must support private file permissions. "
+                    + "Set " + KEY_FILE_ENV + " to a protected key file.");
+        }
+        acl.setAcl(List.of(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(acl.getOwner())
+                .setPermissions(AclEntryPermission.values()).build()));
     }
 
     /**

@@ -121,7 +121,7 @@ public final class LunaServer {
      * @throws Exception If a fatal startup failure occurs.
      */
     public void init() throws Exception {
-        BankPinCredential.initialize(!Luna.settings().game().betaMode());
+        BankPinCredential.initialize(context.getWorld(), !Luna.settings().game().betaMode());
         try (ScanResult result = new ClassGraph().enableClassInfo().scan()) {
             classpath = result;
             Stopwatch launchTimer = Stopwatch.createStarted();

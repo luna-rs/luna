@@ -4,6 +4,7 @@ import io.luna.game.model.World;
 import io.luna.game.model.mob.Skill;
 import io.luna.game.model.mob.attr.Attribute;
 
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -20,6 +21,27 @@ public final class SqlGameSerializer extends GameSerializer {
      * Creates a new {@link SqlGameSerializer}.
      */
     public SqlGameSerializer() throws SQLException {
+    }
+
+    @Override
+    protected boolean hasProtectedBankPins(World world) throws IOException {
+        try (var connection = world.getConnectionPool().take();
+             var query = connection.prepareStatement("""
+                     SELECT 1 FROM main
+                     WHERE JSON_UNQUOTE(JSON_EXTRACT(json_data, ?)) LIKE ?
+                        OR JSON_UNQUOTE(JSON_EXTRACT(json_data, ?)) LIKE ?
+                     LIMIT 1
+                     """)) {
+            query.setString(1, "$.attributes.\"" + BankPinCredential.ACTIVE + "\"");
+            query.setString(2, BankPinCredential.VERSION + "%");
+            query.setString(3, "$.attributes.\"" + BankPinCredential.PENDING + "\"");
+            query.setString(4, BankPinCredential.VERSION + "%");
+            try (var results = query.executeQuery()) {
+                return results.next();
+            }
+        } catch (SQLException e) {
+            throw new IOException("Could not check saved bank PINs in the game database.", e);
+        }
     }
 
     @Override
