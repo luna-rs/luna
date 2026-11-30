@@ -153,11 +153,16 @@ object PassScenery {
         scene(plr, listOf(pause(plr, 3)), "You search the crate...") {
             if (plr.searchedFoodCrate) {
                 plr.sendMessage("...but you find nothing.")
-            } else {
-                plr.searchedFoodCrate = true
-                plr.sendMessage("...inside you find some food.")
-                plr.inventory.addAll(listOf(Item(329, 2), Item(2327, 2)))
+                return@scene
             }
+            val food = listOf(Item(329, 2), Item(2327, 2))
+            if (!plr.inventory.hasSpaceForAll(food)) {
+                plr.sendMessage("You need more room in your inventory to take the food.")
+                return@scene
+            }
+            plr.inventory.addAll(food)
+            plr.searchedFoodCrate = true
+            plr.sendMessage("...inside you find some food.")
         }
     }
 
