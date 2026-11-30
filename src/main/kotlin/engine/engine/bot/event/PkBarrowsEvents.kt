@@ -87,18 +87,20 @@ internal object PkBarrowsEvents {
             else -> 2
         }
         bot.applyEventKit(
+            participant,
             levels = mapOf(
                 Skill.ATTACK to 44 + 16 * tier, Skill.STRENGTH to 54 + 14 * tier,
                 Skill.DEFENCE to 40 + 15 * tier, Skill.HITPOINTS to 55 + 14 * tier,
                 Skill.RANGED to 54 + 13 * tier, Skill.PRAYER to listOf(31, 43, 70)[tier]
             ),
             gear = mapOf(
-                Equipment.HEAD to Item(1163), Equipment.AMULET to Item(1731),
+                Equipment.AMULET to Item(1731),
                 Equipment.WEAPON to Item(if (tier == 2) 4151 else 1333),
-                Equipment.CHEST to Item(1113), Equipment.LEGS to Item(1079),
                 Equipment.AMMUNITION to Item(892, 250)
             ),
-            supplies = listOf(Item(861), Item(385, 18), Item(2434, 3), Item(2440), Item(2444))
+            supplies = listOf(Item(861), Item(385, 18), Item(2434, 3), Item(2440), Item(2444)),
+            outfit = BotEventOutfit.MELEE,
+            excludedGear = setOf(Equipment.SHIELD)
         )
     }
 
@@ -108,18 +110,20 @@ internal object PkBarrowsEvents {
         bot.varpManager.setAndSendValue(PersistentVarp.BARROWS, 0)
         bot.varpManager.setAndSendValue(PersistentVarp.BARROWS_KILLS, 0)
         bot.applyEventKit(
+            participant,
             levels = mapOf(
                 Skill.ATTACK to 70, Skill.DEFENCE to 70, Skill.HITPOINTS to 80,
                 Skill.RANGED to 78, Skill.PRAYER to 70, Skill.MAGIC to 78
             ),
             gear = mapOf(
-                Equipment.WEAPON to Item(1387), Equipment.CHEST to Item(4091), Equipment.LEGS to Item(4093),
+                Equipment.WEAPON to Item(1387),
                 Equipment.AMMUNITION to Item(892, 350)
             ),
             supplies = listOf(
                 Item(BarrowsBotScript.SPADE), Item(861), Item(2503), Item(556, 2500), Item(565, 500),
                 Item(385, 16), Item(2434, 5)
-            )
+            ),
+            outfit = BotEventOutfit.MAGIC
         )
     }
 }

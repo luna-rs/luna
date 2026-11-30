@@ -42,17 +42,17 @@ internal object SoloBotEvents {
             name = "Fight Cave",
             defaultMinutes = 60,
             spawn = { _, _ -> FightCave.OUTSIDE },
-            prepare = { bot, _ ->
+            prepare = { bot, participant ->
                 bot.applyEventKit(
+                    participant,
                     levels = mapOf(Skill.RANGED to 95, Skill.DEFENCE to 85, Skill.HITPOINTS to 94, Skill.PRAYER to 75),
                     gear = mapOf(
                         Equipment.WEAPON to Item(861),
-                        Equipment.AMMUNITION to Item(892, FightCaveBotScript.AMMO_COUNT),
-                        Equipment.CHEST to Item(2503),
-                        Equipment.LEGS to Item(2497)
+                        Equipment.AMMUNITION to Item(892, FightCaveBotScript.AMMO_COUNT)
                     ),
                     supplies = listOf(Item(FightCaveBotScript.FOOD, FightCaveBotScript.FOOD_COUNT),
-                        Item(FightCaveBotScript.PRAYER, FightCaveBotScript.POTION_COUNT))
+                        Item(FightCaveBotScript.PRAYER, FightCaveBotScript.POTION_COUNT)),
+                    outfit = BotEventOutfit.RANGED
                 )
             },
             play = { bot, _ -> FightCaveBotScript(bot) },
@@ -62,15 +62,17 @@ internal object SoloBotEvents {
             name = "Mage Arena",
             defaultMinutes = 25,
             spawn = { _, _ -> MageArena.BANK },
-            prepare = { bot, _ ->
+            prepare = { bot, participant ->
                 MageArena.clear(bot)
                 MageArena.setStage(bot, 0)
                 bot.varpManager.setAndSendValue(MageArena.God.SARADOMIN.counter, 0)
                 bot.applyEventKit(
+                    participant,
                     levels = mapOf(Skill.MAGIC to 90, Skill.DEFENCE to 75, Skill.HITPOINTS to 90, Skill.PRAYER to 70),
-                    gear = mapOf(Equipment.WEAPON to Item(1381), Equipment.CHEST to Item(4091), Equipment.LEGS to Item(4093)),
+                    gear = mapOf(Equipment.WEAPON to Item(1381)),
                     supplies = listOf(Item(385, 16), Item(2434, 3), Item(554, 2000), Item(556, 1000),
-                        Item(560, 300), Item(565, 300))
+                        Item(560, 300), Item(565, 300)),
+                    outfit = BotEventOutfit.MAGIC
                 )
             },
             play = { bot, _ -> MageArenaBotScript(bot) },
@@ -83,8 +85,9 @@ internal object SoloBotEvents {
             name = "Blast Furnace",
             defaultMinutes = 20,
             spawn = { _, _ -> BlastFurnace.ENTRY },
-            prepare = { bot, _ ->
+            prepare = { bot, participant ->
                 bot.applyEventKit(
+                    participant,
                     levels = mapOf(Skill.SMITHING to 70, Skill.STRENGTH to 60, Skill.FIREMAKING to 60,
                         Skill.AGILITY to 60, Skill.CRAFTING to 60, Skill.HITPOINTS to 70),
                     supplies = BlastFurnace.ingredients(BarType.STEEL).map { it.withAmount(it.amount * 8) } +
@@ -103,8 +106,8 @@ internal object SoloBotEvents {
             lobby = BrimhavenArena.eventLobby,
             defaultMinutes = 15,
             spawn = { _, _ -> BrimhavenArena.ENTRANCE },
-            prepare = { bot, _ ->
-                bot.applyEventKit(levels = mapOf(Skill.AGILITY to 75, Skill.HITPOINTS to 65),
+            prepare = { bot, participant ->
+                bot.applyEventKit(participant, levels = mapOf(Skill.AGILITY to 75, Skill.HITPOINTS to 65),
                     supplies = listOf(Item(379, 12), Item(995, 200)))
             },
             play = { bot, _ -> BrimhavenArenaBotScript(bot) },
@@ -114,10 +117,10 @@ internal object SoloBotEvents {
             name = "Ranging Guild Archery",
             defaultMinutes = 10,
             spawn = { _, _ -> ArcheryCompetition.JUDGE },
-            prepare = { bot, _ ->
+            prepare = { bot, participant ->
                 ArcheryCompetition.logout(bot)
                 bot.count = 0
-                bot.applyEventKit(levels = mapOf(Skill.RANGED to 75),
+                bot.applyEventKit(participant, levels = mapOf(Skill.RANGED to 75),
                     gear = mapOf(Equipment.WEAPON to Item(861)), supplies = listOf(Item(995, 200)))
             },
             play = { bot, _ -> RangingGuildBotScript(bot) },
@@ -127,7 +130,7 @@ internal object SoloBotEvents {
             name = "Skullball",
             defaultMinutes = 15,
             spawn = { _, _ -> SubZone.WEREWOLF_SKULLBALL.inside },
-            prepare = { bot, _ -> bot.applyEventKit(levels = mapOf(Skill.AGILITY to 60)) },
+            prepare = { bot, participant -> bot.applyEventKit(participant, levels = mapOf(Skill.AGILITY to 60)) },
             play = { bot, participant -> SkullballBotScript(bot, 15.minutes, participant.canStart) },
             leave = { bot -> Skullball.giveUp(bot) }
         ),
@@ -135,7 +138,7 @@ internal object SoloBotEvents {
             name = "Gnome Ball",
             defaultMinutes = 15,
             spawn = { _, _ -> GnomeBall.EXIT },
-            prepare = { bot, _ -> bot.applyEventKit(levels = mapOf(Skill.RANGED to 80, Skill.HITPOINTS to 65),
+            prepare = { bot, participant -> bot.applyEventKit(participant, levels = mapOf(Skill.RANGED to 80, Skill.HITPOINTS to 65),
                 supplies = listOf(Item(379, 8))) },
             play = { bot, _ -> GnomeBallBotScript(bot) },
             leave = { bot -> GnomeBall.leave(bot) }
@@ -144,8 +147,10 @@ internal object SoloBotEvents {
             name = "Rogues' Den",
             defaultMinutes = 20,
             spawn = { _, _ -> RoguesDen.START },
-            prepare = { bot, _ -> bot.applyEventKit(levels = mapOf(Skill.AGILITY to 90, Skill.THIEVING to 90),
-                supplies = listOf(Item(RoguesDen.JEWEL))) },
+            prepare = { bot, participant ->
+                bot.applyEventKit(participant, levels = mapOf(Skill.AGILITY to 90, Skill.THIEVING to 90),
+                    supplies = listOf(Item(RoguesDen.JEWEL)), outfit = null)
+            },
             play = { bot, _ -> RoguesDenBotScript(bot, 15.minutes) },
             leave = { bot -> if (bot.denRun != null) RoguesDen.leave(bot, RoguesDen.Exit.LOGIN) }
         )

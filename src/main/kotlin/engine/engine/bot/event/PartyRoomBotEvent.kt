@@ -15,7 +15,7 @@ internal object PartyRoomBotEvent {
         lobby = DropPartyOption.eventLobby,
         defaultMinutes = 10,
         spawn = { _, _ -> SubZone.PARTY_ROOM.inside },
-        prepare = { bot, _ -> bot.applyEventKit() },
+        prepare = { bot, participant -> bot.applyEventKit(participant) },
         play = { bot, _ ->
             val id = DropPartyOption.currentPartyId
             if (DropPartyOption.isCurrentParty(id)) DropPartyBotScript(bot, id, DropPartyOption.currentPartyDeadline)

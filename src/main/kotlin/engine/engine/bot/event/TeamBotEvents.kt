@@ -72,6 +72,7 @@ internal object TeamBotEvents {
             spawn = { _, _ -> FishingTrawler.DOCK },
             prepare = { bot, participant ->
                 bot.applyEventKit(
+                    participant,
                     levels = mapOf(Skill.FISHING to (50 + participant.index % 5 * 5)),
                     supplies = listOf(Item(583), Item(954, 20), Item(1941, 200))
                 )
@@ -99,7 +100,7 @@ internal object TeamBotEvents {
             lobby = GamesRoom.eventLobby,
             defaultMinutes = 20,
             spawn = { _, _ -> GamesRoomBotScript.LOBBY },
-            prepare = { bot, _ -> bot.applyEventKit() },
+            prepare = { bot, participant -> bot.applyEventKit(participant) },
             play = { bot, participant ->
                 GamesRoomBotScript(bot, runeLink = participant.index / 2 % 2 == 0,
                     deadline = Long.MAX_VALUE, eventCanStart = participant.canStart)
@@ -114,15 +115,13 @@ internal object TeamBotEvents {
         val level = 62 + participant.index % 4 * 4
         val levels = mapOf(Skill.ATTACK to level, Skill.STRENGTH to level + 5,
             Skill.DEFENCE to level, Skill.HITPOINTS to level + 8)
-        val gear = mutableMapOf(
+        val gear = mapOf(
             Equipment.AMULET to Item(1725),
-            Equipment.WEAPON to Item(1333),
-            Equipment.CHEST to Item(1113),
-            Equipment.SHIELD to Item(1201),
-            Equipment.LEGS to Item(1079)
+            Equipment.WEAPON to Item(1333)
         )
-        if (!castleWars) gear[Equipment.HEAD] = Item(1163)
         val keepGear = if (castleWars && CastleWars.game.match.team(this) != null) setOf(Equipment.CAPE) else emptySet()
-        applyEventKit(levels, gear, supplies, keepGear)
+        val excludedGear = if (castleWars) setOf(Equipment.HEAD, Equipment.CAPE) else emptySet()
+        applyEventKit(participant, levels, gear, supplies, keepGear,
+            outfit = BotEventOutfit.MELEE, excludedGear = excludedGear)
     }
 }
