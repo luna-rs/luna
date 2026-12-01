@@ -103,6 +103,11 @@ public final class BotMemory {
     private final BotSelfMemory self;
 
     /**
+     * When the bot usually plays.
+     */
+    private final BotHoursMemory hours;
+
+    /**
      * Every part, in the order they are saved.
      */
     private final List<BotMemoryPart> parts;
@@ -149,7 +154,8 @@ public final class BotMemory {
         outlook = new BotOutlookMemory(this);
         knowHow = new BotKnowHowMemory(this);
         self = new BotSelfMemory(this);
-        parts = List.of(people, places, diary, goals, outlook, knowHow, self);
+        hours = new BotHoursMemory(this);
+        parts = List.of(people, places, diary, goals, outlook, knowHow, self, hours);
     }
 
     /**
@@ -230,6 +236,13 @@ public final class BotMemory {
      */
     public BotSelfMemory getSelf() {
         return self;
+    }
+
+    /**
+     * @return When the bot usually plays.
+     */
+    public BotHoursMemory getHours() {
+        return hours;
     }
 
     /**

@@ -5,6 +5,9 @@ import api.bot.script.BotScript;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.util.concurrent.AbstractScheduledService;
 import com.google.common.util.concurrent.AtomicDouble;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.reflect.TypeToken;
 import game.bot.scripts.LogoutBotScript;
 import game.bot.scripts.combat.CombatBotScript;
@@ -19,6 +22,8 @@ import io.luna.game.model.mob.bot.BotSettings;
 import io.luna.game.model.mob.bot.brain.BotActivity;
 import io.luna.game.model.mob.bot.brain.BotPersonality;
 import io.luna.game.model.mob.bot.brain.BotPreference;
+import io.luna.game.model.mob.bot.memory.BotHoursMemory;
+import io.luna.game.model.mob.bot.memory.BotHoursMemory.Hours;
 import io.luna.util.GsonUtils;
 import io.luna.util.RandomUtils;
 import io.luna.util.StringUtils;
@@ -31,8 +36,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,7 +53,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.function.UnaryOperator;
 
 /**
  * Periodically manages the simulated online population for Luna bots.
@@ -106,6 +113,16 @@ public final class BotScheduleService extends AbstractScheduledService {
     private static final Duration LOGIN_RETRY_DELAY = Duration.ofMinutes(5);
 
     /**
+     * After a full day of eligibility a saved bot goes ahead of the play-hours preference.
+     */
+    private static final Duration LOGIN_PREFERENCE_LIMIT = Duration.ofDays(1);
+
+    /**
+     * Saved bots without an offline timer are eligible immediately.
+     */
+    private static final LoginRequest IMMEDIATE_LOGIN = new LoginRequest(Instant.MIN);
+
+    /**
      * The path used to persist pending bot login requests across server restarts.
      */
     private static final Path LOGIN_REQUESTS_PATH = Paths.get("data", "game", "bots", "login_requests.json");
@@ -133,7 +150,7 @@ public final class BotScheduleService extends AbstractScheduledService {
     /**
      * Persistent login requests mapped by username.
      */
-    private final Map<String, Instant> loginRequests = new ConcurrentHashMap<>();
+    private final Map<String, LoginRequest> loginRequests = new ConcurrentHashMap<>();
 
     /**
      * Scheduler-thread retry deadlines for failed login attempts, independent of the persisted offline timers.
@@ -152,6 +169,47 @@ public final class BotScheduleService extends AbstractScheduledService {
      * Names being checked or held for a new bot that has not reached the world yet.
      */
     private final Set<String> reservedUsernames = ConcurrentHashMap.newKeySet();
+
+    /**
+     * A bot's earliest return, preferred return and usual play hours. The earlier time lets the bot fill an
+     * opening when nobody is available during their usual hours.
+     *
+     * @author lare96
+     */
+    record LoginRequest(Instant readyAt, Instant preferredAt, Hours hours) {
+
+        LoginRequest(Instant readyAt) {
+            this(readyAt, readyAt, null);
+        }
+
+        int priority(Instant now, Instant overdueAt, long localTime) {
+            if (!readyAt.isAfter(overdueAt)) {
+                return 0;
+            }
+            if (preferredAt.isAfter(now)) {
+                return 3;
+            }
+            return hours != null && hours.covers(localTime) ? 1 : 2;
+        }
+
+        JsonElement save() {
+            return hours == null ? new JsonPrimitive(readyAt.toEpochMilli()) : GsonUtils.toJsonTree(this);
+        }
+
+        static LoginRequest read(JsonElement data) {
+            if (data.isJsonPrimitive() && data.getAsJsonPrimitive().isNumber()) {
+                return new LoginRequest(Instant.ofEpochMilli(data.getAsLong()));
+            }
+            if (!data.isJsonObject()) {
+                return null;
+            }
+            LoginRequest request = GsonUtils.getAsType(data, LoginRequest.class);
+            if (request.readyAt == null || request.preferredAt == null) {
+                return null;
+            }
+            return request;
+        }
+    }
 
     /**
      * Loads the shared username model on the first naming request, including when bot rotation is disabled.
@@ -187,13 +245,15 @@ public final class BotScheduleService extends AbstractScheduledService {
 
         // Load all previously saved login requests.
         if (Files.exists(LOGIN_REQUESTS_PATH)) {
-            Map<String, Number> loadedLogouts = GsonUtils.readAsType(LOGIN_REQUESTS_PATH, Map.class);
+            JsonObject loadedLogouts = GsonUtils.readAsType(LOGIN_REQUESTS_PATH, JsonObject.class);
             if (loadedLogouts != null) {
                 for (var entry : loadedLogouts.entrySet()) {
-                    Instant loginAt = Instant.ofEpochMilli(entry.getValue().longValue());
-                    // Saves were renamed to canonical names at startup.
-                    PlayerCredentials.canonicalUsername(entry.getKey())
-                            .ifPresent(name -> loginRequests.put(name, loginAt));
+                    LoginRequest request = LoginRequest.read(entry.getValue());
+                    if (request != null) {
+                        // Saves were renamed to canonical names at startup.
+                        PlayerCredentials.canonicalUsername(entry.getKey())
+                                .ifPresent(name -> loginRequests.put(name, request));
+                    }
                 }
             }
         }
@@ -207,9 +267,9 @@ public final class BotScheduleService extends AbstractScheduledService {
         handleLogoutRequests();
 
         if (saveRequested.compareAndSet(true, false)) {
-            Map<String, Long> saveMap = loginRequests.entrySet().stream()
-                    .collect(Collectors.toMap(Entry::getKey, it -> it.getValue().toEpochMilli()));
-            GsonUtils.writeJson(saveMap, LOGIN_REQUESTS_PATH);
+            JsonObject requests = new JsonObject();
+            loginRequests.forEach((name, request) -> requests.add(name, request.save()));
+            GsonUtils.writeJson(requests, LOGIN_REQUESTS_PATH);
         }
     }
 
@@ -232,7 +292,7 @@ public final class BotScheduleService extends AbstractScheduledService {
         if (loginRequests.remove(bot.getUsername()) != null) {
             saveRequested.set(true);
         }
-        addLogoutRequest(bot.getUsernameHash(), calculateNextLogout(bot.getPersonality()));
+        addLogoutRequest(bot.getUsernameHash(), BotHours.logout(bot, calculateNextLogout(bot.getPersonality())));
     }
 
     /**
@@ -246,13 +306,39 @@ public final class BotScheduleService extends AbstractScheduledService {
     }
 
     /**
+     * Moves the pending logout of an online bot. Does nothing if the bot has none.
+     *
+     * @param usernameHash The base-37 username hash of the bot.
+     * @param shift Gives the new logout time from the current one.
+     */
+    public void moveLogoutRequest(long usernameHash, UnaryOperator<Instant> shift) {
+        logoutRequests.computeIfPresent(usernameHash, (key, logoutAt) -> shift.apply(logoutAt));
+    }
+
+    /**
+     * Schedules a bot that is logging out to return, giving it preference during its usual hours.
+     *
+     * @param bot The bot that is logging out.
+     */
+    public void addLoginRequest(Bot bot) {
+        Instant drawn = calculateNextLogin(bot.getPersonality());
+        Instant preferred = BotHours.preferredLogin(bot, drawn);
+        Hours hours = bot.isTemporary() || BotHours.dials().pull() <= 0.0 ? null : bot.getMemory().getHours().hours();
+        LoginRequest request = new LoginRequest(drawn, preferred, hours);
+        // If the scheduler already noticed the bot going offline, replace its guess with the bot's real hours.
+        loginRequests.compute(bot.getUsername(),
+                (name, pending) -> pending == null || (pending.hours() == null && hours != null) ? request : pending);
+        saveRequested.set(true);
+    }
+
+    /**
      * Schedules a bot username to log back in after a personality-adjusted amount of time.
      *
      * @param username The username to log back in.
      * @param personality The personality used to calculate how long the bot should stay offline.
      */
     public void addLoginRequest(String username, BotPersonality personality) {
-        loginRequests.putIfAbsent(username, calculateNextLogin(personality));
+        loginRequests.putIfAbsent(username, new LoginRequest(calculateNextLogin(personality)));
         saveRequested.set(true);
     }
 
@@ -372,22 +458,28 @@ public final class BotScheduleService extends AbstractScheduledService {
     }
 
     /**
-     * Returns the bots that can log in, ordered by when they became eligible.
-     * Saved bots without an offline timer are eligible immediately and go ahead of timed requests.
+     * Returns bots that can log in. Give overdue bots priority, then prefer bots in their usual hours and fill
+     * remaining openings with other eligible bots. Within each group the longest-waiting bots go first.
      *
      * @param now The cutoff for completed offline timers.
      * @return A snapshot of the eligible login requests.
      */
-    List<Entry<String, Instant>> getEligibleLogins(Instant now) {
+    List<Entry<String, LoginRequest>> getEligibleLogins(Instant now) {
         loginRetries.values().removeIf(retryAt -> !retryAt.isAfter(now));
-        Map<String, Instant> candidates = new HashMap<>(loginRequests);
+        Map<String, LoginRequest> candidates = new HashMap<>(loginRequests);
         for (String username : world.getBots().getSavedNames()) {
-            candidates.putIfAbsent(username, Instant.MIN);
+            candidates.putIfAbsent(username, IMMEDIATE_LOGIN);
         }
+        boolean preferHours = BotHours.dials().pull() > 0.0;
+        long localTime = preferHours ? BotHoursMemory.local(now.toEpochMilli(), ZoneId.systemDefault()) : 0;
+        Instant overdueAt = now.minus(LOGIN_PREFERENCE_LIMIT);
         return candidates.entrySet().stream()
-                .filter(entry -> !entry.getValue().isAfter(now))
+                .filter(entry -> !entry.getValue().readyAt().isAfter(now))
                 .filter(entry -> !loginRetries.containsKey(entry.getKey()) && canAttemptLogin(entry.getKey()))
-                .sorted(Entry.<String, Instant>comparingByValue().thenComparing(Entry.comparingByKey()))
+                .sorted(Comparator.<Entry<String, LoginRequest>>comparingInt(
+                                entry -> preferHours ? entry.getValue().priority(now, overdueAt, localTime) : 0)
+                        .thenComparing(entry -> entry.getValue().readyAt())
+                        .thenComparing(Entry.comparingByKey()))
                 .toList();
     }
 
@@ -403,7 +495,7 @@ public final class BotScheduleService extends AbstractScheduledService {
     }
 
     /**
-     * Fills openings from the longest-waiting eligible saved bots, with a chance to log in one new bot first.
+     * Fills openings from eligible saved bots in the queue's order, with a chance to log in one new bot first.
      */
     private void handleLoginRequests() {
         int loginGoal = getLoginGoal();
@@ -421,7 +513,7 @@ public final class BotScheduleService extends AbstractScheduledService {
             String username = request.getKey();
             // A concurrent logout can replace the offline timer after the snapshot was taken.
             if (!canAttemptLogin(username) ||
-                    !request.getValue().equals(loginRequests.getOrDefault(username, Instant.MIN))) {
+                    !request.getValue().equals(loginRequests.getOrDefault(username, IMMEDIATE_LOGIN))) {
                 continue;
             }
             batch.put(username, login(username, null, null));

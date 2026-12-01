@@ -21,6 +21,7 @@ import game.bot.scripts.BlastFurnaceBotScript;
 import game.bot.scripts.skills.FarmingReturnBotScript;
 import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.model.mob.bot.memory.BotDiaryMemory;
+import io.luna.game.model.mob.bot.schedule.BotHours;
 import io.luna.util.RandomUtils;
 
 import java.util.function.Consumer;
@@ -110,6 +111,9 @@ public class BotBrain {
             BotProductionMetrics.recordGeneralProfitStart(GeneralProfitStart.SELECTED_JOB_EXITED_EARLY);
         }
         BotGoals.review(bot, closed);
+        if (closed != null) {
+            BotHours.review(bot);
+        }
         if (stillDeciding(bot)) {
             return null;
         }
