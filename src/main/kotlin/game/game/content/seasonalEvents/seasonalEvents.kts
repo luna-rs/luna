@@ -39,3 +39,7 @@ on(ServerReadyEvent::class) {
 on(ServerShutdownEvent::class) {
     SeasonalEventPersistence.flush(taskPool)
 }
+
+useItem(ChristmasCracker.ID).onPlayer {
+    ChristmasCracker.pull(plr, targetPlr, usedItemIndex)
+}
