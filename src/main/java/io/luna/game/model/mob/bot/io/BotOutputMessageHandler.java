@@ -22,6 +22,7 @@ import io.luna.net.msg.in.CommandMessageReader;
 import io.luna.net.msg.in.ContinueDialogueMessageReader;
 import io.luna.net.msg.in.DesignPlayerMessageReader;
 import io.luna.net.msg.in.GroundItemClickMessageReader;
+import io.luna.net.msg.in.ItemOnGroundItemMessageReader;
 import io.luna.net.msg.in.ItemClickMessageReader;
 import io.luna.net.msg.in.ItemOnItemMessageReader;
 import io.luna.net.msg.in.ItemOnNpcMessageReader;
@@ -856,6 +857,22 @@ public final class BotOutputMessageHandler {
         msg.putShort(usedInventoryIndex);
         msg.putShort(targetObject.getPosition().getX(), ByteOrder.LITTLE, ValueType.ADD);
         client.queueSimulated(new GameMessage(152, MessageType.FIXED, msg));
+        return true;
+    }
+
+    /** Queues the native {@link ItemOnGroundItemMessageReader} input for a visible ground item. */
+    public boolean useItemOnGroundItem(int usedInventoryIndex, int usedId, GroundItem target) {
+        if (target == null || !target.isVisibleTo(bot) || !target.getPosition().isViewable(bot.getPosition())) {
+            return false;
+        }
+        ByteMessage msg = ByteMessage.raw();
+        msg.putShort(usedInventoryIndex, ByteOrder.LITTLE, ValueType.ADD);
+        msg.putShort(usedId, ValueType.ADD);
+        msg.putShort(target.getPosition().getY(), ByteOrder.LITTLE, ValueType.ADD);
+        msg.putShort(target.getPosition().getX(), ByteOrder.LITTLE, ValueType.ADD);
+        msg.putShort(3214, ByteOrder.LITTLE);
+        msg.putShort(target.getId(), ByteOrder.LITTLE);
+        client.queueSimulated(new GameMessage(211, MessageType.FIXED, msg));
         return true;
     }
 }

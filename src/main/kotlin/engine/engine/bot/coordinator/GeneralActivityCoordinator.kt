@@ -11,6 +11,7 @@ import game.bot.scripts.BlackKnightsFortressBotScript
 import game.bot.scripts.DemonSlayerBotScript
 import game.bot.scripts.DragonSlayerBotScript
 import game.bot.scripts.DwarfCannonBotScript
+import game.bot.scripts.ClockTowerBotScript
 import game.bot.scripts.FremennikTrialsBotScript
 import game.bot.scripts.DruidicRitualBotScript
 import game.bot.scripts.DruidPouchBotScript
@@ -136,6 +137,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (DruidicRitualBotScript.eligible(bot)) return DruidicRitualBotScript(bot)
         if (JunglePotionBotScript.eligible(bot)) return JunglePotionBotScript(bot)
         if (DwarfCannonBotScript.eligible(bot)) return DwarfCannonBotScript(bot)
+        if (ClockTowerBotScript.eligible(bot)) return ClockTowerBotScript(bot)
         if (FremennikTrialsBotScript.eligible(bot)) return FremennikTrialsBotScript(bot)
         ChampionsChallengeBotScript.select(bot)?.let { return it }
         TempleTrekkingBotScript.select(bot)?.let { return it }
