@@ -340,35 +340,33 @@ public final class WalkingQueue {
     }
 
     /**
-     * Prepares a path that was computed from {@code start} for a mob that has walked on since. The first waypoint
+     * Installs a path that was computed from {@code start} for a mob that has walked on since. The first waypoint
      * of a path is reached in a straight line that no pathfinder checked from anywhere but {@code start}. If that
-     * line is blocked from where the mob stands now, the mob first walks back to {@code start} over the tiles it just
-     * walked, and follows the path from there.
+     * line is blocked from where the mob stands now, the mob retraces its recent steps to {@code start} if those
+     * steps are still clear. If neither join is possible, the queue is cleared.
      *
      * @param start The tile the path was computed from.
      * @param path The path as waypoints.
-     * @return The path to hand to {@link #replacePath(Deque)}. It is empty if the straight line is blocked and
-     * {@code start} is not among the tiles the mob just walked.
      */
-    public Deque<Position> rejoin(Position start, Deque<Position> path) {
-        Position position = mob.getPosition();
-        if (path == null || path.isEmpty() || position.equals(start) || unblocked(position, path.peek())) {
-            return path;
+    void replaceDriftedPath(Position start, Deque<Position> path) {
+        if (path != null && !path.isEmpty() && !unblocked(mob.getPosition(), path.peekFirst())) {
+            Deque<Position> joined = new ArrayDeque<>();
+            if (walkBack(start, joined)) {
+                joined.addAll(path);
+            }
+            path = joined;
         }
-        Deque<Position> joined = new ArrayDeque<>();
-        if (walkBack(start, joined)) {
-            joined.addAll(path);
-        }
-        return joined;
+        // Discard history before interpolation so addFirst uses the join that passed collision checks.
+        clear();
+        replacePath(path);
     }
 
     /**
-     * Collects the tiles the mob just walked, newest first, back to one of them.
+     * Collects the recent steps the mob can still walk in reverse, newest first, back to the given tile.
      *
      * @param tile The tile to walk back to.
      * @param steps Receives the tiles to walk, ending on {@code tile}.
-     * @return {@code false} if {@code tile} is not among the mob's last {@link #MAX_WALK_BACK} steps, with
-     * {@code steps} left empty.
+     * @return Whether the mob can reach {@code tile} within {@link #MAX_WALK_BACK} reverse steps.
      */
     private boolean walkBack(Position tile, Deque<Position> steps) {
         Position newer = mob.getPosition();
@@ -386,11 +384,12 @@ public final class WalkingQueue {
                 older = historyStart;
                 pastHistory = true;
             }
-            if (older == null || older.getZ() != newer.getZ() || !isAdjacent(newer, older)) {
+            if (older == null || older.getZ() != newer.getZ() || !isAdjacent(newer, older) ||
+                    !collisionAllows(newer, Direction.between(newer, older))) {
                 break;
             }
             steps.add(older);
-            if (older.getX() == tile.getX() && older.getY() == tile.getY()) {
+            if (older.equals(tile)) {
                 return true;
             }
             newer = older;

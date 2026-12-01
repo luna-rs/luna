@@ -537,7 +537,11 @@ public class WalkingNavigator {
      */
     private void queue(Position start, Deque<Position> path) {
         WalkingQueue walking = mob.getWalking();
-        walking.replacePath(mob.getPosition().equals(start) ? path : walking.rejoin(start, path));
+        if (mob.getPosition().equals(start)) {
+            walking.replacePath(path);
+        } else {
+            walking.replaceDriftedPath(start, path);
+        }
     }
 
     /**
