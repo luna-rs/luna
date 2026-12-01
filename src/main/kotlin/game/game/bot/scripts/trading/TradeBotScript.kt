@@ -2400,8 +2400,10 @@ class TradeBotScript(bot: Bot,
         if (selected == null && buyer.purpose == BotTradePurpose.MERCHANT_BUY) {
             selected = select(buyer.merchantAlternatives(stock, payingStock))
         } else if (selected == null && buyer.purpose == BotTradePurpose.BUY && buyer.purchaseTarget == null) {
-            val temptations = seller.offering.filter { it.item.id in stock && BotEquipmentPreferences.isCosmetic(it.item.id) }
-                .sortedWith(compareByDescending<BotTradeItem> { BotEquipmentPreferences.prefers(buyer.bot, it.item.id) }
+            val temptations = seller.offering.filter {
+                it.item.id in stock && (BotSeasonalItems.isCollectible(it.item.id) || BotEquipmentPreferences.isCosmetic(it.item.id))
+            }.sortedWith(compareByDescending<BotTradeItem> { BotSeasonalItems.isCollectible(it.item.id) }
+                    .thenByDescending { BotEquipmentPreferences.prefers(buyer.bot, it.item.id) }
                     .thenByDescending { it.totalPrice() })
             for (temptation in temptations) {
                 val quote = buyer.cosmeticQuote(temptation.item.id, payingStock) ?: continue
@@ -2446,13 +2448,16 @@ class TradeBotScript(bot: Bot,
      * Captures one affordable quote for a cosmetic the bot does not already own.
      */
     private fun cosmeticQuote(id: Int, paymentStock: Map<Int, Int> = carriedOffer): BotTradeItem? {
-        if (purchaseTarget != null || !BotEquipmentPreferences.isCosmetic(id) ||
-            !itemDef(id).isTradeable || bot.totalItemAmount(id) > 0) return null
-        val guide = world.economy.getPrice(id)
+        val seasonal = BotSeasonalItems.isCollectible(id)
+        val target = if (seasonal) BotSeasonalItems.reserve(bot, id) else 1
+        if (purchaseTarget != null || (!seasonal && !BotEquipmentPreferences.isCosmetic(id)) ||
+            !itemDef(id).isTradeable || bot.totalItemAmount(id) >= target) return null
+        val guide = if (seasonal) BotMerchantValuation.peekGuide(bot.world, id) else world.economy.getPrice(id)
         if (guide <= 0) return null
         val quote = cosmeticQuotes.getOrPut(id) {
+            val ceiling = if (seasonal) Int.MAX_VALUE.toLong() else Long.MAX_VALUE
             BotTradeItem(Item(id, 1), BotMarketExperience.buy(bot, id,
-                BotMerchantValuation.cosmeticBuy(bot, id, guide)), BotTradePurpose.BUY, bot)
+                BotMerchantValuation.cosmeticBuy(bot, id, guide), ceiling), BotTradePurpose.BUY, bot)
         }
         val wallet = TradeBasket.value(quantities(paymentStock.toItems(), true), prices(offering))
         return quote.takeIf { it.price <= wallet }
@@ -2678,7 +2683,8 @@ class TradeBotScript(bot: Bot,
      */
     private fun wantedBarterPrice(id: Int): Long = wantedBarterPrices.getOrPut(id) {
         val guide = BotMerchantValuation.peekGuide(id)
-        if (BotEquipmentPreferences.isCosmetic(id)) BotMerchantValuation.cosmeticBuy(bot, id, guide)
+        if (BotSeasonalItems.isCollectible(id) || BotEquipmentPreferences.isCosmetic(id))
+            BotMerchantValuation.cosmeticBuy(bot, id, guide)
         else BotMarketExperience.buy(bot, id, tradePrice.applyBuy(guide))
     }
 

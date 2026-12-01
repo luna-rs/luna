@@ -423,13 +423,16 @@ object BotTradeManager {
      * Protects explicit urgent personal requirements, then favours common supplies and market history.
      * Equipment upgrades and cosmetic opportunities remain eligible without overriding bulk supply selection.
      */
-    internal fun prioritizePurchases(bot: Bot, candidates: List<BotTradeItem>): List<BotTradeItem> {
-        val intentions = BotTradeIntentions.purchases(bot).associateBy { it.id }
+    internal fun prioritizePurchases(bot: Bot, candidates: List<BotTradeItem>,
+                                     intentions: Map<Int, WantedItemDefinition> =
+                                         BotTradeIntentions.purchases(bot).associateBy { it.id }): List<BotTradeItem> {
+        val collector = BotSeasonalItems.isCollector(bot)
         return BotTradeSelection.order(candidates)
             .sortedWith(compareByDescending<BotTradeItem> {
                 it.purpose == BotTradePurpose.BUY &&
                     intentions[it.item.id]?.priority == WantedItemPriority.URGENT
-            }.thenByDescending { bot.canUseWantedItem(it.item.id) })
+            }.thenByDescending { bot.canUseWantedItem(it.item.id) }
+                .thenByDescending { collector && BotSeasonalItems.isCollectible(it.item.id) })
     }
 
     /**
@@ -486,18 +489,19 @@ object BotTradeManager {
                 if (quantity <= 0 || quote < 1L) continue
                 candidates += BotTradeItem(Item(id, quantity), quote, purpose, bot)
             }
-            return prioritizePurchases(bot, candidates + potionPurchases + foodPurchases)
+            return prioritizePurchases(bot, candidates + potionPurchases + foodPurchases, useful)
         }
 
         // Otherwise, buy any wanted items we need to acquire.
-        val wantedItems = BotTradeIntentions.purchases(bot).filterNot {
+        val intentions = BotTradeIntentions.purchases(bot)
+        val wantedItems = intentions.filterNot {
             BotFoodDemand.handles(bot, it.id) ||
             PotionFamily.forId(it.id)?.let { family -> BotPotionDemand.reserveDoses(bot, family) > 0 } == true &&
                 !BotTradeIntentions.hasExactSupplyDemand(bot, it.id)
         }
         if (wantedItems.isEmpty()) {
             // Bot has nothing they want to buy.
-            return prioritizePurchases(bot, potionPurchases + foodPurchases)
+            return prioritizePurchases(bot, potionPurchases + foodPurchases, intentions.associateBy { it.id })
         } else {
             // Ownership targets describe total holdings, so buy only the current deficit.
             val candidates = ArrayList<BotTradeItem>()
@@ -505,25 +509,27 @@ object BotTradeManager {
                 if (item.id == 995) {
                     continue
                 }
-                val price = world.economy.getPrice(item.id)
+                val seasonal = BotSeasonalItems.isCollectible(item.id)
+                val price = if (seasonal) BotMerchantValuation.peekGuide(bot.world, item.id)
+                    else world.economy.getPrice(item.id)
                 if (price > 0) {
                     val deficit = (item.target.toLong() - bot.totalItemAmount(item.id))
                         .coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
                     if (deficit < 1 || !itemDef(item.id).isTradeable) continue
-                    val quote = if (BotEquipmentPreferences.isCosmetic(item.id))
+                    val quote = if (seasonal || BotEquipmentPreferences.isCosmetic(item.id))
                         BotMerchantValuation.cosmeticBuy(bot, item.id, price)
                     else priceStrategy.applyBuy(price).coerceAtLeast(1)
+                    val limit = BotTradeIntentions.productionLimit(bot, item.id)?.maximumUnitPrice ?: Long.MAX_VALUE
                     candidates += BotTradeItem(Item(item.id, deficit),
                                                BotMarketExperience.buy(bot, item.id, quote,
-                                                   BotTradeIntentions.productionLimit(bot, item.id)?.maximumUnitPrice
-                                                       ?: Long.MAX_VALUE),
+                                                   if (seasonal) minOf(limit, Int.MAX_VALUE.toLong()) else limit),
                                                purpose,
                                                bot)
                 }
             }
             return prioritizePurchases(bot, candidates + foodPurchases + potionPurchases.filterNot { potion ->
                 candidates.any { it.item.id == potion.item.id }
-            })
+            }, intentions.associateBy { it.id })
         }
     }
 
@@ -607,7 +613,7 @@ object BotTradeManager {
         }.sumOf { it.amount.toLong() }
         val owned = bot.totalItemAmount(base).toLong() + onOffer
         val transferable = transferableAmount(bot, base).toLong() + onOffer
-        val reserve = (reserves[base] ?: 0).coerceAtLeast(0)
+        val reserve = maxOf(reserves[base] ?: 0, BotSeasonalItems.reserve(bot, base))
         val potionLimit = PotionFamily.forId(base)?.let { family ->
             val wanted = BotPotionDemand.reserveDoses(bot, family).toLong()
             if (wanted <= 0L) Long.MAX_VALUE else {

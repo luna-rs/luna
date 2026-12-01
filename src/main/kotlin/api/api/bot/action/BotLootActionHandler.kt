@@ -2,9 +2,13 @@ package api.bot.action
 
 import api.bot.Suspendable.waitFor
 import api.bot.action.eating.CarriedFood
+import api.bot.action.trading.BotMerchantValuation
+import api.bot.action.trading.BotSeasonalItems
 import api.bot.script.BotScript.ActionSafety
 import api.combat.death.DeathHookHandler.deathItems
 import api.predef.ext.rebalanceWantedItems
+import com.google.common.math.LongMath
+import game.content.seasonalEvents.SeasonalEventGroundItem
 import game.player.item.consume.food.Food
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.GroundItem
@@ -46,7 +50,12 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
     /**
      * Uses the world's total guide value, including stack quantity and native noted-item pricing.
      */
-    fun value(item: GroundItem): Long = bot.world.economy.getTotalPrice(item.toItem()).coerceAtLeast(0)
+    fun value(item: GroundItem): Long = if (item is SeasonalEventGroundItem) {
+        LongMath.saturatedMultiply(BotMerchantValuation.peekGuide(bot.world, item.id), item.amount.toLong())
+            .coerceAtLeast(0)
+    } else {
+        bot.world.economy.getTotalPrice(item.toItem()).coerceAtLeast(0)
+    }
 
     /**
      * Keeps personal recovery first. After player fights, a bot without healing food seeks food before other supplies
@@ -63,12 +72,13 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
             val priority = when {
                 item in recovery -> 0
                 needsFood && (Food.ID_TO_FOOD[item.id]?.heal ?: 0) > 0 -> 1
-                bot.preferences.needsWantedItem(item.id) -> 2
+                BotSeasonalItems.isCollectible(item.def().unnotedId.orElse(item.id)) -> 2
+                bot.preferences.needsWantedItem(item.id) -> 3
                 purpose == Purpose.PLAYER_COMBAT ->
-                    if (item.id == Currency.COINS.id || guideValue > VALUABLE_LOOT_VALUE) 3 else 4
+                    if (item.id == Currency.COINS.id || guideValue > VALUABLE_LOOT_VALUE) 4 else 5
                 purpose == Purpose.NPC_COMBAT ->
-                    if (guideValue > VALUABLE_LOOT_VALUE || item.toItem().itemDef.isStackable) 3 else 4
-                else -> 3
+                    if (guideValue > VALUABLE_LOOT_VALUE || item.def().isStackable) 4 else 5
+                else -> 4
             }
             Candidate(item, priority, guideValue)
         }.sortedWith(compareBy<Candidate> { it.priority }.thenByDescending { it.value }
@@ -79,7 +89,8 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
      * Keeps these drops eligible even when they fall below a combat script's ordinary item or value filter.
      */
     fun isRecoveryOrWanted(item: GroundItem): Boolean =
-        item in bot.deathItems || bot.preferences.needsWantedItem(item.id)
+        item in bot.deathItems || BotSeasonalItems.isCollectible(item.def().unnotedId.orElse(item.id)) ||
+                bot.preferences.needsWantedItem(item.id)
 
     /**
      * Rechecks native capacity, visibility and the owning activity's loot restrictions without changing any items.
@@ -89,7 +100,8 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
         if (bot.state != EntityState.ACTIVE || !ActionSafety.COMBAT.allows(bot) ||
             item.state != EntityState.ACTIVE || !item.isVisibleTo(bot) ||
             !bot.inventory.hasSpaceFor(item.toItem())) return false
-        if (item !in bot.deathItems && BotBankSpace.recentlyDisposed(bot, item.id)) return false
+        if (item !is SeasonalEventGroundItem && item !in bot.deathItems &&
+            BotBankSpace.recentlyDisposed(bot, item.id)) return false
         val activity = bot.scriptStack.current()
         return activity == null || (item.id !in activity.ignoredLoot && activity.allowsLoot(item))
     }
@@ -103,7 +115,10 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
         fun permitted() = allowed() && canPickup(item)
         if (!permitted()) return false
         val before = bot.inventory.computeAmountForId(item.id)
-        if (handler.interactions.interact(1, item, ::permitted)) {
+        val interacted = if (item is SeasonalEventGroundItem)
+            handler.interactions.interactLocally(1, item, 12.seconds, ::permitted)
+        else handler.interactions.interact(1, item, ::permitted)
+        if (interacted) {
             waitFor(3.seconds) { bot.inventory.computeAmountForId(item.id) > before || !permitted() }
         }
         val collected = bot.inventory.computeAmountForId(item.id) > before
