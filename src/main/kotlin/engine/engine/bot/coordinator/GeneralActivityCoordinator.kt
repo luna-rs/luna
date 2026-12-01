@@ -11,6 +11,7 @@ import game.bot.scripts.BlackKnightsFortressBotScript
 import game.bot.scripts.DemonSlayerBotScript
 import game.bot.scripts.DragonSlayerBotScript
 import game.bot.scripts.DwarfCannonBotScript
+import game.bot.scripts.ClockTowerBotScript
 import game.bot.scripts.FremennikTrialsBotScript
 import game.bot.scripts.DruidicRitualBotScript
 import game.bot.scripts.DruidPouchBotScript
@@ -24,6 +25,8 @@ import game.bot.scripts.quests.MerlinsCrystalBotScript
 import game.bot.scripts.quests.ShieldOfArravBotScript
 import game.bot.scripts.ErnestTheChickenBotScript
 import game.bot.scripts.ImpCatcherBotScript
+import game.bot.scripts.JunglePotionBotScript
+import game.bot.scripts.ShiloVillageBotScript
 import game.bot.scripts.GoblinDiplomacyBotScript
 import game.bot.scripts.MurderMysteryBotScript
 import game.bot.scripts.TempleTrekkingBotScript
@@ -133,7 +136,10 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (MerlinsCrystalBotScript.eligible(bot)) return MerlinsCrystalBotScript(bot)
         if (ErnestTheChickenBotScript.eligible(bot)) return ErnestTheChickenBotScript(bot)
         if (DruidicRitualBotScript.eligible(bot)) return DruidicRitualBotScript(bot)
+        if (JunglePotionBotScript.eligible(bot)) return JunglePotionBotScript(bot)
+        if (ShiloVillageBotScript.eligible(bot)) return ShiloVillageBotScript(bot)
         if (DwarfCannonBotScript.eligible(bot)) return DwarfCannonBotScript(bot)
+        if (ClockTowerBotScript.eligible(bot)) return ClockTowerBotScript(bot)
         if (FremennikTrialsBotScript.eligible(bot)) return FremennikTrialsBotScript(bot)
         ChampionsChallengeBotScript.select(bot)?.let { return it }
         TempleTrekkingBotScript.select(bot)?.let { return it }

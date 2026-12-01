@@ -42,10 +42,13 @@ internal class BotEventParticipant(
  * Replaces event supplies and equipment when the participant is eligible for a fresh kit.
  */
 internal fun Bot.applyEventKit(
+    participant: BotEventParticipant,
     levels: Map<Int, Int> = emptyMap(),
     gear: Map<Int, Item> = emptyMap(),
     supplies: List<Item> = emptyList(),
-    keepGear: Set<Int> = emptySet()
+    keepGear: Set<Int> = emptySet(),
+    outfit: BotEventOutfit? = BotEventOutfit.CASUAL,
+    excludedGear: Set<Int> = emptySet()
 ) {
     inventory.clear()
     for (slot in 0 until equipment.capacity()) {
@@ -57,6 +60,8 @@ internal fun Bot.applyEventKit(
             this.level = level
         }
     }
+    val reservedSlots = excludedGear + keepGear + gear.keys
+    outfit?.generate(this, participant, reservedSlots)?.forEach { (slot, item) -> equipment.set(slot, item) }
     gear.forEach { (slot, item) -> equipment.set(slot, item) }
     check(supplies.all { inventory.add(it) }) { "Event supplies exceed the inventory capacity." }
 }

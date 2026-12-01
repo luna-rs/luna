@@ -9,27 +9,38 @@ import io.luna.game.model.mob.varp.PersistentVarp
  *
  * @author lare96
  */
-class QuestProgress(private val stageVarp: PersistentVarp,
+class QuestProgress @JvmOverloads constructor(private val stageVarp: PersistentVarp,
                     private val completionStage: Int,
-                    val questPoints: Int) {
+                    val questPoints: Int,
+                    private val lastStage: Int = completionStage,
+                    private val stageMask: Int = -1) {
 
     init {
         require(stageVarp != PersistentVarp.QUEST_POINTS)
         require(completionStage > 0)
+        require(lastStage >= completionStage)
+        require(stageMask and (stageMask + 1) == 0 && lastStage and stageMask == lastStage)
         require(questPoints >= 0)
     }
 
     /**
      * Reads the saved stage, with zero representing a quest that has not started.
      */
-    fun stage(player: Player): Int = player.varpManager.getValue(stageVarp).coerceIn(0, completionStage)
+    fun stage(player: Player): Int =
+        (player.varpManager.getValue(stageVarp) and stageMask).coerceIn(0, lastStage)
+
+    /** Preserves quest flags when the native varp packs them alongside its stage. */
+    private fun withStage(player: Player, stage: Int): Int =
+        (player.varpManager.getValue(stageVarp) and stageMask.inv()) or stage
 
     /**
-     * Records forward progress and returns whether the stage changed. The final stage is awarded by [complete].
+     * Records forward progress. Stages after the reward are available once [complete] has succeeded.
      */
     fun advance(player: Player, nextStage: Int): Boolean {
-        if (nextStage !in 1 until completionStage || nextStage <= stage(player)) return false
-        player.varpManager.setAndSendValue(stageVarp, nextStage)
+        val current = stage(player)
+        if (nextStage <= current || nextStage > lastStage || nextStage == completionStage) return false
+        if (current < completionStage && nextStage > completionStage) return false
+        player.varpManager.setAndSendValue(stageVarp, withStage(player, nextStage))
         return true
     }
 
@@ -41,7 +52,7 @@ class QuestProgress(private val stageVarp: PersistentVarp,
         if (expectedStage !in 0 until completionStage || stage(player) != expectedStage) return false
         val varps = player.varpManager
         val total = Math.addExact(varps.getValue(PersistentVarp.QUEST_POINTS), questPoints)
-        varps.setValue(stageVarp, completionStage)
+        varps.setValue(stageVarp, withStage(player, completionStage))
         varps.setValue(PersistentVarp.QUEST_POINTS, total)
         varps.sendValue(stageVarp)
         varps.sendValue(PersistentVarp.QUEST_POINTS)

@@ -1,5 +1,9 @@
 package io.luna.game.persistence;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.PlayerCredentials;
 import io.luna.game.model.mob.attr.Attribute;
@@ -12,6 +16,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A {@link GameSerializer} implementation that stores persistent player data in local {@code JSON} files.
@@ -48,6 +54,87 @@ public final class JsonGameSerializer extends GameSerializer {
     }
 
     @Override
+    protected boolean hasProtectedBankPins(World world) throws IOException {
+        return hasProtectedBankPins(PLAYER_DIR) || hasProtectedBankPins(BOT_DIR);
+    }
+
+    static boolean hasProtectedBankPins(Path directory) throws IOException {
+        try (var saves = Files.newDirectoryStream(directory, "*.json")) {
+            for (Path save : saves) {
+                try (var reader = Files.newBufferedReader(save)) {
+                    var attributes = JsonParser.parseReader(reader).getAsJsonObject().get("attributes");
+                    if (attributes != null && !attributes.isJsonNull()) {
+                        var values = attributes.getAsJsonObject();
+                        if (isProtectedPin(values.get(BankPinCredential.ACTIVE))
+                                || isProtectedPin(values.get(BankPinCredential.PENDING))) {
+                            return true;
+                        }
+                    }
+                } catch (IOException | JsonParseException | IllegalStateException e) {
+                    throw new IOException("Could not check saved bank PINs in " + save, e);
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isProtectedPin(JsonElement value) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+                && value.getAsString().startsWith(BankPinCredential.VERSION);
+    }
+
+    @Override
+    protected boolean hasIpHashes(World world) throws IOException {
+        return hasIpHashes(PLAYER_DIR) || hasIpHashes(BOT_DIR);
+    }
+
+    static boolean hasIpHashes(Path directory) throws IOException {
+        try (var saves = Files.newDirectoryStream(directory, "*.json")) {
+            for (Path save : saves) {
+                JsonObject data = readSave(save);
+                if (IpAddressHash.hasSavedHash(data)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    void migrateIpAddresses(World world, IpAddressHash hasher) throws IOException {
+        migrateIpAddresses(hasher, PLAYER_DIR, BOT_DIR);
+    }
+
+    static void migrateIpAddresses(IpAddressHash hasher, Path... directories) throws IOException {
+        List<Path> legacySaves = new ArrayList<>();
+        // Check the key against all existing hashes before rewriting any legacy saves.
+        for (Path directory : directories) {
+            try (var saves = Files.newDirectoryStream(directory, "*.json")) {
+                for (Path save : saves) {
+                    JsonObject data = readSave(save);
+                    hasher.verifySavedHashes(data);
+                    if (IpAddressHash.hasLegacyFields(data)) {
+                        legacySaves.add(save);
+                    }
+                }
+            }
+        }
+        for (Path save : legacySaves) {
+            JsonObject data = readSave(save);
+            hasher.migrateSavedFields(data);
+            writeAtomically(save, data.toString());
+        }
+    }
+
+    private static JsonObject readSave(Path save) throws IOException {
+        try (var reader = Files.newBufferedReader(save)) {
+            return JsonParser.parseReader(reader).getAsJsonObject();
+        } catch (IOException | JsonParseException | IllegalStateException e) {
+            throw new IOException("Could not check saved IP hashes in " + save, e);
+        }
+    }
+
+    @Override
     public PlayerData loadPlayer(World world, String username) {
         Path parentDir = getParentDir(world, username);
         Path dir = parentDir.resolve(username + ".json");
@@ -80,10 +167,9 @@ public final class JsonGameSerializer extends GameSerializer {
      * Replaces a JSON snapshot only after its new contents have been written and flushed.
      */
     static void writeAtomically(Path file, String json) throws IOException {
-        Path temp = file.resolveSibling(file.getFileName() + "." + Thread.currentThread().threadId() + ".tmp");
+        Path temp = Files.createTempFile(file.getParent(), file.getFileName() + ".", ".tmp");
         try {
-            try (FileChannel output = FileChannel.open(temp, StandardOpenOption.CREATE,
-                    StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+            try (FileChannel output = FileChannel.open(temp, StandardOpenOption.WRITE)) {
                 ByteBuffer bytes = ByteBuffer.wrap(json.getBytes(StandardCharsets.UTF_8));
                 while (bytes.hasRemaining()) output.write(bytes);
                 output.force(true);

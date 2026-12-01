@@ -277,6 +277,9 @@ enum class Entrance(val id: Int,
     UNDERGROUND_PASS_TEMPLE_RIGHT(id = 3333, landing = EntranceLanding { from ->
         if (from.x < 2050) Position(2145, 4648, 1) else Position(2013, 4712, 1)
     }, useFrom = listOf(Position(2014, 4712, 1), Position(2145, 4648, 1))),
+    UNDERGROUND_PASS_TEMPLE_LEFT(id = 3334, landing = EntranceLanding { from ->
+        if (from.x < 2050) Position(2145, 4647, 1) else Position(2013, 4711, 1)
+    }, useFrom = listOf(Position(2014, 4711, 1), Position(2145, 4647, 1))),
 
     // Baxtorian Falls, out of the Waterfall Dungeon.
     WATERFALL_DUNGEON_OUT(id = 2000, landing = tile(2511, 3463), message = "You exit the dungeon."),

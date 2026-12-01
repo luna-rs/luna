@@ -2,22 +2,17 @@ package engine.player.punishment
 
 import api.predef.*
 import com.google.common.util.concurrent.ListenableFuture
-import engine.player.punishment.PunishmentHandler.IP_BANS
 import engine.player.punishment.PunishmentHandler.futureDate
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerRights
 import io.luna.game.persistence.PersistenceService
 import io.luna.game.persistence.PlayerData
 import io.luna.util.logging.LoggingSettings.FileOutputType
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.StandardOpenOption
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.CompletableFuture
-import java.util.function.Supplier
 
 /**
  * A global singleton that handles all player punishments such as bans, mutes, and IP blacklisting.
@@ -34,11 +29,6 @@ object PunishmentHandler {
      */
     val FORMATTER: DateTimeFormatter =
         DateTimeFormatter.ofPattern("MMM d, yyyy @ hh:mm a").withZone(ZoneId.of("UTC"))
-
-    /**
-     * The path to the persistent IP ban list file.
-     */
-    val IP_BANS: Path = Path.of("data", "net", "blacklisted_addresses.txt")
 
     /**
      * The logger instance for all punishment-related actions.
@@ -85,7 +75,7 @@ object PunishmentHandler {
         PlayerRights.forLogin(username, savedRights, false, false) < rank
 
     /**
-     * IP-bans the given [username]. Writes the IP address to [IP_BANS] and forcibly logs out the player if online.
+     * IP-bans the given [username] by their saved address hash and logs them out if online.
      *
      * @param punisher The staff member applying the ban.
      * @param username The username to IP ban.
@@ -96,33 +86,24 @@ object PunishmentHandler {
         val playerWorld = world
         val filter = server.channelFilter
         val rank = punisher.rights
-        return playerWorld.persistenceService.load(username).thenCompose { loaded ->
-            game.submit(Supplier<CompletableFuture<Void>> {
-                val data = loaded ?: throw IllegalStateException("Player data not found for $username.")
-                if (!canPunish(rank, username, data.rights)) {
-                    return@Supplier game.sync(Runnable { punisher.sendMessage("You can't punish $username.") })
-                }
-                val ip = data.lastIp ?: throw IllegalStateException("No IP address recorded for $username.")
-
-                if (filter.addToBlacklist(ip)) {
-                    Files.writeString(
-                        IP_BANS,
-                        "$ip\n",
-                        StandardOpenOption.CREATE,
-                        StandardOpenOption.APPEND,
-                        StandardOpenOption.WRITE,
-                        StandardOpenOption.SYNC
-                    )
-                } else {
-                    throw IllegalStateException("Player $username has already been IP banned.")
-                }
+        val persistence = playerWorld.persistenceService
+        return persistence.load(username).thenCompose { loaded ->
+            val data = loaded ?: throw IllegalStateException("Player data not found for $username.")
+            if (!canPunish(rank, username, data.rights)) {
+                return@thenCompose game.sync(Runnable { punisher.sendMessage("You can't punish $username.") })
+            }
+            val hash = data.lastIpHash ?: filter.hashIpAddress(data.legacyLastIp)
+                ?: throw IllegalStateException("No IP address recorded for $username.")
+            persistence.execute {
+                check(filter.banIpHash(hash)) { "Player $username has already been IP banned." }
+            }.thenCompose {
                 game.sync(Runnable {
                     playerWorld.getPlayer(username).ifPresent { it.forceLogout() }
                     punisher.sendMessage("You have IP banned $username.")
                     logger.log(PUNISHMENT, "Staff member {} has IP banned {}.", punisher.username, username)
                 })
-            })
-        }.thenCompose { callback -> callback }
+            }
+        }
     }
 
     /**

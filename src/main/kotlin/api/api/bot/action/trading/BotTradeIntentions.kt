@@ -318,8 +318,8 @@ object BotTradeIntentions {
     }
 
     /**
-     * Resolves active shopping needs while keeping rare cosmetic opportunities outside startup demand.
-     * Personal fashion goals are one-copy purchases; equipment candidates already respect real requirements.
+     * Resolves active shopping needs, including funded seasonal collection goals.
+     * Equipment candidates respect real requirements.
      */
     fun purchases(bot: Bot, now: Long = System.currentTimeMillis()): List<WantedItemDefinition> {
         val result = LinkedHashMap<Int, WantedItemDefinition>()
@@ -349,6 +349,7 @@ object BotTradeIntentions {
             result[id] = definition(id, minOf(wanted.min, bot.totalItemAmount(id) + quote.item.amount),
                 bot.totalItemAmount(id) + quote.item.amount, wanted.priority)
         }
+        for (wanted in BotSeasonalItems.purchases(bot)) result.putIfAbsent(wanted.id, wanted)
         val completion = BotEquipmentPreferences.completionCandidates(bot)
         val progression = BotEquipmentPreferences.progressionCandidates(bot)
         val progressionSlots = progression.mapTo(hashSetOf()) { equipDef(it).index }
@@ -459,6 +460,7 @@ object BotTradeIntentions {
     fun retainedStock(bot: Bot, consumingOwner: Any? = null, consumingPlan: ProductionPlan? = null): Map<Int, Int> {
         val ownPlan = consumingPlan?.takeIf { bot.productionPlan === it && bot.productionOwner === consumingOwner }
         val retained = supplyPlans(bot, System.currentTimeMillis(), ownPlan).mapValuesTo(HashMap()) { it.value.target }
+        BotSeasonalItems.reserveOwned(bot, retained)
         retained[DRAGON_SQUARE_SHIELD] = maxOf(retained[DRAGON_SQUARE_SHIELD] ?: 0, dragonShieldReserve(bot))
         retained.merge(CANNONBALL, CannonBotSupport.retainedAmmo(bot), ::maxOf)
         for ((id, amount) in PrayerBoneStock.reserves(bot)) retained[id] = maxOf(retained[id] ?: 0, amount)
@@ -547,6 +549,7 @@ object BotTradeIntentions {
         val attributes = bot.attributes()
         val plan = attributes[plans.attr][id]
         var target = maxOf(BotGearDemand.retained(bot)[id] ?: 0, reusableReserve(bot, id), if (plan != null && plan.expires > now) plan.target else 0,
+            BotSeasonalItems.reserve(bot, id),
             BotPotionDemand.retainedStock(bot)[id] ?: 0, BotFoodDemand.retained(bot, id),
             activeProductionPlan(bot, now)?.let { productionTarget(it, id) } ?: 0,
             explicitSupplyPlan(bot, id)?.target ?: 0, PrayerBoneStock.reserve(bot, id))

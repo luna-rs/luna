@@ -2,6 +2,7 @@ package game.obj.doors
 
 import api.predef.*
 import api.predef.ext.*
+import game.content.clockTower.ClockTowerDungeon
 import game.player.Sound
 import io.luna.game.action.Action
 import io.luna.game.action.ActionType
@@ -61,8 +62,8 @@ object QuestDoors {
         4 to 2527,
         // TODO Holy Grail: the magic whistles and Merlin's workshop stage.
         22 to 1535, 24 to 1535,
-        // TODO Clock Tower: the rat cage gate.
-        37 to 1540,
+        // Both Clock Tower rat gates are public passages.
+        ClockTowerDungeon.EAST_GATE to 1540, ClockTowerDungeon.WEST_GATE to 1541,
         // TODO Fishing Contest: the fishing pass.
         47 to 49, 48 to 50,
         // TODO Fight Arena: the Khazard armour and cell keys.
@@ -88,8 +89,8 @@ object QuestDoors {
         2184 to 1532,
         // TODO Observatory Quest: the keep key.
         2199 to 2199, 2200 to 2200,
-        // TODO Shilo Village: Rashiliyia's tomb, the bone key and village entry.
-        2246 to 2246, 2247 to 2247, 2255 to 2255, 2256 to 2256, 2259 to 2259, 2260 to 2260, 2261 to 2261,
+        // Shilo Village and the skeletal tomb doors are public passages.
+        2246 to 2246, 2247 to 2247, 2259 to 1562, 2260 to 1563, 2261 to 2261,
         2262 to 2262,
         // Shield of Arrav checks membership at the quest handovers. The hideouts stay open.
         2397 to 1534, 2398 to 1534, 2399 to 1534,
@@ -171,7 +172,7 @@ object QuestDoors {
     private val grates = setOf(
         89, 90, 94, 95, 2143, 2144, 2199, 2200, 2255, 2256, 2259, 2260, 2607, 2608, 2673, 2674, 2685, 2686, 2687,
         2688, 2786, 2787, 2788, 2789, 2814, 2815, 2865, 2866, 2881, 2912, 2913, 2922, 2923, 3463, 3506, 3507, 3810,
-        6451, 6452)
+        6451, 6452, ClockTowerDungeon.EAST_GATE, ClockTowerDungeon.WEST_GATE)
 
     /**
      * The doors that sound like a wooden gate.
@@ -193,7 +194,8 @@ object QuestDoors {
      * Takes [plr] through [door], together with its partner leaf if it has one.
      */
     fun cross(plr: Player, door: GameObject, afterSinglePassage: (() -> Unit)? = null) {
-        val open = doors[door.id] ?: dragonSlayerDoors[door.id] ?: return
+        val open = doors[door.id] ?: dragonSlayerDoors[door.id] ?:
+            if (door.id == ClockTowerDungeon.SECRET_WALL && door.position == ClockTowerDungeon.secretWall) 1587 else return
         cross(plr, door, open, afterSinglePassage)
     }
 
