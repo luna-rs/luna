@@ -54,16 +54,19 @@ class PullChristmasCrackerBotScript private constructor(
             ChristmasCracker.canReceive(bot, partner) && !partner.inWilderness() && !partner.combat.inCombat() &&
                 bot.position.computeLongestDistance(partner.position) <= Position.VIEWING_DISTANCE
 
-        private fun nearbyPartner(bot: Bot): Player? =
+        internal fun nearbyPartner(bot: Bot): Player? =
             bot.world.locator.findPlayers(bot, Position.VIEWING_DISTANCE) { canPull(bot, it) }
-                .minByOrNull { bot.position.computeLongestDistance(it.position) }
+                .minWithOrNull(compareBy<Player> { it.isRealBot() }
+                    .thenBy { bot.position.computeLongestDistance(it.position) })
     }
 
     override suspend fun run(): Boolean {
         withTimeoutOrNull(60.seconds) {
             if (!canStart(bot)) return@withTimeoutOrNull
             if (ChristmasCracker.ID !in bot.inventory && !withdrawCracker()) return@withTimeoutOrNull
-            val partner = nearbyAtStart?.takeIf { canPull(bot, it) } ?: nearbyPartner(bot) ?: return@withTimeoutOrNull
+            // Recheck the area before setting out if the queued partner was a fallback bot.
+            val partner = nearbyAtStart?.takeIf { !it.isRealBot() && canPull(bot, it) }
+                ?: nearbyPartner(bot) ?: return@withTimeoutOrNull
             val before = bot.inventory.computeAmountForId(ChristmasCracker.ID)
             if (handler.inventory.useItem(ChristmasCracker.ID).onPlayer(partner) {
                     canStart(bot) && canPull(bot, partner)
