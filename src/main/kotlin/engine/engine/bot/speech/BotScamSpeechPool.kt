@@ -21,6 +21,7 @@ object BotScamSpeechPool : BotSpeechPool<BotScamSpeechPool.ScamSpeech>("scams.js
     enum class ScamSpeech {
         GOLD, GEAR, PK,
         LURE_ADVERT, LURE_PITCH, LURE_TRAVEL,
+        MOLE_LURE_PITCH, MOLE_LURE_URGE,
         DOUBLING_ADVERT, TRIMMING_ADVERT,
         DOUBLING_PITCH, TRIMMING_PITCH,
         DOUBLING_SUCCESS, TRIMMING_SUCCESS, REFUSAL,

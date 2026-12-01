@@ -2,6 +2,7 @@ package io.luna.game.model.mob.combat.state;
 
 import api.bot.boss.BossOutingDefence;
 import api.bot.action.BotCombatActionHandler;
+import api.bot.social.BotWildernessLures;
 import engine.combat.status.StatusEffectType;
 import engine.controllers.MultiCombatAreaListener;
 import game.combat.npcHooks.skeletalWyvern.WyvernIcyBreathStatusEffect;
@@ -397,6 +398,7 @@ public abstract class CombatContext<T extends Mob> {
         if (attacker instanceof Player player && mob instanceof Player victim && player != victim) {
             player.getControllers().getPrimary().pvpAttackCommitted(victim);
             BossOutingDefence.observeAttack(player, victim);
+            BotWildernessLures.onPvpAttack(player, victim);
         }
         if (mob instanceof Npc npc && attacker instanceof Player player) {
             npc.getCombat().setLastAttackingPlayer(player);

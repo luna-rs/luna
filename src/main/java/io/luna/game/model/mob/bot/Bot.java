@@ -4,6 +4,7 @@ import api.bot.action.BotActionHandler;
 import api.bot.action.trading.BotTradeManager;
 import api.bot.script.AbstractBotScript;
 import api.bot.script.BotScript;
+import api.bot.social.BotWildernessLures;
 import api.bot.zone.SubZone;
 import api.bot.zone.Zone;
 import com.google.common.collect.ImmutableSet;
@@ -608,6 +609,7 @@ public final class Bot extends Player {
 
     @Override
     protected void onInactive() {
+        BotWildernessLures.onLogout(this);
         BotTradeManager.clearTradeRequests(this);
         if (connectedPlayer) stopAutomation();
         super.onInactive();

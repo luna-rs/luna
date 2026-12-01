@@ -49,6 +49,18 @@ internal class BossTripSupplies(private val bot: Bot) {
         fun mayStart(bot: Bot, target: BossTarget): Boolean = supports(target) && bot.isRealBot() && !bot.isTemporary &&
             System.currentTimeMillis() >= (bot.attributes()[retryAt.attr][target] ?: 0L) &&
             BotSupplyPurchase(bot, bot.actionHandler).safe()
+
+        /**
+         * Quotes the missing Mole travel tools within the normal boss shopping allowance.
+         */
+        fun canBuyMoleTools(bot: Bot): Boolean {
+            if (!mayStart(bot, BossTarget.MOLE)) return false
+            val coins = BotSupplyPurchase(bot, bot.actionHandler).coins()
+            return MoleTravelSupplies.canPrepare(bot, shoppingAllowance(bot, coins))
+        }
+
+        private fun shoppingAllowance(bot: Bot, coins: Long): Long =
+            (coins * BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)).toLong()
     }
 
     private val purchase = BotSupplyPurchase(bot, bot.actionHandler)
@@ -62,7 +74,7 @@ internal class BossTripSupplies(private val bot: Bot) {
             val now = System.currentTimeMillis()
             deadline = now + SHOPPING_TIME.inWholeMilliseconds
             val coins = purchase.coins()
-            purseFloor = coins - (coins * BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)).toLong()
+            purseFloor = coins - shoppingAllowance(bot, coins)
             bot.attributes()[retryAt.attr][target] = now + RETRY.inWholeMilliseconds
         }
         fun shopping() = allowed() && purchase.safe() && System.currentTimeMillis() < deadline
@@ -75,18 +87,7 @@ internal class BossTripSupplies(private val bot: Bot) {
         }.toSet()
         bankNotes(notes)
         if (target == BossTarget.MOLE) {
-            buyOne(listOf(GiantMoleTrip.SPADE), ::shopping)
-            if (!GiantMoleTrip.lightOwned(bot)) {
-                val canLightOwned = LightSource.entries.any {
-                    it.brightness > 0 && !it.naked && bot.firemaking.level >= it.level &&
-                        bot.totalItemAmount(it.unlit) > 0
-                }
-                if (canLightOwned) buyOne(listOf(Firemaking.TINDERBOX), ::shopping)
-                if (!GiantMoleTrip.lightOwned(bot)) {
-                    buyOne(listOf(CANDLE_LANTERN) + LightSource.entries.filter { !it.naked && it.brightness > 0 }
-                        .map { it.lit }.filter { it != CANDLE_LANTERN }, ::shopping)
-                }
-            }
+            prepareMoleTools(::shopping)
         } else {
             buyOne(listOf(DRAGON_SHIELD), ::shopping)
             if (!bot.status.isAntiPoison() && BossReadiness.poisonCures.none { bot.totalItemAmount(it) > 0 }) {
@@ -99,6 +100,25 @@ internal class BossTripSupplies(private val bot: Bot) {
             buyGear(target, purpose, ::shopping)
         }
         if (BossReadiness.ready(bot, target, group, purpose)) bot.attributes()[retryAt.attr].remove(target)
+    }
+
+    private suspend fun prepareMoleTools(allowed: () -> Boolean) {
+        if (GiantMoleTrip.suppliesOwned(bot) || !allowed()) return
+        val remaining = deadline - System.currentTimeMillis()
+        if (withTimeoutOrNull(remaining) {
+                MoleTravelSupplies.buyMissing(bot, purchase.coins() - purseFloor, allowed)
+            } == true) return
+
+        buyOne(listOf(GiantMoleTrip.SPADE), allowed)
+        if (GiantMoleTrip.lightOwned(bot)) return
+        val canLightOwned = LightSource.entries.any {
+            !it.naked && it.brightness > 0 && bot.firemaking.level >= it.level && bot.totalItemAmount(it.unlit) > 0
+        }
+        if (canLightOwned) buyOne(listOf(Firemaking.TINDERBOX), allowed)
+        if (!GiantMoleTrip.lightOwned(bot)) {
+            buyOne(listOf(CANDLE_LANTERN) + LightSource.entries.filter { !it.naked && it.brightness > 0 }
+                .map { it.lit }.filter { it != CANDLE_LANTERN }, allowed)
+        }
     }
 
     private suspend fun buyOne(ids: List<Int>, allowed: () -> Boolean) {

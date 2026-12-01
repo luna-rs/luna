@@ -69,6 +69,13 @@ object BossRecruitment : BotChatHandler {
             BossReadiness.loadout(bot, target, group, purpose)?.spell?.spell, groupBoss = group)
     }
 
+    private fun listenerPurpose(bot: Bot, target: BossTarget): BotGearPurpose? {
+        val equipped = disciplines.firstOrNull { BossReadiness.ready(bot, target, true, it) }
+        if (equipped != null || target != BossTarget.MOLE) return equipped
+        val purpose = disciplines.firstOrNull { BossReadiness.readyForMoleCombat(bot, true, it) } ?: return null
+        return purpose.takeIf { BossTripSupplies.canBuyMoleTools(bot) }
+    }
+
     override fun handle(message: BotChatMessage): Boolean {
         val host = message.speaker as? Bot ?: return false
         if (!BossOutingSpeechPool.matchesAdvertisement(host, message.text)) return false
@@ -83,7 +90,7 @@ object BossRecruitment : BotChatHandler {
                 !BotScript.ActionSafety.NON_COMBAT.allows(listener) || listener.overlays.hasWindow() ||
                 listener.scriptStack.current() is CombatBotScript ||
                 listener.scriptStack.current()?.allowsCombatResponse == false) continue
-            val purpose = disciplines.firstOrNull { BossReadiness.ready(listener, membership.target, true, it) } ?: continue
+            val purpose = listenerPurpose(listener, membership.target) ?: continue
             val script = join(listener, membership.target, session.bank, purpose, 90.minutes) ?: continue
             listener.scriptStack.softPushHead(script)
         }

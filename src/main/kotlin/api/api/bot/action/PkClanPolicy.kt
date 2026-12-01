@@ -1,6 +1,7 @@
 package api.bot.action
 
 import api.bot.isRealBot
+import api.bot.social.BotWildernessLures
 import game.bot.scripts.combat.PkBotScript
 import engine.controllers.MultiCombatAreaListener
 import engine.controllers.WildernessLocatableController.levelAt
@@ -55,9 +56,14 @@ internal class PkClanPolicy(private val bot: Bot, private val purpose: Purpose? 
     }
 
     /**
-     * Recognition uses only worn equipment, allowing human players to mask their allegiance with a matching cape.
+     * Worn capes retain their ordinary disguise behavior. Wilderness lure travellers have temporary recognition
+     * across clans, while a revealed victim can be challenged regardless of its worn cape.
      */
-    fun apparentAlly(player: Player): Boolean = cape?.let { player.equipment[Equipment.CAPE]?.id == it } == true
+    fun apparentAlly(player: Player): Boolean {
+        val ownCape = cape ?: return false
+        return !BotWildernessLures.isHunted(player) &&
+            (BotWildernessLures.isTravelling(player) || player.equipment[Equipment.CAPE]?.id == ownCape)
+    }
 
     /**
      * Confirms membership for coordination and spell safety. The other bot must be on an active group outing,
@@ -66,6 +72,7 @@ internal class PkClanPolicy(private val bot: Bot, private val purpose: Purpose? 
     fun combatAlly(player: Player): Boolean {
         val id = cape ?: return false
         return player !== bot && player.isRealBot() && player.state == EntityState.ACTIVE && player.isAlive &&
+            !BotWildernessLures.isHunted(player) &&
             player.position.z == bot.position.z && levelAt(player.position) > 0 &&
             MultiCombatAreaListener.inside(player.position) && player.equipment[Equipment.CAPE]?.id == id &&
             bot.world.botManager.clanRegistry.capeFor(player.username) == id &&

@@ -3085,6 +3085,40 @@
       "That does sound rather mysterious."
     ]
   ],
+  "MOLE_LURE_PITCH": [
+    [
+      "duo mole? ill tank",
+      "think i can do it?",
+      "with two of us easy. got a spade?",
+      "ye got one"
+    ],
+    [
+      "wanna try mole? ill take the hits",
+      "the one under fally?",
+      "ye. bring your light, ill show u",
+      "got a light"
+    ],
+    [
+      "fancy a go at mole? i can tank it",
+      "you sure? it hits hard",
+      "just bring your light and spade",
+      "ive got those"
+    ]
+  ],
+  "MOLE_LURE_URGE": [
+    [
+      "go on hit it, im right here",
+      "ok here goes"
+    ],
+    [
+      "have a swing, ill take over",
+      "stay close then"
+    ],
+    [
+      "u can get first hit",
+      "ok get ready"
+    ]
+  ],
   "LURE_TRAVEL": [
     [
       "Nice to get away from the bank for a bit.",

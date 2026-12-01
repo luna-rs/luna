@@ -1,6 +1,7 @@
 package io.luna.game.model.mob.combat.attack;
 
 import api.bot.action.BotCombatActionHandler;
+import api.bot.social.BotWildernessLures;
 import api.combat.npc.NpcCombatHandler;
 import game.player.Sound;
 import engine.combat.prayer.CombatPrayer;
@@ -159,7 +160,8 @@ public abstract class CombatAttack<T extends Mob> {
         if (attacker instanceof Bot bot && bot.getCombat().isEquipmentSwitching()) {
             return;
         }
-        if (attacker instanceof Bot bot && !BotCombatActionHandler.permitsAttack(bot, this)) {
+        if (attacker instanceof Bot bot && (!BotCombatActionHandler.permitsAttack(bot, this) ||
+                victim instanceof Player player && BotWildernessLures.protectsTraveller(bot, player))) {
             attacker.getCombat().setTarget(null);
             return;
         }

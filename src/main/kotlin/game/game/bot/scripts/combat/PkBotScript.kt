@@ -4,6 +4,7 @@ import api.bot.Suspendable.delay
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.PkCombatObservations
 import api.bot.action.PkLoadoutPreparation
+import api.bot.isRealBot
 import engine.bot.coordinator.PkCoverage
 import engine.bot.coordinator.PkRuneRestocking
 import engine.bot.coordinator.ScavengingCoordinator
@@ -11,6 +12,7 @@ import engine.bot.event.BotEventParticipant
 import api.bot.action.PkClanPolicy
 import api.bot.script.BotScript
 import api.bot.social.BotSocialInteractions
+import api.bot.social.BotWildernessLures
 import api.bot.script.BotScriptData
 import api.bot.script.recentEscape
 import api.bot.webwalk.plan.BankAccess
@@ -651,6 +653,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
     private fun permitsPursuit(target: Player, clanReady: Boolean? = null): Boolean {
         if (isRestocking() || System.currentTimeMillis() >= expireAt) return false
         if (isAvoidedStalledTarget(target) && !combatPolicy.canRetaliateAgainst(target)) return false
+        if (huntsLuredTarget(target)) return clan.wearingCape()
         if (!allowsHuntingAt(bot.position) || !allowsHuntingAt(target.position)) return false
         if (clan.enabled) {
             if (!clan.wearingCape()) return false
@@ -767,6 +770,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
     internal fun wantsToAttack(target: Player): Boolean = wantsToAttack(target, null)
 
     private fun wantsToAttack(target: Player, clanReady: Boolean?): Boolean {
+        if (huntsLuredTarget(target)) return true
         if (clan.apparentAlly(target) && !observations.canDefendClanAgainst(target)) return false
         return when (purpose) {
             Purpose.SKILL -> BotCombatActionHandler.isPkParticipant(target)
@@ -781,6 +785,14 @@ class PkBotScript(bot: Bot, val duration: Duration,
             else -> false
         }
     }
+
+    /**
+     * Revealed victims are local opportunities for any ordinary PK outing. Native range, visibility, combat
+     * ownership, kit, and risk are checked by the usual selection and combat paths.
+     */
+    internal fun huntsLuredTarget(target: Player): Boolean = event == null && bot.isRealBot() &&
+        !bot.isEventBot && !bot.preferences.isSkiller && purpose != null && target !== bot &&
+        BotWildernessLures.isHunted(target)
 
     /**
      * Records only attack starts visible during this session; a later damage impact supplies no new evidence.
@@ -816,6 +828,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
             targets.sortedByDescending { combatPolicy.pkTargetVulnerability(it, observations.isFleeing(it)) }
         else -> targets
     }.let { ordered -> if (clan.clanOuting) ordered else ordered.sortedByDescending(::avenges) }
+        .let { ordered -> if (ordered.any(::huntsLuredTarget)) ordered.sortedByDescending(::huntsLuredTarget) else ordered }
 
     /**
      * Cooperates with nearby clanmates during a multi fight. Losing the old focus can expose a replacement at
@@ -1000,7 +1013,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
     private fun canSearchWhileTravelling(): Boolean = huntingTravel && isRunning() &&
         bot.scriptStack.current() === this && preparationState == PreparationState.READY &&
         System.currentTimeMillis() < expireAt && mayStartFight() && isActionSafe() && !bot.combat.inCombat() &&
-        bot.combat.target == null && bot.inWilderness() && insidePatrolArea(bot.position)
+        bot.combat.target == null && bot.inWilderness()
 
     /**
      * More intelligent hunters notice nearby opportunities sooner, ranging from eight to four game cycles.
@@ -1027,7 +1040,9 @@ class PkBotScript(bot: Bot, val duration: Duration,
         travelSearchOffset = (offset + count) % nearby.size
         val local = List(count) { nearby[(offset + it) % nearby.size] }
         val clanReady = !clan.clanOuting || clanReadyToHunt()
-        val eligible = local.filter { permitsPursuit(it, clanReady) && wantsToAttack(it, clanReady) &&
+        val ordinaryHuntingArea = insidePatrolArea(bot.position)
+        val eligible = local.filter { (ordinaryHuntingArea || huntsLuredTarget(it)) &&
+            permitsPursuit(it, clanReady) && wantsToAttack(it, clanReady) &&
             combatPolicy.canAttackWildernessPlayer(it) }
         if (eligible.isEmpty() || !patrolReady() || !riskAffordable()) return null
         return orderTargets(eligible).firstOrNull()
@@ -1037,19 +1052,25 @@ class PkBotScript(bot: Bot, val duration: Duration,
      * Shares ordinary patrol eligibility with travel handoff, including a fresh native legality and risk check.
      */
     private fun checkTarget(other: Player): Boolean = other !== bot && allowsPursuit(other) &&
-        wantsToAttack(other) && combatPolicy.canAttackWildernessPlayer(other)
+        wantsToAttack(other) && combatPolicy.canAttackWildernessPlayer(other) &&
+        (!huntsLuredTarget(other) || patrolReady())
 
     private fun queueFight(target: Player) {
         val participant = event
         if (avenges(target) && revengeSaid.add(target.username)) {
             BotReactionSpeechPool.take(bot, ReactionSpeech.REVENGE)?.let { bot.speechStack.pushHead(BotSpeech(it, 0)) }
         }
-        val fight = if (participant == null) CombatBotScript(bot, target, pkSession = this) else {
-            if (!participant.canStart()) return
-            eventFightQueued = true
-            CombatBotScript(bot, target, pkSession = this, allowPlayerRetargeting = false,
-                targetAllowed = { participant.canStart() ||
-                    (bot.combat.inCombat() && bot.combat.lastCombatWith === target) })
+        val fight = when {
+            participant != null -> {
+                if (!participant.canStart()) return
+                eventFightQueued = true
+                CombatBotScript(bot, target, pkSession = this, allowPlayerRetargeting = false,
+                    targetAllowed = { participant.canStart() ||
+                        (bot.combat.inCombat() && bot.combat.lastCombatWith === target) })
+            }
+            huntsLuredTarget(target) -> CombatBotScript(bot, target, pkSession = this, allowPlayerRetargeting = false,
+                targetAllowed = { BotWildernessLures.isHunted(target) && levelAt(bot.position) > 0 })
+            else -> CombatBotScript(bot, target, pkSession = this)
         }
         bot.scriptStack.pushHead(fight)
     }

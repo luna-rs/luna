@@ -78,12 +78,18 @@ object BotConversations {
     /**
      * Explicit opt-in from a running script, with invalid previous ownership released before reuse.
      */
-    fun available(bot: Bot, allowWorking: Boolean = false): Boolean {
+    fun available(bot: Bot, allowWorking: Boolean = false): Boolean =
+        availableFor(bot, allowWorking, SocialBotScript::canSocialize)
+
+    /**
+     * Uses ordinary speech and ownership checks with an interaction-specific script permission.
+     */
+    internal fun availableFor(bot: Bot, allowWorking: Boolean = false, permits: (SocialBotScript) -> Boolean): Boolean {
         if (BotSocialInteractions.engaged(bot) || engaged(bot)) return false
         val script = bot.scriptStack.current()
         return script is SocialBotScript && script.isRunning() &&
             (allowWorking || !script.canTalkWhileWorking()) &&
-            ready(bot, allowWorking = allowWorking) && script.canSocialize()
+            ready(bot, allowWorking = allowWorking) && permits(script)
     }
 
     /**

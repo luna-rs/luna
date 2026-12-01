@@ -3,6 +3,7 @@ package engine.bot.coordinator
 import api.bot.boss.BossRecruitment
 import api.bot.boss.BossTarget
 import api.bot.boss.BossReadiness
+import api.bot.boss.BossTripSupplies
 
 import api.bot.script.byRememberedPlaces
 import api.bot.script.findsDangerous
@@ -20,7 +21,6 @@ import game.bot.scripts.NpcCombatScript
 import game.bot.scripts.NpcDropGatheringScript
 import game.bot.scripts.HerbloreSecondaryGathering
 import game.bot.scripts.KalphiteQueenTrip
-import game.bot.scripts.GiantMoleTrip
 import game.bot.scripts.BarrowsBotScript
 import game.bot.scripts.BlastFurnaceBotScript
 import game.bot.scripts.FightCaveBotScript
@@ -51,7 +51,7 @@ import kotlin.time.Duration
  * assignments reuse the same camp and retain their exact NPC-ID restriction.
  * Taverly Blue Dragons are a profit and Slayer destination at readiness 75, using the same owned
  * one-handed melee and anti-dragon shield requirements as the existing dragon camps.
- * Giant Mole outings are isolated profit sessions with an owned spade, a mud-safe lit light and stronger food.
+ * Giant Mole outings are isolated profit sessions. Qualified bots can buy missing travel tools before departing.
  *
  * @property training Whether to select training camps instead of camps with useful resource drops.
  * @author lare96
@@ -369,16 +369,22 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
          */
         private fun createScript(bot: Bot, training: Boolean, purpose: BotGearPurpose,
                                  loadout: CombatLoadout, duration: Duration, magicOnly: Boolean = false): BotScript? {
+            val mole = BossTarget.MOLE
+            val moleReady = !training && (BossReadiness.ready(bot, mole, false, purpose) ||
+                BossReadiness.readyForMoleCombat(bot, false, purpose) && BossTripSupplies.canBuyMoleTools(bot))
             val candidates = eligibleCamps(combatReadiness(bot, purpose), training, purpose,
                 bot.itemTracker.contains(1540) &&
                     loadout.gear[io.luna.game.model.item.Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true,
                 queenReady = purpose == BotGearPurpose.MELEE && KalphiteQueenTrip.ready(bot, loadout),
-                moleReady = GiantMoleTrip.ready(bot))
+                moleReady = moleReady)
                 .filter { camp ->
                     val boss = BossTarget.entries.firstOrNull { it.zone == camp.zone }
                     camp.zone.entryBlocker(bot) == null && !bot.findsDangerous(camp.zone) &&
-                        (if (boss != null) BossReadiness.ready(bot, boss, false, purpose)
-                        else NpcCombatScript.campSuppliesOwned(bot, camp.zone))
+                        when (boss) {
+                            null -> NpcCombatScript.campSuppliesOwned(bot, camp.zone)
+                            mole -> moleReady
+                            else -> BossReadiness.ready(bot, boss, false, purpose)
+                        }
                 }
             val groups = bot.byRememberedPlaces(campGroups(candidates)) { it.first().zone }
             val first = groups.firstOrNull()?.first()?.zone

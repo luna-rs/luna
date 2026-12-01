@@ -102,9 +102,11 @@ internal object BossReadiness {
      */
     fun ready(bot: Bot, target: BossTarget, group: Boolean,
               purpose: BotGearPurpose = BotGearPurpose.MELEE): Boolean {
-        val selected = loadout(bot, target, group, purpose) ?: return false
-        if (target == BossTarget.KALPHITE_QUEEN) return KalphiteQueenTrip.ready(bot, selected, group)
-        if (!BossFood.ownedReady(bot, target, group)) return false
+        if (target == BossTarget.KALPHITE_QUEEN) {
+            val selected = loadout(bot, target, group, purpose) ?: return false
+            return KalphiteQueenTrip.ready(bot, selected, group)
+        }
+        if (!combatReady(bot, target, group, purpose)) return false
         return when (target) {
             BossTarget.MOLE -> GiantMoleTrip.ready(bot, group)
             BossTarget.KBD -> bot.status.isAntiPoison() || poisonCures.any { bot.itemTracker.contains(it) }
@@ -112,4 +114,14 @@ internal object BossReadiness {
             else -> false
         }
     }
+
+    /**
+     * Checks the Mole's usual combat gear and healing before travel tools have been collected.
+     */
+    @JvmOverloads
+    fun readyForMoleCombat(bot: Bot, group: Boolean, purpose: BotGearPurpose = BotGearPurpose.MELEE): Boolean =
+        combatReady(bot, BossTarget.MOLE, group, purpose)
+
+    private fun combatReady(bot: Bot, target: BossTarget, group: Boolean, purpose: BotGearPurpose): Boolean =
+        loadout(bot, target, group, purpose) != null && BossFood.ownedReady(bot, target, group)
 }

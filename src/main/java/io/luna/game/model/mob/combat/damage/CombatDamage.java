@@ -2,10 +2,13 @@ package io.luna.game.model.mob.combat.damage;
 
 import io.luna.game.event.impl.CombatDamageReceivedEvent;
 import api.bot.boss.BossEncounterLearning;
+import api.bot.social.BotMoleLures;
 import engine.combat.prayer.CombatPrayerEffects;
+import game.combat.npcHooks.giantMole.GiantMole;
 import io.luna.game.model.mob.Mob;
 import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
+import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.model.mob.combat.attack.CombatAttack;
 
 import java.util.OptionalInt;
@@ -125,6 +128,9 @@ public final class CombatDamage {
         attacker.getCombat().setLastAttackSent(source);
         victim.getCombat().setLastAttackReceived(source);
         victim.getCombat().setLastDamageReceived(applied);
+        if (attacker instanceof Npc mole && mole.getId() == GiantMole.ID && victim instanceof Bot bot) {
+            BotMoleLures.onMoleHit(mole, bot);
+        }
         BossEncounterLearning.record(applied, source.getDelay());
         source.applyNpcPoison(applied);
         if (victim instanceof Npc npc) {

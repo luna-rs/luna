@@ -5,10 +5,12 @@ import api.bot.action.trading.BotSeasonalItems
 import api.bot.isRealBot
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.ReflexBotScript
+import api.bot.social.BotMoleLures
 import api.combat.death.DeathHookHandler.deathItems
 import api.predef.*
 import api.predef.ext.*
 import game.bot.scripts.combat.CombatBotScript
+import game.bot.scripts.scams.MoleLureBotScript
 import game.bot.scripts.skills.MineBotScript
 import game.content.seasonalEvents.SeasonalEventGroundItem
 import game.player.item.consume.food.Food
@@ -178,14 +180,16 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
         if (bot.health < 1 || !ActionSafety.COMBAT.allows(bot)) {
             return false
         }
-        if ((bot.scriptStack.current() as? CombatBotScript)?.handlesVictoryLoot() == true) {
+        val activity = bot.scriptStack.current()
+        if ((activity as? CombatBotScript)?.handlesVictoryLoot() == true ||
+            activity is MoleLureBotScript && BotMoleLures.handlesLoot(bot)) {
             return false
         }
         if (!bot.inventory.isFull) {
             droppedJunk = false
         }
 
-        ignored = bot.scriptStack.current()?.takeIf { it.isRunning() }?.ignoredLoot ?: emptySet()
+        ignored = activity?.takeIf { it.isRunning() }?.ignoredLoot ?: emptySet()
         scanLootValue = null
         bot.deathItems.removeAll { it.state != EntityState.ACTIVE }
         findValuableItems()

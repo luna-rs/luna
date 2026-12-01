@@ -943,8 +943,20 @@ class TradeBotScript(bot: Bot,
     /**
      * Tests idle scammer availability; social recruitment is exposed only during its own player-scam consideration.
      */
-    internal fun canAttemptPlayerScam(): Boolean = bot.preferences.isScammer && reactivePlayer == null &&
-        purchaseTarget == null && fundedSale == null && !browsing && prepared && !forceBanking && !negotiating && pendingPartner == null &&
+    internal fun canAttemptPlayerScam(): Boolean = bot.preferences.isScammer && waitingForTrade()
+
+    /**
+     * A low-intelligence trader can hear a lure pitch during a quiet gap at the matching marketplace.
+     * Incoming requests keep priority throughout the pitch.
+     */
+    internal fun canHearLureAt(market: BotMarketplace): Boolean =
+        marketplace == market && !playerScamActive &&
+            (purpose == BotTradePurpose.BUY || purpose == BotTradePurpose.SELL) &&
+            bot.personality.isDumb && !bot.preferences.isMerchant && waitingForTrade() &&
+            !visitBudget.expired(System.currentTimeMillis())
+
+    private fun waitingForTrade(): Boolean = ordinaryVisit && !browsing && prepared && !forceBanking &&
+        !negotiating && pendingPartner == null &&
         activeTrade == null && advertisementTrade == null && !reactiveSalePreparing &&
         marketplace.tradingSpot(this) == bot.position && bot.tradingWith == -1 && !bot.overlays.hasWindow() &&
         bot.walking.isEmpty && !bot.navigator.isActive && !bot.tradeRequests.hasRequest { true }

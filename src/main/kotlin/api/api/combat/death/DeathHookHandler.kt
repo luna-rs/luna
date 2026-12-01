@@ -1,6 +1,7 @@
 package api.combat.death
 
 import api.attr.Attr
+import api.bot.social.BotMoleLures
 import api.combat.death.dsl.DeathHookReceiver
 import api.predef.*
 import io.luna.game.model.item.GroundItem
@@ -9,6 +10,7 @@ import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.MobDeathAction.DeathStage
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.net.msg.out.SoundMessageWriter
 import kotlin.reflect.KClass
@@ -144,6 +146,7 @@ object DeathHookHandler {
             } else {
                 defaultPlayerHook?.invoke(receiver)
             }
+            if (stage == DeathStage.DEATH && victim is Bot) BotMoleLures.onDeathDrops(victim, source)
         }
     }
 }

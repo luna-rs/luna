@@ -5,6 +5,7 @@ import api.bot.script.ReflexBotScript;
 import api.bot.action.BotCombatActionHandler;
 import api.bot.action.BotRoadDanger;
 import api.bot.boss.BossOutingDefence;
+import api.bot.social.BotWildernessLures;
 import engine.bot.speech.BotReactions;
 import game.bot.scripts.LogoutBotScript;
 import game.bot.scripts.WildernessScavengeBotScript;
@@ -142,7 +143,7 @@ public final class BotReflex {
             return false;
         }
 
-        if (!bot.isEventBot() && BossOutingDefence.respond(bot)) {
+        if (!bot.isEventBot() && (BossOutingDefence.respond(bot) || BotWildernessLures.defendFoiledLure(bot))) {
             return false;
         }
 
