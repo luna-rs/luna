@@ -30,16 +30,16 @@ import java.util.random.RandomGenerator;
  * <p>
  * The {@link BotScheduleService} draws how long a bot stays on and how long it stays away. Nothing here draws a time
  * of its own. A drawn session loses the part of it that falls outside the bot's {@link BotHoursMemory hours}, and a
- * drawn break that would end outside them runs on toward the next time they begin. How much of that is applied is the
- * pull. A logout only ever moves by whole hours, as the scheduler's own sessions are whole hours long: logouts then
- * keep falling in the same bunches, and the scheduler's chance of a new account per pass stays what it was.
+ * drawn break that would end outside them has a preferred return closer to the next time they begin. How much of
+ * that is applied is the pull. A logout only moves by whole hours, as the scheduler's own sessions are whole hours
+ * long. This keeps ordinary logouts falling in the same bunches.
  * <p>
  * A bot is given its hours once, by the habit of its personality type. A share of bots keep their habit on another
  * clock, any number of hours round the day. That share is what makes the night as quiet as the night dial asks: the
- * online goal follows the share of bots whose hours cover the hour, with the busiest hour of the week as the
- * configured count.
+ * online goal can follow the share of bots whose hours cover the hour, with the busiest hour of the week as the
+ * configured count. By default the configured count is used throughout the week.
  * <p>
- * Both dials are in {@code data/game/bots/hours.jsonc}. With no pull and a flat night nothing here changes anything.
+ * The settings are in {@code data/game/bots/hours.jsonc}.
  *
  * @author TheLining
  */
@@ -129,17 +129,18 @@ public final class BotHours {
     }
 
     /**
-     * The two settings.
+     * The settings used for individual schedules and the world population.
      *
      * @param pull How strongly a bot keeps to its hours, from {@code 0.0} (not at all) to {@code 1.0}.
      * @param night The online goal at a weekday's quietest hour as a share of its busiest. {@code 1.0} is flat.
+     * @param varyPopulation Whether the online goal can follow the time of day.
      */
-    public record Dials(double pull, double night) {
+    public record Dials(double pull, double night, boolean varyPopulation) {
 
         /**
          * Settings that change nothing.
          */
-        public static final Dials OFF = new Dials(0.0, 1.0);
+        public static final Dials OFF = new Dials(0.0, 1.0, false);
 
         public Dials {
             pull = Double.isFinite(pull) ? Math.clamp(pull, 0.0, 1.0) : 0.0;
@@ -248,7 +249,8 @@ public final class BotHours {
      * @return Whether the online goal changes with the time of day.
      */
     public static boolean followsDay() {
-        return dials().night() < 1.0;
+        Dials settings = dials();
+        return settings.varyPopulation() && settings.night() < 1.0;
     }
 
     /**
@@ -264,8 +266,7 @@ public final class BotHours {
      * it, with the busiest hour of the week as {@code 1.0} and straight lines between the middles of the hours.
      */
     static double share(long local) {
-        double night = dials().night();
-        if (night >= 1.0) {
+        if (!followsDay()) {
             return 1.0;
         }
         double[][] table = goal;
@@ -396,13 +397,13 @@ public final class BotHours {
     }
 
     /**
-     * Fits the login the scheduler drew for a bot that is logging out to its hours.
+     * Fits the preferred login for a bot that is logging out to its hours.
      *
      * @param bot The bot that is logging out.
      * @param drawn The login the scheduler drew.
-     * @return The login to use.
+     * @return The preferred login. The scheduler can fill an opening from the original time.
      */
-    public static Instant login(Bot bot, Instant drawn) {
+    static Instant preferredLogin(Bot bot, Instant drawn) {
         Dials settings = dials();
         BotMemory memory = settings.pull() <= 0.0 || bot.isTemporary() ? null : bot.getMemory();
         if (memory == null) {
@@ -548,7 +549,10 @@ public final class BotHours {
             JsonReader reader = new JsonReader(file);
             reader.setLenient(true);
             JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
-            return new Dials(number(root, "pull", 0.0), number(root, "night", 1.0));
+            JsonElement varyPopulation = root.get("vary_population");
+            boolean vary = varyPopulation != null && varyPopulation.isJsonPrimitive() &&
+                    varyPopulation.getAsJsonPrimitive().isBoolean() && varyPopulation.getAsBoolean();
+            return new Dials(number(root, "pull", 0.0), number(root, "night", 1.0), vary);
         } catch (Exception e) {
             logger.warn("Could not read {}. Bots keep no hours of their own.", path, e);
             return Dials.OFF;

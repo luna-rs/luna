@@ -1,8 +1,9 @@
 {
   // How strongly a bot keeps to the hours it usually plays, from 0.0 (not at all) to 1.0.
-  // A weak pull leaves sessions long and the line of waiting bots long: keep it at 0.0 or near 1.0.
   "pull": 0.85,
-  // The online goal at a weekday's quietest hour as a share of its busiest. 1.0 keeps the goal flat.
-  // The busiest hour of the week is "base_online_count".
+  // Whether the online goal varies by time of day. With this off, use "base_online_count" all week.
+  "vary_population": false,
+  // The quietest weekday hour as a share of its busiest when varying the population.
+  // This also determines how many bots keep hours on another clock. 1.0 spreads their hours around the day.
   "night": 0.75
 }
