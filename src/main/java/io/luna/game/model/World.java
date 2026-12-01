@@ -486,6 +486,7 @@ public final class World {
 
         // Prepare synchronizer for parallel updating.
         synchronizer.bulkRegister(playerList.size());
+        var visibility = new WorldLocator.VisibilityCache(chunks);
         for (Player player : playerList) {
             try {
                 if (player.getClient().isPendingLogout()) {
@@ -507,8 +508,9 @@ public final class World {
                 }
 
                 // Prepare local mobs for updating and encode them using our thread pool.
-                List<Player> localPlayers = locator.computeVisiblePlayersFor(player);
-                List<Npc> localNpcs = locator.computeVisibleNpcsFor(player);
+                var candidates = visibility.candidatesFor(player.getPosition());
+                List<Player> localPlayers = candidates.visiblePlayersFor(player);
+                List<Npc> localNpcs = candidates.visibleNpcsFor(player);
                 updatePool.execute(new PlayerSynchronizationTask(player, localPlayers, localNpcs));
             } catch (Exception e) {
                 logger.error("Error occurred while preparing player update request.", e);
