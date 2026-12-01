@@ -2,6 +2,7 @@ package io.luna.game.model.mob.combat.attack;
 
 import engine.combat.status.hooks.PoisonStatusEffect;
 import game.combat.BarrowsEquipmentSet;
+import game.item.degradable.DegradableEquipmentHandler;
 import game.player.Sound;
 import io.luna.game.model.LocalProjectile;
 import io.luna.game.model.Position;
@@ -194,6 +195,9 @@ public class PlayerRangedCombatAttack extends RangedCombatAttack<Player> {
     public void attack() {
         ammoRecovery = RangedAmmoRecovery.launch(attacker, firedAmmunition);
         super.attack();
+        if (launchedAmmo != null && launchedAmmo.getType() == AmmoType.CRYSTAL_ARROW) {
+            DegradableEquipmentHandler.consumeCrystalBowCharge(attacker);
+        }
     }
 
     @Override
