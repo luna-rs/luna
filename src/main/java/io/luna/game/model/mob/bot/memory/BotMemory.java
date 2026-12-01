@@ -98,6 +98,11 @@ public final class BotMemory {
     private final BotKnowHowMemory knowHow;
 
     /**
+     * What the bot knows of its own past.
+     */
+    private final BotSelfMemory self;
+
+    /**
      * When the bot usually plays.
      */
     private final BotHoursMemory hours;
@@ -148,8 +153,9 @@ public final class BotMemory {
         goals = new BotGoalsMemory(this);
         outlook = new BotOutlookMemory(this);
         knowHow = new BotKnowHowMemory(this);
+        self = new BotSelfMemory(this);
         hours = new BotHoursMemory(this);
-        parts = List.of(people, places, diary, goals, outlook, knowHow, hours);
+        parts = List.of(people, places, diary, goals, outlook, knowHow, self, hours);
     }
 
     /**
@@ -223,6 +229,13 @@ public final class BotMemory {
      */
     public BotKnowHowMemory getKnowHow() {
         return knowHow;
+    }
+
+    /**
+     * @return What the bot knows of its own past.
+     */
+    public BotSelfMemory getSelf() {
+        return self;
     }
 
     /**

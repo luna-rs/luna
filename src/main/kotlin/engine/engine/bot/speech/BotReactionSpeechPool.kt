@@ -8,6 +8,7 @@ import engine.bot.speech.BotReactions.lastImpressedBy
 import engine.bot.speech.BotReactions.lastRareDrop
 import engine.bot.speech.BotReactions.lastSkillAdvanced
 import engine.bot.speech.BotReactions.lastWitnessedSkillAdvance
+import engine.bot.speech.BotSelf.selfLine
 import io.luna.game.model.mob.bot.memory.BotPeopleMemory.Event
 import io.luna.game.model.mob.bot.speech.BotSpeechPool
 import java.nio.file.Paths
@@ -224,11 +225,104 @@ object BotReactionSpeechPool :
         RARE_DROP,
 
         /**
+         * Lines a bot may say after its first kill of a boss.
+         *
+         * Supports `<boss>` for the boss as the bot calls it.
+         */
+        RECORD_BOSS,
+
+        /**
+         * Lines a bot may say after a drop worth more than any it remembers, following its [RARE_DROP] line.
+         *
+         * Supports `<drop>` for the name of the drop.
+         */
+        RECORD_DROP,
+
+        /**
+         * Lines a bot may say after the first player it kills.
+         *
+         * This category does not currently define any runtime tags.
+         */
+        RECORD_FIRST_KILL,
+
+        /**
+         * Lines a bot may say after reaching a round number of player kills.
+         *
+         * Supports `<kills>` for the number in words, such as "50 kills".
+         */
+        RECORD_KILLS,
+
+        /**
+         * Lines a bot may say when a session leaves it worth a round sum for the first time.
+         *
+         * Supports `<worth>` for the sum, such as "1m".
+         */
+        RECORD_WORTH,
+
+        /**
          * Lines a bot may say as it attacks a player it holds a grudge against.
          *
          * This category does not currently define any runtime tags.
          */
         REVENGE,
+
+        /**
+         * Lines a bot may say when a real player asks how often it has died, if it has.
+         *
+         * Supports `<times>` for how often, such as "twice" or "like 40 times", and `<monster>` for the monster that
+         * has killed it most, in the plural.
+         */
+        SELF_DEATHS,
+
+        /**
+         * Lines a bot may say when asked how often it has died, if it has not, or will not admit to it.
+         *
+         * This category does not currently define any runtime tags.
+         */
+        SELF_DEATHS_NONE,
+
+        /**
+         * Lines a bot may say when a real player asks about its best drop, or its latest.
+         *
+         * Supports `<drop>` for the name of the drop and `<from>` for the monster it came from, in the plural.
+         */
+        SELF_DROP,
+
+        /**
+         * Lines a bot may say when asked about its drops, if it remembers none.
+         *
+         * This category does not currently define any runtime tags.
+         */
+        SELF_DROP_NONE,
+
+        /**
+         * Lines a bot may say when a real player asks how many players it has killed, if it has killed any.
+         *
+         * Supports `<kills>` for its kills in words, such as "14 kills", and `<deaths>` for its deaths to players, such
+         * as "9 deaths".
+         */
+        SELF_KILLS,
+
+        /**
+         * Lines a bot may say when asked how many players it has killed, if it has killed none.
+         *
+         * Supports `<deaths>` for its deaths to players in words.
+         */
+        SELF_KILLS_NONE,
+
+        /**
+         * Lines a bot may say when a real player asks how long it has played.
+         *
+         * Supports `<played>` for how long, such as "3 weeks", and `<since>` for the month it started in.
+         */
+        SELF_PLAYED,
+
+        /**
+         * Lines a bot may say when asked how long it has played, if its account is a few days old.
+         *
+         * This category does not currently define any runtime tags.
+         */
+        SELF_PLAYED_NEW,
 
         /**
          * Lines a bot may say after being scammed.
@@ -271,8 +365,21 @@ object BotReactionSpeechPool :
         setTag(ReactionSpeech.MOOD_GOOD, "<why>") { BotMoodQuestions.why(it) }
         setTag(ReactionSpeech.OTHER_LEVEL_UP, "<name>") { it.lastWitnessedSkillAdvance }
         setTag(ReactionSpeech.RARE_DROP, "<drop>") { it.lastRareDrop }
+        setTag(ReactionSpeech.RECORD_BOSS, "<boss>") { it.selfLine.boss }
+        setTag(ReactionSpeech.RECORD_DROP, "<drop>") { it.selfLine.drop }
+        setTag(ReactionSpeech.RECORD_KILLS, "<kills>") { it.selfLine.kills }
+        setTag(ReactionSpeech.RECORD_WORTH, "<worth>") { it.selfLine.worth }
         setTag(ReactionSpeech.SCAMMED, "<name>") {
             it.memory.people.latest(Event.SCAMMED_ME, Event.LURED_ME) ?: "null"
         }
+        setTag(ReactionSpeech.SELF_DEATHS, "<times>") { it.selfLine.times }
+        setTag(ReactionSpeech.SELF_DEATHS, "<monster>") { it.selfLine.monster }
+        setTag(ReactionSpeech.SELF_DROP, "<drop>") { it.selfLine.drop }
+        setTag(ReactionSpeech.SELF_DROP, "<from>") { it.selfLine.from }
+        setTag(ReactionSpeech.SELF_KILLS, "<kills>") { it.selfLine.kills }
+        setTag(ReactionSpeech.SELF_KILLS, "<deaths>") { it.selfLine.deaths }
+        setTag(ReactionSpeech.SELF_KILLS_NONE, "<deaths>") { it.selfLine.deaths }
+        setTag(ReactionSpeech.SELF_PLAYED, "<played>") { it.selfLine.played }
+        setTag(ReactionSpeech.SELF_PLAYED, "<since>") { it.selfLine.since }
     }
 }
