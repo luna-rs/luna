@@ -3,7 +3,6 @@ package io.luna.game.model.collision;
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.Multimaps;
-import com.google.common.collect.Sets;
 import io.luna.LunaContext;
 import io.luna.game.cache.map.MapIndex;
 import io.luna.game.cache.map.MapIndexTable;
@@ -37,6 +36,8 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static org.apache.logging.log4j.util.Unbox.box;
@@ -72,11 +73,11 @@ public final class CollisionManager {
     private final Multimap<Chunk, Position> roofed = Multimaps.synchronizedMultimap(HashMultimap.create());
 
     /**
-     * Tiles that belong to bridged structures.
+     * Tiles that belong to bridged structures, keyed by chunk for instance cleanup.
      * <p>
      * These positions require special height handling when collision is applied or queried.
      */
-    private final Set<Position> bridges = Sets.newConcurrentHashSet();
+    private final ConcurrentMap<Chunk, Set<Position>> bridges = new ConcurrentHashMap<>();
 
     /**
      * The repositories that need their collision snapshots refreshed this tick.
@@ -386,7 +387,13 @@ public final class CollisionManager {
      * @param position The bridged position.
      */
     public void markBridged(Position position) {
-        bridges.add(position);
+        bridges.compute(position.getChunk(), (chunk, positions) -> {
+            if (positions == null) {
+                positions = ConcurrentHashMap.newKeySet();
+            }
+            positions.add(position);
+            return positions;
+        });
     }
 
     /**
@@ -397,7 +404,7 @@ public final class CollisionManager {
     public void clearInstanceChunk(Chunk chunk) {
         blocked.removeAll(chunk);
         roofed.removeAll(chunk);
-        bridges.removeIf(position -> position.getChunk().equals(chunk));
+        bridges.remove(chunk);
     }
 
     /**
@@ -407,7 +414,8 @@ public final class CollisionManager {
      * @return {@code true} if the tile is bridged.
      */
     private boolean isBridged(Position position) {
-        return bridges.contains(new Position(position.getX(), position.getY(), 1));
+        Set<Position> positions = bridges.get(position.getChunk());
+        return positions != null && positions.contains(position.setZ(1));
     }
 
     /**
