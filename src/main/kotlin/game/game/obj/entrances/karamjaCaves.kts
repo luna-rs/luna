@@ -14,28 +14,8 @@ import io.luna.game.model.`object`.GameObject
  */
 val BEND_DOWN = Animation(827)
 
-// The rocks into the jungle cave in the north of Karamja (Jungle Potion), and the hand holds back out.
-object2(2584) {
-    plr.newDialogue()
-        .text("You search the rocks... You find an entrance into some caves.")
-        .options("Yes, I'll enter the cave.", {
-            it.newDialogue()
-                .text("You decide to enter the caves. You climb down several steep rock",
-                      "faces into the cavern below.")
-                .then { p -> p.move(Position(2830, 9520)) }
-                .open()
-        }, "No thanks, I'll give it a miss.", {
-            it.newDialogue().text("You decide to stay where you are!").open()
-        })
-        .title("Would you like to enter the caves?")
-        .open()
-}
-object1(2585) {
-    plr.newDialogue()
-        .text("You attempt to climb the rocks back out.")
-        .then { it.move(Position(2823, 3120)) }
-        .open()
-}
+object2(JungleCave.ENTRANCE) { JungleCave.enter(plr) }
+object1(JungleCave.EXIT) { JungleCave.leave(plr) }
 
 /**
  * [plr] tries to crawl through the crevice into the shaman caves (Legends' Quest).

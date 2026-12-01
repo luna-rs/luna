@@ -67,7 +67,12 @@ enum class Herb(val id: Int,
     TORSTOL(id = 219,
             identified = 269,
             level = 75,
-            exp = 15.0);
+            exp = 15.0),
+    SNAKE_WEED(id = 1525, identified = 1526, level = 3, exp = 2.5),
+    ARDRIGAL(id = 1527, identified = 1528, level = 3, exp = 2.5),
+    SITO_FOIL(id = 1529, identified = 1530, level = 3, exp = 2.5),
+    VOLENCIA_MOSS(id = 1531, identified = 1532, level = 3, exp = 2.5),
+    ROGUES_PURSE(id = 1533, identified = 1534, level = 3, exp = 2.5);
 
     companion object {
 
