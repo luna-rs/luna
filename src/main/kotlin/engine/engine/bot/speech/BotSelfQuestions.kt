@@ -62,6 +62,7 @@ object BotSelfQuestions : BotChatHandler {
     private const val WHATS = "(?:whats|what s|what is|what was|wats|wat s|wuts)"
     private const val BEST = "(?:best|biggest|rarest|luckiest|nicest)"
     private const val ACCOUNT = "(?:acc|account|char|character)"
+    private const val GAME = "(?:rs|runescape|luna|this|the game)"
 
     /**
      * How players ask about drops: "whats ur best drop", "best drop?", "whats the best drop u ever got", "any good
@@ -103,21 +104,18 @@ object BotSelfQuestions : BotChatHandler {
      * you start", "how old is ur acc", "u new?".
      */
     private val PLAYED = Regex(
-        "\\bhow long (?:(?:have|did) )?$YOU (?:been )?(?:played|playing|play|had (?:this|that|$YOUR) $ACCOUNT)\\b|" +
-            "\\bwhen did $YOU (?:start|join|begin|make (?:this|that|$YOUR) $ACCOUNT)\\b|" +
-            "\\bhow old is (?:this|that|$YOUR) $ACCOUNT\\b|" +
-            "^(?:are |r )?$YOU new(?: here| to (?:rs|runescape|this|the game))?$")
+        "^(?:how long (?:(?:have|did) )?$YOU (?:(?:been )?(?:played|playing|play)(?: $GAME)?|" +
+            "had (?:this|that|$YOUR) $ACCOUNT)|" +
+            "when did $YOU (?:(?:start|begin)(?: playing)?(?: $GAME)?|join(?: $GAME)?|" +
+            "(?:start|make) (?:this|that|$YOUR) $ACCOUNT)|" +
+            "how old is (?:this|that|$YOUR) $ACCOUNT|" +
+            "(?:are |r )?$YOU new(?: here| to $GAME)?)$")
 
     /**
-     * Words one of the short questions has, which only read as a question once a bot's name is taken off: "bob
-     * kdr?", "best drop bob?", "bob u new".
+     * Phrases in questions that may only match after taking off a bot's name, such as "bob kdr?" or
+     * "when did u start playing bob?".
      */
-    private val SHORT_QUESTION = Regex("\\b(?:drop|loot|kdr|k d|new)\\b")
-
-    /**
-     * The most words a short question put to a bot by name has.
-     */
-    private const val MOST_SHORT_WORDS = 7
+    private val NAMED_QUESTION = Regex("\\b(?:drop|loot|kdr|k d|new|how long|when did|how old)\\b")
 
     /**
      * The world tick from which bots hear this player's questions again.
@@ -205,11 +203,11 @@ object BotSelfQuestions : BotChatHandler {
     }
 
     /**
-     * Reads a short question put to a bot by name, which [parse] misses because the name is in the way. The bots
-     * that hear the message are only looked up for a short message with one of the words such a question has.
+     * Reads a question put to a bot by name, which [parse] misses because the name is in the way. Checks the
+     * words of the question before looking up nearby bots.
      */
     private fun addressed(words: List<String>, message: BotChatMessage): Question? {
-        if (words.size > MOST_SHORT_WORDS || !SHORT_QUESTION.containsMatchIn(words.joinToString(" "))) {
+        if (!NAMED_QUESTION.containsMatchIn(words.joinToString(" "))) {
             return null
         }
         return message.hearers.firstNotNullOfOrNull { bot -> withoutName(words, bot.username)?.let(::parse) }

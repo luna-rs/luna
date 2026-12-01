@@ -191,6 +191,11 @@ public final class BotSelfMemory implements BotMemoryPart {
     private final List<Milestone> moments = new ArrayList<>();
 
     /**
+     * The all-time best drop, kept even after it leaves the recent moments.
+     */
+    private Milestone bestDrop;
+
+    /**
      * The most the bot has been seen to be worth.
      */
     private long richest;
@@ -267,9 +272,11 @@ public final class BotSelfMemory implements BotMemoryPart {
         if (item <= 0 || worth <= 0) {
             return false;
         }
-        Milestone best = best(Moment.DROP);
-        keep(new Milestone(Moment.DROP, clean(from), item, worth, memory.realTime()));
-        return best == null || worth > best.size;
+        boolean record = bestDrop == null || worth > bestDrop.size;
+        Milestone drop = new Milestone(Moment.DROP, clean(from), item, worth, memory.realTime());
+        rememberDrop(drop);
+        keep(drop);
+        return record;
     }
 
     /**
@@ -312,9 +319,12 @@ public final class BotSelfMemory implements BotMemoryPart {
 
     /**
      * @param what A kind of moment.
-     * @return The biggest moment of that kind, the later one if two are as big, or {@code null}.
+     * @return The biggest moment of that kind, including the all-time drop record. The later one wins a tie.
      */
     public Milestone best(Moment what) {
+        if (what == Moment.DROP) {
+            return bestDrop;
+        }
         Milestone best = null;
         for (Milestone moment : moments) {
             if (moment.what == what && (best == null || moment.size >= best.size)) {
@@ -367,21 +377,12 @@ public final class BotSelfMemory implements BotMemoryPart {
         if (richest > 0) {
             data.addProperty("richest", richest);
         }
+        if (bestDrop != null) {
+            data.add("best_drop", saveMoment(bestDrop));
+        }
         JsonArray kept = new JsonArray();
         for (Milestone moment : moments) {
-            JsonObject entry = new JsonObject();
-            entry.addProperty("what", moment.what.name());
-            if (moment.name != null) {
-                entry.addProperty("name", moment.name);
-            }
-            if (moment.item > 0) {
-                entry.addProperty("item", moment.item);
-            }
-            if (moment.size > 0) {
-                entry.addProperty("size", moment.size);
-            }
-            entry.addProperty("at_real", moment.atReal);
-            kept.add(entry);
+            kept.add(saveMoment(moment));
         }
         if (!kept.isEmpty()) {
             data.add("moments", kept);
@@ -403,6 +404,13 @@ public final class BotSelfMemory implements BotMemoryPart {
             }
         }
         richest = whole(root, "richest", Long.MAX_VALUE);
+        JsonElement record = root.get("best_drop");
+        if (record != null && record.isJsonObject()) {
+            Milestone drop = moment(record.getAsJsonObject());
+            if (drop != null && drop.what == Moment.DROP) {
+                rememberDrop(drop);
+            }
+        }
         JsonElement kept = root.get("moments");
         if (kept != null && kept.isJsonArray()) {
             List<Milestone> read = new ArrayList<>();
@@ -410,6 +418,9 @@ public final class BotSelfMemory implements BotMemoryPart {
                 Milestone moment = element.isJsonObject() ? moment(element.getAsJsonObject()) : null;
                 if (moment != null) {
                     read.add(moment);
+                    if (moment.what == Moment.DROP) {
+                        rememberDrop(moment);
+                    }
                 }
             }
             read.sort(Comparator.comparingLong(Milestone::atReal));
@@ -421,6 +432,7 @@ public final class BotSelfMemory implements BotMemoryPart {
     public void clear() {
         Arrays.fill(counts, 0L);
         moments.clear();
+        bestDrop = null;
         richest = 0L;
     }
 
@@ -503,6 +515,29 @@ public final class BotSelfMemory implements BotMemoryPart {
             }
         }
         return null;
+    }
+
+    private void rememberDrop(Milestone drop) {
+        if (bestDrop == null || drop.size > bestDrop.size ||
+                (drop.size == bestDrop.size && drop.atReal >= bestDrop.atReal)) {
+            bestDrop = drop;
+        }
+    }
+
+    private static JsonObject saveMoment(Milestone moment) {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("what", moment.what.name());
+        if (moment.name != null) {
+            entry.addProperty("name", moment.name);
+        }
+        if (moment.item > 0) {
+            entry.addProperty("item", moment.item);
+        }
+        if (moment.size > 0) {
+            entry.addProperty("size", moment.size);
+        }
+        entry.addProperty("at_real", moment.atReal);
+        return entry;
     }
 
     /**
