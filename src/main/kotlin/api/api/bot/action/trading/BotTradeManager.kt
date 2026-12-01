@@ -254,11 +254,24 @@ object BotTradeManager {
         val available = computeOfferItems(bot, priceStrategy, purpose)
         if (purpose != BotTradePurpose.BUY && purpose != BotTradePurpose.MERCHANT_BUY) return available
         val fraction = BotTradeIntentions.budgetFraction(bot, purpose).coerceIn(0.0, 1.0)
-        val coins = available.filter { it.item.id == 995 }.mapNotNull { quote ->
-            val amount = BotMerchantCapital.purse(bot, (quote.item.amount.toDouble() * fraction).toInt())
-            if (amount > 0) BotTradeItem(Item(995, amount), quote.price, quote.purpose, quote.bot) else null
-        }
-        return coins + spendingStock(available.filter { it.item.id != 995 }, fraction)
+        val coins = available.firstOrNull { it.item.id == 995 }
+            ?.let { budgetCoinOffer(bot, it.item.amount, purpose, fraction) }
+        return listOfNotNull(coins) + spendingStock(available.filter { it.item.id != 995 }, fraction)
+    }
+
+    /**
+     * Prepares cash payment using the normal spending fraction and merchant reserve.
+     */
+    internal fun computeBudgetedCoinOffer(bot: Bot, purpose: BotTradePurpose): BotTradeItem? {
+        val coins = transferableAmount(bot, 995)
+        if (coins == 0) return null
+        val fraction = BotTradeIntentions.budgetFraction(bot, purpose).coerceIn(0.0, 1.0)
+        return budgetCoinOffer(bot, coins, purpose, fraction)
+    }
+
+    private fun budgetCoinOffer(bot: Bot, coins: Int, purpose: BotTradePurpose, fraction: Double): BotTradeItem? {
+        val amount = BotMerchantCapital.purse(bot, (coins.toDouble() * fraction).toInt())
+        return if (amount > 0) BotTradeItem(Item(995, amount), 1L, purpose, bot) else null
     }
 
     /**

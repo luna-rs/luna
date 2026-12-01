@@ -260,24 +260,22 @@ class TradeBotScript(bot: Bot,
                 BotMarketExperience.buy(bot, id, BotTradePrice.computePriceStrategy(bot).applyBuy(guide),
                     limit?.maximumUnitPrice ?: Long.MAX_VALUE)
             }
+            val budget by lazy(LazyThreadSafetyMode.NONE) {
+                BotTradeManager.computeBudgetedCoinOffer(bot, BotTradePurpose.BUY)?.item?.amount?.toLong() ?: 0L
+            }
             for (market in BotMarketplace.entries) {
+                val traders = market.tradingSessions()
+                if (traders.isEmpty()) continue
                 val script = TradeBotScript(bot, BotTradePurpose.BUY, market, 10.minutes,
                     purchaseTarget = Item(id, target), purchasePrice = price, purchaseDeadline = deadlineMillis,
                     tripPurchase = tripPurchase)
-                if (script.specificDemand().isEmpty()) return null
-                val payment = BotTradeManager.computeBudgetedOfferItems(bot, script.resolveTradePrice(), BotTradePurpose.BUY)
-                    .filter { it.item.id == COINS }
-                if (TradeBasket.value(script.quantities(payment.map { it.item }, true), script.prices(payment)) <
-                    BotTradeManager.MINIMUM_OFFER_VALUE) return null
-                val sellers = market.tradingSessions().filterIsInstance<TradeBotScript>()
-                    .filter { script.availableAtMarket(it) }
-                if (sellers.any { seller ->
-                    TradeBasket.exchange(seller.quantities(seller.carriedOffer.mapNotNull { (id, amount) ->
-                        minOf(amount, seller.bot.inventory.computeAmountForId(id)).takeIf { it > 0 }?.let { Item(id, it) }
-                    }, true),
-                        script.quantities(script.specificDemand().map { it.item }, true),
-                        seller.prices(seller.offering), script.prices(script.specificDemand()),
-                        script.quantities(payment.map { it.item }, true), script.prices(payment), seller.salePriority()) != null
+                val demand = script.specificDemand().singleOrNull() ?: return null
+                if (budget < BotTradeManager.MINIMUM_OFFER_VALUE) return null
+                val wantedId = script.unnotedId(demand.item.id)
+                if (wantedId == COINS) return null
+                val maximumAsk = minOf(demand.price.coerceAtLeast(1L), budget)
+                if (traders.any {
+                    it is TradeBotScript && script.availableAtMarket(it) && it.hasAffordableStock(wantedId, maximumAsk)
                 }) return script
             }
             return null
@@ -1291,8 +1289,8 @@ class TradeBotScript(bot: Bot,
                 ?.takeIf { BotTradeManager.hasNativeSaleStock(bot, saleTarget, it.item.amount) })
             !buying -> BotTradeManager.computeOfferItems(bot, strategy, purpose, nativeTrade = true,
                 routineSale = ordinaryVisit)
+            purchaseTarget != null -> listOfNotNull(BotTradeManager.computeBudgetedCoinOffer(bot, purpose))
             else -> BotTradeManager.computeBudgetedOfferItems(bot, strategy, purpose)
-                .filter { purchaseTarget == null || it.item.id == COINS }
         }
         val wants = if (purchaseTarget == null) BotTradeManager.computeExpected(bot, strategy, purpose, offers)
         else BotTradeManager.affordablePurchases(specificDemand(), offers)
@@ -1343,6 +1341,15 @@ class TradeBotScript(bot: Bot,
             (if (browsing) other.marketplace else marketplace).contains(other.bot.position) &&
             !checkBlacklisted(other.bot.username) && !other.checkBlacklisted(bot.username) &&
             other.bot.tradingWith == -1 && !other.bot.overlays.hasWindow()
+
+    /** A targeted cash purchase needs one carried unit at a price both sides can accept. */
+    private fun hasAffordableStock(id: Int, maximumAsk: Long): Boolean {
+        // Match the unit price and note normalization used by ordinary basket planning.
+        val ask = offering.lastOrNull { unnotedId(it.item.id) == id }?.price?.coerceAtLeast(1L) ?: return false
+        return ask <= maximumAsk && carriedOffer.any { (stockId, amount) ->
+            amount > 0 && unnotedId(stockId) == id && bot.inventory.computeAmountForId(stockId) > 0
+        }
+    }
 
     /**
      * Keeps every eligible intention, placing currently matchable stock first for capacity-limited withdrawal.
@@ -1418,8 +1425,10 @@ class TradeBotScript(bot: Bot,
     private fun sendMessage() {
         if (browsing || reactivePlayer != null) return
         if (messageTimer.isRunning && messageTimer.elapsed().seconds < messageCooldown) return
-        val directBuys = if (buying) fundedDirectBuyQuotes() else emptySequence()
-        val advertised = if (buying) directBuys.take(1).toList() else advertisedSaleStock()
+        val directBuys = if (buying) {
+            fundedDirectBuyQuotes(includeUrgent = purpose == BotTradePurpose.MERCHANT_BUY) ?: return
+        } else null
+        val advertised = directBuys?.let { listOf(it.primary) } ?: advertisedSaleStock()
         if (advertised.isEmpty()) return
         val variedSale = merchantSelling && advertised.size > 1
         val advertisedPurpose = when {
@@ -1427,11 +1436,7 @@ class TradeBotScript(bot: Bot,
             variedSale -> BotTradePurpose.MERCHANT_SELL
             else -> BotTradePurpose.SELL
         }
-        val urgent = if (purpose == BotTradePurpose.MERCHANT_BUY) {
-            val needed = actionableWants.values.filter { it.priority == WantedItemPriority.URGENT }
-                .map { it.id }.toSet()
-            directBuys.filter { it.item.id in needed }.take(2).toList()
-        } else emptyList()
+        val urgent = directBuys?.urgent.orEmpty()
         val namedQuotes = if (variedSale) emptyList() else advertised.take(1) + urgent
         val key = advertisedPurpose to namedQuotes.map { it.item.id to it.price }
         autotyper.configure(key) {
@@ -2585,16 +2590,29 @@ class TradeBotScript(bot: Bot,
     private fun hasOrdinaryTradeStock(): Boolean =
         if (buying) playerCoins() > 0 else humanSaleStock().isNotEmpty()
 
+    private data class DirectBuyQuotes(val primary: BotTradeItem, val urgent: List<BotTradeItem>)
+
     /**
-     * Checks the advertised price and the bid used on the offer screen against carried coins.
+     * Finds the first funded quote and up to two funded urgent quotes in the same pass.
+     * Both the advertised price and the offer-screen bid must fit the carried coins.
      */
-    private fun fundedDirectBuyQuotes(): Sequence<BotTradeItem> {
+    private fun fundedDirectBuyQuotes(includeUrgent: Boolean = false): DirectBuyQuotes? {
+        if (expected.isEmpty()) return null
         val coins = playerCoins().toLong()
-        return expected.asSequence().filter { quote ->
+        if (coins == 0L) return null
+        var primary: BotTradeItem? = null
+        val urgent = ArrayList<BotTradeItem>(2)
+        for (quote in expected) {
             val id = quote.item.id
-            quote.item.amount > 0 && quote.price in 1L..coins && playerMaySell(id) &&
-                playerUnitBid(id, playerWantedQuantity(id) > 0) <= coins
+            val urgentQuote = includeUrgent && actionableWants[id]?.priority == WantedItemPriority.URGENT
+            if (primary != null && !urgentQuote) continue
+            if (quote.item.amount <= 0 || quote.price !in 1L..coins || !playerMaySell(id) ||
+                playerUnitBid(id, playerWantedQuantity(id) > 0) > coins) continue
+            if (primary == null) primary = quote
+            if (urgentQuote) urgent += quote
+            if (!includeUrgent || urgent.size == 2) break
         }
+        return primary?.let { DirectBuyQuotes(it, urgent) }
     }
 
     /**
@@ -2603,7 +2621,7 @@ class TradeBotScript(bot: Bot,
      */
     private fun canStartOrdinaryHumanTrade(other: Player): Boolean {
         if (!buying) return hasOrdinaryTradeStock()
-        if (fundedDirectBuyQuotes().any()) return true
+        if (fundedDirectBuyQuotes() != null) return true
         val market = PlayerTradeAdvertisementMarket.live
         return market.rememberedOffers(this, other).any { remembered ->
             remembered.offer.direction == PlayerTradeAdvertisement.Direction.SELL &&

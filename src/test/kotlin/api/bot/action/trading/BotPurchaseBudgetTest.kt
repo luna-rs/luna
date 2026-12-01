@@ -33,6 +33,18 @@ class BotPurchaseBudgetTest {
         BotTradeItem(Item(id, amount), price, BotTradePurpose.BUY, owner)
 
     @Test
+    fun cashOnlyBudgetUsesTheSameReserveAsABarterCapablePurchase() {
+        InventoryProductionFixtures.inventory(bot, Item(995, 100), Item(314, 25))
+        InventoryProductionFixtures.bank(bot, Item(995, 100))
+        val budgeted = BotTradeManager.computeBudgetedOfferItems(bot, BotTradePrice.EXACT, BotTradePurpose.BUY)
+
+        val cash = BotTradeManager.computeBudgetedCoinOffer(bot, BotTradePurpose.BUY)
+
+        assertEquals(160, cash?.item?.amount)
+        assertEquals(budgeted.single { it.item.id == 995 }.item, cash?.item)
+    }
+
+    @Test
     fun expensiveWeaponIsSkippedAndAffordableSuppliesRemain() {
         val selected = BotTradeManager.affordablePurchases(
             listOf(quote(7158, 1, 226_000), quote(314, 200_000, 1)),

@@ -5,6 +5,8 @@ import api.bot.script.ProductionSaleGuard
 import engine.trade.tradingWith
 import game.bot.scripts.trading.TradeBotScript
 import game.bot.scripts.trading.NativeProductionSaleScript
+import io.luna.game.model.def.WantedItemDefinition
+import io.luna.game.model.def.WantedItemDefinition.WantedItemPriority
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import org.junit.jupiter.api.AfterEach
@@ -61,6 +63,53 @@ class PlayerTradeCashAndBuyingTest {
         assertTrue(trader.bot.inventory.remove(Item(995, 10)))
         assertNull(fixture.market.claim(trader))
         assertEquals(3, trader.bot.inventory.computeAmountForId(556))
+    }
+
+    @Test fun merchantAdvertisementsRetainTheFirstFundedQuoteAndOnlyFundedUrgentExtras() {
+        val trader = fixture.trader(fixture.human(), coins = 50, purpose = BotTradePurpose.MERCHANT_BUY,
+            specific = false)
+        val expected = listOf(556 to 65L, 314 to 1L, 1511 to 60L, 1779 to 1L, 554 to 1L).map { (id, price) ->
+            BotTradeItem(Item(id, 1), price, BotTradePurpose.MERCHANT_BUY, trader.bot)
+        }
+        fixture.set(trader, "expected", expected)
+        fixture.set(trader, "actionableWants", listOf(1511, 1779, 554).associateWith { id ->
+            WantedItemDefinition(id, -1, 1, -1, -1, WantedItemPriority.URGENT, WantedItemDefinition.DEFAULT_TAGS)
+        })
+
+        val selected = TradeBotScript::class.java
+            .getDeclaredMethod("fundedDirectBuyQuotes", Boolean::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(trader, true)
+
+        assertNotNull(selected)
+        val type = selected.javaClass
+        assertSame(expected[1], type.getDeclaredField("primary").apply { isAccessible = true }.get(selected))
+        assertEquals(listOf(expected[3], expected[4]),
+            type.getDeclaredField("urgent").apply { isAccessible = true }.get(selected))
+    }
+
+    @Test fun targetedCashPurchaseRequiresAnAffordableCarriedUnitAndMatchesNotes() {
+        val player = fixture.human()
+        val buyer = fixture.trader(player, coins = 100).bot
+        val seller = fixture.trader(player, coins = 0, purpose = BotTradePurpose.SELL, specific = false)
+        val market = BotMarketplace.VARROCK
+        val deadline = System.currentTimeMillis() + 60_000L
+        fun purchase() = TradeBotScript.buySpecific(buyer, 1779, 10, deadline, 5L) { true }
+
+        fixture.set(seller, "carriedOffer", mapOf(1780 to 10))
+        fixture.set(seller, "offering", listOf(BotTradeItem(Item(1779, 10), 5, BotTradePurpose.SELL, seller.bot)))
+        assertNotNull(market.reserveTradingSpot(seller))
+        try {
+            assertNull(purchase())
+            InventoryProductionFixtures.inventory(seller.bot, Item(1780, 1))
+            fixture.set(seller, "offering", listOf(BotTradeItem(Item(1779, 10), 6, BotTradePurpose.SELL, seller.bot)))
+            assertNull(purchase())
+            fixture.set(seller, "offering", listOf(BotTradeItem(Item(1779, 10), 5, BotTradePurpose.SELL, seller.bot)))
+            assertNotNull(purchase())
+            assertEquals(100, buyer.inventory.computeAmountForId(995))
+            assertEquals(1, seller.bot.inventory.computeAmountForId(1780))
+        } finally {
+            market.releaseTradingSpot(seller)
+        }
     }
 
     @Test fun cashlessSellersOfferOnlyTheExplicitRequestedCommodityAndRespectTheQuantity() {
