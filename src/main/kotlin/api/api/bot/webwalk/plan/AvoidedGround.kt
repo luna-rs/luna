@@ -12,7 +12,7 @@ import kotlin.math.max
  *
  * @author TheLining
  */
-class AvoidedGround(val spots: List<Spot>) {
+data class AvoidedGround(val spots: List<Spot>) {
 
     /**
      * A patch of ground: every tile of the plane of [centre] that is within [reach] tiles of it.

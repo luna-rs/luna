@@ -28,6 +28,7 @@ import game.obj.webs.Web
 import io.luna.game.model.Position
 import io.luna.game.model.mob.bot.Bot
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.*
@@ -35,7 +36,10 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -100,9 +104,27 @@ object WebWalker {
      */
     private const val PLANNER_THREADS = 2
 
-    private fun <T> enqueuePlan(kind: String, plan: () -> T): CompletableFuture<T> {
+    private val planQueue = WebWalkPlanQueue<Bot> { planPool.execute(it) }
+    private val directPlan = WebWalkPlanQueue.Kind<WebWalkPlan?>("direct")
+    private val tripPlan = WebWalkPlanQueue.Kind<TripPlan>("trip")
+    private val fromBankPlan = WebWalkPlanQueue.Kind<BankStandPlan?>("from_bank")
+    private val nearestBankPlan = WebWalkPlanQueue.Kind<WebWalkPlan?>("nearest_bank")
+    private val interactionPlan = WebWalkPlanQueue.Kind<WebWalkPlan?>("interaction")
+
+    /**
+     * Current movement goals on the game thread, including walks between planning stages.
+     */
+    private val walkIntents = IdentityHashMap<Bot, WalkIntent>()
+
+    /**
+     * Submits a plan keyed by its captured inputs. An explicit random source keeps its own planning call.
+     */
+    private fun <T> enqueuePlan(bot: Bot, kind: WebWalkPlanQueue.Kind<T>, inputs: List<Any>,
+                                forWalk: Boolean = true, random: Random? = null,
+                                plan: () -> T): CompletableFuture<T> {
+        if (random == null) return planQueue.submit(bot, kind, inputs, movement = forWalk, plan = plan)
         val queuedAt = WebWalkPlanningEvent.queuedAt()
-        return CompletableFuture.supplyAsync({ WebWalkPlanningEvent.measure(kind, queuedAt, plan) }, planPool)
+        return CompletableFuture.supplyAsync({ WebWalkPlanningEvent.measure(kind.label, queuedAt, plan) }, planPool)
     }
 
     /**
@@ -161,17 +183,22 @@ object WebWalker {
      *
      * @param bot The bot.
      * @param destination Where it is going.
-     * @param random Where the variation of the route comes from.
+     * @param random Where the variation of the route comes from, or `null` to share matching requests.
      * @return A future of the trip, or of `null` if the bot can't get there. It is completed on a thread of the pool, so
      * code that has to run on the game thread should continue on [io.luna.game.GameService.gameExecutor].
      */
-    fun planAsync(bot: Bot, destination: Position, random: Random = Random()): CompletableFuture<WebWalkPlan?> {
+    fun planAsync(bot: Bot, destination: Position, random: Random? = null): CompletableFuture<WebWalkPlan?> =
+        planAsync(bot, destination, random, forWalk = false)
+
+    private fun planAsync(bot: Bot, destination: Position, random: Random?, forWalk: Boolean): CompletableFuture<WebWalkPlan?> {
         // The web and the planner are made here the first time, on the game thread, rather than on the pool.
         val planner = planner
         val start = bot.position
         val snapshot = BotCapabilities.snapshot(bot, graph.teleports)
         val intelligence = bot.personality.intelligence
-        return enqueuePlan("direct") { planner.plan(start, destination, snapshot, intelligence, random) }
+        return enqueuePlan(bot, directPlan, listOf(start, destination, snapshot, intelligence), forWalk, random) {
+            planner.plan(start, destination, snapshot, intelligence, random ?: Random())
+        }
     }
 
     /**
@@ -182,12 +209,16 @@ object WebWalker {
      * @param bot The bot.
      * @param destination Where it is going.
      * @param bank The most of the bank that the trip may use. [BankAccess.NONE] plans with what the bot carries only.
-     * @param random Where the variation of the route comes from.
+     * @param random Where the variation of the route comes from, or `null` to share matching requests.
      * @return A future of the trip. It is completed on a thread of the pool, so code that has to run on the game thread
      * should continue on [io.luna.game.GameService.gameExecutor].
      */
     fun planTrip(bot: Bot, destination: Position, bank: BankAccess = BankAccess.ALL,
-                 random: Random = Random()): CompletableFuture<TripPlan> {
+                 random: Random? = null): CompletableFuture<TripPlan> =
+        planTrip(bot, destination, bank, random, forWalk = false)
+
+    private fun planTrip(bot: Bot, destination: Position, bank: BankAccess, random: Random?,
+                         forWalk: Boolean): CompletableFuture<TripPlan> {
         val trips = tripPlanner
         val start = bot.position
         // The bank is copied once, for the view and every snapshot.
@@ -202,8 +233,9 @@ object WebWalker {
         }
         val expected = expected(bot, destination, carried, tiers[BankAccess.ALL])
         val intelligence = bot.personality.intelligence
-        return enqueuePlan("trip") {
-            trips.plan(start, destination, carried, tiers, view, intelligence, random, expected)
+        val inputs = listOf(start, destination, bank, carried, tiers, view, intelligence, expected)
+        return enqueuePlan(bot, tripPlan, inputs, forWalk, random) {
+            trips.plan(start, destination, carried, tiers, view, intelligence, random ?: Random(), expected)
         }
     }
 
@@ -254,7 +286,8 @@ object WebWalker {
         val snapshot = BotCapabilities.snapshot(bot, graph.teleports, bank = access, banked = banked)
         val expected = (WebCrossing.expected(destination) - carried.flags).filter { it in snapshot.flags }.toSet()
         val intelligence = bot.personality.intelligence
-        return enqueuePlan("from_bank") {
+        val inputs = listOf(stand, destination, access, snapshot, carried, view, intelligence, expected)
+        return enqueuePlan(bot, fromBankPlan, inputs) {
             trips.fromBank(stand, destination, snapshot, carried, view, intelligence, expected = expected)
         }
     }
@@ -264,16 +297,21 @@ object WebWalker {
      * thread, because the bot is read as it is now, and the search is done on the position and the capabilities that it has now.
      *
      * @param bot The bot.
-     * @param random Where the variation of the route comes from.
+     * @param random Where the variation of the route comes from, or `null` to share matching requests.
      * @return A future of the trip, or of `null` if the bot can't get to a bank. It is completed on a thread of the pool, so
      * code that has to run on the game thread should continue on [io.luna.game.GameService.gameExecutor].
      */
-    fun planToNearestBankAsync(bot: Bot, random: Random = Random()): CompletableFuture<WebWalkPlan?> {
+    fun planToNearestBankAsync(bot: Bot, random: Random? = null): CompletableFuture<WebWalkPlan?> =
+        planToNearestBankAsync(bot, random, forWalk = false)
+
+    private fun planToNearestBankAsync(bot: Bot, random: Random?, forWalk: Boolean): CompletableFuture<WebWalkPlan?> {
         val planner = planner
         val start = bot.position
         val snapshot = BotCapabilities.snapshot(bot, graph.teleports)
         val intelligence = bot.personality.intelligence
-        return enqueuePlan("nearest_bank") { planner.planToNearestBank(start, snapshot, intelligence, random) }
+        return enqueuePlan(bot, nearestBankPlan, listOf(start, snapshot, intelligence), forWalk, random) {
+            planner.planToNearestBank(start, snapshot, intelligence, random ?: Random())
+        }
     }
 
     /**
@@ -320,11 +358,12 @@ object WebWalker {
                         bank: BankAccess = BankAccess.ALL, fallback: Boolean = true): WebWalkResult {
         require(attempts >= 1) { "attempts must be at least 1, was $attempts" }
         if (isWithin(bot.position, destination, radius)) {
+            supersedeWalk(bot)
             return WebWalkResult(true, "Already at the destination.")
         }
         missingData()?.let { return WebWalkResult(false, it) }
         return withAttempts(bot, attempts, fallback = fallback, destination = destination, radius = radius) {
-            walkOnce(bot, destination, radius, bank)
+            walkOnce(bot, destination, radius, bank, this)
         }
     }
 
@@ -336,17 +375,20 @@ object WebWalker {
     suspend fun webWalkToAny(bot: Bot, destinations: Collection<Position>): WebWalkResult {
         val stands = destinations.distinct()
         if (stands.isEmpty()) return WebWalkResult(false, "No valid interaction stands.")
-        if (bot.position in stands) return WebWalkResult(true, "Already at an interaction stand.")
+        if (bot.position in stands) {
+            supersedeWalk(bot)
+            return WebWalkResult(true, "Already at an interaction stand.")
+        }
         missingData()?.let { return WebWalkResult(false, it) }
-        return withAttempts(bot, 1, disableCombatReflex = false) {
+        return withAttempts(bot, 1, disableCombatReflex = false, goal = stands) {
             val activePlanner = planner
             val start = bot.position
             val snapshot = BotCapabilities.snapshot(bot, graph.teleports)
             val intelligence = bot.personality.intelligence
             val plan = try {
-                enqueuePlan("interaction") {
+                enqueuePlan(bot, interactionPlan, listOf(start, stands, snapshot, intelligence)) {
                     activePlanner.planToNearest(start, stands, snapshot, intelligence)
-                }.await()
+                }.await().also { ensureCurrent() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -380,10 +422,37 @@ object WebWalker {
         require(attempts >= 1) { "attempts must be at least 1, was $attempts" }
         missingData()?.let { return WebWalkResult(false, it) }
         graph.banks.firstOrNull { isWithin(bot.position, it.stand, radius) && it.questBank?.passes(bot) != false }?.let {
+            supersedeWalk(bot)
             return WebWalkResult(true, "Already at a bank.", bank = it)
         }
         return withAttempts(bot, attempts, fallback = fallback, radius = radius) {
-            walkToNearestBankOnce(bot, radius)
+            walkToNearestBankOnce(bot, radius, this)
+        }
+    }
+
+    private suspend fun supersedeWalk(bot: Bot) {
+        val inherited = coroutineContext[WalkIntent]
+        if (inherited?.bot === bot) {
+            inherited.ensureCurrent()
+            return
+        }
+        walkIntents.remove(bot)?.superseded = true
+        planQueue.supersede(bot)
+    }
+
+    /**
+     * Keeps retries and bank stages attached to the movement goal that started them.
+     *
+     * @author lare96
+     */
+    internal class WalkIntent(val bot: Bot, val goal: Any) : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<WalkIntent>
+
+        var callers = 0
+        var superseded = false
+
+        fun ensureCurrent() {
+            if (superseded) throw WebWalkPlanSupersededException()
         }
     }
 
@@ -397,46 +466,64 @@ object WebWalker {
      * @param fallback Whether terminal route failure can use recovery, after at least two attempts.
      * @param destination The final trip destination, or null to use the bank selected by the last attempt.
      * @param radius How close to the destination is close enough.
+     * @param goal The movement target, including an ordered list of stands for an interaction.
      * @param walk Walks once without teleport recovery.
      * @return How it went, which is that of the last attempt.
      */
     internal suspend fun withAttempts(bot: Bot, attempts: Int, disableCombatReflex: Boolean = true,
                                      fallback: Boolean = false, destination: Position? = null, radius: Int = 0,
-                                     walk: suspend () -> WebWalkResult): WebWalkResult {
+                                     goal: Any = destination ?: nearestBankPlan,
+                                     walk: suspend WalkIntent.() -> WebWalkResult): WebWalkResult {
+        val inherited = coroutineContext[WalkIntent]?.takeIf { it.bot === bot }
+        val intent = inherited ?: retainWalk(bot, goal)
+        intent.callers++
         val limit = if (fallback) maxOf(2, attempts) else attempts
-        val disabledBefore = bot.reflex.isDisableCombatReflex
-        val travellingBefore = bot.reflex.isTravelling
+        if (disableCombatReflex) bot.reflex.beginWebWalk()
         try {
-            if (disableCombatReflex) {
-                bot.reflex.isDisableCombatReflex = true
-                bot.reflex.isTravelling = !disabledBefore || travellingBefore
-            }
-            var attempt = 1
-            while (true) {
-                val result = walk()
-                if (result.success || result.failure == WebWalkFailure.INTERRUPTED) {
-                    return result.also(::recordWalkOutcome)
-                }
-                if (attempt >= limit) {
-                    bot.log("WebWalk: all $limit attempts failed. ${result.message}")
-                    val target = destination ?: result.bank?.stand
-                    val finalResult = if (fallback && target != null) {
-                        WebWalkRecovery.recover(bot, target, radius, result)
-                    } else result
-                    return finalResult.also(::recordWalkOutcome)
-                }
-                bot.log("WebWalk: attempt $attempt of $limit failed, planning again. ${result.message}")
-                attempt++
-                delay(1.seconds, 3.seconds)
-            }
+            // A leg can use an interaction approach, for example when opening the bank after reaching its stand.
+            return withContext(intent) { intent.tryWalk(limit, fallback, destination, radius, walk) }
+                .also(::recordWalkOutcome)
+        } catch (e: WebWalkPlanSupersededException) {
+            return WebWalkResult(false, e.message.orEmpty(), failure = WebWalkFailure.INTERRUPTED).also(::recordWalkOutcome)
         } catch (e: CancellationException) {
             WebWalkOutcomeEvent.record("cancelled")
             throw e
         } finally {
-            if (disableCombatReflex) {
-                bot.reflex.isDisableCombatReflex = disabledBefore
-                bot.reflex.isTravelling = travellingBefore
+            if (disableCombatReflex) bot.reflex.endWebWalk()
+            if (--intent.callers == 0 && walkIntents[bot] === intent) walkIntents.remove(bot)
+        }
+    }
+
+    private fun retainWalk(bot: Bot, goal: Any): WalkIntent {
+        val previous = walkIntents[bot]
+        if (previous?.goal == goal) return previous
+        val active = WalkIntent(bot, goal)
+        walkIntents[bot] = active
+        if (previous != null) {
+            previous.superseded = true
+            planQueue.supersede(bot)
+        }
+        return active
+    }
+
+    private suspend fun WalkIntent.tryWalk(limit: Int, fallback: Boolean, destination: Position?, radius: Int,
+                                           walk: suspend WalkIntent.() -> WebWalkResult): WebWalkResult {
+        var attempt = 1
+        while (true) {
+            ensureCurrent()
+            val result = walk()
+            ensureCurrent()
+            if (result.success || result.failure == WebWalkFailure.INTERRUPTED) return result
+            if (attempt >= limit) {
+                bot.log("WebWalk: all $limit attempts failed. ${result.message}")
+                val target = destination ?: result.bank?.stand
+                return if (fallback && target != null) {
+                    WebWalkRecovery.recover(bot, target, radius, result)
+                } else result
             }
+            bot.log("WebWalk: attempt $attempt of $limit failed, planning again. ${result.message}")
+            attempt++
+            delay(1.seconds, 3.seconds)
         }
     }
 
@@ -456,9 +543,10 @@ object WebWalker {
     private suspend fun walkOnce(bot: Bot,
                                  destination: Position,
                                  radius: Int,
-                                 bank: BankAccess): WebWalkResult {
+                                 bank: BankAccess,
+                                 intent: WalkIntent): WebWalkResult {
         val trip = try {
-            planTrip(bot, destination, bank).await()
+            planTrip(bot, destination, bank, random = null, forWalk = true).await().also { intent.ensureCurrent() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -472,7 +560,7 @@ object WebWalker {
                 follow(bot, trip.plan, destination, radius)
             }
 
-            is TripPlan.ViaBank -> walkByBank(bot, trip, destination, radius)
+            is TripPlan.ViaBank -> walkByBank(bot, trip, destination, radius, intent)
         }
     }
 
@@ -490,26 +578,28 @@ object WebWalker {
     private suspend fun walkByBank(bot: Bot,
                                    trip: TripPlan.ViaBank,
                                    destination: Position,
-                                   radius: Int): WebWalkResult {
+                                   radius: Int,
+                                   intent: WalkIntent): WebWalkResult {
         if (trip.bank.questBank?.passes(bot) == false) {
-            return walkCarried(bot, destination, radius, "the bank is unavailable")
+            return walkCarried(bot, destination, radius, "the bank is unavailable", intent)
         }
         bot.log("WebWalk: going by the bank ${trip.bank.id} (${trip.access}), ${compare(trip)}.")
         val toBank = follow(bot, trip.toBank, trip.bank.stand, 0)
+        intent.ensureCurrent()
         if (toBank.failure == WebWalkFailure.INTERRUPTED) return toBank
         if (!toBank.success) {
-            return walkCarried(bot, destination, radius, "could not get to the bank: ${toBank.message}")
+            return walkCarried(bot, destination, radius, "could not get to the bank: ${toBank.message}", intent)
         }
 
         // The trip from the bank is planned again, with the bot and its bank as they are now, before anything is withdrawn.
         val fromBank = try {
-            planFromBankAsync(bot, destination, trip.access).await()
+            planFromBankAsync(bot, destination, trip.access).await().also { intent.ensureCurrent() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logger.error("Could not plan a web walk from a bank for ${bot.username}!", e)
             return WebWalkResult(false, "Could not plan the trip from the bank: $e")
-        } ?: return walkCarried(bot, destination, radius, "there is no trip from the bank")
+        } ?: return walkCarried(bot, destination, radius, "there is no trip from the bank", intent)
         bot.log("WebWalk: from the bank: ${fromBank.plan}")
 
         val withdrawal = fromBank.withdrawal
@@ -518,21 +608,23 @@ object WebWalker {
             return follow(bot, fromBank.plan, destination, radius)
         }
         val items = fromBank.items ?: return walkCarried(bot, destination, radius,
-                                                         "${TripPlanner.describe(withdrawal.required)} from the bank doesn't fit in the inventory")
+                                                         "${TripPlanner.describe(withdrawal.required)} from the bank doesn't fit in the inventory",
+                                                         intent)
 
         val handler = bot.actionHandler
         if (!BankWithdrawal.openBank(bot, handler, trip.bank)) {
-            return walkCarried(bot, destination, radius, "could not open the bank")
+            return walkCarried(bot, destination, radius, "could not open the bank", intent)
         }
         val withdrawn = BankWithdrawal.withdraw(bot, handler, items)
         handler.widgets.clickCloseInterface()
         bot.log("WebWalk: withdrew ${withdrawn.joinToString { "${it.amount} x ${itemName(it.id)}" }}.")
+        intent.ensureCurrent()
 
         // The withdrawal only moved items from the bank to the inventory, so the trip from the bank still holds.
         val short = fromBank.needs.withdrawal(BotCapabilities.snapshot(bot, graph.teleports))
         if (short != null) {
             return walkCarried(bot, destination, radius,
-                               "still short of ${TripPlanner.describe(short.required)} after the bank").copy(withdrawn = withdrawn)
+                               "still short of ${TripPlanner.describe(short.required)} after the bank", intent).copy(withdrawn = withdrawn)
         }
         return follow(bot, fromBank.plan, destination, radius).copy(withdrawn = withdrawn)
     }
@@ -549,10 +641,12 @@ object WebWalker {
     private suspend fun walkCarried(bot: Bot,
                                     destination: Position,
                                     radius: Int,
-                                    why: String): WebWalkResult {
+                                    why: String,
+                                    intent: WalkIntent): WebWalkResult {
+        intent.ensureCurrent()
         bot.log("WebWalk: $why, so the trip is made with what the bot carries.")
         val plan = try {
-            planAsync(bot, destination).await()
+            planAsync(bot, destination, random = null, forWalk = true).await().also { intent.ensureCurrent() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -578,9 +672,9 @@ object WebWalker {
      * @param radius How close to the tile in front of the booth, in tiles on the same plane, is close enough.
      * @return How it went.
      */
-    private suspend fun walkToNearestBankOnce(bot: Bot, radius: Int): WebWalkResult {
+    private suspend fun walkToNearestBankOnce(bot: Bot, radius: Int, intent: WalkIntent): WebWalkResult {
         val plan = try {
-            planToNearestBankAsync(bot).await()
+            planToNearestBankAsync(bot, random = null, forWalk = true).await().also { intent.ensureCurrent() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

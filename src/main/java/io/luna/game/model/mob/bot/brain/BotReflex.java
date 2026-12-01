@@ -71,6 +71,13 @@ public final class BotReflex {
     private boolean travelling;
 
     /**
+     * Overlapping web walks share the first walk's suppression until all have finished.
+     */
+    private int webWalks;
+    private boolean combatReflexBeforeWebWalk;
+    private boolean travellingBeforeWebWalk;
+
+    /**
      * The attackers already weighed on the current walk, keyed by NPC instance and spawn count.
      */
     private final Map<Npc, Integer> roadAttackers = new IdentityHashMap<>();
@@ -284,6 +291,28 @@ public final class BotReflex {
     public void setTravelling(boolean travelling) {
         this.travelling = travelling;
         if (!travelling) roadAttackers.clear();
+    }
+
+    /**
+     * Holds the suppression for a web walk on the game thread.
+     */
+    public void beginWebWalk() {
+        if (webWalks++ == 0) {
+            combatReflexBeforeWebWalk = disableCombatReflex;
+            travellingBeforeWebWalk = travelling;
+            setDisableCombatReflex(true);
+            setTravelling(!combatReflexBeforeWebWalk || travellingBeforeWebWalk);
+        }
+    }
+
+    /**
+     * Releases a web walk's suppression on the game thread.
+     */
+    public void endWebWalk() {
+        if (--webWalks == 0) {
+            setDisableCombatReflex(combatReflexBeforeWebWalk);
+            setTravelling(travellingBeforeWebWalk);
+        }
     }
 
     /**

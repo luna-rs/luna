@@ -26,6 +26,15 @@ internal class WebWalkPlanningEvent : Event() {
 
         fun queuedAt(): Long? = if (type.isEnabled) System.nanoTime() else null
 
+        fun disposition(kind: String, outcome: String, queuedAt: Long? = null) {
+            if (!type.isEnabled) return
+            val event = WebWalkPlanningEvent()
+            event.kind = kind
+            event.outcome = outcome
+            if (queuedAt != null) event.queueWait = System.nanoTime() - queuedAt
+            event.commit()
+        }
+
         inline fun <T> measure(kind: String, queuedAt: Long?, plan: () -> T): T {
             if (queuedAt == null) return plan()
             val event = WebWalkPlanningEvent()

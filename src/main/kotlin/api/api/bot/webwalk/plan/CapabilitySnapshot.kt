@@ -24,14 +24,14 @@ import api.bot.webwalk.model.Requirements
  *
  * @author Hydrozoa
  */
-class CapabilitySnapshot(val skillLevels: Map<Int, Int> = emptyMap(),
-                         val items: Map<Int, Int> = emptyMap(),
-                         val flags: Set<String> = emptySet(),
-                         val wildernessLevel: Int = 0,
-                         val usableTeleports: Set<String> = emptySet(),
-                         val charges: Map<String, Int> = emptyMap(),
-                         val teleportSpends: Map<String, Spend> = emptyMap(),
-                         val avoided: AvoidedGround = AvoidedGround.NONE) {
+data class CapabilitySnapshot(val skillLevels: Map<Int, Int> = emptyMap(),
+                              val items: Map<Int, Int> = emptyMap(),
+                              val flags: Set<String> = emptySet(),
+                              val wildernessLevel: Int = 0,
+                              val usableTeleports: Set<String> = emptySet(),
+                              val charges: Map<String, Int> = emptyMap(),
+                              val teleportSpends: Map<String, Spend> = emptyMap(),
+                              val avoided: AvoidedGround = AvoidedGround.NONE) {
 
     companion object {
 
