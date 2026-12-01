@@ -37,6 +37,12 @@ import static com.google.common.base.Preconditions.checkArgument;
 public final class WalkingQueue {
 
     /**
+     * How many of its last steps a mob may walk back to rejoin a path that was computed from where it stood before
+     * them.
+     */
+    private static final int MAX_WALK_BACK = 8;
+
+    /**
      * A bounded route prepared without changing its queue, ready to install from its original position.
      *
      * @author lare96
@@ -106,6 +112,11 @@ public final class WalkingQueue {
      * or snapping.
      */
     private final Deque<Position> history = new ArrayDeque<>();
+
+    /**
+     * The tile the mob stood on before the oldest step in {@link #history}, or {@code null} while there is none.
+     */
+    private Position historyStart;
 
     /**
      * The last individual step and the follow destination seen before it changed this tick.
@@ -329,6 +340,85 @@ public final class WalkingQueue {
     }
 
     /**
+     * Prepares a path that was computed from {@code start} for a mob that has walked on since. The first waypoint
+     * of a path is reached in a straight line that no pathfinder checked from anywhere but {@code start}. If that
+     * line is blocked from where the mob stands now, the mob first walks back to {@code start} over the tiles it just
+     * walked, and follows the path from there.
+     *
+     * @param start The tile the path was computed from.
+     * @param path The path as waypoints.
+     * @return The path to hand to {@link #replacePath(Deque)}. It is empty if the straight line is blocked and
+     * {@code start} is not among the tiles the mob just walked.
+     */
+    public Deque<Position> rejoin(Position start, Deque<Position> path) {
+        Position position = mob.getPosition();
+        if (path == null || path.isEmpty() || position.equals(start) || unblocked(position, path.peek())) {
+            return path;
+        }
+        Deque<Position> joined = new ArrayDeque<>();
+        if (walkBack(start, joined)) {
+            joined.addAll(path);
+        }
+        return joined;
+    }
+
+    /**
+     * Collects the tiles the mob just walked, newest first, back to one of them.
+     *
+     * @param tile The tile to walk back to.
+     * @param steps Receives the tiles to walk, ending on {@code tile}.
+     * @return {@code false} if {@code tile} is not among the mob's last {@link #MAX_WALK_BACK} steps, with
+     * {@code steps} left empty.
+     */
+    private boolean walkBack(Position tile, Deque<Position> steps) {
+        Position newer = mob.getPosition();
+        if (!newer.equals(history.peekLast())) {
+            return false;
+        }
+        Iterator<Position> previous = history.descendingIterator();
+        previous.next();
+        boolean pastHistory = false;
+        while (steps.size() < MAX_WALK_BACK && !pastHistory) {
+            Position older;
+            if (previous.hasNext()) {
+                older = previous.next();
+            } else {
+                older = historyStart;
+                pastHistory = true;
+            }
+            if (older == null || older.getZ() != newer.getZ() || !isAdjacent(newer, older)) {
+                break;
+            }
+            steps.add(older);
+            if (older.getX() == tile.getX() && older.getY() == tile.getY()) {
+                return true;
+            }
+            newer = older;
+        }
+        steps.clear();
+        return false;
+    }
+
+    /**
+     * Determines if live collision lets the mob walk the straight line that is filled in between two tiles.
+     *
+     * @param from The tile the line starts on.
+     * @param to The tile the line ends on.
+     * @return {@code true} if every step of the line is allowed.
+     */
+    private boolean unblocked(Position from, Position to) {
+        Position[] last = {from};
+        return visitSegment(from, to, next -> {
+            Position step = next.setZ(from.getZ());
+            if (!collisionAllows(last[0], Direction.between(last[0], step))) {
+                return false;
+            }
+            last[0] = step;
+            return true;
+        });
+    }
+
+    /**
      * Replaces the path and the collision mode together.
      *
      * @param path The path to queue.
@@ -421,6 +511,7 @@ public final class WalkingQueue {
     public void clear() {
         current.clear();
         history.clear();
+        historyStart = null;
         forced = false;
     }
 
@@ -441,6 +532,9 @@ public final class WalkingQueue {
      * A second running step updates the trail without changing the view seen by other players this tick.
      */
     private void recordStep(Position from, Position to) {
+        if (history.isEmpty()) {
+            historyStart = from;
+        }
         history.add(to);
         if (mob instanceof Player) {
             long tick = mob.getWorld().getCurrentTick();
@@ -559,6 +653,7 @@ public final class WalkingQueue {
             return true;
         });
         history.clear();
+        historyStart = null;
     }
 
     /**
@@ -679,9 +774,17 @@ public final class WalkingQueue {
      * @return {@code true} if the step is allowed.
      */
     private boolean allowsStep(Position from, Direction direction) {
-        if (forced) {
-            return true;
-        }
+        return forced || collisionAllows(from, direction);
+    }
+
+    /**
+     * Determines if live collision lets the mob take a step, for its current size and routing strategy.
+     *
+     * @param from The tile the step is taken from.
+     * @param direction The direction of the step.
+     * @return {@code true} if nothing blocks the step.
+     */
+    private boolean collisionAllows(Position from, Direction direction) {
         return mob.getWorld().getCollisionManager()
                 .traversable(from, mob.getType(), direction, mob.size(), mob.getRouteStrategy());
     }
