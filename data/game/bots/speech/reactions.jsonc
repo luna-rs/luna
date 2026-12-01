@@ -103,11 +103,62 @@
  * RARE_DROP:
  * Lines a bot may say after receiving a rare or valuable drop. Use <drop> as the drop-name placeholder.
  *
+ * RECORD_BOSS:
+ * Lines a bot may say after its first kill of a boss. Use <boss> to name the boss.
+ *
+ * RECORD_DROP:
+ * Lines a bot may say after a drop worth more than any it remembers, following its RARE_DROP line. Use <drop> as the
+ * drop-name placeholder.
+ *
+ * RECORD_FIRST_KILL:
+ * Lines a bot may say after the first player it kills.
+ *
+ * RECORD_KILLS:
+ * Lines a bot may say after reaching a round number of player kills. Use <kills> to reference the number in words,
+ * such as "50 kills".
+ *
+ * RECORD_WORTH:
+ * Lines a bot may say when a session leaves everything it owns worth a round sum for the first time. Use <worth> to
+ * reference the sum, such as "1m".
+ *
  * REVENGE:
  * Lines a bot may say as it attacks a player it holds a grudge against.
  *
  * SCAMMED:
  * Lines a bot may say after being scammed. Use <name> as the scammer-name placeholder.
+ *
+ * SELF_DEATHS:
+ * Lines a bot may say when a real player asks how often it has died, if it has. Use <times> to reference how often,
+ * such as "once", "twice" or "like 40 times", and <monster> for the monster that has killed it most, in the plural. A
+ * line whose <monster> the bot doesn't have is skipped.
+ *
+ * SELF_DEATHS_NONE:
+ * Lines a bot may say when asked how often it has died, if it has not, or will not admit to it.
+ *
+ * SELF_DROP:
+ * Lines a bot may say when a real player asks about its best drop, or about its drops lately. Use <drop> as the
+ * drop-name placeholder and <from> for the monster it came from, in the plural. A line whose <from> the bot doesn't
+ * have is skipped. The item's name can be singular or plural, so lines put no "a" or "an" before it.
+ *
+ * SELF_DROP_NONE:
+ * Lines a bot may say when asked about its drops, if it remembers none.
+ *
+ * SELF_KILLS:
+ * Lines a bot may say when a real player asks how many players it has killed, if it has killed any. Use <kills> to
+ * reference its kills in words, such as "14 kills" or "like 40 kills", and <deaths> for the times a player has killed
+ * it, such as "9 deaths". A line whose <deaths> the bot doesn't have is skipped.
+ *
+ * SELF_KILLS_NONE:
+ * Lines a bot may say when asked how many players it has killed, if it has killed none. Use <deaths> for the times a
+ * player has killed it. A line whose <deaths> the bot doesn't have is skipped.
+ *
+ * SELF_PLAYED:
+ * Lines a bot may say when a real player asks how long it has played. Use <played> to reference how long, such as
+ * "3 weeks" or "2 months", and <since> for the month it started in. A line whose <since> the bot doesn't have is
+ * skipped.
+ *
+ * SELF_PLAYED_NEW:
+ * Lines a bot may say when asked how long it has played, if its account is a few days old.
  */
 {
   "CALLED": [
@@ -39297,6 +39348,78 @@
     "lets gooo, finally pulled the <drop>!",
     "lets gooo, finally pulled this <drop>"
   ],
+  "RECORD_BOSS": [
+    "first <boss> kill!",
+    "finally killed <boss>",
+    "omg i killed <boss>",
+    "woot first <boss> kill",
+    "<boss> down!!",
+    "yes! got <boss>",
+    "my first <boss> kill",
+    "killed <boss> for the first time",
+    "finally got a <boss> kill",
+    "w00t <boss> dead",
+    "cant believe i killed <boss>",
+    "first time killing <boss> lol"
+  ],
+  "RECORD_DROP": [
+    "best drop ive ever had",
+    "thats my best drop",
+    "best drop yet!",
+    "<drop> is my best drop ever",
+    "never had a drop that good",
+    "my best drop so far",
+    "new best drop lol",
+    "finally a good drop",
+    "best thing ive ever got",
+    "<drop>!! best drop ive had",
+    "omg best drop ever",
+    "luckiest drop ive had",
+    "thats the best ive got so far",
+    "best drop ive got yet"
+  ],
+  "RECORD_FIRST_KILL": [
+    "my first kill!",
+    "first pk!!",
+    "omg my first kill",
+    "woot first kill",
+    "finally got a kill",
+    "yes!! first kill",
+    "first kill ever lol",
+    "i actually killed someone",
+    "my first pk woot",
+    "w00t got my first kill",
+    "cant believe i won",
+    "first kill gf"
+  ],
+  "RECORD_KILLS": [
+    "thats <kills>",
+    "<kills> now",
+    "<kills>!",
+    "woot <kills>",
+    "just hit <kills>",
+    "<kills> lol",
+    "thats <kills> now",
+    "<kills> and counting",
+    "finally <kills>",
+    "w00t <kills>",
+    "<kills> so far",
+    "up to <kills>"
+  ],
+  "RECORD_WORTH": [
+    "finally worth <worth>",
+    "woot <worth> bank",
+    "my bank is <worth> now",
+    "<worth> bank finally",
+    "just hit <worth>",
+    "finally hit <worth>",
+    "im worth <worth> now lol",
+    "yes! <worth>",
+    "<worth> total now",
+    "w00t <worth>",
+    "made it to <worth>",
+    "got <worth> now"
+  ],
   "REVENGE": [
     "remember me?",
     "payback",
@@ -39943,5 +40066,134 @@
     "scammed and done now",
     "done after that scam",
     "<name> made me done"
+  ],
+  "SELF_DEATHS": [
+    "<times>",
+    "<times> lol",
+    "<times> i think",
+    "died <times>",
+    "ive died <times>",
+    "<times> so far",
+    "<times>.. mostly <monster>",
+    "<times>, <monster> keep killing me",
+    "died <times>, mostly to <monster>",
+    "<times> :(",
+    "<times>, i hate <monster>",
+    "<times>, dont ask",
+    "died <times> now",
+    "<times>, <monster> mostly",
+    "<times> lol dont ask"
+  ],
+  "SELF_DEATHS_NONE": [
+    "never",
+    "never died",
+    "not yet lol",
+    "havent died yet",
+    "0",
+    "none",
+    "never lol",
+    "i dont die",
+    "not once",
+    "nope never"
+  ],
+  "SELF_DROP": [
+    "<drop>",
+    "<drop> lol",
+    "<drop> from <from>",
+    "got <drop> from <from>",
+    "<drop>, got it from <from>",
+    "<drop> i think",
+    "probably <drop>",
+    "<drop> off <from>",
+    "got <drop>",
+    "just <drop>",
+    "<from> gave me <drop>",
+    "only <drop> lol",
+    "<drop> thats about it",
+    "yeah <drop>",
+    "<drop> :)",
+    "i got <drop> from <from>",
+    "<drop>, from <from>",
+    "<drop> was nice"
+  ],
+  "SELF_DROP_NONE": [
+    "nothing good",
+    "nope",
+    "nothing lol",
+    "just bones",
+    "no luck",
+    "nah nothing",
+    "i never get drops",
+    "nothing yet",
+    "not really",
+    "nothing worth anything",
+    "bones and coins lol",
+    "i wish"
+  ],
+  "SELF_KILLS": [
+    "<kills>",
+    "<kills> lol",
+    "<kills> so far",
+    "<kills> i think",
+    "got <kills>",
+    "ive got <kills>",
+    "<kills> and <deaths>",
+    "<kills>, <deaths>",
+    "<kills> but <deaths> lol",
+    "<kills>.. and <deaths>",
+    "only <kills>",
+    "<kills> now",
+    "<kills> maybe",
+    "<kills> <deaths>",
+    "<kills>, died a few times too",
+    "<kills> and counting"
+  ],
+  "SELF_KILLS_NONE": [
+    "none",
+    "0 lol",
+    "i dont pk",
+    "never pked",
+    "none yet",
+    "0",
+    "havent killed anyone",
+    "none, <deaths> tho",
+    "0 kills <deaths> lol",
+    "none.. <deaths> tho lol",
+    "not a pker",
+    "nobody yet",
+    "never killed anyone",
+    "im no pker lol"
+  ],
+  "SELF_PLAYED": [
+    "<played>",
+    "about <played>",
+    "<played> or so",
+    "like <played>",
+    "since <since>",
+    "started in <since>",
+    "<played> now",
+    "<played> i think",
+    "been playing <played>",
+    "been on since <since>",
+    "<played>, started in <since>",
+    "made this acc in <since>",
+    "only <played>",
+    "<played> lol",
+    "around <played>",
+    "<since> i think"
+  ],
+  "SELF_PLAYED_NEW": [
+    "just started",
+    "im new",
+    "few days",
+    "only a few days",
+    "just made this acc",
+    "started this week",
+    "couple days lol",
+    "im pretty new",
+    "not long",
+    "new acc",
+    "just started lol",
+    "like 2 days"
   ]
 }

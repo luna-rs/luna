@@ -12,6 +12,7 @@ import engine.bot.coordinator.RuneRunningCoordinator;
 import engine.bot.coordinator.PkCoverage;
 import engine.bot.economy.BotProductionMetrics;
 import engine.bot.economy.BotProductionMetrics.GeneralProfitStart;
+import engine.bot.speech.BotSelf;
 import game.bot.scripts.CannonBotSupport;
 import game.bot.scripts.RecoverCannonBotScript;
 import game.bot.scripts.BankCleanupBotScript;
@@ -38,8 +39,9 @@ import static api.bot.script.BotDiaryKt.standing;
  * and delegate execution to coordinators or scripts instead of performing detailed gameplay logic directly.
  * <p>
  * Each activity the brain chooses is a session in the bot's {@link BotDiaryMemory diary}, from the choice until the
- * brain is next asked for work. A session that closes tells the bot's outlook how it left the bot's wealth. Each
- * time the brain is asked, the bot's goals are checked and set where it has none.
+ * brain is next asked for work. A session that closes tells the bot's outlook how it left the bot's wealth, and its
+ * memory of itself what it is now worth. Each time the brain is asked, the bot's goals are checked and set where it
+ * has none.
  *
  * @author lare96
  */
@@ -98,9 +100,11 @@ public class BotBrain {
         // The brain is only asked while the script stack is empty, so whatever the last choice started is over.
         BotDiaryMemory diary = bot.getMemory().getDiary();
         BotFood.closing(bot);
-        BotDiaryMemory.Closed closed = diary.isOpen() ? diary.end(standing(bot)) : null;
+        BotDiaryMemory.Standing standing = diary.isOpen() ? standing(bot) : null;
+        BotDiaryMemory.Closed closed = standing != null ? diary.end(standing) : null;
         if (closed != null) {
             bot.getMemory().getOutlook().sessionEnded(closed.wealth());
+            BotSelf.worth(bot, standing.wealth());
         }
         if (closed != null && !closed.started() && closed.jobSelected()) {
             BotProductionMetrics.recordGeneralProfitStart(GeneralProfitStart.SELECTED_JOB_EXITED_EARLY);

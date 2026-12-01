@@ -145,7 +145,8 @@ object BotReactions {
      * Death reduces happiness, with lower-confidence bots having a chance to lose additional happiness. It also scares
      * the bot for 10 minutes, the less confident the more, and stays in its outlook for the day. The bot then queues a
      * [ReactionSpeech.DIED] line after a randomized delay, or sometimes a [ReactionSpeech.DIED_AGAIN] line if this
-     * isn't its first death of the day. Dying with no food on it teaches the bot to keep some.
+     * isn't its first death of the day. Dying with no food on it teaches the bot to keep some. The death is added to
+     * the bot's lifetime count.
      *
      * @param died The bot that died.
      * @param killer The mob that killed this bot.
@@ -166,6 +167,7 @@ object BotReactions {
         died.memory.outlook.felt(if (killer is Player) BotOutlookMemory.Event.KILLED_BY_PLAYER
                                  else BotOutlookMemory.Event.KILLED_BY_MONSTER)
         BotFood.learnFromDeath(died)
+        BotSelf.died(died, killer)
 
         val again = deathsToday(died) >= 2 && rand(DIED_AGAIN_CHANCE)
         val text = BotReactionSpeechPool.take(died, if (again) ReactionSpeech.DIED_AGAIN else ReactionSpeech.DIED)
@@ -192,6 +194,7 @@ object BotReactions {
      * and stays in its outlook for the day.
      * Killing a threatening NPC increases happiness by 0.10 and reduces greed by 0.10 for ten minutes.
      * Difficulty uses full-health capabilities so the dead victim and supplies spent winning cannot change the reward.
+     * The kill is added to the bot's lifetime count, and a first or a round number of kills may get a line.
      *
      * @param killer The bot that made the kill.
      * @param victim The mob it killed.
@@ -204,6 +207,7 @@ object BotReactions {
         } else if (victim is Npc) {
             killer.monsterMemory.killed(victim)
         }
+        BotSelf.killed(killer, victim)
         if (victim is Player || killer.actionHandler.combat.isThreat(victim, BotCombatThreat.Context.ACHIEVEMENT)) {
             val playerKill = victim is Player
             val expire = minutesFromNow(if (playerKill) 60 else 10)
@@ -360,7 +364,8 @@ object BotReactions {
      *
      * Rare drops make the receiving bot happier and slightly less greedy, and lift its outlook for the day. The drop
      * name is stored before speech is selected, allowing [ReactionSpeech.RARE_DROP] lines to resolve the `<drop>`
-     * placeholder. Social bots may use an item nickname instead of the full item name.
+     * placeholder. Social bots may use an item nickname instead of the full item name. The bot remembers the drop,
+     * and says so after that line if it is the best it has had.
      *
      * Nearby unhappy bots become slightly greedier after seeing the drop, simulating jealousy and desire for valuable
      * loot.
@@ -372,6 +377,7 @@ object BotReactions {
         bot.emotions.add(EmotionalTrigger(EmotionType.GREEDY, -0.25))
         bot.emotions.add(EmotionalTrigger(EmotionType.HAPPY, 0.25))
         bot.memory.outlook.felt(BotOutlookMemory.Event.RARE_DROP)
+        BotSelf.dropped(bot, item)
         bot.lastRareDrop =
             if (rand(bot.personality.social)) ItemNicknameDefinition.getNickname(item.id)
             else item.itemDef.name.lowercase()
@@ -394,9 +400,12 @@ object BotReactions {
      * an [ReactionSpeech.SCAMMED] line. This gives scam outcomes visible social feedback and helps nearby bot behavior
      * feel more reactive.
      *
+     * The bot remembers the first time it was cheated, and counts every time.
+     *
      * @param bot The bot that was scammed.
      */
     fun reactToScammed(bot: Bot) {
+        BotSelf.cheated(bot)
         if (rand(bot.personality.social)) {
             val text = BotReactionSpeechPool.take(bot, ReactionSpeech.SCAMMED)
             val delay = rand(4, 12)
