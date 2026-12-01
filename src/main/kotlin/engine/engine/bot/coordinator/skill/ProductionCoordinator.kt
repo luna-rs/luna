@@ -58,7 +58,7 @@ object ProductionCoordinator : BotCoordinator {
 
     internal fun selectSkill(bot: Bot, skill: Int, mode: ProductionMode, duration: Duration,
                              deficits: Map<Int, Int>): BotScript? {
-        return when (skill) {
+        val production = when (skill) {
             SKILL_RUNECRAFTING -> RunecraftingScriptFactory.getProductionScript(bot, mode, duration, deficits)
             SKILL_FARMING -> FarmingScriptFactory.getProductionScript(bot, mode, duration, deficits)
             else -> {
@@ -69,6 +69,8 @@ object ProductionCoordinator : BotCoordinator {
                     duration = duration, mode = mode, outputDeficits = deficits)
             }
         }
+        return production ?: ProductionGathering.forSkill(bot, skill, bot.skill(skill).staticLevel, duration,
+            wantedProducts = deficits.keys.takeIf { mode == ProductionMode.PRODUCTION })
     }
 
     internal fun recipeWeight(bot: Bot, fraction: Double, workTicks: Double, stocked: Boolean,

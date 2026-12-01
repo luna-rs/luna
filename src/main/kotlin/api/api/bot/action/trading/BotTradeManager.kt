@@ -402,7 +402,8 @@ object BotTradeManager {
             .filter { !it.isDynamic && it.itemDef.isTradeable }
             .map { it.itemDef.unnotedId.orElse(it.id) }.filter { it != 995 && it != 0 }.distinct()
         for (id in ids) {
-            val retained = (retainedStock[id] ?: 0).coerceAtLeast(0)
+            val retained = maxOf(retainedStock[id] ?: 0,
+                if (GatheringLiquidity.isEssence(id)) GatheringLiquidity.ESSENCE_WORKING_STOCK else 0)
             val note = itemDef(id).notedId.orElse(-1)
             val owned = bot.itemTracker.count(id).toLong() + if (note == -1) 0L else bot.itemTracker.count(note).toLong()
             val count = minOf(transferableAmount(bot, id),
@@ -613,7 +614,8 @@ object BotTradeManager {
         }.sumOf { it.amount.toLong() }
         val owned = bot.totalItemAmount(base).toLong() + onOffer
         val transferable = transferableAmount(bot, base).toLong() + onOffer
-        val reserve = maxOf(reserves[base] ?: 0, BotSeasonalItems.reserve(bot, base))
+        val reserve = maxOf(reserves[base] ?: 0, BotSeasonalItems.reserve(bot, base),
+            if (GatheringLiquidity.isEssence(base)) GatheringLiquidity.ESSENCE_WORKING_STOCK else 0)
         val potionLimit = PotionFamily.forId(base)?.let { family ->
             val wanted = BotPotionDemand.reserveDoses(bot, family).toLong()
             if (wanted <= 0L) Long.MAX_VALUE else {

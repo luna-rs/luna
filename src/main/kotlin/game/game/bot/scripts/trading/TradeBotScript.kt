@@ -376,13 +376,14 @@ class TradeBotScript(bot: Bot,
      * Counts physical advertised competition without assuming an unprepared bank stack is for sale.
      */
     internal fun profitGatheringSupply(id: Int): BotTradeItem? {
-        if (fundedSale != null || buying || !prepared || forceBanking || bot.scriptStack.current() !== this ||
+        if (fundedSale?.advertiseStock == false || buying || !prepared || forceBanking || bot.scriptStack.current() !== this ||
             !marketplace.contains(bot.position)) return null
         val quote = offering.firstOrNull { unnotedId(it.item.id) == id && it.price > 0L } ?: return null
         val amount = carriedOffer.filterKeys { unnotedId(it) == id }.entries.sumOf { (heldId, amount) ->
             minOf(amount, bot.inventory.computeNonDynamicAmountForId(heldId))
         }
-        return if (amount > 0) BotTradeItem(Item(id, amount), quote.price, purpose, bot) else null
+        val available = minOf(amount, quote.item.amount, fundedSale?.remaining ?: Int.MAX_VALUE)
+        return if (available > 0) BotTradeItem(Item(id, available), quote.price, purpose, bot) else null
     }
 
     /**
@@ -1366,7 +1367,10 @@ class TradeBotScript(bot: Bot,
                 }
             }
         }
-        return matching + eligible.filterNot { it in matching }
+        val remaining = eligible.filterNot { it in matching }
+        return matching + if (buying) remaining else remaining.sortedByDescending {
+            GatheringLiquidity.isEssence(it.item.id) && GatheringLiquidity.listingRoom(bot, it.item.id) > 0
+        }
     }
 
     /**

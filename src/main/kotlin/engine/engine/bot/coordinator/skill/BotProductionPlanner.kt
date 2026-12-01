@@ -123,6 +123,8 @@ object BotProductionPlanner {
         val now = System.currentTimeMillis()
         val ordered = recipes.sortedWith(compareByDescending<ProductionRecipe> { it.key == failed?.recipe?.key }
             .thenByDescending { it.experience })
+        (ProductionGathering.forRecipes(bot, ordered.asSequence(), duration) as? CutTreeBotScript)
+            ?.let { return it.also { it.trainingGoal = skill } }
         for (recipe in ordered) {
             if (deferred[recipe.key]?.after?.let { it > now } == true) continue
             val tree = Tree.entries.firstOrNull { it.logId in recipe.materials && it.level <= woodcuttingLevel }

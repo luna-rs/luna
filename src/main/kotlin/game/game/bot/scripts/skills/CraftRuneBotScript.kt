@@ -21,6 +21,7 @@ import api.predef.ext.*
 import com.google.gson.JsonObject
 import engine.bot.coordinator.RuneRunningCoordinator
 import engine.bot.coordinator.skill.BotProductionPlanner
+import engine.bot.coordinator.skill.ProductionGathering
 import engine.bot.coordinator.skill.RunecraftingScriptFactory
 import engine.bot.economy.BotProductionMetrics
 import engine.bot.economy.BotProductionMetrics.RunecraftingStage
@@ -242,7 +243,19 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
         }
     }
 
-    override fun prepareMissingPlannedSupplies(plan: ProductionPlan): Boolean = tryAlternative(plan)
+    override fun prepareMissingPlannedSupplies(plan: ProductionPlan): Boolean {
+        if (tryAlternative(plan)) return true
+        if (plan.saleGuard != null || bot.inWilderness() || inAbyss() || !isActionSafe() || isPaused() || isTerminated())
+            return false
+        val craftingRune = rune ?: return false
+        if (compatibleEssence(bot, craftingRune) != null) return false
+        val gathering = ProductionGathering.forSkill(bot, SKILL_RUNECRAFTING, bot.runecrafting.staticLevel,
+            remainingDuration(), wantedProducts = setOf(craftingRune.id)) ?: return false
+        gathering.trainingGoal = trainingGoal
+        bot.scriptStack.softPushHead(gathering)
+        stop()
+        return true
+    }
 
     private fun tryAlternative(plan: ProductionPlan, altarUnavailable: Boolean = false): Boolean {
         if (plan.saleGuard != null || plan.completedOperations > 0 || !plan.recipe.key.startsWith("runecraft:") ||

@@ -7,6 +7,7 @@ import api.bot.script.recentEscape
 import game.player.item.consume.food.Food as CookedFood
 import game.skill.cooking.cookFood.Food as RawFood
 import api.bot.action.trading.ProfitGatheringDemand
+import api.bot.action.trading.GatheringLiquidity
 import game.skill.Skills
 import api.bot.zone.SubZone
 import api.predef.*
@@ -255,7 +256,7 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
     ): BotScript = profitCandidate(bot, level)?.start(zones) ?: VoidBotScript(bot)
 
     internal fun profitCandidate(bot: Bot, level: Int, marketOnly: Boolean = false,
-                                 items: Set<Int>? = null): GatheringOpportunity? {
+                                 items: Set<Int>? = null, personal: Boolean = false): GatheringOpportunity? {
         val choices = linkedMapOf<Tool, ProfitGatheringDemand.Quote>()
         val destinations = HashMap<Tool, List<SubZone>>()
         for (tool in BOT_TOOLS) {
@@ -283,8 +284,8 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
             val baitPerAttempt = bait * if (tool == KARAMBWAN_VESSEL) 1.0 else probabilities.values.sum()
             val outputs = probabilities.mapNotNull { (id, probability) ->
                 if (probability <= 0.0 || items != null && id !in items) null
-                else ProfitGatheringDemand.quote(bot, id,
-                    tool.delay.toDouble() / probability, baitPerAttempt / probability, marketOnly = marketOnly)
+                else GatheringLiquidity.ordinaryOrShortage(bot, id, tool.delay.toDouble() / probability,
+                    baitPerAttempt / probability, marketOnly = marketOnly, personal = personal)
             }
             val best = outputs.maxByOrNull { it.score } ?: continue
             choices[tool] = best.copy(score = outputs.sumOf { it.score })

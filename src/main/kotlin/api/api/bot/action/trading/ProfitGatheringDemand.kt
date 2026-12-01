@@ -19,7 +19,9 @@ internal object ProfitGatheringDemand {
      * @author lare96
      */
     data class Quote(val itemId: Int, val quantity: Int, val minimumUnitPrice: Long, val score: Double,
-                     val marketOnly: Boolean = false)
+                     val marketOnly: Boolean = false, val shortage: GatheringLiquidity.Shortage? = null)
+
+    const val NORMAL_QUANTITY = 56
 
     /**
      * Keeps personality variation among economically useful alternatives rather than level ranking.
@@ -31,7 +33,7 @@ internal object ProfitGatheringDemand {
 
     internal fun capacity(demand: Long, supply: Long, owned: Long, promised: Long): Int =
         (demand.coerceAtLeast(0L) - supply.coerceAtLeast(0L) - owned.coerceAtLeast(0L) -
-            promised.coerceAtLeast(0L)).coerceIn(0L, 56L).toInt()
+            promised.coerceAtLeast(0L)).coerceIn(0L, NORMAL_QUANTITY.toLong()).toInt()
 
     fun inputPrice(bot: Bot, id: Int): Double = bot.world.economy.getPrice(id).toDouble().coerceAtLeast(0.0)
 

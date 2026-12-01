@@ -88,10 +88,10 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
          * Carries new goods only, leaving prior and personally retained stock in the account.
          */
         internal fun createForOutput(bot: Bot, planId: String, itemId: Int, amount: Int, minimumUnitPrice: Long,
-                                     deadline: Long): BotScript? {
+                                     deadline: Long, advertiseStock: Boolean = false): BotScript? {
             if (minimumUnitPrice !in 1..Int.MAX_VALUE.toLong()) return null
             return create(bot, ProductionSaleGuard(itemId, minimumUnitPrice, 0L, System.currentTimeMillis(), planId),
-                amount, deadline)
+                amount, deadline, advertiseStock)
         }
 
         /**

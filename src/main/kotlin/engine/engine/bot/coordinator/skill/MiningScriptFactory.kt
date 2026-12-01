@@ -4,6 +4,7 @@ import api.bot.script.BotScript
 import api.bot.script.ProfitGatheringGoal
 import api.bot.script.VoidBotScript
 import api.bot.action.trading.ProfitGatheringDemand
+import api.bot.action.trading.GatheringLiquidity
 import game.skill.Skills
 import game.skill.mining.Pickaxe
 import game.skill.mining.Mining
@@ -84,7 +85,8 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
         profitCandidate(bot, level)?.start(zones) ?: VoidBotScript(bot)
 
     internal fun profitCandidate(bot: Bot, level: Int, marketOnly: Boolean = false,
-                                 items: Set<Int>? = null, mine: SubZone? = null): GatheringOpportunity? {
+                                 items: Set<Int>? = null, mine: SubZone? = null,
+                                 personal: Boolean = false): GatheringOpportunity? {
         val pickaxe = Pickaxe.entries.filter { it.level <= bot.mining.level &&
             ProfitGatheringGoal.physical(bot, it.id) > 0L }.minByOrNull { it.speed }
             ?: return null
@@ -106,8 +108,8 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
                 Skills.successRate(ore.chance.first, ore.chance.second, bot.mining.level)
                     .coerceIn(0.0, 1.0) * (1.0 - gemChance)
             if (probability <= 0.0) continue
-            ProfitGatheringDemand.quote(bot, output.item, pickaxe.speed.toDouble() / probability,
-                marketOnly = marketOnly)?.let {
+            GatheringLiquidity.ordinaryOrShortage(bot, output.item, pickaxe.speed.toDouble() / probability,
+                marketOnly = marketOnly, personal = personal, allowShortage = mine == null && ore != RUNE)?.let {
                 quotes[ore] = it
             }
         }

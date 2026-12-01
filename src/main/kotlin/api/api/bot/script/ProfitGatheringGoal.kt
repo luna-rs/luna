@@ -6,6 +6,9 @@ import api.bot.action.trading.BotMarketplace
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotTradePrice
 import api.bot.action.trading.BotTradePurpose
+import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.GatheringLiquidity
+import api.bot.action.trading.NativeOutputDemand
 import game.bot.scripts.trading.NativeProductionSaleScript
 import game.bot.scripts.trading.TradeBotScript
 import com.google.gson.JsonArray
@@ -17,15 +20,15 @@ import java.util.UUID
 import kotlin.time.Duration
 
 /**
- * Keeps elective profit gathering tied to a funded consumer and one finite output allowance.
- * Training and personal production gathering never receive this authorization.
+ * Tracks finite funded gathering and stock gathered for a shortage at the native marketplaces.
  *
  * @author lare96
  */
 class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Set<Int>,
                           maximumProduced: Int, private var lastPhysicalStock: Long,
                           val deadline: Long, val minimumUnitPrice: Long, produced: Int = 0,
-                          val marketOnly: Boolean = false, private val openingOutputStock: Long = 0L) {
+                          val marketOnly: Boolean = false, private val openingOutputStock: Long = 0L,
+                          private val workingStock: Int? = null, private val saleLot: Int = 0) {
     private var nextReview = 0L
     private var rejected = false
     private var ownershipRevision = Long.MIN_VALUE
@@ -33,12 +36,16 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
         private set
     var produced: Int = produced
         private set
+    val restocking: Boolean get() = workingStock != null
 
     init {
         require(UUID.fromString(identity).toString() == identity)
         require(itemId >= 0 && itemId in outputs && outputs.size in 1..16)
-        require(maximumProduced in 1..56 && produced in 0..maximumProduced && lastPhysicalStock >= 0L &&
+        require(maximumProduced > 0 && produced in 0..maximumProduced && lastPhysicalStock >= 0L &&
             deadline > 0 && minimumUnitPrice > 0 && openingOutputStock >= 0L)
+        if (workingStock == null) require(maximumProduced <= ProfitGatheringDemand.NORMAL_QUANTITY && saleLot == 0)
+        else require(workingStock >= 0 && saleLot in 0..GatheringLiquidity.surplusTarget(workingStock, 3) &&
+            maximumProduced.toLong() <= workingStock.toLong() + saleLot && !marketOnly && outputs == setOf(itemId))
     }
 
     /**
@@ -64,6 +71,12 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
         if (rejected || now >= deadline || produced >= maximumProduced) return false
         if (now < nextReview) return true
         nextReview = now + 10_000L
+        if (restocking) {
+            if (GatheringLiquidity.listingRoom(bot, itemId) > 0 && trackSurplus(bot)) return true
+            rejected = true
+            release()
+            return false
+        }
         val quote = ProfitGatheringDemand.quote(bot, itemId, minimumUnitPrice = minimumUnitPrice,
             excluding = identity, marketOnly = marketOnly, gathered = if (marketOnly) gathered(bot) else 0)
         if (quote == null) {
@@ -90,6 +103,15 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
      * Offers only real transferable surplus through the existing native sale path.
      */
     fun completed(bot: Bot) {
+        workingStock?.let { reserve ->
+            observe(bot)
+            val stock = BotTradeManager.transferableAmount(bot, itemId)
+            val amount = minOf(saleLot, produced, (stock - reserve).coerceAtLeast(0))
+            if (amount > 0 && GatheringLiquidity.listingRoom(bot, itemId, fresh = true) > 0)
+                NativeProductionSaleScript.createForOutput(bot, identity, itemId, amount, minimumUnitPrice,
+                    System.currentTimeMillis() + 600_000L, advertiseStock = true)?.let(bot.scriptStack::softPushHead)
+            return
+        }
         if (marketOnly) {
             observe(bot)
             val amount = minOf(gathered(bot), BotTradeManager.saleableAmount(bot, itemId))
@@ -121,11 +143,18 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
         data.addProperty("deadline", deadline)
         data.addProperty("minimumPrice", minimumUnitPrice)
         data.addProperty("rejected", rejected)
+        if (workingStock != null) {
+            data.addProperty("workingStock", workingStock)
+            data.addProperty("saleLot", saleLot)
+        }
         if (marketOnly) {
             data.addProperty("marketOnly", true)
             data.addProperty("openingOutputStock", openingOutputStock)
         }
     }
+
+    private fun trackSurplus(bot: Bot): Boolean = saleLot == 0 ||
+        NativeOutputDemand.track(bot, identity, mapOf(itemId to saleLot.toLong()), deadline)
 
     companion object {
         /**
@@ -133,7 +162,7 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
          */
         internal fun create(bot: Bot, quote: ProfitGatheringDemand.Quote, duration: Duration,
                    outputs: Set<Int> = setOf(quote.itemId)): ProfitGatheringGoal {
-            val amount = minOf(56, quote.quantity)
+            val amount = minOf(ProfitGatheringDemand.NORMAL_QUANTITY, quote.quantity)
             return ProfitGatheringGoal(UUID.randomUUID().toString(), quote.itemId, outputs,
                 amount, outputs.sumOf { physical(bot, it) },
                 System.currentTimeMillis() + duration.inWholeMilliseconds.coerceAtLeast(1L),
@@ -141,6 +170,19 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
                 openingOutputStock = if (quote.marketOnly) physical(bot, quote.itemId) else 0L)
                 .also { if (!ProfitGatheringDemand.reserve(bot, it, amount)) it.rejected = true }
         }
+
+        internal fun workingStock(bot: Bot, id: Int): Int =
+            maxOf(GatheringLiquidity.workingStock(id), BotTradeIntentions.saleSupplyTarget(bot, id))
+
+        internal fun restockAmount(owned: Long, working: Int, surplus: Int): Int =
+            ((working.toLong() - owned).coerceAtLeast(0L) + surplus).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+        internal fun restock(bot: Bot, quote: ProfitGatheringDemand.Quote, working: Int,
+                             amount: Int, duration: Duration): ProfitGatheringGoal =
+            ProfitGatheringGoal(UUID.randomUUID().toString(), quote.itemId, setOf(quote.itemId), amount,
+                physical(bot, quote.itemId), System.currentTimeMillis() + duration.inWholeMilliseconds,
+                quote.minimumUnitPrice, workingStock = working, saleLot = quote.quantity)
+                .also { if (!it.trackSurplus(bot)) it.rejected = true }
 
         @JvmStatic
         fun load(data: JsonObject): ProfitGatheringGoal = ProfitGatheringGoal(
@@ -150,7 +192,8 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
             data.get("deadline").asLong, data.get("minimumPrice").asLong,
             data.get("produced").asInt,
             data.get("marketOnly")?.asBoolean ?: false,
-            data.get("openingOutputStock")?.asLong ?: 0L).also {
+            data.get("openingOutputStock")?.asLong ?: 0L,
+            data.get("workingStock")?.asInt, data.get("saleLot")?.asInt ?: 0).also {
                 it.rejected = data.get("rejected")?.asBoolean ?: false
             }
 

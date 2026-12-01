@@ -89,7 +89,11 @@ abstract class SkillingScriptFactory(val skillId: Int) {
      * @return A skilling script matching the requested mode, or an empty script if the training goal is complete.
      */
     fun getScript(bot: Bot, level: Int, zones: MutableList<SubZone>, training: Boolean): BotScript {
-        return createScript(bot, level, zones, training).also { it.trainingGoal = if (training) skillId else null }
+        val ordinary = createScript(bot, level, zones, training)
+        val script = if (ordinary is VoidBotScript && (!training || BotCombatActionHandler.wantsToTrain(bot, skillId)))
+            ProductionGathering.forSkill(bot, skillId, level, getDuration(bot, skillId), zones) ?: ordinary
+        else ordinary
+        return script.also { it.trainingGoal = if (training) skillId else null }
     }
 
     private fun createScript(bot: Bot, level: Int, zones: MutableList<SubZone>, training: Boolean): BotScript {
