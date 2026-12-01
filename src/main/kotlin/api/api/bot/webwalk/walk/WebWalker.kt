@@ -100,6 +100,11 @@ object WebWalker {
      */
     private const val PLANNER_THREADS = 2
 
+    private fun <T> enqueuePlan(kind: String, plan: () -> T): CompletableFuture<T> {
+        val queuedAt = WebWalkPlanningEvent.queuedAt()
+        return CompletableFuture.supplyAsync({ WebWalkPlanningEvent.measure(kind, queuedAt, plan) }, planPool)
+    }
+
     /**
      * Checks that every crossing of a web has a handler to cross it, and that every ship is of a [ShipRoute], so that a typo
      * in the data or a route that was renamed fails when the web is loaded instead of in the middle of a trip.
@@ -166,8 +171,7 @@ object WebWalker {
         val start = bot.position
         val snapshot = BotCapabilities.snapshot(bot, graph.teleports)
         val intelligence = bot.personality.intelligence
-        return CompletableFuture.supplyAsync({ planner.plan(start, destination, snapshot, intelligence, random) },
-                                             planPool)
+        return enqueuePlan("direct") { planner.plan(start, destination, snapshot, intelligence, random) }
     }
 
     /**
@@ -198,17 +202,9 @@ object WebWalker {
         }
         val expected = expected(bot, destination, carried, tiers[BankAccess.ALL])
         val intelligence = bot.personality.intelligence
-        return CompletableFuture.supplyAsync({
-                                                 trips.plan(start,
-                                                            destination,
-                                                            carried,
-                                                            tiers,
-                                                            view,
-                                                            intelligence,
-                                                            random,
-                                                            expected)
-                                             },
-                                             planPool)
+        return enqueuePlan("trip") {
+            trips.plan(start, destination, carried, tiers, view, intelligence, random, expected)
+        }
     }
 
     /**
@@ -258,16 +254,9 @@ object WebWalker {
         val snapshot = BotCapabilities.snapshot(bot, graph.teleports, bank = access, banked = banked)
         val expected = (WebCrossing.expected(destination) - carried.flags).filter { it in snapshot.flags }.toSet()
         val intelligence = bot.personality.intelligence
-        return CompletableFuture.supplyAsync({
-                                                 trips.fromBank(stand,
-                                                                destination,
-                                                                snapshot,
-                                                                carried,
-                                                                view,
-                                                                intelligence,
-                                                                expected = expected)
-                                             },
-                                             planPool)
+        return enqueuePlan("from_bank") {
+            trips.fromBank(stand, destination, snapshot, carried, view, intelligence, expected = expected)
+        }
     }
 
     /**
@@ -284,8 +273,7 @@ object WebWalker {
         val start = bot.position
         val snapshot = BotCapabilities.snapshot(bot, graph.teleports)
         val intelligence = bot.personality.intelligence
-        return CompletableFuture.supplyAsync({ planner.planToNearestBank(start, snapshot, intelligence, random) },
-                                             planPool)
+        return enqueuePlan("nearest_bank") { planner.planToNearestBank(start, snapshot, intelligence, random) }
     }
 
     /**
@@ -356,9 +344,9 @@ object WebWalker {
             val snapshot = BotCapabilities.snapshot(bot, graph.teleports)
             val intelligence = bot.personality.intelligence
             val plan = try {
-                CompletableFuture.supplyAsync({
-                                                  activePlanner.planToNearest(start, stands, snapshot, intelligence)
-                                              }, planPool).await()
+                enqueuePlan("interaction") {
+                    activePlanner.planToNearest(start, stands, snapshot, intelligence)
+                }.await()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -427,25 +415,33 @@ object WebWalker {
             while (true) {
                 val result = walk()
                 if (result.success || result.failure == WebWalkFailure.INTERRUPTED) {
-                    return result
+                    return result.also(::recordWalkOutcome)
                 }
                 if (attempt >= limit) {
                     bot.log("WebWalk: all $limit attempts failed. ${result.message}")
                     val target = destination ?: result.bank?.stand
-                    return if (fallback && target != null) {
+                    val finalResult = if (fallback && target != null) {
                         WebWalkRecovery.recover(bot, target, radius, result)
                     } else result
+                    return finalResult.also(::recordWalkOutcome)
                 }
                 bot.log("WebWalk: attempt $attempt of $limit failed, planning again. ${result.message}")
                 attempt++
                 delay(1.seconds, 3.seconds)
             }
+        } catch (e: CancellationException) {
+            WebWalkOutcomeEvent.record("cancelled")
+            throw e
         } finally {
             if (disableCombatReflex) {
                 bot.reflex.isDisableCombatReflex = disabledBefore
                 bot.reflex.isTravelling = travellingBefore
             }
         }
+    }
+
+    private fun recordWalkOutcome(result: WebWalkResult) {
+        WebWalkOutcomeEvent.record(if (result.success) "success" else result.failure?.name ?: "failure")
     }
 
     /**
