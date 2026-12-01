@@ -5,6 +5,7 @@ import api.bot.action.BotCombatActionHandler;
 import api.bot.social.BotWildernessLures;
 import engine.combat.status.StatusEffectType;
 import engine.controllers.MultiCombatAreaListener;
+import engine.trade.PlayerTradeAttributesKt;
 import game.combat.npcHooks.skeletalWyvern.WyvernIcyBreathStatusEffect;
 import io.luna.game.TickTimer;
 import io.luna.game.model.EntityState;
@@ -405,6 +406,9 @@ public abstract class CombatContext<T extends Mob> {
         }
         setLastCombatWith(attacker);
         resetCombatTimer();
+        if (mob instanceof Bot bot && attacker != bot && !bot.isConnectedPlayer()) {
+            PlayerTradeAttributesKt.cancelTrade(bot);
+        }
     }
 
     /**

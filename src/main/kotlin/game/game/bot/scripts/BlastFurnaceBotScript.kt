@@ -525,20 +525,13 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
     }
 
     /**
-     * Whether this bot or a smelter in the room has ore to smelt or bars to take.
-     */
-    private fun furnaceInUse(): Boolean = pendingWork() || BlastFurnaceCrew.members(bot).any {
-        it.role == Role.SMELTER && it.arrived && pendingWork(it.bot)
-    }
-
-    /**
      * Whether this bot should check the gauge now: a furnace in use with no recent reading, more often while
      * someone pumps.
      */
     private fun gaugeDue(): Boolean {
         val interval = if (BlastFurnace.operator(bot, BlastFurnaceWorkAction.Role.PUMP) != null)
             PUMPING_WATCH_TICKS else WATCH_TICKS
-        return furnaceInUse() && BlastFurnaceCrew.call(bot, interval - 1) == null
+        return BlastFurnace.hasSmeltingWork(bot) && BlastFurnaceCrew.call(bot, interval - 1) == null
     }
 
     /**
@@ -769,7 +762,7 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             BlastFurnace.operator(bot, BlastFurnaceWorkAction.Role.PUMP).let { it == null || it === bot }) {
             val heard = BlastFurnaceCrew.call(bot)?.takeIf { it.tick > pumpedUntil }
             if (heard?.call == Call.PUMP) return pump()
-            if (heard == null && !BlastFurnaceCrew.readerNearby(bot) && furnaceInUse()) return readGauge()
+            if (heard == null && !BlastFurnaceCrew.readerNearby(bot) && BlastFurnace.hasSmeltingWork(bot)) return readGauge()
         }
         if (handles(Role.PEDALS) && BlastFurnace.hasBeltWork(bot) &&
             BlastFurnace.operator(bot, BlastFurnaceWorkAction.Role.PEDALS).let { it == null || it === bot }) {

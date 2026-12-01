@@ -1,6 +1,7 @@
 package io.luna.game.model.mob;
 
 import api.combat.death.DeathHookHandler;
+import engine.trade.PlayerTradeAttributesKt;
 import game.skill.magic.teleportSpells.TeleportAction;
 import io.luna.game.action.Action;
 import io.luna.game.action.ActionType;
@@ -86,6 +87,9 @@ public final class MobDeathAction extends Action<Mob> {
 
     @Override
     public void onSubmit() {
+        if (victim instanceof Player player) {
+            PlayerTradeAttributesKt.cancelTrade(player);
+        }
         victim.getActions().getAll(TeleportAction.class).forEach(Action::interrupt);
         victim.getActions().getAll(Action.class).stream()
                 .filter(action -> action instanceof DeathInterruptible).forEach(Action::interrupt);

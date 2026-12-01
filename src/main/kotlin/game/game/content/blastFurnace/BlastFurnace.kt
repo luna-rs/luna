@@ -167,6 +167,18 @@ object BlastFurnace {
     }
 
     /**
+     * Reports complete, eligible batches owned by anyone in the room, including ore still on the belt.
+     */
+    internal fun hasSmeltingWork(player: Player): Boolean = machine(player.world).players.any { owner ->
+        if (!present(owner) || !hasAccess(owner) || totalOre(owner) == 0) return@any false
+        val stock = stock(owner)
+        val level = owner.smithing.level
+        BarType.entries.any { bar ->
+            level >= bar.level && stock.bars[bar.ordinal] < 255 && hasOre(stock, ingredients(bar), includeBelt = true)
+        }
+    }
+
+    /**
      * Reports an actual native station operator, including humans, after validating its current action.
      */
     fun operator(player: Player, role: BlastFurnaceWorkAction.Role): Player? {
@@ -487,8 +499,7 @@ object BlastFurnace {
         for (bar in candidates) {
             if (player.smithing.level < bar.level || stock.bars[bar.ordinal] >= 255) continue
             val recipe = ingredients(bar)
-            if (recipe.any { ore -> val index = oreIds.indexOf(ore.id)
-                    stock.ores[index] - stock.belt[index] < ore.amount }) continue
+            if (!hasOre(stock, recipe, includeBelt = false)) continue
             for (ore in recipe) stock.ores[oreIds.indexOf(ore.id)] -= ore.amount
             stock.bars[bar.ordinal]++
             stock.hot = true
@@ -499,6 +510,12 @@ object BlastFurnace {
             return true
         }
         return false
+    }
+
+    private fun hasOre(stock: Stock, recipe: List<Item>, includeBelt: Boolean): Boolean = recipe.all { ore ->
+        val index = oreIds.indexOf(ore.id)
+        val onBelt = if (includeBelt) 0 else stock.belt[index]
+        stock.ores[index] - onBelt >= ore.amount
     }
 
     /**

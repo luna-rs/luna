@@ -16,8 +16,8 @@ on(PlayerFourthClickEvent::class)
     .then {
         when {
             plr.isEventBot || targetPlr.isEventBot -> plr.sendMessage("Event bots cannot trade.")
-            targetPlr.combat.inCombat() || targetPlr.overlays.hasWindow() -> plr.sendMessage(Messages.busy(targetPlr))
-            plr.overlays.hasWindow() -> plr.sendMessage(Messages.busy())
+            !targetPlr.canStartTrade() -> plr.sendMessage(Messages.busy(targetPlr))
+            !plr.canStartTrade() -> plr.sendMessage(Messages.busy())
             else -> {
                 val targetBot = targetPlr as? Bot
                 if ((targetBot?.scriptStack?.current() as? TradeBotScript)?.refuseHumanTradeRequest(plr) == true) return@then
