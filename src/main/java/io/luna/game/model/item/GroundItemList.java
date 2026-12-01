@@ -70,7 +70,7 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
      * Shares expiration policy with developer inspection without duplicating lifetime constants.
      */
     static int expirationTransitionTicks(GroundItem item) {
-        return item.isGlobal() ? GLOBAL_TICKS :
+        return item.isGlobal() ? item.globalLifetimeTicks() :
                 item.def().isTradeable() ? TRADEABLE_LOCAL_TICKS : UNTRADEABLE_LOCAL_TICKS;
     }
 
@@ -124,7 +124,7 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
                             item.setState(EntityState.INACTIVE);
                         }
                     }
-                } else if (item.isGlobal() && expireTicks >= GLOBAL_TICKS) {
+                } else if (item.isGlobal() && expireTicks >= item.globalLifetimeTicks()) {
                     /*
                      * Global: remove after global lifetime.
                      */

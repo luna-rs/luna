@@ -6,7 +6,6 @@ import io.luna.Luna
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerLaunchEvent
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerReadyEvent
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerShutdownEvent
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -18,7 +17,7 @@ on(ServerLaunchEvent::class) {
             try {
                 SeasonalEventPersistence.load()
             } catch (failure: Exception) {
-                logger.error("Seasonal events could not load their pickup counts.", failure)
+                logger.error("Seasonal events could not load their saved state.", failure)
             }
         }
     }
@@ -32,7 +31,7 @@ on(ServerLaunchEvent::class) {
  */
 on(ServerReadyEvent::class) {
     if (SeasonalEventPersistence.loaded) {
-        world.schedule(1.hours) { SeasonalEventScheduler.update() }
+        world.schedule(1.minutes, instant = true) { SeasonalEventScheduler.update() }
         world.schedule(5.minutes) { SeasonalEventPersistence.save() }
     }
 }

@@ -20,6 +20,7 @@ data/archives
 /bin/
 /out/
 /data/game/minigames/party_room/items.json
+/data/game/world/seasonal_event_waves.json
 
 ### Gradle ###
 .gradle

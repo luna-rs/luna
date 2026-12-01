@@ -7,14 +7,19 @@ import api.predef.rand
 import api.predef.world
 import com.google.common.collect.HashMultiset
 import io.luna.Luna
+import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
-import java.time.MonthDay
+import org.apache.logging.log4j.LogManager
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import java.util.Collections
+import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration.Companion.minutes
 
 /**
  * Schedules seasonal events and distributes their items across the world.
- * Each active event keeps its own wave timer and persistent pickup quota.
+ * Each active event keeps its own persistent wave start time and pickup quota.
  *
  * @author lare96
  */
@@ -25,46 +30,46 @@ object SeasonalEventScheduler {
      */
     private const val WAVE_STEPS_PER_BATCH = 8
 
+    private val logger = LogManager.getLogger()
     private val settings = Luna.settings().events()
-    private val activeEvents = HashMultiset.create<SeasonalEvent>()
     private var waveRunning = false
 
     /**
-     * Checks event activation and schedules due waves once per hour.
+     * Schedules one wave per due event, using elapsed time since its last saved start.
      */
     fun update() {
-        val currentMonth = MonthDay.now().month
-        val due = mutableListOf<SeasonalEvent>()
-        for (event in SeasonalEvent.entries) {
-            if (event.month() != currentMonth) {
-                activeEvents.setCount(event, 0)
-                continue
-            }
+        if (waveRunning) return
 
-            val hours = activeEvents.add(event, 1)
-            if (hours == 0) {
-                if (!settings.lifetimeQuota()) SeasonalEventPersistence.resetPickups(event)
-            } else if (hours >= settings.waveIntervalHours()) {
-                due += event
-                activeEvents.setCount(event, 1)
-            }
+        val now = ZonedDateTime.now()
+        val active = SeasonalEvent.entries.filter { it.month() == now.month }
+        val due = active.filter { event ->
+            isWaveDue(SeasonalEventPersistence.getLastWaveStart(event), now.toInstant(), settings.waveIntervalHours())
         }
+        if (due.isEmpty()) return
 
-        if (due.isNotEmpty() && !waveRunning) scheduleWaves(due)
+        val saved = SeasonalEventPersistence.saveWaveStarts(due, now, settings.lifetimeQuota()) ?: return
+        scheduleWaves(due, active.size, now.toInstant(), saved)
     }
+
+    internal fun isWaveDue(lastStart: Instant?, now: Instant, intervalHours: Int): Boolean =
+        lastStart == null || !now.isBefore(lastStart.plus(intervalHours.coerceAtLeast(1).toLong(), ChronoUnit.HOURS))
 
     /**
      * Runs all due waves in small game-thread batches, including unsuccessful rolls and blocked tile attempts.
      */
-    private fun scheduleWaves(events: List<SeasonalEvent>) {
+    private fun scheduleWaves(events: List<SeasonalEvent>, maxTags: Int, start: Instant, saved: CompletableFuture<Void>) {
         val taggedZones = HashMultiset.create<SubZone>()
-        val maxTags = activeEvents.elementSet().size
         val steps = sequence<Unit> {
-            for (event in events) dropItems(event, taggedZones, maxTags)
+            if (saved.isCompletedExceptionally) return@sequence
+            SeasonalEventPersistence.recordWaveStarts(events, start)
+            for (event in events) {
+                if (event.month() == ZonedDateTime.now().month) dropItems(event, taggedZones, maxTags)
+            }
         }.iterator()
 
         waveRunning = true
         world.schedule(1.minutes) { task ->
+            if (!saved.isDone) return@schedule
             try {
                 repeat(WAVE_STEPS_PER_BATCH) {
                     if (!steps.hasNext()) {
@@ -90,27 +95,35 @@ object SeasonalEventScheduler {
         taggedZones: HashMultiset<SubZone>,
         maxTags: Int
     ) {
-        if (SeasonalEventPersistence.getPickups(event) >= settings.quota()) return
+        if (SeasonalEventPersistence.getPickups(event) >= settings.quota()) {
+            logger.info("{} seasonal wave skipped because the pickup quota has been reached.", event.title)
+            return
+        }
 
         val drops = computeDropItems(event)
-        if (drops.isEmpty()) return
-        for (zone in SubZone.entries.shuffled()) {
+        val rolled = drops.size
+        var placed = 0
+        var queued = 0
+        zones@ for (zone in SubZone.entries.shuffled()) {
+            if (drops.isEmpty()) break
             if (taggedZones.count(zone) >= maxTags) continue
 
             val tries = (zone.area.size() / 100).coerceIn(1, 25)
-            repeat(tries) {
+            for (attempt in 0 until tries) {
                 val position = zone.area.randomPosition()
                 if (!world.collisionManager.isBlocked(position, false)) {
                     Collections.swap(drops, rand().nextInt(drops.size), drops.lastIndex)
                     val next = drops.removeLast()
-                    world.addItem(SeasonalEventGroundItem(next.id, next.amount, position, event))
+                    val drop = world.addItem(SeasonalEventGroundItem(next.id, next.amount, position, event))
+                    if (drop.state == EntityState.ACTIVE) placed++ else queued++
                     taggedZones.add(zone)
                 }
 
                 yield(Unit)
-                if (drops.isEmpty()) return
+                if (drops.isEmpty()) break@zones
             }
         }
+        logger.info("{} seasonal wave placed {} of {} rolled drops ({} queued).", event.title, placed, rolled, queued)
     }
 
     /**

@@ -249,6 +249,13 @@ public class GroundItem extends StationaryEntity {
     }
 
     /**
+     * Returns the number of ticks this item can remain globally visible.
+     */
+    protected int globalLifetimeTicks() {
+        return GroundItemList.GLOBAL_TICKS;
+    }
+
+    /**
      * Enables or disables expiration for this ground item.
      * <p>
      * When enabling expiration:

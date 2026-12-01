@@ -8,10 +8,8 @@ import io.luna.game.model.Position
 import io.luna.game.model.Region
 import io.luna.game.model.chunk.ChunkUpdatableView
 import io.luna.game.model.item.GroundItem
-import io.luna.game.model.item.GroundItemList
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
-import kotlin.math.floor
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -69,11 +67,6 @@ class SeasonalEventGroundItem(
 
     private val pursuers = HashSet<Bot>()
 
-    /**
-     * The number of normal global expiration intervals that must pass before this item is allowed to expire.
-     */
-    private var skip = floor(SEASONAL_ITEM_EXPIRE_TICKS.toDouble() / GroundItemList.GLOBAL_TICKS).toInt()
-
     fun canPursue(): Boolean = state == EntityState.ACTIVE && pursuers.size < MAX_PURSUERS
 
     fun startPursuit(bot: Bot): Boolean = canPursue() && pursuers.add(bot)
@@ -93,10 +86,7 @@ class SeasonalEventGroundItem(
         super.onInactive()
     }
 
-    override fun onGlobalExpiration(): Boolean {
-        // Skip expiration if needed. Seasonal ground items persist longer than regular ones.
-        return --skip <= 0
-    }
+    override fun globalLifetimeTicks(): Int = SEASONAL_ITEM_EXPIRE_TICKS
 
     override fun onPickedUp(player: Player) {
         if (id !in SeasonalEvent.CONSUMABLES) {

@@ -2,26 +2,32 @@ package game.content.seasonalEvents
 
 import api.predef.gameService
 import com.google.gson.JsonElement
+import com.google.gson.JsonObject
 import io.luna.util.GsonUtils
 import org.apache.logging.log4j.LogManager
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.time.Instant
+import java.time.YearMonth
+import java.time.ZonedDateTime
 import java.util.EnumMap
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 
 /**
- * Tracks seasonal pickup counts on the game thread and persists snapshots off-thread.
+ * Tracks seasonal pickup counts and wave starts on the game thread and persists snapshots off-thread.
  *
  * @author lare96
  */
 object SeasonalEventPersistence {
 
     private val DATA_PATH = Path.of("data", "game", "world", "seasonal_events.json")
+    private val WAVES_PATH = DATA_PATH.resolveSibling("seasonal_event_waves.json")
     private val logger = LogManager.getLogger()
     private val pickups = EnumMap<SeasonalEvent, Int>(SeasonalEvent::class.java)
+    private val lastWaveStarts = EnumMap<SeasonalEvent, Instant>(SeasonalEvent::class.java)
     private var saveRequested = false
     private var saveTask = CompletableFuture.completedFuture<Void>(null)
 
@@ -30,10 +36,11 @@ object SeasonalEventPersistence {
         private set
 
     /**
-     * Restores counts before seasonal events start.
+     * Restores counts and wave start times before seasonal events start.
      */
     fun load() {
         if (!Files.notExists(DATA_PATH)) pickups.putAll(readPickups(DATA_PATH))
+        if (!Files.notExists(WAVES_PATH)) lastWaveStarts.putAll(readWaveStarts(WAVES_PATH))
         loaded = true
     }
 
@@ -61,6 +68,45 @@ object SeasonalEventPersistence {
         return restored
     }
 
+    internal fun readWaveStarts(path: Path): Map<SeasonalEvent, Instant> {
+        val data = requireNotNull(GsonUtils.readAsType(path, JsonObject::class.java))
+        return data.entrySet().associate { (key, value) -> SeasonalEvent.valueOf(key) to Instant.parse(value.asString) }
+    }
+
+    fun getLastWaveStart(event: SeasonalEvent): Instant? = lastWaveStarts[event]
+
+    /**
+     * Persists wave starts before placement. Any seasonal quota reset is saved first so it can be retried
+     * safely if the server stops before the wave start is saved.
+     */
+    fun saveWaveStarts(events: List<SeasonalEvent>, now: ZonedDateTime, lifetimeQuota: Boolean): CompletableFuture<Void>? {
+        if (!saveTask.isDone) return null
+
+        val starts = EnumMap(lastWaveStarts)
+        for (event in events) {
+            val previous = starts.put(event, now.toInstant())
+            if (!lifetimeQuota && previous != null && YearMonth.from(previous.atZone(now.zone)) != YearMonth.from(now)) {
+                pickups[event] = 0
+                saveRequested = true
+            }
+        }
+
+        val pickupSnapshot = if (saveRequested || saveTask.isCompletedExceptionally) EnumMap(pickups) else null
+        saveTask = gameService.submit(Runnable {
+            if (pickupSnapshot != null) writePickups(pickupSnapshot)
+            writeSnapshot(WAVES_PATH, starts.mapValues { it.value.toString() })
+        })
+        saveRequested = false
+        return saveTask
+    }
+
+    /**
+     * Records the wave starts in memory once their snapshot has been saved.
+     */
+    fun recordWaveStarts(events: List<SeasonalEvent>, start: Instant) {
+        for (event in events) lastWaveStarts[event] = start
+    }
+
     /**
      * Queues the latest counts when they change, or retries a previous failed write.
      */
@@ -68,7 +114,7 @@ object SeasonalEventPersistence {
         if (!saveTask.isDone || (!saveRequested && !saveTask.isCompletedExceptionally)) return
 
         val snapshot = EnumMap(pickups)
-        saveTask = gameService.submit(Runnable { writeSnapshot(snapshot) })
+        saveTask = gameService.submit(Runnable { writePickups(snapshot) })
         saveRequested = false
     }
 
@@ -83,28 +129,25 @@ object SeasonalEventPersistence {
         val changed = saveRequested
         executor.execute {
             val saved = previous.handle { _, failure -> failure == null }.join()
-            if (changed || !saved) writeSnapshot(snapshot)
+            if (changed || !saved) writePickups(snapshot)
         }
     }
 
-    private fun writeSnapshot(snapshot: Map<SeasonalEvent, Int>) {
+    private fun writePickups(snapshot: Map<SeasonalEvent, Int>) = writeSnapshot(DATA_PATH, snapshot)
+
+    private fun writeSnapshot(path: Path, snapshot: Map<SeasonalEvent, *>) {
         try {
-            val temp = Files.createTempFile(DATA_PATH.parent, ".seasonal-events-", ".tmp")
+            val temp = Files.createTempFile(path.parent, ".seasonal-events-", ".tmp")
             try {
                 GsonUtils.writeJson(snapshot, temp)
-                Files.move(temp, DATA_PATH, ATOMIC_MOVE, REPLACE_EXISTING)
+                Files.move(temp, path, ATOMIC_MOVE, REPLACE_EXISTING)
             } finally {
                 Files.deleteIfExists(temp)
             }
         } catch (failure: Exception) {
-            logger.error("Could not save seasonal event pickup counts.", failure)
+            logger.error("Could not save seasonal event data to {}.", path, failure)
             throw failure
         }
-    }
-
-    fun resetPickups(event: SeasonalEvent) {
-        pickups[event] = 0
-        saveRequested = true
     }
 
     fun incrementPickups(event: SeasonalEvent) {
