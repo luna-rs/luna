@@ -518,7 +518,7 @@ public class WalkingNavigator {
                     if (isStale(start, request, generation)) {
                         return;
                     }
-                    mob.getWalking().replacePath(path);
+                    queue(start, path);
                 }, mob.getService().getGameExecutor());
         result.whenComplete((value, error) -> {
             if (result.isCancelled()) {
@@ -526,6 +526,22 @@ public class WalkingNavigator {
             }
         });
         return handleExceptions(destination, result);
+    }
+
+    /**
+     * Hands a computed path to the walking queue. A mob that walked on while the path was computed is no longer on
+     * the tile the path starts from, so the path is rejoined first.
+     *
+     * @param start The tile the path was computed from.
+     * @param path The path, or {@code null} if none was found.
+     */
+    private void queue(Position start, Deque<Position> path) {
+        WalkingQueue walking = mob.getWalking();
+        if (mob.getPosition().equals(start)) {
+            walking.replacePath(path);
+        } else {
+            walking.replaceDriftedPath(start, path);
+        }
     }
 
     /**
@@ -543,7 +559,7 @@ public class WalkingNavigator {
                 CompletableFuture.completedFuture(findInteractionPath(start, candidates, pathfinder));
         var result = search.thenAcceptAsync(path -> {
             if (!isStale(start, request, generation)) {
-                mob.getWalking().replacePath(path);
+                queue(start, path);
             }
         }, mob.getService().getGameExecutor());
         result.whenComplete((value, error) -> {
