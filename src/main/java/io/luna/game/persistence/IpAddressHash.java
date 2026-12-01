@@ -1,5 +1,7 @@
 package io.luna.game.persistence;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import io.netty.util.NetUtil;
 
 import javax.crypto.Mac;
@@ -24,6 +26,10 @@ final class IpAddressHash {
     private static final String KEY_FILE_ENV = "LUNA_IP_HASH_KEY_FILE";
     private static final String ALGORITHM = "HmacSHA256";
     private static final String VERSION = "luna-ip-v1:";
+    private static final String IP_HASH = "last_ip_hash";
+    private static final String CAMEL_IP_HASH = "lastIpHash";
+    private static final String LEGACY_IP = "last_ip";
+    private static final String CAMEL_LEGACY_IP = "lastIp";
     private static final HexFormat HEX = HexFormat.of();
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
 
@@ -79,6 +85,47 @@ final class IpAddressHash {
             throw new IOException("An IP hash is invalid or uses a different key. Restore the original "
                     + "IP hashing key or set " + KEY_FILE_ENV + " to its location.");
         }
+    }
+
+    static boolean hasSavedHash(JsonObject data) {
+        return data.has(IP_HASH) || data.has(CAMEL_IP_HASH);
+    }
+
+    static boolean hasLegacyFields(JsonObject data) {
+        return data.has(LEGACY_IP) || data.has(CAMEL_LEGACY_IP) || data.has(CAMEL_IP_HASH);
+    }
+
+    void verifySavedHashes(JsonObject data) throws IOException {
+        verifyIfPresent(data.get(IP_HASH));
+        verifyIfPresent(data.get(CAMEL_IP_HASH));
+    }
+
+    /**
+     * Rewrites only top-level IP fields, preserving nested JSON field order and number text.
+     */
+    void migrateSavedFields(JsonObject data) {
+        String hash = addressString(data.get(IP_HASH));
+        String alternateHash = addressString(data.remove(CAMEL_IP_HASH));
+        String raw = addressString(data.remove(LEGACY_IP));
+        String alternateRaw = addressString(data.remove(CAMEL_LEGACY_IP));
+        if (hash == null) {
+            hash = alternateHash != null ? alternateHash : hash(raw != null ? raw : alternateRaw);
+        }
+        if (hash != null) {
+            data.addProperty(IP_HASH, hash);
+        }
+    }
+
+    private void verifyIfPresent(JsonElement value) throws IOException {
+        if (value != null && !value.isJsonNull()) {
+            String hash = addressString(value);
+            verify(hash == null ? "" : hash);
+        }
+    }
+
+    private static String addressString(JsonElement value) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+                ? value.getAsString() : null;
     }
 
     private static Mac newMac(SecretKeySpec key) {

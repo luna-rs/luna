@@ -1,5 +1,6 @@
 package io.luna.game.persistence;
 
+import com.google.gson.JsonParser;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.Skill;
 import io.luna.game.model.mob.attr.Attribute;
@@ -62,39 +63,20 @@ public final class SqlGameSerializer extends GameSerializer {
         try (var connection = world.getConnectionPool().take()) {
             connection.setAutoCommit(false);
             try (var query = connection.prepareStatement("""
-                    SELECT id,
-                        JSON_CONTAINS_PATH(json_data, 'one', '$.last_ip', '$.lastIp', '$.lastIpHash') AS needs_migration,
-                        COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(json_data, '$.last_ip')), 'null'),
-                            JSON_UNQUOTE(JSON_EXTRACT(json_data, '$.lastIp'))) AS legacy_ip,
-                        NULLIF(JSON_UNQUOTE(JSON_EXTRACT(json_data, '$.last_ip_hash')), 'null') AS ip_hash,
-                        NULLIF(JSON_UNQUOTE(JSON_EXTRACT(json_data, '$.lastIpHash')), 'null') AS alternate_hash
-                    FROM main WHERE JSON_CONTAINS_PATH(json_data, 'one', '$.last_ip', '$.lastIp',
-                        '$.last_ip_hash', '$.lastIpHash') FOR UPDATE
+                    SELECT id, json_data FROM main
+                    WHERE JSON_CONTAINS_PATH(json_data, 'one', '$.last_ip', '$.lastIp', '$.last_ip_hash', '$.lastIpHash')
+                    FOR UPDATE
                     """);
-                 var update = connection.prepareStatement("""
-                    UPDATE main SET json_data = CASE
-                        WHEN ? IS NULL THEN JSON_REMOVE(json_data, '$.last_ip', '$.lastIp', '$.lastIpHash')
-                        ELSE JSON_SET(JSON_REMOVE(json_data, '$.last_ip', '$.lastIp', '$.lastIpHash'),
-                            '$.last_ip_hash', ?) END
-                    WHERE id = ?
-                    """);
+                 var update = connection.prepareStatement("UPDATE main SET json_data = ? WHERE id = ?");
                  var results = query.executeQuery()) {
                 while (results.next()) {
-                    String hash = results.getString("ip_hash");
-                    if (hash != null) {
-                        hasher.verify(hash);
-                    }
-                    String alternate = results.getString("alternate_hash");
-                    if (alternate != null) {
-                        hasher.verify(alternate);
-                    }
-                    if (results.getBoolean("needs_migration")) {
-                        if (hash == null) {
-                            hash = alternate != null ? alternate : hasher.hash(results.getString("legacy_ip"));
-                        }
-                        update.setString(1, hash);
-                        update.setString(2, hash);
-                        update.setInt(3, results.getInt("id"));
+                    // MySQL's binary JSON representation reorders nested keys and rounds number text.
+                    var data = JsonParser.parseString(results.getString("json_data")).getAsJsonObject();
+                    hasher.verifySavedHashes(data);
+                    if (IpAddressHash.hasLegacyFields(data)) {
+                        hasher.migrateSavedFields(data);
+                        update.setString(1, data.toString());
+                        update.setInt(2, results.getInt("id"));
                         update.addBatch();
                     }
                 }

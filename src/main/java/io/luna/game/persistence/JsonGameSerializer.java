@@ -31,11 +31,6 @@ public final class JsonGameSerializer extends GameSerializer {
      */
     private static final Path DIR;
 
-    private static final String IP_HASH = "last_ip_hash";
-    private static final String CAMEL_IP_HASH = "lastIpHash";
-    private static final String LEGACY_IP = "last_ip";
-    private static final String CAMEL_LEGACY_IP = "lastIp";
-
     /**
      * The path to saved player files.
      */
@@ -97,7 +92,7 @@ public final class JsonGameSerializer extends GameSerializer {
         try (var saves = Files.newDirectoryStream(directory, "*.json")) {
             for (Path save : saves) {
                 JsonObject data = readSave(save);
-                if (data.has(IP_HASH) || data.has(CAMEL_IP_HASH)) {
+                if (IpAddressHash.hasSavedHash(data)) {
                     return true;
                 }
             }
@@ -117,9 +112,8 @@ public final class JsonGameSerializer extends GameSerializer {
             try (var saves = Files.newDirectoryStream(directory, "*.json")) {
                 for (Path save : saves) {
                     JsonObject data = readSave(save);
-                    verifyIpHash(hasher, data.get(IP_HASH));
-                    verifyIpHash(hasher, data.get(CAMEL_IP_HASH));
-                    if (data.has(LEGACY_IP) || data.has(CAMEL_LEGACY_IP) || data.has(CAMEL_IP_HASH)) {
+                    hasher.verifySavedHashes(data);
+                    if (IpAddressHash.hasLegacyFields(data)) {
                         legacySaves.add(save);
                     }
                 }
@@ -127,30 +121,9 @@ public final class JsonGameSerializer extends GameSerializer {
         }
         for (Path save : legacySaves) {
             JsonObject data = readSave(save);
-            String hash = addressString(data.get(IP_HASH));
-            String alternateHash = addressString(data.remove(CAMEL_IP_HASH));
-            String raw = addressString(data.remove(LEGACY_IP));
-            String alternateRaw = addressString(data.remove(CAMEL_LEGACY_IP));
-            if (hash == null) {
-                hash = alternateHash != null ? alternateHash : hasher.hash(raw != null ? raw : alternateRaw);
-            }
-            if (hash != null) {
-                data.addProperty(IP_HASH, hash);
-            }
+            hasher.migrateSavedFields(data);
             writeAtomically(save, data.toString());
         }
-    }
-
-    private static void verifyIpHash(IpAddressHash hasher, JsonElement value) throws IOException {
-        if (value != null && !value.isJsonNull()) {
-            String hash = addressString(value);
-            hasher.verify(hash == null ? "" : hash);
-        }
-    }
-
-    private static String addressString(JsonElement value) {
-        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
-                ? value.getAsString() : null;
     }
 
     private static JsonObject readSave(Path save) throws IOException {
