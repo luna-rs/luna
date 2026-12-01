@@ -171,10 +171,12 @@ class WebWalkExecutor(private val bot: Bot,
     }
 
     /**
-     * Makes the result of a walk that worked.
+     * Makes the result of a walk that worked. A bot that is let go short of the destination still has steps queued;
+     * they are dropped, so the bot stands still for whatever its script does next.
      */
     private fun done(plan: WebWalkPlan, legs: Int, message: String): WebWalkResult {
         bot.navigator.cancel()
+        bot.walking.clear()
         return WebWalkResult(true, message, plan, legs)
     }
 
