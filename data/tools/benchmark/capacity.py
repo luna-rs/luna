@@ -62,7 +62,8 @@ def exercise(java, directory, classpath, env, tcp, web, server, log, args):
     paths = {}
     report = {
         "target_players": players, "target_bots": args.world_bots, "minimum_bots": args.minimum_bots,
-        "transport": args.transport, "full_load_target_seconds": args.seconds, "fault_players": fault_count,
+        "transport": args.transport, "runtime_mode": args.runtime_mode,
+        "full_load_target_seconds": args.seconds, "fault_players": fault_count,
         "passed": False,
     }
 

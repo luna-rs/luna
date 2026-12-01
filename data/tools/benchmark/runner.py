@@ -58,7 +58,7 @@ def install_cache(cache, destination):
                 shutil.copyfileobj(source, target)
 
 
-def prepare(directory, cache, tcp, web, bots, walk_graph):
+def prepare(directory, cache, tcp, web, bots, walk_graph, runtime_mode):
     config = json.loads(JSONC.sub(lambda match: match[1] or "",
                                   (ROOT / "data/luna.jsonc").read_text(encoding="utf-8-sig")))
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "data"], cwd=ROOT)
@@ -83,7 +83,7 @@ def prepare(directory, cache, tcp, web, bots, walk_graph):
     for name in ("game/saved_players", "game/bots/saved_bots", "game/bots/logs", "logs"):
         (directory / "data" / name).mkdir(parents=True, exist_ok=True)
 
-    config["game"].update(bind_address=LOOPBACK, port=tcp, runtime_mode="DEVELOPMENT",
+    config["game"].update(bind_address=LOOPBACK, port=tcp, runtime_mode=runtime_mode,
                           developer_usernames=[], serializer="JsonGameSerializer",
                           connection_limit=30, autosave_minutes=0,
                           starting_position={"x": 3193, "y": 3429})
@@ -228,7 +228,7 @@ def run(args):
     directory = Path(tempfile.mkdtemp(prefix="run-", dir=OUTPUT))
     print(f"NetworkBot results: {directory}", flush=True)
     tcp, web = isolated_ports()
-    prepare(directory, args.cache, tcp, web, args.world_bots, args.walk_graph)
+    prepare(directory, args.cache, tcp, web, args.world_bots, args.walk_graph, args.runtime_mode)
     if args.seed_run:
         prior_fixture = args.seed_run
         seed_bots = prior_fixture / "data/game/bots/saved_bots"
@@ -285,9 +285,12 @@ def run(args):
 
     classpath = os.pathsep.join((str(classes), runtime))
     log = directory / "server.log"
+    # Keep the fixture's managed security keys inside the disposable world.
+    fixture_home = directory / "home"
+    fixture_home.mkdir()
     with log.open("w", encoding="utf-8") as server_log:
         server = subprocess.Popen(java_command(java, directory, "server", [
-            f"-Xmx{args.heap}", "-cp", classpath, "io.luna.NetworkBotServer"
+            f"-Xmx{args.heap}", f"-Duser.home={fixture_home}", "-cp", classpath, "io.luna.NetworkBotServer"
         ]), cwd=directory, env=env, stdout=server_log, stderr=subprocess.STDOUT)
         try:
             wait_ready(server, log)

@@ -22,9 +22,9 @@ public final class NetworkBotServer {
         }
         var game = Luna.settings().game();
         var ws = game.webSocket();
-        if (!game.betaMode() || !game.bindAddress().equals("127.0.0.1") || game.port() < 49152 ||
+        if (!game.bindAddress().equals("127.0.0.1") || game.port() < 49152 ||
                 !ws.enabled() || !ws.bindAddress().equals("127.0.0.1") || ws.port() < 49152) {
-            throw new IllegalStateException("Expected a disposable development world on two loopback ports.");
+            throw new IllegalStateException("Expected a disposable world on two loopback ports.");
         }
         generateKeys();
         var context = new LunaContext();

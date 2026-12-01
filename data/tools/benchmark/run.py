@@ -22,6 +22,7 @@ DEFAULTS = {
     "measurement_seconds": 60,
     "fault_players": 0,
     "transport": "websocket",
+    "runtime_mode": "PRODUCTION",
     "heap": "4g",
     "walk_graph": None,
     "seed_run": None,
@@ -56,6 +57,8 @@ def load_config(path):
         raise ValueError("Set fault_players below players so some clients can remain online.")
     if values["transport"] not in ("tcp", "websocket", "mixed"):
         raise ValueError("Choose tcp, websocket, or mixed for transport.")
+    if values["runtime_mode"] not in ("PRODUCTION", "DEVELOPMENT"):
+        raise ValueError("Choose PRODUCTION or DEVELOPMENT for runtime_mode.")
     if not isinstance(values["heap"], str) or not re.fullmatch(r"[1-9][0-9]*[mMgG]", values["heap"]):
         raise ValueError("heap must be a Java memory size such as 4g or 2048m.")
     for name in ("cache", "walk_graph", "seed_run"):
