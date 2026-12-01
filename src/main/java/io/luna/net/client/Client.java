@@ -198,4 +198,11 @@ public abstract class Client<I> {
     public final String getIpAddress() {
         return ipAddress;
     }
+
+    /**
+     * @return The saved address identifier, or {@code null} for clients without a verified IP.
+     */
+    public final String getIpAddressHash() {
+        return LunaChannelFilter.getIpAddressHash(channel);
+    }
 }

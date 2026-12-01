@@ -15,6 +15,11 @@ public final class PassiveGameSerializer extends GameSerializer {
     }
 
     @Override
+    protected boolean hasIpHashes(World world) {
+        return false;
+    }
+
+    @Override
     public PlayerData loadPlayer(World world, String username) {
         return null;
     }

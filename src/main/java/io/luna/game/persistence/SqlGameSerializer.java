@@ -45,6 +45,72 @@ public final class SqlGameSerializer extends GameSerializer {
     }
 
     @Override
+    protected boolean hasIpHashes(World world) throws IOException {
+        try (var connection = world.getConnectionPool().take();
+             var query = connection.prepareStatement("""
+                     SELECT 1 FROM main WHERE JSON_CONTAINS_PATH(json_data, 'one', '$.last_ip_hash', '$.lastIpHash') LIMIT 1
+                     """);
+             var results = query.executeQuery()) {
+            return results.next();
+        } catch (SQLException e) {
+            throw new IOException("Could not check saved IP hashes in the game database.", e);
+        }
+    }
+
+    @Override
+    void migrateIpAddresses(World world, IpAddressHash hasher) throws IOException {
+        try (var connection = world.getConnectionPool().take()) {
+            connection.setAutoCommit(false);
+            try (var query = connection.prepareStatement("""
+                    SELECT id,
+                        JSON_CONTAINS_PATH(json_data, 'one', '$.last_ip', '$.lastIp', '$.lastIpHash') AS needs_migration,
+                        COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(json_data, '$.last_ip')), 'null'),
+                            JSON_UNQUOTE(JSON_EXTRACT(json_data, '$.lastIp'))) AS legacy_ip,
+                        NULLIF(JSON_UNQUOTE(JSON_EXTRACT(json_data, '$.last_ip_hash')), 'null') AS ip_hash,
+                        NULLIF(JSON_UNQUOTE(JSON_EXTRACT(json_data, '$.lastIpHash')), 'null') AS alternate_hash
+                    FROM main WHERE JSON_CONTAINS_PATH(json_data, 'one', '$.last_ip', '$.lastIp',
+                        '$.last_ip_hash', '$.lastIpHash') FOR UPDATE
+                    """);
+                 var update = connection.prepareStatement("""
+                    UPDATE main SET json_data = CASE
+                        WHEN ? IS NULL THEN JSON_REMOVE(json_data, '$.last_ip', '$.lastIp', '$.lastIpHash')
+                        ELSE JSON_SET(JSON_REMOVE(json_data, '$.last_ip', '$.lastIp', '$.lastIpHash'),
+                            '$.last_ip_hash', ?) END
+                    WHERE id = ?
+                    """);
+                 var results = query.executeQuery()) {
+                while (results.next()) {
+                    String hash = results.getString("ip_hash");
+                    if (hash != null) {
+                        hasher.verify(hash);
+                    }
+                    String alternate = results.getString("alternate_hash");
+                    if (alternate != null) {
+                        hasher.verify(alternate);
+                    }
+                    if (results.getBoolean("needs_migration")) {
+                        if (hash == null) {
+                            hash = alternate != null ? alternate : hasher.hash(results.getString("legacy_ip"));
+                        }
+                        update.setString(1, hash);
+                        update.setString(2, hash);
+                        update.setInt(3, results.getInt("id"));
+                        update.addBatch();
+                    }
+                }
+                update.executeBatch();
+                connection.commit();
+            } catch (SQLException | IOException | RuntimeException e) {
+                rollbackAfterFailure(connection, e);
+                throw e;
+            }
+            connection.setAutoCommit(true);
+        } catch (SQLException e) {
+            throw new IOException("Could not migrate saved IP addresses in the game database.", e);
+        }
+    }
+
+    @Override
     public PlayerData loadPlayer(World world, String username) {
         PlayerData data = null;
         try (var connection = world.getConnectionPool().take();

@@ -241,11 +241,6 @@ public class Player extends Mob {
     private long passwordRevision;
 
     /**
-     * The last known IP address this player logged in with.
-     */
-    private String lastIp;
-
-    /**
      * Timestamp when this player will be unbanned, or {@code null} if not banned.
      */
     private Instant unbanInstant;
@@ -1411,24 +1406,6 @@ public class Player extends Mob {
      */
     public String getCurrentIp() {
         return client.getIpAddress();
-    }
-
-    /**
-     * Returns the last IP address this player logged in with.
-     *
-     * @return The last login IP address, or {@code null}.
-     */
-    public String getLastIp() {
-        return lastIp;
-    }
-
-    /**
-     * Sets the last IP address this player logged in with.
-     *
-     * @param lastIp The new last login IP.
-     */
-    public void setLastIp(String lastIp) {
-        this.lastIp = lastIp;
     }
 
     /**

@@ -7,24 +7,12 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.AclEntry;
-import java.nio.file.attribute.AclEntryPermission;
-import java.nio.file.attribute.AclEntryType;
-import java.nio.file.attribute.AclFileAttributeView;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -70,28 +58,12 @@ public final class BankPinCredential {
      * Creates a managed key only when the active save store has no PINs that require an existing key.
      */
     static BankPinCredential loadKey(Path path, boolean managed, World world) throws IOException {
-        if (managed && Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
-            if (!world.getSerializerManager().getSerializer().hasProtectedBankPins(world)) {
-                createKey(path);
-            } else if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
-                // Another startup may have published the managed key while the save store was being checked.
-                throw new IOException("Saved bank PINs require the original key. Restore " + path
-                        + " or set " + KEY_FILE_ENV + " to the original 32-byte key file.");
-            }
-        }
-        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("The bank PIN key must be a readable regular file: " + path);
-        }
-        try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-            byte[] bytes = input.readNBytes(KEY_BYTES + 1);
-            try {
-                if (bytes.length != KEY_BYTES) {
-                    throw new IOException("The bank PIN key must contain exactly 32 bytes: " + path);
-                }
-                return new BankPinCredential(bytes);
-            } finally {
-                Arrays.fill(bytes, (byte) 0);
-            }
+        byte[] bytes = SecurityKeyFile.load(path, managed, "bank PIN", KEY_FILE_ENV,
+                () -> world.getSerializerManager().getSerializer().hasProtectedBankPins(world));
+        try {
+            return new BankPinCredential(bytes);
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
         }
     }
 
@@ -104,61 +76,6 @@ public final class BankPinCredential {
             throw new IllegalStateException("Bank PIN credentials were not initialized.");
         }
         return credential;
-    }
-
-    private static void createKey(Path path) throws IOException {
-        Path directory = path.getParent();
-        Files.createDirectories(directory);
-        boolean posix = Files.getFileStore(directory).supportsFileAttributeView("posix");
-        Path temporary = posix ? Files.createTempFile(directory, ".bank-pin-", ".tmp",
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-                : Files.createTempFile(directory, ".bank-pin-", ".tmp");
-        try {
-            if (!posix) {
-                restrictKeyAccess(temporary);
-            }
-            byte[] bytes = new byte[KEY_BYTES];
-            try {
-                new SecureRandom().nextBytes(bytes);
-                try (var output = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
-                    ByteBuffer buffer = ByteBuffer.wrap(bytes);
-                    while (buffer.hasRemaining()) {
-                        output.write(buffer);
-                    }
-                    output.force(true);
-                }
-            } finally {
-                Arrays.fill(bytes, (byte) 0);
-            }
-            try {
-                // Publish complete contents without replacing a key another process has already installed.
-                if (posix) {
-                    Files.createLink(path, temporary);
-                } else {
-                    // The Windows provider renames within the directory without replacing the destination.
-                    Files.move(temporary, path);
-                }
-            } catch (FileAlreadyExistsException ignored) {
-                return;
-            }
-            if (posix) {
-                try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
-                    parent.force(true);
-                }
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
-    }
-
-    private static void restrictKeyAccess(Path path) throws IOException {
-        var acl = Files.getFileAttributeView(path, AclFileAttributeView.class);
-        if (acl == null) {
-            throw new IOException("The bank PIN key directory must support private file permissions. "
-                    + "Set " + KEY_FILE_ENV + " to a protected key file.");
-        }
-        acl.setAcl(List.of(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(acl.getOwner())
-                .setPermissions(AclEntryPermission.values()).build()));
     }
 
     /**

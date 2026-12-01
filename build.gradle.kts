@@ -103,6 +103,15 @@ tasks.named<Test>("test") {
     maxHeapSize = "2g"
 }
 
+tasks.register<JavaExec>("migrateIpAddresses") {
+    group = "luna"
+    description = "Converts legacy saved IP addresses and IP bans while the configured world is offline."
+    mainClass.set("io.luna.IpAddressMigration")
+    classpath = sourceSets["main"].runtimeClasspath
+    workingDir(providers.gradleProperty("ipMigrationWorldDir").map { file(it) }.getOrElse(projectDir))
+    doNotTrackState("The task reads the active world configuration and updates saves in place.")
+}
+
 // Generates a separate pair for installation on the server and client. Override the destination with
 // -PrsaOutputDir=path; existing keys are never replaced. This task does not compile or start Luna.
 tasks.register("rsakeygen") {

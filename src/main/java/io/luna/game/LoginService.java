@@ -453,6 +453,9 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
                     if (loadedData == null) {
                         loginAttempts.recordSourceAttempt(source);
                     } else {
+                        if (loadedData.lastIpHash != null) {
+                            client.getChannelFilter().verifyIpHash(loadedData.lastIpHash);
+                        }
                         loginAttempts.recordSuccess(username);
                     }
                     request.loadedData = loadedData;

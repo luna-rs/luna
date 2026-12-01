@@ -102,3 +102,5 @@ gradle-app.setting
 /data/game/bots/logs/
 
 /data/game/bots/clans.json
+
+/data/net/ip-address-migration.lock

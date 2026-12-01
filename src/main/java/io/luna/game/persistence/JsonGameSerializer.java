@@ -1,6 +1,7 @@
 package io.luna.game.persistence;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import io.luna.game.model.World;
@@ -15,6 +16,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A {@link GameSerializer} implementation that stores persistent player data in local {@code JSON} files.
@@ -27,6 +30,11 @@ public final class JsonGameSerializer extends GameSerializer {
      * The parent path to the local files.
      */
     private static final Path DIR;
+
+    private static final String IP_HASH = "last_ip_hash";
+    private static final String CAMEL_IP_HASH = "lastIpHash";
+    private static final String LEGACY_IP = "last_ip";
+    private static final String CAMEL_LEGACY_IP = "lastIp";
 
     /**
      * The path to saved player files.
@@ -81,6 +89,79 @@ public final class JsonGameSerializer extends GameSerializer {
     }
 
     @Override
+    protected boolean hasIpHashes(World world) throws IOException {
+        return hasIpHashes(PLAYER_DIR) || hasIpHashes(BOT_DIR);
+    }
+
+    static boolean hasIpHashes(Path directory) throws IOException {
+        try (var saves = Files.newDirectoryStream(directory, "*.json")) {
+            for (Path save : saves) {
+                JsonObject data = readSave(save);
+                if (data.has(IP_HASH) || data.has(CAMEL_IP_HASH)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    void migrateIpAddresses(World world, IpAddressHash hasher) throws IOException {
+        migrateIpAddresses(hasher, PLAYER_DIR, BOT_DIR);
+    }
+
+    static void migrateIpAddresses(IpAddressHash hasher, Path... directories) throws IOException {
+        List<Path> legacySaves = new ArrayList<>();
+        // Check the key against all existing hashes before rewriting any legacy saves.
+        for (Path directory : directories) {
+            try (var saves = Files.newDirectoryStream(directory, "*.json")) {
+                for (Path save : saves) {
+                    JsonObject data = readSave(save);
+                    verifyIpHash(hasher, data.get(IP_HASH));
+                    verifyIpHash(hasher, data.get(CAMEL_IP_HASH));
+                    if (data.has(LEGACY_IP) || data.has(CAMEL_LEGACY_IP) || data.has(CAMEL_IP_HASH)) {
+                        legacySaves.add(save);
+                    }
+                }
+            }
+        }
+        for (Path save : legacySaves) {
+            JsonObject data = readSave(save);
+            String hash = addressString(data.get(IP_HASH));
+            String alternateHash = addressString(data.remove(CAMEL_IP_HASH));
+            String raw = addressString(data.remove(LEGACY_IP));
+            String alternateRaw = addressString(data.remove(CAMEL_LEGACY_IP));
+            if (hash == null) {
+                hash = alternateHash != null ? alternateHash : hasher.hash(raw != null ? raw : alternateRaw);
+            }
+            if (hash != null) {
+                data.addProperty(IP_HASH, hash);
+            }
+            writeAtomically(save, data.toString());
+        }
+    }
+
+    private static void verifyIpHash(IpAddressHash hasher, JsonElement value) throws IOException {
+        if (value != null && !value.isJsonNull()) {
+            String hash = addressString(value);
+            hasher.verify(hash == null ? "" : hash);
+        }
+    }
+
+    private static String addressString(JsonElement value) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+                ? value.getAsString() : null;
+    }
+
+    private static JsonObject readSave(Path save) throws IOException {
+        try (var reader = Files.newBufferedReader(save)) {
+            return JsonParser.parseReader(reader).getAsJsonObject();
+        } catch (IOException | JsonParseException | IllegalStateException e) {
+            throw new IOException("Could not check saved IP hashes in " + save, e);
+        }
+    }
+
+    @Override
     public PlayerData loadPlayer(World world, String username) {
         Path parentDir = getParentDir(world, username);
         Path dir = parentDir.resolve(username + ".json");
@@ -113,10 +194,9 @@ public final class JsonGameSerializer extends GameSerializer {
      * Replaces a JSON snapshot only after its new contents have been written and flushed.
      */
     static void writeAtomically(Path file, String json) throws IOException {
-        Path temp = file.resolveSibling(file.getFileName() + "." + Thread.currentThread().threadId() + ".tmp");
+        Path temp = Files.createTempFile(file.getParent(), file.getFileName() + ".", ".tmp");
         try {
-            try (FileChannel output = FileChannel.open(temp, StandardOpenOption.CREATE,
-                    StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+            try (FileChannel output = FileChannel.open(temp, StandardOpenOption.WRITE)) {
                 ByteBuffer bytes = ByteBuffer.wrap(json.getBytes(StandardCharsets.UTF_8));
                 while (bytes.hasRemaining()) output.write(bytes);
                 output.force(true);

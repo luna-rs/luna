@@ -3,8 +3,8 @@ package io.luna.net;
 import com.google.common.collect.ConcurrentHashMultiset;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Multiset;
-import com.google.common.collect.Sets;
 import io.luna.Luna;
+import io.luna.game.persistence.IpBanList;
 import io.luna.net.client.Client;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.msg.login.LoginResponse;
@@ -17,9 +17,9 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.ipfilter.AbstractRemoteAddressFilter;
 import io.netty.util.AttributeKey;
 
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.util.Set;
 
 /**
  * An {@link AbstractRemoteAddressFilter} implementation that filters {@link Channel}s by the amount of active
@@ -44,6 +44,8 @@ public final class LunaChannelFilter extends AbstractRemoteAddressFilter<InetSoc
      */
     private static final AttributeKey<String> ADMITTED_IP = AttributeKey.valueOf("LunaChannelFilter.admittedIp");
 
+    private static final AttributeKey<String> IP_HASH = AttributeKey.valueOf("LunaChannelFilter.ipHash");
+
     /**
      * An immutable set containing whitelisted (filter bypassing) addresses.
      */
@@ -60,10 +62,21 @@ public final class LunaChannelFilter extends AbstractRemoteAddressFilter<InetSoc
      */
     private final Multiset<String> connections = ConcurrentHashMultiset.create();
 
+    private final IpBanList ipBans;
+
     /**
-     * A concurrent set containing blacklisted addresses.
+     * Creates an admission filter backed by the world's loaded IP ban list.
      */
-    private final Set<String> blacklist = Sets.newConcurrentHashSet();
+    public LunaChannelFilter(IpBanList ipBans) {
+        this.ipBans = ipBans;
+    }
+
+    /**
+     * Returns the persisted address identifier for an admitted channel, if any.
+     */
+    public static String getIpAddressHash(Channel channel) {
+        return channel.hasAttr(IP_HASH) ? channel.attr(IP_HASH).get() : null;
+    }
 
     @Override
     protected boolean accept(ChannelHandlerContext ctx, InetSocketAddress remoteAddress) throws Exception {
@@ -93,14 +106,16 @@ public final class LunaChannelFilter extends AbstractRemoteAddressFilter<InetSoc
         if (channel.attr(ADMITTED_IP).get() != null) {
             return null;
         }
+        String addressHash = hashIpAddress(address);
         if (!WHITELIST.contains(address)) {
             if (connections.count(address) >= Luna.settings().game().connectionLimit()) {
                 return LoginResponse.LOGIN_LIMIT_EXCEEDED;
             }
-            if (blacklist.contains(address)) {
+            if (ipBans.contains(addressHash)) {
                 return LoginResponse.ACCOUNT_BANNED;
             }
         }
+        channel.attr(IP_HASH).set(addressHash);
         channel.attr(ADMITTED_IP).set(address);
         connections.add(address);
         channel.closeFuture().addListener(it -> connections.remove(address));
@@ -150,11 +165,23 @@ public final class LunaChannelFilter extends AbstractRemoteAddressFilter<InetSoc
     }
 
     /**
-     * Adds an IP address to the blacklist.
-     *
-     * @param address The IP address.
+     * Returns the identifier for a numeric address, or {@code null} if no real address was recorded.
      */
-    public boolean addToBlacklist(String address) {
-        return blacklist.add(address);
+    public String hashIpAddress(String address) {
+        return ipBans.hashAddress(address);
+    }
+
+    /**
+     * Checks that a saved hash belongs to the current world key.
+     */
+    public void verifyIpHash(String hash) throws IOException {
+        ipBans.verifyIpHash(hash);
+    }
+
+    /**
+     * Persists an already hashed IP address to the blacklist.
+     */
+    public boolean banIpHash(String addressHash) throws IOException {
+        return ipBans.add(addressHash);
     }
 }

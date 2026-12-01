@@ -23,6 +23,20 @@ public abstract class GameSerializer {
     }
 
     /**
+     * Checks whether any saved player address depends on a server-held key.
+     */
+    protected boolean hasIpHashes(World world) throws IOException {
+        throw new IOException("This game serializer cannot check saved IP hashes. "
+                + "Set LUNA_IP_HASH_KEY_FILE to a protected key file.");
+    }
+
+    /**
+     * Converts saved addresses and validates hashes in the active save store while the server is offline.
+     */
+    void migrateIpAddresses(World world, IpAddressHash hasher) throws IOException {
+    }
+
+    /**
      * Loads {@link PlayerData} from an external data source.
      *
      * @param world The world context.

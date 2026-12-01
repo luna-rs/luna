@@ -2,6 +2,7 @@ package io.luna.game.persistence;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.annotations.SerializedName;
 import io.luna.Luna;
 import io.luna.game.GameService;
 import io.luna.game.GameSettings.PasswordStrength;
@@ -42,7 +43,15 @@ public class PlayerData {
     public long lastPasswordChangeAt;
     public Position position;
     public PlayerRights rights;
-    public String lastIp;
+    @SerializedName(value = "last_ip_hash", alternate = "lastIpHash")
+    public String lastIpHash;
+
+    /**
+     * The raw address from a legacy save, kept available for offline moderation until migration.
+     */
+    @SerializedName(value = "last_ip", alternate = "lastIp")
+    private String lastIp;
+
     public Instant logoutTime;
     public int[] appearance;
     public List<IndexedItem> inventory;
@@ -113,7 +122,6 @@ public class PlayerData {
         player.setLastPasswordChangeAt(lastPasswordChangeAt);
         player.setPosition(position);
         player.setRights(rights);
-        player.setLastIp(lastIp);
         player.getAppearance().setValues(appearance);
         player.getInventory().load(inventory);
         player.getBank().load(bank);
@@ -168,7 +176,7 @@ public class PlayerData {
         position = player.getDynamicMap() == null ? player.getControllers().getPrimary().getPersistencePosition() :
                 player.getDynamicMap().getRecoveryPosition(player);
         rights = player.getRights();
-        lastIp = player.getClient().getIpAddress();
+        lastIpHash = player.getClient().getIpAddressHash();
         logoutTime = Instant.now();
         appearance = player.getAppearance().toArray();
         inventory = player.getInventory().save();
@@ -212,6 +220,13 @@ public class PlayerData {
      */
     public String getUsername() {
         return username;
+    }
+
+    /**
+     * @return The old saved address, if the migration has not converted this account.
+     */
+    public String getLegacyLastIp() {
+        return lastIp;
     }
 
     /**
