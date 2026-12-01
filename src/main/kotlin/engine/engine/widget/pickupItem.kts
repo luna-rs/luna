@@ -2,6 +2,7 @@ package engine.widget
 
 import api.predef.*
 import game.content.clockTower.ClockTower
+import game.content.shiloVillage.Nazastarool
 import game.content.dwarfCannon.DwarfCannon
 import game.content.fremennikTrials.BardTrial
 import game.content.fremennikTrials.ManniTrial
@@ -60,6 +61,7 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
         pickupItem.id == HeroesQuest.FIRE_FEATHER && !HeroesProofs.canTakeFeather(plr) -> Unit
         ZamorakWine.onPickup(plr, groundItem) -> Unit
         MurderEvidence.takeFromScene(plr, groundItem) -> Unit
+        Nazastarool.pickup(plr, groundItem) -> Unit
         pickupItem.id in ClockTower.cogItems && !ClockTower.canTakeCog(plr, pickupItem.id) -> Unit
 
         !plr.inventory.hasSpaceFor(pickupItem) -> plr.sendMessage(Messages.inventoryFull())

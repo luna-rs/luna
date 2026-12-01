@@ -52,7 +52,6 @@ object ShiloVillageTravel {
      */
     fun offer(plr: Player, driver: Npc) {
         if (!canBoard(plr, driver) || plr.isLocked) return
-        // TODO Once the Shilo Village quest is implemented, Hajedy requires its completion before offering passage.
         val destination = if (driver.id == HAJEDY) SHILO else BRIMHAVEN
         val place = if (driver.id == HAJEDY) "Shilo Village" else "Brimhaven"
         val quoted = fare(plr.inventory.computeAmountForId(995))

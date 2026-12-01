@@ -89,8 +89,8 @@ object QuestDoors {
         2184 to 1532,
         // TODO Observatory Quest: the keep key.
         2199 to 2199, 2200 to 2200,
-        // TODO Shilo Village: Rashiliyia's tomb, the bone key and village entry.
-        2246 to 2246, 2247 to 2247, 2255 to 2255, 2256 to 2256, 2259 to 2259, 2260 to 2260, 2261 to 2261,
+        // Shilo Village and the skeletal tomb doors are public passages.
+        2246 to 2246, 2247 to 2247, 2259 to 1562, 2260 to 1563, 2261 to 2261,
         2262 to 2262,
         // Shield of Arrav checks membership at the quest handovers. The hideouts stay open.
         2397 to 1534, 2398 to 1534, 2399 to 1534,

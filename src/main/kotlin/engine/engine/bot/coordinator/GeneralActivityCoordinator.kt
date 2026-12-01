@@ -26,6 +26,7 @@ import game.bot.scripts.quests.ShieldOfArravBotScript
 import game.bot.scripts.ErnestTheChickenBotScript
 import game.bot.scripts.ImpCatcherBotScript
 import game.bot.scripts.JunglePotionBotScript
+import game.bot.scripts.ShiloVillageBotScript
 import game.bot.scripts.GoblinDiplomacyBotScript
 import game.bot.scripts.MurderMysteryBotScript
 import game.bot.scripts.TempleTrekkingBotScript
@@ -136,6 +137,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (ErnestTheChickenBotScript.eligible(bot)) return ErnestTheChickenBotScript(bot)
         if (DruidicRitualBotScript.eligible(bot)) return DruidicRitualBotScript(bot)
         if (JunglePotionBotScript.eligible(bot)) return JunglePotionBotScript(bot)
+        if (ShiloVillageBotScript.eligible(bot)) return ShiloVillageBotScript(bot)
         if (DwarfCannonBotScript.eligible(bot)) return DwarfCannonBotScript(bot)
         if (ClockTowerBotScript.eligible(bot)) return ClockTowerBotScript(bot)
         if (FremennikTrialsBotScript.eligible(bot)) return FremennikTrialsBotScript(bot)
