@@ -212,11 +212,11 @@ enum class SmithingTable(val widgetId: Int, val slotId: Int, val bars: Int, val 
               SmithingItem(level = 36, item = item("Steel studs"), barType = BarType.STEEL)
           )),
 
-    // Unused, but custom items could still be displayed here.
+    // The bronze wire recipe occupies the native Other slot in the revision-377 anvil interface.
     OTHER(widgetId = 1123,
           slotId = 3,
-          bars = 0,
-          items = emptyList()),
+          bars = 1,
+          items = listOf(SmithingItem(level = 4, item = item("Bronze wire"), barType = BarType.BRONZE))),
     CLAWS(widgetId = 1120,
           slotId = 4,
           bars = 2,

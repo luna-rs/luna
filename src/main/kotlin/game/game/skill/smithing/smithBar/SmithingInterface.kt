@@ -48,6 +48,9 @@ class SmithingInterface(barType: BarType? = null) : StandardInterface(994) {
             player.queue(WidgetIndexedItemsMessageWriter(table.widgetId, IndexedItem(table.slotId, -1, 0)))
         }
 
+        // The cache calls this slot "other" before the server supplies the metal-specific label.
+        player.sendText(if (usingBar == BarType.BRONZE) "Bronze wire" else "other", 1096)
+
         // Varps to make the interface work.
         val barAmount = player.inventory.computeAmountForId(usingBar!!.id)
         player.sendVarp(Varp(210, barAmount))

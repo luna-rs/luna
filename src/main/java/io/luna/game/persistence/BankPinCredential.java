@@ -1,5 +1,6 @@
 package io.luna.game.persistence;
 
+import io.luna.game.model.World;
 import org.mindrot.jbcrypt.BCrypt;
 
 import javax.crypto.Mac;
@@ -7,13 +8,8 @@ import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -29,13 +25,13 @@ public final class BankPinCredential {
 
     private static final String KEY_ALGORITHM = "HmacSHA256";
     private static final String KEY_FILE_ENV = "LUNA_BANK_PIN_KEY_FILE";
-    private static final String VERSION = "luna-pin-v1:";
+    static final String VERSION = "luna-pin-v1:";
     private static final int KEY_BYTES = 32;
     private static final int ROUNDS = 5;
     private static final Pattern PIN = Pattern.compile("[0-9]{4}");
     private static final Pattern HASH = Pattern.compile("\\$2a\\$05\\$[./a-zA-Z0-9]{53}");
-    private static final String ACTIVE = "bank_pin@java.lang.String";
-    private static final String PENDING = "bank_pin_pending@java.lang.String";
+    static final String ACTIVE = "bank_pin@java.lang.String";
+    static final String PENDING = "bank_pin_pending@java.lang.String";
     private static volatile BankPinCredential configured;
 
     private final SecretKeySpec key;
@@ -48,29 +44,26 @@ public final class BankPinCredential {
     }
 
     /**
-     * Loads the key before starting the world. Development can create a separate local key on first use.
+     * Loads an explicitly configured key or provisions a local key before starting the world.
      */
-    public static synchronized void initialize(boolean production) throws IOException {
+    public static synchronized void initialize(World world, boolean production) throws IOException {
         String configuredPath = System.getenv(KEY_FILE_ENV);
-        if (production && (configuredPath == null || configuredPath.isBlank())) {
-            throw new IllegalStateException("Set LUNA_BANK_PIN_KEY_FILE to a protected 32-byte key file before startup.");
-        }
-        boolean defaultPath = configuredPath == null || configuredPath.isBlank();
-        Path path = defaultPath ? Path.of(System.getProperty("user.home"), ".config", "luna-security",
-                "development-bank-pin.key") : Path.of(configuredPath);
-        if (defaultPath && Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
-            createDevelopmentKey(path);
-        }
-        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("The bank PIN key must be a regular file.");
-        }
-        try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-            byte[] bytes = input.readNBytes(KEY_BYTES + 1);
-            try {
-                configured = new BankPinCredential(bytes);
-            } finally {
-                Arrays.fill(bytes, (byte) 0);
-            }
+        boolean managed = configuredPath == null || configuredPath.isBlank();
+        Path path = managed ? Path.of(System.getProperty("user.home"), ".config", "luna-security",
+                production ? "bank-pin.key" : "development-bank-pin.key") : Path.of(configuredPath);
+        configured = loadKey(path, managed, world);
+    }
+
+    /**
+     * Creates a managed key only when the active save store has no PINs that require an existing key.
+     */
+    static BankPinCredential loadKey(Path path, boolean managed, World world) throws IOException {
+        byte[] bytes = SecurityKeyFile.load(path, managed, "bank PIN", KEY_FILE_ENV,
+                () -> world.getSerializerManager().getSerializer().hasProtectedBankPins(world));
+        try {
+            return new BankPinCredential(bytes);
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
         }
     }
 
@@ -83,28 +76,6 @@ public final class BankPinCredential {
             throw new IllegalStateException("Bank PIN credentials were not initialized.");
         }
         return credential;
-    }
-
-    private static void createDevelopmentKey(Path path) throws IOException {
-        Files.createDirectories(path.getParent());
-        byte[] bytes = new byte[KEY_BYTES];
-        new SecureRandom().nextBytes(bytes);
-        try {
-            if (Files.getFileStore(path.getParent()).supportsFileAttributeView("posix")) {
-                try (var output = Files.newByteChannel(path,
-                        java.util.Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
-                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))) {
-                    ByteBuffer buffer = ByteBuffer.wrap(bytes);
-                    while (buffer.hasRemaining()) {
-                        output.write(buffer);
-                    }
-                }
-            } else {
-                Files.write(path, bytes, StandardOpenOption.CREATE_NEW);
-            }
-        } finally {
-            Arrays.fill(bytes, (byte) 0);
-        }
     }
 
     /**

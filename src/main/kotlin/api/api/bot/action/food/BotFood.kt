@@ -49,7 +49,8 @@ import kotlin.random.Random
  * moves up a kind for a while ([kind]).
  *
  * Fish sellers by habit ([seller]) supply the rest: after a fishing session that leaves catch beyond what they keep,
- * they sell it at a market, raw or cooked, whichever pays.
+ * they sell it at a market, raw or cooked, whichever pays. Bots that fished for food sell what is left over the same
+ * way ([sellsLeftovers]).
  *
  * @author TheLining
  */
@@ -242,6 +243,12 @@ object BotFood {
         var fishingEnded = false
 
         /**
+         * Whether a fishing-for-food session closed whose spare catch the bot hasn't weighed selling yet. It waits
+         * out a fight planned after it.
+         */
+        var catchEnded = false
+
+        /**
          * Whether a hit has taught the hunger lesson in the open session.
          */
         var hungerTaught = false
@@ -334,6 +341,7 @@ object BotFood {
         val activity = diary.openActivity() ?: return
         if (diary.openNeed() > 0) diary.reached(count(bot))
         if (food.trip > 0 && activity in WAY_NAMES) food.wayEnded = true
+        if (activity == Way.FOOD_CATCH.name) food.catchEnded = true
         FIGHTS[activity]?.let { food.fightEnded = it }
         food.fishingEnded = activity in SKILLING && diary.openSkill() == Skill.FISHING
     }
@@ -350,8 +358,9 @@ object BotFood {
     /**
      * Asked when a session has just closed, before a planned fight starts. A food session that left the bot under one
      * trip hands on to the next way its kind uses. A fish seller that a Fishing session left with catch beyond its
-     * keep sells it, raw or cooked. A planner that a fight left under one trip restocks to [PLANNER_TRIPS] trips
-     * before anything else.
+     * keep sells it, raw or cooked, and so does a bot that [sellsLeftovers] after fishing for food, once any fight
+     * planned after that is over. A planner that a fight left under one trip restocks to [PLANNER_TRIPS] trips before
+     * anything else.
      *
      * @return What starts the sale or the food session, or `null` if the bot needs neither or has no way open.
      */
@@ -365,10 +374,14 @@ object BotFood {
             food.trip = 0
             food.tried.clear()
         }
-        if (food.fishingEnded) {
+        val leftovers = food.catchEnded && food.planned == null
+        if (leftovers) food.catchEnded = false
+        if (food.fishingEnded || leftovers) {
+            val habit = food.fishingEnded && seller(bot)
             food.fishingEnded = false
-            if (seller(bot) && SellCatchScript.mayTry(bot)) {
-                bot.log("Food: done fishing, selling the catch.")
+            if ((habit || leftovers && sellsLeftovers(bot)) && SellCatchScript.mayTry(bot)) {
+                bot.log(if (habit) "Food: done fishing, selling the catch."
+                    else "Food: fished for food, selling the spare.")
                 return BotCoordinator { owner ->
                     owner.memory.diary.begin(BotActivity.MERCHANTING.name, owner.standing())
                     owner.scriptStack.push(SellCatchScript(owner))
@@ -558,6 +571,16 @@ object BotFood {
         val goals = bot.memory.goals
         if (goals.ambitionKind() == BotGoalsMemory.Kind.SKILL && goals.ambitionSkill() == Skill.FISHING) return true
         return Skill.IDS.filterNot(Skill::isCombatSkill).maxByOrNull { bot.skill(it).experience } == Skill.FISHING
+    }
+
+    /**
+     * @return Whether the bot sells the catch it has left over after fishing for food: a planner unless it hates
+     * merchanting, an impulsive bot only if it likes it.
+     */
+    fun sellsLeftovers(bot: Bot): Boolean = when (kind(bot)) {
+        Kind.PLANNER -> !bot.preferences.hatesActivity(BotActivity.MERCHANTING)
+        Kind.IMPULSIVE -> bot.preferences.likesActivity(BotActivity.MERCHANTING)
+        Kind.DOESNT_KNOW -> false
     }
 
     private fun putOff(bot: Bot, way: Way): Boolean = bot.memory.diary.putOffFrom(way.name) > PUT_OFF_SKIP

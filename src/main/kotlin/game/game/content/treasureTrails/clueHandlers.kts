@@ -1,6 +1,7 @@
 package game.content.treasureTrails
 
 import api.predef.*
+import game.content.clockTower.ClockTower
 import io.luna.game.event.impl.NpcClickEvent.NpcFirstClickEvent
 import io.luna.game.event.impl.ObjectClickEvent.ObjectFirstClickEvent
 import io.luna.game.event.impl.ObjectClickEvent.ObjectSecondClickEvent
@@ -52,7 +53,9 @@ val objectPolicy = InteractionPolicySupplier { player, target ->
         }) InteractionPolicy.STANDARD_SIZE else InteractionPolicy.UNSPECIFIED
 }
 on(NpcFirstClickEvent::class, interaction = npcPolicy) {
-    TreasureTrails.talk(plr, targetNpc)
+    if (!TreasureTrails.talk(plr, targetNpc) && targetNpc.id == ClockTower.KOJO) {
+        ClockTower.talk(plr, targetNpc)
+    }
 }
 on(ObjectFirstClickEvent::class, interaction = objectPolicy) {
     TreasureTrails.search(plr, gameObject, 1)

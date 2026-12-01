@@ -1,6 +1,6 @@
 package api.attr.json
 
-import api.attr.Attr.readJsonMember
+import com.google.gson.JsonParseException
 import com.google.gson.TypeAdapter
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonWriter
@@ -29,17 +29,21 @@ object ItemTypeAdapter : TypeAdapter<Item>() {
     }
 
     override fun read(reader: JsonReader): Item {
+        var id: Int? = null
+        var amount: Int? = null
+        var attributes: AttributeMap? = null
         reader.beginObject()
-        val id = readJsonMember(reader, "id") { it.nextInt() }
-        val amount = readJsonMember(reader, "amount") { it.nextInt() }
-        if (reader.hasNext()) {
-            val attributes = readJsonMember(reader, "attributes") {
-                Attribute.getGsonInstance().fromJson<AttributeMap>(it, AttributeMap::class.java)
+        while (reader.hasNext()) {
+            when (val name = reader.nextName()) {
+                "id" -> id = reader.nextInt()
+                "amount" -> amount = reader.nextInt()
+                "attributes" -> attributes = Attribute.getGsonInstance().fromJson(reader, AttributeMap::class.java)
+                else -> throw JsonParseException("Unexpected item field [$name].")
             }
-            reader.endObject()
-            return DynamicItem(id, attributes)
         }
         reader.endObject()
-        return Item(id, amount)
+        val itemId = requireNotNull(id) { "Missing item id." }
+        val quantity = requireNotNull(amount) { "Missing item amount." }
+        return if (attributes == null) Item(itemId, quantity) else DynamicItem(itemId, attributes)
     }
 }

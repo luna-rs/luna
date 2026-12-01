@@ -66,7 +66,7 @@ fun ask(plr: Player, master: SlayerMaster, question: Question) {
             if (task == null) {
                 dialogue.npc(master.id, Expression.NEUTRAL, "You need something new to hunt.")
             } else {
-                dialogue.npc(master.id, Expression.NEUTRAL, *task.task.tip.split("\n").toTypedArray())
+                dialogue.npc(master.id, Expression.NEUTRAL, *task.task.tipFor(plr).toTypedArray())
             }
             dialogue.player(Expression.HAPPY, "Great, thanks!")
         }

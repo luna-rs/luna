@@ -1,9 +1,11 @@
 package io.luna.game.persistence;
 
+import com.google.gson.JsonParser;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.Skill;
 import io.luna.game.model.mob.attr.Attribute;
 
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -20,6 +22,74 @@ public final class SqlGameSerializer extends GameSerializer {
      * Creates a new {@link SqlGameSerializer}.
      */
     public SqlGameSerializer() throws SQLException {
+    }
+
+    @Override
+    protected boolean hasProtectedBankPins(World world) throws IOException {
+        try (var connection = world.getConnectionPool().take();
+             var query = connection.prepareStatement("""
+                     SELECT 1 FROM main
+                     WHERE JSON_UNQUOTE(JSON_EXTRACT(json_data, ?)) LIKE ?
+                        OR JSON_UNQUOTE(JSON_EXTRACT(json_data, ?)) LIKE ?
+                     LIMIT 1
+                     """)) {
+            query.setString(1, "$.attributes.\"" + BankPinCredential.ACTIVE + "\"");
+            query.setString(2, BankPinCredential.VERSION + "%");
+            query.setString(3, "$.attributes.\"" + BankPinCredential.PENDING + "\"");
+            query.setString(4, BankPinCredential.VERSION + "%");
+            try (var results = query.executeQuery()) {
+                return results.next();
+            }
+        } catch (SQLException e) {
+            throw new IOException("Could not check saved bank PINs in the game database.", e);
+        }
+    }
+
+    @Override
+    protected boolean hasIpHashes(World world) throws IOException {
+        try (var connection = world.getConnectionPool().take();
+             var query = connection.prepareStatement("""
+                     SELECT 1 FROM main WHERE JSON_CONTAINS_PATH(json_data, 'one', '$.last_ip_hash', '$.lastIpHash') LIMIT 1
+                     """);
+             var results = query.executeQuery()) {
+            return results.next();
+        } catch (SQLException e) {
+            throw new IOException("Could not check saved IP hashes in the game database.", e);
+        }
+    }
+
+    @Override
+    void migrateIpAddresses(World world, IpAddressHash hasher) throws IOException {
+        try (var connection = world.getConnectionPool().take()) {
+            connection.setAutoCommit(false);
+            try (var query = connection.prepareStatement("""
+                    SELECT id, json_data FROM main
+                    WHERE JSON_CONTAINS_PATH(json_data, 'one', '$.last_ip', '$.lastIp', '$.last_ip_hash', '$.lastIpHash')
+                    FOR UPDATE
+                    """);
+                 var update = connection.prepareStatement("UPDATE main SET json_data = ? WHERE id = ?");
+                 var results = query.executeQuery()) {
+                while (results.next()) {
+                    // MySQL's binary JSON representation reorders nested keys and rounds number text.
+                    var data = JsonParser.parseString(results.getString("json_data")).getAsJsonObject();
+                    hasher.verifySavedHashes(data);
+                    if (IpAddressHash.hasLegacyFields(data)) {
+                        hasher.migrateSavedFields(data);
+                        update.setString(1, data.toString());
+                        update.setInt(2, results.getInt("id"));
+                        update.addBatch();
+                    }
+                }
+                update.executeBatch();
+                connection.commit();
+            } catch (SQLException | IOException | RuntimeException e) {
+                rollbackAfterFailure(connection, e);
+                throw e;
+            }
+            connection.setAutoCommit(true);
+        } catch (SQLException e) {
+            throw new IOException("Could not migrate saved IP addresses in the game database.", e);
+        }
     }
 
     @Override

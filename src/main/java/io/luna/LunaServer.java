@@ -16,6 +16,7 @@ import io.luna.game.cache.codec.VarpDefinitionDecoder;
 import io.luna.game.cache.codec.WidgetDefinitionDecoder;
 import io.luna.game.model.World;
 import io.luna.game.persistence.BankPinCredential;
+import io.luna.game.persistence.IpBanList;
 import io.luna.game.persistence.UsernameMigration;
 import io.luna.net.LunaChannelFilter;
 import io.luna.net.LunaChannelInitializer;
@@ -48,6 +49,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.time.Duration;
+import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -96,7 +99,7 @@ public final class LunaServer {
     /**
      * Channel filter used by the Netty pipeline.
      */
-    private final LunaChannelFilter channelFilter = new LunaChannelFilter();
+    private LunaChannelFilter channelFilter;
 
     /**
      * Repository of message codecs/handlers (protocol).
@@ -121,7 +124,23 @@ public final class LunaServer {
      * @throws Exception If a fatal startup failure occurs.
      */
     public void init() throws Exception {
-        BankPinCredential.initialize(!Luna.settings().game().betaMode());
+        FileChannel migrationLock = IpAddressMigration.lockWorld();
+        try {
+            startWorld(migrationLock);
+        } catch (Exception | Error failure) {
+            try {
+                migrationLock.close();
+            } catch (IOException closeFailure) {
+                failure.addSuppressed(closeFailure);
+            }
+            throw failure;
+        }
+    }
+
+    private void startWorld(FileChannel migrationLock) throws Exception {
+        boolean production = !Luna.settings().game().betaMode();
+        BankPinCredential.initialize(context.getWorld(), production);
+        channelFilter = new LunaChannelFilter(IpBanList.load(context.getWorld(), production));
         try (ScanResult result = new ClassGraph().enableClassInfo().scan()) {
             classpath = result;
             Stopwatch launchTimer = Stopwatch.createStarted();
@@ -136,7 +155,7 @@ public final class LunaServer {
 
             // We're ready to accept logins.
             initNetwork();
-            initShutdownHook(game);
+            initShutdownHook(game, migrationLock);
 
             long elapsedTime = launchTimer.elapsed(TimeUnit.SECONDS);
             logger.info("Luna is now online on port {} (took {}s).",
@@ -213,8 +232,9 @@ public final class LunaServer {
      * for.
      *
      * @param game The game service.
+     * @param migrationLock The lock held until this server shuts down.
      */
-    private void initShutdownHook(GameService game) {
+    private void initShutdownHook(GameService game, FileChannel migrationLock) {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             // Only stop a running service: stopping a NEW one would run its exit listener here and hang the JVM.
             if (game.isRunning()) {
@@ -227,6 +247,11 @@ public final class LunaServer {
                         box(SHUTDOWN_TIMEOUT.toSeconds()));
             } catch (IllegalStateException e) {
                 // The game service failed, and its listener has logged why.
+            }
+            try {
+                migrationLock.close();
+            } catch (IOException e) {
+                logger.warn("Could not close the IP migration lock.", e);
             }
             LogManager.shutdown();
         }, "ShutdownHookThread"));

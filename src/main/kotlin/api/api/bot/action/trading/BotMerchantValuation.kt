@@ -80,10 +80,13 @@ object BotMerchantValuation {
          */
         fun buy(id: Int, guide: Long, useful: Boolean = false,
                 strategy: BotTradePrice = BotTradePrice.EXACT): Long = bids.getOrPut(id to useful) {
-            val reference = reference(id, guide)
-            if (useful) BotMarketExperience.buy(bot, id, strategy.applyBuy(reference),
-                BotTradeIntentions.productionLimit(bot, id)?.maximumUnitPrice ?: Long.MAX_VALUE)
-            else BotUtilityPurchases.price(bot, id, resaleBid(reference, intelligence, greedy, rand().nextDouble()))
+            val seasonal = useful && BotSeasonalItems.isCollectible(id)
+            val reference = if (seasonal) guide else reference(id, guide)
+            if (useful) {
+                val bid = if (seasonal) BotSeasonalItems.bid(bot, id, reference) else strategy.applyBuy(reference)
+                val limit = BotTradeIntentions.productionLimit(bot, id)?.maximumUnitPrice ?: Long.MAX_VALUE
+                BotMarketExperience.buy(bot, id, bid, if (seasonal) minOf(limit, Int.MAX_VALUE.toLong()) else limit)
+            } else BotUtilityPurchases.price(bot, id, resaleBid(reference, intelligence, greedy, rand().nextDouble()))
         }
 
         /**
@@ -153,10 +156,11 @@ object BotMerchantValuation {
     /**
      * Prices a personal cosmetic purchase without applying a merchant's resale discount.
      */
-    fun cosmeticBuy(bot: Bot, id: Int, guide: Long): Long = cosmeticBid(
-        guide.coerceAtLeast(1), bot.personality.intelligence, bot.emotions.isFeeling(EmotionType.GREEDY),
-        BotEquipmentPreferences.likes(bot, id), BotEquipmentPreferences.prefers(bot, id), rand().nextDouble(),
-        bot.personality.social)
+    fun cosmeticBuy(bot: Bot, id: Int, guide: Long): Long =
+        if (BotSeasonalItems.isCollectible(id)) BotSeasonalItems.bid(bot, id, guide)
+        else cosmeticBid(guide.coerceAtLeast(1), bot.personality.intelligence,
+            bot.emotions.isFeeling(EmotionType.GREEDY), BotEquipmentPreferences.likes(bot, id),
+            BotEquipmentPreferences.prefers(bot, id), rand().nextDouble(), bot.personality.social)
 
     /**
      * Keeps resale asking prices above the liquidation estimate instead of discounting wanted stock into a loss.

@@ -48,10 +48,15 @@ object LletyaTrees {
     private val TREES = listOf(Position(X, 3191), Position(X, 3195))
 
     /**
+     * Whether the village entrance is open to [plr] under the world's quest settings.
+     */
+    fun canPass(plr: Player): Boolean = QuestGates.passes(plr, Quest.MOURNINGS_END_PART_I)
+
+    /**
      * Walks [plr] through the trees to the other side, in their own row.
      */
     fun pass(plr: Player) {
-        if (!QuestGates.passes(plr, Quest.MOURNINGS_END_PART_I)) {
+        if (!canPass(plr)) {
             plr.sendMessage("The trees won't let you pass.")
             return
         }

@@ -2,8 +2,6 @@ package game.content.parcelService
 
 import api.predef.*
 import api.predef.ext.*
-import game.content.quests.Quest
-import game.content.quests.QuestGates
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.overlay.InventoryOverlayInterface
@@ -51,21 +49,13 @@ object ParcelService {
     private val rum = setOf(431, 3164, 3165)
 
     /**
-     * Whether Rionasta runs the service for [plr]. He moves to his hut after Jungle Potion.
-     */
-    fun available(plr: Player) = QuestGates.passes(plr, Quest.JUNGLE_POTION)
-
-    /**
      * Shows Rionasta to [plr] when the service is open to them.
      */
     fun show(plr: Player) {
-        if (available(plr)) {
-            plr.sendVarbit(Varbit(VISIBILITY_VARBIT, VISIBLE))
-        }
+        plr.sendVarbit(Varbit(VISIBILITY_VARBIT, VISIBLE))
     }
 
     fun talk(plr: Player) {
-        if (!available(plr)) return
         plr.newDialogue().options(
             "What do you do here?", { whatDoYouDo(it) },
             "Ok, thanks.", { it.newDialogue().player("Ok, thanks.").open() }).open()

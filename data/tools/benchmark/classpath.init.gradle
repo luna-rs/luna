@@ -1,0 +1,9 @@
+gradle.beforeProject { project ->
+    project.tasks.register('networkBotClasspath') {
+        dependsOn('classes')
+        doLast {
+            def output = new File(project.buildDir, 'network-bot-classpath.txt')
+            output.text = project.sourceSets.main.runtimeClasspath.files.collect { it.absolutePath }.join('\n')
+        }
+    }
+}

@@ -1,5 +1,30 @@
 [
   {
+    "id": 20,
+    "amount": 1,
+    "position": { "x": 2577, "y": 9655, "z": 0 }
+  },
+  {
+    "id": 21,
+    "amount": 1,
+    "position": { "x": 2613, "y": 9639, "z": 0 }
+  },
+  {
+    "id": 22,
+    "amount": 1,
+    "position": { "x": 2574, "y": 9633, "z": 0 }
+  },
+  {
+    "id": 23,
+    "amount": 1,
+    "position": { "x": 2583, "y": 9613, "z": 0 }
+  },
+  {
+    "id": 24,
+    "amount": 1,
+    "position": { "x": 2564, "y": 9662, "z": 0 }
+  },
+  {
     "id": 0,
     "amount": 1,
     "position": {
