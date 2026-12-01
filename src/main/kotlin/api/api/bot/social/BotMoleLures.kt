@@ -189,8 +189,8 @@ internal object BotMoleLures {
         private suspend fun visitMole() {
             if (!together { MoleTravelSupplies.prepare(it, ::valid) } || !together { walkToLair(it, 0) }) return
             val target = guide.world.locator.findNpcs(guide, 120, true, ::availableMole).firstOrNull() ?: return
-            if (!together { it.actionHandler.interactions.approach(target, timeout = 35.seconds,
-                    allowOutOfView = true, canContinue = { valid() && availableMole(target) }) }) return
+            if (!together { it.actionHandler.interactions.approach(target, allowOutOfView = true,
+                    canContinue = { valid() && availableMole(target) }) }) return
             if (!spurOn(target) || !acceptableRisk(victim)) return
 
             mole = target
