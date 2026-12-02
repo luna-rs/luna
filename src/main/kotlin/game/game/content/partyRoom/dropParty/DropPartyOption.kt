@@ -406,19 +406,19 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
     var secondsLeft: Int? = null
 
     override fun canExecute(plr: Player): Boolean {
-        val isBetaMode = Luna.settings().game().betaMode()
+        val settings = Luna.settings().game()
         if (chest.items.size() < 8) {
-            if (isBetaMode) {
+            if (settings.partyRoomTestAutofillEnabled()) {
                 ItemDefinition.ALL.filterNotNull().filter { (it.value > 20_000 || it.isStackable) && it.isTradeable }
                     .map { if (it.isStackable) Item(it.id(), rand(1..Int.MAX_VALUE)) else Item(it.id()) }
                     .shuffled().forEach { chest.items.add(it) }
-                plr.sendMessage("[BETA] Filling chest with random items above 20,000 gold value.")
+                plr.sendMessage("[TEST] Filled the chest with test items.")
                 return true
             }
             plr.sendMessage("There must be at least 8 items in the chest to start a drop party.")
             return false
         }
-        if (isBetaMode) {
+        if (settings.betaMode()) {
             plr.sendMessage("[BETA] Drop party will fast-forward to start in 10 seconds.")
         }
         return true
