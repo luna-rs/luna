@@ -4,6 +4,7 @@ import engine.controllers.Controllers;
 import game.skill.magic.teleportSpells.TeleportAction;
 import io.luna.game.event.impl.ControllableEvent;
 import io.luna.game.model.EntityState;
+import io.luna.game.model.Position;
 import io.luna.game.model.mob.Mob;
 import io.luna.game.model.mob.Player;
 
@@ -59,6 +60,18 @@ public final class ControllerManager {
         for (PlayerAreaListener controller : areaListeners) {
             controller.process(player);
         }
+    }
+
+    /**
+     * Checks walking tiles for area mechanics that must run before the next step.
+     */
+    public boolean stopsRunningOn(Position position) {
+        for (PlayerAreaListener listener : areaListeners) {
+            if (listener.stopsRunningOn(player, position)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

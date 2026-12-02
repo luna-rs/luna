@@ -211,6 +211,10 @@ public final class WalkingQueue {
 
         // A second step is charged only after it passes validation. Keep it queued if energy runs out.
         nextStep = running ? current.peek() : null;
+        if (nextStep != null && !forced && mob instanceof Player player &&
+                player.getControllers().stopsRunningOn(currentStep.setZ(plane))) {
+            nextStep = null;
+        }
         if (nextStep != null) {
             if (!isAdjacent(currentStep, nextStep)) {
                 clear();

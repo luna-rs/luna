@@ -63,6 +63,13 @@ public abstract class PlayerAreaListener {
     }
 
     /**
+     * Checks whether a walking tile must be processed before the player can take a second step this tick.
+     */
+    public boolean stopsRunningOn(Player player, Position position) {
+        return false;
+    }
+
+    /**
      * Checks whether {@code position} is contained within any of this listener's tracked {@link Locatable} bounds.
      *
      * @param position The position to test.
