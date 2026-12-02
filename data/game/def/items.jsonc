@@ -290,6 +290,30 @@
     "tradeable": false
   },
   {
+    "id": 292, // Book on Baxtorian
+    "tradeable": false
+  },
+  {
+    "id": 293, // Golrie's key
+    "tradeable": false
+  },
+  {
+    "id": 294, // Glarial's pebble
+    "tradeable": false
+  },
+  {
+    "id": 296, // Glarial's urn (full)
+    "tradeable": false
+  },
+  {
+    "id": 297, // Glarial's urn (empty)
+    "tradeable": false
+  },
+  {
+    "id": 298, // Baxtorian's key
+    "tradeable": false
+  },
+  {
     "id": 301, // Lobster pot
     "weight": 0.2,
     "tradeable": true

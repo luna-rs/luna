@@ -34,7 +34,7 @@ object SubzoneEntranceSpec {
             WaterfallApproach.TREE_FROM, WaterfallApproach.LEDGE)))
 
     val WATERFALL = CrossingSpec(SubzoneEntranceCrossing.ID, setOf(2010),
-        Requirements(flags = setOf(SubzoneEntranceCrossing.WATERFALL_AMULET)), bidirectional = false, cost = 2,
+        bidirectional = false, cost = 2,
         placements = listOf(CrossingPlacement(2010, Position(2511, 3464),
             WaterfallApproach.LEDGE, WaterfallApproach.DUNGEON)))
 

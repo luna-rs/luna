@@ -137,7 +137,7 @@ import kotlin.time.Duration.Companion.minutes
  * position across the full lair. Their banking accepts group food through the shared boss-specific healing policy.
  * Remaining assignments share the same lifecycle: enclosed cave lights, worn specialist protection, cooler and
  * explosive stocks, source-native dormant-form attacks, exact wall-beast front tiles and owned Mogre throws.
- * Waterfall trips keep Glarial's amulet equipped; metal dragons retain owned antifire and stronger food.
+ * Metal dragon trips retain owned antifire and stronger food.
  *
  * Magic sessions switch to their saved spell's book at the Ancient altar before preparing equipment. Ancient Magicks requires
  * combat level 60, a compatible staff and owned rune supplies.
@@ -321,7 +321,6 @@ open class NpcCombatScript(bot: Bot,
             if (zone == SubZone.ICE_QUEEN_LAIR && zone !in bot.subZones &&
                 (bot.mining.level < IceQueenRockSlide.LEVEL ||
                     Pickaxe.entries.none { bot.itemTracker.contains(it.id) })) return false
-            if (zone in WATERFALL_ZONES && !bot.itemTracker.contains(295)) return false
             if (zone == SubZone.BRIMHAVEN_UPPER_FIRE_GIANTS && zone !in bot.subZones &&
                 (bot.woodcutting.level < BrimhavenDungeonAccess.Vine.FIRST.level ||
                     Axe.entries.none { bot.woodcutting.level >= it.level && bot.itemTracker.contains(it.id) })) return false
@@ -335,7 +334,7 @@ open class NpcCombatScript(bot: Bot,
         }
 
         /**
-         * Waterfall chambers share the native worn Glarial amulet requirement; other equipment stays unchanged.
+         * Waterfall chambers share the same rope crossing.
          */
         private val WATERFALL_ZONES = setOf(SubZone.WATERFALL_FIRE_GIANTS_WEST, SubZone.WATERFALL_FIRE_GIANTS_EAST)
 
@@ -713,8 +712,7 @@ open class NpcCombatScript(bot: Bot,
      * Access equipment is retained through initial gearing, bank deposits and saved-session restoration.
      */
     private val requiredCampGear =
-        (if (originalZones.any { it in WATERFALL_ZONES }) mapOf(Equipment.AMULET to 295) else emptyMap()) +
-        (if (SubZone.TROLLHEIM_MOUNTAIN_TROLLS in originalZones) mapOf(Equipment.BOOTS to 3105) else emptyMap())
+        if (SubZone.TROLLHEIM_MOUNTAIN_TROLLS in originalZones) mapOf(Equipment.BOOTS to 3105) else emptyMap()
 
     private val queenTrip: Boolean get() = SubZone.KALPHITE_QUEEN in originalZones
 

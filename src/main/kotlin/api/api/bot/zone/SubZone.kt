@@ -3187,8 +3187,7 @@ enum class SubZone(
         parent = { RELLEKKA }),
 
     /**
-     * The western Waterfall Dungeon chamber, containing three fire giants. Its arrival remains in this room,
-     * and trips keep Glarial's amulet equipped.
+     * The western Waterfall Dungeon chamber, containing three fire giants. Its arrival remains in this room.
      */
     WATERFALL_FIRE_GIANTS_WEST(
         inside = Position(2567, 9888),
@@ -3196,8 +3195,7 @@ enum class SubZone(
         parent = { ARDOUGNE }),
 
     /**
-     * The eastern Waterfall Dungeon chamber, containing seven fire giants. Its arrival remains in this room,
-     * and trips keep Glarial's amulet equipped.
+     * The eastern Waterfall Dungeon chamber, containing seven fire giants. Its arrival remains in this room.
      */
     WATERFALL_FIRE_GIANTS_EAST(
         inside = Position(2578, 9892),
@@ -3453,9 +3451,6 @@ enum class SubZone(
             else -> null
         }
 
-        WATERFALL_FIRE_GIANTS_WEST, WATERFALL_FIRE_GIANTS_EAST ->
-            if (!bot.itemTracker.contains(295)) "the Waterfall entrance needs Glarial's amulet" else null
-
         else -> null
     }
 
@@ -3466,7 +3461,6 @@ enum class SubZone(
         get() = when (this) {
             TAVERLEY_DUNGEON_ZAMORAK_MONKS, TAVERLY_BLACK_DEMONS, TAVERLY_HELLHOUND,
             TAVERLY_DUNGEON_BLUE_DRAGONS -> TaverleyJailDoor.DUSTY_KEY_GATE.key
-            WATERFALL_FIRE_GIANTS_WEST, WATERFALL_FIRE_GIANTS_EAST -> 295
             KALPHITE_WORKERS, KALPHITE_SOLDIERS, KALPHITE_GUARDIANS ->
                 api.bot.webwalk.walk.crossing.RopeEntranceCrossing.ROPE
             EDGEVILLE_DUNGEON_MINE, EDGEVILLE_DUNGEON_HILL_GIANTS,

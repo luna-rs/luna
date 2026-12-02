@@ -3,8 +3,10 @@ package game.obj.doors
 import api.predef.*
 import game.content.druidicRitual.CauldronArmour
 import game.content.fremennikTrials.PeerPuzzle
+import game.content.waterfallQuest.WaterfallQuest
 
 for (id in QuestDoors.doors.keys) {
+    if (id == WaterfallQuest.PUZZLE_DOOR) continue
     object1(id) {
         if (id in QuestDoors.cauldronDoors) CauldronArmour.rattle(plr, gameObject)
         if (id == PeerPuzzle.FRONT_DOOR || id == PeerPuzzle.BACK_DOOR) PeerPuzzle.cross(plr, gameObject)

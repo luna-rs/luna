@@ -1,6 +1,8 @@
 package game.obj.entrances
 
 import api.predef.ext.animation
+import game.content.waterfallQuest.WaterfallQuest
+import game.player.Sound
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.area.Area
@@ -11,7 +13,6 @@ import io.luna.game.model.`object`.GameObject
 /**
  * Native raft and reusable-rope approach to the Waterfall Dungeon, and its free barrel return.
  * Lost City's waterfall script supplies the three approach destinations, rope ownership and return.
- * Quest progress is not manufactured; admission awaits Waterfall Quest when that quest is implemented.
  *
  * @author lare96
  */
@@ -39,7 +40,7 @@ object WaterfallApproach {
     private val ropeBank = Area.of(2510, 3476, 2514, 3481)
 
     /**
-     * Boards the existing raft. TODO Apply Waterfall Quest's started-state requirement when available.
+     * Boards the public raft. Hudon starts a conversation on arrival during Almera's search.
      */
     fun board(player: Player, obj: GameObject) {
         if (!ready(player) || !matches(obj, RAFT, RAFT_OBJECT)) return
@@ -47,7 +48,48 @@ object WaterfallApproach {
             { player.sendMessage("You board the small raft.") }, null,
             { player.sendMessage("You push off downstream.") }, null,
             { if (living(player)) player.move(ISLAND) },
-            { player.sendMessage("The raft crashes into a small land mound.") })
+            {
+                if (living(player)) {
+                    player.sendMessage("The raft crashes into a small land mound.")
+                    if (WaterfallQuest.stage(player) == WaterfallQuest.STARTED) {
+                        val hudon = player.world.locator.findNpcs(ISLAND, 6) {
+                            it.id == WaterfallQuest.HUDON && it.state == EntityState.ACTIVE
+                        }.firstOrNull()
+                        if (hudon != null) WaterfallQuest.talkHudon(player, hudon, afterRaft = true)
+                    }
+                }
+            })
+    }
+
+    /**
+     * The current washes swimmers from the island to the riverbank.
+     */
+    fun swim(player: Player, obj: GameObject) {
+        if (!ready(player) || !matches(obj, ROCK, ROCK_OBJECT)) return
+        if (player.position !in ropeBank || player.z != 0) {
+            player.sendMessage("It's a little far with that strong current.")
+            return
+        }
+        Entrances.sequence(player, { player.sendMessage("You swim towards the rock.") }, null, {
+            player.sendMessage("The current is too strong.")
+            player.playSound(Sound.WATERSPLASH)
+        }, null, {
+            if (living(player)) {
+                player.move(RIVERSIDE)
+                player.sendMessage("You are washed downstream but feel lucky to be alive.")
+            }
+        })
+    }
+
+    /**
+     * Climbing down the dead tree without a rope sends the player over the falls.
+     */
+    fun climbTree(player: Player, obj: GameObject) {
+        if (!ready(player) || !matches(obj, TREE, TREE_OBJECT)) return
+        player.sendMessage("You slip and tumble over the waterfall.")
+        player.playSound(Sound.WATERSPLASH)
+        player.move(RIVERSIDE)
+        player.damage(8)
     }
 
     /**

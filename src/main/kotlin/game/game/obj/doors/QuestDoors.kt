@@ -76,7 +76,7 @@ object QuestDoors {
         166 to 166, 167 to 167,
         // TODO Tai Bwo Wannai Trio: the village hut doors.
         779 to 780,
-        // TODO Waterfall Quest: Golrie's key and Glarial's amulet.
+        // Waterfall passages stay public. The quest records the native keyed crossing in Baxtorian's cavern.
         1991 to 1543, 2002 to 2003,
         // TODO Biohazard: Guidor's wife, the mourner stew and the training camp.
         2032 to 2033, 2034 to 2035, 2039 to 2040, 2041 to 2042, 2050 to 2050, 2051 to 2051, 2058 to 2059,

@@ -120,7 +120,8 @@ object BotConditions {
                       MoleCrossing.LIGHT_READY to { bot: Bot -> MoleCrossing.lightReady(bot) },
                       BrimhavenCrossing.PREPAID to { bot: Bot -> BrimhavenDungeonAccess.hasPaid(bot) },
                       SubzoneEntranceCrossing.SWAMP_READY to { bot: Bot -> SubzoneEntranceCrossing.canEnterSwamp(bot) },
-                      SubzoneEntranceCrossing.WATERFALL_AMULET to { bot: Bot -> SubzoneEntranceCrossing.canEnterWaterfall(bot) },
+                      // Existing generated graphs can still contain the former amulet flag.
+                      "waterfall_worn_amulet" to { _: Bot -> true },
                       ProductionAccessCrossing.CHEST_ADMISSION to { bot: Bot ->
                           bot.skill(Skill.THIEVING).level >= ArdougneHouseDoorAction.Lock.CHEST_HOUSE.level },
                       ProductionAccessCrossing.SOUTH_CHEST_ADMISSION to { bot: Bot ->

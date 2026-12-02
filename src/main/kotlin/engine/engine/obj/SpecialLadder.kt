@@ -40,6 +40,9 @@ enum class SpecialLadder(val ladder: Position, val destination: Position) {
     WIZARDS_TOWER_DOWN(ladder = Position(3104, 3162), destination = Position(3104, 9576)),
     WIZARDS_TOWER_UP(ladder = Position(3103, 9576), destination = Position(3105, 3162)),
 
+    // Glarial's tomb, back to the surface beside the memorial.
+    GLARIALS_TOMB_UP(ladder = Position(2556, 9844), destination = Position(2558, 3443)),
+
     // Observatory dungeon.
     OBSERVATORY_DUNGEON_DOWN(ladder = Position(2444, 3191), destination = Position(2420, 9459)),
     OBSERVATORY_DUNGEON_UP(ladder = Position(2420, 9460), destination = Position(2444, 3192)),

@@ -12,6 +12,7 @@ import game.bot.scripts.DemonSlayerBotScript
 import game.bot.scripts.DragonSlayerBotScript
 import game.bot.scripts.DwarfCannonBotScript
 import game.bot.scripts.ClockTowerBotScript
+import game.bot.scripts.WaterfallQuestBotScript
 import game.bot.scripts.FremennikTrialsBotScript
 import game.bot.scripts.DruidicRitualBotScript
 import game.bot.scripts.DruidPouchBotScript
@@ -140,6 +141,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (ShiloVillageBotScript.eligible(bot)) return ShiloVillageBotScript(bot)
         if (DwarfCannonBotScript.eligible(bot)) return DwarfCannonBotScript(bot)
         if (ClockTowerBotScript.eligible(bot)) return ClockTowerBotScript(bot)
+        if (WaterfallQuestBotScript.eligible(bot)) return WaterfallQuestBotScript(bot)
         if (FremennikTrialsBotScript.eligible(bot)) return FremennikTrialsBotScript(bot)
         ChampionsChallengeBotScript.select(bot)?.let { return it }
         TempleTrekkingBotScript.select(bot)?.let { return it }
