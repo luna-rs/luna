@@ -17,6 +17,7 @@ import io.luna.game.model.mob.combat.damage.CombatDamageRequest
 import io.luna.game.model.mob.combat.damage.CombatDamageType
 import io.luna.game.model.mob.interact.InteractionPolicy
 import io.luna.game.model.mob.interact.InteractionType
+import io.luna.net.msg.out.SoundMessageWriter
 import kotlin.math.sign
 
 /**
@@ -105,6 +106,7 @@ class JadAttack(jad: Npc, other: Mob, private val magic: Boolean) :
             }
         } else {
             attacker.animation(Animation(RANGED_ANIMATION))
+            (target as? Player)?.queue(SoundMessageWriter(Sound.FIREWAVE_HIT.id, 1, ROCKS_DELAY))
             // On the tile, not the player: a player shows one graphic at a time, and their own bow graphic would
             // replace the rocks before they fall.
             LocalGraphic(attacker.context, ROCKS_GRAPHIC, 0, ROCKS_DELAY, target.position,
