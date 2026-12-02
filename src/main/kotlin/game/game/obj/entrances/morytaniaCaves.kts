@@ -54,6 +54,29 @@ val SHADE_KEYS = 3450..3469
  */
 val CLIMB_OVER = 840
 
+val HOLLOWS_BOAT = Position(3498, 3377)
+val MORTTON_BOAT = Position(3523, 3284)
+val HOLLOWS_LANDING = Position(3500, 3380)
+val MORTTON_LANDING = Position(3522, 3285)
+
+object1(6970) {
+    if (gameObject.position == HOLLOWS_BOAT) {
+        Entrances.travel(plr, MORTTON_LANDING, "You board the swamp boat.", delay = 1)
+    }
+}
+
+object1(6969) { boardAtMortton(plr, gameObject) }
+object2(6969) { boardAtMortton(plr, gameObject) }
+
+fun boardAtMortton(player: Player, boat: GameObject) {
+    if (boat.position != MORTTON_BOAT) return
+    if (!player.inventory.remove(Item(995, 10))) {
+        player.sendMessage("You need 10 coins to board the swamp boat.")
+        return
+    }
+    Entrances.travel(player, HOLLOWS_LANDING, "You board the swamp boat.", delay = 1)
+}
+
 // The rift under Mort Myre, which needs a rope tied to its edge once (A Soul's Bane).
 // TODO Once A Soul's Bane is added, only players who have talked to Launa can use the rift.
 for (rift in RIFT) {
