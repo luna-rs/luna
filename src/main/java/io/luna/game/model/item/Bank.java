@@ -336,18 +336,16 @@ public final class Bank extends ItemContainer {
             amount = Math.min(amount, remaining);
         }
 
-        /*
-         * For stackables, ensure there's enough space to withdraw at 0 inventory capacity.
-         */
-        Item depositItem = item.withId(id).withAmount(amount);
-        if (remaining == 0 && !inventory.hasSpaceFor(depositItem)) {
+        // An existing stack can overflow even when the inventory has free slots.
+        Item withdrawnItem = item.withId(id).withAmount(amount);
+        if (!inventory.hasSpaceFor(withdrawnItem)) {
             inventory.onCapacityExceeded();
             return false;
         }
 
         item = item.withAmount(amount);
         if (remove(bankIndex, item)) {
-            return inventory.add(depositItem);
+            return inventory.add(withdrawnItem);
         }
         return false;
     }
