@@ -28,12 +28,16 @@ public final class CommandMessageReader extends GameMessageReader<CommandEvent> 
 
     @Override
     public CommandEvent decode(Player player, GameMessage msg) {
-        String string = msg.getPayload().getString().toLowerCase();
+        String original = msg.getPayload().getString();
+        String string = original.toLowerCase();
         int index = string.indexOf(' ');
         if (index == -1) {
             return new CommandEvent(player, string, string);
         }
         String name = string.substring(0, index);
+        if (name.equals("yell")) {
+            string = original;
+        }
         String[] args = string.substring(index + 1).split(" ");
         return new CommandEvent(player, string, name, args);
     }

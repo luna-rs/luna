@@ -148,6 +148,8 @@ public final class World {
      */
     private final LunaContext context;
 
+    private final WorldYell yellChat = new WorldYell(this);
+
     /**
      * Active players currently in the world.
      * <p>
@@ -623,6 +625,10 @@ public final class World {
      */
     public LunaContext getContext() {
         return context;
+    }
+
+    public WorldYell getYellChat() {
+        return yellChat;
     }
 
     /**
