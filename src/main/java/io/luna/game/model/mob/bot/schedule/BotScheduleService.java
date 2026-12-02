@@ -166,9 +166,9 @@ public final class BotScheduleService extends AbstractScheduledService {
     private final AtomicDouble onlineMultiplier = new AtomicDouble(1.0);
 
     /**
-     * Names being checked or held for a new bot that has not reached the world yet.
+     * Base names held while a scheduled or event bot is being checked or logged in.
      */
-    private final Set<String> reservedUsernames = ConcurrentHashMap.newKeySet();
+    private final Set<String> reservedBaseNames = ConcurrentHashMap.newKeySet();
 
     /**
      * A bot's earliest return, preferred return and usual play hours. The earlier time lets the bot fill an
@@ -437,24 +437,30 @@ public final class BotScheduleService extends AbstractScheduledService {
             }
         }).thenCompose(ignored -> world.getContext().getGame().sync(() -> start.apply(List.copyOf(names))))
                 .thenCompose(Function.identity())
-                .whenComplete((ignored, error) -> names.forEach(reservedUsernames::remove));
+                .whenComplete((ignored, error) -> names.forEach(this::releaseUsername))
+                .copy();
     }
 
     private Optional<String> reserveUsername() {
         return UsernameModel.GENERATOR.generate(name -> {
-            if (!reservedUsernames.add(name)) {
+            String base = BotUsernameGenerator.baseKey(name);
+            if (!reservedBaseNames.add(base)) {
                 return false;
             }
             boolean available = false;
             try {
-                available = isUsernameFree(name);
+                available = !world.getBots().hasBaseName(base) && isUsernameFree(name);
                 return available;
             } finally {
                 if (!available) {
-                    reservedUsernames.remove(name);
+                    reservedBaseNames.remove(base);
                 }
             }
         });
+    }
+
+    private void releaseUsername(String username) {
+        reservedBaseNames.remove(BotUsernameGenerator.baseKey(username));
     }
 
     /**
@@ -583,16 +589,17 @@ public final class BotScheduleService extends AbstractScheduledService {
             BotPersonality personality = personalityBuilder.build();
             BotPreference.Builder preferences = new BotPreference.Builder(
                     world.getBotManager().getPersonalityManager(), personality).randomizeSmart();
+            String baseName = BotUsernameGenerator.baseName(username);
             for (var entry : USERNAME_TAGS.entrySet()) {
                 String tag = entry.getKey();
-                if (username.contains(tag)) {
+                if (baseName.contains(tag)) {
                     entry.getValue().accept(preferences);
                 }
             }
             return login(username, personality, preferences.build())
-                    .whenComplete((result, error) -> reservedUsernames.remove(username));
+                    .whenComplete((result, error) -> releaseUsername(username));
         } catch (RuntimeException e) {
-            reservedUsernames.remove(username);
+            releaseUsername(username);
             logger.error("Could not create bot {}.", username, e);
             return CompletableFuture.completedFuture(false);
         }

@@ -3,6 +3,7 @@ package io.luna.game.model.mob.bot;
 import com.google.common.collect.Sets;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.bot.schedule.BotScheduleService;
+import io.luna.game.model.mob.bot.schedule.BotUsernameGenerator;
 import io.luna.game.persistence.GameSerializer;
 import io.luna.game.persistence.JsonGameSerializer;
 import org.apache.logging.log4j.LogManager;
@@ -54,6 +55,11 @@ public final class BotRepository {
     private final Set<String> savedNames = Sets.newConcurrentHashSet();
 
     /**
+     * Bases of saved bot usernames, including those belonging to offline bots.
+     */
+    private final Set<String> savedBaseNames = Sets.newConcurrentHashSet();
+
+    /**
      * A concurrent map of all active bots currently online, keyed by their username.
      */
     private final Map<String, Bot> online = new ConcurrentHashMap<>();
@@ -103,7 +109,7 @@ public final class BotRepository {
             for (Path path : stream) {
                 if (path.toString().endsWith(".json")) {
                     String username = path.getFileName().toString().replace(".json", "");
-                    savedNames.add(username);
+                    recordSavedName(username);
                 }
             }
         }
@@ -121,12 +127,22 @@ public final class BotRepository {
                      "SELECT username FROM main WHERE bot = 1;")) {
             try (var results = loadData.executeQuery()) {
                 while (results.next()) {
-                    savedNames.add(results.getString("username"));
+                    recordSavedName(results.getString("username"));
                 }
             }
         } catch (Exception e) {
             throw new RuntimeException("Persistent bot data could not be loaded.", e);
         }
+    }
+
+    /**
+     * Records a saved username and its base so later bot accounts cannot reuse it.
+     *
+     * @param username The saved bot username.
+     */
+    private void recordSavedName(String username) {
+        savedBaseNames.add(BotUsernameGenerator.baseKey(username));
+        savedNames.add(username);
     }
 
     /**
@@ -141,15 +157,14 @@ public final class BotRepository {
         online.putIfAbsent(bot.getUsername(), bot);
         world.getBotManager().getScheduleService().onBotLogin(bot);
         if (!bot.isTemporary()) {
-            savedNames.add(bot.getUsername());
+            recordSavedName(bot.getUsername());
         }
     }
 
     /**
      * Removes a bot from this repository.
      * <p>
-     * Temporary bots are removed from both {@link #online} and {@link #savedNames}. Persistent bots remain in
-     * {@link #savedNames}, since their data is stored permanently.
+     * Saved usernames remain indexed after logout so existing accounts keep their names.
      *
      * @param bot The bot to remove.
      */
@@ -158,7 +173,6 @@ public final class BotRepository {
         online.remove(bot.getUsername());
         if (bot.isTemporary()) {
             String username = bot.getUsername();
-            savedNames.remove(username);
             world.getPersistenceService().execute(() ->
                     world.getBotManager().getClanRegistry().update(username, false))
                     .exceptionally(error -> {
@@ -188,6 +202,19 @@ public final class BotRepository {
      */
     public boolean exists(String username) {
         return online.containsKey(username) || savedNames.contains(username);
+    }
+
+    /**
+     * Checks whether a saved or online bot already uses a base, including temporary event bots in the world.
+     *
+     * @param baseKey The normalized base from {@link BotUsernameGenerator#baseKey(String)}.
+     * @return Whether a bot already uses the base.
+     */
+    public boolean hasBaseName(String baseKey) {
+        return savedBaseNames.contains(baseKey) ||
+                world.getPlayerMap().values().stream().anyMatch(player -> player.isBot() &&
+                        player.asBot().isTemporary() &&
+                        BotUsernameGenerator.baseKey(player.getUsername()).equals(baseKey));
     }
 
     /**
