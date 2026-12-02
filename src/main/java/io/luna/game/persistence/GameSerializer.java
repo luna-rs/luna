@@ -1,5 +1,6 @@
 package io.luna.game.persistence;
 
+import com.google.gson.JsonObject;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.Player;
 
@@ -46,6 +47,13 @@ public abstract class GameSerializer {
     public abstract PlayerData loadPlayer(World world, String username);
 
     /**
+     * Loads the account before the saved bot roster has been populated.
+     */
+    PlayerData loadPlayer(World world, String username, boolean bot) {
+        return loadPlayer(world, username);
+    }
+
+    /**
      * Saves {@link PlayerData} to an external data source.
      *
      * @param world The world context.
@@ -53,6 +61,13 @@ public abstract class GameSerializer {
      * @param data The data to save.
      */
     public abstract void savePlayer(World world, String username, PlayerData data);
+
+    /**
+     * Writes a journaled snapshot and preserves its serialized payload where supported.
+     */
+    void savePlayer(World world, String username, PlayerData data, JsonObject json) {
+        savePlayer(world, username, data);
+    }
 
     /**
      * Deletes a record matching {@code username} from an external data source.

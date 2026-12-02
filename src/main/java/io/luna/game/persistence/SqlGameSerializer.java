@@ -1,5 +1,6 @@
 package io.luna.game.persistence;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.Skill;
@@ -115,6 +116,11 @@ public final class SqlGameSerializer extends GameSerializer {
 
     @Override
     public void savePlayer(World world, String username, PlayerData data) {
+        savePlayer(world, username, data, null);
+    }
+
+    @Override
+    void savePlayer(World world, String username, PlayerData data, JsonObject json) {
         int previousDatabaseId = data.databaseId;
         try (var connection = world.getConnectionPool().take()) {
             connection.setAutoCommit(false);
@@ -131,9 +137,9 @@ public final class SqlGameSerializer extends GameSerializer {
                     }
                 }
                 if (data.databaseId == -1) {
-                    saveNewPlayer(connection, username, data);
+                    saveNewPlayer(connection, username, data, json);
                 } else {
-                    saveExistingPlayer(connection, data);
+                    saveExistingPlayer(connection, data, json);
                 }
                 connection.commit();
             } catch (Exception failure) {
@@ -193,9 +199,10 @@ public final class SqlGameSerializer extends GameSerializer {
      * @param connection The connection.
      * @param username The username.
      * @param data The player's data.
+     * @param json The original JSON during recovery.
      * @throws SQLException If any errors occur.
      */
-    private void saveNewPlayer(Connection connection, String username, PlayerData data) throws SQLException {
+    private void saveNewPlayer(Connection connection, String username, PlayerData data, JsonObject json) throws SQLException {
         try (var insertPlayer = connection.prepareStatement("INSERT INTO main (username, password, bot, rights, json_data) VALUES (?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS);
              var insertSkills = connection.prepareStatement("INSERT INTO skills (id,attack_xp,attack_level,defence_xp,defence_level,strength_xp,strength_level,hitpoints_xp,hitpoints_level," +
                      "ranged_xp,ranged_level,prayer_xp,prayer_level,magic_xp,magic_level,cooking_xp,cooking_level,woodcutting_xp,woodcutting_level,fletching_xp,fletching_level,fishing_xp,fishing_level," +
@@ -233,7 +240,7 @@ public final class SqlGameSerializer extends GameSerializer {
 
             // Update json data with database ID.
             data.databaseId = databaseId;
-            updateJsonData.setString(1, Attribute.getGsonInstance().toJson(data));
+            updateJsonData.setString(1, snapshotJson(data, json));
             updateJsonData.setInt(2, databaseId);
             if (updateJsonData.executeUpdate() < 1) {
                 throw new SQLException("The player snapshot was not initialized.");
@@ -246,9 +253,10 @@ public final class SqlGameSerializer extends GameSerializer {
      *
      * @param connection The connection.
      * @param data The player's data.
+     * @param json The original JSON during recovery.
      * @throws SQLException If any errors occur.
      */
-    private void saveExistingPlayer(Connection connection, PlayerData data) throws SQLException {
+    private void saveExistingPlayer(Connection connection, PlayerData data, JsonObject json) throws SQLException {
         try (var updatePlayer = connection.prepareStatement("UPDATE main SET password = ?, rights = ?, json_data = ? WHERE id = ?;", Statement.RETURN_GENERATED_KEYS);
              var updateSkills = connection.prepareStatement("UPDATE skills SET attack_xp = ?,attack_level = ?,defence_xp = ?,defence_level = ?,strength_xp = ?,strength_level = ?,hitpoints_xp = ?,hitpoints_level = ?," +
                      "ranged_xp = ?,ranged_level = ?,prayer_xp = ?,prayer_level = ?,magic_xp = ?,magic_level = ?,cooking_xp = ?,cooking_level = ?,woodcutting_xp = ?,woodcutting_level = ?,fletching_xp = ?,fletching_level = ?,fishing_xp = ?,fishing_level = ?," +
@@ -258,7 +266,7 @@ public final class SqlGameSerializer extends GameSerializer {
             // Update player data in the main table.
             updatePlayer.setString(1, data.password);
             updatePlayer.setString(2, data.rights.name());
-            updatePlayer.setString(3, Attribute.getGsonInstance().toJson(data));
+            updatePlayer.setString(3, snapshotJson(data, json));
             updatePlayer.setInt(4, data.databaseId);
             if (updatePlayer.executeUpdate() < 1) {
                 throw new SQLException("The player snapshot was not updated.");
@@ -271,6 +279,14 @@ public final class SqlGameSerializer extends GameSerializer {
                 throw new SQLException("The player skill row was not updated.");
             }
         }
+    }
+
+    private static String snapshotJson(PlayerData data, JsonObject json) {
+        if (json == null) {
+            return Attribute.getGsonInstance().toJson(data);
+        }
+        json.addProperty("database_id", data.databaseId);
+        return json.toString();
     }
 
     /**

@@ -412,7 +412,7 @@ public final class BotScheduleService extends AbstractScheduledService {
             return false;
         }
         try {
-            return world.getSerializerManager().getSerializer().loadPlayer(world, username) == null;
+            return world.getPersistenceService().loadSavedPlayer(username) == null;
         } catch (Exception e) {
             // A save that can't be read still belongs to someone.
             return false;

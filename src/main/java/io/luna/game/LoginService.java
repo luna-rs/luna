@@ -38,6 +38,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Function;
 
 import static com.google.common.util.concurrent.Uninterruptibles.awaitTerminationUninterruptibly;
+import static engine.trade.TradeInventoryKt.snapshotForPersistence;
 import static org.apache.logging.log4j.util.Unbox.box;
 
 /**
@@ -366,7 +367,7 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
             logger.error("Issue preparing {}'s password change.", username, error);
             result.completeExceptionally(error);
         } else {
-            world.getPersistenceService().savePasswordChange(player.createSaveData(), hash).
+            world.getPersistenceService().savePasswordChange(snapshotForPersistence(player), hash).
                     whenComplete((changedAt, saveError) -> onGameThread(() -> {
                         if (saveError != null) {
                             logger.error("Issue saving {}'s password change.", username, saveError);

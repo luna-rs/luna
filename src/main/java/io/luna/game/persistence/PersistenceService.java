@@ -13,6 +13,8 @@ import io.luna.util.ExecutorUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,10 +24,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.function.Consumer;
 
 import static com.google.common.util.concurrent.Uninterruptibles.awaitTerminationUninterruptibly;
+import static engine.trade.TradeInventoryKt.snapshotForPersistence;
 import static org.apache.logging.log4j.util.Unbox.box;
 
 /**
@@ -62,6 +66,12 @@ public final class PersistenceService extends AbstractIdleService {
     private final ExecutorService worker;
 
     /**
+     * Retains paired trade snapshots and final logout snapshots until they reach the account store.
+     */
+    private final PlayerSaveJournal journal;
+    private final AtomicBoolean recoveryQueued = new AtomicBoolean();
+
+    /**
      * Locks that make the age check and the write for one username a single step.
      */
     private final Striped<Lock> writeLocks = Striped.lock(64);
@@ -95,16 +105,16 @@ public final class PersistenceService extends AbstractIdleService {
      * @param world The world this service belongs to.
      */
     public PersistenceService(World world) {
+        this(world, Path.of("data", "game", "save_recovery.json"));
+    }
+
+    PersistenceService(World world, Path journalFile) {
         this.world = world;
         this.context = world.getContext();
+        journal = new PlayerSaveJournal(journalFile);
         worker = ExecutorUtils.threadPool("PersistenceServiceThread", 1);
     }
 
-    /**
-     * Starts this service.
-     * <p>
-     * Persistence has no eager startup work, so this method intentionally does nothing.
-     */
     @Override
     protected void startUp() throws Exception {
     }
@@ -128,6 +138,110 @@ public final class PersistenceService extends AbstractIdleService {
     }
 
     /**
+     * Replays saved snapshots while the world is offline, before loading account-dependent state.
+     */
+    public void recoverOnStartup() throws IOException {
+        var serializer = world.getSerializerManager().getSerializer();
+        journal.load(serializer);
+        for (String username : journal.accounts()) {
+            try {
+                recoverPendingSave(username, serializer, true);
+            } catch (RuntimeException error) {
+                throw new IOException("Could not recover the saved snapshot for " + username + ".", error);
+            }
+        }
+    }
+
+    /**
+     * Stages both post-trade snapshots together on the game thread. Account writes flush this batch before saving
+     * anything that can depend on the transfer. A temporary participant has no account snapshot.
+     */
+    public void journalTrade(PlayerData first, PlayerData second) {
+        if ((first == null && second == null) || world.getSerializerManager().isPassive()) {
+            return;
+        }
+        journal.stage(first, second);
+        if (recoveryQueued.compareAndSet(false, true)) {
+            worker.execute(() -> {
+                recoveryQueued.set(false);
+                retrySaveJournal();
+            });
+        }
+    }
+
+    /**
+     * Retains the final snapshot before the player leaves the world. The logout worker writes it to the journal
+     * before trying the account store.
+     */
+    public void journalLogout(PlayerData data) {
+        if (!world.getSerializerManager().isPassive()) {
+            journal.stage(data);
+        }
+    }
+
+    /**
+     * Attempts a retained account write. An unsuccessful snapshot stays available for the next recovery attempt.
+     */
+    public void recoverSave(String username) {
+        Lock lock = writeLocks.get(username);
+        lock.lock();
+        try {
+            recoverPendingSave(username, world.getSerializerManager().getSerializer(), false);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void retrySaveJournal() {
+        try {
+            journal.flush(world.getSerializerManager().getSerializer());
+        } catch (RuntimeException error) {
+            logger.error("Could not write the player save journal. Pending snapshots are retained in memory.", error);
+            return;
+        }
+        for (String username : journal.accounts()) {
+            try {
+                recoverSave(username);
+            } catch (RuntimeException error) {
+                logger.error("The journaled snapshot for {} is still pending.", username, error);
+            }
+        }
+    }
+
+    /**
+     * Finishes an account's journaled write before another caller reads or replaces its save. The account lock is
+     * held at runtime. Startup owns the world exclusively and also reconciles passwords committed before a crash.
+     */
+    private void recoverPendingSave(String username, GameSerializer serializer, boolean startup) {
+        journal.flush(serializer);
+        var entry = journal.get(username);
+        if (entry == null) {
+            return;
+        }
+        PlayerData data = entry.data();
+        var json = entry.json().deepCopy();
+        if (startup) {
+            var existing = serializer.loadPlayer(world, username, data.isBot);
+            if (serializer instanceof SqlGameSerializer && data.databaseId != -1 &&
+                    (existing == null || existing.databaseId != data.databaseId)) {
+                throw new IllegalStateException("The recovery snapshot no longer matches the saved account ID.");
+            }
+            if (existing != null && existing.lastPasswordChangeAt > data.lastPasswordChangeAt) {
+                data.password = existing.password;
+                data.lastPasswordChangeAt = existing.lastPasswordChangeAt;
+            }
+        } else {
+            resolvePasswordWrite(username);
+            retainSavedPassword(username, data);
+        }
+        json.addProperty("password", data.password);
+        json.addProperty("last_password_change_at", data.lastPasswordChangeAt);
+        serializer.savePlayer(world, username, data, json);
+        lastWritten.merge(username, data.getSequence(), Math::max);
+        journal.clear(serializer, username, entry);
+    }
+
+    /**
      * Loads durable player data under the same lock as account writes. Call on a worker thread.
      *
      * @param username The canonical name of the account.
@@ -137,7 +251,9 @@ public final class PersistenceService extends AbstractIdleService {
         Lock lock = writeLocks.get(username);
         lock.lock();
         try {
-            PlayerData data = world.getSerializerManager().getSerializer().loadPlayer(world, username);
+            var serializer = world.getSerializerManager().getSerializer();
+            recoverPendingSave(username, serializer, false);
+            PlayerData data = serializer.loadPlayer(world, username);
             settlePasswordWrite(username, data);
             return data;
         } finally {
@@ -237,7 +353,7 @@ public final class PersistenceService extends AbstractIdleService {
      * @return A future that completes when the save finishes.
      */
     public CompletableFuture<Void> save(Player player) {
-        return context.getGame().sync(player::createSaveData).
+        return context.getGame().sync(() -> snapshotForPersistence(player)).
                 thenCompose(data -> save(player.getUsername(), data));
     }
 
@@ -256,12 +372,12 @@ public final class PersistenceService extends AbstractIdleService {
         if (data == null) {
             // No data to save.
             return CompletableFuture.completedFuture(null);
-        } else if (world.getLogoutService().hasRequest(username)) {
+        } else if (world.getLogoutService().isSavePending(username)) {
             // The LogoutService will handle the saving.
             return CompletableFuture.failedFuture(ex);
         }
         return CompletableFuture.runAsync(() -> {
-            if (world.getLogoutService().hasRequest(username)) {
+            if (world.getLogoutService().isSavePending(username)) {
                 throw ex;
             }
             var timer = Stopwatch.createStarted();
@@ -290,6 +406,7 @@ public final class PersistenceService extends AbstractIdleService {
                 if (serializer instanceof PassiveGameSerializer) {
                     throw new IllegalStateException("Password changes require a persistent account.");
                 }
+                recoverPendingSave(username, serializer, false);
                 resolvePasswordWrite(username);
                 Long last = lastWritten.get(username);
                 PlayerData data = last != null && snapshot.getSequence() < last
@@ -374,7 +491,7 @@ public final class PersistenceService extends AbstractIdleService {
                 continue;
             }
             try {
-                PlayerData data = player.createSaveData();
+                PlayerData data = snapshotForPersistence(player);
                 if (data != null) {
                     snapshots.add(data);
                 }
@@ -396,6 +513,7 @@ public final class PersistenceService extends AbstractIdleService {
      * @param shutdown {@code true} if this mass save is being performed during server shutdown.
      */
     private void writeAll(List<PlayerData> snapshots, Stopwatch timer, boolean shutdown) {
+        retrySaveJournal();
         for (PlayerData data : snapshots) {
             String username = data.getUsername();
             if (!shutdown && world.getLogoutService().isSavePending(username)) {
@@ -435,6 +553,7 @@ public final class PersistenceService extends AbstractIdleService {
         Lock lock = writeLocks.get(username);
         lock.lock();
         try {
+            recoverPendingSave(username, world.getSerializerManager().getSerializer(), false);
             resolvePasswordWrite(username);
             Long last = lastWritten.get(username);
             if (last != null && data.getSequence() < last) {
@@ -510,15 +629,15 @@ public final class PersistenceService extends AbstractIdleService {
             if (world.getPlayerMap().containsKey(username)) {
                 throw new IllegalStateException("The player should be fully logged out before deleting!");
             }
-            if (world.getLogoutService().hasRequest(username)) {
-                world.getLogoutService().waitForSave(username);
-            }
+            world.getLogoutService().waitForSave(username);
             Stopwatch timer = Stopwatch.createStarted();
             boolean successful;
             Lock lock = writeLocks.get(username);
             lock.lock();
             try {
-                successful = world.getSerializerManager().getSerializer().deletePlayer(world, username);
+                var serializer = world.getSerializerManager().getSerializer();
+                recoverPendingSave(username, serializer, false);
+                successful = serializer.deletePlayer(world, username);
                 if (successful) {
                     lastWritten.remove(username);
                     savedPasswords.remove(username);

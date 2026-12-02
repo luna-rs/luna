@@ -105,21 +105,42 @@ class ConfirmTradeInterface(val offer: OfferTradeInterface) : InventoryOverlayIn
         }
 
         if (confirm.accepted) {
-            val plrReaction = WantedTradeReaction.capture(plr, tradingItems)
-            val otherReaction = WantedTradeReaction.capture(other, confirm.tradingItems)
-            completed = true
-            confirm.completed = true
-
-            // Take both offers out before paying either side, so an error partway can't pay one out twice.
             val otherItems = TradeItemContainer()
             val plrItems = TradeItemContainer()
             otherItems.addAll(confirm.tradingItems)
             plrItems.addAll(tradingItems)
-            confirm.tradingItems.clear()
-            tradingItems.clear()
+            val plrInventory = plr.inventory.afterReceiving(otherItems)
+            val otherInventory = other.inventory.afterReceiving(plrItems)
+            if (plrInventory == null || otherInventory == null) {
+                plr.sendMessage("There is not enough inventory space to complete the trade.")
+                other.sendMessage("There is not enough inventory space to complete the trade.")
+                plr.overlays.closeWindows()
+                return
+            }
+
+            val plrReaction = WantedTradeReaction.capture(plr, tradingItems)
+            val otherReaction = WantedTradeReaction.capture(other, confirm.tradingItems)
+            if (plrItems.size() > 0 || otherItems.size() > 0) {
+                try {
+                    val plrSnapshot = plr.createSaveData()?.apply { saveInventory(plr.inventory, plrInventory) }
+                    val otherSnapshot = other.createSaveData()?.apply { saveInventory(other.inventory, otherInventory) }
+                    plr.world.persistenceService.journalTrade(plrSnapshot, otherSnapshot)
+                } catch (error: Exception) {
+                    plr.overlays.closeWindows()
+                    throw error
+                }
+            }
+            completed = true
+            confirm.completed = true
+
             try {
-                plr.inventory.addAll(otherItems)
-                other.inventory.addAll(plrItems)
+                try {
+                    plr.inventory.replaceContents(plrInventory)
+                } finally {
+                    other.inventory.replaceContents(otherInventory)
+                }
+                confirm.tradingItems.clear()
+                tradingItems.clear()
                 try {
                     offer.settleNativeTrade()
                 } finally {

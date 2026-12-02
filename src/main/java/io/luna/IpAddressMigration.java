@@ -28,6 +28,7 @@ public final class IpAddressMigration {
         try (var lock = lockWorld()) {
             var world = new LunaContext().getWorld();
             try {
+                world.getPersistenceService().recoverOnStartup();
                 boolean production = !Luna.settings().game().betaMode();
                 IpBanList.load(world, production).migrateLegacyAddresses(world);
                 System.out.println("Legacy IP address migration complete.");

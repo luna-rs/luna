@@ -7,6 +7,7 @@ import api.attr.json.ItemContainerTypeAdapter
 import api.attr.json.ItemTypeAdapter
 import api.predef.*
 import com.google.gson.FieldNamingPolicy
+import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonDeserializationContext
 import com.google.gson.JsonDeserializer
@@ -74,6 +75,12 @@ object Attr {
         // Set the serializer.
         Attribute.setGsonInstance(builder.create())
     }
+
+    /**
+     * Returns the save serializer with the game's type adapters installed, including during startup recovery.
+     */
+    @JvmStatic
+    fun gson(): Gson = Attribute.getGsonInstance()
 
     /**
      * Creates a new [Int] attribute with [initialValue] (default `0`).

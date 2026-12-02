@@ -138,9 +138,13 @@ public final class LunaServer {
     }
 
     private void startWorld(FileChannel migrationLock) throws Exception {
+        var world = context.getWorld();
+        UsernameMigration.run(world);
+        world.getPersistenceService().recoverOnStartup();
+
         boolean production = !Luna.settings().game().betaMode();
-        BankPinCredential.initialize(context.getWorld(), production);
-        channelFilter = new LunaChannelFilter(IpBanList.load(context.getWorld(), production));
+        BankPinCredential.initialize(world, production);
+        channelFilter = new LunaChannelFilter(IpBanList.load(world, production));
         try (ScanResult result = new ClassGraph().enableClassInfo().scan()) {
             classpath = result;
             Stopwatch launchTimer = Stopwatch.createStarted();
@@ -307,7 +311,6 @@ public final class LunaServer {
 
         pool.shutdown();
         awaitTerminationUninterruptibly(pool);
-        UsernameMigration.run(context.getWorld());
         context.getWorld().getBots().loadNames();
         context.getWorld().getBotManager().loadClans();
 

@@ -1121,6 +1121,24 @@ public class ItemContainer implements Iterable<Item> {
     }
 
     /**
+     * Installs a prepared container with the same layout, then notifies listeners of the changed slots.
+     */
+    public final void replaceContents(ItemContainer prepared) {
+        checkArgument(capacity == prepared.capacity && policy == prepared.policy, "Incompatible container layout.");
+        Item[] previous = toArray();
+        System.arraycopy(prepared.items, 0, items, 0, capacity);
+        size = prepared.size;
+        startBulkUpdate();
+        try {
+            for (int index = 0; index < capacity; index++) {
+                onItemsChanged(index, previous[index], items[index]);
+            }
+        } finally {
+            finishBulkUpdate();
+        }
+    }
+
+    /**
      * @return A shallow copy of the backing array (may include null slots).
      */
     public final Item[] toArray() {

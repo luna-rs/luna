@@ -162,13 +162,16 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
         // Flush any buffered outbound reads and writes before disconnect/removal.
         request.player.getClient().releasePendingMessages();
 
+        if (saveData != null) {
+            world.getPersistenceService().journalLogout(saveData);
+            saves.put(username, request);
+        }
+
         // Remove player from the world immediately (game thread).
         world.getPlayers().remove(request.player);
 
         if (saveData != null) {
-            // Mark save pending and dispatch async persistence work.
-            saves.put(username, request);
-            startWorker(username, request, saveData);
+            startWorker(username, request);
         } else {
             // No persistence required (or could not be generated); treat as complete.
             request.complete();
@@ -185,24 +188,21 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
     }
 
     /**
-     * Dispatches an asynchronous save on the worker pool and completes the request when finished.
-     * <p>
-     * On completion, the request is removed from {@link #saves} and {@link LogoutRequest#complete()} is invoked
-     * so waiters can proceed.
+     * Dispatches the retained snapshot to the worker pool. A failed write is recovered by persistence before the
+     * next login or offline mutation can load the account.
      *
      * @param username Username being saved.
      * @param request Logout request context.
-     * @param saveData Snapshot of persistence data to write.
      */
-    private void startWorker(String username, LogoutRequest request, PlayerData saveData) {
+    private void startWorker(String username, LogoutRequest request) {
         workers.submit(() -> {
             try {
                 Stopwatch timer = Stopwatch.createStarted();
-                world.getPersistenceService().write(username, saveData);
+                world.getPersistenceService().recoverSave(username);
                 logger.debug("Finished saving {}'s data (took {}ms).",
                         username, box(timer.elapsed().toMillis()));
             } catch (Exception e) {
-                logger.error("Issue servicing {}'s logout request!", username, e);
+                logger.error("Could not save {} on logout. The snapshot is retained for recovery.", username, e);
             } finally {
                 saves.remove(username);
                 request.complete();
@@ -217,11 +217,11 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
      * @return {@code true} if a logout request or save is in-flight.
      */
     public boolean isSavePending(String username) {
-        return saves.containsKey(username) || hasRequest(username);
+        return hasRequest(username) || saves.containsKey(username);
     }
 
     /**
-     * Blocks until any pending logout/save for {@code username} has completed.
+     * Blocks until any pending logout and its initial save attempt have finished.
      * <p>
      * This is used to guarantee persistence ordering (e.g., preventing login during a save window).
      *

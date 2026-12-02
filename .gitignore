@@ -3,6 +3,7 @@ run.bat
 /data/game/bots/items/economy/prices.json
 data/archives
 /data/game/saved_players
+/data/game/save_recovery.json*
 /data/game/bots/saved_bots
 /data/game/bots/login_requests.json
 /data/game/bots/webwalk/banks.jsonc
