@@ -22,6 +22,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -245,16 +246,24 @@ public final class WorldEconomy extends AbstractScheduledService {
         for (ItemEconomyDefinition definition : ItemEconomyDefinition.ALL) {
             resolvePriceData(definition.id());
         }
-        refreshCannonballSeed();
+        refreshLegacySeed(2, 5); // Cannonball
+        refreshLegacySeed(1038, 25, 300_000_000); // Red partyhat
+        refreshLegacySeed(1040, 25, 150_000_000); // Yellow partyhat
+        refreshLegacySeed(1042, 25, 500_000_000); // Blue partyhat
+        refreshLegacySeed(1044, 25, 200_000_000); // Green partyhat
+        refreshLegacySeed(1046, 25, 175_000_000); // Purple partyhat
+        refreshLegacySeed(1048, 25, 400_000_000); // White partyhat
+        refreshLegacySeed(1050, 160, 100_000_000); // Santa hat
+        refreshLegacySeed(2422, 25, 500_000_000); // Alternate blue partyhat
     }
 
     /**
-     * Refreshes untouched snapshots created with the former 5 GP cannonball seed.
+     * Refreshes untouched snapshots that still carry a former seed price.
      */
-    private void refreshCannonballSeed() {
-        int id = 2;
+    private void refreshLegacySeed(int id, int... formerPrices) {
         var previous = prices.get(id);
-        if (previous == null || previous.price != 5 || previous.lastPrice != 5 || previous.samples != 0) return;
+        if (previous == null || previous.samples != 0 || previous.price != previous.lastPrice ||
+                Arrays.stream(formerPrices).noneMatch(price -> price == previous.price)) return;
         int initial = ItemPriceData.computeInitialPrice(id);
         if (initial == previous.price) return;
         var updated = previous.setPrice(initial, 0);

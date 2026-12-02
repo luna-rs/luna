@@ -2342,37 +2342,37 @@
   },
   {
     "id": 1038, // Red partyhat
-    "initial_price": 300000000,
+    "initial_price": 30000000,
     "initial_popularity": 1
   },
   {
     "id": 1040, // Yellow partyhat
-    "initial_price": 150000000,
+    "initial_price": 15000000,
     "initial_popularity": 1
   },
   {
     "id": 1042, // Blue partyhat
-    "initial_price": 500000000,
+    "initial_price": 50000000,
     "initial_popularity": 1
   },
   {
     "id": 1044, // Green partyhat
-    "initial_price": 200000000,
+    "initial_price": 20000000,
     "initial_popularity": 1
   },
   {
     "id": 1046, // Purple partyhat
-    "initial_price": 175000000,
+    "initial_price": 60000000,
     "initial_popularity": 1
   },
   {
     "id": 1048, // White partyhat
-    "initial_price": 400000000,
+    "initial_price": 40000000,
     "initial_popularity": 1
   },
   {
     "id": 1050, // Santa hat
-    "initial_price": 100000000,
+    "initial_price": 10000000,
     "initial_popularity": 1
   },
   {
@@ -5367,7 +5367,7 @@
   },
   {
     "id": 2422, // Blue partyhat
-    "initial_price": 500000000,
+    "initial_price": 50000000,
     "initial_popularity": 1
   },
   {
