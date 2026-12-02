@@ -1,11 +1,13 @@
 package game.skill.runecrafting.craftRune
 
 import api.predef.*
+import game.bot.scripts.skills.CraftRuneBotScript
 import game.player.Sound
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.block.Graphic
+import io.luna.game.model.mob.bot.Bot
 
 /**
  * The rune essence identifier.
@@ -35,10 +37,13 @@ fun craft(plr: Player, rune: CraftableRune) {
         plr.sendMessage("You need a Runecrafting level of ${rune.level} to craft these runes.")
         return
     }
+    val owner = (plr as? Bot)?.scriptStack?.current() as? CraftRuneBotScript
+    val fundedLimit = owner?.fundedFireCraftLimit(rune)
+    if (fundedLimit == 0) return
     val inv = plr.inventory
 
     // Calculate the essence type needed, and the amount of it we have.
-    var essenceId = if (rune.level > 20) pureEssence else runeEssence
+    var essenceId = if (fundedLimit != null || rune.level > 20) pureEssence else runeEssence
     var essenceAmt = inv.computeAmountForId(essenceId)
 
     // We required rune essence, and we have 0 of it. Look for pure essence instead.
@@ -46,6 +51,8 @@ fun craft(plr: Player, rune: CraftableRune) {
         essenceId = pureEssence
         essenceAmt = inv.computeAmountForId(pureEssence)
     }
+
+    if (fundedLimit != null) essenceAmt = minOf(essenceAmt, fundedLimit)
 
     // If amount is still have 0, we don't have the required essence.
     if (essenceAmt == 0) {
@@ -58,6 +65,7 @@ fun craft(plr: Player, rune: CraftableRune) {
     val removeItem = Item(essenceId, essenceAmt)
     if (inv.remove(removeItem)) {
         inv.add(Item(rune.id, essenceAmt * multiplier))
+        if (fundedLimit != null) owner?.settlePlannedProduction()
 
         plr.sendMessage("You bind the temple's power into ${itemName(rune.id)}s.")
 

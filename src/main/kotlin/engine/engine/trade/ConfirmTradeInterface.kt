@@ -122,8 +122,14 @@ class ConfirmTradeInterface(val offer: OfferTradeInterface) : InventoryOverlayIn
             val otherReaction = WantedTradeReaction.capture(other, confirm.tradingItems)
             if (plrItems.size() > 0 || otherItems.size() > 0) {
                 try {
-                    val plrSnapshot = plr.createSaveData()?.apply { saveInventory(plr.inventory, plrInventory) }
-                    val otherSnapshot = other.createSaveData()?.apply { saveInventory(other.inventory, otherInventory) }
+                    val plrSnapshot = plr.createSaveData()?.apply {
+                        saveInventory(plr.inventory, plrInventory)
+                        offer.projectNativeTrade(this)
+                    }
+                    val otherSnapshot = other.createSaveData()?.apply {
+                        saveInventory(other.inventory, otherInventory)
+                        confirm.offer.projectNativeTrade(this)
+                    }
                     plr.world.persistenceService.journalTrade(plrSnapshot, otherSnapshot)
                 } catch (error: Exception) {
                     plr.overlays.closeWindows()

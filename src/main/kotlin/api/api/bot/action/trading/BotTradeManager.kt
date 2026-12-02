@@ -590,11 +590,16 @@ object BotTradeManager {
     fun saleableAmount(bot: Bot, id: Int, offered: Collection<Item> = emptyList()): Int =
         saleableAmount(bot, id, offered, BotTradeIntentions.retainedStock(bot))
 
+    internal fun saleableMinedFireEssence(bot: Bot, id: Int, retained: Int): Int =
+        saleableAmount(bot, id, emptyList(), BotTradeIntentions.retainedStock(bot), retained)
+
     /**
      * Applies the same current reserves to every outgoing commodity before either native trade acceptance.
      * Coins retain their independent spending policy; offered goods are counted exactly once across notes.
      */
-    fun outgoingAllowed(bot: Bot, offered: Collection<Item>): Boolean {
+    fun outgoingAllowed(bot: Bot, offered: Collection<Item>): Boolean = outgoingAllowed(bot, offered, null)
+
+    internal fun outgoingAllowed(bot: Bot, offered: Collection<Item>, minedFireEssenceReserve: Int?): Boolean {
         val quantities = offered.asSequence().filter { it.id != 995 && it.amount > 0 }
             .groupBy { itemDef(it.id).unnotedId.orElse(it.id) }
         if (quantities.isEmpty()) return true
@@ -614,11 +619,12 @@ object BotTradeManager {
         }
         return quantities.all { (id, items) ->
             items.none { it.isDynamic } && items.sumOf { it.amount.toLong() } <=
-                saleableAmount(bot, id, offered, reserves)
+                saleableAmount(bot, id, offered, reserves, minedFireEssenceReserve)
         }
     }
 
-    private fun saleableAmount(bot: Bot, id: Int, offered: Collection<Item>, reserves: Map<Int, Int>): Int {
+    private fun saleableAmount(bot: Bot, id: Int, offered: Collection<Item>, reserves: Map<Int, Int>,
+                               minedFireEssenceReserve: Int? = null): Int {
         val definition = ItemDefinition.ALL.get(id).orElse(null) ?: return 0
         val base = definition.unnotedId.orElse(id)
         if (base == 995 || !definition.isTradeable) return 0
@@ -628,7 +634,12 @@ object BotTradeManager {
         val owned = bot.totalItemAmount(base).toLong() + onOffer
         val transferable = transferableAmount(bot, base).toLong() + onOffer
         val reserve = maxOf(reserves[base] ?: 0, BotSeasonalItems.reserve(bot, base),
-            if (GatheringLiquidity.isEssence(base)) GatheringLiquidity.ESSENCE_WORKING_STOCK else 0)
+            when {
+                base == game.bot.scripts.skills.CraftRuneBotScript.PURE_ESSENCE && minedFireEssenceReserve != null ->
+                    minedFireEssenceReserve
+                GatheringLiquidity.isEssence(base) -> GatheringLiquidity.ESSENCE_WORKING_STOCK
+                else -> 0
+            })
         val potionLimit = PotionFamily.forId(base)?.let { family ->
             val wanted = BotPotionDemand.reserveDoses(bot, family).toLong()
             if (wanted <= 0L) Long.MAX_VALUE else {

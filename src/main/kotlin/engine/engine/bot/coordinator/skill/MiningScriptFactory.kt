@@ -108,12 +108,20 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
                 Skills.successRate(ore.chance.first, ore.chance.second, bot.mining.level)
                     .coerceIn(0.0, 1.0) * (1.0 - gemChance)
             if (probability <= 0.0) continue
+            if (output == PURE_ESSENCE && !personal && GatheringLiquidity.available(bot)) {
+                val fundedEssence = ProfitGatheringDemand.fireEssenceQuote(bot, pickaxe.speed.toDouble())
+                if (fundedEssence != null) {
+                    quotes[ore] = fundedEssence
+                    continue
+                }
+            }
             GatheringLiquidity.ordinaryOrShortage(bot, output.item, pickaxe.speed.toDouble() / probability,
                 marketOnly = marketOnly, personal = personal, allowShortage = mine == null && ore != RUNE)?.let {
                 quotes[ore] = it
             }
         }
-        val ore = ProfitGatheringDemand.select(bot, quotes) ?: return null
+        val ore = quotes.entries.firstOrNull { it.value.nativeFireEssence }?.key
+            ?: ProfitGatheringDemand.select(bot, quotes) ?: return null
         val locations = available.filter { ore in it.tokens }.flatMap { it.zones }.distinct().filter(::reachable)
         val quote = quotes.getValue(ore)
         return GatheringOpportunity(quote, locations, bot, getDuration(bot, skillId),

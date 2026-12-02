@@ -52,7 +52,8 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
         val sampledDuration = getDuration(bot, skillId)
         // Allow extra time for supply and altar travel within the usual two-hour ceiling.
         val duration = if (training) (sampledDuration + 20.minutes).coerceAtMost(120.minutes) else sampledDuration
-        return choose(bot, level, training, duration)?.also {
+        val funded = if (training) null else BotProductionPlanner.demandAwareFire(bot, level, duration)
+        return (funded ?: choose(bot, level, training, duration))?.also {
             zones.clear()
             zones.add(it.altar.zone)
         } ?: VoidBotScript(bot)

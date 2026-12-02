@@ -2,6 +2,7 @@ package api.bot.script
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import io.luna.game.persistence.PlayerData
 import io.luna.game.model.mob.Skill
 
 /**
@@ -44,7 +45,8 @@ class ProductionPlan(
     val mode: ProductionMode? = null,
     val stockGoal: ProductionStockGoal? = null,
     val sessionMaximumCoins: Long = maximumCoins,
-    val priorSessionSpent: Long = 0L
+    val priorSessionSpent: Long = 0L,
+    val demandAwareFire: Boolean = false
 ) {
     val recipes = (listOf(recipe) + continuationRecipes).map { native -> native.copy(
         materials = native.materials.toMap(), tools = native.tools.toSet(), products = native.products.toMap(),
@@ -91,6 +93,8 @@ class ProductionPlan(
             recipes.first().key.startsWith("unfinished:") && recipes.last().key.startsWith("potion:"))
         require(!fixedTrainingBatch || training && !refillVials)
         require(!singlePurchaseBatch || operations == 1 && !training && recipes.size == 1 && saleGuard != null)
+        require(!demandAwareFire || !training && allowAcquisition && recipes.size == 1 &&
+            recipes.single().key == "runecraft:pure:FIRE" && saleGuard?.itemId == 554)
         require(maximumCoins >= 0L && spentCoins >= 0L)
         require(priorSessionSpent in 0..sessionMaximumCoins && maximumCoins <= sessionMaximumCoins - priorSessionSpent)
         require(deadline > 0L && maximumUnitPrices.size <= 64)
@@ -153,7 +157,8 @@ class ProductionPlan(
      * Keeps a useful complete partial batch after the normal purchase routes have been exhausted.
      */
     internal fun useOwnedProductionBatch(owned: (Int) -> Long, coins: Long): Boolean {
-        if (mode != ProductionMode.PRODUCTION || currentStageIndex != 0 || completedOperations != 0) return false
+        if (mode != ProductionMode.PRODUCTION && !demandAwareFire || currentStageIndex != 0 || completedOperations != 0)
+            return false
         val unit = ProductionChainEconomics.aggregate(recipes.mapIndexed { index, native ->
             ProductionStage(native, ratios[index], mode)
         }) ?: return false
@@ -197,6 +202,17 @@ class ProductionPlan(
     }
 
     /**
+     * Projects the exact guarded debit into the native trade journal without mutating the live plan.
+     */
+    internal fun projectNativePurchase(data: PlayerData, coins: Long) {
+        val guard = saleGuard?.takeIf { demandAwareFire } ?: return
+        val saved = data.scripts.asSequence().mapNotNull { it.data.takeIf { payload -> payload.isJsonObject }?.asJsonObject }
+            .mapNotNull { it.getAsJsonObject("production_plan") }
+            .single { it.getAsJsonObject("sale_guard")?.get("identity")?.asString == guard.identity }
+        saved.addProperty("spent_coins", ProductionEconomics.saturatingAdd(spentCoins, coins))
+    }
+
+    /**
      * Counts verified complete native operations, bounded by the original goal.
      */
     fun recordProduction(amount: Int, guardedOutput: Int = 0) {
@@ -234,6 +250,7 @@ class ProductionPlan(
             ratios.forEach { array.add(it) }
         })
         saleGuard?.let { data.add("sale_guard", it.save()) }
+        if (demandAwareFire) data.addProperty("demand_aware_fire", true)
         if (singlePurchaseBatch) data.addProperty("single_purchase_batch", true)
         if (refillVials) data.addProperty("refill_vials", true)
         if (fixedTrainingBatch) data.addProperty("fixed_training_batch", true)
@@ -288,7 +305,8 @@ class ProductionPlan(
                 data.get("production_mode")?.asString?.let(ProductionMode::valueOf),
                 data.get("stock_item")?.let { ProductionStockGoal(it.asInt, data.get("stock_target").asInt) },
                 data.get("session_maximum_coins")?.asLong ?: data.get("maximum_coins").asLong,
-                data.get("prior_session_spent")?.asLong ?: 0L).also {
+                data.get("prior_session_spent")?.asLong ?: 0L,
+                data.get("demand_aware_fire")?.asBoolean ?: false).also {
                 it.supplyDeadline = data.get("supply_deadline")?.asLong ?: 0L
                 it.shopAttempted = data.get("shop_attempted")?.asBoolean ?: false
                 it.guardedOutputProduced = data.get("guarded_output")?.asInt ?: 0

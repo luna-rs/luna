@@ -460,6 +460,17 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
 
     override fun bankParent(zone: SubZone): Zone = if (viaAbyss) Zone.EDGEVILLE else super.bankParent(zone)
 
+    /**
+     * Narrows the native altar interaction to the guarded recipe and its outstanding operation count.
+     */
+    internal fun fundedFireCraftLimit(rune: CraftableRune): Int? {
+        val plan = productionPlan?.takeIf { it.demandAwareFire } ?: return null
+        // The altar listener runs inside the deferred strong action scheduled by its own click.
+        if (rune != CraftableRune.FIRE || bot.scriptStack.current() !== this || isPaused() || isFinished() ||
+            isTerminated() || bot.state != EntityState.ACTIVE || !bot.isAlive || bot.isLocked || bot.combat.inCombat()) return 0
+        return if (BotProductionPlanner.remainsUseful(bot, plan)) plan.remainingOperations else 0
+    }
+
     override suspend fun onExecuteInZone(): Boolean {
         val zone = activeZone!!
         if (productionPlan != null && !altarRecorded && altar.zone.area.contains(bot.position)) {
@@ -517,8 +528,14 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
             runnerOffer = offer
             RuneRunningCoordinator.advertise(this, offer, training = !profit)
         }
+        if (fundedFireCraftLimit(craftingRune) == 0) {
+            stop()
+            return true
+        }
         attemptProduction(input, dexterityDelay = false) {
-            handler.interactions.interactLocally(1, altarObj) { isActionSafe() }
+            handler.interactions.interactLocally(1, altarObj) {
+                isActionSafe() && fundedFireCraftLimit(craftingRune) != 0
+            }
         }
         if (plan != null && !craftRecorded && bot.inventory.computeAmountForId(input) < before) {
             craftRecorded = true

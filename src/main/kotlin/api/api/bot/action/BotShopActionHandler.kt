@@ -336,7 +336,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
             (plan.supplyDeadline - System.currentTimeMillis()).milliseconds)
         if (visit <= Duration.ZERO) return false
         val trade = TradeBotScript.buySpecific(bot, id, target, plan.supplyDeadline,
-            quotedUnitPrice = plan.maximumUnitPrices[id]) ?: return false
+            quotedUnitPrice = plan.maximumUnitPrices[id], demandAwareFire = plan.takeIf { it.demandAwareFire }) ?: return false
         return obtainWantedItem(trade, visit)
     }
 

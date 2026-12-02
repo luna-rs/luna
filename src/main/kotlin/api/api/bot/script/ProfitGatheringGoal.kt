@@ -11,6 +11,7 @@ import api.bot.action.trading.GatheringLiquidity
 import api.bot.action.trading.NativeOutputDemand
 import game.bot.scripts.trading.NativeProductionSaleScript
 import game.bot.scripts.trading.TradeBotScript
+import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import io.luna.game.model.def.ItemDefinition
@@ -28,7 +29,8 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
                           maximumProduced: Int, private var lastPhysicalStock: Long,
                           val deadline: Long, val minimumUnitPrice: Long, produced: Int = 0,
                           val marketOnly: Boolean = false, private val openingOutputStock: Long = 0L,
-                          private val workingStock: Int? = null, private val saleLot: Int = 0) {
+                          private val workingStock: Int? = null, private val saleLot: Int = 0,
+                          val nativeFireEssence: Boolean = false) {
     private var nextReview = 0L
     private var rejected = false
     private var ownershipRevision = Long.MIN_VALUE
@@ -41,6 +43,7 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
     init {
         require(UUID.fromString(identity).toString() == identity)
         require(itemId >= 0 && itemId in outputs && outputs.size in 1..16)
+        require(!nativeFireEssence || itemId == PURE_ESSENCE && marketOnly && workingStock == null)
         require(maximumProduced > 0 && produced in 0..maximumProduced && lastPhysicalStock >= 0L &&
             deadline > 0 && minimumUnitPrice > 0 && openingOutputStock >= 0L)
         if (workingStock == null) require(maximumProduced <= ProfitGatheringDemand.NORMAL_QUANTITY && saleLot == 0)
@@ -77,7 +80,9 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
             release()
             return false
         }
-        val quote = ProfitGatheringDemand.quote(bot, itemId, minimumUnitPrice = minimumUnitPrice,
+        val quote = if (nativeFireEssence) ProfitGatheringDemand.fireEssenceQuote(bot, 1.0, minimumUnitPrice,
+            identity, gathered(bot))
+        else ProfitGatheringDemand.quote(bot, itemId, minimumUnitPrice = minimumUnitPrice,
             excluding = identity, marketOnly = marketOnly, gathered = if (marketOnly) gathered(bot) else 0)
         if (quote == null) {
             rejected = true
@@ -114,6 +119,13 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
         }
         if (marketOnly) {
             observe(bot)
+            if (nativeFireEssence) {
+                val amount = gathered(bot)
+                if (amount > 0) NativeProductionSaleScript.createForOutput(bot, identity, itemId, amount,
+                    minimumUnitPrice, System.currentTimeMillis() + 300_000L, minedFireEssence = true)
+                    ?.let(bot.scriptStack::softPushHead)
+                return
+            }
             val amount = minOf(gathered(bot), BotTradeManager.saleableAmount(bot, itemId))
             if (!BotTradeManager.hasNativeSaleStock(bot, itemId, amount)) return
             val saleDeadline = System.currentTimeMillis() + 300_000L
@@ -151,6 +163,7 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
             data.addProperty("marketOnly", true)
             data.addProperty("openingOutputStock", openingOutputStock)
         }
+        if (nativeFireEssence) data.addProperty("native_fire_essence", true)
     }
 
     private fun trackSurplus(bot: Bot): Boolean = saleLot == 0 ||
@@ -167,7 +180,8 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
                 amount, outputs.sumOf { physical(bot, it) },
                 System.currentTimeMillis() + duration.inWholeMilliseconds.coerceAtLeast(1L),
                 quote.minimumUnitPrice, marketOnly = quote.marketOnly,
-                openingOutputStock = if (quote.marketOnly) physical(bot, quote.itemId) else 0L)
+                openingOutputStock = if (quote.marketOnly) physical(bot, quote.itemId) else 0L,
+                nativeFireEssence = quote.nativeFireEssence)
                 .also { if (!ProfitGatheringDemand.reserve(bot, it, amount)) it.rejected = true }
         }
 
@@ -193,7 +207,8 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
             data.get("produced").asInt,
             data.get("marketOnly")?.asBoolean ?: false,
             data.get("openingOutputStock")?.asLong ?: 0L,
-            data.get("workingStock")?.asInt, data.get("saleLot")?.asInt ?: 0).also {
+            data.get("workingStock")?.asInt, data.get("saleLot")?.asInt ?: 0,
+            data.get("native_fire_essence")?.asBoolean ?: false).also {
                 it.rejected = data.get("rejected")?.asBoolean ?: false
             }
 

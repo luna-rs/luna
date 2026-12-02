@@ -9,6 +9,7 @@ import io.luna.game.model.item.RefreshListener
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.overlay.AbstractOverlay
 import io.luna.game.model.mob.overlay.InventoryOverlayInterface
+import io.luna.game.persistence.PlayerData
 import io.luna.net.msg.out.WidgetIndexedItemsMessageWriter
 import io.luna.net.msg.out.WidgetItemsMessageWriter
 import io.luna.util.NumberUtils
@@ -78,6 +79,7 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
 
     private var nativeValidation: (() -> Boolean)? = null
     private var nativeSettlement: (() -> Unit)? = null
+    private var nativeSnapshot: ((PlayerData) -> Unit)? = null
     internal var keepOpenOnRejection = false
         private set
     private var declineObserver: ((Player) -> Unit)? = null
@@ -112,9 +114,11 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
      * Native confirmation rechecks both participants before transfer and settles before closing either window.
      * When [keepOpenOnRejection] is enabled, both screens block acceptance and leave the attempt open for feedback.
      */
-    fun guardNativeTrade(validate: () -> Boolean, settle: () -> Unit, keepOpenOnRejection: Boolean = false) {
+    fun guardNativeTrade(validate: () -> Boolean, settle: () -> Unit, keepOpenOnRejection: Boolean = false,
+                         project: ((PlayerData) -> Unit)? = null) {
         nativeValidation = validate
         nativeSettlement = settle
+        nativeSnapshot = project
         this.keepOpenOnRejection = keepOpenOnRejection
     }
 
@@ -123,6 +127,10 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
      */
     internal fun nativeTradeAllowed(): Boolean = nativeValidation?.invoke() != false
 
+    internal fun projectNativeTrade(snapshot: PlayerData) {
+        nativeSnapshot?.invoke(snapshot)
+    }
+
     /**
      * Settles exactly once, clearing captured state before calling its owner.
      */
@@ -130,6 +138,7 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
         val settle = nativeSettlement
         nativeValidation = null
         nativeSettlement = null
+        nativeSnapshot = null
         settle?.invoke()
     }
 

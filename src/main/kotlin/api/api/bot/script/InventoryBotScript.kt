@@ -761,6 +761,7 @@ abstract class InventoryBotScript(
             return true
         }
         if (plan.refillVials) return prepareVialRefillSupplies(plan)
+        if (plan.demandAwareFire) return prepareFireEssence(plan)
         if (!plannedGoalAvailable() || !BotProductionPlanner.remainsUseful(bot, plan)) {
             stopPlannedProduction()
             return false
@@ -848,6 +849,48 @@ abstract class InventoryBotScript(
             BotProductionPlanner.unavailable(bot, plan)
         stopPlannedProduction(if (System.currentTimeMillis() >= plan.supplyDeadline)
             Reason.ACQUISITION_EXHAUSTED else Reason.MATERIALS_UNAVAILABLE)
+        return false
+    }
+
+    /**
+     * Resumes one absolute supply window, including when the native buyer has to advertise again after a restart.
+     */
+    private suspend fun prepareFireEssence(plan: ProductionPlan): Boolean {
+        if (!plannedGoalAvailable() || !awaitActionSafety()) return false
+        val essence = plan.recipe.materials.keys.single()
+        fun owned(id: Int): Long {
+            val note = itemDef(id).notedId.orElse(-1)
+            return bot.itemTracker.count(id).toLong() + if (note >= 0) bot.itemTracker.count(note) else 0
+        }
+        fun ready() = BotProductionPlanner.remainsUseful(bot, plan)
+        suspend fun normalizeCarriedNotes(): Boolean {
+            val note = itemDef(essence).notedId.orElse(-1)
+            if (note < 0 || !bot.inventory.contains(note)) return true
+            val remaining = plan.deadline - System.currentTimeMillis()
+            if (remaining <= 0L) return false
+            return withTimeoutOrNull(remaining) { handler.banking.travelToBankDepositAll() } == true
+        }
+        if (!ready()) {
+            val allowance = minOf(60_000L, plan.deadline - System.currentTimeMillis()).coerceAtLeast(0L)
+            if (allowance > 0L) waitFor(allowance.milliseconds) { !isActionSafe() || ready() }
+        }
+        if (!isActionSafe()) return false
+        if (owned(essence) >= plan.target(essence) && ready()) return normalizeCarriedNotes()
+        if (BotProductionPlanner.fireInputPurchaseAllowed(bot, plan) && plan.remainingCoins > 0L) {
+            // A visit can end early if its market fills or its route becomes unavailable.
+            if (essence in plan.attemptedMarketItems && owned(essence) == 0L) waitFor(10.seconds) {
+                !isActionSafe() || System.currentTimeMillis() >= plan.supplyDeadline
+            }
+            if (!isActionSafe()) return false
+            if (owned(essence) == 0L || essence !in plan.attemptedMarketItems) {
+                onPlannedAcquisition(plan)
+                BotTradeIntentions.recordProductionPlan(bot, plan, this)
+                plan.attemptedMarketItems += essence
+                if (handler.shop.obtainWantedItem(plan, essence, plan.target(essence), remainingDuration())) return false
+            }
+        }
+        if (plan.useOwnedProductionBatch(::owned, bot.totalItemAmount(995).toLong()) && ready()) return normalizeCarriedNotes()
+        stopPlannedProduction(Reason.ACQUISITION_EXHAUSTED)
         return false
     }
 

@@ -42,7 +42,6 @@ data class ProductionSaleGuard(val itemId: Int, val minimumPrice: Long, val batc
     internal fun costForOperations(completed: Int, planned: Int, maximumMaterialCost: Long): Long {
         require(planned > 0 && completed in 0..planned)
         val access = fixedCost ?: return batchCost
-        if (completed == planned) return batchCost
         val used = ProductionEconomics.saturatingMultiply(maximumMaterialCost, completed.toLong())
         return access + minOf(batchCost - access, used)
     }

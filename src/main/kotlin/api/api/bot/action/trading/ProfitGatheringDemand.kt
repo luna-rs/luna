@@ -1,5 +1,7 @@
 package api.bot.action.trading
 
+import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
+
 import api.bot.script.ProfitGatheringGoal
 import io.luna.game.model.mob.bot.Bot
 import io.luna.util.RandomUtils
@@ -19,9 +21,25 @@ internal object ProfitGatheringDemand {
      * @author lare96
      */
     data class Quote(val itemId: Int, val quantity: Int, val minimumUnitPrice: Long, val score: Double,
-                     val marketOnly: Boolean = false, val shortage: GatheringLiquidity.Shortage? = null)
+                     val marketOnly: Boolean = false, val shortage: GatheringLiquidity.Shortage? = null,
+                     val nativeFireEssence: Boolean = false)
 
     const val NORMAL_QUANTITY = 56
+
+    internal fun fireEssenceQuote(bot: Bot, ticks: Double, minimum: Long = 1L,
+                                  excluding: String? = null, gathered: Int = 0): Quote? {
+        val traders = NativeOutputDemand.traders(bot).toList()
+        val promised = NativeOutputDemand.promised(bot.world, PURE_ESSENCE, System.currentTimeMillis(), excluding)
+        val sellers = traders.mapNotNull { it.profitGatheringSupply(PURE_ESSENCE) }
+        return traders.mapNotNull { it.fundedFireEssencePurchase() }.mapNotNull { buyer ->
+            val supply = sellers.filter { it.price <= buyer.price }.sumOf { it.item.amount.toLong() }
+            val quantity = capacity(buyer.item.amount.toLong(), supply, gathered.toLong(), promised)
+            if (quantity == 0 || buyer.price < minimum ||
+                buyer.price * (quantity + gathered) < BotTradeManager.MINIMUM_OFFER_VALUE) return@mapNotNull null
+            Quote(PURE_ESSENCE, quantity, minimum, buyer.price * quantity / ticks,
+                marketOnly = true, nativeFireEssence = true)
+        }.maxByOrNull { it.score }
+    }
 
     /**
      * Keeps personality variation among economically useful alternatives rather than level ranking.
@@ -91,6 +109,8 @@ internal object ProfitGatheringDemand {
 
     fun reserve(bot: Bot, goal: ProfitGatheringGoal, quantity: Int): Boolean {
         if (quantity < 1) return false
+        if (goal.nativeFireEssence) return NativeOutputDemand.track(bot, goal.identity,
+            mapOf(goal.itemId to (quantity.toLong() + goal.produced)), goal.deadline)
         val output = mapOf(goal.itemId to quantity + owned(bot, goal.itemId))
         return if (goal.marketOnly)
             NativeOutputDemand.reserve(bot, goal.identity, output, goal.deadline,

@@ -1,6 +1,7 @@
 package engine.bot.coordinator.skill
 
 import api.attr.Attr
+import api.bot.isRealBot
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.bot.action.BotSupplySources
@@ -15,6 +16,9 @@ import api.predef.*
 import api.predef.ext.totalItemAmount
 import game.bot.scripts.skills.HerbloreVialRefill
 import game.bot.scripts.skills.CutTreeBotScript
+import game.bot.scripts.skills.CraftRuneBotScript
+import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
+import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.fletching.attachArrow.Arrow
 import game.skill.woodcutting.Woodcutting
 import game.skill.woodcutting.cutTree.Axe
@@ -39,6 +43,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Selects finite production goals before testing whether their materials are already owned.
@@ -102,6 +107,56 @@ object BotProductionPlanner {
      * Tests a static skill index without allocating candidate scripts.
      */
     fun supports(skill: Int): Boolean = skill in ProductionCatalogue.bySkill
+
+    /**
+     * Reserves one native altar load against a live funded Fire-rune buyer before looking for essence.
+     */
+    internal fun demandAwareFire(bot: Bot, level: Int, duration: Duration): CraftRuneBotScript? {
+        val rune = CraftableRune.FIRE
+        val altar = rune.altar
+        val current = minOf(level, bot.runecrafting.level, bot.runecrafting.staticLevel)
+        if (!bot.isRealBot() || bot.isTemporary ||
+            bot.preferences.isMerchant || current < rune.level || !BotCombatActionHandler.mayGainExperience(bot, SKILL_RUNECRAFTING) ||
+            bot.recentEscape?.avoids(altar.zone) == true || owned(bot, altar.talisman) < 1L) return null
+        val now = System.currentTimeMillis()
+        val work = minOf(duration, 10.minutes)
+        if (work <= Duration.ZERO) return null
+        val key = RunecraftingScriptFactory.recipeKey(rune, PURE_ESSENCE)
+        val recipe = ProductionCatalogue.byOutput[rune.id].orEmpty().firstNotNullOfOrNull {
+            it.describe(bot)?.takeIf { native -> native.key == key }
+        } ?: return null
+        val yield = recipe.products.getValue(rune.id)
+        val purse = BotTradeManager.computeBudgetedCoinOffer(bot, BotTradePurpose.BUY)?.item?.amount?.toLong() ?: 0L
+        val available = owned(bot, PURE_ESSENCE).coerceAtMost(Int.MAX_VALUE.toLong())
+        val currentSaleStock = BotTradeManager.saleableAmount(bot, rune.id)
+        val guide = runeSupply(bot, PURE_ESSENCE)?.unitPrice ?: bot.world.economy.getPrice(PURE_ESSENCE).coerceAtLeast(1L)
+        for (buyer in NativeOutputDemand.depth(bot, rune.id, now)) {
+            val ceiling = minOf(guide, buyer.unitPrice * yield - 1L, Int.MAX_VALUE.toLong())
+            if (ceiling < 1L) continue
+            val operations = minOf(bot.inventory.capacity() - 1L,
+                (buyer.quantity - currentSaleStock).coerceAtLeast(0).toLong() / yield,
+                available + purse / ceiling).toInt()
+            if (operations < 1) continue
+            val output = operations.toLong() * yield
+            val purchase = (operations - available).coerceAtLeast(0L) * ceiling
+            if (buyer.unitPrice * output < BotTradeManager.MINIMUM_OFFER_VALUE ||
+                purchase in 1 until BotTradeManager.MINIMUM_OFFER_VALUE) continue
+            val cost = operations * ceiling
+            val floor = maxOf(ProductionSaleGuard.minimumGross(cost, output, taxed = false),
+                (BotTradeManager.MINIMUM_OFFER_VALUE + output - 1L) / output)
+            val deadline = now + work.inWholeMilliseconds
+            val guard = ProductionSaleGuard(rune.id, floor, cost, now, fixedCost = 0L)
+            if (!NativeOutputDemand.reserve(bot, guard.identity, mapOf(rune.id to output), deadline,
+                    mapOf(rune.id to floor))) continue
+            val plan = ProductionPlan(recipe, false, operations, purchase,
+                mapOf(PURE_ESSENCE to ceiling, altar.talisman to 1L), deadline,
+                saleGuard = guard, demandAwareFire = true)
+            plan.supplyDeadline = minOf(deadline, now + SUPPLY_TRIP_TIMEOUT.inWholeMilliseconds)
+            BotProductionMetrics.recordDecision(bot, Source.PLANNER, Reason.SELECTED, key, SKILL_RUNECRAFTING, plan = plan)
+            return CraftRuneBotScript(bot, altar, work, profit = true).also { it.planProduction(plan) }
+        }
+        return null
+    }
 
     /**
      * Stocks a full training visit from native Woodcutting when the bot cannot buy logs and still has none to use.
@@ -769,8 +824,7 @@ object BotProductionPlanner {
             val amount = recipe.products[it.itemId] ?: return false
             val desired = amount.toLong() + plan.guardedOutputProduced
             if (plan.singlePurchaseBatch && !hasSingleBatchBuyer(bot, it.itemId, amount, it.minimumPrice)) return false
-            if (!NativeOutputDemand.reserve(bot, it.identity, mapOf(it.itemId to desired), plan.deadline,
-                    mapOf(it.itemId to it.minimumPrice))) return false
+            if (!reserveFundedOutput(bot, plan, it, desired)) return false
             NativeOutputDemand.depth(bot, it.itemId, excluding = it.identity)
                 .firstOrNull { depth -> depth.quantity >= amount && depth.unitPrice >= it.minimumPrice }
                 ?.unitPrice ?: return false
@@ -816,6 +870,26 @@ object BotProductionPlanner {
             inputPrices.keys.associateWith { owned(bot, it) }, minOf(plan.remainingCoins, owned(bot, 995)),
             inputPrices, exits, usePrices) != null
     }
+
+    /**
+     * Revalidates downstream demand while a native offer may temporarily hold B's outgoing coins.
+     * Native confirmation checks the actual offered coins against the plan's remaining allowance.
+     */
+    internal fun fireInputPurchaseAllowed(bot: Bot, plan: ProductionPlan): Boolean {
+        val guard = plan.saleGuard?.takeIf { plan.demandAwareFire } ?: return false
+        val native = plan.recipe
+        if (plan.supplyDeadline <= System.currentTimeMillis() || plan.remainingOperations < 1 ||
+            bot.runecrafting.staticLevel < native.level || bot.runecrafting.level < native.level ||
+            !BotCombatActionHandler.mayGainExperience(bot, native.skill) || nativeEntry(bot, native) == null ||
+            owned(bot, CraftableRune.FIRE.altar.talisman) == 0L) return false
+        val output = native.products.getValue(guard.itemId).toLong() * plan.remainingOperations +
+            plan.guardedOutputProduced
+        return reserveFundedOutput(bot, plan, guard, output)
+    }
+
+    private fun reserveFundedOutput(bot: Bot, plan: ProductionPlan, guard: ProductionSaleGuard, amount: Long): Boolean =
+        NativeOutputDemand.reserve(bot, guard.identity, mapOf(guard.itemId to amount), plan.deadline,
+            mapOf(guard.itemId to guard.minimumPrice))
 
     /**
      * Native executable supply covered by a single unit ceiling.
