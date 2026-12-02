@@ -545,15 +545,15 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
      * @param bank The booth or banker.
      * @return `true` if the bank opened, or an object's safe direct-open fallback was executed.
      */
-    suspend fun open(bank: Entity): Boolean {
-        if (!ActionSafety.NON_COMBAT.await(bot)) return false
+    suspend fun open(bank: Entity, local: Boolean = false, allowed: () -> Boolean = { true }): Boolean {
+        if (!allowed() || !ActionSafety.NON_COMBAT.await(bot)) return false
         val questBank = (bank as? GameObject)?.let { QuestBank.forObject(it.id) }
         if (questBank?.passes(bot) == false) return false
         if (bot.bank.isOpen) {
             return true
         }
         bot.naturalDelay()
-        if (!ActionSafety.NON_COMBAT.await(bot)) return false
+        if (!ActionSafety.NON_COMBAT.await(bot) || !allowed()) return false
         bot.log("Opening bank.")
         val option = when (bank) {
             is GameObject -> questBank?.option ?: 2
@@ -561,16 +561,20 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
             is Npc -> if (bankerAvailable(bank)) 2 else return false
             else -> throw IllegalStateException("Invalid bank entity type.")
         }
-        val interacted = if (questBank == null) handler.interactions.interact(option, bank)
-            else handler.interactions.interact(option, bank) { questBank.passes(bot) }
-        if (!ActionSafety.NON_COMBAT.await(bot)) return false
+        val permitted = { allowed() && questBank?.passes(bot) != false }
+        val interacted = when {
+            local -> handler.interactions.interactLocally(option, bank, allowed = permitted)
+            questBank == null -> handler.interactions.interact(option, bank)
+            else -> handler.interactions.interact(option, bank, permitted)
+        }
+        if (!ActionSafety.NON_COMBAT.await(bot) || !permitted()) return false
         if (interacted) {
             if (bank is Npc && !bankerAvailable(bank, requireReach = true)) return false
             val opened = waitFor(3.seconds) {
-                bot.bank.isOpen || questBank?.passes(bot) == false ||
+                bot.bank.isOpen || !permitted() ||
                     bank is Npc && !bankerAvailable(bank, requireReach = true)
             }
-            if (!ActionSafety.NON_COMBAT.await(bot)) return false
+            if (!ActionSafety.NON_COMBAT.await(bot) || !permitted()) return false
             if (bank is Npc) return bot.bank.isOpen && bankerAvailable(bank, requireReach = true)
             if (questBank != null) return bot.bank.isOpen && questBank.passes(bot)
             if (!opened) {

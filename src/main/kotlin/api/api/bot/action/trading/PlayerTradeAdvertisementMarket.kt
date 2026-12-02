@@ -39,7 +39,8 @@ internal class PlayerTradeAdvertisementMarket(
     private val reactiveSeller: (Bot, Player, List<PlayerTradeAdvertisement>) -> TradeBotScript? = { bot, buyer, offers ->
         TradeBotScript.playerPurchaseSeller(bot, buyer, offers)
     },
-    private val schedule: (Task) -> Unit = { world.schedule(it) }
+    private val schedule: (Task) -> Unit = { world.schedule(it) },
+    private val tradeArea: (Player) -> Boolean = { true }
 ) : BotChatHandler {
 
     /**
@@ -50,7 +51,7 @@ internal class PlayerTradeAdvertisementMarket(
     companion object {
         private const val SELLER_PROBES_PER_TICK = 8
         private const val SELLER_RETRY_TICKS = 10L
-        val live = PlayerTradeAdvertisementMarket()
+        val live = PlayerTradeAdvertisementMarket(tradeArea = PlayerTradeArea::contains)
     }
 
     /**
@@ -146,7 +147,7 @@ internal class PlayerTradeAdvertisementMarket(
         val player = message.speaker
         if (player.isRealBot() || player.state != EntityState.ACTIVE ||
             player.world.getPlayer(player.usernameHash).orElse(null) !== player) return false
-        val offers = parser.parseAdvertisement(message.text) ?: return false
+        val offers = parser.parseAdvertisement(message.text) { allowsTradeAt(player) } ?: return false
         prune()
         val entry = registry.publish(player, offers)
         heard.entries.removeIf { it.key.player == player && it.key !== entry }
@@ -154,7 +155,7 @@ internal class PlayerTradeAdvertisementMarket(
             val memory = heard.getOrPut(entry) { Heard(sample()) }
             pruneBuyers(memory)
             for (bot in message.hearers) {
-                if (isCurrentBuyer(bot) && memory.membership.add(bot)) {
+                if (isCurrentBuyer(bot) && allowsTradeAt(bot) && memory.membership.add(bot)) {
                     memory.audience += bot
                     if (memory.selected?.offer?.direction != PlayerTradeAdvertisement.Direction.BUY) {
                         memory.invalidateSelection()
@@ -165,6 +166,8 @@ internal class PlayerTradeAdvertisementMarket(
         }
         return true
     }
+
+    fun allowsTradeAt(player: Player): Boolean = tradeArea(player)
 
     /**
      * Lets an otherwise occupied nearby bot take one bounded, carried-cash buying visit. Only human messages
@@ -257,6 +260,7 @@ internal class PlayerTradeAdvertisementMarket(
             memory.sellerQueued = false
             if (!registry.isAvailable(entry) || entry.player.state != EntityState.ACTIVE ||
                 entry.player.world.getPlayer(entry.player.usernameHash).orElse(null) !== entry.player ||
+                !allowsTradeAt(entry.player) ||
                 memory.sellerCursor >= memory.audience.size) continue
             if (tick < memory.sellerNotBeforeTick) {
                 queueSellerSearch(entry, memory, restart = false)
@@ -264,7 +268,7 @@ internal class PlayerTradeAdvertisementMarket(
             }
             val bot = memory.audience[memory.sellerCursor++]
             sellerBudget--
-            val selected = if (isCurrentBuyer(bot) && entry.hasUntriedOffer(bot)) {
+            val selected = if (isCurrentBuyer(bot) && allowsTradeAt(bot) && entry.hasUntriedOffer(bot)) {
                 selectSeller(entry, memory, bot, tick)
             } else false
             if (!selected) queueSellerSearch(entry, memory, restart = false)

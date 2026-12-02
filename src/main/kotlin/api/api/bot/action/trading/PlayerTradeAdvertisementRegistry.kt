@@ -218,8 +218,13 @@ class PlayerTradeAdvertisementRegistry(private val clock: () -> Instant = { Inst
     fun isCurrent(response: Response): Boolean {
         discardExpired(clock())
         val entry = response.advertisement
-        return responses[entry.player] === response && entries[entry.player] === entry
+        return owns(response) && entries[entry.player] === entry
     }
+
+    /**
+     * A bank fetch already promised to the player keeps its response slot while later chat changes the listing.
+     */
+    internal fun owns(response: Response): Boolean = responses[response.advertisement.player] === response
 
     /**
      * Records a completed trade once, keeping any unsold quantities advertised until their existing expiry.

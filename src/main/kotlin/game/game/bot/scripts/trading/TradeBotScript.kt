@@ -29,6 +29,7 @@ import engine.bot.gear.BotGearLocator
 import engine.bot.gear.BotEquipmentPreferences
 import engine.trade.ConfirmTradeInterface
 import engine.trade.OfferTradeInterface
+import engine.trade.canStartTrade
 import engine.trade.tradingWith
 import io.luna.Luna
 import io.luna.game.model.EntityState
@@ -536,7 +537,7 @@ class TradeBotScript(bot: Bot,
                 !waitFor(2.seconds) { reactivePrevious.isPassive() }) return false
             val opportunity = reactiveOpportunity ?: return false
             if (!reactiveReady(bot, customer) || purchaseExpired() || reactiveBuyer != null &&
-                opportunity.response?.let(opportunity.market.registry::isCurrent) != true) return false
+                opportunity.response?.let(opportunity.market.registry::owns) != true) return false
             bot.actions.interruptWeak()
             BotSocialInteractions.cancel(bot)
             BotConversations.cancel(bot)
@@ -728,10 +729,12 @@ class TradeBotScript(bot: Bot,
         var carried = reactiveSaleStock(id).values.sumOf { it.toLong() }
         if (carried < desired) {
             if (bot.inventory.computeRemainingSize() <= 1) return null
+            val banks = PlayerTradeArea.fetchBanks(buyer)
+            if (banks.isEmpty()) return null
             val name = itemName(id)
-            PlayerTradeAdvertisementMessages.counteroffer(bot, buyer, "I'll fetch $name from my bank.")
+            if (!PlayerTradeAdvertisementMessages.counteroffer(bot, buyer, "I'll fetch $name from my bank.")) return null
             previousBankMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-            if (!handler.banking.travelToBankOpen() || !current()) return null
+            if (!banks.any { handler.banking.open(it, local = true, allowed = ::current) } || !current()) return null
             handler.banking.clickBankingMode(true)
             PlayerTradeSaleStock.refresh(bot)
             val physicalIds = listOf(id, itemDef(id).notedId.orElse(-1)).filter { it >= 0 }
@@ -748,12 +751,15 @@ class TradeBotScript(bot: Bot,
                         bot.inventory.computeAmountForId(definition.notedId.orElse(physicalId)) > 0) Int.MAX_VALUE else 0
                 else (bot.inventory.computeRemainingSize() - 1).coerceAtLeast(0)
                 val amount = minOf(missing, bot.bank.computeAmountForId(physicalId), capacity)
-                if (amount > 0 && !handler.banking.withdraw(Item(physicalId, amount))) return null
+                if (amount > 0 && !handler.banking.withdraw(Item(physicalId, amount), ::current)) return null
                 if (!current()) return null
             }
-            bot.overlays.closeWindows()
-            if (!current() || !handler.webWalkTo(buyer.position, radius = 1) || !current()) return null
+            closePurchaseBank()
+            if (!current() || !handler.interactions.approachLocally(buyer,
+                    handler.interactions.interactionPolicy(TRADE.index, buyer)) || !current()) return null
         }
+        if (!buyer.canStartTrade() &&
+            (!waitFor(15.seconds) { !current() || buyer.canStartTrade() } || !current())) return null
         PlayerTradeSaleStock.refresh(bot)
         val remainingStock = PlayerTradeSaleStock.available(bot, id)
         if (!BotTradeManager.hasNativeSaleStock(bot, id, remainingStock)) return null
@@ -780,15 +786,23 @@ class TradeBotScript(bot: Bot,
     private fun playerPurchaseCurrent(context: Opportunity): Boolean {
         val buyer = reactiveBuyer ?: return false
         val origin = reactivePurchaseOrigin ?: return false
-        return !purchaseExpired() && context.response?.let(context.market.registry::isCurrent) == true &&
+        return !purchaseExpired() && context.response?.let(context.market.registry::owns) == true &&
                 bot.scriptStack.current() === this && bot.state == EntityState.ACTIVE && bot.isAlive &&
                 !bot.isLocked && bot.combat.target == null && bot.reflex.activeReflex == null &&
                 !bot.inWilderness() && buyer.state == EntityState.ACTIVE && buyer.isAlive &&
                 world.getPlayer(buyer.usernameHash).orElse(null) === buyer && !buyer.inWilderness() &&
                 buyer.position.isWithinDistance(origin, Position.VIEWING_DISTANCE) &&
-                !buyer.overlays.hasWindow() && (buyer.tradingWith == -1 || buyer.tradingWith == bot.index) &&
+                context.market.allowsTradeAt(buyer) &&
                 buyer.usernameHash !in bot.ignores && bot.usernameHash !in buyer.ignores &&
                 PlayerTradeAdvertisementMessages.allowsTrade(bot, buyer)
+    }
+
+    private fun closePurchaseBank() {
+        previousBankMode?.let { mode ->
+            bot.varpManager.setValue(PersistentVarp.WITHDRAW_AS_NOTE, mode)
+            if (reactiveBuyer != null && bot.bank.isOpen) bot.overlays.closeWindows(false)
+        }
+        previousBankMode = null
     }
 
     /**
@@ -900,9 +914,7 @@ class TradeBotScript(bot: Bot,
         reactiveOpportunity?.let { it.market.release(it) }
         reactiveOpportunity = null
         bot.tradingWith = -1
-        previousBankMode?.let { bot.varpManager.setValue(PersistentVarp.WITHDRAW_AS_NOTE, it) }
-        if (reactiveBuyer != null && previousBankMode != null) bot.overlays.closeWindows()
-        previousBankMode = null
+        closePurchaseBank()
         bot.speechStack.releaseGeneral(this)
     }
 
@@ -1568,7 +1580,8 @@ class TradeBotScript(bot: Bot,
                                         remembered: PlayerTradeAdvertisementMarket.Remembered? = null,
                                         offered: Collection<Item> = emptyList(),
                                         receiving: Map<Int, Int> = emptyMap()): Opportunity? {
-        if (!advertisementReady(entry.player, allowPendingBotApproach, continuing = remembered != null)) return null
+        if (!market.allowsTradeAt(entry.player) || !market.allowsTradeAt(bot) ||
+            !advertisementReady(entry.player, allowPendingBotApproach, continuing = remembered != null)) return null
         val remaining = entry.remainingQuantity(advertised)
         if (remaining == 0) return null
         if (advertised.direction == PlayerTradeAdvertisement.Direction.BUY) {
@@ -1671,7 +1684,7 @@ class TradeBotScript(bot: Bot,
         if (!matching && !PlayerTradeAdvertisementMessages.allowsTrade(bot, other)) return false
         if (bot.overlays.hasWindow() && !((continuing || inAttempt) && matching)) return false
         if (other.overlays.hasWindow() && !matching) return false
-        if (other.tradingWith != -1 && other.tradingWith != bot.index && !matching) return false
+        if (reactiveBuyer !== other && other.tradingWith != -1 && other.tradingWith != bot.index && !matching) return false
         if (inAttempt) return pendingPartner === other
         if (reactivePlayer != null) {
             if (reactivePlayer !== other || !bot.position.isWithinDistance(other.position, Position.VIEWING_DISTANCE)) return false
@@ -1833,8 +1846,11 @@ class TradeBotScript(bot: Bot,
      */
     private fun advertisementApproachAlive(context: Opportunity): Boolean {
         val registry = context.market.registry
-        val current = context.response?.let(registry::isCurrent)
-            ?: (context.continuation && registry.find(context.entry.player) === context.entry)
+        val current = if (reactiveBuyer != null) playerPurchaseCurrent(context) else {
+            context.response?.let(registry::isCurrent)
+                ?: (context.continuation && registry.find(context.entry.player) === context.entry)
+        }
+        if (!context.market.allowsTradeAt(context.entry.player) || !context.market.allowsTradeAt(bot)) return false
         if (!current || !advertisementReady(context.entry.player, continuing = true, inAttempt = true)) return false
         if (context.offer.direction == PlayerTradeAdvertisement.Direction.BUY) {
             return advertisedSalePlan(context, emptyMap(), emptyList()) != null
