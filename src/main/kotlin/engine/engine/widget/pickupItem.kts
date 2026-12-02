@@ -17,7 +17,6 @@ import game.obj.resource.ZamorakWine
 import game.skill.runecrafting.essencePouch.EssencePouch
 import io.luna.game.event.EventPriority
 import io.luna.game.event.impl.GroundItemClickEvent.PickupItemEvent
-import io.luna.game.model.EntityState
 import io.luna.game.model.mob.interact.InteractionPolicy
 import io.luna.util.logging.LoggingSettings.FileOutputType
 import org.apache.logging.log4j.util.Unbox.box
@@ -69,8 +68,7 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
         pouch != null && pouch.isOwnedBy(plr) ->
             plr.sendMessage("You can only have one ${pouch.displayName} essence pouch at a time.")
 
-        groundItem.state == EntityState.ACTIVE && world.items.unregister(groundItem) -> {
-            groundItem.setPickedUp(plr)
+        world.items.pickUp(groundItem, plr) -> {
             plr.playSound(Sound.PICKUP_ITEM)
             plr.inventory.add(pickupItem)
             TreasureTrails.acquired(plr, pickupItem.id)

@@ -1,7 +1,6 @@
 package game.content.seasonalEvents
 
 import api.bot.zone.SubZone
-import api.predef.ext.addItem
 import api.predef.ext.schedule
 import api.predef.rand
 import api.predef.world
@@ -88,7 +87,7 @@ object SeasonalEventScheduler {
     }
 
     /**
-     * Rolls and places the event's items, stopping when its pickup quota has already been reached.
+     * Rolls the event's items and checks quota for each rare placed.
      */
     private suspend fun SequenceScope<Unit>.dropItems(
         event: SeasonalEvent,
@@ -114,9 +113,11 @@ object SeasonalEventScheduler {
                 if (!world.collisionManager.isBlocked(position, false)) {
                     Collections.swap(drops, rand().nextInt(drops.size), drops.lastIndex)
                     val next = drops.removeLast()
-                    val drop = world.addItem(SeasonalEventGroundItem(next.id, next.amount, position, event))
-                    if (drop.state == EntityState.ACTIVE) placed++ else queued++
-                    taggedZones.add(zone)
+                    val drop = SeasonalEventGroundItem(next.id, next.amount, position, event)
+                    if (drop.spawn()) {
+                        if (drop.state == EntityState.ACTIVE) placed++ else queued++
+                        taggedZones.add(zone)
+                    }
                 }
 
                 yield(Unit)

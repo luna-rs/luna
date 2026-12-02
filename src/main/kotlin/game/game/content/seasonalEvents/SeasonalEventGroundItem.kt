@@ -3,6 +3,7 @@ package game.content.seasonalEvents
 import api.predef.*
 import api.predef.ext.*
 import com.google.common.collect.HashMultimap
+import io.luna.Luna
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.Region
@@ -41,6 +42,11 @@ class SeasonalEventGroundItem(
         private const val MAX_PURSUERS = 3
         private val activeByRegion = HashMultimap.create<Int, SeasonalEventGroundItem>()
 
+        /**
+         * Rare drops already registered, including those waiting for space on a full tile.
+         */
+        private val unclaimedRares = HashMultimap.create<SeasonalEvent, SeasonalEventGroundItem>()
+
         fun hasActiveDrops(): Boolean = !activeByRegion.isEmpty
 
         /**
@@ -66,6 +72,20 @@ class SeasonalEventGroundItem(
     }
 
     private val pursuers = HashSet<Bot>()
+    private val countsTowardQuota = id !in event.consumables
+
+    /**
+     * Spawns this drop when its event has enough quota to cover another claim.
+     */
+    internal fun spawn(): Boolean {
+        if (countsTowardQuota) {
+            val issued = SeasonalEventPersistence.getPickups(event).toLong() + unclaimedRares.get(event).size
+            if (issued >= Luna.settings().events().quota()) return false
+        }
+        if (!world.items.register(this)) return false
+        if (countsTowardQuota) unclaimedRares.put(event, this)
+        return true
+    }
 
     fun canPursue(): Boolean = state == EntityState.ACTIVE && pursuers.size < MAX_PURSUERS
 
@@ -81,6 +101,7 @@ class SeasonalEventGroundItem(
     }
 
     override fun onInactive() {
+        unclaimedRares.remove(event, this)
         forViewingRegions(position) { activeByRegion.remove(it, this) }
         pursuers.clear()
         super.onInactive()
@@ -89,8 +110,7 @@ class SeasonalEventGroundItem(
     override fun globalLifetimeTicks(): Int = SEASONAL_ITEM_EXPIRE_TICKS
 
     override fun onPickedUp(player: Player) {
-        if (id !in SeasonalEvent.CONSUMABLES) {
-            // Increment seasonal event quota when picked up by a player.
+        if (countsTowardQuota) {
             SeasonalEventPersistence.incrementPickups(event)
         }
     }

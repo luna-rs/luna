@@ -1,7 +1,6 @@
 package game.skill.magic.telekineticGrab
 
 import api.predef.*
-import engine.spawn.PersistentGroundItem
 import game.content.murderMystery.MurderEvidence
 import game.content.randomEvents.RandomEvents
 import game.content.treasureTrails.TreasureTrails
@@ -129,8 +128,7 @@ class TelekineticGrabAction(plr: Player, private val groundItem: GroundItem) : L
                     // Another clue may have been acquired while the projectile was travelling.
                 } else if (!mob.inventory.hasSpaceFor(item)) {
                     mob.sendMessage(Messages.inventoryFull())
-                } else if (world.items.unregister(groundItem)) {
-                    if (groundItem is PersistentGroundItem) groundItem.setPickedUp(mob)
+                } else if (world.items.pickUp(groundItem, mob)) {
                     mob.inventory.add(item)
                     TreasureTrails.acquired(mob, item.id)
                 }

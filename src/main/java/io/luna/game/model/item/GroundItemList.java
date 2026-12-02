@@ -10,6 +10,7 @@ import io.luna.game.model.Position;
 import io.luna.game.model.StationaryEntityList;
 import io.luna.game.model.World;
 import io.luna.game.model.chunk.ChunkUpdatableView;
+import io.luna.game.model.mob.Player;
 import io.luna.game.task.Task;
 
 import java.util.ArrayList;
@@ -223,6 +224,21 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
          * Remove this exact entity, never another one on the tile with the same id and view.
          */
         return removeFromSet(item);
+    }
+
+    /**
+     * Removes a collected drop and runs its pickup hook. The caller checks whether the player can receive the item.
+     *
+     * @param item The drop being collected.
+     * @param player The player collecting the drop.
+     * @return {@code true} if this drop was collected.
+     */
+    public boolean pickUp(GroundItem item, Player player) {
+        if (!unregister(item)) {
+            return false;
+        }
+        item.setPickedUp(player);
+        return true;
     }
 
     /**
