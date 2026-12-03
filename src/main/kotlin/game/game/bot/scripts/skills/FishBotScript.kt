@@ -3,6 +3,7 @@ package game.bot.scripts.skills
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotPotionSupport
 import api.bot.action.BotPotionTrip
+import api.bot.script.BotAim
 import api.bot.script.ProfitGatheringGoal
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTradeManager
@@ -491,7 +492,8 @@ class FishBotScript(
             queueVesselFishing()
             return
         }
-        // Chance to queue a fletching script.
+        if (BotAim.ownsStep(bot, this)) return
+        // Chance to queue a cooking script.
         if (rand(bot.personality.intelligence) || bot.personality.isDextrous) {
             val script = CookingScriptFactory.getScript(bot, bot.cooking.staticLevel, mutableListOf(), randBoolean())
             bot.scriptStack.pushTail(script, 2)

@@ -60,8 +60,15 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
     }
 
     internal fun getProductionScript(bot: Bot, mode: ProductionMode, duration: Duration,
-                                     deficits: Map<Int, Int>): CraftRuneBotScript? =
-        choose(bot, bot.runecrafting.staticLevel, false, duration, mode = mode, deficits = deficits)
+                                     deficits: Map<Int, Int>): CraftRuneBotScript? {
+        val level = bot.runecrafting.staticLevel
+        if (mode == ProductionMode.PROFIT)
+            BotProductionPlanner.demandAwareFire(bot, level, duration)?.let { return it }
+        return choose(bot, level, false, duration, mode = mode, deficits = deficits)
+    }
+
+    internal fun getAimScript(bot: Bot, duration: Duration, stock: BotProductionPlanner.AimStock): CraftRuneBotScript? =
+        choose(bot, bot.runecrafting.staticLevel, true, duration, aimStock = stock)
 
     internal fun alternative(bot: Bot, plan: ProductionPlan, duration: Duration,
                              altarUnavailable: Boolean): CraftRuneBotScript? =
@@ -71,7 +78,8 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
 
     private fun choose(bot: Bot, level: Int, training: Boolean, duration: Duration,
                        previous: ProductionPlan? = null, altarUnavailable: Boolean = false,
-                       mode: ProductionMode? = null, deficits: Map<Int, Int> = emptyMap()): CraftRuneBotScript? {
+                       mode: ProductionMode? = null, deficits: Map<Int, Int> = emptyMap(),
+                       aimStock: BotProductionPlanner.AimStock? = null): CraftRuneBotScript? {
         val production = mode == ProductionMode.PRODUCTION
         val currentLevel = minOf(level, bot.runecrafting.level)
         val supply = HashMap<Int, BotProductionPlanner.RuneSupply?>()
@@ -91,6 +99,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
                 if (rune.level > currentLevel || bot.recentEscape?.avoids(rune.altar.zone) == true) continue
                 val talisman = rune.altar.talisman
                 val hasAccess = owned(talisman)
+                if (aimStock == BotProductionPlanner.AimStock.OWNED && !hasAccess) continue
                 if (!hasAccess && source(talisman) == null) continue
                 val needsAbyss = rune.altar == Altar.DEATH
                 if (needsAbyss && !canUseAbyss) continue
@@ -99,6 +108,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
                     if (rune.id in previous?.recipe?.products.orEmpty() &&
                         (altarUnavailable || essence in previous?.recipe?.materials.orEmpty())) continue
                     val onHand = owned(essence)
+                    if (aimStock == BotProductionPlanner.AimStock.OWNED && !onHand) continue
                     val offered = if (onHand) null else source(essence) ?: continue
                     val yield = rune.outputMultiplier(currentLevel)
                     val cost = offered?.unitPrice ?: if (training) 0L else bot.world.economy.getPrice(essence)
@@ -147,7 +157,8 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
         for (candidate in (listOf(preferred) + ordinary.filter { it != preferred }).take(MAX_PLANS)) {
             val plan = BotProductionPlanner.select(bot, skillId, currentLevel, training, duration, candidate.key,
                 maximumCoinsLimit = previous?.remainingCoins ?: Long.MAX_VALUE,
-                deadlineLimit = previous?.deadline ?: Long.MAX_VALUE, mode = mode, outputDeficits = deficits)?.productionPlan
+                deadlineLimit = previous?.deadline ?: Long.MAX_VALUE, mode = mode, outputDeficits = deficits,
+                aimStock = aimStock)?.productionPlan
                 ?: continue
             return script(candidate, plan)
         }

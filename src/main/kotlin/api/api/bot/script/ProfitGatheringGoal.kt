@@ -30,7 +30,7 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
                           val deadline: Long, val minimumUnitPrice: Long, produced: Int = 0,
                           val marketOnly: Boolean = false, private val openingOutputStock: Long = 0L,
                           private val workingStock: Int? = null, private val saleLot: Int = 0,
-                          val nativeFireEssence: Boolean = false) {
+                          val nativeFireEssence: Boolean = false, private val aimRestock: Boolean = false) {
     private var nextReview = 0L
     private var rejected = false
     private var ownershipRevision = Long.MIN_VALUE
@@ -44,6 +44,7 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
         require(UUID.fromString(identity).toString() == identity)
         require(itemId >= 0 && itemId in outputs && outputs.size in 1..16)
         require(!nativeFireEssence || itemId == PURE_ESSENCE && marketOnly && workingStock == null)
+        require(!aimRestock || workingStock != null && saleLot == 0)
         require(maximumProduced > 0 && produced in 0..maximumProduced && lastPhysicalStock >= 0L &&
             deadline > 0 && minimumUnitPrice > 0 && openingOutputStock >= 0L)
         if (workingStock == null) require(maximumProduced <= ProfitGatheringDemand.NORMAL_QUANTITY && saleLot == 0)
@@ -75,6 +76,7 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
         if (now < nextReview) return true
         nextReview = now + 10_000L
         if (restocking) {
+            if (aimRestock) return true
             if (GatheringLiquidity.listingRoom(bot, itemId) > 0 && trackSurplus(bot)) return true
             rejected = true
             release()
@@ -164,6 +166,7 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
             data.addProperty("openingOutputStock", openingOutputStock)
         }
         if (nativeFireEssence) data.addProperty("native_fire_essence", true)
+        if (aimRestock) data.addProperty("aim_restock", true)
     }
 
     private fun trackSurplus(bot: Bot): Boolean = saleLot == 0 ||
@@ -198,6 +201,18 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
                 quote.minimumUnitPrice, workingStock = working, saleLot = quote.quantity)
                 .also { if (!it.trackSurplus(bot)) it.rejected = true }
 
+        /**
+         * Gathers only a finite batch for the bot's own manufacturing inputs.
+         */
+        internal fun aimRestock(bot: Bot, item: Int, target: Int, duration: Duration): ProfitGatheringGoal? {
+            val owned = physical(bot, item)
+            val missing = restockAmount(owned, target, 0)
+            if (missing == 0 || duration <= Duration.ZERO) return null
+            return ProfitGatheringGoal(UUID.randomUUID().toString(), item, setOf(item), missing, owned,
+                System.currentTimeMillis() + duration.inWholeMilliseconds.coerceAtLeast(1L), 1L,
+                workingStock = target, aimRestock = true)
+        }
+
         @JvmStatic
         fun load(data: JsonObject): ProfitGatheringGoal = ProfitGatheringGoal(
             data.get("identity").asString, data.get("item").asInt,
@@ -208,7 +223,8 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
             data.get("marketOnly")?.asBoolean ?: false,
             data.get("openingOutputStock")?.asLong ?: 0L,
             data.get("workingStock")?.asInt, data.get("saleLot")?.asInt ?: 0,
-            data.get("native_fire_essence")?.asBoolean ?: false).also {
+            data.get("native_fire_essence")?.asBoolean ?: false,
+            data.get("aim_restock")?.asBoolean ?: false).also {
                 it.rejected = data.get("rejected")?.asBoolean ?: false
             }
 

@@ -35,6 +35,7 @@ import io.luna.game.model.mob.bot.Bot
 import kotlin.math.ceil
 import kotlin.math.pow
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Selects useful visits to native farming plots in both training and profit mode.
@@ -62,6 +63,88 @@ object FarmingScriptFactory : SkillingScriptFactory(SKILL_FARMING) {
 
     internal fun getProfitHarvestScript(bot: Bot): BotScript =
         select(bot, bot.farming.staticLevel, profit = true, returning = true, harvestOnly = true) ?: VoidBotScript(bot)
+
+    /**
+     * Weighs a ready plot visit without running the growth engine or buying its basket.
+     */
+    internal fun aimReadiness(bot: Bot, mayRestock: Boolean): Double {
+        val visits = aimVisits(bot, 10.minutes)
+        if (visits.any { aimMissing(bot, it).isEmpty() }) return 1.0
+        if (!mayRestock) return 0.0
+        val supplies = ProductionTrainingSupplies(bot)
+        val budget = BotAimJobs.purchaseBudget(bot)
+        val considered = hashSetOf<Map<Int, Int>>()
+        for (visit in visits) {
+            val missing = aimMissing(bot, visit)
+            if (!considered.add(missing)) continue
+            if (aimPurchase(missing, supplies, budget) != null) return 0.55
+            if (considered.size >= 12) break
+        }
+        return 0.0
+    }
+
+    internal fun aimWaitingForHarvest(bot: Bot, mayRestock: Boolean): Boolean {
+        val patches = Farming.patches(bot)
+        return FarmingBotScript.SITES.any { (location, zone) ->
+            patches.getValue(location).isGrowing() && zone.entryBlocker(bot) == null
+        } && aimReadiness(bot, mayRestock) == 0.0
+    }
+
+    /**
+     * Prepares one native plot visit on the aim's clock. Its ordinary return script owns crop growth.
+     */
+    internal fun aimVisit(bot: Bot, duration: Duration, acquire: Boolean): FarmingBotScript? {
+        Farming.update(bot)
+        val visits = aimVisits(bot, duration).sortedWith(compareByDescending<FarmingBotScript> {
+            it.patch.harvestReady() || it.patch.diseased || it.patch.dead
+        }.thenBy { FarmingBotScript.SITES.getValue(it.location).inside.computeLongestDistance(bot.position) })
+        val supplies = ProductionTrainingSupplies(bot)
+        val budget = if (acquire) BotAimJobs.purchaseBudget(bot) else 0L
+        for (visit in visits) {
+            val missing = aimMissing(bot, visit)
+            if (!acquire && missing.isEmpty()) return visit.limitPurchases(0L, emptyMap())
+            if (!acquire || missing.isEmpty()) continue
+            val (maximum, prices) = aimPurchase(missing, supplies, budget) ?: continue
+            return visit.limitPurchases(maximum, prices)
+        }
+        return null
+    }
+
+    private fun aimVisits(bot: Bot, duration: Duration): Sequence<FarmingBotScript> {
+        val level = minOf(bot.farming.level, bot.farming.staticLevel)
+        val patches = Farming.patches(bot)
+        val training = TrainingBudget(bot)
+        return FarmingBotScript.SITES.asSequence().flatMap { (location, zone) ->
+            val patch = patches.getValue(location)
+            if (zone.entryBlocker(bot) != null) return@flatMap emptySequence()
+            val seeds = if (patch.isOccupied() && !patch.dead) sequenceOf(0)
+                else patch.crops.asSequence().filter { it.level <= level && training.affordable(patch, it) }
+                    .sortedByDescending { it.level }
+                    .map { it.seedId }
+            seeds.map { FarmingBotScript(bot, location, it, duration, replantTrees = true) }
+                .filter { it.canPrepare() }
+        }
+    }
+
+    private fun aimMissing(bot: Bot, script: FarmingBotScript): Map<Int, Int> = buildMap {
+        for (item in script.preparationSupplies()) {
+            val missing = item.amount - BotFarmingActionHandler.stock(bot, item.id)
+            if (missing > 0L) put(item.id, missing.toInt())
+        }
+    }
+
+    private fun aimPurchase(missing: Map<Int, Int>, supplies: ProductionTrainingSupplies,
+                            budget: Long): Pair<Long, Map<Int, Long>>? {
+        var remaining = budget
+        val prices = linkedMapOf<Int, Long>()
+        for ((id, amount) in missing) {
+            val quote = supplies.firstSource(id)?.takeIf { it.quantity >= amount } ?: return null
+            if (quote.unitPrice > remaining / amount) return null
+            remaining -= quote.unitPrice * amount
+            prices[id] = quote.unitPrice
+        }
+        return budget - remaining to prices
+    }
 
     /**
      * Quotes the actual planting or preparation basket before using the ordinary farming visit.

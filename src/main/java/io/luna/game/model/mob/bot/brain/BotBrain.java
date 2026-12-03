@@ -1,6 +1,7 @@
 package io.luna.game.model.mob.bot.brain;
 
 import api.bot.action.food.BotFood;
+import api.bot.script.BotAim;
 import api.bot.script.BotGoals;
 import api.bot.script.BotScript;
 import api.bot.action.BotBankSpace;
@@ -110,7 +111,7 @@ public class BotBrain {
         if (closed != null && !closed.started() && closed.jobSelected()) {
             BotProductionMetrics.recordGeneralProfitStart(GeneralProfitStart.SELECTED_JOB_EXITED_EARLY);
         }
-        BotGoals.review(bot, closed);
+        BotGoals.review(bot, BotAim.closing(bot) ? null : closed);
         if (closed != null) {
             BotHours.review(bot);
         }
@@ -177,6 +178,10 @@ public class BotBrain {
         BotScript minigame = MinigameCoverage.idleScript(bot);
         if (minigame != null) {
             return session(BotActivity.MINIGAMES, owner -> owner.getScriptStack().push(minigame));
+        }
+        BotCoordinator aim = BotAim.select(bot);
+        if (aim != null) {
+            return aim;
         }
         var map = BotActivityWeights.weights(bot);
         BotActivity activity = RandomUtils.weightedRoll(map);

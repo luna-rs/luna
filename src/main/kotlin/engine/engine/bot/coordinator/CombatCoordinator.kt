@@ -16,6 +16,7 @@ import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import api.bot.action.CombatLoadout
 import api.bot.action.BotCombatActionHandler
+import api.bot.action.food.BotFood
 import api.bot.script.BotScript
 import game.bot.scripts.NpcCombatScript
 import game.bot.scripts.NpcDropGatheringScript
@@ -155,6 +156,16 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
         ) + hillGiantCamps.map { (zone, minimum) -> Camp(zone, minimum, setOf(HILL_GIANT), true) } +
             hobgoblinCamps.map { (zone, minimum) -> Camp(zone, minimum, setOf(HOBGOBLIN), true) }
 
+        private val starterAimCamps = camps.filter { it.minimum == 3 }
+
+        /**
+         * Checks an open low-risk worksite without selecting a target or changing the combat outfit.
+         */
+        internal fun hasStarterAimCamp(bot: Bot): Boolean = starterAimCamps.any {
+            it.zone.entryBlocker(bot) == null && bot.recentEscape?.avoids(it.zone) != true &&
+                !bot.findsDangerous(it.zone) && NpcCombatScript.campSuppliesOwned(bot, it.zone)
+        }
+
         /**
          * A verified drop and bounded owned-stock goal for an ordinary profit combat outing.
          *
@@ -273,6 +284,14 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
         }
 
         /**
+         * Builds a training visit for one named skill using the same owned gear and eligible camps as ordinary combat.
+         */
+        internal fun aimTrainingScript(bot: Bot, skill: Int, purpose: BotGearPurpose,
+                                       loadout: CombatLoadout, duration: Duration): BotScript? =
+            createScript(bot, true, purpose, loadout, duration, magicOnly = purpose == BotGearPurpose.MAGIC,
+                aimSkill = skill)
+
+        /**
          * Keeps Salarin's Strike-only loadout separate from general combat camps and tactical spell upgrades.
          */
         internal fun salarinScript(bot: Bot, duration: Duration): SalarinBotScript? =
@@ -368,18 +387,22 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
          * Builds the appropriate combat session from an already supplied discipline and its eligible camps.
          */
         private fun createScript(bot: Bot, training: Boolean, purpose: BotGearPurpose,
-                                 loadout: CombatLoadout, duration: Duration, magicOnly: Boolean = false): BotScript? {
+                                 loadout: CombatLoadout, duration: Duration, magicOnly: Boolean = false,
+                                 aimSkill: Int? = null): BotScript? {
             val mole = BossTarget.MOLE
             val moleReady = !training && (BossReadiness.ready(bot, mole, false, purpose) ||
                 BossReadiness.readyForMoleCombat(bot, false, purpose) && BossTripSupplies.canBuyMoleTools(bot))
-            val candidates = eligibleCamps(combatReadiness(bot, purpose), training, purpose,
+            val allowedCamps = if (aimSkill != null && BotFood.count(bot) < BotFood.MONSTER_TRIP) starterAimCamps
+            else eligibleCamps(combatReadiness(bot, purpose), training, purpose,
                 bot.itemTracker.contains(1540) &&
                     loadout.gear[io.luna.game.model.item.Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true,
                 queenReady = purpose == BotGearPurpose.MELEE && KalphiteQueenTrip.ready(bot, loadout),
                 moleReady = moleReady)
+            val candidates = allowedCamps
                 .filter { camp ->
                     val boss = BossTarget.entries.firstOrNull { it.zone == camp.zone }
                     camp.zone.entryBlocker(bot) == null && !bot.findsDangerous(camp.zone) &&
+                        (aimSkill == null || bot.recentEscape?.avoids(camp.zone) != true) &&
                         when (boss) {
                             null -> NpcCombatScript.campSuppliesOwned(bot, camp.zone)
                             mole -> moleReady
@@ -390,10 +413,11 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             val first = groups.firstOrNull()?.first()?.zone
             val (crabGroups, otherGroups) = groups.partition { it.first().zone in RockCrabBotScript.CAMPS }
             val prefersCrabs = training && (bot.personality.isDextrous || bot.personality.isIntelligent)
+            val trainingGoal = aimSkill ?: if (magicOnly) SKILL_MAGIC else -1
             if (crabGroups.isNotEmpty() && (first in RockCrabBotScript.CAMPS || prefersCrabs && rand(1.0 / 3.0))) {
                 return RockCrabBotScript(bot, duration, purpose, loadout.spell?.spell,
                     zones = crabGroups.flatten().map { it.zone }.toMutableList(),
-                    magicOnly = magicOnly).also { if (training) it.trainingGoal = if (magicOnly) SKILL_MAGIC else -1 }
+                    magicOnly = magicOnly).also { if (training) it.trainingGoal = trainingGoal }
             }
             val dedicated = setOf(SubZone.KBD_LAIR, SubZone.KALPHITE_QUEEN, SubZone.GIANT_MOLE_LAIR,
                 SubZone.CHAOS_ELEMENTAL_WILDERNESS)
@@ -404,7 +428,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             selected.forEach { names.putAll(it.zone, it.names) }
             return NpcCombatScript(bot, duration, selected.map { it.zone }.toMutableList(),
                 names, purpose, loadout.spell?.spell, magicOnly = magicOnly)
-                .also { if (training) it.trainingGoal = if (magicOnly) SKILL_MAGIC else -1 }
+                .also { if (training) it.trainingGoal = trainingGoal }
         }
     }
 

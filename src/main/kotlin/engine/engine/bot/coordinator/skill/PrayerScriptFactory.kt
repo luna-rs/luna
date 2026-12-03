@@ -32,8 +32,7 @@ object PrayerScriptFactory : SkillingScriptFactory(SKILL_PRAYER) {
             override suspend fun run() = true
         }
 
-    internal fun getProductionScript(bot: Bot): BotScript? {
-        val duration = getDuration(bot, skillId)
+    internal fun getProductionScript(bot: Bot, duration: Duration = getDuration(bot, skillId)): BotScript? {
         if (!BotCombatActionHandler.wantsToTrain(bot, skillId)) return null
         EctofuntusBotScript.recover(bot, duration)?.let { return it }
         MorttonPrayerBotScript.select(bot, duration)?.let { return it }

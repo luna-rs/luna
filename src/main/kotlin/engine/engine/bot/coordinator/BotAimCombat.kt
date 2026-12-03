@@ -1,0 +1,129 @@
+package engine.bot.coordinator
+
+import api.bot.action.BotCombatActionHandler
+import api.bot.action.BotSupplySources
+import api.bot.action.CombatLoadout
+import api.bot.action.food.BotFood
+import api.bot.script.BotScript
+import api.predef.*
+import engine.bot.coordinator.skill.PrayerBonePurchases
+import engine.bot.coordinator.skill.PrayerScriptFactory
+import engine.bot.gear.BotEquipmentPreferences
+import engine.bot.gear.BotGearPurpose
+import engine.bot.gear.BotGearSelector
+import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.bot.scripts.skills.PrayerBoneStock
+import game.skill.prayer.Bone
+import io.luna.game.model.def.AmmoDefinition
+import io.luna.game.model.def.EquipmentDefinition
+import io.luna.game.model.def.WeaponDefinition
+import io.luna.game.model.mob.Spellbook
+import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.brain.BotBrain.BotCoordinator
+import io.luna.game.model.mob.combat.CombatSpell
+import io.luna.game.model.mob.combat.Weapon
+import kotlin.time.Duration
+
+/**
+ * Starts bounded native combat work that can advance a bot's specific level aim.
+ *
+ * @author lare96
+ */
+object BotAimCombat {
+    private const val STAFF_OF_AIR = 1381
+    private val rangedGear = setOf(BotGearPurpose.RANGED)
+
+    /**
+     * Checks current level, supplies and known camp access without selecting a script or buying gear.
+     */
+    fun readiness(bot: Bot, skill: Int): Double {
+        val purpose = combatPurpose(skill)
+        if (purpose == null && skill != SKILL_PRAYER || !BotCombatActionHandler.wantsToTrain(bot, skill)) return 0.0
+        if (skill == SKILL_PRAYER) {
+            val reserves = PrayerBoneStock.reserves(bot)
+            if (Bone.entries.any { PrayerBoneStock.owned(bot, it.id) > (reserves[it.id] ?: 0) }) return 1.0
+            val canFight = CombatLoadout.hasAllowedStyle(bot, WeaponDefinition.getUnarmed())
+            return if (canFight && CombatCoordinator.hasStarterAimCamp(bot) || PrayerBonePurchases.select(bot) != null)
+                0.4 else 0.0
+        }
+        if (!CombatCoordinator.hasStarterAimCamp(bot)) return 0.0
+        return when (discipline(bot, skill, purpose)) {
+            BotGearPurpose.MELEE -> if (CombatLoadout.hasAllowedStyle(bot, WeaponDefinition.getUnarmed(), skill)) 1.0 else 0.0
+            BotGearPurpose.RANGED -> if (skill == SKILL_DEFENCE || hasRangedKit(bot, skill)) 1.0 else 0.0
+            BotGearPurpose.MAGIC -> when {
+                CombatLoadout.hasOwnedSpell(bot, bot.spellbook) ||
+                    bot.spellbook != Spellbook.REGULAR && CombatLoadout.hasOwnedSpell(bot, Spellbook.REGULAR) -> 1.0
+                canBuyStarterMagicKit(bot) -> 0.4
+                else -> 0.0
+            }
+            else -> 0.0
+        }
+    }
+
+    /**
+     * Lets the usual food errand run without queuing an unrestricted combat roll when it ends.
+     */
+    fun food(bot: Bot, skill: Int): BotCoordinator? =
+        if (combatPurpose(skill) != null) BotFood.beforeAimFight(bot) else null
+
+    /**
+     * Starts Prayer or an ordinary NPC camp visit committed to the selected combat skill.
+     */
+    fun work(bot: Bot, skill: Int, duration: Duration): BotScript? {
+        val basePurpose = combatPurpose(skill)
+        if (basePurpose == null && skill != SKILL_PRAYER || duration <= Duration.ZERO ||
+            !BotScript.ActionSafety.COMBAT.allows(bot) || !BotCombatActionHandler.wantsToTrain(bot, skill)) return null
+        if (skill == SKILL_PRAYER) return PrayerScriptFactory.getProductionScript(bot, duration)
+        val purpose = discipline(bot, skill, basePurpose) ?: return null
+        val loadout = if (purpose == BotGearPurpose.MAGIC) {
+            magicKit(bot) ?: if (canBuyStarterMagicKit(bot)) {
+                CombatLoadout(arrayOfNulls(14), CombatSpell.WIND_STRIKE.def)
+            } else null
+        } else CombatLoadout.find(bot, purpose, trainingSkill = skill)
+        return loadout?.let { CombatCoordinator.aimTrainingScript(bot, skill, purpose, it, duration) }
+    }
+
+    private fun combatPurpose(skill: Int): BotGearPurpose? = when (skill) {
+        SKILL_ATTACK, SKILL_STRENGTH, SKILL_DEFENCE -> BotGearPurpose.MELEE
+        SKILL_RANGED -> BotGearPurpose.RANGED
+        SKILL_MAGIC -> BotGearPurpose.MAGIC
+        else -> null
+    }
+
+    private fun discipline(bot: Bot, skill: Int, purpose: BotGearPurpose?): BotGearPurpose? =
+        if (skill == SKILL_DEFENCE && bot.ranged.staticLevel > maxOf(bot.attack.staticLevel, bot.strength.staticLevel) &&
+            hasRangedKit(bot, skill)) BotGearPurpose.RANGED else purpose
+
+    private fun hasRangedKit(bot: Bot, skill: Int): Boolean = bot.itemTracker.entrySet().any { entry ->
+        val id = entry.element
+        val gear = BotGearSelector.ALL_GEAR_IDS.value[id] ?: return@any false
+        if (!BotEquipmentPreferences.supports(gear, rangedGear)) return@any false
+        val weapon = WeaponDefinition.ALL.get(id).orElse(null) ?: return@any false
+        if (EquipmentDefinition.ALL.get(id).orElse(null)?.meetsAllRequirements(bot) != true ||
+            !CombatLoadout.hasAllowedStyle(bot, weapon, skill)) return@any false
+        when (weapon.type) {
+            in CombatLoadout.thrown -> id in AmmoDefinition.NO_AMMO_WEAPONS
+            Weapon.SHORTBOW, Weapon.LONGBOW, Weapon.CROSSBOW -> CombatLoadout.ammunition(bot, id) != null
+            else -> false
+        }
+    }
+
+    private fun magicKit(bot: Bot): CombatLoadout? =
+        CombatLoadout.find(bot, BotGearPurpose.MAGIC)
+            ?: if (bot.spellbook == Spellbook.REGULAR) null
+            else CombatLoadout.find(bot, BotGearPurpose.MAGIC, spellbook = Spellbook.REGULAR)
+
+    private fun canBuyStarterMagicKit(bot: Bot): Boolean {
+        val supplies = CombatLoadout.runeCosts(CombatSpell.WIND_STRIKE.def, STAFF_OF_AIR) + (STAFF_OF_AIR to 1)
+        val wallet = bot.itemTracker.count(995).toLong()
+        var cost = 0L
+        for ((id, amount) in supplies) {
+            val missing = amount - bot.itemTracker.count(id)
+            if (missing <= 0) continue
+            val quote = BotSupplySources.quote(bot, id, missing) ?: return false
+            if (quote.quantity < missing || quote.maximumUnitPrice > (wallet - cost) / missing) return false
+            cost += quote.maximumUnitPrice * missing
+        }
+        return true
+    }
+}

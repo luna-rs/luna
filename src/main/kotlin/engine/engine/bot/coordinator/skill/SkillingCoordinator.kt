@@ -150,7 +150,7 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
     }
 
     /**
-     * Weights only skills with a supported factory, preserving account-build eligibility and preferences.
+     * Computes the base weights of supported skills, preserving account-build eligibility and preferences.
      * Prayer is available for training; its current methods do not provide a profit activity.
      */
     internal fun skillWeights(bot: Bot): Map<Int, Double> {
@@ -180,8 +180,6 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
             weights.computeIfPresent(SKILL_THIEVING) { _, old -> old * thievingMultiplier }
         }
         weights.replaceAll { skill, weight -> weight * bot.memory.interestIn(skill, skill in bot.preferences.skills) }
-        BotGoals.pullSkillWeights(bot, weights)
-
         return weights
     }
 
@@ -205,6 +203,7 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
                 remaining[PRODUCTION] = maxOf(0.1, 1.5 * gatherTimeWeight / productionDuration.inWholeMinutes)
             }
         }
+        BotGoals.pullSkillWeights(bot, remaining, profit = !training)
         while (remaining.isNotEmpty()) {
             val selectedSkill = RandomUtils.weightedRoll(remaining) ?: return null
             if (selectedSkill == PRODUCTION) {
@@ -230,7 +229,8 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
                 if (script is VoidBotScript) continue
             }
             if (training || script !is VoidBotScript) {
-                bot.memory.diary.training(selectedSkill)
+                if (training) bot.memory.diary.training(selectedSkill)
+                else bot.memory.diary.profitSkill(selectedSkill)
                 return script
             }
         }

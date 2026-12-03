@@ -147,6 +147,9 @@ public final class BotGoalsMemory implements BotMemoryPart {
          */
         private int failed;
 
+        private int emptyStints;
+        private long retryStintAt;
+
         private Aim(int skill, int target, String reason) {
             this.skill = skill;
             this.target = target;
@@ -217,17 +220,17 @@ public final class BotGoalsMemory implements BotMemoryPart {
     /**
      * How long of the bot's time online an aim may go without work before the bot loses interest in it.
      */
-    public static final long NEGLECTED_AFTER = hours(72);
+    public static final long NEGLECTED_AFTER = hours(12);
 
     /**
-     * How many times work on an aim may fail to start before the bot gives up on it.
+     * How much time the bot must owe its aim before it sets aside a stint for it.
      */
-    public static final int MOST_FAILED_STARTS = 3;
+    private static final long MINIMUM_AIM_SHORTFALL = 60_000L;
 
     /**
-     * How many sessions in a row may gain an aim nothing before the bot gives up on it.
+     * How long the bot does other work before trying an unsuccessful stint again.
      */
-    public static final int MOST_IDLE_SESSIONS = 3;
+    private static final long STINT_RETRY_DELAY = 5 * 60_000L;
 
     /**
      * The most minutes a session runs past its time to reach the aim.
@@ -278,6 +281,12 @@ public final class BotGoalsMemory implements BotMemoryPart {
      * The aim, or {@code null}.
      */
     private Aim aim;
+
+    /**
+     * Online time tracked across successive aims, and how much of it went toward them.
+     */
+    private long aimWorkSince = -1L;
+    private long aimWorkMillis;
 
     BotGoalsMemory(BotMemory memory) {
         this.memory = memory;
@@ -364,6 +373,7 @@ public final class BotGoalsMemory implements BotMemoryPart {
         aim.lastExperience = aim.fromExperience;
         aim.setAt = memory.now();
         aim.workedAt = aim.setAt;
+        if (aimWorkSince < 0L) aimWorkSince = aim.setAt;
     }
 
     /**
@@ -466,6 +476,17 @@ public final class BotGoalsMemory implements BotMemoryPart {
      * @param started Whether the work started at all.
      */
     public void sessionEnded(int skill, boolean started) {
+        sessionEnded(skill, started, 0L);
+    }
+
+    /**
+     * Accounts for a completed ordinary session that worked on the bot's aim.
+     *
+     * @param skill The skill trained.
+     * @param started Whether the work started.
+     * @param elapsed How long the bot spent online in the session, in milliseconds.
+     */
+    public void sessionEnded(int skill, boolean started, long elapsed) {
         if (aim == null || aim.skill != skill) {
             return;
         }
@@ -475,17 +496,67 @@ public final class BotGoalsMemory implements BotMemoryPart {
         }
         double experience = memory.experience(skill);
         aim.sessions++;
-        aim.idle = experience > aim.lastExperience ? 0 : aim.idle + 1;
+        if (experience > aim.lastExperience) {
+            aim.idle = 0;
+            recordStintWork(skill, aim.target, elapsed);
+        } else {
+            aim.idle++;
+        }
         aim.lastExperience = experience;
-        aim.workedAt = memory.now();
     }
 
     /**
-     * @return Whether the bot should give up on its aim: work on it keeps failing to start, keeps gaining nothing, or
-     * has not happened for {@link #NEGLECTED_AFTER}.
+     * @return Whether the current aim is behind its target share of the bot's online time.
+     */
+    public boolean wantsStint() {
+        if (aim == null || stalled()) {
+            return false;
+        }
+        long now = memory.now();
+        return now >= aim.retryStintAt &&
+                (now - aimWorkSince) * (drive() * 0.5) - aimWorkMillis >= MINIMUM_AIM_SHORTFALL;
+    }
+
+    /**
+     * Credits productive work or acquisition, including a step that reached its aim.
+     *
+     * @param skill The aim's skill.
+     * @param target The aim's level.
+     * @param elapsed Elapsed online milliseconds.
+     */
+    public void recordStintWork(int skill, int target, long elapsed) {
+        if (aimWorkSince < 0L) return;
+        long now = memory.now();
+        long available = Math.max(0L, now - aimWorkSince - aimWorkMillis);
+        aimWorkMillis += Math.clamp(elapsed, 0L, available);
+        if (aim != null && aim.skill == skill && aim.target == target) {
+            aim.workedAt = now;
+        }
+    }
+
+    /**
+     * Records the outcome of one completed stint, including a bounded wait after an unsuccessful attempt.
+     *
+     * @param gainedExperience Whether the bot earned experience toward the aim during the stint.
+     */
+    public void stintEnded(boolean gainedExperience) {
+        if (aim == null) {
+            return;
+        }
+        if (gainedExperience) {
+            aim.emptyStints = 0;
+            aim.lastExperience = memory.experience(aim.skill);
+        } else {
+            aim.emptyStints = Math.min(2, aim.emptyStints + 1);
+            aim.retryStintAt = memory.now() + STINT_RETRY_DELAY;
+        }
+    }
+
+    /**
+     * @return Whether two stints gained no aim experience or the aim has gone untouched too long.
      */
     public boolean stalled() {
-        return aim != null && (aim.failed >= MOST_FAILED_STARTS || aim.idle >= MOST_IDLE_SESSIONS ||
+        return aim != null && (aim.emptyStints >= 2 ||
                 memory.now() - aim.workedAt >= NEGLECTED_AFTER);
     }
 
@@ -533,6 +604,9 @@ public final class BotGoalsMemory implements BotMemoryPart {
      */
     public double interestIn(String activity) {
         if (aim == null || activity == null || !trains(activity, aim.skill)) {
+            return 1.0;
+        }
+        if (activity.equals(PROFIT_SKILLS) && !memory.getDiary().hasWorkedForProfit(aim.skill)) {
             return 1.0;
         }
         return 1.0 + drive() * (0.5 + 0.5 * progress());
@@ -591,6 +665,10 @@ public final class BotGoalsMemory implements BotMemoryPart {
     @Override
     public JsonElement save() {
         JsonObject data = new JsonObject();
+        if (aimWorkSince >= 0L) {
+            data.addProperty("aim_work_since", aimWorkSince);
+            data.addProperty("aim_work_ms", aimWorkMillis);
+        }
         if (ambition != null) {
             JsonObject entry = new JsonObject();
             entry.addProperty("kind", ambition.kind.name());
@@ -618,6 +696,8 @@ public final class BotGoalsMemory implements BotMemoryPart {
             addUnlessZero(entry, "sessions", aim.sessions);
             addUnlessZero(entry, "idle", aim.idle);
             addUnlessZero(entry, "failed", aim.failed);
+            addUnlessZero(entry, "empty_stints", aim.emptyStints);
+            if (aim.retryStintAt > memory.now()) entry.addProperty("retry_stint", aim.retryStintAt);
             data.add("aim", entry);
         }
         if (!reached.isEmpty()) {
@@ -655,6 +735,9 @@ public final class BotGoalsMemory implements BotMemoryPart {
             return;
         }
         JsonObject root = data.getAsJsonObject();
+        long online = memory.now();
+        aimWorkSince = Math.clamp((long) number(root, "aim_work_since", online), 0L, online);
+        aimWorkMillis = Math.clamp((long) number(root, "aim_work_ms", 0.0), 0L, online - aimWorkSince);
         JsonObject savedAmbition = object(root, "ambition");
         if (savedAmbition != null) {
             Kind kind = kind(text(savedAmbition, "kind"));
@@ -674,12 +757,16 @@ public final class BotGoalsMemory implements BotMemoryPart {
                 aim = new Aim(skill, target, text(savedAim, "reason"));
                 aim.fromLevel = fromLevel;
                 aim.fromExperience = Math.max(0.0, number(savedAim, "from_xp", 0.0));
-                aim.setAt = (long) number(savedAim, "set", memory.now());
-                aim.workedAt = (long) number(savedAim, "worked", aim.setAt);
+                long now = memory.now();
+                aim.setAt = Math.clamp((long) number(savedAim, "set", now), 0L, now);
+                aim.workedAt = Math.clamp((long) number(savedAim, "worked", aim.setAt), aim.setAt, now);
                 aim.lastExperience = Math.max(aim.fromExperience, number(savedAim, "last_xp", aim.fromExperience));
                 aim.sessions = (int) Math.max(0.0, number(savedAim, "sessions", 0.0));
                 aim.idle = (int) Math.max(0.0, number(savedAim, "idle", 0.0));
                 aim.failed = (int) Math.max(0.0, number(savedAim, "failed", 0.0));
+                aim.emptyStints = Math.clamp((int) number(savedAim, "empty_stints", 0.0), 0, 2);
+                aim.retryStintAt = Math.clamp((long) number(savedAim, "retry_stint", 0.0),
+                        0L, now + STINT_RETRY_DELAY);
             }
         }
         JsonElement savedReached = root.get("reached");
@@ -722,6 +809,8 @@ public final class BotGoalsMemory implements BotMemoryPart {
     public void clear() {
         ambition = null;
         aim = null;
+        aimWorkSince = -1L;
+        aimWorkMillis = 0L;
         reached.clear();
         dropped.clear();
     }

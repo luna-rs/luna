@@ -19,6 +19,7 @@ import game.bot.scripts.GiantMoleTrip
 import game.obj.entrances.SwampCaveEntrance.swampCavesRoped
 import game.skill.fishing.catchFish.Tool.*
 import io.luna.game.model.mob.bot.Bot
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -262,13 +263,7 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
         for (tool in BOT_TOOLS) {
             if (items != null && tool.fish.none { it.id in items }) continue
             val baitId = if (tool == KARAMBWAN_VESSEL) Fish.KARAMBWANJI.id else tool.bait
-            val ownsTool = ProfitGatheringGoal.physical(bot, tool.id) > 0L ||
-                tool == KARAMBWAN_VESSEL && ProfitGatheringGoal.physical(bot, Tool.EMPTY_KARAMBWAN_VESSEL) > 0L
-            if (tool == BIG_NET || tool.level > minOf(level, bot.fishing.level) || !ownsTool ||
-                baitId?.let { ProfitGatheringGoal.physical(bot, it) < 1L } == true ||
-                tool == LAVA_EEL_FISHING_ROD && !bot.itemTracker.contains(tool.id) ||
-                tool == CAVE_EEL_FISHING_ROD && (!GiantMoleTrip.lightOwned(bot) ||
-                    !bot.swampCavesRoped && !bot.itemTracker.contains(954))) continue
+            if (!usableGatheringTool(bot, tool, minOf(level, bot.fishing.level), baitId)) continue
             val locations = getZones(bot, tool).filter { it.entryBlocker(bot) == null &&
                 bot.recentEscape?.avoids(it) != true }
             if (locations.isEmpty()) continue
@@ -297,6 +292,38 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
         return GatheringOpportunity(quote, destinations.getValue(tool), bot, getDuration(bot, skillId), outputs) { duration, zones ->
             FishBotScript(bot, tool, duration, zones)
         }
+    }
+
+    /**
+     * Checks whether a personal Fishing trip has a usable native tool, bait, and accessible destination.
+     */
+    internal fun canGather(bot: Bot, id: Int, level: Int): Boolean = aimSource(bot, id, level) != null
+
+    internal fun gatherAim(bot: Bot, id: Int, level: Int, duration: Duration): FishBotScript? =
+        aimSource(bot, id, level)?.let { (tool, zones) -> FishBotScript(bot, tool, duration, zones.toMutableList()) }
+
+    private fun aimSource(bot: Bot, id: Int, level: Int): Pair<Tool, List<SubZone>>? {
+        for (tool in BOT_TOOLS) {
+            if (tool.fish.none { it.id == id && it.level <= level }) continue
+            val bait = if (tool == KARAMBWAN_VESSEL) Fish.KARAMBWANJI.id else tool.bait
+            if (!usableGatheringTool(bot, tool, level, bait)) continue
+            val zones = FishingZone.entries.asSequence()
+                .filter { group -> tool in group.tools && level >= group.requiredLevel }
+                .flatMap { it.zones(bot).asSequence() }
+                .filter { it.entryBlocker(bot) == null && bot.recentEscape?.avoids(it) != true }.distinct().toList()
+            if (zones.isNotEmpty()) return tool to zones
+        }
+        return null
+    }
+
+    private fun usableGatheringTool(bot: Bot, tool: Tool, level: Int, bait: Int?): Boolean {
+        val ownsTool = ProfitGatheringGoal.physical(bot, tool.id) > 0L ||
+            tool == KARAMBWAN_VESSEL && ProfitGatheringGoal.physical(bot, Tool.EMPTY_KARAMBWAN_VESSEL) > 0L
+        return tool != BIG_NET && tool.level <= level && ownsTool &&
+            (bait == null || ProfitGatheringGoal.physical(bot, bait) > 0L) &&
+            (tool != LAVA_EEL_FISHING_ROD || bot.itemTracker.contains(tool.id)) &&
+            (tool != CAVE_EEL_FISHING_ROD || GiantMoleTrip.lightOwned(bot) &&
+                (bot.swampCavesRoped || bot.itemTracker.contains(954)))
     }
 
     /**

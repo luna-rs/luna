@@ -3,6 +3,7 @@ package engine.bot.coordinator.skill
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.NativeOutputDemand
+import api.bot.script.BotGoals
 import api.bot.script.BotScript
 import api.bot.script.ProductionMode
 import api.bot.script.ProductionStockGoal
@@ -45,12 +46,14 @@ object ProductionCoordinator : BotCoordinator {
             .filter { BotCombatActionHandler.mayGainExperience(bot, it) }
             .associateWith { skillWeights?.get(it) ?: (if (it in bot.preferences.skills) 1.5 else 1.0) }
             .toMutableMap()
+        BotGoals.pullSkillWeights(bot, weights, profit = mode == ProductionMode.PROFIT)
         while (weights.isNotEmpty()) {
             val skill = RandomUtils.weightedRoll(weights) ?: return null
             weights.remove(skill)
             val script = selectSkill(bot, skill, mode, duration, deficits) ?: continue
             bot.profitMode = mode == ProductionMode.PROFIT
-            bot.memory.diary.training(skill)
+            if (bot.profitMode) bot.memory.diary.profitSkill(skill)
+            else bot.memory.diary.training(skill)
             return script
         }
         return null

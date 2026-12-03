@@ -3,6 +3,7 @@ package game.bot.scripts.skills
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.memory.BotPlacesMemory
 import api.bot.script.rememberCrowding
+import api.bot.script.BotAim
 import api.bot.script.BotScriptData
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
@@ -605,6 +606,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
     }
 
     override suspend fun completed() {
+        if (BotAim.ownsStep(bot, this)) return
         if (powerMining || ores.all { it in setOf(Ore.GEM_ROCK, Ore.LIMESTONE, Ore.SANDSTONE, Ore.GRANITE) }) return
         // Chance to queue a smelting, smithing, or runecrafting script.
         if (rand(bot.personality.intelligence) || bot.personality.isDextrous) {

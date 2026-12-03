@@ -5,6 +5,9 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.predef.*
+import engine.bot.coordinator.BotAimCombat
+import engine.bot.coordinator.skill.BotAimJobs
+import engine.bot.coordinator.skill.ProductionCoordinator
 import engine.bot.coordinator.skill.SkillingCoordinator
 import game.skill.guide.SkillGuides
 import io.luna.game.model.mob.Skill
@@ -83,7 +86,7 @@ object BotGoals {
     const val MISSING = "\u0000"
 
     /**
-     * The skill guide categories that hold each skill's main unlocks. Hitpoints and Farming are never aims.
+     * The skill guide categories that hold each skill's main unlocks.
      */
     private val LADDERS = mapOf(
         Skill.ATTACK to listOf("Weapons"),
@@ -104,6 +107,7 @@ object BotGoals {
         Skill.AGILITY to listOf("Courses"),
         Skill.THIEVING to listOf("Pickpocket", "Stalls"),
         Skill.SLAYER to listOf("Monsters"),
+        Skill.FARMING to listOf("Allotments", "Herbs", "Trees", "Fruit trees"),
         Skill.RUNECRAFTING to listOf("Runes")
     )
 
@@ -171,7 +175,7 @@ object BotGoals {
         }
         val goals = bot.memory.goals
         if (closed != null && closed.skill != BotDiaryMemory.NO_SKILL) {
-            goals.sessionEnded(closed.skill, closed.started)
+            goals.sessionEnded(closed.skill, closed.started, closed.elapsedMillis)
         }
         val tick = world.currentTick
         if (closed == null && tick < bot.nextGoalReview) {
@@ -219,9 +223,10 @@ object BotGoals {
             val target = goals.aimTarget()
             val reason = goals.aimReason()
             if (level >= target) {
+                val within = if (BotAim.inStint(bot)) Duration.ZERO else rand(2, 6).minutes
                 goals.aimReached()
                 news = LevelNews(News.REACHED, line(bot, skill, target, reason))
-                windDown(bot, skill)
+                windDown(bot, skill, within)
             } else if (target - level <= BotGoalsMemory.CLOSE) {
                 news = LevelNews(News.CLOSE, line(bot, skill, target, reason))
             }
@@ -244,11 +249,13 @@ object BotGoals {
      *
      * @param bot The bot.
      * @param weights The skill roll's weights, with the rest of the bot's memory already applied.
+     * @param profit Whether a previous successful profit start is needed to give the aim its share.
      */
-    fun pullSkillWeights(bot: Bot, weights: MutableMap<Int, Double>) {
+    fun pullSkillWeights(bot: Bot, weights: MutableMap<Int, Double>, profit: Boolean) {
         val goals = bot.memory.goals
         val skill = goals.aimSkill()
         val own = weights[skill] ?: return
+        if (profit && !bot.memory.diary.hasWorkedForProfit(skill)) return
         val others = weights.entries.sumOf { if (it.key == skill) 0.0 else it.value }
         weights[skill] = goals.aimWeight(own, others, bot.memory.interestIn(skill, skill in bot.preferences.skills))
     }
@@ -261,6 +268,7 @@ object BotGoals {
      * @return How much longer to run, or `null` to stop.
      */
     fun runOn(bot: Bot): Duration? {
+        if (BotAim.inStint(bot)) return null
         val diary = bot.memory.diary
         val goals = bot.memory.goals
         val skill = diary.openSkill()
@@ -317,12 +325,12 @@ object BotGoals {
 
     /**
      * @return Whether the bot can aim for a level in [skill]: the account still trains it, something the bot does
-     * trains it, on purpose or while making money, and it is not Hitpoints or Farming. Attack and Strength are aims only
+     * trains it, on purpose or while making money, and it is not Hitpoints. Attack and Strength are aims only
      * for a bot that fights in melee, and Ranged only for one that fights at range, since combat follows the bot's main
      * style. Prayer is trained only on purpose.
      */
     internal fun canAim(bot: Bot, skill: Int): Boolean {
-        if (skill == Skill.HITPOINTS || skill == Skill.FARMING || skill !in LADDERS) {
+        if (skill == Skill.HITPOINTS || skill !in LADDERS) {
             return false
         }
         if (!BotCombatActionHandler.wantsToTrain(bot, skill) || bot.skill(skill).staticLevel >= cap(bot, skill)) {
@@ -333,7 +341,8 @@ object BotGoals {
             val interest = preferences.activities[activity] ?: return false
             return interest.isFinite() && interest > 0.0 && preferences.canChooseActivity(activity)
         }
-        val skilling = open(BotActivity.TRAINING_SKILLS) || open(BotActivity.PROFIT_SKILLS)
+        val skilling = open(BotActivity.TRAINING_SKILLS) || open(BotActivity.PROFIT_SKILLS) ||
+            skill in ProductionCoordinator.productionSkills && open(BotActivity.GENERAL_PRODUCTION)
         val combat = open(BotActivity.TRAINING_COMBAT) || open(BotActivity.PROFIT_COMBAT)
         return when (skill) {
             Skill.MAGIC -> skilling || open(BotActivity.TRAINING_COMBAT)
@@ -359,13 +368,12 @@ object BotGoals {
     }
 
     /**
-     * Ends the skilling session on [skill] a few minutes from now: the bot finishes what it is doing and moves on.
+     * Ends the skilling session on [skill] within [within]: the bot finishes what it is doing and moves on.
      */
-    private fun windDown(bot: Bot, skill: Int) {
+    private fun windDown(bot: Bot, skill: Int, within: Duration) {
         if (bot.memory.diary.openSkill() != skill) {
             return
         }
-        val within = rand(2, 6).minutes
         bot.scriptStack.scripts.filterIsInstance<ZonedBotScript>().forEach { it.windDown(within) }
     }
 
@@ -455,11 +463,15 @@ object BotGoals {
      */
     private fun pickAim(bot: Bot) {
         val goals = bot.memory.goals
-        val eligible = Skill.IDS.filter { canAim(bot, it) && !goals.recentlyDropped(it) }
-        if (eligible.isEmpty()) {
+        val mayRestock = BotAim.plansAhead(bot)
+        val readiness = Skill.IDS.asSequence().filter { canAim(bot, it) && !goals.recentlyDropped(it) }
+            .associateWith { maxOf(BotAimJobs.readiness(bot, it, mayRestock), BotAimCombat.readiness(bot, it)) }
+            .filterValues { it.isFinite() && it > 0.0 }
+        if (readiness.isEmpty()) {
             return
         }
-        val skill = (if (rand(goals.focus())) servesAmbition(bot, eligible) else null) ?: onTheSide(bot, eligible)
+        val skill = (if (rand(goals.focus())) servesAmbition(bot, readiness) else null)
+            ?: onTheSide(bot, readiness) ?: return
         val level = bot.skill(skill).staticLevel
         val step = target(skill, level, cap(bot, skill), goals.gap()) ?: return
         goals.setAim(skill, step.level, step.reason, level)
@@ -468,32 +480,33 @@ object BotGoals {
     /**
      * @return A skill that moves the bot toward its ambition, or `null`.
      */
-    private fun servesAmbition(bot: Bot, eligible: List<Int>): Int? {
+    private fun servesAmbition(bot: Bot, readiness: Map<Int, Double>): Int? {
         val goals = bot.memory.goals
         val weights: Map<Int, Double> = when (goals.ambitionKind() ?: return null) {
-            Kind.SKILL -> return goals.ambitionSkill().takeIf { it in eligible }
-            Kind.BUILD -> unfinishedBuild(bot).filter { it in eligible }.associateWith {
-                (cap(bot, it) - bot.skill(it).staticLevel).toDouble()
+            Kind.SKILL -> return goals.ambitionSkill().takeIf { it in readiness }
+            Kind.BUILD -> unfinishedBuild(bot).filter { it in readiness }.associateWith {
+                (cap(bot, it) - bot.skill(it).staticLevel) * readiness.getValue(it)
             }
-            Kind.COMBAT -> eligible.filter { it in BUILD_SKILLS }.associateWith {
-                (100 - bot.skill(it).staticLevel).toDouble()
+            Kind.COMBAT -> readiness.filterKeys { it in BUILD_SKILLS }.mapValues { (skill, ready) ->
+                (100 - bot.skill(skill).staticLevel) * ready
             }
-            Kind.TOTAL -> eligible.sortedBy { bot.skill(it).staticLevel }.take(5).associateWith { 1.0 }
+            Kind.TOTAL -> readiness.keys.sortedBy { bot.skill(it).staticLevel }.take(5)
+                .associateWith(readiness::getValue)
         }
-        return if (weights.isEmpty()) null else RandomUtils.weightedRoll(weights)
+        return RandomUtils.weightedRoll(weights)
     }
 
     /**
      * @return A skill for an aim on the side.
      */
-    private fun onTheSide(bot: Bot, eligible: List<Int>): Int {
+    private fun onTheSide(bot: Bot, readiness: Map<Int, Double>): Int? {
         val diary = bot.memory.diary
-        val weights = eligible.associateWith { skill ->
+        val weights = readiness.mapValues { (skill, ready) ->
             val level = bot.skill(skill).staticLevel
-            val close = steps[skill].orEmpty().any { it.level > level && it.level - level <= BotGoalsMemory.CLOSE }
-            0.2 + diary.minutesOn(skill) / 60.0 + if (close) 1.0 else 0.0
+            val nearUnlock = steps[skill].orEmpty().any { it.level > level && it.level - level <= BotGoalsMemory.CLOSE }
+            ready * (0.2 + diary.minutesOn(skill) / 60.0 + if (nearUnlock) 1.0 else 0.0)
         }
-        return RandomUtils.weightedRoll(weights) ?: eligible.random()
+        return RandomUtils.weightedRoll(weights)
     }
 
     /**

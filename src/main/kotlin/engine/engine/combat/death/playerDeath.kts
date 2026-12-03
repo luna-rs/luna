@@ -1,6 +1,7 @@
 package engine.combat.death
 
 import api.bot.isRealBot
+import api.bot.script.BotAim
 
 import api.combat.death.DeathHookHandler
 import api.combat.death.DeathHookHandler.deathItems
@@ -44,6 +45,7 @@ DeathHookHandler.setDefaultHook(Player::class) {
             val killer = source ?: victim.combat.lastDamageReceived?.attacker?.takeIf { it != victim }
             victim.lastKiller = killer
             if (killer != null) BotReactions.reactToDied(victim, killer)
+            BotAim.died(victim)
         }
         if (source.isRealBot()) BotReactions.reactToKill(source, victim)
     }

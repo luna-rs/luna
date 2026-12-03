@@ -6,6 +6,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.webwalk.plan.BankAccess
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotGatheringTools
+import api.bot.script.BotAim
 import io.luna.game.model.mob.bot.Bot
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
@@ -318,6 +319,7 @@ class CutTreeBotScript(bot: Bot, val trees: Set<Tree>, duration: Duration, zones
             } else BotProductionPlanner.unavailable(bot, logTrainingPlan)
             return
         }
+        if (BotAim.ownsStep(bot, this)) return
         if (!bot.profitMode && bot.scriptStack.scripts.none { it is FiremakingBotScript }) {
             val stocked = BotProductionPlanner.stockedFiremaking(bot)
             if (stocked != null) {

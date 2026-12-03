@@ -3,6 +3,7 @@ package io.luna.game.model.mob.bot;
 import api.bot.action.BotActionHandler;
 import api.bot.action.trading.BotTradeManager;
 import api.bot.script.AbstractBotScript;
+import api.bot.script.BotAim;
 import api.bot.script.BotScript;
 import api.bot.social.BotWildernessLures;
 import api.bot.zone.SubZone;
@@ -830,6 +831,7 @@ public final class Bot extends Player {
     }
 
     private void processScripts() {
+        BotAim.tick(this);
         if (scriptStack.process()) {
             BotCoordinator coordinator = brain.process(this);
             if (coordinator != null) {

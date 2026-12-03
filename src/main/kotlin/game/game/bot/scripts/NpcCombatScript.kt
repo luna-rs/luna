@@ -471,7 +471,8 @@ open class NpcCombatScript(bot: Bot,
          * Magic Dart staff and rune requirements. Salt demand is a standing stock target, independent of trip size.
          */
         internal fun slayerLoadout(bot: Bot, purpose: BotGearPurpose, task: SlayerTaskType?,
-                                   requested: CombatSpell? = null, nativeRules: Boolean = false): CombatLoadout? {
+                                   requested: CombatSpell? = null, nativeRules: Boolean = false,
+                                   trainingSkill: Int? = null): CombatLoadout? {
             if (nativeRules && task != null && bot.slayer.level < task.level) return null
             monsterEquipment(task, nativeRules).values.forEach { id ->
                 if (nativeRules) return@forEach
@@ -495,7 +496,8 @@ open class NpcCombatScript(bot: Bot,
             val loadout = CombatLoadout.find(bot, purpose, if (dart) CombatSpell.MAGIC_DART else requested,
                 requiredEquipment = equipment,
                 requiredAmmo = 4160.takeIf { restricted && purpose == BotGearPurpose.RANGED },
-                allowedWeapons = if (restricted && purpose == BotGearPurpose.MELEE) setOf(4158) else emptySet())
+                allowedWeapons = if (restricted && purpose == BotGearPurpose.MELEE) setOf(4158) else emptySet(),
+                trainingSkill = trainingSkill)
                 ?: return null
             return loadout.takeIf { acceptsSlayerLoadout(bot, purpose, task, it, nativeRules) }
         }
@@ -743,8 +745,13 @@ open class NpcCombatScript(bot: Bot,
      * Optional cannon supplies are selected once at each bank visit and never manufactured by this session.
      */
     private var cannonPrepared = false
+    private val trainingStyleSkill: Int?
+        get() = trainingGoal?.takeIf {
+            it == SKILL_ATTACK || it == SKILL_STRENGTH || it == SKILL_DEFENCE || it == SKILL_RANGED
+        }
+
     private val allowsCannon: Boolean
-        get() = !queenTrip && !ownedCombatSuppliesOnly && !magicOnly && slayerTask == null
+        get() = !queenTrip && !ownedCombatSuppliesOnly && !magicOnly && slayerTask == null && trainingStyleSkill == null
 
     private val socialCamp: Boolean get() = !queenTrip && !chaosTrip && activeZone != null && activeZone !in DRAGON_ZONES
 
@@ -824,7 +831,7 @@ open class NpcCombatScript(bot: Bot,
         }
         loadout = (boss?.let { BossReadiness.loadout(bot, it, groupBoss, purpose) }
             ?: if (boss == null) slayerLoadout(bot, purpose, encounterTask, spell,
-                monsterRequirement != null) else null) ?: return false
+                monsterRequirement != null, trainingStyleSkill) else null) ?: return false
         if (!resumed && boss != null && !BossReadiness.ready(bot, boss, groupBoss, purpose)) return false
         if (originalZones.any { zone -> boss?.zone != zone && !campSuppliesOwned(bot, zone) }) return false
         requiredCampGear.forEach { (slot, id) -> loadout!!.gear[slot] = id }
@@ -1201,14 +1208,16 @@ open class NpcCombatScript(bot: Bot,
      */
     private suspend fun wieldAtBank(weapon: Int?, ammo: Int?, thrown: Boolean): Boolean {
         val shield = dragonTrip && bot.equipment.shield?.id != 1540
+        val unarmedTraining = trainingStyleSkill != null && weapon == null && bot.equipment.weapon != null
         val wield = listOfNotNull(weapon?.takeIf { bot.equipment.weapon?.id != it },
                                   ammo?.takeIf { it != weapon && bot.equipment.computeAmountForId(it) == 0 }) +
                 (requiredSlayerGear + requiredCampGear).filter { (slot, id) -> bot.equipment[slot]?.id != id }.values +
                 listOfNotNull(1540.takeIf { shield })
         val needsLight = (moleTrip && !GiantMoleTrip.carried(bot)) ||
             (darkCaveTrip && !GiantMoleTrip.lightCarried(bot))
-        if (wield.isEmpty() && !needsLight) return true
+        if (wield.isEmpty() && !needsLight && !unarmedTraining) return true
         if (!handler.widgets.clickCloseInterface()) return false
+        if (unarmedTraining && !handler.equipment.unequip(Equipment.WEAPON)) return false
         for (id in wield) {
             if (!handler.equipment.equip(id)) {
                 if (id == weapon) bot.preferences.addWantedItem(id, if (thrown) 1000 else 3)
@@ -1909,7 +1918,11 @@ open class NpcCombatScript(bot: Bot,
         val selected = loadout ?: return purpose == BotGearPurpose.MELEE
         val weapon = selected.gear[Equipment.WEAPON]
         if (weapon == null && bot.equipment.weapon != null) {
-            stop()
+            if (trainingStyleSkill != null) {
+                combatConfigured = false
+                forceBanking = true
+                bot.combat.target = null
+            } else stop()
             return false
         }
         if (weapon != null && bot.equipment.weapon?.id != weapon) {
@@ -1983,7 +1996,7 @@ open class NpcCombatScript(bot: Bot,
         -1 -> BotCombatActionHandler.trainingPurposeEligible(bot, purpose)
         in 0..6 -> BotCombatActionHandler.wantsToTrain(bot, goal!!) && when (purpose) {
             BotGearPurpose.MAGIC -> goal == SKILL_MAGIC || goal == SKILL_HITPOINTS
-            BotGearPurpose.RANGED -> goal == SKILL_RANGED || goal == SKILL_HITPOINTS
+            BotGearPurpose.RANGED -> goal == SKILL_RANGED || goal == SKILL_DEFENCE || goal == SKILL_HITPOINTS
             BotGearPurpose.MELEE -> goal in setOf(SKILL_ATTACK, SKILL_STRENGTH, SKILL_DEFENCE, SKILL_HITPOINTS)
             else -> false
         }
@@ -2005,6 +2018,9 @@ open class NpcCombatScript(bot: Bot,
     }
 
     private fun selectCombatStyle(styles: List<CombatStyleDefinition>): CombatStyleDefinition {
+        trainingStyleSkill?.let { skill ->
+            styles.firstOrNull { it.exp.size == 1 && skill in it.exp }?.let { return it }
+        }
         if (queenTrip) {
             val weapon = bot.equipment.weapon?.id?.let(::equipDef)
             return styles.maxBy { weapon?.getBonus(it.bonus.index) ?: 0 }

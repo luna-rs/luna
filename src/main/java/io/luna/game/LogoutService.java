@@ -1,10 +1,12 @@
 package io.luna.game;
 
+import api.bot.script.BotAim;
 import com.google.common.base.Stopwatch;
 import io.luna.game.LogoutService.LogoutRequest;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.MobDeathAction;
 import io.luna.game.model.mob.Player;
+import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.persistence.PlayerData;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -157,6 +159,7 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
         request.player.getOverlays().closeWindows();
         // Never persist a coordinate in recyclable instance space, including forced logout timeouts.
         if (request.player.getDynamicMap() != null) request.player.getDynamicMap().remove(request.player);
+        if (request.player instanceof Bot bot) BotAim.logout(bot);
         PlayerData saveData = request.player.createSaveData();
 
         // Flush any buffered outbound reads and writes before disconnect/removal.

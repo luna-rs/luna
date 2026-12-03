@@ -63,8 +63,13 @@ public final class BotDiaryMemory implements BotMemoryPart {
      * @param wealth How it changed the bot's wealth, where {@code 1.0} is a gain of a tenth of what the bot owned or
      * more and {@code -1.0} a loss of as much.
      * @param jobSelected Whether General Profit put a job on the script stack.
+     * @param elapsedMillis How much time the bot spent online during the session.
      */
-    public record Closed(String activity, int skill, boolean started, double wealth, boolean jobSelected) {
+    public record Closed(String activity, int skill, boolean started, double wealth, boolean jobSelected,
+                         long elapsedMillis) {
+        public Closed(String activity, int skill, boolean started, double wealth, boolean jobSelected) {
+            this(activity, skill, started, wealth, jobSelected, 0L);
+        }
     }
 
     /**
@@ -148,6 +153,11 @@ public final class BotDiaryMemory implements BotMemoryPart {
         private int skill = NO_SKILL;
 
         /**
+         * Exact experience when a profit script was selected, or {@code -1} when no work was nominated.
+         */
+        private double profitStartExperience = -1.0;
+
+        /**
          * Whether General Profit put a job on the script stack.
          */
         private boolean jobSelected;
@@ -212,6 +222,11 @@ public final class BotDiaryMemory implements BotMemoryPart {
      * Marks a session that was not about one skill.
      */
     public static final int NO_SKILL = -1;
+
+    /**
+     * The saved bits for the skills this revision supports.
+     */
+    private static final int PROFIT_SKILL_MASK = (1 << SkillSet.SKILL_IDS.upperEndpoint()) - 1;
 
     /**
      * The real time over which tiredness of an activity or skill halves.
@@ -300,6 +315,11 @@ public final class BotDiaryMemory implements BotMemoryPart {
     private final Map<String, PutOff> putOff = new LinkedHashMap<>();
 
     /**
+     * Skills in which this bot has previously made confirmed progress on profit work.
+     */
+    private int profitSkills;
+
+    /**
      * The session the bot is in, or {@code null} between sessions.
      */
     private Open open;
@@ -332,6 +352,31 @@ public final class BotDiaryMemory implements BotMemoryPart {
         if (open != null && open.skill == NO_SKILL && SkillSet.SKILL_IDS.contains(skill)) {
             open.skill = skill;
         }
+    }
+
+    /**
+     * Names a skill for a profit script that was selected during this session.
+     * The skill is remembered once work grants experience in that skill.
+     *
+     * @param skill The skill's id.
+     */
+    public void profitSkill(int skill) {
+        training(skill);
+        if (open != null && skill != NO_SKILL && open.skill == skill &&
+                isProfitSkillSession(open.activity) && open.profitStartExperience < 0.0) {
+            open.profitStartExperience = memory.experience(skill);
+        }
+    }
+
+    /**
+     * @return Whether the bot gained experience in the skill during a previous profit job.
+     */
+    public boolean hasWorkedForProfit(int skill) {
+        return SkillSet.SKILL_IDS.contains(skill) && (profitSkills & (1 << skill)) != 0;
+    }
+
+    private static boolean isProfitSkillSession(String activity) {
+        return activity.equals(BotGoalsMemory.PROFIT_SKILLS) || activity.equals("GENERAL_PROFIT");
     }
 
     /**
@@ -480,6 +525,9 @@ public final class BotDiaryMemory implements BotMemoryPart {
         if (ended == null || standing == null) {
             return null;
         }
+        if (ended.profitStartExperience >= 0.0 && memory.experience(ended.skill) > ended.profitStartExperience) {
+            profitSkills |= 1 << ended.skill;
+        }
         long now = memory.now();
         long lasted = Math.max(0, now - ended.startedAt);
         long experience = Math.max(0, standing.experience() - ended.start.experience());
@@ -488,7 +536,7 @@ public final class BotDiaryMemory implements BotMemoryPart {
         if (ended.needed > 0 && got == 0) {
             putOff(ended.activity, 1.0);
             if (lasted < STARTED_NOTHING) {
-                return new Closed(ended.activity, ended.skill, false, 0.0, ended.jobSelected);
+                return new Closed(ended.activity, ended.skill, false, 0.0, ended.jobSelected, lasted);
             }
         } else if (ended.needed == 0 && lasted < STARTED_NOTHING && experience == 0 && wealthChange == 0 &&
                 ended.kills == 0 && ended.deaths == 0) {
@@ -499,7 +547,7 @@ public final class BotDiaryMemory implements BotMemoryPart {
             } else {
                 putOff(ended.activity, 1.0);
             }
-            return new Closed(ended.activity, ended.skill, false, 0.0, ended.jobSelected);
+            return new Closed(ended.activity, ended.skill, false, 0.0, ended.jobSelected, lasted);
         }
         Session session = new Session(ended.activity);
         session.skill = ended.skill;
@@ -516,7 +564,7 @@ public final class BotDiaryMemory implements BotMemoryPart {
                 went(session, wealth);
         sessions.addLast(session);
         trim();
-        return new Closed(ended.activity, ended.skill, true, wealth, ended.jobSelected);
+        return new Closed(ended.activity, ended.skill, true, wealth, ended.jobSelected, lasted);
     }
 
     /**
@@ -563,6 +611,7 @@ public final class BotDiaryMemory implements BotMemoryPart {
     @Override
     public JsonElement save() {
         JsonObject data = new JsonObject();
+        addUnlessZero(data, "profit_skills", profitSkills);
         JsonArray kept = new JsonArray();
         for (Session session : sessions) {
             JsonObject entry = new JsonObject();
@@ -589,6 +638,9 @@ public final class BotDiaryMemory implements BotMemoryPart {
             entry.addProperty("activity", open.activity);
             if (open.skill != NO_SKILL) {
                 entry.addProperty("skill", open.skill);
+            }
+            if (open.profitStartExperience >= 0.0) {
+                entry.addProperty("profit_start_xp", open.profitStartExperience);
             }
             entry.addProperty("started", open.startedAt);
             addUnlessZero(entry, "job_selected", open.jobSelected ? 1 : 0);
@@ -629,6 +681,11 @@ public final class BotDiaryMemory implements BotMemoryPart {
             return;
         }
         JsonObject root = data.getAsJsonObject();
+        double savedProfitSkills = number(root, "profit_skills", 0.0);
+        if (savedProfitSkills > 0.0 && savedProfitSkills <= PROFIT_SKILL_MASK &&
+                savedProfitSkills == (int) savedProfitSkills) {
+            profitSkills = (int) savedProfitSkills;
+        }
         JsonElement kept = root.get("sessions");
         if (kept != null && kept.isJsonArray()) {
             for (JsonElement element : kept.getAsJsonArray()) {
@@ -662,6 +719,9 @@ public final class BotDiaryMemory implements BotMemoryPart {
             if (activity != null && !activity.isEmpty()) {
                 open = new Open(activity);
                 open.skill = skill(entry);
+                if (open.skill != NO_SKILL && isProfitSkillSession(activity)) {
+                    open.profitStartExperience = Math.max(-1.0, number(entry, "profit_start_xp", -1.0));
+                }
                 open.jobSelected = number(entry, "job_selected", 0.0) == 1.0;
                 open.startedAt = (long) number(entry, "started", memory.now());
                 open.start = new Standing((long) number(entry, "xp", 0.0), (int) number(entry, "levels", 0.0),
@@ -697,6 +757,7 @@ public final class BotDiaryMemory implements BotMemoryPart {
     public void clear() {
         sessions.clear();
         putOff.clear();
+        profitSkills = 0;
         open = null;
     }
 

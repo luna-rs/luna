@@ -410,6 +410,12 @@ object BotFood {
     }
 
     /**
+     * Gets ordinary fight food before a named combat aim can choose its own next step.
+     */
+    internal fun beforeAimFight(bot: Bot): BotCoordinator? =
+        if (count(bot) >= MONSTER_TRIP) null else errand(bot, kind(bot), MONSTER_TRIP, null)
+
+    /**
      * Gets one PK trip of food for a PK outing: what the bot owns, then a quick buy nearby. A bot left with none goes
      * anyway one time in ten, or one in a hundred for a planner, and otherwise skips the outing.
      *
