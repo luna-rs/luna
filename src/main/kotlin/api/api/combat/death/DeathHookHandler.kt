@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.bot.social.BotMoleLures
 import api.combat.death.dsl.DeathHookReceiver
 import api.predef.*
+import game.bot.scripts.NpcCombatScript
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Mob
@@ -119,6 +120,10 @@ object DeathHookHandler {
      */
     fun onDeath(victim: Mob, source: Mob?, stage: DeathStage) {
         if (victim is Npc) {
+            if (stage == DeathStage.DEATH && source is Bot) {
+                source.scriptStack.findActive(NpcCombatScript::class.java).orElse(null)
+                    ?.campBehavior?.creditedKill(victim)
+            }
             if (stage == DeathStage.PRE_DEATH) {
                 val soundId = victim.combatDef()?.deathSound ?: -1
                 val listener = victim.combat.lastAttackingPlayer

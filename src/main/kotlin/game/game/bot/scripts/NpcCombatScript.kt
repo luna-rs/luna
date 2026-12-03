@@ -1232,6 +1232,7 @@ open class NpcCombatScript(bot: Bot,
 
     override suspend fun onNewActiveZone(lastZone: SubZone?) {
         safespotCombat.release()
+        if (socialCamp) campBehavior.tick(activeZone)
         if (activeZone == SubZone.MORTTON_SURFACE && !forceBanking) checkMorttonArrival()
         if (activeZone in DRAGON_ZONES && 1540 !in bot.equipment &&
             (1540 !in bot.inventory || !handler.equipment.equip(1540) || bot.equipment.weapon == null)) {
@@ -1437,13 +1438,12 @@ open class NpcCombatScript(bot: Bot,
         if (needsFinishingReach(focus)) safespotCombat.release()
         if (safespotCombat.isHolding && !safespotCombat.maintain(focus, activeZone) {
                 isActionSafe() && !forceBanking && acceptsAssignment(focus!!) && prepareCombat() &&
-                    bot.combat.checkMultiCombat(focus) && (!socialCamp || campBehavior.acceptsTarget(focus!!))
+                    checkCombatAvailability(focus!!) && (!socialCamp || campBehavior.acceptsTarget(focus!!))
             }) return true
         if (bot.combat.target == focus && bot.actions.contains(CombatAction::class.java)) {
             return false
         }
-        if (!bot.combat.checkMultiCombat(focus)) {
-            if (socialCamp) campBehavior.lost(focus!!)
+        if (!checkCombatAvailability(focus!!)) {
             lastOptions.clear()
             if (bot.combat.lastCombatWith is Npc && bot.combat.inCombat() &&
                 (!queenTrip || canAttack(bot.combat.lastCombatWith as Npc))) {
@@ -1459,15 +1459,17 @@ open class NpcCombatScript(bot: Bot,
 
     override suspend fun onAssignFocus(newFocus: Npc): Boolean {
         if ((queenTrip || moleTrip) && !canAttack(newFocus)) return false
-        val allowed = acceptsAssignment(newFocus) && bot.combat.checkMultiCombat(newFocus)
-        if (socialCamp) {
-            if (!allowed) campBehavior.lost(newFocus)
-            if (!campBehavior.acceptsTarget(newFocus)) return false
-        }
-        if (!allowed) {
+        if (!acceptsAssignment(newFocus) || !checkCombatAvailability(newFocus)) {
             bot.log("Rejected combat target id=${newFocus.id} at ${newFocus.position}: multi-combat check failed.")
+            return false
         }
-        return allowed
+        return !socialCamp || campBehavior.acceptsTarget(newFocus)
+    }
+
+    private fun checkCombatAvailability(target: Npc): Boolean {
+        if (bot.combat.checkMultiCombat(target)) return true
+        if (socialCamp) campBehavior.lost(target)
+        return false
     }
 
     override val targetSearchTimeout: Duration
@@ -1522,7 +1524,7 @@ open class NpcCombatScript(bot: Bot,
         val allowed = {
             isActionSafe() && !forceBanking && acceptsAssignment(target) && prepareCombat() &&
                 (!moleTrip || canAttack(target)) &&
-                bot.combat.checkMultiCombat(target) && (!socialCamp || campBehavior.acceptsTarget(target)) &&
+                checkCombatAvailability(target) && (!socialCamp || campBehavior.acceptsTarget(target)) &&
                 (!nativeInteraction || target.spawnCount == life &&
                     (target.id == expectedId || active != null && target.id == active && target.combat.target === bot))
         }
@@ -1723,7 +1725,7 @@ open class NpcCombatScript(bot: Bot,
         }
         if (chaosTrip && !forceBanking && !restoreChaosGear()) return true
         if (!queenTrip) {
-            campBehavior.tick(activeZone, focus)
+            campBehavior.tick(activeZone)
             if (campBehavior.holdingConversation && duration < 60.seconds) duration = 60.seconds
             return false
         }

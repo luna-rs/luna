@@ -182,6 +182,7 @@ abstract class TargetingZonedBotScript<E : Entity>(
                     return false
                 }
                 if (!targetActionReady()) return true
+                if (shouldLeaveTargetZone()) return false
                 val target = iterator.next()
                 iterator.remove()
 
@@ -215,7 +216,7 @@ abstract class TargetingZonedBotScript<E : Entity>(
                 return true
             }
 
-            if (abandonExpiredSearch()) {
+            if (shouldLeaveTargetZone() || abandonExpiredSearch()) {
                 return false
             }
             bot.naturalDecisionDelay()
