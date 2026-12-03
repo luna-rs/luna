@@ -1,5 +1,6 @@
 package game.content.seasonalEvents
 
+import api.bot.isRealBot
 import api.predef.*
 import api.predef.ext.*
 import com.google.common.collect.HashMultimap
@@ -11,18 +12,19 @@ import io.luna.game.model.chunk.ChunkUpdatableView
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
-import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.hours
 
 /**
  * A globally visible ground item spawned as part of a [SeasonalEvent].
  *
  * Seasonal event items remain on the ground longer than standard global ground items. When a non-consumable
- * seasonal item is picked up, the pickup count for its associated [event] is incremented.
+ * seasonal item is picked up, it counts toward the event quota and the human player's seasonal pickup count.
  *
  * @property id The item ID.
  * @property amount The amount of the item on the ground.
  * @param position The world position where the item is spawned.
  * @property event The seasonal event that spawned this item.
+ * @param seasonYear The year of the event wave, including for pickups after the month ends.
  *
  * @author lare96
  */
@@ -30,7 +32,8 @@ class SeasonalEventGroundItem(
     id: Int,
     amount: Int,
     position: Position,
-    val event: SeasonalEvent
+    val event: SeasonalEvent,
+    private val seasonYear: Int
 ) : GroundItem(ctx, id, amount, position, ChunkUpdatableView.globalView()) {
 
     companion object {
@@ -38,7 +41,7 @@ class SeasonalEventGroundItem(
         /**
          * The amount of time seasonal event items remain globally visible before they can expire.
          */
-        private val SEASONAL_ITEM_EXPIRE_TICKS = 30.minutes.toTicks()
+        private val SEASONAL_ITEM_EXPIRE_TICKS = 4.hours.toTicks()
         private const val MAX_PURSUERS = 3
         private val activeByRegion = HashMultimap.create<Int, SeasonalEventGroundItem>()
 
@@ -112,6 +115,7 @@ class SeasonalEventGroundItem(
     override fun onPickedUp(player: Player) {
         if (countsTowardQuota) {
             SeasonalEventPersistence.incrementPickups(event)
+            if (!player.isRealBot() && !player.isEventBot) SeasonalPlayerPickups.record(player, event, seasonYear)
         }
     }
 }

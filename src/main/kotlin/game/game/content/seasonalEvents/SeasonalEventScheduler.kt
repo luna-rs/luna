@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.minutes
 object SeasonalEventScheduler {
 
     /**
-     * The maximum number of table rolls and tile attempts combined in each minute of a wave.
+     * The maximum number of table rolls and world placement attempts combined in each minute of a wave.
      */
     private const val WAVE_STEPS_PER_BATCH = 8
 
@@ -47,7 +47,7 @@ object SeasonalEventScheduler {
         if (due.isEmpty()) return
 
         val saved = SeasonalEventPersistence.saveWaveStarts(due, now, settings.lifetimeQuota()) ?: return
-        scheduleWaves(due, active.size, now.toInstant(), saved)
+        scheduleWaves(due, active.size, now, saved)
     }
 
     internal fun isWaveDue(lastStart: Instant?, now: Instant, intervalHours: Int): Boolean =
@@ -56,13 +56,13 @@ object SeasonalEventScheduler {
     /**
      * Runs all due waves in small game-thread batches, including unsuccessful rolls and blocked tile attempts.
      */
-    private fun scheduleWaves(events: List<SeasonalEvent>, maxTags: Int, start: Instant, saved: CompletableFuture<Void>) {
+    private fun scheduleWaves(events: List<SeasonalEvent>, maxTags: Int, start: ZonedDateTime, saved: CompletableFuture<Void>) {
         val taggedZones = HashMultiset.create<SubZone>()
         val steps = sequence<Unit> {
             if (saved.isCompletedExceptionally) return@sequence
-            SeasonalEventPersistence.recordWaveStarts(events, start)
+            SeasonalEventPersistence.recordWaveStarts(events, start.toInstant())
             for (event in events) {
-                if (event.month() == ZonedDateTime.now().month) dropItems(event, taggedZones, maxTags)
+                if (event.month() == ZonedDateTime.now().month) dropItems(event, start.year, taggedZones, maxTags)
             }
         }.iterator()
 
@@ -91,6 +91,7 @@ object SeasonalEventScheduler {
      */
     private suspend fun SequenceScope<Unit>.dropItems(
         event: SeasonalEvent,
+        seasonYear: Int,
         taggedZones: HashMultiset<SubZone>,
         maxTags: Int
     ) {
@@ -99,32 +100,49 @@ object SeasonalEventScheduler {
             return
         }
 
+        val humans = world.players.filter(SeasonalDropPlacement::isOnlineHuman)
+        val targets = SeasonalDropPlacement.targets(humans, event, seasonYear)
         val drops = computeDropItems(event)
         val rolled = drops.size
+        val dropTarget = if (humans.isNotEmpty()) {
+            rolled
+        } else {
+            val maximum = rolled / 2
+            rand(Math.ceilDiv(rolled, 4).coerceAtMost(maximum), maximum)
+        }
         var placed = 0
         var queued = 0
+        var placedNearPlayers = 0
+        val collision = world.collisionManager
         zones@ for (zone in SubZone.entries.shuffled()) {
-            if (drops.isEmpty()) break
+            if (drops.isEmpty() || placed + queued == dropTarget) break
             if (taggedZones.count(zone) >= maxTags) continue
 
             val tries = (zone.area.size() / 100).coerceIn(1, 25)
             for (attempt in 0 until tries) {
-                val position = zone.area.randomPosition()
-                if (!world.collisionManager.isBlocked(position, false)) {
+                val randomPosition = zone.area.randomPosition()
+                if (!collision.isBlocked(randomPosition, false)) {
                     Collections.swap(drops, rand().nextInt(drops.size), drops.lastIndex)
                     val next = drops.removeLast()
-                    val drop = SeasonalEventGroundItem(next.id, next.amount, position, event)
+                    val nearby = SeasonalDropPlacement.nearbyPosition(targets, event, seasonYear, collision)
+                    val drop = SeasonalEventGroundItem(next.id, next.amount, nearby ?: randomPosition, event, seasonYear)
                     if (drop.spawn()) {
-                        if (drop.state == EntityState.ACTIVE) placed++ else queued++
-                        taggedZones.add(zone)
+                        if (drop.state == EntityState.ACTIVE) {
+                            placed++
+                            if (nearby != null) placedNearPlayers++
+                        } else {
+                            queued++
+                        }
+                        if (nearby == null) taggedZones.add(zone)
                     }
                 }
 
                 yield(Unit)
-                if (drops.isEmpty()) break@zones
+                if (drops.isEmpty() || placed + queued == dropTarget) break@zones
             }
         }
-        logger.info("{} seasonal wave placed {} of {} rolled drops ({} queued).", event.title, placed, rolled, queued)
+        logger.info("{} seasonal wave placed {} of {} selected drops ({} rolled, {} queued, {} placed near players).",
+                    event.title, placed, dropTarget, rolled, queued, placedNearPlayers)
     }
 
     /**

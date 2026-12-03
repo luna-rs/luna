@@ -324,6 +324,16 @@ public final class CollisionManager {
     }
 
     /**
+     * Returns whether a straight line to the destination is walkable on the same plane.
+     * Reads live collision from the game thread.
+     */
+    public boolean hasClearWalkLine(Position start, Position end) {
+        return start.getZ() == end.getZ() &&
+                LineOfSight.hasClearWalkLine(view(false), start.getZ(), start.getX(), start.getY(), end.getX(),
+                        end.getY());
+    }
+
+    /**
      * Creates a reader of the collision flags of tiles.
      *
      * @param safe {@code true} to read the snapshots, which is safe on any thread, or {@code false} to read the live
