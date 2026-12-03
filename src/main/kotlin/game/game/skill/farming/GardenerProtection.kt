@@ -12,6 +12,7 @@ import game.skill.farming.hops.HopsSeed
 import game.skill.farming.patch.Crop
 import game.skill.farming.patch.FarmingPatch
 import game.skill.farming.patch.PatchLocation
+import game.skill.farming.tree.TreePatch
 import game.skill.farming.tree.TreePatchLocation
 import game.skill.farming.tree.TreeSapling
 import io.luna.game.model.EntityState
@@ -21,11 +22,13 @@ import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 
 /**
- * Quotes and collects produce payments for the growing crops a gardener looks after.
+ * Handles gardener payments for crop protection and for clearing grown trees.
  *
  * @author lare96
  */
 object GardenerProtection {
+    private const val TREE_REMOVAL_COST = 200
+
     // Gardener IDs from Lost City Content 377-wip and locations from Luna's NPC spawns.
     val locationsByGardener: Map<Int, List<PatchLocation>> = mapOf(
         2323 to listOf(AllotmentPatchLocation.FALADOR_NW, AllotmentPatchLocation.FALADOR_SE),
@@ -92,12 +95,22 @@ object GardenerProtection {
     private data class Offer(val patch: FarmingPatch, val version: Long, val fee: Item, val label: String)
 
     /**
-     * Offers to protect the gardener's patch, or lets the player choose between two growing allotments.
+     * Offers the gardener's services for the current state of their patches.
      */
     fun talk(plr: Player, gardener: Npc) {
         val locations = locationsByGardener[gardener.id] ?: return
         Farming.update(plr)
         val patches = locations.map { Farming.patches(plr).getValue(it) }
+        val tree = patches.singleOrNull() as? TreePatch
+        if (tree != null && !tree.diseased && tree.harvestReady() && !tree.stump) {
+            if (tree.healthChecked) {
+                quoteTreeRemoval(plr, gardener, tree)
+            } else {
+                plr.newDialogue().npc(gardener.id, "Check the health of your tree first.").open()
+            }
+            return
+        }
+
         val offers = patches.mapIndexedNotNull { index, patch ->
             val fee = feeFor(patch) ?: return@mapIndexedNotNull null
             val label = if (patches.size == 1) patch.patchName else allotmentLabel(locations[index])
@@ -141,10 +154,7 @@ object GardenerProtection {
     }
 
     private fun pay(plr: Player, gardener: Npc, offer: Offer, feeText: String) {
-        if (gardener.state != EntityState.ACTIVE || !plr.position.isWithinDistance(gardener.position, 3)) {
-            plr.sendMessage("You're too far from the gardener.")
-            return
-        }
+        if (!canPay(plr, gardener)) return
         Farming.update(plr)
         val patch = offer.patch
         if (patch.plantingVersion != offer.version || feeFor(patch) != offer.fee) {
@@ -158,6 +168,37 @@ object GardenerProtection {
         patch.protectByGardener()
         Farming.commit(plr)
         plr.newDialogue().npc(gardener.id, "I'll keep an eye on your crop while it grows.").open()
+    }
+
+    private fun quoteTreeRemoval(plr: Player, gardener: Npc, patch: TreePatch) {
+        val version = patch.plantingVersion
+        plr.newDialogue().npc(gardener.id, "I can chop down your tree and clear the patch for $TREE_REMOVAL_COST coins.")
+            .options("Pay $TREE_REMOVAL_COST coins.", { removeTree(it, gardener, patch, version) }, "No, thanks.", {})
+            .open()
+    }
+
+    private fun removeTree(plr: Player, gardener: Npc, patch: TreePatch, version: Long) {
+        if (!canPay(plr, gardener)) return
+        Farming.update(plr)
+        val fee = Item(995, TREE_REMOVAL_COST)
+        val message = when {
+            patch.plantingVersion != version || !patch.canChop() || patch.diseased ->
+                "That tree is no longer ready to be removed."
+            !plr.inventory.contains(fee) || !plr.inventory.remove(fee) ->
+                "You'll need $TREE_REMOVAL_COST coins for me to clear the patch."
+            else -> {
+                patch.clear()
+                Farming.commit(plr)
+                "I've cleared the patch for you."
+            }
+        }
+        plr.newDialogue().npc(gardener.id, message).open()
+    }
+
+    private fun canPay(plr: Player, gardener: Npc): Boolean {
+        if (gardener.state == EntityState.ACTIVE && plr.position.isWithinDistance(gardener.position, 3)) return true
+        plr.sendMessage("You're too far from the gardener.")
+        return false
     }
 
     /**
