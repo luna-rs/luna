@@ -50,8 +50,9 @@ import kotlin.time.Duration
  * Owned compost and charged watering cans are optional. Native handlers alone consume supplies, change patch
  * state and award experience. The visit ends when no useful work remains; it never waits for crops to grow.
  *
- * The inherited lifecycle supplies travel, verified banking and persistent failure budgets. Harvesting resumes
- * after banking a full inventory. Saved visits retain a patch key and seed choice, then re-read native patch state
+ * The inherited lifecycle supplies travel, verified banking and persistent failure budgets. When a harvest needs
+ * more room, a nearby leprechaun can note carried crops before the script falls back to banking. Saved visits retain
+ * a patch key and seed choice, then re-read native patch state
  * and stock. Owned scarecrows are placed for growing sweetcorn, preserved while needed and recovered afterwards.
  * Flowers protecting a growing allotment are preserved. Entrana visits require the
  * native equipment restriction. Trees use native pruning, one-time health checks, chopping and stump digging.
@@ -606,13 +607,24 @@ class FarmingBotScript(
     /**
      * Tests capacity for the whole flower yield, not only its first item; other native harvests produce one at a time.
      */
-    private fun canWork(work: Work): Boolean = bot.inventory.containsAll(work.supplies) &&
-        (!needsGloves() || bot.equipment[Equipment.HANDS] != null) &&
-        (work.output == null || bot.inventory.hasSpaceFor(work.output))
+    private fun canWork(work: Work): Boolean =
+        hasWorkSupplies(work) && (work.output == null || bot.inventory.hasSpaceFor(work.output))
 
-    override suspend fun onInventoryBankRequested(): Boolean = withPortableSupplies { nextWork() }?.let {
-        requestProductionBank(canWork(it))
-    } ?: false
+    private fun hasWorkSupplies(work: Work): Boolean =
+        bot.inventory.containsAll(work.supplies) && (!needsGloves() || bot.equipment[Equipment.HANDS] != null)
+
+    override suspend fun onInventoryBankRequested(): Boolean {
+        val work = withPortableSupplies { nextWork() } ?: return false
+        val output = work.output
+        if (output != null && hasWorkSupplies(work) && !bot.inventory.hasSpaceFor(output) &&
+            handler.farming.noteProduce(SITES.getValue(location), output) {
+                isActionSafe() && !isPaused() && !isTerminated()
+            }) {
+            forceBanking = false
+        }
+        val next = withPortableSupplies { nextWork() } ?: return false
+        return !isPaused() && !isTerminated() && requestProductionBank(canWork(next))
+    }
 
     override suspend fun onExecuteInZone(): Boolean {
         Farming.update(bot)

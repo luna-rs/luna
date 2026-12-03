@@ -3,6 +3,7 @@ package game.skill.farming.toolLeprechaun
 import api.predef.*
 import api.predef.ext.*
 import game.skill.farming.*
+import game.skill.farming.toolLeprechaun.CropNoting.TOOL_LEPRECHAUN_ID
 import game.skill.farming.toolLeprechaun.ToolLeprechaunInterface.Companion.REMOVE_BULK_WIDGET
 import game.skill.farming.toolLeprechaun.ToolLeprechaunInterface.Companion.REMOVE_SINGLE_WIDGET
 import game.skill.farming.toolLeprechaun.ToolLeprechaunInterface.Companion.STORE_BULK_WIDGET
@@ -10,13 +11,17 @@ import game.skill.farming.toolLeprechaun.ToolLeprechaunInterface.Companion.STORE
 import io.luna.game.event.impl.LoginEvent
 import io.luna.game.event.impl.WidgetItemClickEvent
 import io.luna.game.event.impl.WidgetItemClickEvent.*
+import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.overlay.NumberInput
 
-/**
- * The tool leprechaun npc id.
- */
-val toolLeprechaun = 3021
+for (id in CropNoting.produceIds) {
+    useItem(id).onNpc(TOOL_LEPRECHAUN_ID) {
+        if (targetNpc.state == EntityState.ACTIVE) {
+            CropNoting.note(plr, usedItemIndex, usedItemId)
+        }
+    }
+}
 
 /**
  * Stores or removes up to [amount] of the clicked tool, if the tool leprechaun interface is open.
@@ -37,7 +42,7 @@ fun exchange(msg: WidgetItemClickEvent, amount: Int) {
 /**
  * Opens the tool storage interface from the "Exchange" option.
  */
-npc2(toolLeprechaun) { plr.overlays.open(ToolLeprechaunInterface()) }
+npc2(TOOL_LEPRECHAUN_ID) { plr.overlays.open(ToolLeprechaunInterface()) }
 
 /**
  * Store/remove 1, the only option for single tools.
