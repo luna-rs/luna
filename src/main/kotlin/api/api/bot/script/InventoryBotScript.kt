@@ -896,15 +896,22 @@ abstract class InventoryBotScript(
 
     private fun queueMissingPlannedPreparation(plan: ProductionPlan): Boolean {
         if (!isActionSafe() || plan.deadline <= System.currentTimeMillis()) return false
-        val collection = BotProductionPlanner.collectTrainingLogs(bot, plan.goalSkill,
-            bot.skill(plan.goalSkill).staticLevel, remainingDuration(), plan)
-        if (collection != null) {
-            bot.scriptStack.softPushHead(collection)
-            stopPlannedProduction(Reason.MATERIALS_UNAVAILABLE)
-            return true
+        if (allowsLegacyContinuation()) {
+            val collection = BotProductionPlanner.collectTrainingLogs(bot, plan.goalSkill,
+                bot.skill(plan.goalSkill).staticLevel, remainingDuration(), plan)
+            if (collection != null) {
+                bot.scriptStack.softPushHead(collection)
+                stopPlannedProduction(Reason.MATERIALS_UNAVAILABLE)
+                return true
+            }
         }
         return prepareMissingPlannedSupplies(plan)
     }
+
+    /**
+     * @return Whether this script can queue independent follow-up work outside its production plan.
+     */
+    protected fun allowsLegacyContinuation(): Boolean = !BotAim.ownsStep(bot, this)
 
     /**
      * Queues one native prerequisite using owned supplies when bounded shopping cannot complete this same goal.

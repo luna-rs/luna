@@ -158,6 +158,7 @@ class FletchAmmunitionBotScript(
      * Continues shaped tips into their matching bolt recipe once before exhausted stock stops this script.
      */
     private fun queueContinuation() {
+        if (!allowsLegacyContinuation()) return
         if (!produced || continued || isPaused() || isTerminated() || productionRetriesExhausted() || !isActionSafe()) return
         val remaining = remainingDuration()
         if (remaining <= Duration.ZERO) return

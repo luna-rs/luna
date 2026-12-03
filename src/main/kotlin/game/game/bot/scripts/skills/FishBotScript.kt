@@ -445,6 +445,7 @@ class FishBotScript(
      * Reuses net fishing for bait and keeps the original activity's remaining time budget across both legs.
      */
     private fun queueBaitGathering() {
+        if (BotAim.ownsStep(bot, this)) return
         val remaining = remainingDuration()
         if (continuationQueued || remaining <= Duration.ZERO) return
         continuationQueued = true
@@ -456,6 +457,7 @@ class FishBotScript(
      * Resumes only after real bait was caught; a failed or empty detour cannot recursively repeat itself.
      */
     private fun queueVesselFishing() {
+        if (BotAim.ownsStep(bot, this)) return
         val remaining = remainingDuration()
         if (continuationQueued || remaining <= Duration.ZERO || bot.itemTracker.count(Fish.KARAMBWANJI.id) == 0) return
         continuationQueued = true
@@ -482,7 +484,7 @@ class FishBotScript(
     }
 
     override fun completedProfitGathering(goal: ProfitGatheringGoal) {
-        fundedHarpoonBycatch(goal)?.let(bot.scriptStack::softPushHead)
+        if (!BotAim.ownsStep(bot, this)) fundedHarpoonBycatch(goal)?.let(bot.scriptStack::softPushHead)
         super.completedProfitGathering(goal)
     }
 
