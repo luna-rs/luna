@@ -14,7 +14,11 @@ import io.luna.game.model.mob.Player
  *
  * @author lare96
  */
-class ChargeStatusEffect(player: Player) : StatusEffect<Player>(player, 700.ticks, StatusEffectType.CHARGED, true) {
+class ChargeStatusEffect(player: Player) : StatusEffect<Player>(player, DURATION_TICKS.ticks, StatusEffectType.CHARGED, true) {
+
+    companion object {
+        const val DURATION_TICKS = 700
+    }
 
     override fun start(restored: Boolean) {
         if (!restored) mob.sendMessage("You feel charged with magic power.")
@@ -33,6 +37,6 @@ class ChargeStatusEffect(player: Player) : StatusEffect<Player>(player, 700.tick
     override fun save(): JsonObject = JsonObject().apply { addProperty("remaining", countdown) }
 
     override fun load(obj: JsonObject?) {
-        if (obj != null && obj.has("remaining")) countdown = obj.get("remaining").asInt.coerceIn(1, 700)
+        if (obj != null && obj.has("remaining")) countdown = obj.get("remaining").asInt.coerceIn(1, DURATION_TICKS)
     }
 }
