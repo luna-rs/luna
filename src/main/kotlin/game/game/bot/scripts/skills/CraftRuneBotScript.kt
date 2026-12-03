@@ -8,6 +8,7 @@ import api.bot.Suspendable.delay
 import api.bot.action.PkRiskBudget
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.crossing.AbyssCrossing
+import api.bot.script.BotAim
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
@@ -244,6 +245,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
     }
 
     override fun prepareMissingPlannedSupplies(plan: ProductionPlan): Boolean {
+        if (BotAim.ownsStep(bot, this)) return false
         if (tryAlternative(plan)) return true
         if (plan.saleGuard != null || bot.inWilderness() || inAbyss() || !isActionSafe() || isPaused() || isTerminated())
             return false
@@ -258,6 +260,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
     }
 
     private fun tryAlternative(plan: ProductionPlan, altarUnavailable: Boolean = false): Boolean {
+        if (BotAim.ownsStep(bot, this)) return false
         if (plan.saleGuard != null || plan.completedOperations > 0 || !plan.recipe.key.startsWith("runecraft:") ||
             usedAlternative || bot.inWilderness() || inAbyss() || !isActionSafe() || isPaused() || isTerminated() ||
             plan.deadline <= System.currentTimeMillis()) return false
