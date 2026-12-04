@@ -12,7 +12,7 @@ import io.luna.game.model.mob.*
 import io.luna.game.model.mob.interact.*
 
 /**
- * Resolves the interaction policy to use when a player initiates combat against a target.
+ * Resolves the interaction policy for a normal Attack click, which replaces a pending manual cast.
  *
  * The target must be a [Mob]. For valid combat targets, this method determines the player's next attack, stores it as
  * the player's first queued attack, and returns that attack's interaction policy.
@@ -24,6 +24,7 @@ import io.luna.game.model.mob.interact.*
  */
 fun getInteraction(plr: Player, target: Entity): InteractionPolicy {
     if (target is Mob) {
+        plr.combat.magic.selectedSpell = CombatSpellDefinition.NONE
         val nextAttack = plr.combat.getNextAttack(target)
         plr.combat.firstAttack = nextAttack
         return nextAttack.interactionPolicy

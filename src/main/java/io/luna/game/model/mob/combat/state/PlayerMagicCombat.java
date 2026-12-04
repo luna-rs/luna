@@ -173,8 +173,7 @@ public class PlayerMagicCombat {
      * Autocasts also recheck staff eligibility before consuming runes; manually selected spells do not require an
      * autocast-compatible staff.
      * <p>
-     * If the spell fails its rune or equipment requirements and it is also the currently configured autocast spell,
-     * the autocast spell is cleared.
+     * If the spell fails its casting requirements, any matching manual selection or configured autocast is cleared.
      *
      * @param spell The spell to validate and consume runes for.
      * @return {@code true} if the spell requirements were met and the required runes were removed, otherwise
@@ -210,6 +209,9 @@ public class PlayerMagicCombat {
         }
         List<Item> required = Magic.INSTANCE.checkRequirements(player, spell, false);
         if (required == null) {
+            if (spell == selectedSpell) {
+                setSelectedSpell(NONE);
+            }
             if (spell == autocastSpell) {
                 setAutocastSpell(NONE);
             }
