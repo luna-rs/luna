@@ -102,7 +102,7 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
 
     private val actions = QuestBotActions(bot)
     override val actionSafety = ActionSafety.COMBAT
-    override val ignoredLoot = setOf(MONKEY_BONES)
+    override val allowsCombatResponse = false
     override fun snapshot() = data
 
     var failure: String? = null
@@ -115,6 +115,7 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
             if (data.weapon < 0 && held != null && held !in Quest.GREEGREES) data.weapon = held
             while (actions.live() && stage() < Quest.TRAINED) {
                 if (!settle()) return@withTimeoutOrNull false
+                if (onAtoll() && bot.healthPercent < 55 && !BossFood.eat(bot, food)) return@withTimeoutOrNull false
                 val stage = stage()
                 bot.log("Monkey Madness: working on stage $stage at " + bot.position + ".")
                 if (!step(stage) && (!settle() || !step(stage()))) return@withTimeoutOrNull false
@@ -179,15 +180,26 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         }
         if (!has(MONKEY_BONES) && !onCrashIsland() && !inPoweredHangar() &&
             !HangarPuzzle.inUnpoweredHangar(bot.position)) {
-            val trees = Position(2953, 2966)
-            if (!actions.walk(trees, 5) ||
-                (!actions.loot(MONKEY_BONES, trees) &&
-                    (!actions.fight(132, trees) { has(MONKEY_BONES) } ||
-                        !actions.loot(MONKEY_BONES, trees, wait = 8_000)))) return false
+            if (!leaveShipyard() || !collectMonkeyBones()) return false
         }
         if (Quest.daero[bot] < Quest.DAERO_ORDERS && !has(Quest.ORDERS) &&
             !king { has(Quest.ORDERS) }) return false
         return reachAtoll()
+    }
+
+    private suspend fun leaveShipyard(): Boolean {
+        val gate = GrandTree.shipyardGate
+        if (bot.z != 0 || bot.x !in gate.x..3004 || bot.y !in 3018..3053) return true
+        return click(2438, gate) && actions.await { bot.x < gate.x && !bot.isLocked }
+    }
+
+    private suspend fun collectMonkeyBones(): Boolean {
+        val jungle = Position(2953, 2971)
+        val monkey = actions.npc(132, jungle) ?: return false
+        val spot = monkey.position
+        return actions.loot(MONKEY_BONES, spot) ||
+            (actions.fight(132, spot) { has(MONKEY_BONES) } &&
+                (has(MONKEY_BONES) || actions.loot(MONKEY_BONES, spot, wait = 8_000)))
     }
 
     private suspend fun reachAtoll(): Boolean {
@@ -467,9 +479,10 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         if (onAtoll() || inCaves()) {
             if (!southShore() || !talk(Quest.LUMDO, atollLumdo) { onCrashIsland() }) return false
         }
-        return !onCrashIsland() || talk(Quest.WAYDAR, crashWaydar, "I need to return to your kingdom.") {
-            !onCrashIsland()
-        }
+        if (onCrashIsland() && !talk(Quest.WAYDAR, crashWaydar, "I need to return to your kingdom.") {
+                !onCrashIsland()
+            }) return false
+        return restoreWeapon()
     }
 
     private fun inPalace() = bot.x in 2799..2805 && bot.y in 2759..2766
@@ -500,7 +513,9 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
                              timeout: Long = 75_000, done: () -> Boolean): Boolean {
         val npc = actions.npc(id, at) ?: return false
         if (!approach(npc, policy)) return false
-        return dialogue(options, timeout, done) { bot.output.sendNpcInteraction(1, npc) }
+        return dialogue(options, timeout, done) {
+            handler.interactions.interact(1, npc, policy, actions::live)
+        }
     }
 
     private suspend fun give(item: Int, done: () -> Boolean): Boolean {
@@ -538,22 +553,32 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
     private suspend fun dialogue(options: Array<out String>, timeout: Long, done: () -> Boolean,
                                  start: suspend () -> Boolean): Boolean {
         val previous = bot.dialogues
+        val previousPage = bot.overlays.getOverlay(DialogueInterface::class.java)
         val reflex = bot.reflex.isDisableDialogueReflex
         var queue: DialogueQueue? = null
         var last: DialogueInterface? = null
         var clickTick = 0L
+        var attempts = 1
         val chosen = mutableSetOf<String>()
         try {
             bot.reflex.isDisableDialogueReflex = true
             if (!start()) return false
+            var tryAgain = bot.world.currentTick + 8
             return withTimeoutOrNull(timeout) {
                 while (actions.live()) {
                     if (done() && !bot.isLocked && !MmScenes.isWatching(bot)) return@withTimeoutOrNull true
                     val current = bot.overlays.getOverlay(DialogueInterface::class.java)
                     val active = bot.dialogues
-                    if (!bot.isLocked && current != null && active != null && active !== previous &&
-                        active.owns(current) && (last !== current || bot.world.currentTick >= clickTick)) {
-                        queue = active
+                    if (last == null && attempts < 3 && !bot.overlays.hasWindow() && !bot.isLocked &&
+                        !MmScenes.isWatching(bot) && bot.world.currentTick >= tryAgain) {
+                        attempts++
+                        if (!start()) return@withTimeoutOrNull false
+                        tryAgain = bot.world.currentTick + 8
+                    }
+                    if (!bot.isLocked && current != null && current !== previousPage &&
+                        (active == null || active !== previous && (active.owns(current) || last != null)) &&
+                        (last !== current || bot.world.currentTick >= clickTick)) {
+                        if (active?.owns(current) == true) queue = active
                         val sent = if (current is OptionDialogue) {
                             if (current === last) {
                                 delay(100)
@@ -576,7 +601,10 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
             bot.reflex.isDisableDialogueReflex = reflex
             val ownedQueue = queue
             if (ownedQueue != null && ownedQueue === bot.dialogues &&
-                ownedQueue.owns(bot.overlays.getOverlay(DialogueInterface::class.java))) bot.overlays.closeWindows()
+                ownedQueue.owns(bot.overlays.getOverlay(DialogueInterface::class.java))) {
+                bot.overlays.closeWindows()
+                if (bot.dialogues === ownedQueue) bot.resetDialogues()
+            }
         }
     }
 }

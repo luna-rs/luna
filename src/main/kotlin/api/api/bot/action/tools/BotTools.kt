@@ -406,7 +406,6 @@ object BotTools {
         bot.log("Tools: wants ${name(plan.tool)} for about ${plan.price} coins, trying ${way.name}" +
             (if (state.tried.size > 1) " next" else "") + " (${kind.name.lowercase()}).")
         val tool = plan.tool
-        val price = plan.price
         val market = plan.market
         return BotCoordinator { owner ->
             owner.tools.concluded = false

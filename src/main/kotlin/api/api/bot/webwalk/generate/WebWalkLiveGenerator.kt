@@ -258,7 +258,8 @@ object WebWalkLiveGenerator {
                     obj.position.z == 0 -> nativeDoorPassage(obj, climbs)
                 obj.id in Entrance.BY_ID || obj.id in RopeEntranceCrossing.entrances -> entrance(obj, climbs, report)
                 billTeachLadder != null -> ladder(obj, climbs, report, setOf(billTeachLadder))
-                def.name == "Ladder" || def.id() == PHASMATYS_BREWERY_LADDER -> ladder(obj, climbs, report)
+                def.name == "Ladder" || def.id() == PHASMATYS_BREWERY_LADDER ||
+                    LadderType.isBamboo(def.id()) -> ladder(obj, climbs, report)
                 def.name in StairDestination.NAMES -> stairs(obj, climbs, report)
                 obj.id in trapdoors -> trapdoor(obj, trapdoors.getValue(obj.id), climbs, report)
                 obj.id in BillTeachRouteGenerator.plankIds -> billTeachPlanks += obj

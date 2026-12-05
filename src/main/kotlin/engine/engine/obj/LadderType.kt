@@ -146,5 +146,7 @@ enum class LadderType(val refusal: String? = null) {
                 else -> DOWN
             }
         }
+
+        internal fun isBamboo(id: Int): Boolean = id == 4743 || id == 4744 || id in 4772..4779
     }
 }

@@ -13,7 +13,7 @@ import io.luna.game.model.mob.dialogue.DialogueUtils
 /**
  * Opens a conversation written with [build].
  */
-internal fun Player.talk(build: DialogueQueueBuilder.() -> Unit) = newDialogue().apply(build).open()
+internal fun Player.talk(build: DialogueQueueBuilder.() -> Unit) = newDialogue().apply(build).openQueued()
 
 /**
  * Runs [action] as the line before it comes up, so progress is kept by a player who reads no further.

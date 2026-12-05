@@ -55,7 +55,8 @@ class MakeToolScript(bot: Bot, private val tool: Int, private val item: Smithing
             it.skill == Skill.SMITHING && tool in it.outputs
         }?.describe?.invoke(bot) ?: return done()
         val plan = ProductionPlan(recipe, training = true, operations = 1, maximumCoins = 0L,
-            maximumUnitPrices = emptyMap(), deadline = System.currentTimeMillis() + SMITH.inWholeMilliseconds,
+            maximumUnitPrices = (recipe.materials.keys + recipe.tools).associateWith { 1L },
+            deadline = System.currentTimeMillis() + SMITH.inWholeMilliseconds,
             fixedTrainingBatch = true, allowAcquisition = false)
         smithed = true
         bot.log("Tools: smithing ${BotTools.name(tool)}.")
