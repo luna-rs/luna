@@ -9,6 +9,7 @@ import game.player.Sound;
 import io.luna.Luna;
 import io.luna.LunaContext;
 import io.luna.game.LogoutService;
+import io.luna.game.TickTimer;
 import io.luna.game.event.impl.DamageReceivedEvent;
 import io.luna.game.event.impl.LoginEvent;
 import io.luna.game.event.impl.LogoutEvent;
@@ -299,6 +300,11 @@ public class Player extends Mob {
      * Stopwatch tracking how long this player has been online for the current session.
      */
     private final Stopwatch timeOnline = Stopwatch.createUnstarted();
+
+    /**
+     * Tracks the current period of client-reported inactivity. Accessed on the game thread.
+     */
+    private final TickTimer idleTimer = new TickTimer(world);
 
     /**
      * The combat context holding important combat data.
@@ -1458,6 +1464,20 @@ public class Player extends Mob {
      */
     public Stopwatch getTimeOnline() {
         return timeOnline;
+    }
+
+    /**
+     * @return The timer used by the idle logout handler.
+     */
+    public TickTimer getIdleTimer() {
+        return idleTimer;
+    }
+
+    /**
+     * Clears the current period of inactivity after player input.
+     */
+    public void resetIdleTimer() {
+        idleTimer.reset();
     }
 
     /**

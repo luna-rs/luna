@@ -152,6 +152,7 @@ public class GameClient extends Client<GameMessage> {
      * </p>
      */
     public void handleDecodedMessages() {
+        boolean simulated = this instanceof BotClient;
         int processed = 0;
         GameMessage msg;
         while (processed++ < MAX_READ_MESSAGES && (msg = pendingReadMessages.poll()) != null) {
@@ -161,12 +162,16 @@ public class GameClient extends Client<GameMessage> {
                     logger.warn("No assigned reader for opcode {}, size {}", msg.getOpcode(), msg.getSize());
                     continue;
                 }
-                if (!(this instanceof BotClient) &&
+                if (!simulated &&
                         player instanceof Bot controller && controller.isAutomationActive() &&
                         PlayerAutomation.interrupts(reader)) {
                     controller.stopAutomation();
                 }
-                reader.submitMessage(player, msg);
+                if (simulated) {
+                    reader.submitSimulatedMessage(player, msg);
+                } else {
+                    reader.submitMessage(player, msg);
+                }
             } catch (Exception e) {
                 logger.error("Error reading packet {}.", msg.getOpcode(), e);
             } finally {

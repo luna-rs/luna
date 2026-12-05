@@ -1,8 +1,15 @@
 package io.luna.net.msg;
 
 import io.luna.game.event.Event;
+import io.luna.game.event.impl.ArrangeItemEvent;
+import io.luna.game.event.impl.CloseInterfaceEvent;
 import io.luna.game.event.impl.ControllableEvent;
+import io.luna.game.event.impl.ContinueDialogueEvent;
+import io.luna.game.event.impl.DesignPlayerEvent;
+import io.luna.game.event.impl.FlashingTabClickEvent;
 import io.luna.game.event.impl.InteractableEvent;
+import io.luna.game.event.impl.NumberInputEvent;
+import io.luna.game.event.impl.TextInputEvent;
 import io.luna.game.event.impl.VoidEvent;
 import io.luna.game.event.impl.WalkingEvent;
 import io.luna.game.model.Entity;
@@ -10,6 +17,8 @@ import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.interact.InteractionAction;
 import io.luna.game.model.mob.interact.InteractionActionListener;
 import io.luna.net.client.Client;
+import io.luna.net.msg.in.ArrowKeyMessageReader;
+import io.luna.net.msg.in.MouseClickMessageReader;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -99,6 +108,20 @@ public abstract class GameMessageReader<E extends Event> {
      * @param msg The raw game message.
      */
     public final void submitMessage(Player player, GameMessage msg) {
+        submitMessage(player, msg, true);
+    }
+
+    /**
+     * Dispatches an in-memory bot message without recording human activity.
+     *
+     * @param player The player entity that produced the simulated message.
+     * @param msg The simulated game message.
+     */
+    public final void submitSimulatedMessage(Player player, GameMessage msg) {
+        submitMessage(player, msg, false);
+    }
+
+    private void submitMessage(Player player, GameMessage msg, boolean trackActivity) {
         try {
             // Decode event object from raw client data.
             if (msg.getPayload().refCnt() == 0 || !msg.canDispatch()) {
@@ -106,20 +129,29 @@ public abstract class GameMessageReader<E extends Event> {
             }
             E event = decode(player, msg);
 
+            if (event == VoidEvent.INSTANCE) {
+                // Canvas clicks and camera keys carry input even though they have no game event.
+                if (trackActivity && (this instanceof MouseClickMessageReader || this instanceof ArrowKeyMessageReader)) {
+                    player.resetIdleTimer();
+                }
+                return;
+            }
+
             // Validate the event with the decoder and the current controller if needed.
-            if (event != VoidEvent.INSTANCE && validate(player, event) && !isLocked(player, event)) {
-                if (event instanceof ControllableEvent) {
-                    if (!player.getControllers().checkEvent((ControllableEvent) event)) {
-                        return;
-                    }
-                }
-                // Handle it and post to plugins.
-                handle(player, event);
-                if (event instanceof InteractableEvent) {
-                    handleInteractableEvent(player, event);
-                } else {
-                    player.getPlugins().post(event);
-                }
+            if (!validate(player, event) || isLocked(player, event) ||
+                    event instanceof ControllableEvent controllable && !player.getControllers().checkEvent(controllable)) {
+                return;
+            }
+            if (trackActivity && isPlayerActivity(event)) {
+                player.resetIdleTimer();
+            }
+
+            // Handle it and post to plugins.
+            handle(player, event);
+            if (event instanceof InteractableEvent) {
+                handleInteractableEvent(player, event);
+            } else {
+                player.getPlugins().post(event);
             }
         } catch (Exception e) {
 
@@ -127,6 +159,19 @@ public abstract class GameMessageReader<E extends Event> {
             logger.error("{} failed in reading game message.", player, e);
             player.disconnect();
         }
+    }
+
+    /**
+     * Determines whether an accepted event represents player input for the idle timer.
+     *
+     * @param event The decoded and validated event.
+     * @return Whether the event resets the idle timer.
+     */
+    protected boolean isPlayerActivity(E event) {
+        return event instanceof ControllableEvent || event instanceof ArrangeItemEvent ||
+                event instanceof CloseInterfaceEvent || event instanceof ContinueDialogueEvent ||
+                event instanceof DesignPlayerEvent || event instanceof FlashingTabClickEvent ||
+                event instanceof NumberInputEvent || event instanceof TextInputEvent;
     }
 
     /**
