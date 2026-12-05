@@ -170,7 +170,8 @@ object BotTradeManager {
      * @return Candidate items for the bot's side of the trade.
      */
     fun computeOfferItems(bot: Bot, priceStrategy: BotTradePrice, purpose: BotTradePurpose,
-                          nativeTrade: Boolean = false, routineSale: Boolean = false): List<BotTradeItem> {
+                          nativeTrade: Boolean = false, routineSale: Boolean = false,
+                          suppliesOnly: Boolean = false): List<BotTradeItem> {
         return when (purpose) {
             BotTradePurpose.BUY, BotTradePurpose.MERCHANT_BUY -> {
                 // Buyers may pay with coins and eligible surplus stock, never retained equipment or supplies.
@@ -187,13 +188,17 @@ object BotTradeManager {
 
             // Sellers offer whatever they're selling.
             BotTradePurpose.SELL, BotTradePurpose.MERCHANT_SELL -> {
-                val candidates = computeSellItems(bot, priceStrategy, purpose)
+                val candidates = computeSellItems(bot, priceStrategy, purpose).let { items ->
+                    if (suppliesOnly) items.filter(::bulkSupply) else items
+                }
                 val stock = if (purpose == BotTradePurpose.MERCHANT_SELL || bot.preferences.isMerchant) {
                     BotTradeSelection.merchantSales(candidates.map { quote ->
                         if (canSellAsStack(quote.item.itemDef)) quote
                         else BotTradeItem(Item(quote.item.id, 1), quote.price, quote.purpose, bot)
-                    }, nativeTrade = nativeTrade)
-                } else if (nativeTrade) candidates.filter { hasNativeSaleStock(bot, it.item.id, it.item.amount) }
+                    }, nativeTrade = nativeTrade, bulkSupplies = routineSale)
+                } else if (nativeTrade) candidates.filter {
+                    hasNativeSaleStock(bot, it.item.id, it.item.amount) || routineSale && bulkSupply(it)
+                }
                 else candidates
                 if (routineSale) sizeRoutineSales(bot, stock) else stock
             }
@@ -201,23 +206,38 @@ object BotTradeManager {
     }
 
     /**
-     * Chooses how much surplus the seller takes to market. Selling a smaller lot still needs to leave
-     * a qualifying direct offer.
+     * Sizes direct market lots against funded buyers and competing advertisements.
      */
     private fun sizeRoutineSales(bot: Bot, stock: List<BotTradeItem>): List<BotTradeItem> {
-        if (stock.isEmpty() || BotActivityWeights.needsStarterCoins(bot) ||
-            bot.bank.computeRemainingSize() <= BotBankSpace.START_FREE_SLOTS) return stock
-        if (BotMerchantCapital.active(bot)) {
-            val capital = BotMerchantCapital.snapshot(bot)
-            if (capital.cashRecovery || capital.stockHeavy) return stock
+        val fullSurplus by lazy {
+            BotActivityWeights.needsStarterCoins(bot) || bot.bank.computeRemainingSize() <= BotBankSpace.START_FREE_SLOTS ||
+                BotMerchantCapital.active(bot) && BotMerchantCapital.snapshot(bot).let { it.cashRecovery || it.stockHeavy }
         }
+        val traders by lazy { NativeOutputDemand.traders(bot).toList() }
+        val bids by lazy { traders.mapNotNull { it.nativeProfitBid() }.groupBy { it.item.id } }
         val fraction = BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)
-        return stock.map { quote ->
+        return stock.mapNotNull { quote ->
+            val id = quote.item.id
+            if (bulkSupply(quote)) {
+                if (quote.price < 1L) return@mapNotNull null
+                val limit = BotSupplyLots.limit(id, quote.price)
+                val funded = bids[id].orEmpty().filter { it.price >= quote.price }
+                    .sumOf { it.item.amount.toLong() }.coerceAtMost(limit.toLong()).toInt()
+                val advertised = traders.mapNotNull { it.profitGatheringSupply(id) }.filter { it.price <= quote.price }
+                    .sumOf { it.item.amount.toLong() }.coerceAtMost(limit.toLong()).toInt()
+                val amount = BotSupplyLots.saleQuantity(quote.item.amount, limit, funded, advertised)
+                return@mapNotNull if (amount >= BotSupplyLots.MIN_LOT)
+                    BotTradeItem(Item(id, amount), quote.price, quote.purpose, bot) else null
+            }
+            if (fullSurplus) return@mapNotNull quote
             val amount = (quote.item.amount * fraction).toInt().coerceAtLeast(1)
-            if (amount == quote.item.amount || !hasNativeSaleStock(bot, quote.item.id, amount)) quote
-            else BotTradeItem(Item(quote.item.id, amount), quote.price, quote.purpose, bot)
+            if (amount == quote.item.amount || !hasNativeSaleStock(bot, id, amount)) quote
+            else BotTradeItem(Item(id, amount), quote.price, quote.purpose, bot)
         }
     }
+
+    internal fun bulkSupply(quote: BotTradeItem): Boolean = quote.item.amount >= BotSupplyLots.MIN_LOT &&
+        BotSupplyLots.isSupply(quote.item.id) && canSellAsStack(quote.item.itemDef)
 
     /**
      * Checks a direct sale's available quantity at the economy guide price for the base item.

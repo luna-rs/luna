@@ -56,6 +56,7 @@ object BotAim {
     /**
      * @return Whether a stint owns the current aim, including time between its native steps.
      */
+    @JvmStatic
     fun inStint(bot: Bot): Boolean = bot.stint != null
 
     /**

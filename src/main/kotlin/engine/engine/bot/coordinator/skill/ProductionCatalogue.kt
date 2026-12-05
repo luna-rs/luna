@@ -62,13 +62,13 @@ internal object ProductionCatalogue {
      */
     data class Entry(val skill: Int, val describe: (Bot) -> ProductionRecipe?,
                      val create: (Bot, Duration) -> InventoryBotScript, val outputs: Set<Int>, val inputs: Set<Int>,
-                     val profitOnly: Boolean = false)
+                     val profitOnly: Boolean = false, val minimumLevel: Int? = null)
 
     private fun materials(items: List<Item>): Map<Int, Int> = items.groupBy { it.id }
         .mapValues { (_, values) -> values.sumOf { it.amount } }
 
     private fun fixed(recipe: ProductionRecipe, create: (Bot, Duration) -> InventoryBotScript) =
-        Entry(recipe.skill, { recipe }, create, recipe.products.keys, recipe.materials.keys)
+        Entry(recipe.skill, { recipe }, create, recipe.products.keys, recipe.materials.keys, minimumLevel = recipe.level)
 
     private fun recipe(key: String, skill: Int, level: Int, inputs: List<Item>, output: Int,
                        experience: Double, tools: Set<Int> = emptySet(), amount: Int = 1) =
@@ -87,7 +87,8 @@ internal object ProductionCatalogue {
                     val failedXp = floor((gem.exp * 10 + 2) / 4) / 10
                     recipe("gem:${gem.name}", SKILL_CRAFTING, gem.level, listOf(Item(gem.uncut)), gem.cut,
                         gem.exp * rate + failedXp * (1 - rate), setOf(Gem.CHISEL)).copy(productProbability = rate)
-                }, { bot, duration -> CutGemBotScript(bot, gem, duration) }, setOf(gem.cut), setOf(gem.uncut)))
+                }, { bot, duration -> CutGemBotScript(bot, gem, duration) }, setOf(gem.cut), setOf(gem.uncut),
+                    minimumLevel = gem.level))
             }
             HideArmor.ALL.forEach { armor ->
                 add(fixed(recipe("hide:${armor.name}", SKILL_CRAFTING, armor.level,

@@ -88,6 +88,11 @@ public final class BotMemory {
     private final BotGoalsMemory goals;
 
     /**
+     * Materials the bot expects to use when it returns to a skill.
+     */
+    private final BotSupplyMemory supplies;
+
+    /**
      * How things have been going for the bot.
      */
     private final BotOutlookMemory outlook;
@@ -151,11 +156,12 @@ public final class BotMemory {
         places = new BotPlacesMemory(this);
         diary = new BotDiaryMemory(this);
         goals = new BotGoalsMemory(this);
+        supplies = new BotSupplyMemory(this);
         outlook = new BotOutlookMemory(this);
         knowHow = new BotKnowHowMemory(this);
         self = new BotSelfMemory(this);
         hours = new BotHoursMemory(this);
-        parts = List.of(people, places, diary, goals, outlook, knowHow, self, hours);
+        parts = List.of(people, places, diary, goals, outlook, knowHow, self, hours, supplies);
     }
 
     /**
@@ -215,6 +221,13 @@ public final class BotMemory {
      */
     public BotGoalsMemory getGoals() {
         return goals;
+    }
+
+    /**
+     * @return The bot's saved training supplies.
+     */
+    public BotSupplyMemory getSupplies() {
+        return supplies;
     }
 
     /**

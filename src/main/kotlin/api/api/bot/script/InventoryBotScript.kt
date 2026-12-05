@@ -10,6 +10,7 @@ import api.bot.action.sourcesForStock
 import api.bot.action.stockForms
 import api.bot.action.stockIdFor
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.action.trading.BotReusableItems
 import api.bot.Suspendable.naturalDexterityDelay
 import api.bot.Suspendable.waitFor
@@ -17,13 +18,13 @@ import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.zone.SubZone
 import api.predef.itemDef
 import api.predef.SKILL_RUNECRAFTING
-import api.predef.SKILL_COOKING
 import api.bot.social.SocialBotScript
 import api.predef.ext.*
 import com.google.gson.JsonObject
 import com.google.gson.JsonArray
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.bot.coordinator.skill.BotProductionPlanner
+import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.bot.economy.BotProductionMetrics
 import engine.bot.economy.BotProductionMetrics.Reason
 import engine.bot.economy.BotProductionMetrics.Source
@@ -295,6 +296,8 @@ abstract class InventoryBotScript(
         }
         val items = tools.map { Item(it) } + materials
         productionTools = tools
+        if (requestMissing && !ownedSuppliesOnly && productionPlan == null && !bot.profitMode)
+            BotTrainingSupplies.remember(bot, trainingGoal ?: trainingSkill, materials, tools, carriedBatch = true)
         if (!ownedSuppliesOnly && productionPlan == null)
             BotTradeIntentions.recordSupplies(bot, materials, tools, stockTarget = 1_000)
         if (!bot.ownsProductionSupplies(materials, tools)) {
@@ -527,6 +530,9 @@ abstract class InventoryBotScript(
             recordProductionOutcome(Reason.WITHDRAWAL_FAILED)
             return false
         }
+        if (planned == null && startup?.allowAcquisition != true && !bot.profitMode)
+            BotTrainingSupplies.remember(bot, trainingGoal ?: trainingSkill, withdraw, productionTools,
+                carriedBatch = startup != null)
         return true
     }
 
@@ -751,6 +757,11 @@ abstract class InventoryBotScript(
     protected open fun onPlannedAcquisition(plan: ProductionPlan) {}
 
     private suspend fun preparePlannedSupplies(plan: ProductionPlan): Boolean {
+        if (plan.training && plannedGoalAvailable()) {
+            val recipe = ProductionChainEconomics.aggregate(plan.stages)
+            if (recipe != null) BotTrainingSupplies.remember(bot, plan.goalSkill,
+                recipe.materials.map { (id, amount) -> Item(id, amount) }, recipe.tools)
+        }
         if (!plan.allowAcquisition) {
             if (!plannedGoalAvailable()) return false
             if (!BotProductionPlanner.remainsUseful(bot, plan)) {
@@ -820,17 +831,6 @@ abstract class InventoryBotScript(
             stopPlannedProduction(if (System.currentTimeMillis() >= plan.supplyDeadline)
                 Reason.ACQUISITION_EXHAUSTED else Reason.CANCELLED)
             return false
-        }
-        if ((plan.recipe.skill == SKILL_COOKING || plan.recipe.skill == SKILL_RUNECRAFTING ||
-                plan.saleGuard != null || plan.fixedTrainingBatch) && !plan.shopAttempted &&
-            plan.remainingCoins > 0L &&
-            plan.targets().any { (id, target) -> owned(id) < target &&
-                BotSupplySources.quote(bot, id, (target.toLong() - owned(id)).coerceAtMost(100L).toInt())?.let {
-                    it.maximumUnitPrice <= (plan.maximumUnitPrices[id] ?: 0L) &&
-                        it.maximumUnitPrice <= plan.remainingCoins
-                } == true }) {
-            if (!buyFromShops()) return false
-            if (!needsRunecraftingSupplies() && ready()) return true
         }
         for ((id, target) in plan.targets()) {
             if (owned(id) >= target || !plan.attemptedMarketItems.add(id)) continue

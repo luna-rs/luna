@@ -1,6 +1,7 @@
 package game.bot.scripts.skills
 
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.script.BotScript.ActionSafety
 import api.predef.SKILL_AGILITY
 import api.predef.SKILL_STRENGTH
@@ -86,9 +87,11 @@ internal class AgilitySummerPies(private val bot: Bot, private val course: Agili
      */
     fun requestSupplies() {
         if (requested || !stockUseful()) return
-        if (PORTIONS.sumOf { bot.itemTracker.count(it).toLong() } >= CARRIED_PIES) return
-        BotTradeIntentions.recordSupplies(bot, listOf(Item(Food.SUMMER_PIE.id, CARRIED_PIES)), stockTarget = STOCK_TARGET)
         requested = true
+        val supply = listOf(Item(Food.SUMMER_PIE.id, CARRIED_PIES))
+        BotTrainingSupplies.remember(bot, SKILL_AGILITY, supply)
+        if (PORTIONS.sumOf { bot.itemTracker.count(it).toLong() } >= CARRIED_PIES) return
+        BotTradeIntentions.recordSupplies(bot, supply, stockTarget = STOCK_TARGET)
     }
 
     /**

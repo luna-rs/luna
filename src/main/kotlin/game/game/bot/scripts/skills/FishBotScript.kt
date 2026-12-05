@@ -6,6 +6,7 @@ import api.bot.action.BotPotionTrip
 import api.bot.script.BotAim
 import api.bot.script.ProfitGatheringGoal
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotScript
@@ -23,6 +24,7 @@ import com.google.gson.JsonObject
 import engine.bot.coordinator.skill.CookingScriptFactory
 import game.bot.scripts.GiantMoleTrip
 import game.bot.scripts.trading.NativeProductionSaleScript
+import game.bot.scripts.trading.TradeBotScript
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.skill.fishing.catchFish.Fish
 import game.skill.fishing.catchFish.CatchFishAction
@@ -284,6 +286,8 @@ class FishBotScript(
     private fun usefulFishingPotion(): Boolean = !gatherKarambwanBait && reserveCatchTarget == 0 && bot.fishing.staticLevel < 99 &&
         duration >= 2.minutes && selectedTool.fish.any { it.level <= bot.fishing.staticLevel + 3 }
 
+    private var attemptedBaitTrade = false
+
     override fun prepareOptionalSuppliesAtStart(): Boolean = usefulFishingPotion() &&
         Potion.FISHING_POTION.doses.none { bot.inventory.contains(it) } && BotPotionSupport.owns(bot, Potion.FISHING_POTION)
 
@@ -296,7 +300,18 @@ class FishBotScript(
             }
         }
         val baitId = baitId
-        if (baitId != null && baitId !in bot.itemTracker) {
+        if (trainingGoal == SKILL_FISHING)
+            BotTrainingSupplies.remember(bot, SKILL_FISHING, listOfNotNull(baitId?.let { Item(it, 50) }))
+        val needsBait = baitId != null && !(selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id in bot.inventory)
+        if (baitId != null && needsBait && ProfitGatheringGoal.physical(bot, baitId) == 0L) {
+            if (!attemptedBaitTrade && profitGathering == null && reserveCatchTarget == 0) {
+                attemptedBaitTrade = true
+                val deadline = System.currentTimeMillis() + 60_000L
+                TradeBotScript.buySpecific(bot, baitId, 100, deadline)?.let {
+                    bot.scriptStack.pushHead(it)
+                    return
+                }
+            }
             bot.log("We do not have the required bait to use this tool.")
             stop()
             if (profitGathering != null || reserveCatchTarget > 0) return
@@ -310,10 +325,17 @@ class FishBotScript(
             return
         }
 
-        if (baitId != null && (!handler.banking.withdraw(Item(baitId, minOf(250, bot.bank.computeAmountForId(baitId)))) ||
-            baitId !in bot.inventory)) {
-            stop()
-            return
+        if (baitId != null && needsBait && baitId !in bot.inventory) {
+            val note = itemDef(baitId).notedId.orElse(-1)
+            if (note >= 0 && note in bot.inventory && !handler.banking.deposit(Item(note, bot.inventory.computeAmountForId(note)))) {
+                stop()
+                return
+            }
+            val amount = minOf(250, bot.bank.computeAmountForId(baitId))
+            if (amount < 1 || !handler.banking.withdrawUnnoted(Item(baitId, amount)) || baitId !in bot.inventory) {
+                stop()
+                return
+            }
         }
         if (usefulFishingPotion() && bot.inventory.computeRemainingSize() >= 8) {
             val budget = BotPotionSupport.skillingBudget(bot)

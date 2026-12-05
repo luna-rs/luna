@@ -1,6 +1,9 @@
 package api.bot.action
 
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
+import api.predef.SKILL_MAGIC
+import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import api.predef.ext.totalItemAmount
 import io.luna.game.model.item.Item
 import io.luna.game.model.def.EquipmentDefinition
@@ -29,7 +32,9 @@ internal class MagicSupplyPreparation(private val bot: Bot) {
         })
         fun ready() = minimum.all { (id, amount) -> bot.totalItemAmount(id) >= amount }
         val gear = targets.keys.filter { EquipmentDefinition.ALL.get(it).isPresent }.toSet()
-        BotTradeIntentions.recordSupplies(bot, targets.map { (id, amount) -> Item(id, amount) }, tools = gear)
+        val supplies = targets.map { (id, amount) -> Item(id, amount) }
+        if (!bot.profitMode) BotTrainingSupplies.remember(bot, SKILL_MAGIC, supplies, gear)
+        BotTradeIntentions.recordSupplies(bot, supplies, tools = gear)
         targets.forEach { (id, amount) -> bot.preferences.raiseWantedItemTarget(id, amount) }
         if (ready()) {
             deadline = 0L

@@ -2,6 +2,7 @@ package game.bot.scripts.skills
 
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
@@ -11,6 +12,7 @@ import com.google.gson.JsonObject
 import engine.bot.coordinator.skill.PrayerBonePurchases
 import engine.bot.coordinator.skill.PrayerScriptFactory
 import game.skill.prayer.Bone
+import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -83,6 +85,7 @@ internal class PrayerPurchaseBotScript private constructor(
         if (plan != null && id != null) {
             if (!attempted && System.currentTimeMillis() < plan.supplyDeadline) {
                 attempted = true
+                BotTrainingSupplies.remember(bot, SKILL_PRAYER, listOf(Item(id, plan.target(id) - initialStock)))
                 BotTradeIntentions.recordProductionPlan(bot, plan, this)
                 if (handler.shop.obtainWantedItem(plan, id, plan.target(id), duration)) return false
             }

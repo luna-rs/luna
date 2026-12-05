@@ -1,12 +1,14 @@
 package io.luna.game.model.mob.bot.brain;
 
 import api.bot.action.food.BotFood;
+import api.bot.action.trading.BotTrainingSupplies;
 import api.bot.script.BotAim;
 import api.bot.script.BotGoals;
 import api.bot.script.BotScript;
 import api.bot.action.BotBankSpace;
 import engine.bot.coordinator.BankResourceCoordinator;
 import engine.bot.coordinator.GeneralProfitCoordinator;
+import engine.bot.coordinator.MerchantingCoordinator;
 import engine.bot.coordinator.MinigameCoverage;
 import engine.bot.coordinator.ScavengingCoordinator;
 import engine.bot.coordinator.RuneRunningCoordinator;
@@ -118,6 +120,7 @@ public class BotBrain {
         if (stillDeciding(bot)) {
             return null;
         }
+        BotTrainingSupplies.review(bot);
         if (CannonBotSupport.needsRecovery(bot)) {
             return owner -> owner.getScriptStack().push(new RecoverCannonBotScript(owner));
         }
@@ -178,6 +181,12 @@ public class BotBrain {
         BotScript minigame = MinigameCoverage.idleScript(bot);
         if (minigame != null) {
             return session(BotActivity.MINIGAMES, owner -> owner.getScriptStack().push(minigame));
+        }
+        if (!BotAim.inStint(bot)) {
+            BotScript supplyVisit = MerchantingCoordinator.nearbySupplies(bot);
+            if (supplyVisit != null) {
+                return owner -> owner.getScriptStack().push(supplyVisit);
+            }
         }
         BotCoordinator aim = BotAim.select(bot);
         if (aim != null) {

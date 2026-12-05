@@ -10,6 +10,7 @@ import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.webwalk.plan.BankAccess
 import api.attr.Attr
 import api.attr.getValue
@@ -396,6 +397,8 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             prepared = false
         }
         if (role != Role.SMELTER || pendingWork()) return retireSupplies()
+        if (trainingGoal == SKILL_SMITHING)
+            BotTrainingSupplies.remember(bot, SKILL_SMITHING, BlastFurnace.ingredients(selectedBar), carriedBatch = true)
         val purchase = supplyPlan
         if (purchase == null && plan() != null) return true
         val acquisition = purchase ?: BlastFurnaceSupplies.create(bot, selectedBar, tools(bot, role),

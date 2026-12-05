@@ -3,12 +3,15 @@ package game.bot.scripts.skills
 import api.bot.action.BotActionHandler
 import api.bot.action.BotFarmingActionHandler
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotTradePurpose
 import api.bot.action.trading.BotMerchantValuation
 import api.bot.script.BotScript
 import api.bot.zone.SubZone
 import api.predef.world
+import api.predef.SKILL_FARMING
+import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import game.skill.farming.Farming
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
@@ -54,6 +57,7 @@ object FarmingSupplyPreparation {
             Farming.SECATEURS, Farming.MAGIC_SECATEURS, Farming.EMPTY_WATERING_CAN) + Farming.WATERING_CANS
         val requirements = items.groupBy { it.id }.map { (id, entries) -> Item(id, entries.maxOf { it.amount }) }
             .sortedBy { it.id !in tools }
+        if (!bot.profitMode) BotTrainingSupplies.remember(bot, SKILL_FARMING, requirements, tools)
         BotTradeIntentions.recordSupplies(bot, requirements, tools.intersect(requirements.map { it.id }.toSet()),
             stockTarget = requirements.maxOfOrNull { it.amount } ?: 1)
         return withTimeoutOrNull(minOf(120.seconds, budget)) {

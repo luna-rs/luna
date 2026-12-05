@@ -5,6 +5,7 @@ import game.content.dwarfMulticannon.DwarfMulticannon
 import api.predef.ext.totalItemAmount
 
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.boss.BossTarget
 import api.bot.boss.BossReadiness
 import api.bot.boss.BossRecruitment
@@ -1022,8 +1023,11 @@ open class NpcCombatScript(bot: Bot,
             return
         }
         val ammo = if (purpose == BotGearPurpose.RANGED) selected.gear[Equipment.AMMUNITION] ?: weapon else null
-        if (ammo != null) BotTradeIntentions.recordSupplies(bot,
-            listOf(Item(ammo, 100)), stockTarget = 1_000)
+        if (ammo != null) {
+            val rounds = listOf(Item(ammo, 100))
+            BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 1_000)
+            if (trainingGoal != null) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
+        }
         if (purpose == BotGearPurpose.RANGED) {
             if (ammo == null || (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory &&
                     !handler.banking.withdraw(Item(ammo, 500)))) {

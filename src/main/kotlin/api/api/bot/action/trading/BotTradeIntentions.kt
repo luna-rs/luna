@@ -127,6 +127,7 @@ object BotTradeIntentions {
      */
     fun supplyDemandIds(bot: Bot, now: Long = System.currentTimeMillis()): Set<Int> = buildSet {
         addAll(livePlans(bot, now).keys)
+        addAll(BotTrainingSupplies.stock(bot, now).keys)
         BotFoodDemand.selectedId(bot)?.let { add(it) }
         for (family in BotPotionDemand.requestedPotionFamilies(bot, now))
             add(if (game.skill.herblore.makePotion.FinishedPotion.entries.any { it.id == family.threeDose })
@@ -273,6 +274,7 @@ object BotTradeIntentions {
      */
     fun hasLiteralSupplyDemand(bot: Bot, id: Int, now: Long = System.currentTimeMillis()): Boolean =
         livePlans(bot, now)[id]?.target?.let { it > 0 } == true || explicitSupplyPlan(bot, id) != null ||
+            id in BotTrainingSupplies.stock(bot, now) ||
             activeProductionPlan(bot, now)?.target(id)?.let { it > 0 } == true
 
     /**
@@ -280,6 +282,7 @@ object BotTradeIntentions {
      */
     fun literalSupplyTarget(bot: Bot, id: Int, now: Long = System.currentTimeMillis()): Int =
         maxOf(bot.attributes()[plans.attr][id]?.takeIf { it.expires > now }?.target ?: 0,
+            BotTrainingSupplies.stock(bot, now)[id]?.target() ?: 0,
             explicitSupplyPlan(bot, id)?.target ?: 0,
             activeProductionPlan(bot, now)?.target(id) ?: 0)
 
@@ -287,7 +290,8 @@ object BotTradeIntentions {
      * Personal exact requirements exclude the current manufacturing plan's own inputs and future proceeds.
      */
     fun hasUnmetPersonalSupplyDemand(bot: Bot, id: Int, now: Long = System.currentTimeMillis()): Boolean =
-        maxOf(livePlans(bot, now)[id]?.target ?: 0, explicitSupplyPlan(bot, id)?.target ?: 0) > bot.totalItemAmount(id)
+        maxOf(livePlans(bot, now)[id]?.target ?: 0, explicitSupplyPlan(bot, id)?.target ?: 0,
+            BotTrainingSupplies.stock(bot, now)[id]?.target() ?: 0) > bot.totalItemAmount(id)
 
     /**
      * Personal native acquisition can pursue an unmet aspiration without implying a funded resale buyer.
@@ -552,6 +556,7 @@ object BotTradeIntentions {
         val attributes = bot.attributes()
         val plan = attributes[plans.attr][id]
         var target = maxOf(BotGearDemand.retained(bot)[id] ?: 0, reusableReserve(bot, id), if (plan != null && plan.expires > now) plan.target else 0,
+            BotTrainingSupplies.stock(bot, now)[id]?.target() ?: 0,
             BotSeasonalItems.reserve(bot, id),
             BotPotionDemand.retainedStock(bot)[id] ?: 0, BotFoodDemand.retained(bot, id),
             activeProductionPlan(bot, now)?.let { productionTarget(it, id) } ?: 0,
@@ -579,8 +584,9 @@ object BotTradeIntentions {
      */
     fun supplyDemand(bot: Bot, id: Int, now: Long = System.currentTimeMillis()): WantedItemDefinition? {
         val plan = bot.attributes()[plans.attr][id]?.takeIf { it.expires > now }
-        var minimum = plan?.minimum ?: 0
-        var target = plan?.target ?: 0
+        val future = BotTrainingSupplies.stock(bot, now)[id]
+        var minimum = maxOf(plan?.minimum ?: 0, future?.minimum() ?: 0)
+        var target = maxOf(plan?.target ?: 0, future?.target() ?: 0)
         explicitSupplyPlan(bot, id)?.let { explicit ->
             minimum = maxOf(minimum, explicit.minimum)
             target = maxOf(target, explicit.target)
@@ -618,6 +624,11 @@ object BotTradeIntentions {
      */
     private fun supplyPlans(bot: Bot, now: Long, consumingPlan: ProductionPlan? = null): Map<Int, SupplyPlan> {
         val result = HashMap(livePlans(bot, now))
+        for ((id, stock) in BotTrainingSupplies.stock(bot, now)) {
+            val existing = result[id]
+            result[id] = SupplyPlan(maxOf(stock.minimum(), existing?.minimum ?: 0),
+                maxOf(stock.target(), existing?.target ?: 0), Long.MAX_VALUE)
+        }
         for (id in bot.preferences.explicitWantedItemTargets.keys) {
             val explicit = explicitSupplyPlan(bot, id) ?: continue
             val existing = result[id]

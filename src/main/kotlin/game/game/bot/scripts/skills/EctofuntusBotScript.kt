@@ -6,6 +6,7 @@ import api.attr.setValue
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.predef.*
@@ -173,6 +174,7 @@ class EctofuntusBotScript(
         fun plan(shop: Boolean) = PrayerOuting.select(bot, (deadline - System.currentTimeMillis()) / 600,
             maxWorships = maxWorships, shop = shop, onlyRecipe = bone, preferWorship = preferWorship)
         val batch = plan(true) ?: return null
+        if (batch.raw > 0) BotTrainingSupplies.remember(bot, SKILL_PRAYER, listOf(Item(bone.boneId, batch.raw)))
         if (batch.purchases.isEmpty()) return batch
         val targets = batch.supplies.filter { it.id in batch.purchases }.associate { it.id to it.amount }
         val budget = minOf(120_000L, deadline - System.currentTimeMillis())

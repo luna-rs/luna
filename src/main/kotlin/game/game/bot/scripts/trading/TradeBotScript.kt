@@ -48,6 +48,7 @@ import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotActivity
 import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
 import io.luna.game.model.mob.bot.memory.BotPeopleMemory.Event
+import io.luna.game.model.mob.interact.InteractionPolicy
 import io.luna.game.model.mob.varp.PersistentVarp
 import io.luna.game.persistence.PlayerData
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
@@ -102,7 +103,8 @@ class TradeBotScript(bot: Bot,
                      private val reactivePrevious: BotScript? = null,
                      private val saleTarget: Int? = null,
                      private val fundedSale: NativeProductionSaleScript.SaleData? = null,
-                     private val demandAwareFire: ProductionPlan? = null) :
+                     private val demandAwareFire: ProductionPlan? = null,
+                     private val suppliesOnly: Boolean = false) :
     ZonedBotScript(bot, duration, zone), SocialBotScript {
 
     init {
@@ -252,7 +254,7 @@ class TradeBotScript(bot: Bot,
          */
         fun buySpecific(bot: Bot, id: Int, target: Int, deadlineMillis: Long = 0L,
                         quotedUnitPrice: Long? = null, demandAwareFire: ProductionPlan? = null,
-                        tripPurchase: (() -> Boolean)? = null): TradeBotScript? {
+                        nearby: BotMarketplace? = null, tripPurchase: (() -> Boolean)? = null): TradeBotScript? {
             require(target > 0 && id != COINS)
             if (deadlineMillis > 0L && System.currentTimeMillis() >= deadlineMillis) return null
             if (BotReusableItems.isReusable(id))
@@ -276,7 +278,7 @@ class TradeBotScript(bot: Bot,
             fun create(market: BotMarketplace) = TradeBotScript(bot, BotTradePurpose.BUY, market, 10.minutes,
                 purchaseTarget = Item(id, target), purchasePrice = price, purchaseDeadline = deadlineMillis,
                 tripPurchase = tripPurchase, demandAwareFire = demandAwareFire)
-            for (market in BotMarketplace.entries) {
+            for (market in if (nearby == null) BotMarketplace.entries else listOf(nearby)) {
                 val traders = market.tradingSessions()
                 if (traders.isEmpty()) continue
                 val script = create(market)
@@ -947,12 +949,12 @@ class TradeBotScript(bot: Bot,
         if (reactivePlayer != null) return
         completedExposure?.let { BotMarketExperience.unsuccessful(bot, it) }
         completedExposure = null
+        if (ordinaryVisit) BotMarketCooldown.defer(bot, purpose)
+        if (suppliesOnly) return
         if (capacityBlocked) {
-            if (ordinaryVisit) BotMarketCooldown.defer(bot, purpose)
             storeOverflow()?.let { bot.scriptStack.push(it) }
             return
         }
-        if (ordinaryVisit) BotMarketCooldown.defer(bot, purpose)
         if (saleTarget != null) {
             storeOverflow()?.let { bot.scriptStack.push(it) }
             return
@@ -1103,7 +1105,7 @@ class TradeBotScript(bot: Bot,
             if (other != null) {
                 attemptTrade(other)
                 if (prepared && !forceBanking) tryPlayerTrade()
-            } else approachFundedBuyer()
+            } else approachMarketPartner()
         }
         if (prepared && !forceBanking) {
             sendMessage()
@@ -1112,10 +1114,11 @@ class TradeBotScript(bot: Bot,
     }
 
     /**
-     * Lets a confirmed production seller approach a compatible buyer seated beyond the local viewport.
+     * Approaches a compatible, prepared trader elsewhere in the market on a targeted supply visit.
      */
-    private suspend fun approachFundedBuyer() {
-        if (fundedSale?.waitForBuyer != true || browseAttempts >= MAX_CUSTOMER_APPROACHES ||
+    private suspend fun approachMarketPartner() {
+        if (fundedSale?.waitForBuyer != true && purchaseTarget == null && !suppliesOnly) return
+        if (browseAttempts >= MAX_CUSTOMER_APPROACHES ||
             purchaseExpired() || bot.overlays.hasWindow() || hasHumanRequest() ||
             PlayerTradeAdvertisementMarket.live.hasPriority(this)) return
         val now = System.currentTimeMillis()
@@ -1123,9 +1126,13 @@ class TradeBotScript(bot: Bot,
         nextFundedApproachAt = now + 5_000L
         withinVisitDeadline {
             val partner = findBrowsePartner(carriedOffer, outsideView = true) ?: return@withinVisitDeadline
-            val tile = approachTile(partner, Position.VIEWING_DISTANCE / 2) ?: return@withinVisitDeadline
+            val tile = if (fundedSale?.waitForBuyer == true) approachTile(partner, Position.VIEWING_DISTANCE / 2) else {
+                val free = partner.marketplace.availableWorkPositions(bot).toHashSet()
+                handler.interactions.interactionStands(partner.bot, InteractionPolicy.STANDARD_SIZE)
+                    .filter { it in free }.minByOrNull { it.computeLongestDistance(bot.position) }
+            } ?: return@withinVisitDeadline
             browseAttempts++
-            bot.log("Approaching funded buyer ${partner.bot.username} at ${partner.bot.position}.")
+            bot.log("Approaching marketplace trader ${partner.bot.username} at ${partner.bot.position}.")
             if (!handler.webWalkTo(tile) || !availableAtMarket(partner) ||
                 !bot.isViewableFrom(partner.bot) || !canTradeWith(partner.bot)) return@withinVisitDeadline
             if (!tryPlayerTrade()) attemptTrade(partner.bot)
@@ -1356,7 +1363,7 @@ class TradeBotScript(bot: Bot,
             saleTarget != null -> listOfNotNull(BotTradeManager.computeTargetedSaleItem(bot, strategy, saleTarget)
                 ?.takeIf { BotTradeManager.hasNativeSaleStock(bot, saleTarget, it.item.amount) })
             !buying -> BotTradeManager.computeOfferItems(bot, strategy, purpose, nativeTrade = true,
-                routineSale = ordinaryVisit)
+                routineSale = ordinaryVisit, suppliesOnly = suppliesOnly)
             purchaseTarget != null -> listOfNotNull(BotTradeManager.computeBudgetedCoinOffer(bot, purpose))
             else -> BotTradeManager.computeBudgetedOfferItems(bot, strategy, purpose)
         }
@@ -2655,6 +2662,8 @@ class TradeBotScript(bot: Bot,
     }
 
     private fun hasExchangeStock(id: Int, amount: Int): Boolean {
+        if (ordinaryVisit && amount >= BotSupplyLots.MIN_LOT && BotSupplyLots.isSupply(id) &&
+            BotTradeManager.canSellAsStack(itemDef(id))) return true
         val sale = fundedSale
         if (sale == null || sale.advertiseStock || sale.guard.itemId != id)
             return BotTradeManager.hasNativeSaleStock(bot, id, amount)
