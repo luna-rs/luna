@@ -1,6 +1,7 @@
 package game.npc.spawn.rimmington
 
 import api.predef.*
+import game.content.biohazard.BiohazardDialogue
 import io.luna.game.model.mob.Player
 
 /**
@@ -12,7 +13,7 @@ val CHEMIST = 367
  * Asks [plr] whether they've come about lamps.
  */
 fun talk(plr: Player) {
-    // TODO Once Biohazard is added, players at that point in the quest talk to him about touch paper instead.
+    if (BiohazardDialogue.chemist(plr, ::lamps)) return
     plr.newDialogue()
         .options("Yes.", { lamps(it) }, "No.", { hello(it) })
         .title("Do you want to talk about lamps?")

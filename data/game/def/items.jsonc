@@ -519,24 +519,54 @@
     "tradeable": true
   },
   {
+    "id": 415, // Ethenea
+    "weight": 0.03,
+    "tradeable": false
+  },
+  {
+    "id": 416, // Liquid honey
+    "weight": 0.03,
+    "tradeable": false
+  },
+  {
     "id": 417, // Sulphuric broline
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
+  },
+  {
+    "id": 418, // Plague sample
+    "weight": 0.05,
+    "tradeable": false
+  },
+  {
+    "id": 419, // Touch paper
+    "weight": 0.01,
+    "tradeable": false
+  },
+  {
+    "id": 420, // Distillator
+    "weight": 0.02,
+    "tradeable": false
   },
   {
     "id": 422, // Bird feed
     "weight": 0.1,
-    "tradeable": true
+    "tradeable": false
+  },
+  {
+    "id": 423, // Mourner's key
+    "weight": 0.01,
+    "tradeable": false
   },
   {
     "id": 424, // Pigeon cage
     "weight": 0.1,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 425, // Pigeon cage
     "weight": 2.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 426, // Priest gown
@@ -551,7 +581,7 @@
   {
     "id": 430, // Doctors' gown
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 433, // Pirate message

@@ -126095,10 +126095,6 @@
       "x": 3285,
       "y": 3381,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Unicorn (id 89)

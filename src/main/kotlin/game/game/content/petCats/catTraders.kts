@@ -86,7 +86,6 @@ fun buyKitten(plr: Player) {
  * The civilians in West Ardougne are overrun with mice and buy grown cats for death runes.
  */
 fun talkToCivilian(plr: Player, id: Int) {
-    // TODO Biohazard: the civilians only buy cats once the quest is complete.
     val dialogue = when (id) {
         785 -> plr.newDialogue()
             .player(Expression.HAPPY, "Hello there.")

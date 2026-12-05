@@ -1,6 +1,8 @@
 package game.obj.doors
 
 import api.predef.*
+import game.content.biohazard.Biohazard
+import game.content.biohazard.BiohazardScenes
 import game.content.druidicRitual.CauldronArmour
 import game.content.fremennikTrials.PeerPuzzle
 import game.content.plagueCity.PlagueCity
@@ -13,7 +15,10 @@ for (id in QuestDoors.doors.keys) {
         id == WitchsHouse.EAST_GATE || id == WitchsHouse.WEST_GATE) continue
     object1(id) {
         if (id in QuestDoors.cauldronDoors) CauldronArmour.rattle(plr, gameObject)
-        if (id == PeerPuzzle.FRONT_DOOR || id == PeerPuzzle.BACK_DOOR) PeerPuzzle.cross(plr, gameObject)
+        if (id in Biohazard.crateGateIds) BiohazardScenes.crossCrateGate(plr, gameObject)
+        else if (id in Biohazard.varrockGateIds) BiohazardScenes.crossVarrockGate(plr, gameObject)
+        else if (id == Biohazard.GUIDOR_DOOR) BiohazardScenes.crossGuidorDoor(plr, gameObject)
+        else if (id == PeerPuzzle.FRONT_DOOR || id == PeerPuzzle.BACK_DOOR) PeerPuzzle.cross(plr, gameObject)
         else QuestDoors.cross(plr, gameObject)
     }
 }

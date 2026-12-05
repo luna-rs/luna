@@ -5,6 +5,7 @@ import api.bot.webwalk.model.TeleportKind
 import api.bot.webwalk.model.SpecialTeleport
 import api.predef.*
 import api.predef.ext.*
+import game.content.biohazard.Biohazard
 import game.content.plagueCity.PlagueCity
 import game.item.degradable.jewellery.TeleportJewellery
 import game.item.greegree.GreegreeController
@@ -44,7 +45,7 @@ object TeleportAvailability {
      * @return The ids of the ones the bot can use.
      */
     fun usable(bot: Bot, teleports: List<TeleportDefinition>, bank: BankItems? = null): Set<String> {
-        if (teleports.isEmpty() || bot.status.isTeleBlocked()) {
+        if (teleports.isEmpty() || bot.status.isTeleBlocked() || bot.inventory.contains(Biohazard.SAMPLE)) {
             return emptySet()
         }
         val charges = charges(bot, bank)

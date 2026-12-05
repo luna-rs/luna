@@ -5,6 +5,7 @@ import game.content.plagueCity.PlagueCity as Quest
 import game.content.plagueCity.PlagueCity.cellUnlocked
 import game.content.plagueCity.PlagueCity.questPipeUsed
 import game.content.plagueCity.PlagueCity.warrantShown
+import game.content.biohazard.BiohazardDialogue
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
@@ -233,9 +234,7 @@ object PlagueCityDialogue {
 
     fun elena(player: Player, npc: Npc) {
         if (npc.id == Quest.ELENA_HOME) {
-            if (Quest.stage(player) >= Quest.RESCUED) {
-                player.newDialogue().npc(Quest.ELENA_HOME_PORTRAIT, "Thank you for getting me out of there.").open()
-            }
+            BiohazardDialogue.elena(player, npc)
             return
         }
         if (Quest.stage(player) != Quest.BRAVEK_CURED || !player.warrantShown || !player.cellUnlocked) {

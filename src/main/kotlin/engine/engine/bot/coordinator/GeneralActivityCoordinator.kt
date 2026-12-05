@@ -14,6 +14,7 @@ import game.bot.scripts.DragonSlayerBotScript
 import game.bot.scripts.DwarfCannonBotScript
 import game.bot.scripts.ClockTowerBotScript
 import game.bot.scripts.ElementalWorkshopBotScript
+import game.bot.scripts.BiohazardBotScript
 import game.bot.scripts.PlagueCityBotScript
 import game.bot.scripts.GrandTreeBotScript
 import game.bot.scripts.RestlessGhostBotScript
@@ -141,6 +142,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (CooksAssistantBotScript.eligible(bot)) return CooksAssistantBotScript(bot)
         if (DoricsQuestBotScript.eligible(bot)) return DoricsQuestBotScript(bot)
         if (PlagueCityBotScript.eligible(bot)) return PlagueCityBotScript(bot)
+        if (BiohazardBotScript.eligible(bot)) return BiohazardBotScript(bot)
         if (WitchsHouseBotScript.eligible(bot)) return WitchsHouseBotScript(bot)
         if (WitchsPotionBotScript.eligible(bot)) return WitchsPotionBotScript(bot)
         if (GrandTreeBotScript.eligible(bot)) return GrandTreeBotScript(bot)

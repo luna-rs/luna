@@ -996,29 +996,9 @@
     "initial_popularity": 5
   },
   {
-    "id": 417, // Sulphuric broline
-    "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
     "id": 421, // Lathas' amulet
     "initial_price": 25,
     "initial_popularity": 10
-  },
-  {
-    "id": 422, // Bird feed
-    "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
-    "id": 424, // Pigeon cage
-    "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
-    "id": 425, // Pigeon cage
-    "initial_price": 25,
-    "initial_popularity": 5
   },
   {
     "id": 426, // Priest gown
@@ -1028,11 +1008,6 @@
   {
     "id": 428, // Priest gown
     "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
-    "id": 430, // Doctors' gown
-    "initial_price": 40,
     "initial_popularity": 5
   },
   {

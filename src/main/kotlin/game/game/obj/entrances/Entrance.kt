@@ -137,10 +137,7 @@ enum class Entrance(val id: Int,
     DWARF_CANNON_CAVE_IN(id = 2, landing = tile(2620, 9797), delay = 2, arrival = "You cautiously enter the cave."),
     DWARF_CANNON_CAVE_OUT(id = 13, landing = tile(2623, 3391), delay = 1, animation = 828),
 
-    // The Underground Pass, west of West Ardougne.
-    // TODO Once Biohazard and Underground Pass are added, only players who have finished Biohazard ("You must
-    //  complete the Biohazard quest before you can enter.") and talked to King Lathas ("You must talk to King Lathas
-    //  before you can enter.") may go in, and the first time Koftik talks to them instead.
+    // The public Underground Pass entrance, west of West Ardougne.
     UNDERGROUND_PASS_IN(id = 3213, landing = tile(2494, 9716), message = "You cautiously enter the cave...", delay = 4),
     UNDERGROUND_PASS_OUT(id = 3214, landing = tile(2436, 3315), message = "You leave the underground pass.",
                          delay = 4),
