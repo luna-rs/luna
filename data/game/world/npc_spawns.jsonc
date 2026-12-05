@@ -47735,10 +47735,7 @@
       "y": 4580,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "NORTH"
   },
   // Foreman (id 1470)
   {
@@ -47748,10 +47745,7 @@
       "y": 4582,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   // Shipyard worker (id 38)
   {
@@ -53626,10 +53620,7 @@
       "y": 4559,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "EAST"
   },
   // Spider (id 1474) x3
   {
@@ -53676,10 +53667,7 @@
       "y": 4559,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "WEST"
   },
   // Spider (id 1474)
   {
@@ -53702,10 +53690,7 @@
       "y": 4578,
       "z": 1
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "NORTH"
   },
   // G.L.O. Caranock (id 1428)
   {
@@ -53715,10 +53700,7 @@
       "y": 4580,
       "z": 1
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   // Spider (id 1474)
   {
@@ -53741,10 +53723,7 @@
       "y": 4579,
       "z": 1
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "WEST"
   },
   // Spider (id 1474)
   {
@@ -62388,10 +62367,7 @@
       "y": 9148,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "NORTH"
   },
   // Zooknock (id 1425)
   {
@@ -62401,10 +62377,7 @@
       "y": 9145,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "NORTH"
   },
   // Waymottin (id 1424)
   {
@@ -62414,10 +62387,7 @@
       "y": 9147,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "NORTH"
   },
   // Monkey Zombie (id 1465) x2
   {
@@ -64979,10 +64949,6 @@
       "x": 2760,
       "y": 2771,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Spider (id 1473)
@@ -65044,10 +65010,6 @@
       "x": 2764,
       "y": 2803,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Monkey Archer (id 1458)
@@ -65135,10 +65097,6 @@
       "x": 2768,
       "y": 2803,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Monkey Archer (id 1458)
@@ -65610,10 +65568,6 @@
       "x": 2798,
       "y": 2760,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Spider (id 1473)
@@ -65636,10 +65590,6 @@
       "x": 2801,
       "y": 2757,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Uwogo (id 1449)
@@ -65739,10 +65689,6 @@
       "x": 2805,
       "y": 2762,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Monkey Guard (id 1460) x2

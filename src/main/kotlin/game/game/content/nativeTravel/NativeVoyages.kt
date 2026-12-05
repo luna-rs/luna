@@ -124,8 +124,8 @@ object NativeVoyages {
         if (!canBoard(player, npc, route) || !LadderDestination.canLand(route.destination)) return false
         // TODO: Check Rum Deal progress and its quest-derived Slayer admission when implemented.
         // The temporary Rum Deal waiver does not change Fever Spider combat requirements.
-        // TODO: Restore Monkey Madness admission when its quest progression is implemented.
-        // The temporary admission uses the powered hangar and ordinary repeat journeys without quest state or rewards.
+        // Monkey Madness decides who Daero, Waydar and Lumdo will take before a journey gets this far. With quests
+        // ungated, a player who has not begun it keeps the open journeys through the powered hangar.
         // TODO: Restore The Giant Dwarf's first-arrival sequence when its quest progression is implemented.
         // Keldagrim currently offers the ordinary repeat boat journey without starting or completing the quest.
         val journey = Journey(player, npc, route)

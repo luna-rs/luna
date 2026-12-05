@@ -1,5 +1,6 @@
 package io.luna.net.msg.in;
 
+import game.content.monkeyMadness.HangarPuzzle;
 import io.luna.game.event.impl.DropItemEvent;
 import io.luna.game.event.impl.ItemClickEvent.ItemFifthClickEvent;
 import io.luna.game.event.impl.PlayerEvent;
@@ -12,8 +13,9 @@ import io.luna.net.msg.GameMessageReader;
 
 /**
  * Routes the client's fifth item action, shared by inventory drops and sliding-puzzle moves.
- * Widget 3214 retains the normal drop event; widget 6980 uses the existing validated puzzle
- * click path. Other widgets cannot use this packet to drop inventory items or move puzzle tiles.
+ * Widget 3214 retains the normal drop event; the puzzle grids (6980 and the hangar's control
+ * panel) use the existing validated puzzle click path. Other widgets cannot use this packet to
+ * drop inventory items or move puzzle tiles.
  *
  * @author lare96
  */
@@ -30,7 +32,7 @@ public final class DropItemMessageReader extends GameMessageReader<PlayerEvent> 
         int index = msg.getPayload().getShort(false, ByteOrder.LITTLE);
         int itemId = msg.getPayload().getShort(false, ByteOrder.LITTLE, ValueType.ADD);
         int widgetId = msg.getPayload().getShort(false, ByteOrder.LITTLE, ValueType.ADD);
-        if (widgetId == 6980) {
+        if (widgetId == 6980 || widgetId == HangarPuzzle.GRID) {
             return new ItemFifthClickEvent(player, itemId, index, widgetId);
         }
         return new DropItemEvent(player, itemId, widgetId, index);
@@ -39,7 +41,8 @@ public final class DropItemMessageReader extends GameMessageReader<PlayerEvent> 
     @Override
     public boolean validate(Player player, PlayerEvent event) {
         if (event instanceof ItemFifthClickEvent click) {
-            return click.getInterfaceId() == 6980 && itemClicks.validate(player, click);
+            int grid = click.getInterfaceId();
+            return (grid == 6980 || grid == HangarPuzzle.GRID) && itemClicks.validate(player, click);
         }
         if (!(event instanceof DropItemEvent drop)) {
             return false;

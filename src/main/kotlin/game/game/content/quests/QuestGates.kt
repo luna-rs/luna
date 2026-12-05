@@ -25,15 +25,17 @@ object QuestGates {
         "You need to complete the Legends' Quest."))
     private val regicide = EquipGate(Quest.REGICIDE, listOf("You have not earned the right to wear this yet.",
         "You need to complete the Regicide quest."))
+    private val monkeyMadness = EquipGate(Quest.MONKEY_MADNESS, listOf("You have not earned the right to wear this yet.",
+        "You need to complete the Monkey Madness quest."))
 
     /**
      * Every rune platebody and the green d'hide body need Dragon Slayer, the dragon dagger and longsword Lost City,
-     * the dragon sq shield Legends' Quest, and the dragon halberd Regicide.
+     * the dragon sq shield Legends' Quest, the dragon halberd Regicide, and the dragon scimitar Monkey Madness.
      */
     private val equipment: Map<Int, EquipGate> =
         listOf(1127, 2615, 2623, 2653, 2661, 2669, 3481, 1135).associateWith { dragonSlayer } +
             listOf(1215, 1231, 5680, 5698, 1305).associateWith { lostCity } +
-            mapOf(1187 to legendsQuest, 3204 to regicide)
+            mapOf(1187 to legendsQuest, 3204 to regicide, 4587 to monkeyMadness)
 
     /**
      * Whether quest gates are on.

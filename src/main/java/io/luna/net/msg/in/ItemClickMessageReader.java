@@ -1,5 +1,6 @@
 package io.luna.net.msg.in;
 
+import game.content.monkeyMadness.HangarPuzzle;
 import game.content.treasureTrails.TrailPuzzle;
 import io.luna.game.event.impl.ItemClickEvent;
 import io.luna.game.event.impl.ItemClickEvent.ItemFifthClickEvent;
@@ -68,12 +69,15 @@ public final class ItemClickMessageReader extends GameMessageReader<ItemClickEve
         if (event instanceof ItemFifthClickEvent && event.getInterfaceId() == 6980) {
             return TrailPuzzle.INSTANCE.validClick(player, event.getIndex(), event.getId());
         }
+        if (event instanceof ItemFifthClickEvent && event.getInterfaceId() == HangarPuzzle.GRID) {
+            return HangarPuzzle.INSTANCE.validClick(player, event.getIndex(), event.getId());
+        }
         return false;
     }
 
     @Override
     public void handle(Player player, ItemClickEvent event){
-        if (event.getInterfaceId() != 6980) {
+        if (event.getInterfaceId() != 6980 && event.getInterfaceId() != HangarPuzzle.GRID) {
             player.getOverlays().closeWindows();
         }
     }
