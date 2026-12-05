@@ -1,5 +1,7 @@
 package game.content.murderMystery
 
+import game.content.fremennikTrials.FremennikTrials
+import game.content.fremennikTrials.ManniTrial
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 
@@ -109,6 +111,10 @@ object MurderDialogue {
 
     fun salesman(player: Player) {
         val id = MurderMystery.SALESMAN
+        if (!MurderMystery.investigating(player) && FremennikTrials.active(player)) {
+            ManniTrial.salesman(player)
+            return
+        }
         when (MurderMystery.stage(player)) {
             0 -> player.newDialogue().npc(id, "I'm afraid I'm all sold out of poison.").open()
             MurderMystery.STARTED -> {
@@ -121,7 +127,7 @@ object MurderDialogue {
                         it.newDialogue().npc(id, "Anna, Bob, Carol, David, Elizabeth and Frank all bought a bottle.",
                             "They bought the last of my stock!")
                             .then { p -> MurderMystery.recordPoisonProgress(p, MurderMystery.SALESMAN_INTERVIEWED) }
-                            .open()
+                            .openQueued()
                     },
                     DialogueOption(BUY) { it.newDialogue().npc(id, "Sorry, I'm completely sold out.").open() }
                 )
@@ -129,6 +135,7 @@ object MurderDialogue {
                     it.newDialogue().npc(id, "That's the smell of my Patented Multi Purpose Poison.",
                         "The label clearly says it should never be swallowed.").open()
                 }
+                ManniTrial.kegOffer(player)?.let(options::add)
                 player.newDialogue().npc(id, "There was a murder at the Sinclair house?",
                     "I was there only the other day. They bought the last of my poison!")
                     .options(options).open()
@@ -160,7 +167,7 @@ object MurderDialogue {
                         if (MurderMystery.culprit(p) == suspect) {
                             MurderMystery.recordPoisonProgress(p, MurderMystery.SUSPECT_INTERVIEWED)
                         }
-                    }.open()
+                    }.openQueued()
             }
         }
         player.newDialogue().npc(id, "What do you want to know about the investigation?").options(options).open()

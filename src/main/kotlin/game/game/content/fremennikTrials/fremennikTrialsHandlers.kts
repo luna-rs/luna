@@ -39,7 +39,6 @@ npc1(MerchantTrial.Exchange.FISHERMAN.npc) {
 }
 
 npc1(ManniTrial.MANNI) { ManniTrial.talk(plr, targetNpc) }
-npc1(ManniTrial.SALESMAN) { ManniTrial.salesman(plr) }
 npc1(ManniTrial.WORKMAN) {
     plr.newDialogue().npc(targetNpc.id, "Fixing this bridge was thirsty work.",
         "Get me a real beer and I'll make it worth your while.").open()

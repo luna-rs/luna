@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.predef.ext.schedule
 import game.content.fremennikTrials.FremennikTrials.Trial
+import game.content.murderMystery.MurderMystery
 import io.luna.game.action.DeathInterruptible
 import io.luna.game.action.impl.LockedAction
 import io.luna.game.model.EntityState
@@ -23,7 +24,7 @@ import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 object ManniTrial {
     const val MANNI = 1286
     const val WORKMAN = 1287
-    const val SALESMAN = 820
+    const val SALESMAN = MurderMystery.SALESMAN
     const val PIPE = 4162
     const val KEG = 3711
     const val LOW_ALCOHOL_KEG = 3712
@@ -83,28 +84,29 @@ object ManniTrial {
         dialogue.open()
     }
 
-    fun salesman(player: Player) {
+    internal fun salesman(player: Player) {
+        val met = FremennikTrials.bits(player) and MET_SALESMAN != 0
         val dialogue = player.newDialogue()
-        if (FremennikTrials.active(player)) {
-            val met = FremennikTrials.bits(player) and MET_SALESMAN != 0
-            dialogue.npc(SALESMAN, if (met) "Back for my low alcohol beer?" else "I sell beer with very little alcohol.")
-            if (active(player)) {
-                dialogue.options(BUY, {
-                    if (!active(it) || it.inventory.contains(LOW_ALCOHOL_KEG)) return@options
-                    if (!it.inventory.hasSpaceFor(Item(LOW_ALCOHOL_KEG))) {
-                        it.sendMessage("You need room in your inventory for the keg.")
-                    } else if (it.inventory.remove(price)) {
-                        it.inventory.add(LOW_ALCOHOL_KEG)
-                        FremennikTrials.updateBits(it, MET_SALESMAN, MET_SALESMAN)
-                    } else {
-                        it.sendMessage("You need 250 coins for the keg.")
-                    }
-                }, "No, thank you.", { it.overlays.closeWindows() })
-            }
-        } else {
-            dialogue.npc(SALESMAN, "I'm afraid I'm all sold out of poison at the moment.")
+            .npc(SALESMAN, if (met) "Back for my low alcohol beer?" else "I sell beer with very little alcohol.")
+        kegOffer(player)?.let { offer ->
+            dialogue.options(listOf(offer, DialogueOption("No, thank you.") { it.overlays.closeWindows() }))
         }
         dialogue.open()
+    }
+
+    internal fun kegOffer(player: Player): DialogueOption? {
+        if (!active(player)) return null
+        return DialogueOption(BUY) {
+            if (!active(it) || it.inventory.contains(LOW_ALCOHOL_KEG)) return@DialogueOption
+            if (!it.inventory.hasSpaceFor(Item(LOW_ALCOHOL_KEG))) {
+                it.sendMessage("You need room in your inventory for the keg.")
+            } else if (it.inventory.remove(price)) {
+                it.inventory.add(LOW_ALCOHOL_KEG)
+                FremennikTrials.updateBits(it, MET_SALESMAN, MET_SALESMAN)
+            } else {
+                it.sendMessage("You need 250 coins for the keg.")
+            }
+        }
     }
 
     fun giveBeer(player: Player, id: Int, slot: Int) {

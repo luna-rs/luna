@@ -403,11 +403,21 @@ public final class DialogueQueueBuilder {
     }
 
     /**
-     * Creates and advances a new dialogue queue. Sets this builder's internal queue as the Player's current
-     * dialogue queue.
+     * Opens the dialogue, using a direct overlay when it has only one page.
      */
     public void open() {
-        if (dialogues.size() == 1) {
+        open(false);
+    }
+
+    /**
+     * Opens a dialogue queue even for a single page, so a continuation after an option has a new queue owner.
+     */
+    public void openQueued() {
+        open(true);
+    }
+
+    private void open(boolean queueSinglePage) {
+        if (!queueSinglePage && dialogues.size() == 1) {
             // Optimization for single-entry dialogues.
             DialogueInterface dialogue = dialogues.peekFirst();
             if(dialogue != null) {
