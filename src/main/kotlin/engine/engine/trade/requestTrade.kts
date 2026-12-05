@@ -7,17 +7,22 @@ import game.player.Messages
 import io.luna.game.event.impl.PlayerClickEvent.PlayerFourthClickEvent
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.interact.InteractionPolicy
 
 /**
  * Request to trade with another [Player].
  */
-on(PlayerFourthClickEvent::class)
+on(PlayerFourthClickEvent::class, InteractionPolicy.STANDARD_SIZE_BIF)
     .filter { plr.contextMenu.contains(OPTION_TRADE) }
     .then {
         when {
             plr.isEventBot || targetPlr.isEventBot -> plr.sendMessage("Event bots cannot trade.")
             !targetPlr.canStartTrade() -> plr.sendMessage(Messages.busy(targetPlr))
             !plr.canStartTrade() -> plr.sendMessage(Messages.busy())
+            // The target can move between reaching them and running this listener.
+            plr.position == targetPlr.position ||
+                    !plr.world.collisionManager.reached(plr, targetPlr, InteractionPolicy.STANDARD_SIZE) ->
+                plr.sendMessage("You need to stand next to ${targetPlr.username} to trade.")
             else -> {
                 val targetBot = targetPlr as? Bot
                 if ((targetBot?.scriptStack?.current() as? TradeBotScript)?.refuseHumanTradeRequest(plr) == true) return@then
