@@ -583,6 +583,7 @@ class PlayerTradeAdvertisementNegotiationTest {
         `when`(bot.walking.isLocked).thenReturn(false)
         `when`(bot.walking.isEmpty).thenReturn(true)
         `when`(world.collisionManager.reached(bot, seller, InteractionPolicy.STANDARD_SIZE)).thenReturn(true)
+        `when`(world.collisionManager.reached(seller, bot, InteractionPolicy.STANDARD_SIZE)).thenReturn(true)
         val actionHandler = bot.actionHandler
         `when`(actionHandler.interactions).thenReturn(BotInteractionActionHandler(bot, actionHandler))
         `when`(actionHandler.trading).thenReturn(BotTradingActionHandler(bot, actionHandler))

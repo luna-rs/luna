@@ -89,7 +89,10 @@ class RangedProjectileTimingTest {
     void measuresDistanceToNearestNpcTile(int x, int y, int size, int expectedEnd) throws Exception {
         JsonObject data;
         try (var reader = Files.newBufferedReader(Path.of("data/game/def/equipment/ammo.jsonc"))) {
-            data = GsonUtils.GSON.fromJson(reader, JsonArray.class).get(0).getAsJsonObject();
+            data = GsonUtils.GSON.fromJson(reader, JsonArray.class).asList().stream()
+                    .map(element -> element.getAsJsonObject())
+                    .filter(definition -> definition.get("type").getAsString().equals("BRONZE_ARROW"))
+                    .findFirst().orElseThrow();
         }
         Player source = mock(Player.class);
         Npc target = mock(Npc.class);

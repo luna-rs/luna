@@ -448,6 +448,7 @@ final class LoginTransitionTest {
                 client.set(invocation.getArgument(0));
                 return null;
             }).when(player).setClient(any());
+            when(player.getClient()).thenAnswer(invocation -> client.get());
             doAnswer(invocation -> {
                 loadThread.set(Thread.currentThread());
                 return null;
