@@ -78,8 +78,10 @@ object BotNpcDialogues {
      */
     suspend fun respondVirtual(bot: Bot, speakerId: Int, responses: List<String>, timeout: Duration = 30.seconds,
                                allowed: () -> Boolean = { true }, completed: () -> Boolean,
+                               playerSpeech: Set<String> = emptySet(), advanceSpeech: Boolean = false,
+                               textPages: Set<String> = emptySet(),
                                start: suspend () -> Boolean): Boolean =
-        respondToSpeaker(bot, speakerId, responses, timeout, allowed, completed, emptySet(), false, emptySet(),
+        respondToSpeaker(bot, speakerId, responses, timeout, allowed, completed, playerSpeech, advanceSpeech, textPages,
             emptySet(), start)
 
     /**
