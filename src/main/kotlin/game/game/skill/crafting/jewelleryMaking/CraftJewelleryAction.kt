@@ -2,6 +2,7 @@ package game.skill.crafting.jewelleryMaking
 
 import api.predef.*
 import api.predef.ext.*
+import game.content.familyCrest.FamilyCrestQuest
 import game.content.randomEvents.RandomEvents
 import game.player.Animations
 import game.player.Sound
@@ -21,9 +22,15 @@ import io.luna.game.model.mob.Player
  *
  * @author lare96
  */
-class CraftJewelleryAction(plr: Player, private val barType: BarType,
-                           private val jewellery: JewelleryItem, times: Int) :
+class CraftJewelleryAction @JvmOverloads constructor(plr: Player, private val barType: BarType,
+                           private val jewellery: JewelleryItem, times: Int, private val perfectGold: Boolean = false) :
     InventoryAction(plr, true, 3, times) {
+
+    private val perfectOutput = when (jewellery.id) {
+        1641 -> FamilyCrestQuest.PERFECT_RING
+        1660 -> FamilyCrestQuest.PERFECT_NECKLACE
+        else -> null
+    }
 
     /**
      * Mould for this output in the supplied metal table, or null for an unsupported recipe/metal pair.
@@ -39,6 +46,10 @@ class CraftJewelleryAction(plr: Player, private val barType: BarType,
     override fun executeIf(start: Boolean): Boolean =
         when {
             requiredMould == null -> false
+            perfectGold && (barType != BarType.GOLD || perfectOutput == null || !FamilyCrestQuest.canWorkPerfectGold(mob)) -> {
+                mob.sendMessage("Use perfect gold for Avan's ruby ring and necklace.")
+                false
+            }
             mob.crafting.level < jewellery.level -> {
                 mob.sendMessage("You need a Crafting level of ${jewellery.level} to make this.")
                 false
@@ -59,14 +70,12 @@ class CraftJewelleryAction(plr: Player, private val barType: BarType,
         mob.crafting.addExperience(jewellery.xp)
     }
 
-    override fun add(): List<Item> = listOf(jewellery.item)
+    override fun add(): List<Item> = listOf(if (perfectGold) Item(checkNotNull(perfectOutput)) else jewellery.item)
 
     override fun remove(): List<Item> {
         val items = ArrayList<Item>()
-        items += Item(barType.id) // Recipe metal bar.
-        if (jewellery.requiredItem != null) {
-            items += jewellery.requiredItem
-        }
+        items += Item(if (perfectGold) FamilyCrestQuest.PERFECT_BAR else barType.id)
+        jewellery.requiredItem?.let(items::add)
         return items
     }
 }

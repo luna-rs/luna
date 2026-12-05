@@ -253,6 +253,9 @@ object WebWalkLiveGenerator {
                 obj.id in 4106..4107 && obj.position != Entrance.SHADE_CATACOMBS_OUT.position ->
                     nativeDoorPassage(obj, climbs)
                 PlagueCity.publicPassages[obj.id]?.contains(obj.position) == true -> nativeDoorPassage(obj, climbs)
+                obj.id in 2427..2431 && obj.id != 2428 -> nativeDoorPassage(obj, climbs)
+                obj.id in 2050..2051 && obj.position.x == 3264 && obj.position.y in 3405..3406 &&
+                    obj.position.z == 0 -> nativeDoorPassage(obj, climbs)
                 obj.id in Entrance.BY_ID || obj.id in RopeEntranceCrossing.entrances -> entrance(obj, climbs, report)
                 billTeachLadder != null -> ladder(obj, climbs, report, setOf(billTeachLadder))
                 def.name == "Ladder" || def.id() == PHASMATYS_BREWERY_LADDER -> ladder(obj, climbs, report)

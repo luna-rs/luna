@@ -19,6 +19,7 @@ import game.bot.scripts.GrandTreeBotScript
 import game.bot.scripts.RestlessGhostBotScript
 import game.bot.scripts.WitchsHouseBotScript
 import game.bot.scripts.WitchsPotionBotScript
+import game.bot.scripts.FamilyCrestBotScript
 import game.bot.scripts.WaterfallQuestBotScript
 import game.bot.scripts.FremennikTrialsBotScript
 import game.bot.scripts.DruidicRitualBotScript
@@ -154,6 +155,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (DwarfCannonBotScript.eligible(bot)) return DwarfCannonBotScript(bot)
         if (ClockTowerBotScript.eligible(bot)) return ClockTowerBotScript(bot)
         if (ElementalWorkshopBotScript.eligible(bot)) return ElementalWorkshopBotScript(bot)
+        if (FamilyCrestBotScript.eligible(bot)) return FamilyCrestBotScript(bot)
         if (WaterfallQuestBotScript.eligible(bot)) return WaterfallQuestBotScript(bot)
         if (FremennikTrialsBotScript.eligible(bot)) return FremennikTrialsBotScript(bot)
         if (RestlessGhostBotScript.eligible(bot)) return RestlessGhostBotScript(bot)

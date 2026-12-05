@@ -3,7 +3,9 @@ package game.skill.mining;
 import api.predef.*
 import api.predef.ext.*
 import com.google.common.collect.ImmutableSetMultimap
+import game.content.familyCrest.FamilyCrestQuest
 import game.skill.Skills
+import io.luna.game.model.Position
 import io.luna.game.model.area.Area
 import io.luna.game.model.mob.Player
 import io.luna.game.model.`object`.GameObject
@@ -239,10 +241,12 @@ enum class Ore(val rocks: List<Pair<Int, Int>>,
          chance = 7 to 75) {
 
         /**
-         * The gold rocks in the Witchaven Dungeon give 'perfect' gold ore, for Family Crest.
+         * The gold rocks in Witchaven can supply perfect ore while working on Avan's jewellery.
          */
         override fun mine(plr: Player, rock: GameObject) =
-            super.mine(plr, rock)?.let { if (WITCHAVEN_DUNGEON_MINE.contains(rock.position)) PERFECT_GOLD_ORE else it }
+            if (!isPerfectGoldRock(rock.position)) super.mine(plr, rock)
+            else if (FamilyCrestQuest.canWorkPerfectGold(plr)) super.mine(plr, rock)?.let { PERFECT_GOLD_ORE }
+            else null
     },
     GEM_ROCK(rocks = listOf(2111 to 451),
              level = 40,
@@ -348,6 +352,8 @@ enum class Ore(val rocks: List<Pair<Int, Int>>,
          * The room in the Witchaven Dungeon with the four gold rocks that give 'perfect' gold ore.
          */
         private val WITCHAVEN_DUNGEON_MINE = Area.of(2736, 9683, 2740, 9693)
+
+        fun isPerfectGoldRock(position: Position) = WITCHAVEN_DUNGEON_MINE.contains(position)
 
         /**
          * Ore instance -> Ore rock object ID.

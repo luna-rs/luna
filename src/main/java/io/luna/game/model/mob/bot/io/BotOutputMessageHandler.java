@@ -4,6 +4,7 @@ import java.util.function.BooleanSupplier;
 
 import com.google.common.collect.ImmutableList;
 import io.luna.game.model.item.GroundItem;
+import io.luna.game.model.EntityState;
 import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.block.PlayerAppearance;
@@ -31,6 +32,7 @@ import io.luna.net.msg.in.ItemOnPlayerMessageReader;
 import io.luna.net.msg.in.MagicOnItemMessageReader;
 import io.luna.net.msg.in.MagicOnObjectMessageReader;
 import io.luna.net.msg.in.MagicOnGroundItemMessageReader;
+import io.luna.net.msg.in.MagicOnNpcMessageReader;
 import io.luna.net.msg.in.MagicOnPlayerMessageReader;
 import io.luna.net.msg.in.NpcClickMessageReader;
 import io.luna.net.msg.in.NumberInputMessageReader;
@@ -253,6 +255,24 @@ public final class BotOutputMessageHandler {
         msg.putShort(target.getIndex());
         msg.putShort(spellId, ByteOrder.LITTLE);
         client.queueSimulated(new GameMessage(31, MessageType.FIXED, msg));
+        return true;
+    }
+
+    /**
+     * Queues a {@link MagicOnNpcMessageReader} request for an active, visible NPC.
+     *
+     * @param spellId The spell widget identifier.
+     * @param target The NPC to cast on.
+     * @return Whether the input was queued.
+     */
+    public boolean useSpellOnNpc(int spellId, Npc target) {
+        if (target == null || !target.isAlive() || target.getState() != EntityState.ACTIVE || !target.isViewableFrom(bot)) {
+            return false;
+        }
+        ByteMessage msg = ByteMessage.raw();
+        msg.putShort(spellId, ValueType.ADD);
+        msg.putShort(target.getIndex(), ByteOrder.LITTLE);
+        client.queueSimulated(new GameMessage(104, MessageType.FIXED, msg));
         return true;
     }
 

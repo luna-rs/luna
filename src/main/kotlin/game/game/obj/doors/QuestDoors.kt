@@ -104,7 +104,7 @@ object QuestDoors {
         2262 to 2262,
         // Shield of Arrav checks membership at the quest handovers. The hideouts stay open.
         2397 to 1534, 2398 to 1534, 2399 to 1534,
-        // TODO Family Crest: the lever puzzle.
+        // Public Witchaven Dungeon passages.
         2427 to 2428, 2429 to 2428, 2430 to 2428, 2431 to 2428,
         // The shipyard gates are public. Its worker checks the password for the quest's lumber order.
         2438 to 2438, 2439 to 2439,

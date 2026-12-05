@@ -3,6 +3,7 @@ package game.skill.smithing.smeltOre
 import api.predef.*
 import api.predef.ext.*
 import com.google.common.collect.ImmutableList
+import game.skill.mining.Ore
 import game.skill.smithing.BarType
 import game.skill.smithing.Smithing
 import io.luna.game.model.item.Item
@@ -91,6 +92,9 @@ fun hasAnyOres(plr: Player): Boolean {
 
 /* Use ore on furnace to smelt all or click furnace to open interface. */
 for (furnaceId in Smithing.FURNACE_OBJECTS) {
+    useItem(Ore.PERFECT_GOLD_ORE).onObject(furnaceId) {
+        plr.submitAction(SmeltAction(plr, BarType.GOLD, 28, perfectGold = true))
+    }
     for (ore in SmeltOre.VALUES) {
         useItem(ore.useId).onObject(furnaceId) { smelt(plr, ore.barType, 28) }
     }

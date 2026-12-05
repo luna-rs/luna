@@ -1158,6 +1158,26 @@
     "tradeable": true
   },
   {
+    "id": 779, // Crest part
+    "weight": 0.0,
+    "tradeable": false
+  },
+  {
+    "id": 780, // Crest part
+    "weight": 0.0,
+    "tradeable": false
+  },
+  {
+    "id": 781, // Crest part
+    "weight": 0.0,
+    "tradeable": false
+  },
+  {
+    "id": 782, // Family crest
+    "weight": 0.0,
+    "tradeable": false
+  },
+  {
     "id": 783, // Bark sample
     "weight": 0.015,
     "tradeable": false

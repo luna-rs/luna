@@ -3,6 +3,7 @@ package game.content.questRewards
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
+import game.content.familyCrest.FamilyCrestQuest
 import game.content.questRewards.QuestRewards.owns
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
@@ -125,6 +126,8 @@ object FamilyCrest {
      */
     private var Player.crestGauntlets by Attr.int().persist("family_crest_gauntlets")
 
+    fun hasChosenEnchantment(player: Player) = player.crestGauntlets != 0
+
     /**
      * The gauntlets that Dimintheis keeps for [plr].
      */
@@ -134,12 +137,15 @@ object FamilyCrest {
      * Talks to Dimintheis, who hands [plr] their gauntlets back if they no longer have them.
      */
     fun talkToDimintheis(plr: Player) {
-        // TODO Family Crest: before the quest he asks for help finding the crest, and on its completion he hands over
-        //  the steel gauntlets. Until the quest exists every player has finished it.
         val gauntlets = gauntlets(plr)
         val dialogue = plr.newDialogue()
-            .npc(DIMINTHEIS, Expression.HAPPY, "You have my eternal gratitude adventurer, for all you",
+        if (FamilyCrestQuest.stage(plr) == FamilyCrestQuest.COMPLETE) {
+            dialogue.npc(DIMINTHEIS, Expression.HAPPY, "You have my eternal gratitude adventurer, for all you",
                  "have done in saving my family's honour. Perhaps some", "day my sons will overcome their differences.")
+        } else {
+            dialogue.npc(DIMINTHEIS, "My family has always kept a pair of enchanted gauntlets.",
+                "Any of my sons can grant them a special ability.")
+        }
         if (!owns(plr, gauntlets)) {
             val name = Son.values().firstOrNull { it.gauntlets == gauntlets }?.gauntletsName ?: "steel gauntlets"
             if (!plr.inventory.hasSpaceFor(Item(gauntlets))) {
@@ -170,9 +176,12 @@ object FamilyCrest {
      * Talks to [son], who offers to change the steel gauntlets of [plr] into his own kind.
      */
     fun talkToSon(plr: Player, son: Son) {
-        // TODO Family Crest: before the quest is done each son talks about the crest instead. Until the quest exists
-        //  every player has finished it.
-        val dialogue = plr.newDialogue().npc(son.npc, son.greetingFace, *son.greeting.toTypedArray())
+        val dialogue = plr.newDialogue()
+        if (FamilyCrestQuest.stage(plr) == FamilyCrestQuest.COMPLETE) {
+            dialogue.npc(son.npc, son.greetingFace, *son.greeting.toTypedArray())
+        } else {
+            dialogue.npc(son.npc, "I can turn the Fitzharmon gauntlets into ${son.gauntletsName}.")
+        }
         when {
             plr.crestGauntlets == son.gauntlets -> Unit
             plr.crestGauntlets != 0 -> dialogue.npc(son.npc, "Yes well... Is there anything I can help you with?")
