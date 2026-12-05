@@ -19627,6 +19627,15 @@
     ]
   },
   {
+    "id": 4704, // Stone bowl
+    "index": 3,
+    "two_handed?": true,
+    "full_body?": false,
+    "full_helmet?": false,
+    "requirements": [],
+    "bonuses": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  },
+  {
     "id": 4708, // Ahrims hood
     "index": 0,
     "two_handed?": false,

@@ -1,6 +1,7 @@
 package game.content.quests
 
 import game.content.dragonSlayer.DragonSlayer
+import game.content.druidicRitual.DruidicRitual
 import game.content.fremennikTrials.FremennikTrials
 import game.content.lostCity.LostCity
 import game.content.runeMysteries.RuneMysteries
@@ -14,6 +15,7 @@ import io.luna.game.model.mob.Player
 enum class Quest(private val completion: ((Player) -> Boolean)?) {
     DRAGON_SLAYER({ DragonSlayer.stage(it) == DragonSlayer.COMPLETE }),
     LOST_CITY({ LostCity.stage(it) == LostCity.COMPLETE }),
+    DRUIDIC_RITUAL({ DruidicRitual.stage(it) == DruidicRitual.COMPLETE }),
 
     // TODO Cabin Fever: read its completion once the quest exists.
     CABIN_FEVER(null),
@@ -52,6 +54,9 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
     ICTHLARINS_LITTLE_HELPER(null),
 
     RUNE_MYSTERIES({ RuneMysteries.stage(it) == RuneMysteries.COMPLETE }),
+
+    // TODO Tears of Guthix: read its completion once the quest exists.
+    TEARS_OF_GUTHIX(null),
 
     // TODO The Feud: read its completion once the quest exists.
     THE_FEUD(null);
