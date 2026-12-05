@@ -3158,9 +3158,14 @@ class TradeBotScript(bot: Bot,
     }
 
     /**
-     * The guarded seller approaches its buyer. The buyer can still accept the seller's native request.
+     * Gives one side of each supply visit the approach so its partner stays at the advertised trading spot.
      */
-    private fun canInitiateWith(other: TradeBotScript): Boolean = !buying || !isGuardedMarketPair(other)
+    private fun canInitiateWith(other: TradeBotScript): Boolean {
+        if (buying && isGuardedMarketPair(other)) return false
+        val seller = if (buying) other else this
+        val buyer = if (buying) this else other
+        return !seller.suppliesOnly || buying == (buyer.purchaseTarget != null)
+    }
 
     private fun isGuardedMarketPair(other: TradeBotScript): Boolean = marketplace == other.marketplace &&
         (fundedSale?.waitForBuyer == true || other.fundedSale?.waitForBuyer == true)
