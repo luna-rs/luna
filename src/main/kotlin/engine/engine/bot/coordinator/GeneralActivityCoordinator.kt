@@ -15,6 +15,7 @@ import game.bot.scripts.DwarfCannonBotScript
 import game.bot.scripts.ClockTowerBotScript
 import game.bot.scripts.ElementalWorkshopBotScript
 import game.bot.scripts.PlagueCityBotScript
+import game.bot.scripts.RestlessGhostBotScript
 import game.bot.scripts.WaterfallQuestBotScript
 import game.bot.scripts.FremennikTrialsBotScript
 import game.bot.scripts.DruidicRitualBotScript
@@ -149,6 +150,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (ElementalWorkshopBotScript.eligible(bot)) return ElementalWorkshopBotScript(bot)
         if (WaterfallQuestBotScript.eligible(bot)) return WaterfallQuestBotScript(bot)
         if (FremennikTrialsBotScript.eligible(bot)) return FremennikTrialsBotScript(bot)
+        if (RestlessGhostBotScript.eligible(bot)) return RestlessGhostBotScript(bot)
         ChampionsChallengeBotScript.select(bot)?.let { return it }
         TempleTrekkingBotScript.select(bot)?.let { return it }
         DruidPouchBotScript.select(bot)?.let { return it }

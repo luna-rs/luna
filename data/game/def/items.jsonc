@@ -739,6 +739,10 @@
     "tradeable": false
   },
   {
+    "id": 553, // Skull
+    "tradeable": false
+  },
+  {
     "id": 567, // Unpowered orb
     "weight": 1.0,
     "tradeable": true

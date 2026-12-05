@@ -3,6 +3,7 @@ package game.skill.magic.telekineticGrab
 import api.predef.*
 import game.content.murderMystery.MurderEvidence
 import game.content.randomEvents.RandomEvents
+import game.content.restlessGhost.RestlessGhost
 import game.content.treasureTrails.TreasureTrails
 import game.player.Messages
 import game.player.Sound
@@ -78,6 +79,10 @@ class TelekineticGrabAction(plr: Player, private val groundItem: GroundItem) : L
             return null
         }
         val item = groundItem.toItem()
+        if (item.id == RestlessGhost.SKULL) {
+            mob.sendMessage("I can't use Telekinetic Grab on this object.")
+            return null
+        }
         if (!TreasureTrails.canAcquire(mob, item.id)) {
             return null
         }

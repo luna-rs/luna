@@ -10,6 +10,7 @@ import game.content.mageArena.MageArena
 import game.content.heroesQuest.HeroesProofs
 import game.content.heroesQuest.HeroesQuest
 import game.content.murderMystery.MurderEvidence
+import game.content.restlessGhost.RestlessGhost
 import game.content.treasureTrails.TreasureTrails
 import game.player.Messages
 import game.player.Sound
@@ -60,6 +61,7 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
         pickupItem.id == HeroesQuest.FIRE_FEATHER && !HeroesProofs.canTakeFeather(plr) -> Unit
         ZamorakWine.onPickup(plr, groundItem) -> Unit
         MurderEvidence.takeFromScene(plr, groundItem) -> Unit
+        RestlessGhost.isTowerSkull(groundItem) && !RestlessGhost.canTakeSkull(plr) -> Unit
         Nazastarool.pickup(plr, groundItem) -> Unit
         pickupItem.id in ClockTower.cogItems && !ClockTower.canTakeCog(plr, pickupItem.id) -> Unit
 
@@ -71,6 +73,7 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
         world.items.pickUp(groundItem, plr) -> {
             plr.playSound(Sound.PICKUP_ITEM)
             plr.inventory.add(pickupItem)
+            if (RestlessGhost.isTowerSkull(groundItem)) RestlessGhost.tookSkull(plr)
             TreasureTrails.acquired(plr, pickupItem.id)
             logger.log(itemPickup, "{}: {}(x{})", plr.username, groundItem.def().name, box(groundItem.amount))
         }
