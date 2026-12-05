@@ -2,6 +2,7 @@ package engine.widget
 
 import api.predef.*
 import game.content.clockTower.ClockTower
+import game.content.witchsHouse.WitchsHouse
 import game.content.shiloVillage.Nazastarool
 import game.content.dwarfCannon.DwarfCannon
 import game.content.fremennikTrials.BardTrial
@@ -45,6 +46,8 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
     val pickupItem = groundItem.toItem()
     val pouch = EssencePouch.ID_TO_POUCH[pickupItem.id]
     when {
+        pickupItem.id == WitchsHouse.BALL && groundItem.position == WitchsHouse.ball && groundItem.isGlobal ->
+            WitchsHouse.takeBall(plr)
         pickupItem.id in MageArena.capes && !MageArena.canTakeCape(plr) -> {
             plr.sendMessage("You may only possess one sacred cape at a time.")
             plr.sendMessage("The conflicting powers of the capes drive them apart.")

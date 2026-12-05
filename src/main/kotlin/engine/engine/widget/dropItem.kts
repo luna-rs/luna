@@ -4,6 +4,8 @@ import api.predef.*
 import engine.item.developerItem.DeveloperItemHandler
 import game.content.chompyHunting.ChompyHunting
 import game.content.mageArena.MageArena
+import game.content.witchsHouse.WitchsGarden
+import game.content.witchsHouse.WitchsHouse
 import game.content.merlinsCrystal.MerlinsCrystal
 import game.content.petCats.PetCats
 import game.item.degradable.DegradableDropWarningDialogue
@@ -41,6 +43,8 @@ on(DropItemEvent::class, EventPriority.HIGH) {
         plr.overlays.closeWindows()
         return@on
     }
+    if (item.id == WitchsHouse.CHEESE && plr.z == 0 && plr.x in 2901..2903 && plr.y in 3466..3467 &&
+        WitchsGarden.lureMouse(plr, index)) return@on
     if (ChompyHunting.releaseToad(plr, index)) return@on
     if (PetCats.release(plr, index)) return@on
     if (item.id == MerlinsCrystal.BAT_BONES && MerlinsCrystal.dropBones(plr, index)) return@on

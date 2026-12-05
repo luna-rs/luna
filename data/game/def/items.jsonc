@@ -3613,6 +3613,26 @@
     "tradeable": true
   },
   {
+    "id": 2407, // Boy's ball
+    "tradeable": false
+  },
+  {
+    "id": 2408, // Witch's diary
+    "tradeable": false
+  },
+  {
+    "id": 2409, // Witch's front-door key
+    "tradeable": false
+  },
+  {
+    "id": 2410, // Magnet
+    "tradeable": false
+  },
+  {
+    "id": 2411, // Witch's shed key
+    "tradeable": false
+  },
+  {
     "id": 2309, // Bread
     "weight": 0.5,
     "tradeable": true

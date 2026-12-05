@@ -85167,7 +85167,7 @@
       "z": 0
     },
     "wander": {
-      "radius": 5,
+      "radius": 0,
       "frequency": "NORMAL"
     }
   },

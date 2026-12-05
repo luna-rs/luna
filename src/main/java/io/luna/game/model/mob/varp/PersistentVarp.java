@@ -75,6 +75,7 @@ public enum PersistentVarp {
     MURDER_EVIDENCE(194),
     MURDER_SUSPECT(195),
     DEMON_SLAYER(222),
+    WITCHS_HOUSE(226),
     XP_LAMP(261),
     MAGE_ARENA(267),
     SARADOMIN_CASTS(268),
