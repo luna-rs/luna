@@ -27,6 +27,7 @@ import kotlin.time.Duration.Companion.minutes
 object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
 
     private const val MAX_PLANS = 4
+    private const val SESSION_DURATION_MULTIPLIER = 2
 
     /**
      * One compatible essence and altar combination.
@@ -50,8 +51,8 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
 
     private fun createScript(bot: Bot, level: Int, zones: MutableList<SubZone>, training: Boolean): BotScript {
         val sampledDuration = getDuration(bot, skillId)
-        // Allow extra time for supply and altar travel within the usual two-hour ceiling.
-        val duration = if (training) (sampledDuration + 20.minutes).coerceAtMost(120.minutes) else sampledDuration
+        val baseDuration = if (training) (sampledDuration + 20.minutes).coerceAtMost(120.minutes) else sampledDuration
+        val duration = baseDuration * SESSION_DURATION_MULTIPLIER
         val funded = if (training) null else BotProductionPlanner.demandAwareFire(bot, level, duration)
         return (funded ?: choose(bot, level, training, duration))?.also {
             zones.clear()
@@ -61,10 +62,11 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
 
     internal fun getProductionScript(bot: Bot, mode: ProductionMode, duration: Duration,
                                      deficits: Map<Int, Int>): CraftRuneBotScript? {
+        val sessionDuration = duration * SESSION_DURATION_MULTIPLIER
         val level = bot.runecrafting.staticLevel
         if (mode == ProductionMode.PROFIT)
-            BotProductionPlanner.demandAwareFire(bot, level, duration)?.let { return it }
-        return choose(bot, level, false, duration, mode = mode, deficits = deficits)
+            BotProductionPlanner.demandAwareFire(bot, level, sessionDuration)?.let { return it }
+        return choose(bot, level, false, sessionDuration, mode = mode, deficits = deficits)
     }
 
     internal fun getAimScript(bot: Bot, duration: Duration, stock: BotProductionPlanner.AimStock): CraftRuneBotScript? =
