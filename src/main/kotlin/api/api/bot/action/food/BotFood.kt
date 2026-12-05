@@ -264,17 +264,25 @@ object BotFood {
      * back.
      */
     fun kind(bot: Bot): Kind {
-        val personality = bot.personality
-        val traits = when {
-            personality.isDumb || personality.type == PersonalityTemplateType.KID -> Kind.DOESNT_KNOW
-            personality.confidence * (1.0 - personality.intelligence) >= IMPULSE -> Kind.IMPULSIVE
-            else -> Kind.PLANNER
-        }
+        val traits = traitKind(bot)
         val hunger = bot.memory.knowHow.wiseTo(Lesson.HUNGER)
         return when {
             hunger > HUNGER_PLANNER -> Kind.PLANNER
             hunger > HUNGER_ONE_UP -> Kind.entries[minOf(traits.ordinal + 1, Kind.PLANNER.ordinal)]
             else -> traits
+        }
+    }
+
+    /**
+     * @return The kind the bot's traits give it, before any hunger lesson. Other errands that get a bot what it needs
+     * read their bots' kinds the same way.
+     */
+    fun traitKind(bot: Bot): Kind {
+        val personality = bot.personality
+        return when {
+            personality.isDumb || personality.type == PersonalityTemplateType.KID -> Kind.DOESNT_KNOW
+            personality.confidence * (1.0 - personality.intelligence) >= IMPULSE -> Kind.IMPULSIVE
+            else -> Kind.PLANNER
         }
     }
 
@@ -339,7 +347,7 @@ object BotFood {
         food.hungerTaught = false
         val diary = bot.memory.diary
         val activity = diary.openActivity() ?: return
-        if (diary.openNeed() > 0) diary.reached(count(bot))
+        if (diary.openNeed() > 0 && activity in WAY_NAMES) diary.reached(count(bot))
         if (food.trip > 0 && activity in WAY_NAMES) food.wayEnded = true
         if (activity == Way.FOOD_CATCH.name) food.catchEnded = true
         FIGHTS[activity]?.let { food.fightEnded = it }

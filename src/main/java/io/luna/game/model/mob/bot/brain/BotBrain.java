@@ -1,6 +1,7 @@
 package io.luna.game.model.mob.bot.brain;
 
 import api.bot.action.food.BotFood;
+import api.bot.action.tools.BotTools;
 import api.bot.action.trading.BotTrainingSupplies;
 import api.bot.script.BotAim;
 import api.bot.script.BotGoals;
@@ -104,6 +105,7 @@ public class BotBrain {
         // The brain is only asked while the script stack is empty, so whatever the last choice started is over.
         BotDiaryMemory diary = bot.getMemory().getDiary();
         BotFood.closing(bot);
+        BotTools.closing(bot);
         BotDiaryMemory.Standing standing = diary.isOpen() ? standing(bot) : null;
         BotDiaryMemory.Closed closed = standing != null ? diary.end(standing) : null;
         if (closed != null) {
@@ -174,6 +176,10 @@ public class BotBrain {
         if (afterSession != null) {
             return afterSession;
         }
+        BotCoordinator toolsAfter = BotTools.afterSession(bot);
+        if (toolsAfter != null) {
+            return toolsAfter;
+        }
         BotActivity plannedFight = BotFood.plannedFight(bot);
         if (plannedFight != null) {
             return session(plannedFight, plannedFight.getCoordinator());
@@ -187,6 +193,10 @@ public class BotBrain {
             if (supplyVisit != null) {
                 return owner -> owner.getScriptStack().push(supplyVisit);
             }
+        }
+        BotCoordinator toolErrand = BotTools.select(bot);
+        if (toolErrand != null) {
+            return toolErrand;
         }
         BotCoordinator aim = BotAim.select(bot);
         if (aim != null) {
