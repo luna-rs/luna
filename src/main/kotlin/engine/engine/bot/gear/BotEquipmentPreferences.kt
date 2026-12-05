@@ -1,16 +1,27 @@
 package engine.bot.gear
 
+import api.attr.Attr
 import api.predef.*
 import api.bot.action.trading.BotGearDemand
 import com.google.common.cache.CacheBuilder
+import engine.bot.gear.BotItemTracker.Companion.itemOwnershipRevision
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.bot.scripts.NpcCombatScript
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.EquipmentDefinition
 import io.luna.game.model.def.ItemDefinition
+import io.luna.game.model.def.WeaponDefinition
 import io.luna.game.model.item.Equipment.AMMUNITION
+import io.luna.game.model.item.Equipment.AMULET
+import io.luna.game.model.item.Equipment.CHEST
+import io.luna.game.model.item.Equipment.EquipmentBonus
+import io.luna.game.model.item.Equipment.HEAD
+import io.luna.game.model.item.Equipment.LEGS
+import io.luna.game.model.item.Equipment.SHIELD
 import io.luna.game.model.item.Equipment.WEAPON
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.combat.Weapon
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -28,6 +39,9 @@ object BotEquipmentPreferences {
 
     private val combatPurposes = setOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED,
         BotGearPurpose.MAGIC, BotGearPurpose.PKING)
+    private val meleeWeaponTiers = listOf(1, 5, 10, 20, 30, 40, 50, 60, 70, 75)
+    private val rangedWeaponTiers = listOf(1, 5, 20, 30, 40, 50, 60, 70)
+    private val bows = setOf(Weapon.SHORTBOW, Weapon.LONGBOW, Weapon.CROSSBOW)
     private val ordinaryMetals = setOf("BRONZE", "IRON", "STEEL", "MITHRIL", "ADAMANT", "RUNE", "DRAGON")
     private val ordinarySets = BotGearSet.entries.filter { set ->
         ordinaryMetals.any { set.name == "${it}_FULL_LEGS" || set.name == "${it}_FULL_SKIRT" }
@@ -94,6 +108,33 @@ object BotEquipmentPreferences {
         for (id in blackAndWhite) result.getOrPut(id) { hashSetOf() }.add(BotGearPurpose.SHOW_OFF)
         result
     }
+    private val armourSlots = setOf(HEAD, CHEST, LEGS, SHIELD)
+    private val progressionSlots = armourSlots + AMULET + WEAPON
+    private val combatStyles = listOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC)
+    private val progressionCatalogue by lazy(LazyThreadSafetyMode.NONE) {
+        combatStyles.associateWith { style ->
+            BotGearSelector.ALL_GEAR_IDS.value.values.filter { it.index in progressionSlots &&
+                (it.id in declaredPurposes || it.id in ordinaryItems) && supports(it, setOf(style)) }
+        }
+    }
+    private val ammunitionByWeapon by lazy(LazyThreadSafetyMode.NONE) {
+        AmmoDefinition.ALL.values.flatMap { ammo -> ammo.weapons.flatMap { weapon ->
+            ammo.ammo.map { weapon to it }
+        } }.groupBy({ it.first }, { it.second })
+    }
+
+    /**
+     * Reuses a bot's gear review within one tick while checking new holdings and activity immediately.
+     *
+     * @author lare96
+     */
+    private data class ProgressionReview(val tick: Long, val revision: Long, val style: BotGearPurpose,
+                                         val levels: List<Int>, val selected: List<Int>)
+
+    private val review = Attr.nullableObj(ProgressionReview::class)
+    private val progressionSkills = listOf(SKILL_ATTACK, SKILL_STRENGTH, SKILL_DEFENCE, SKILL_RANGED, SKILL_MAGIC,
+        SKILL_HITPOINTS, SKILL_PRAYER, SKILL_SLAYER, SKILL_AGILITY)
+
     private val favouriteItems = CacheBuilder.newBuilder().maximumSize(20_000).build<String, Set<Int>>()
 
     /**
@@ -206,39 +247,63 @@ object BotEquipmentPreferences {
     }
 
     /**
-     * Selects missing upgrades for one combat style, with at most one chosen item in each equipment slot.
-     * Pieces must meet their own real requirements; a robe upgrade never requires an unrelated staff's Attack level.
+     * Plans one improvement per slot for the current loadout, keeping the owned replacement until it can be worn.
      */
     fun progressionCandidates(bot: Bot): List<Int> {
         if (bot.preferences.isSkiller) return emptyList()
         val style = planningPurpose(bot)
-        return progressionOutfit(bot).mapNotNull { candidate ->
-            val key = "gear:${style.name}:${candidate.index}"
-            val owned = bot.itemTracker.elementSet().mapNotNull { BotGearSelector.ALL_GEAR_IDS.value[unnoted(it)] }
-                .distinctBy { it.id }.filter { it.index == candidate.index && supports(it, setOf(style)) &&
-                    it.def.value.meetsAllRequirements(bot) }
-            val existing = select(bot, owned, setOf(style))
-            val tasteCanMatter = prefers(bot, candidate.id) &&
-                favouriteLevelGap(bot.personality.intelligence, bot.personality.social) > 0
-            if (owns(bot, candidate.id) || existing != null && !tasteCanMatter &&
-                candidate.calculateScore() <= existing.calculateScore()) {
+        val tick = bot.world.currentTick
+        val revision = bot.itemOwnershipRevision
+        val levels = progressionSkills.map { bot.skill(it).staticLevel }
+        val previous = bot.attributes()[review.attr]
+        if (previous?.tick == tick && previous.revision == revision && previous.style == style &&
+            previous.levels == levels) return previous.selected
+
+        val purposes = setOf(style)
+        val heldIds = bot.itemTracker.elementSet().mapTo(hashSetOf(), ::unnoted)
+        val owned = heldIds.mapNotNull { BotGearSelector.ALL_GEAR_IDS.value[it] }
+            .filter { supports(it, purposes) && it.def.value.meetsAllRequirements(bot) }.groupBy { it.index }
+        val candidates = progressionCatalogue.getValue(style).filter { item ->
+            (!isCosmetic(item.id) || prefers(bot, item.id)) && item.def.value.meetsAllRequirements(bot) &&
+                ItemDefinition.ALL.get(item.id).map { it.isTradeable }.orElse(false) &&
+                (style != BotGearPurpose.RANGED || item.index != WEAPON ||
+                    item.id in AmmoDefinition.NO_AMMO_WEAPONS || ammunitionByWeapon[item.id].orEmpty().any {
+                        EquipmentDefinition.ALL.get(it).map { ammo -> ammo.meetsAllRequirements(bot) }.orElse(false)
+                    })
+        }.groupBy { it.index }
+
+        val budget = BotGearDemand.equipmentAllowance(bot)
+        val selected = progressionSlots.mapNotNull { slot ->
+            val key = "gear:${style.name}:$slot"
+            val holdings = owned[slot].orEmpty()
+            val existing = holdings.maxByOrNull { score(bot, it, style) }
+            val ownedScore = existing?.let { score(bot, it, style) }
+            val improvements = candidates[slot].orEmpty().filter { item ->
+                item.id !in heldIds && (ownedScore == null || score(bot, item, style) > ownedScore)
+            }
+            val aspiration = select(bot, improvements, purposes)
+            if (aspiration == null) {
                 BotGearDemand.clear(bot, key)
                 return@mapNotNull null
             }
-            if (select(bot, owned + candidate, setOf(style))?.id != candidate.id) {
-                BotGearDemand.clear(bot, key)
-                return@mapNotNull null
-            }
-            val choices = if (isCosmetic(candidate.id)) listOf(candidate) else
-                (ordinaryItems + completionItems + candidate.id).mapNotNull { BotGearSelector.ALL_GEAR_IDS.value[it] }
-                    .filter { it.index == candidate.index && supports(it, setOf(style)) &&
-                        it.def.value.meetsAllRequirements(bot) &&
-                        it.calculateScore() <= candidate.calculateScore() &&
-                        (existing == null || it.calculateScore() > existing.calculateScore()) }
-                    .sortedWith(compareByDescending<BotGearItem> { it.calculateScore() }.thenBy { it.id })
-            BotGearDemand.record(bot, key, candidate.id, choices.map { it.id }, existing?.id)?.selected
-                ?.takeIf { it >= 0 }
+            val ordered = improvements.sortedWith(compareByDescending<BotGearItem> { it == aspiration }
+                .thenByDescending { score(bot, it, style) }.thenBy { it.id })
+            val limit = BotGearDemand.equipmentSlotLimit(bot, slot)
+            BotGearDemand.record(bot, key, aspiration.id, ordered.map { it.id }, existing?.id,
+                spendingLimit = limit, equipmentBudget = budget)?.selected?.takeIf { it >= 0 }
         }
+        bot.attributes()[review.attr] = ProgressionReview(tick, revision, style, levels, selected)
+        return selected
+    }
+
+    /**
+     * Returns whether this item belongs to the current functional gear review.
+     */
+    internal fun reviews(bot: Bot, id: Int): Boolean {
+        if (bot.preferences.isSkiller) return false
+        val item = BotGearSelector.ALL_GEAR_IDS.value[id] ?: return false
+        return item.index in progressionSlots && item.id in declaredPurposes &&
+            supports(item, setOf(planningPurpose(bot))) && (!isCosmetic(id) || prefers(bot, id))
     }
 
     /**
@@ -266,58 +331,14 @@ object BotEquipmentPreferences {
      */
     fun suitableAmmo(bot: Bot): Int? {
         if (planningPurpose(bot) != BotGearPurpose.RANGED || bot.preferences.isSkiller) return null
-        val weapon = progressionOutfit(bot).firstOrNull { it.index == WEAPON }?.id ?: return null
+        val planned = progressionCandidates(bot).firstOrNull { BotGearSelector.ALL_GEAR_IDS.value[it]?.index == WEAPON }
+        val weapon = planned ?: BotGearSelector.find(bot, setOf(BotGearPurpose.RANGED)).equipment[WEAPON] ?: return null
         return AmmoDefinition.ALL.values.filter { weapon in it.weapons }
             .sortedByDescending { it.strength }.firstNotNullOfOrNull { definition ->
                 definition.ammo.sorted().firstOrNull { id ->
                     EquipmentDefinition.ALL.get(id).map { it.meetsAllRequirements(bot) }.orElse(false)
                 }
             }
-    }
-
-    private fun progressionOutfit(bot: Bot): List<BotGearItem> {
-        val style = planningPurpose(bot)
-        val ladder = when (style) {
-            BotGearPurpose.MAGIC -> listOf(BotGearSet.WIZARD_BLUE, BotGearSet.SPLITBARK, BotGearSet.SKELETAL,
-                BotGearSet.MYSTIC_LIGHT, BotGearSet.MYSTIC_DARK, BotGearSet.AHRIMS)
-            BotGearPurpose.RANGED -> listOf(BotGearSet.LEATHER, BotGearSet.STUDDED_LEATHER, BotGearSet.SPINED,
-                BotGearSet.GREEN_DHIDE, BotGearSet.BLUE_DHIDE, BotGearSet.RED_DHIDE,
-                BotGearSet.BLACK_DHIDE, BotGearSet.KARILS)
-            else -> ordinarySets + listOf(BotGearSet.BLACK_FULL_LEGS, BotGearSet.BLACK_FULL_SKIRT, BotGearSet.ROCKSHELL)
-        }
-        val weaponGroups = when (style) {
-            BotGearPurpose.MAGIC -> WeaponBotGear.entries.filter { it.name in setOf("STAFF", "MAGIC_STAFF",
-                "ELEMENTAL_STAFF", "BATTLESTAFF", "ELEMENTAL_BATTLESTAFF", "MYSTIC_STAFF", "ANCIENT_STAFF") }
-            BotGearPurpose.RANGED -> WeaponBotGear.entries.filter { it.name in setOf("BASIC_BOWS", "OAK_BOWS",
-                "WILLOW_BOWS", "MAPLE_BOWS", "YEW_BOWS", "MAGIC_BOWS", "KARILS_CROSSBOW") }
-            else -> WeaponBotGear.entries.filter { it.name.removeSuffix("_WEAPONS") in ordinaryMetals ||
-                it == WeaponBotGear.BLACK_WEAPONS }
-        }
-        val favouriteSets = BotGearSet.entries.filter { !mixedLayout(it) && style in setPurposes(it) &&
-            it.equipment.any { id -> prefers(bot, id) } }
-        val baselineIds = (ladder.flatMap { it.equipment } + weaponGroups.flatMap { it.ids }).toSet()
-        val candidates = (baselineIds + favouriteSets.flatMap { it.equipment }).mapNotNull {
-            BotGearSelector.ALL_GEAR_IDS.value[it]
-        }.filter { item ->
-            item.index != AMMUNITION && supports(item, setOf(style)) && item.def.value.meetsAllRequirements(bot) &&
-                (owns(bot, item.id) || ItemDefinition.ALL.get(item.id).map { it.isTradeable }.orElse(false)) &&
-                (style != BotGearPurpose.RANGED || item.index != WEAPON ||
-                    item.id in AmmoDefinition.NO_AMMO_WEAPONS || AmmoDefinition.ALL.values.any { ammo ->
-                        item.id in ammo.weapons && ammo.ammo.any { id ->
-                            EquipmentDefinition.ALL.get(id).map { it.meetsAllRequirements(bot) }.orElse(false)
-                        }
-                    })
-        }
-        val result = arrayListOf<BotGearItem>()
-        for (slot in candidates.groupBy { it.index }.values) {
-            // A favourite may replace the normal ladder, but must not invent a missing high-value accessory need.
-            val baseline = slot.filter { it.id in baselineIds }
-            if (baseline.isNotEmpty()) {
-                val ordinary = select(bot, baseline, setOf(style))
-                select(bot, slot, setOf(style), ordinary?.id)?.let(result::add)
-            }
-        }
-        return result
     }
 
     /**
@@ -337,15 +358,65 @@ object BotEquipmentPreferences {
     internal fun select(bot: Bot, candidates: Collection<BotGearItem>, purposes: Set<BotGearPurpose>,
                         current: Int? = null): BotGearItem? {
         if (candidates.isEmpty()) return null
-        val best = candidates.maxBy { it.calculateScore() }
+        val purpose = purposes.firstOrNull { it in combatStyles }
+        val best = candidates.maxBy { score(bot, it, purpose) }
+        if (purpose != null && best.index == AMULET) {
+            return candidates.maxWithOrNull(compareBy<BotGearItem> { score(bot, it, purpose) }
+                .thenBy { it.id == current }.thenByDescending { it.id })
+        }
         val cosmeticLayout = BotGearPurpose.SHOW_OFF in purposes && purposes.none { it in combatPurposes }
         val tolerance = favouriteLevelGap(bot.personality.intelligence, bot.personality.social)
         val favourites = if (bot.preferences.isPker && BotGearPurpose.PKING in purposes) emptyList() else
             candidates.filter { prefers(bot, it.id) && (cosmeticLayout || tolerance > 0 &&
             it.def.value.highestRequirement >= best.def.value.highestRequirement - tolerance) }
-        return favourites.ifEmpty { candidates }.maxWithOrNull(compareBy<BotGearItem> { it.calculateScore() }
+        return favourites.ifEmpty { candidates }.maxWithOrNull(compareBy<BotGearItem> { score(bot, it, purpose) }
             .thenBy { if (it.id == current) 1 else 0 }
             .thenBy { stableWeight(bot.username.orEmpty(), it.id.toString()) })
+    }
+
+    /**
+     * Uses the same role-specific score for outfitting, upgrade targets and trade eligibility.
+     */
+    internal fun score(bot: Bot, item: BotGearItem, purpose: BotGearPurpose?): Int {
+        if (item.index == WEAPON) return weaponBand(bot, item.id, purpose) * 100_000 + item.calculateScore()
+        if (purpose !in combatStyles || item.index !in armourSlots && item.index != AMULET) return item.calculateScore()
+        if (item.index == AMULET && !supports(item, setOf(requireNotNull(purpose)))) return item.calculateScore()
+        val definition = item.def.value
+        fun bonus(type: EquipmentBonus) = definition.getBonus(type.index)
+        val attack = when (purpose) {
+            BotGearPurpose.RANGED -> bonus(EquipmentBonus.RANGED_ATTACK)
+            BotGearPurpose.MAGIC -> bonus(EquipmentBonus.MAGIC_ATTACK)
+            else -> maxOf(bonus(EquipmentBonus.STAB_ATTACK), bonus(EquipmentBonus.SLASH_ATTACK),
+                bonus(EquipmentBonus.CRUSH_ATTACK))
+        }
+        val protection = (bonus(EquipmentBonus.STAB_DEFENCE) + bonus(EquipmentBonus.SLASH_DEFENCE) +
+            bonus(EquipmentBonus.CRUSH_DEFENCE) + bonus(EquipmentBonus.RANGED_DEFENCE) +
+            bonus(EquipmentBonus.MAGIC_DEFENCE)) / 5
+        val strength = if (purpose == BotGearPurpose.MELEE) bonus(EquipmentBonus.STRENGTH) else 0
+        val prayer = bonus(EquipmentBonus.PRAYER)
+        if (item.index == AMULET) return 10_000 + 4 * attack + protection + 3 * strength + 2 * prayer
+        return definition.highestRequirement * 1_000 + 8 * attack + 4 * protection + 12 * strength + 2 * prayer
+    }
+
+    /**
+     * Ranks permitted weapons by their distance from the bot's permanent skill tier.
+     * A far-below-tier weapon remains selectable when it is the only usable option.
+     */
+    internal fun weaponBand(bot: Bot, id: Int, purpose: BotGearPurpose?): Int {
+        if (bot.personality.isDumb) return 0
+        val skill = when (purpose) {
+            BotGearPurpose.MELEE -> SKILL_ATTACK
+            BotGearPurpose.RANGED -> SKILL_RANGED
+            else -> return 0
+        }
+        val requirement = equipDef(id).requirements.filter { it.id == skill }.maxOfOrNull { it.level } ?: 1
+        val tiers = if (skill == SKILL_ATTACK) meleeWeaponTiers else rangedWeaponTiers
+        val tier = tiers.indexOfLast { it <= requirement }
+        val best = tiers.indexOfLast { it <= bot.skill(skill).staticLevel }
+        if (tier < best - 1) return tier + 1
+        val bow = purpose == BotGearPurpose.RANGED &&
+            WeaponDefinition.ALL.get(id).orElse(null)?.type in bows
+        return (if (bow) 40 else 20) + tier
     }
 
     /**
@@ -355,9 +426,19 @@ object BotEquipmentPreferences {
         (social.coerceIn(0.0, 1.0) * (10 + 25 * (1 - intelligence.coerceIn(0.0, 1.0)))).roundToInt()
 
     /**
-     * Chooses the account's current strongest combat style without using unrelated default ownership preferences.
+     * Uses the nearest active or queued combat commitment, including a paused parent beneath a trading script.
      */
     fun planningPurpose(bot: Bot): BotGearPurpose {
+        val planned = bot.scriptStack?.scripts.orEmpty().firstNotNullOfOrNull { script ->
+            if (script.isFinished() || script.isTerminated()) return@firstNotNullOfOrNull null
+            (script as? NpcCombatScript)?.purpose?.takeIf { it in combatStyles } ?: when (script.trainingGoal) {
+                SKILL_ATTACK, SKILL_STRENGTH, SKILL_DEFENCE -> BotGearPurpose.MELEE
+                SKILL_RANGED -> BotGearPurpose.RANGED
+                SKILL_MAGIC -> BotGearPurpose.MAGIC
+                else -> null
+            }
+        }
+        if (planned != null) return planned
         val melee = maxOf(bot.skill(SKILL_ATTACK).staticLevel, bot.skill(SKILL_STRENGTH).staticLevel)
         val ranged = bot.skill(SKILL_RANGED).staticLevel
         val magic = bot.skill(SKILL_MAGIC).staticLevel

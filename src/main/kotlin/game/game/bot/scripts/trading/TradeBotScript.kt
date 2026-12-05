@@ -183,6 +183,42 @@ class TradeBotScript(bot: Bot,
         }
 
         /**
+         * A single equipment upgrade that the bot can fund at a reachable bank.
+         *
+         * @author lare96
+         */
+        internal data class GearSaleFunding(val id: Int, val coins: Int)
+
+        /**
+         * Finds the missing cash for a disclosed upgrade before a nearby seller receives a quote.
+         */
+        internal fun playerGearSaleFunding(bot: Bot, seller: Player, offer: PlayerTradeAdvertisement): GearSaleFunding? {
+            val id = offer.itemIds.singleOrNull() ?: return null
+            if (offer.direction != PlayerTradeAdvertisement.Direction.SELL || offer.requiresInspection ||
+                !BotEquipmentPreferences.reviews(bot, id) || !reactiveReady(bot, seller) ||
+                !PlayerTradeAdvertisementMessages.allowsTrade(bot, seller) ||
+                seller.usernameHash in bot.ignores || bot.usernameHash in seller.ignores) return null
+            val current = bot.scriptStack.current()
+            if (current is TradeBotScript && (current.reactivePlayer != null || current.negotiating ||
+                    current.pendingPartner != null || current.activeTrade != null ||
+                    !current.prepared || current.forceBanking)) return null
+            if (BotGearDemand.equipmentNeed(bot, id) == null) return null
+            val limit = BotGearDemand.equipmentPriceCeiling(bot, id)
+            val guide = bot.world.economy.getPrice(id)
+            val ask = offer.price?.let { price ->
+                when (price.basis) {
+                    PlayerTradeAdvertisement.PriceBasis.EACH -> price.coins
+                    PlayerTradeAdvertisement.PriceBasis.TOTAL -> offer.quantity?.let { (price.coins - 1) / it + 1 }
+                    PlayerTradeAdvertisement.PriceBasis.UNCLEAR -> null
+                }
+            } ?: guide
+            val carried = bot.inventory.computeNonDynamicAmountForId(COINS)
+            if (carried == 0 && bot.inventory.computeRemainingSize() < 1) return null
+            val coins = ask.takeIf { it in (carried + 1L)..minOf(limit, guide) }?.toInt() ?: return null
+            return GearSaleFunding(id, coins)
+        }
+
+        /**
          * Previews only requested surplus from a listener's inventory and bank. Selection and response ownership
          * precede all movement; ordinary trading trips may pause to supply stock outside their prepared basket.
          */
@@ -1781,19 +1817,39 @@ class TradeBotScript(bot: Bot,
     }
 
     /**
-     * Captures one maximum valuation and one haggle decision per advertisement and exact commodity.
+     * Identifies the gear facts that may change a quote before it is communicated.
+     *
+     * @author lare96
+     */
+    private data class GearQuoteInputs(val key: String?, val wanted: Int, val maximum: Long, val coins: Int)
+
+    /**
+     * Captures one maximum valuation and haggle decision for the current terms and equipment assessment.
      */
     private fun advertisementPricing(market: PlayerTradeAdvertisementMarket,
                                      entry: PlayerTradeAdvertisementRegistry.Entry,
-                                     advertised: PlayerTradeAdvertisement, id: Int): Pricing? =
-        market.pricing(entry, bot, advertised, id) {
-            val profile = advertisementProfile
-            val wanted = playerWantedQuantity(id) > 0
-            val maximum = playerUnitBid(id, wanted)
-            PlayerTradeAdvertisementPolicy.quote(concreteAdvertisement(advertised, id), maximum, profile,
+                                     advertised: PlayerTradeAdvertisement, id: Int): Pricing? {
+        val concrete = concreteAdvertisement(advertised, id)
+        val needed = playerWantedQuantity(id)
+        val gear = BotGearDemand.equipmentNeed(bot, id)
+        val wanted = needed > 0
+        val maximum = if (gear == null) playerUnitBid(id, wanted) else equipmentBid(id, advertisedUnitPrice(concrete))
+        val inputs = if (BotEquipmentPreferences.reviews(bot, id))
+            GearQuoteInputs(gear?.key, needed, maximum, playerCoins()) else null
+        return market.pricing(entry, bot, advertised, id, inputs) {
+            PlayerTradeAdvertisementPolicy.quote(concrete, maximum, advertisementProfile,
                 if (wanted) rand().nextDouble() else 1.0, rand().nextDouble())
-                ?.let { Pricing(id, maximum, it, unexpected = !wanted) }
+                ?.let { Pricing(id, maximum, it, unexpected = !wanted, gearKey = gear?.key) }
         }
+    }
+
+    private fun advertisedUnitPrice(offer: PlayerTradeAdvertisement): Long? = offer.price?.let { price ->
+        when (price.basis) {
+            PlayerTradeAdvertisement.PriceBasis.EACH -> price.coins
+            PlayerTradeAdvertisement.PriceBasis.TOTAL -> offer.quantity?.let { (price.coins - 1) / it + 1 }
+            PlayerTradeAdvertisement.PriceBasis.UNCLEAR -> null
+        }
+    }
 
     /**
      * Unclear wording is inspected as an unpriced offer instead of becoming a guessed asking price.
@@ -2007,20 +2063,25 @@ class TradeBotScript(bot: Bot,
     private fun advertisementPaymentPlan(context: Opportunity, wanted: Int, funding: Map<Int, Int>,
                                          receiving: Map<Int, Int>, offered: Collection<Item>): PlayerTradeAdvertisementPayment.Plan? {
         val pricing = context.pricing ?: return null
+        val gear = pricing.gearKey?.let { key ->
+            BotGearDemand.equipmentNeed(bot, pricing.itemId)?.takeIf { it.key == key } ?: return null
+        }
+        val requested = if (gear == null) wanted else minOf(wanted, 1)
         val held = quantities((bot.inventory.filterNotNull() + offered).filter { !it.isDynamic })
         val incoming = if (receiving.isEmpty()) {
             val definition = itemDef(pricing.itemId)
-            mapOf(definition.notedId.orElse(pricing.itemId) to wanted)
+            mapOf(definition.notedId.orElse(pricing.itemId) to requested)
         } else receiving
         val available = incoming.toSortedMap().mapNotNull { (id, amount) ->
             val limit = if (itemDef(id).isStackable) Int.MAX_VALUE - (held[id] ?: 0) else bot.inventory.capacity()
             minOf(amount, limit).takeIf { it > 0 }?.let { id to it }
         }.sortedByDescending { itemDef(it.first).isStackable }
         val stackable = available.filter { itemDef(it.first).isStackable }.sumOf { it.second.toLong() }
-        var limit = minOf(wanted.toLong(), available.sumOf { it.second.toLong() }).toInt()
+        var limit = minOf(requested.toLong(), available.sumOf { it.second.toLong() }).toInt()
         repeat(bot.inventory.capacity() + 1) {
             val plan = PlayerTradeAdvertisementPayment.cashPlan(concreteAdvertisement(context.offer, pricing.itemId),
                 pricing.quote, pricing.maximumUnitPrice, limit, funding[COINS] ?: 0) ?: return null
+            if (gear != null && plan.cost > BotGearDemand.priceCeiling(bot, pricing.itemId)) return null
             val projected = projectedAdvertisementInventory(context, plan.payment, offered) ?: return null
             var remaining = plan.quantity
             val delivery = available.mapNotNull { (id, amount) ->
@@ -2319,7 +2380,8 @@ class TradeBotScript(bot: Bot,
             val adjustment = if (exchange == null) humanTradeAdjustment(other, own, receiving, purchase) else null
             if (valid && adjustment == null) {
                 if (finishTradeWith(offer, own, receiving, feedback = feedback,
-                        purchaseCosts = purchase?.costs.orEmpty())) return true
+                        purchaseCosts = purchase?.costs.orEmpty(),
+                        validate = { purchase == null || equipmentPaymentAllowed(purchase.gear) })) return true
             } else if (feedback != null) {
                 val message = adjustment ?: "Please offer coins or an item I can buy so I can make an offer."
                 feedback.awaitOfferEdit(screen, revision, message)
@@ -2691,7 +2753,7 @@ class TradeBotScript(bot: Bot,
             val urgentQuote = includeUrgent && actionableWants[id]?.priority == WantedItemPriority.URGENT
             if (primary != null && !urgentQuote) continue
             if (quote.item.amount <= 0 || quote.price !in 1L..coins || !playerMaySell(id) ||
-                playerUnitBid(id, playerWantedQuantity(id) > 0) > coins) continue
+                playerUnitBid(id, playerWantedQuantity(id) > 0) !in 1L..coins) continue
             if (primary == null) primary = quote
             if (urgentQuote) urgent += quote
             if (!includeUrgent || urgent.size == 2) break
@@ -2714,18 +2776,25 @@ class TradeBotScript(bot: Bot,
     }
 
     /**
-     * Quantities the bot can afford from the offered basket and their individual costs in coins.
+     * One piece bought to fill an equipment need at the agreed personal price.
      *
      * @author lare96
      */
-    private data class PlayerPurchase(val quantities: Map<Int, Int>, val costs: Map<Int, Long>) {
+    private data class EquipmentPayment(val key: String, val coins: Long)
+
+    /**
+     * Quantities the bot can afford from the offered basket and their costs in coins.
+     *
+     * @author lare96
+     */
+    private data class PlayerPurchase(val quantities: Map<Int, Int>, val costs: Map<Int, Long>,
+                                      val gear: Map<Int, EquipmentPayment>) {
         val payment: Map<Int, Int>
             get() = if (costs.isEmpty()) emptyMap() else mapOf(COINS to costs.values.sum().toInt())
     }
 
     /**
-     * Prices needed copies first, then quotes surplus copies. Partial payment tells the player how many
-     * copies are affordable. Acceptance still requires the full offered basket to fit the quote.
+     * Funds one personal copy for each equipment slot and values additional quantities at the surplus bid.
      */
     private fun playerPurchase(receiving: Map<Int, Int>): PlayerPurchase {
         var coins = playerCoins().toLong()
@@ -2735,13 +2804,26 @@ class TradeBotScript(bot: Bot,
         } else quantities(receiving.toItems(), true)
         val selected = LinkedHashMap<Int, Int>()
         val costs = LinkedHashMap<Int, Long>()
+        val gear = LinkedHashMap<Int, EquipmentPayment>()
+        val equipmentSlots = HashSet<String>()
+        var equipmentCoins: Long? = null
         for ((id, amount) in goods) {
             if (coins == 0L) break
             if (amount <= 0 || !playerMaySell(id)) continue
-            val needed = minOf(amount, playerWantedQuantity(id))
-            val wantedPrice = if (needed > 0) playerWantedBid(id).coerceAtLeast(1) else 1L
-            val wanted = minOf(needed.toLong(), coins / wantedPrice).toInt()
+            val personal = playerWantedQuantity(id)
+            val need = if (personal > 0) BotGearDemand.equipmentNeed(bot, id) else null
+            val needed = if (need?.key in equipmentSlots) 0 else minOf(amount, personal)
+            val wantedPrice = if (needed == 0) 1L else playerWantedBid(id)
+            if (wantedPrice <= 0L) continue
+            val personalCash = if (need != null && needed > 0)
+                minOf(coins, equipmentCoins ?: BotGearDemand.equipmentAllowance(bot).toLong()) else coins
+            val wanted = minOf(needed.toLong(), personalCash / wantedPrice).toInt()
             val wantedCost = wanted * wantedPrice
+            if (need != null && wanted > 0) {
+                equipmentSlots.add(need.key)
+                equipmentCoins = personalCash - wantedCost
+                gear[id] = EquipmentPayment(need.key, wantedCost)
+            }
             val surplusPrice = if (amount > needed) playerSurplusBid(id) else 1L
             val surplus = if (wanted == needed)
                 minOf((amount - needed).toLong(), (coins - wantedCost) / surplusPrice).toInt() else 0
@@ -2752,8 +2834,15 @@ class TradeBotScript(bot: Bot,
                 coins -= cost
             }
         }
-        return PlayerPurchase(selected, costs)
+        return PlayerPurchase(selected, costs, gear)
     }
+
+    private fun equipmentPaymentAllowed(payments: Map<Int, EquipmentPayment>): Boolean =
+        payments.isEmpty() || payments.values.sumOf { it.coins } <= BotGearDemand.equipmentAllowance(bot) &&
+            payments.all { (id, payment) ->
+                BotGearDemand.equipmentNeed(bot, id)?.key == payment.key &&
+                    payment.coins <= BotGearDemand.priceCeiling(bot, id)
+            }
 
     private fun playerMaySell(id: Int): Boolean =
         id != COINS && ItemDefinition.ALL.get(id).map { it.isTradeable }.orElse(false)
@@ -2762,27 +2851,51 @@ class TradeBotScript(bot: Bot,
         if (wanted) playerWantedBid(id) else playerSurplusBid(id)
 
     private fun playerWantedBid(id: Int): Long =
+        if (BotGearDemand.equipmentNeed(bot, id) != null) equipmentBid(id) else ordinaryWantedBid(id)
+
+    private fun ordinaryWantedBid(id: Int): Long =
         if (purchaseTarget?.id == id && purchasePrice > 0L) purchasePrice
         else (expected.firstOrNull { purpose == BotTradePurpose.BUY && it.item.id == id }?.price
             ?: wantedBarterPrice(id)).coerceAtLeast(1)
+
+    /**
+     * Applies source and spending limits for a meaningful improvement. A priced offer can make a cheaper buy feasible.
+     */
+    private fun equipmentBid(id: Int, asking: Long? = null): Long {
+        val limit = BotGearDemand.priceCeiling(bot, id)
+        val guide = world.economy.getPrice(id).coerceAtLeast(1)
+        val reference = BotGearDemand.sourcePrice(bot, id, limit.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) ?: guide
+        val normal = ordinaryWantedBid(id)
+        return if (minOf(reference, normal, asking ?: Long.MAX_VALUE) <= limit) minOf(normal, limit) else 0L
+    }
 
     private fun playerSurplusBid(id: Int): Long = playerSurplusBids.getOrPut(id) {
         PlayerTradeAdvertisementPolicy.surplusBid(world.economy.getPrice(id), advertisementProfile)
     }
 
     /**
-     * Values tradeable player barter at the same bids as a cash purchase. Coins have their face value.
+     * Values tradeable player barter by the same current personal and surplus policies as a cash purchase.
      */
-    private fun playerPaymentValue(receiving: Map<Int, Int>): Long =
-        quantities(receiving.toItems(), true).entries.fold(0L) { total, (id, amount) ->
+    private fun playerPaymentValue(receiving: Map<Int, Int>): Long {
+        val equipmentSlots = HashSet<String>()
+        var equipmentCoins: Long? = null
+        return quantities(receiving.toItems(), true).entries.fold(0L) { total, (id, amount) ->
             if (id == COINS) return@fold LongMath.saturatedAdd(total, amount.toLong())
             if (!playerMaySell(id)) return@fold total
-            val wanted = minOf(amount, playerWantedQuantity(id))
-            val personal = if (wanted > 0) LongMath.saturatedMultiply(wanted.toLong(), playerWantedBid(id)) else 0L
+            var wanted = minOf(amount, playerWantedQuantity(id))
+            val need = if (wanted > 0) BotGearDemand.equipmentNeed(bot, id) else null
+            val price = if (wanted > 0) playerWantedBid(id) else 0L
+            if (need != null) {
+                val available = equipmentCoins ?: BotGearDemand.equipmentAllowance(bot).toLong()
+                if (price <= 0L || price > available || !equipmentSlots.add(need.key)) wanted = 0
+                equipmentCoins = available - (price * wanted)
+            }
+            val personal = LongMath.saturatedMultiply(wanted.toLong(), price)
             val surplus = if (wanted < amount) LongMath.saturatedMultiply((amount - wanted).toLong(),
                 playerSurplusBid(id)) else 0L
             LongMath.saturatedAdd(total, LongMath.saturatedAdd(personal, surplus))
         }
+    }
 
     /**
      * Caps personal-use pricing at the outstanding ownership target, including owned notes.
@@ -2932,8 +3045,8 @@ class TradeBotScript(bot: Bot,
         if (!meetsFundedSaleTerms(own, receiving))
             return TradeBlocker("I can only sell this batch for coins at the agreed price.",
                 "Please offer coins for this sale.")
-        if (!validate()) return TradeBlocker("I no longer have the stock for the quoted deal.",
-            "Please reduce your payment or trade me again.")
+        if (!validate()) return TradeBlocker("My stock or funds for this offer have changed.",
+            "Please adjust the offer or trade me again.")
         return null
     }
 

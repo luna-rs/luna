@@ -1,5 +1,7 @@
 package api.bot.action.trading
 
+import api.bot.GameCoroutineScope
+import api.bot.script.BotScript.ActionSafety
 import api.bot.isRealBot
 import api.bot.action.trading.PlayerTradeAdvertisementPayment.Plan
 import api.bot.action.trading.PlayerTradeAdvertisementPolicy.Quote
@@ -10,12 +12,17 @@ import engine.bot.gear.BotItemTracker.Companion.itemOwnershipRevision
 import engine.bot.speech.BotChatHandler
 import engine.bot.speech.BotChatMessage
 import engine.bot.speech.BotItemNames
+import engine.trade.tradingWith
 import game.bot.scripts.trading.TradeBotScript
+import io.luna.game.model.Entity
 import io.luna.game.model.EntityState
+import io.luna.game.model.item.Item
+import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.task.Task
 import io.luna.game.task.TaskState
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -49,6 +56,7 @@ internal class PlayerTradeAdvertisementMarket(
      * @author lare96
      */
     companion object {
+        private val COINS = Currency.COINS.id
         private const val SELLER_PROBES_PER_TICK = 8
         private const val SELLER_RETRY_TICKS = 10L
         val live = PlayerTradeAdvertisementMarket(tradeArea = PlayerTradeArea::contains)
@@ -59,7 +67,8 @@ internal class PlayerTradeAdvertisementMarket(
      *
      * @author lare96
      */
-    data class Pricing(val itemId: Int, val maximumUnitPrice: Long, val quote: Quote, val unexpected: Boolean = false)
+    data class Pricing(val itemId: Int, val maximumUnitPrice: Long, val quote: Quote, val unexpected: Boolean = false,
+                       val gearKey: String? = null)
 
     /**
      * A current plan and its original advertisement. Inspection resolves one commodity before any payment is made.
@@ -111,6 +120,13 @@ internal class PlayerTradeAdvertisementMarket(
     private data class SellerProbe(val revision: Long, val activity: BotScript?, val tick: Long)
 
     /**
+     * A pre-quote decision, including buys that currently have no feasible valuation.
+     *
+     * @author lare96
+     */
+    private data class CachedPricing(val inputs: Any?, val pricing: Pricing?)
+
+    /**
      * Audience and quote memory for one live advertisement identity.
      *
      * @author lare96
@@ -118,11 +134,13 @@ internal class PlayerTradeAdvertisementMarket(
     private class Heard(val tieSample: Double) {
         val audience = ArrayList<Bot>()
         val membership: MutableSet<Bot> = Collections.newSetFromMap(IdentityHashMap())
-        val quotes = IdentityHashMap<Bot, MutableMap<Pair<PlayerTradeAdvertisement, Int>, Pricing?>>()
+        val quotes = IdentityHashMap<Bot, MutableMap<Pair<PlayerTradeAdvertisement, Int>, CachedPricing>>()
         val sent = IdentityHashMap<Bot, LinkedHashMap<PlayerTradeAdvertisement, Opportunity>>()
         var selectionTick = Long.MIN_VALUE
         var selected: Selected? = null
         var reactiveDispatchTick = Long.MIN_VALUE
+        var fundingPending = false
+        val fundingAttempts = IdentityHashMap<Bot, MutableSet<PlayerTradeAdvertisement>>()
         var sellerCursor = 0
         var sellerQueued = false
         var sellerNotBeforeTick = Long.MIN_VALUE
@@ -138,6 +156,7 @@ internal class PlayerTradeAdvertisementMarket(
     }
 
     private val heard = LinkedHashMap<PlayerTradeAdvertisementRegistry.Entry, Heard>()
+    private val fundingBuyers: MutableSet<Bot> = Collections.newSetFromMap(IdentityHashMap())
     private val sellerSearches = ArrayDeque<PlayerTradeAdvertisementRegistry.Entry>()
     private var sellerTask: Task? = null
     private var sellerBudgetTick = Long.MIN_VALUE
@@ -182,7 +201,7 @@ internal class PlayerTradeAdvertisementMarket(
             return
         }
         if (entry.offers.none { it.direction == PlayerTradeAdvertisement.Direction.SELL } ||
-            !registry.isAvailable(entry)) return
+            !registry.isAvailable(entry) || memory.fundingPending) return
         val tick = world.currentTick
         if (memory.reactiveDispatchTick == tick) return
         memory.reactiveDispatchTick = tick
@@ -193,8 +212,9 @@ internal class PlayerTradeAdvertisementMarket(
                 reactiveBuyer(buyer, entry.player)?.let { previews[buyer] = it }
             }
         }
-        if (previews.isEmpty()) return
-        val opportunity = winner(entry, memory, previews) ?: return
+        val opportunity = winner(entry, memory, previews)
+        if ((opportunity == null || opportunity.pricing?.unexpected == true) && fundGearBuyer(entry, memory)) return
+        if (opportunity == null) return
         memory.selectionTick = tick
         memory.selected = Selected(opportunity.script, opportunity.offer)
         if (previews[opportunity.script.bot] !== opportunity.script) return
@@ -204,6 +224,76 @@ internal class PlayerTradeAdvertisementMarket(
             started = opportunity.script.beginPlayerSale(opportunity)
         } finally {
             if (!started) release(opportunity)
+        }
+    }
+
+    /**
+     * Funds a disclosed gear need with nearby bank cash before a surplus buyer responds.
+     */
+    private fun fundGearBuyer(entry: PlayerTradeAdvertisementRegistry.Entry, memory: Heard): Boolean {
+        for (offer in entry.availableOffers) {
+            if (offer.itemIds.size != 1 || offer.requiresInspection) continue
+            for (bot in memory.audience) {
+                if (!isCurrentBuyer(bot) || bot in fundingBuyers || entry.wasAttempted(bot, offer) ||
+                    offer in memory.fundingAttempts[bot].orEmpty()) continue
+                val gear = TradeBotScript.playerGearSaleFunding(bot, entry.player, offer) ?: continue
+                val bank = PlayerTradeArea.reachableBank(bot) ?: continue
+                withdrawGearFunds(entry, memory, bot, offer, gear, bank)
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Withdraws payment for one item and compares the buyers again with current funds and availability.
+     */
+    private fun withdrawGearFunds(entry: PlayerTradeAdvertisementRegistry.Entry, memory: Heard, bot: Bot,
+                                  offer: PlayerTradeAdvertisement, gear: TradeBotScript.Companion.GearSaleFunding,
+                                  bank: Entity) {
+        val player = entry.player
+        val activity = bot.scriptStack.current()
+        val stand = bot.position
+        fun allowed(): Boolean = heard[entry] === memory && registry.isAvailable(entry) &&
+            offer in entry.availableOffers && !entry.wasAttempted(bot, offer) && isCurrentBuyer(bot) &&
+            !bot.client.isPendingLogout && bot.scriptStack.current() === activity &&
+            ActionSafety.NON_COMBAT.allows(bot) && bot.combat.target == null && bot.reflex.activeReflex == null &&
+            bot.tradingWith == -1 && bot.position == stand && bot.walking.isEmpty && !bot.navigator.isActive &&
+            player.state == EntityState.ACTIVE && !player.client.isPendingLogout &&
+            player.world.getPlayer(player.usernameHash).orElse(null) === player &&
+            !player.overlays.hasWindow() && bot.isViewableFrom(player) &&
+            PlayerTradeAdvertisementMessages.allowsTrade(bot, player) &&
+            player.usernameHash !in bot.ignores && bot.usernameHash !in player.ignores &&
+            PlayerTradeArea.canReachBank(bot, bank)
+
+        fundingBuyers += bot
+        memory.fundingAttempts.getOrPut(bot) { HashSet() }.add(offer)
+        memory.fundingPending = true
+        GameCoroutineScope.launch {
+            var funded = false
+            try {
+                if (!bot.actionHandler.banking.open(bank, local = true, allowed = ::allowed) ||
+                    !allowed() || BotGearDemand.equipmentNeed(bot, gear.id) == null ||
+                    gear.coins > BotGearDemand.equipmentPriceCeiling(bot, gear.id)) return@launch
+                val needed = gear.coins - bot.inventory.computeNonDynamicAmountForId(COINS)
+                funded = (needed <= 0 || bot.actionHandler.banking.withdrawUnnoted(Item(COINS, needed), ::allowed)) &&
+                    allowed() && BotGearDemand.equipmentNeed(bot, gear.id) != null &&
+                    bot.inventory.computeNonDynamicAmountForId(COINS) >= gear.coins
+            } finally {
+                if (bot.bank.isOpen) bot.overlays.closeWindows()
+                fundingBuyers -= bot
+                if (!funded) entry.attempt(bot, offer)
+                schedule(object : Task(1) {
+                    override fun execute() {
+                        cancel()
+                        memory.fundingPending = false
+                        if (heard[entry] !== memory || !registry.isAvailable(entry)) return
+                        memory.invalidateSelection()
+                        memory.reactiveDispatchTick = Long.MIN_VALUE
+                        dispatchReactive(entry, memory)
+                    }
+                })
+            }
         }
     }
 
@@ -323,13 +413,16 @@ internal class PlayerTradeAdvertisementMarket(
      * Captures one decision per exact commodity and buyer, including unsuccessful valuations.
      */
     fun pricing(entry: PlayerTradeAdvertisementRegistry.Entry, buyer: Bot, offer: PlayerTradeAdvertisement, id: Int,
-                create: () -> Pricing?): Pricing? {
+                inputs: Any? = null, create: () -> Pricing?): Pricing? {
         if (!isCurrentBuyer(buyer)) return null
         val memory = heard.getOrPut(entry) { Heard(sample()) }
         val quotes = memory.quotes.getOrPut(buyer) { HashMap() }
         val key = offer to id
-        if (!quotes.containsKey(key)) quotes[key] = create()
-        return quotes[key]
+        val cached = quotes[key]
+        if (cached != null && cached.inputs == inputs) return cached.pricing
+        val pricing = create()
+        quotes[key] = CachedPricing(inputs, pricing)
+        return pricing
     }
 
     /**
@@ -457,7 +550,7 @@ internal class PlayerTradeAdvertisementMarket(
         val currentTick = world.currentTick
         for (entry in registry.availableFor(script.bot)) {
             val memory = heard[entry] ?: continue
-            if (script.bot !in memory.membership) continue
+            if (script.bot !in memory.membership || memory.fundingPending) continue
             if (entry.offers.any { it.direction == PlayerTradeAdvertisement.Direction.BUY }) {
                 val selected = memory.selected ?: continue
                 val seller = selected.script
@@ -547,6 +640,7 @@ internal class PlayerTradeAdvertisementMarket(
             }
         }
         memory.quotes.keys.removeIf { !isCurrentBuyer(it) }
+        memory.fundingAttempts.keys.removeIf { !isCurrentBuyer(it) }
         memory.sent.keys.removeIf { !isCurrentBuyer(it) }
         memory.sellerProbes.keys.removeIf { !isCurrentBuyer(it) }
         if (removed) memory.sellerCursor = 0

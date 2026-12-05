@@ -377,7 +377,7 @@ object BotTradeIntentions {
         result.entries.removeIf { (id, _) ->
             val need = BotGearDemand.forItem(bot, id)
             need != null && !hasLiteralSupplyDemand(bot, id, now) &&
-                (need.selected != id || BotGearDemand.deficit(bot, id, false) < 1)
+                (need.selected != id || BotGearDemand.deficit(bot, id) < 1)
         }
         return result.values.sortedByDescending { it.priority().level }
     }
@@ -486,8 +486,14 @@ object BotTradeIntentions {
         }
         for (purpose in listOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC)) {
             for (items in owned.filter { BotEquipmentPreferences.supports(it, setOf(purpose)) }.groupBy { it.index }.values) {
-                val best = items.maxByOrNull { it.calculateScore() } ?: continue
+                val best = items.maxByOrNull { BotEquipmentPreferences.score(bot, it, purpose) } ?: continue
                 retained.putIfAbsent(best.id, 1)
+                if (bot.itemTracker.count(best.id) == 0) {
+                    // A noted replacement satisfies demand while the physical fallback still serves this role.
+                    items.filter { bot.itemTracker.count(it.id) > 0 }
+                        .maxByOrNull { BotEquipmentPreferences.score(bot, it, purpose) }
+                        ?.let { retained.putIfAbsent(it.id, 1) }
+                }
             }
         }
         for (script in bot.scriptStack.scripts.filterIsInstance<AlchemyBotScript>()) {
