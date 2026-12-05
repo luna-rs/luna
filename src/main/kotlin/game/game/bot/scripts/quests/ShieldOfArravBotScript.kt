@@ -61,23 +61,27 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
      */
     class ArravData : QuestAttemptData() {
         var phoenix: Boolean? = null
+        var sharedKey = false
         var sharedHalf = false
 
         override fun load(data: JsonObject) {
             super.load(data)
             phoenix = data.get("phoenix")?.asBoolean
+            sharedKey = data.get("sharedKey")?.asBoolean ?: false
             sharedHalf = data.get("sharedHalf")?.asBoolean ?: false
         }
 
         override fun save(data: JsonObject) {
             super.save(data)
             phoenix?.let { data.addProperty("phoenix", it) }
+            data.addProperty("sharedKey", sharedKey)
             data.addProperty("sharedHalf", sharedHalf)
         }
     }
 
     private val actions = QuestBotActions(bot)
     private var objective = "choose a gang"
+    private var handoffs = emptyList<Handoff>()
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
     var failure: String? = null
@@ -128,6 +132,7 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
                 Quest.phoenixStage(bot) > stage
             }
             1 -> {
+                if (!retrieveBanked(Quest.BOOK)) return false
                 if (!actions.has(Quest.BOOK) && (!actions.click(Quest.BOOKCASE, bookcase, 2) ||
                         !actions.await { actions.has(Quest.BOOK) })) return false
                 val read = handler.inventory.clickItem(1, Quest.BOOK) && actions.await { Quest.phoenixStage(bot) > stage }
@@ -142,6 +147,7 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
             }
             Quest.PAID_BARAEK -> actions.talk(Quest.STRAVEN, straven, Quest.JOIN_PHOENIX) { Quest.phoenixStage(bot) > stage }
             Quest.ASSIGNED_REPORT -> {
+                if (!retrieveBanked(Quest.REPORT)) return false
                 if (!actions.has(Quest.REPORT) && !actions.loot(Quest.REPORT, jonny)) {
                     if (!actions.fight(Quest.JONNY, jonny) { actions.has(Quest.REPORT) }) return false
                     if (!actions.has(Quest.REPORT) && !actions.loot(Quest.REPORT, jonny, wait = 10_000)) return false
@@ -159,12 +165,24 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
             0 -> actions.talk(Quest.TRAMP, tramp, Quest.FIND_ALLEY) { Quest.blackArmStage(bot) > stage }
             1 -> actions.talk(Quest.KATRINE, katrine, Quest.JOIN_BLACK_ARM) { Quest.blackArmStage(bot) > stage }
             Quest.ASSIGNED_CROSSBOWS -> {
-                if (!actions.has(Quest.CROSSBOW, 2) && !inStoreUpperFloor() && !enterWeaponsStore()) return false
-                repeat(2 - bot.inventory.computeAmountForId(Quest.CROSSBOW).coerceAtMost(2)) {
-                    if (!actions.loot(Quest.CROSSBOW, store)) return false
+                if (!retrieveBanked(Quest.CROSSBOW, 2)) return false
+                if (!actions.has(Quest.CROSSBOW, 2) && !inStoreUpperFloor()) {
+                    if (!atStoreLadder()) {
+                        objective = "receive the weapons store key from a Phoenix partner"
+                        if (!retrieveBanked(Quest.STORE_KEY)) return false
+                        if (!actions.has(Quest.STORE_KEY) && !trade(Handoff.STORE_KEY)) return false
+                    }
+                    objective = "use the key and collect the crossbows"
+                    if (!enterWeaponsStore()) return false
+                }
+                val missing = 2 - bot.inventory.computeAmountForId(Quest.CROSSBOW).coerceAtMost(2)
+                if (missing > 0 && !actions.await { isActionSafe() }) return false
+                repeat(missing) {
+                    if (!actions.loot(Quest.CROSSBOW, store, wait = 65_000)) return false
                 }
                 if (inStoreUpperFloor() && (!actions.click(1746, storeLadder.translate(0, 0, 1)) ||
-                        !actions.await { bot.z == 0 } || !leaveWeaponsStore())) return false
+                        !actions.await { bot.z == 0 && isActionSafe() })) return false
+                if (atStoreLadder() && !leaveWeaponsStore()) return false
                 actions.talk(Quest.KATRINE, katrine) { Quest.blackArmStage(bot) > stage }
             }
             else -> false
@@ -173,12 +191,17 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
 
     private fun inStoreUpperFloor(): Boolean = bot.z == store.z && bot.position.isWithinDistance(store, 10)
 
+    private fun atStoreLadder(): Boolean =
+        bot.position == storeDoor || bot.position == storeLadder || bot.position == storeLadder.translate(-1, 0)
+
     private suspend fun enterWeaponsStore(): Boolean {
-        if (actions.click(1747, storeLadder) && actions.await { inStoreUpperFloor() }) return true
-        val outside = storeDoor.translate(0, 1)
-        if (!actions.walk(outside) || !actions.click(Quest.WEAPONS_STORE_DOOR, storeDoor) ||
-            !actions.await { bot.position == storeDoor && !bot.isLocked }) return false
-        return actions.click(1747, storeLadder) && actions.await { inStoreUpperFloor() }
+        if (!atStoreLadder()) {
+            if (!actions.walk(storeDoor.translate(0, 1))) return false
+            val door = actions.objectAt(Quest.WEAPONS_STORE_DOOR, storeDoor) ?: return false
+            if (!handler.inventory.useItem(Quest.STORE_KEY).onObject(door, actions::live) ||
+                !actions.await { bot.position == storeDoor && !bot.isLocked }) return false
+        }
+        return actions.click(1747, storeLadder) && actions.await { inStoreUpperFloor() && isActionSafe() }
     }
 
     private suspend fun leaveWeaponsStore(): Boolean {
@@ -188,29 +211,67 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
     }
 
     private suspend fun completeWithPartner(): Boolean {
-        val phoenix = phoenixSide
-        if (!actions.has(Quest.CERTIFICATE) && (phoenix || !data.sharedHalf)) {
-            objective = "retrieve the gang's shield half"
-            val half = if (phoenix) Quest.PHOENIX_HALF else Quest.BLACK_ARM_HALF
-            if (!actions.has(half) && !(if (phoenix) phoenixHalf() else blackArmHalf())) return false
-            if (!actions.has(Quest.BLACK_ARM_HALF) || !phoenix) {
-                objective = "exchange the Black Arm shield half with a partner"
-                if (!trade(if (phoenix) emptyList() else listOf(Item(Quest.BLACK_ARM_HALF)),
-                        if (phoenix) listOf(Item(Quest.BLACK_ARM_HALF)) else emptyList())) return false
-                if (!phoenix) data.sharedHalf = true
-            }
-            if (phoenix) {
-                objective = "certify both halves with the curator"
-                if (!actions.talk(Quest.CURATOR, curator) { actions.has(Quest.CERTIFICATE, 2) }) return false
-            }
-        }
-        if (!actions.has(Quest.CERTIFICATE) || phoenix && actions.has(Quest.CERTIFICATE, 2)) {
-            objective = "exchange a certificate with a partner"
-            if (!trade(if (phoenix) listOf(Item(Quest.CERTIFICATE)) else emptyList(),
-                    if (phoenix) emptyList() else listOf(Item(Quest.CERTIFICATE)))) return false
-        }
+        objective = "retrieve banked quest items"
+        if (!retrieveBanked(Quest.CERTIFICATE, if (phoenixSide) 2 else 1)) return false
+        if (!(if (phoenixSide) certifyShield() else receiveCertificate())) return false
         objective = "claim the reward from King Roald"
         return actions.talk(Quest.ROALD, king) { Quest.completed(bot) }
+    }
+
+    private suspend fun certifyShield(): Boolean {
+        if (!actions.has(Quest.CERTIFICATE)) {
+            objective = "help the Black Arm partner enter the weapons store"
+            if (!retrieveBanked(Quest.BLACK_ARM_HALF)) return false
+            if (!data.sharedKey && !actions.has(Quest.BLACK_ARM_HALF)) {
+                if (!leavePhoenixHideout() || !retrieveBanked(Quest.STORE_KEY)) return false
+                if (!actions.has(Quest.STORE_KEY) &&
+                    !actions.talk(Quest.STRAVEN, straven) { actions.has(Quest.STORE_KEY) }) return false
+                if (!trade(Handoff.STORE_KEY, Handoff.SHIELD_HALF)) return false
+            }
+
+            objective = "retrieve the Phoenix shield half"
+            if (!retrieveBanked(Quest.PHOENIX_HALF) ||
+                (!actions.has(Quest.PHOENIX_HALF) && !phoenixHalf())) return false
+            objective = "receive the Black Arm shield half"
+            if (!actions.has(Quest.BLACK_ARM_HALF) && !trade(Handoff.SHIELD_HALF)) {
+                data.sharedKey = false
+                return false
+            }
+            objective = "certify both halves with the curator"
+            if (!leavePhoenixHideout() ||
+                !actions.talk(Quest.CURATOR, curator) { actions.has(Quest.CERTIFICATE, 2) }) return false
+        }
+        objective = "give the spare certificate to a partner"
+        return !actions.has(Quest.CERTIFICATE, 2) || trade(Handoff.CERTIFICATE)
+    }
+
+    private suspend fun receiveCertificate(): Boolean {
+        if (actions.has(Quest.CERTIFICATE)) return true
+        if (!data.sharedHalf) {
+            objective = "retrieve the Black Arm shield half"
+            if (!retrieveBanked(Quest.BLACK_ARM_HALF) ||
+                (!actions.has(Quest.BLACK_ARM_HALF) && !blackArmHalf())) return false
+        }
+        objective = "receive a certificate from a partner"
+        if (actions.has(Quest.BLACK_ARM_HALF) && !trade(Handoff.CERTIFICATE, Handoff.SHIELD_HALF)) return false
+        if (actions.has(Quest.CERTIFICATE)) return true
+        if (trade(Handoff.CERTIFICATE)) return true
+        data.sharedHalf = false
+        return false
+    }
+
+    private suspend fun retrieveBanked(id: Int, amount: Int = 1): Boolean {
+        val needed = minOf(amount - bot.inventory.computeAmountForId(id), bot.bank.computeAmountForId(id))
+        if (needed <= 0) return true
+        if (!bot.bank.isOpen) {
+            val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
+            if (!handler.banking.open(bank)) return false
+        }
+        return try {
+            handler.banking.withdrawAll(listOf(Item(id, needed)))
+        } finally {
+            handler.widgets.clickCloseInterface()
+        }
     }
 
     private suspend fun takeHalf(at: Position, closed: Int, open: Int, searchOption: Int, item: Int): Boolean {
@@ -227,6 +288,12 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
         return search()
     }
 
+    private suspend fun leavePhoenixHideout(): Boolean {
+        if (bot.z != 0 || bot.x !in 3229..3258 || bot.y !in 9757..9779) return true
+        return actions.walk(phoenixDoor) && actions.click(PHOENIX_HIDEOUT_DOOR, phoenixDoor) &&
+            actions.await { bot.position == phoenixDoor.translate(0, 1) && !bot.isLocked }
+    }
+
     private suspend fun blackArmHalf(): Boolean {
         if (bot.z != cupboard.z || !bot.position.isWithinDistance(cupboard, 10)) {
             if (!actions.walk(cupboardStairFoot) &&
@@ -238,32 +305,61 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
         return takeHalf(cupboard, Quest.BLACK_ARM_CUPBOARD, Quest.BLACK_ARM_CUPBOARD_OPEN, 2, Quest.BLACK_ARM_HALF)
     }
 
-    private suspend fun trade(give: List<Item>, receive: List<Item>): Boolean {
+    /**
+     * The direction of each native trade in the quest.
+     *
+     * @author lare96
+     */
+    private enum class Handoff(val item: Int, val phoenixGives: Boolean) {
+        STORE_KEY(Quest.STORE_KEY, true),
+        SHIELD_HALF(Quest.BLACK_ARM_HALF, false),
+        CERTIFICATE(Quest.CERTIFICATE, true)
+    }
+
+    private suspend fun trade(vararg choices: Handoff): Boolean {
         if (bot.z == cupboard.z && bot.position.isWithinDistance(cupboard, 10)) {
             if (!actions.walk(cupboardStairHead) || !actions.click(1723, cupboardDown) ||
                 !actions.await { bot.position == cupboardStairFoot && !bot.isLocked } ||
                 !crossCupboardDoor(entering = false)) return false
         }
-        if (bot.z == 0 && bot.x in 3229..3258 && bot.y in 9757..9779 &&
-            (!actions.walk(phoenixDoor) || !actions.click(PHOENIX_HIDEOUT_DOOR, phoenixDoor) ||
-                !actions.await { bot.position == phoenixDoor.translate(0, 1) && !bot.isLocked })) return false
+        if (!leavePhoenixHideout()) return false
         val phoenix = phoenixSide
         val blackArmTile = square.translate(-1, 0)
         if (!actions.walk(if (phoenix) square else blackArmTile)) return false
         val partnerTile = if (phoenix) blackArmTile else square
-        var partner: Bot? = null
-        val ready = actions.await(150_000) {
-            partner = bot.world.locator.findPlayers(partnerTile, 1) {
-                it is Bot && it !== bot && it.isAlive && it.position == partnerTile && it.walking.isEmpty &&
-                    it.scriptStack.findActive(ShieldOfArravBotScript::class.java)
-                    .filter { script -> script.phoenixSide != phoenix }.isPresent &&
-                    receive.all(it.inventory::contains)
-            }.filterIsInstance<Bot>().minByOrNull { it.username }
-            partner != null
+        handoffs = choices.toList()
+        try {
+            var other: Bot? = null
+            var matched: Handoff? = null
+            val ready = actions.await(150_000) {
+                for (candidate in bot.world.locator.findPlayers(partnerTile, 1) {
+                    it is Bot && it !== bot && it.isAlive && it.position == partnerTile && it.walking.isEmpty
+                }.filterIsInstance<Bot>().sortedBy { it.username }) {
+                    val script = candidate.scriptStack.findActive(ShieldOfArravBotScript::class.java)
+                        .orElse(null) ?: continue
+                    if (script.phoenixSide == phoenix) continue
+                    val handoff = handoffs.firstOrNull { it in script.handoffs } ?: continue
+                    val giver = if (handoff.phoenixGives == phoenix) bot else candidate
+                    if (!giver.inventory.contains(handoff.item)) continue
+                    other = candidate
+                    matched = handoff
+                    break
+                }
+                matched != null
+            }
+            if (!ready) return false
+            val partner = other ?: return false
+            val handoff = matched ?: return false
+            val basket = listOf(Item(handoff.item))
+            val give = handoff.phoenixGives == phoenix
+            return ExactBotTrade.exchange(bot, partner, if (give) basket else emptyList(),
+                if (give) emptyList() else basket, onPaid = {
+                    if (phoenix && handoff == Handoff.STORE_KEY) data.sharedKey = true
+                    if (!phoenix && handoff == Handoff.SHIELD_HALF) data.sharedHalf = true
+                }) { actions.live() }
+        } finally {
+            handoffs = emptyList()
         }
-        if (!ready) return false
-        val other = partner ?: return false
-        return ExactBotTrade.exchange(bot, other, give, receive) { actions.live() }
     }
 
     private suspend fun crossCupboardDoor(entering: Boolean): Boolean {
