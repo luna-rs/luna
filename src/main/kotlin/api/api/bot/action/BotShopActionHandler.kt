@@ -13,6 +13,8 @@ import api.bot.action.trading.BotUtilityPurchases
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.BotScript
 import api.bot.script.ProductionPlan
+import api.bot.webwalk.walk.WebWalker
+import engine.controllers.WildernessLocatableController
 import game.bot.scripts.ObtainDustyKeyBotScript
 import game.bot.scripts.trading.TradeBotScript
 import game.obj.doors.BrassKeyDoor
@@ -26,12 +28,15 @@ import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.item.shop.Shop
 import io.luna.game.model.item.shop.ShopInterface
 import io.luna.game.model.EntityState
+import io.luna.game.model.Position
 import io.luna.game.model.mob.dialogue.DialogueInterface
 import io.luna.game.model.mob.dialogue.DialogueQueue
 import io.luna.game.model.mob.dialogue.NpcDialogue
 import io.luna.game.model.mob.dialogue.OptionDialogue
 import io.luna.game.model.mob.dialogue.PlayerDialogue
+import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -42,6 +47,17 @@ import java.util.WeakHashMap
  * Allows a supply outing to include a bank visit, travel and the native purchase.
  */
 internal val SUPPLY_TRIP_TIMEOUT = 5.minutes
+
+/**
+ * The longest walk to a shop for one tool, as the walker's trip cost: about three minutes on foot, which leaves the
+ * rest of a supply trip for a bank visit and the purchase.
+ */
+private const val TOOL_TRIP_WALK = 180.0
+
+/**
+ * The seconds a slow walk takes for each unit of the walker's trip cost.
+ */
+private const val SECONDS_PER_WALK_COST = 1.2
 
 /**
  * Leaves time to walk to a seller and use the normal trade interface.
@@ -88,7 +104,16 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
     private class PurchaseBudget(var remainingCoins: Int, val maximumUnitPrices: Map<Int, Long>,
                                  val recordSpending: (Int) -> Unit,
                                  val productionLimits: Map<Int, BotTradeIntentions.ProductionPurchaseLimit>,
-                                 val foodIdentities: Map<Int, String>, val bankSupplies: Boolean = false)
+                                 val foodIdentities: Map<Int, String>, val bankSupplies: Boolean = false,
+                                 val shop: Shop? = null)
+
+    /**
+     * The one shop visit chosen for a missing tool.
+     *
+     * @property rank The tool's place in the caller's order of preference, best first.
+     * @property seller Where the shop's seller stands.
+     */
+    private class ToolTrip(val id: Int, val rank: Int, val shop: Shop, val price: Long, val seller: Position)
 
     /**
      * Executes one price-protected GP purchase on the game thread through the native shop transaction.
@@ -351,16 +376,25 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         val need = BotGearDemand.record(bot, key, ordered.first(), ordered) ?: return null
         val coins = minOf(need.maximumCoins, BotGearDemand.allowance(bot))
         if (coins < 1) return null
+        var trip = toolTrip(ordered, coins, deadlineMillis)
+        if (trip != null && !carriesFor(trip)) {
+            // The bank may lie the other way, so the shop is chosen again from where the walk to it starts.
+            if (!stageToolCoins(trip, coins)) return null
+            trip = toolTrip(ordered, coins, deadlineMillis)
+        }
+        if (bot.scriptStack.current()?.isPaused() == true) return null
         for (id in ordered) {
             if (deadlineMillis <= System.currentTimeMillis()) return null
             if (!BotGearDemand.usableNow(bot, id)) continue
             if (BotGearDemand.deficit(bot, id) < 1 && bot.totalItemAmount(id) < 1) return null
-            val shop = BotSupplySources.quote(bot, id, 1)?.takeIf { it.totalCoins in 1..coins.toLong() }
-            if (shop == null && bot.totalItemAmount(id) < 1) continue
+            // One planned shop visit replaces a try at every tier. An owned copy is still collected.
+            val visit = trip?.takeIf { it.id == id }
+            if (visit == null && bot.totalItemAmount(id) < 1) continue
             val remaining = deadlineMillis - System.currentTimeMillis()
             if (remaining <= 0L) return null
             val acquired = withTimeoutOrNull(remaining) {
-                obtainWantedItems(mapOf(id to 1), coins, mapOf(id to (shop?.maximumUnitPrice ?: coins.toLong())))
+                obtainQuotedItems(mapOf(id to 1), coins, mapOf(id to (visit?.price ?: coins.toLong())), {},
+                    bankSupplies = false, shop = visit?.shop)
             }.orEmpty()
             if (id in acquired) return id
             if (bot.scriptStack.current()?.isPaused() == true) return null
@@ -372,6 +406,69 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
             }
         }
         return null
+    }
+
+    /**
+     * Picks where to buy one tool. Every shop that sells a tool the bot can use and pay has its walk planned, and
+     * the best tool within a trip's walk wins, the shorter walk between equals. A cheaper shop further away is not
+     * worth the time for one tool, and nobody shops for one in the Wilderness.
+     *
+     * @param ordered The tools the caller accepts, best first.
+     * @return The visit, or `null` if no such shop is within a trip's walk.
+     */
+    private suspend fun toolTrip(ordered: List<Int>, coins: Int, deadlineMillis: Long): ToolTrip? {
+        // A walk that would not fit in what is left of the trip is not started.
+        val walk = minOf(TOOL_TRIP_WALK,
+            (deadlineMillis - System.currentTimeMillis()) / 1000.0 / SECONDS_PER_WALK_COST)
+        val best = LinkedHashMap<Shop, ToolTrip>()
+        for ((rank, id) in ordered.withIndex()) {
+            if (!BotGearDemand.usableNow(bot, id)) continue
+            for (quote in BotSupplySources.visits(bot, id, 1)) {
+                val shop = quote.shop ?: continue
+                if (quote.unitPrice !in 1..coins.toLong() || shop in best) continue
+                val seller = visits.seller(shop) ?: continue
+                if (WildernessLocatableController.inside(seller)) continue
+                best[shop] = ToolTrip(id, rank, shop, quote.unitPrice, seller)
+            }
+        }
+        val planned = best.values.map { it to WebWalker.planAsync(bot, it.seller) }
+        val chosen = planned.mapNotNull { (trip, plan) ->
+            val cost = try {
+                plan.await()?.cost
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            cost?.takeIf { it <= walk }?.let { trip to it }
+        }.minWithOrNull(compareBy<Pair<ToolTrip, Double>> { it.first.rank }.thenBy { it.second })
+        if (chosen == null) {
+            bot.log(if (best.isEmpty()) "Tool trip: no shop sells a tool I can use and pay for."
+                else "Tool trip: no shop with a usable tool within a walk (${best.size} further away).")
+            return null
+        }
+        val (visit, cost) = chosen
+        bot.log("Tool trip: buying ${itemName(visit.id)} at ${visit.shop.name} (walk ${cost.toInt()}).")
+        return visit
+    }
+
+    private fun carriesFor(trip: ToolTrip): Boolean =
+        bot.inventory.computeAmountForId(Currency.COINS.id) >= trip.price &&
+            bot.inventory.hasSpaceFor(Item(trip.shop.stockIdFor(trip.id)))
+
+    /**
+     * Visits the bank for the coins a tool costs, and for room to carry it, before the walk to its shop.
+     */
+    private suspend fun stageToolCoins(trip: ToolTrip, coins: Int): Boolean {
+        val currency = Currency.COINS.id
+        if (!handler.banking.travelToBankOpen() || !ActionSafety.NON_COMBAT.await(bot)) return false
+        handler.banking.clickBankingMode(false)
+        if (!bot.inventory.hasSpaceForAll(listOf(Item(trip.shop.stockIdFor(trip.id)), Item(currency))) &&
+            !handler.banking.depositInventory(setOf(trip.id, currency))) return false
+        val held = bot.inventory.computeAmountForId(currency)
+        val wallet = minOf(coins.toLong(), held.toLong() + bot.bank.computeAmountForId(currency))
+        val missing = (wallet - held).coerceAtLeast(0L).toInt()
+        return missing == 0 || handler.banking.withdraw(Item(currency, missing))
     }
 
     /**
@@ -409,7 +506,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
 
     private suspend fun obtainQuotedItems(amounts: Map<Int, Int>, maximumCoins: Int,
                                           maximumUnitPrices: Map<Int, Long>, recordSpending: (Int) -> Unit,
-                                          bankSupplies: Boolean): Set<Int> {
+                                          bankSupplies: Boolean, shop: Shop? = null): Set<Int> {
         require(maximumCoins >= 0)
         require(maximumUnitPrices.values.all { it > 0L })
         val limits = amounts.keys.mapNotNull { id ->
@@ -418,7 +515,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         return obtainWantedItems(amounts,
             PurchaseBudget(maximumCoins, maximumUnitPrices.toMap(), recordSpending, limits,
                 amounts.keys.mapNotNull { id -> BotFoodDemand.identity(bot)?.takeIf { BotFoodDemand.handles(bot, id) }
-                    ?.let { id to it } }.toMap(), bankSupplies))
+                    ?.let { id to it } }.toMap(), bankSupplies, shop))
     }
 
     /**
@@ -614,7 +711,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         if (id == coins || budget.remainingCoins < 1) return false
         val keep = if (budget.bankSupplies) setOf(coins) else basket + coins
         fun owned() = supplyCount(id, budget.bankSupplies)
-        val shops = world.shops.values().filter {
+        val shops = budget.shop?.let { listOf(it) } ?: world.shops.values().filter {
             it.currency == Currency.COINS && it.npcSellers.isNotEmpty() && it.items.computeAmountForId(it.stockIdFor(id)) > 0
         }.mapNotNull { shop -> shopDistance(shop)?.let { shop to it } }
             .sortedWith(compareBy<Pair<Shop, Long>> { (shop) ->
