@@ -19,6 +19,7 @@ import game.bot.scripts.BiohazardBotScript
 import game.bot.scripts.UndergroundPassBotScript
 import game.bot.scripts.PlagueCityBotScript
 import game.bot.scripts.GrandTreeBotScript
+import game.bot.scripts.quests.MonkeyMadnessBotScript
 import game.bot.scripts.RestlessGhostBotScript
 import game.bot.scripts.WitchsHouseBotScript
 import game.bot.scripts.WitchsPotionBotScript
@@ -131,6 +132,7 @@ object GeneralActivityCoordinator : BotCoordinator {
             EquipmentDropJobs.ancientStaffCandidate(bot)?.let { return it }
         }
         bot.actionHandler.prayerRestoration.preparation()?.let { return it }
+        if (MonkeyMadnessBotScript.eligible(bot)) return MonkeyMadnessBotScript(bot)
         if (LegendsQuestBotScript.eligible(bot)) return LegendsQuestBotScript(bot)
         FitzharmonGauntletsBotScript.select(bot)?.let { return it }
         if (TreasureTrailBotScript.eligible(bot)) return TreasureTrailBotScript(bot)

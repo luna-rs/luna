@@ -131,7 +131,7 @@ on(ServerLaunchEvent::class) {
         // The cave monk, Castle Wars and Rogues' Den plugins own their ladder admission and travel.
         if (def.id() in setOf(2408, 4911, 4912, 6280, 6281, 7221)) continue
         // The Port Phasmatys brewery and Lletya ladders are named "ladder".
-        if (def.name.equals("Ladder", ignoreCase = true)) {
+        if (def.name.equals("Ladder", ignoreCase = true) || LadderType.isBamboo(def.id())) {
             def.actions.forEachIndexed { index, name -> handleIndex(def.id(), index, name) }
         }
     }

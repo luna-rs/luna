@@ -66,6 +66,14 @@ enum class SpecialLadder(val ladder: Position, val destination: Position) {
     AGILITY_ARENA_DOWN(ladder = Position(2809, 3194), destination = Position(2805, 9589, 3)),
     AGILITY_ARENA_UP(ladder = Position(2805, 9590, 3), destination = Position(2808, 3193)),
 
+    // Ape Atoll's escape footbridge and the two towers overlooking the ravine.
+    APE_ATOLL_FOOTBRIDGE_UP(ladder = Position(2803, 2734), destination = Position(2803, 2733, 2)),
+    APE_ATOLL_FOOTBRIDGE_DOWN(ladder = Position(2803, 2734, 2), destination = Position(2803, 2735)),
+    APE_ATOLL_WEST_TOWER_UP(ladder = Position(2713, 2766), destination = Position(2713, 2767, 2)),
+    APE_ATOLL_WEST_TOWER_DOWN(ladder = Position(2713, 2766, 2), destination = Position(2713, 2767)),
+    APE_ATOLL_EAST_TOWER_UP(ladder = Position(2729, 2766), destination = Position(2729, 2767, 2)),
+    APE_ATOLL_EAST_TOWER_DOWN(ladder = Position(2729, 2766, 2), destination = Position(2729, 2767)),
+
     // Rellekka, Swensen's maze (The Fremennik Trials).
     SWENSEN_MAZE_DOWN(ladder = Position(2644, 3657), destination = Position(2631, 10004)),
     SWENSEN_MAZE_ENTRANCE(ladder = Position(2631, 10005), destination = Position(2644, 3658)),

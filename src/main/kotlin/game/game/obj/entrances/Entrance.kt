@@ -378,7 +378,6 @@ enum class Entrance(val id: Int,
     STUFFED_SNAKE_CAVE_OUT(id = 12657, landing = tile(2804, 9199)),
 
     // Ape Atoll: the bamboo ladder into the dungeon under it, and the ropes back up to the trapdoors (Monkey Madness).
-    // TODO Once Monkey Madness is added, Ape Atoll can only be reached during or after the quest.
     APE_ATOLL_DUNGEON_DOWN(id = 4780, landing = shift(0, 6400), delay = 3, arrival = "You climb down the ladder.",
                            animation = 827),
     APE_ATOLL_DUNGEON_UP(id = 4781, landing = shift(0, -6400), delay = 3, arrival = "You climb up the ladder.",

@@ -5,6 +5,7 @@ import game.content.grandTree.GrandTree as Quest
 import game.content.grandTree.GrandTree.imprisoned
 import game.content.grandTree.GrandTree.shipyardPassword
 import game.content.grandTree.GrandTree.shipyardOffice
+import game.content.monkeyMadness.MmNarnode
 import game.obj.entrances.Entrances
 import io.luna.game.model.Position
 import io.luna.game.model.item.Item
@@ -117,7 +118,9 @@ object GrandTreeDialogue {
             } else dialogue.npc(Quest.KING, Expression.HAPPY, "That's the Daconia rock! The tree is already recovering.")
                 .npc(Quest.KING, "You saved the Grand Tree and helped bring peace between gnomes and humans.")
                 .then(Quest::finish).open()
-            Quest.COMPLETE -> dialogue.npc(Quest.KING, Expression.HAPPY, "The tree is better than ever, thanks to you!").open()
+            Quest.COMPLETE -> if (!MmNarnode.talk(player, npc)) {
+                dialogue.npc(Quest.KING, Expression.HAPPY, "The tree is better than ever, thanks to you!").open()
+            }
         }
     }
 

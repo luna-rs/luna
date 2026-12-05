@@ -4,6 +4,7 @@ import game.content.dragonSlayer.DragonSlayer
 import game.content.druidicRitual.DruidicRitual
 import game.content.fremennikTrials.FremennikTrials
 import game.content.lostCity.LostCity
+import game.content.monkeyMadness.MonkeyMadness
 import game.content.runeMysteries.RuneMysteries
 import io.luna.game.model.mob.Player
 
@@ -51,6 +52,8 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
     ICTHLARINS_LITTLE_HELPER(null),
 
     RUNE_MYSTERIES({ RuneMysteries.stage(it) == RuneMysteries.COMPLETE }),
+
+    MONKEY_MADNESS({ MonkeyMadness.finished(it) }),
 
     // TODO Tears of Guthix: read its completion once the quest exists.
     TEARS_OF_GUTHIX(null),

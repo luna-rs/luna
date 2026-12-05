@@ -1,5 +1,7 @@
 package game.content.nativeTravel
 
+import game.content.monkeyMadness.MmFlight
+
 import api.predef.ext.*
 import engine.obj.LadderDestination
 import game.content.gnomeGliders.GnomeGliders
@@ -124,8 +126,6 @@ object NativeVoyages {
         if (!canBoard(player, npc, route) || !LadderDestination.canLand(route.destination)) return false
         // TODO: Check Rum Deal progress and its quest-derived Slayer admission when implemented.
         // The temporary Rum Deal waiver does not change Fever Spider combat requirements.
-        // TODO: Restore Monkey Madness admission when its quest progression is implemented.
-        // The temporary admission uses the powered hangar and ordinary repeat journeys without quest state or rewards.
         // TODO: Restore The Giant Dwarf's first-arrival sequence when its quest progression is implemented.
         // Keldagrim currently offers the ordinary repeat boat journey without starting or completing the quest.
         val journey = Journey(player, npc, route)
@@ -138,6 +138,7 @@ object NativeVoyages {
         player.actions.getAll(MobDeathAction::class.java).none { !it.isFinished }
 
     private fun canBoard(player: Player, npc: Npc, route: Route): Boolean = ready(player) && route(npc) == route &&
+        MmFlight.canBoard(player, route) &&
         npc.state == EntityState.ACTIVE && npc.isAlive &&
         player.position.z == npc.position.z && player.position.isWithinDistance(npc.position, 3) &&
         player.world.collisionManager.reached(player, npc, BOARDING_REACH)
