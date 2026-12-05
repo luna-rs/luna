@@ -32,23 +32,25 @@ import io.luna.game.model.mob.combat.CombatStance
 import io.luna.game.model.mob.combat.Weapon
 import io.luna.game.model.mob.combat.attack.CombatAttack
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Trains with native failed casts and an equipment-validated Magic attack bonus of at most -64.
  * Missing bronze equipment and small rune batches use normal wanted-item acquisition. Low-level accounts
  * manually cast without a staff when its positive bonus would prevent guaranteed splashes.
- * Exhausted supplies trigger banking and bounded replenishment rather than physical attacks.
+ * New sessions run for one to six hours, with banking and bounded replenishment when supplies run out.
  *
  * @author lare96
  */
-class SplashBotScript(bot: Bot, duration: Duration,
+class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
                       zones: MutableList<SubZone> = SPLASH_ZONES.toMutableList()) :
     ZonedBotScript(bot, duration, zones), MagicOnlyCombat {
 
     override val actionSafety = ActionSafety.COMBAT
     override val magicOnly = true
     override val allowsCombatResponse = false
+    override val allowsGoalExtension = false
     private var spell: CombatSpellDefinition? = null
     private var usingStaff: Int? = null
     private var splashEquipment: Array<Int?>? = null
@@ -70,6 +72,36 @@ class SplashBotScript(bot: Bot, duration: Duration,
             CombatSpell.WIND_BOLT, CombatSpell.WATER_BOLT, CombatSpell.EARTH_BOLT, CombatSpell.FIRE_BOLT,
             CombatSpell.WIND_BLAST, CombatSpell.WATER_BLAST, CombatSpell.EARTH_BLAST, CombatSpell.FIRE_BLAST,
             CombatSpell.WIND_WAVE, CombatSpell.WATER_WAVE, CombatSpell.EARTH_WAVE, CombatSpell.FIRE_WAVE)
+
+        /**
+         * Finds a wearable splash outfit among owned items. A staff is preferred when the total still
+         * guarantees a miss. Ordinary bronze armour can qualify for unarmed manual casting.
+         */
+        internal fun chooseEquipment(bot: Bot): Array<Int?>? {
+            val owned = bot.itemTracker
+            val gear = BotGearSelector.ALL_GEAR.value
+            val equipment = arrayOfNulls<Int>(14)
+            for (slot in equipment.indices) {
+                if (slot == WEAPON || slot == AMMUNITION) continue
+                equipment[slot] = gear[slot].asSequence().map { it.id }
+                    .filter { it in owned }
+                    .filter { equipDef(it).index == slot && equipDef(it).getBonus(MAGIC_ATTACK.index) < 0 }
+                    .filter { equipDef(it).meetsAllRequirements(bot) }
+                    .minByOrNull { equipDef(it).getBonus(MAGIC_ATTACK.index) }
+            }
+
+            val shield = equipment[SHIELD]
+            val staves = gear[WEAPON].asSequence().map { it.id }
+                .filter { it in owned && WeaponDefinition.ALL[it].orElse(null)?.type == Weapon.STAFF }
+                .filter { equipDef(it).meetsAllRequirements(bot) }
+            for (staff in staves + sequenceOf(null)) {
+                equipment[WEAPON] = staff
+                equipment[SHIELD] = if (staff != null && equipDef(staff).isTwoHanded) null else shield
+                val magicBonus = equipment.filterNotNull().sumOf { equipDef(it).getBonus(MAGIC_ATTACK.index) }
+                if (magicBonus <= MAX_SPLASH_MAGIC_BONUS) return equipment
+            }
+            return null
+        }
 
         /**
          * Retains the session and interrupted shopping deadline through logout or restart.
@@ -105,10 +137,10 @@ class SplashBotScript(bot: Bot, duration: Duration,
         clearCombat()
         if (!BotCombatActionHandler.wantsToTrain(bot, SKILL_MAGIC)) return false
         if (!handler.combat.switchSpellbook(Spellbook.REGULAR)) return false
-        var equipment = chooseEquipment()
+        var equipment = chooseEquipment(bot)
         if (equipment == null) {
             if (!supplies.obtain(STARTER_ARMOUR.associateWith { 1 })) return false
-            equipment = chooseEquipment() ?: return false
+            equipment = chooseEquipment(bot) ?: return false
         }
         splashEquipment = equipment
         usingStaff = equipment[WEAPON]
@@ -209,7 +241,7 @@ class SplashBotScript(bot: Bot, duration: Duration,
     }
 
     override fun snapshot(): SplashData = SplashData().also {
-        it.duration = duration
+        it.duration = remainingDuration()
         it.zones = originalZones.toMutableList()
         it.supplyDeadline = supplies.deadline
         it.supplyInterruptedAt = supplies.interruptedAt
@@ -240,29 +272,6 @@ class SplashBotScript(bot: Bot, duration: Duration,
         .filter { selected -> CombatLoadout.runeCosts(selected, usingStaff).all { (id, amount) ->
             (if (inventoryOnly) bot.inventory.computeAmountForId(id) else bot.itemTracker.count(id)) >= amount
         } }.maxByOrNull { it.level }
-
-    /**
-     * Prefers an owned staff only when the complete outfit still guarantees failure. Unarmed manual casting
-     * removes its positive bonus, so ordinary bronze armour qualifies without Ranged or Defence training.
-     */
-    internal fun chooseEquipment(): Array<Int?>? {
-        val staves = BotGearSelector.ALL_GEAR.value[WEAPON].asSequence().map { it.id }.distinct()
-            .filter { it in bot.itemTracker && equipDef(it).meetsAllRequirements(bot) }
-            .filter { WeaponDefinition.ALL[it].orElse(null)?.type == Weapon.STAFF }.toList()
-        for (staff in staves + listOf<Int?>(null)) {
-            val equipment = arrayOfNulls<Int>(14)
-            equipment[WEAPON] = staff
-            for (slot in equipment.indices) {
-                if (slot == WEAPON || slot == AMMUNITION || slot == SHIELD && staff?.let { equipDef(it).isTwoHanded } == true) continue
-                equipment[slot] = BotGearSelector.ALL_GEAR.value[slot].asSequence().map { it.id }.distinct()
-                    .filter { it in bot.itemTracker && equipDef(it).index == slot && equipDef(it).meetsAllRequirements(bot) }
-                    .filter { equipDef(it).getBonus(MAGIC_ATTACK.index) < 0 }
-                    .minByOrNull { equipDef(it).getBonus(MAGIC_ATTACK.index) }
-            }
-            if (equipment.filterNotNull().sumOf { equipDef(it).getBonus(MAGIC_ATTACK.index) } <= MAX_SPLASH_MAGIC_BONUS) return equipment
-        }
-        return null
-    }
 
     private fun isValidTarget(npc: Npc): Boolean = npc.isAlive && npc.combat.isAttackable &&
         bot.combat.checkMultiCombat(npc) && (npc.def().name in ALWAYS_ALLOWED || npc.combatLevel < bot.combatLevel / 2)

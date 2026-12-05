@@ -77,7 +77,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
             .takeIf { it.isEligible() }
 
     /**
-     * Weights unlocked methods before their input preparation, account and location checks are resolved lazily.
+     * Weights unlocked methods before input preparation and travel. Owned splash gear raises its training weight.
      * Alchemy receives the highest weight in both modes once the lowest spell is unlocked.
      */
     internal fun methodWeights(bot: Bot, level: Int, profit: Boolean): Map<Method, Double> = buildMap {
@@ -89,7 +89,9 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
         if (level >= SuperheatItemAction.LEVEL) put(Method.SUPERHEAT, 1.0)
         if (level >= 15) put(Method.BONES, 1.0)
         if (!profit) {
-            if (!bot.preferences.isSkiller) put(Method.SPLASH, 4.0)
+            if (!bot.preferences.isSkiller) {
+                put(Method.SPLASH, if (SplashBotScript.chooseEquipment(bot) != null) 10.0 else 4.0)
+            }
             if (level >= 25) put(Method.TELEPORT, 1.0)
             if (level >= 74) put(Method.TELEOTHER, 0.5)
         }
@@ -97,7 +99,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
 
     /**
      * Resolves at most one candidate per method, retaining each method's native eligibility checks.
-     * Expensive gear and reserve planning runs only when its method is actually drawn.
+     * Supply and reserve planning runs only when its method is actually drawn.
      */
     private fun selectScript(bot: Bot, level: Int, profit: Boolean, includeProduction: Boolean = true): BotScript {
         getIbanRechargeScript(bot)?.let { return it }
@@ -108,7 +110,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
             remaining.remove(method)
             val script = when (method) {
                 Method.COMBAT -> CombatCoordinator.magicTrainingScript(bot, !profit, getDuration(bot, skillId))
-                Method.SPLASH -> SplashBotScript(bot, getDuration(bot, skillId))
+                Method.SPLASH -> SplashBotScript(bot)
                 Method.ALCHEMY -> getAlchemyScript(bot, level, profit)
                 Method.WINE -> getTelegrabScript(bot, profit)
                 Method.ORBS -> BotProductionPlanner.select(bot, SKILL_MAGIC, level, !profit,
@@ -127,7 +129,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
             }
             if (script != null) return script
         }
-        return if (profit) VoidBotScript(bot) else SplashBotScript(bot, getDuration(bot, skillId))
+        return if (profit) VoidBotScript(bot) else SplashBotScript(bot)
     }
 
     /**

@@ -136,6 +136,11 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      */
     private var mayRunOn = true
 
+    /**
+     * Whether this activity allows extra time for a nearly completed bot goal.
+     */
+    protected open val allowsGoalExtension = true
+
     /** A paused initializer must finish its gear and banking work before a resumed session can run. */
     private var initialPreparationComplete = false
 
@@ -662,7 +667,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         remainingDuration()
 
         if (duration <= Duration.ZERO) {
-            val more = if (mayRunOn) BotGoals.runOn(bot) else null
+            val more = if (mayRunOn && allowsGoalExtension) BotGoals.runOn(bot) else null
             if (more != null) {
                 mayRunOn = false
                 duration = more
