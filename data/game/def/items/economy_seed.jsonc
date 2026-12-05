@@ -3486,16 +3486,6 @@
     "initial_popularity": 5
   },
   {
-    "id": 1506, // Gas mask
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1510, // Picture
-    "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
     "id": 1511, // Logs
     "initial_price": 25,
     "initial_popularity": 100

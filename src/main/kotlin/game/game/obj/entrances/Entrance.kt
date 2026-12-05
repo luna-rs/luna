@@ -291,6 +291,8 @@ enum class Entrance(val id: Int,
     // West Ardougne, the mud pile out of the sewer (Plague City).
     PLAGUE_CITY_MUD_PILE(id = 2533, landing = tile(2566, 3331), delay = 1, arrival = "You climb up the mud pile.",
                          animation = 828),
+    PLAGUE_CITY_PIPE(id = 2542, landing = tile(2529, 3304), delay = 1, message = "You climb through the sewer pipe.",
+                     position = Position(2514, 9737)),
 
     // Enakhra's temple: the secret entrances down from the desert, the sand piles back up, and the stone ladders
     // between its floors.

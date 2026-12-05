@@ -1,5 +1,7 @@
 package api.bot.webwalk.generate
 
+import game.content.plagueCity.PlagueCity
+
 import api.bot.webwalk.model.SpecialTeleport
 
 import api.bot.webwalk.data.WebWalkDataException
@@ -250,6 +252,7 @@ object WebWalkLiveGenerator {
                     nativeDoorPassage(obj, climbs)
                 obj.id in 4106..4107 && obj.position != Entrance.SHADE_CATACOMBS_OUT.position ->
                     nativeDoorPassage(obj, climbs)
+                PlagueCity.publicPassages[obj.id]?.contains(obj.position) == true -> nativeDoorPassage(obj, climbs)
                 obj.id in Entrance.BY_ID || obj.id in RopeEntranceCrossing.entrances -> entrance(obj, climbs, report)
                 billTeachLadder != null -> ladder(obj, climbs, report, setOf(billTeachLadder))
                 def.name == "Ladder" || def.id() == PHASMATYS_BREWERY_LADDER -> ladder(obj, climbs, report)

@@ -33,6 +33,7 @@ val KALPHITE_QUEEN_TIED = 3831
 val DANGER_SIGN = 5127
 
 for (id in Entrance.BY_ID.keys) {
+    if (id == Entrance.PLAGUE_CITY_PIPE.id) continue
     object1(id) {
         val entrance = Entrance.forObject(id, gameObject.position)
         if (entrance == null) {

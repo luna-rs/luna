@@ -658,6 +658,14 @@ enum class Food(val heal: Int,
         override fun consumeMessage(name: String) = "You eat the king worm. They're a bit chewy."
         override fun healMessage(name: String): String? = null
     },
+    CHOCOLATEY_MILK(heal = 4,
+                    delay = 3,
+                    id = 1977,
+                    leftover = 1925,
+                    sound = Sound.LIQUID) {
+        override fun consumeMessage(name: String) = "You drink the chocolatey milk."
+        override fun healMessage(name: String): String? = null
+    },
     CUP_OF_TEA(heal = 3,
                delay = 3,
                id = 1978,

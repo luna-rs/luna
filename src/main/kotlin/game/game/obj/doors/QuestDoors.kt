@@ -86,8 +86,8 @@ object QuestDoors {
         // TODO Biohazard: Guidor's wife, the mourner stew and the training camp.
         2032 to 2033, 2034 to 2035, 2039 to 2040, 2041 to 2042, 2050 to 2050, 2051 to 2051, 2058 to 2059,
         2060 to 2061,
-        // TODO Plague City: Elena's key and Bravek's warrant.
-        2054 to 2055, 2526 to 2527, 2528 to 2529, 2535 to 2536, 2537 to 2538,
+        // Plague City passages are public. Quest interactions record the book, warrant and key separately.
+        2054 to 2055, 2526 to 2527, 2528 to 2529, 2534 to 2536, 2535 to 2536, 2537 to 2538,
         // TODO Pirate's Treasure: Wydin's white apron.
         2069 to 2070,
         // TODO Tree Gnome Village: Khazard's stronghold.

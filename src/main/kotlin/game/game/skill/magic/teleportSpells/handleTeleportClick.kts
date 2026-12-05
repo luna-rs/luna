@@ -1,6 +1,7 @@
 package game.skill.magic.teleportSpells
 
 import api.predef.*
+import game.content.plagueCity.PlagueCity
 import game.content.randomEvents.RandomEvents
 import game.skill.magic.Magic.findLandingTile
 import game.skill.magic.teleportSpells.TeleportAction.Companion.teleportDelay
@@ -21,6 +22,10 @@ val LANDING_RADIUS = 2
 /* Intercept all button clicks.*/
 for (spell in TeleportSpell.VALUES) {
     button(spell.button) {
+        if (spell == TeleportSpell.ARDOUGNE && !PlagueCity.mayCastArdougneTeleport(plr)) {
+            plr.sendMessage("You need to read Edmond's scroll from Plague City before casting this spell.")
+            return@button
+        }
         if (plr.teleportDelay.ready(2)) { // So player can't button spam.
             plr.submitAction(object : TeleportAction(plr,
                                                      spell.level,

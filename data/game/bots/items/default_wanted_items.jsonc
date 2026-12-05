@@ -15115,18 +15115,6 @@
     ]
   },
   {
-    // Gas mask
-    "id": 1506,
-    "min": 1,
-    "target": 2,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "STANDARD",
-    "tags": [
-      "COSMETIC_EQUIPMENT"
-    ]
-  },
-  {
     // Gold ring
     "id": 1635,
     "min": 1,

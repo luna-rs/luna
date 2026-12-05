@@ -5,6 +5,7 @@ import api.bot.webwalk.model.TeleportKind
 import api.bot.webwalk.model.SpecialTeleport
 import api.predef.*
 import api.predef.ext.*
+import game.content.plagueCity.PlagueCity
 import game.item.degradable.jewellery.TeleportJewellery
 import game.item.greegree.GreegreeController
 import game.skill.magic.Magic
@@ -70,6 +71,7 @@ object TeleportAvailability {
      */
     private fun canCast(bot: Bot, key: String?, bank: BankItems?): Boolean {
         val spell = TeleportSpell.named(key) ?: return false
+        if (spell == TeleportSpell.ARDOUGNE && !PlagueCity.mayCastArdougneTeleport(bot)) return false
         return bot.controllers.primary !is GreegreeController && bot.spellbook == spell.style.spellbook &&
             cost(bot, spell, bank) is SpellCost.Castable
     }

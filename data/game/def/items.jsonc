@@ -2364,19 +2364,44 @@
     "tradeable": true
   },
   {
+    "id": 1503, // Warrant
+    "weight": 0.01,
+    "tradeable": false
+  },
+  {
     "id": 1504, // Hangover cure
     "weight": 2.0,
     "tradeable": true
   },
   {
+    "id": 1505, // A magic scroll
+    "weight": 0.02,
+    "tradeable": false
+  },
+  {
     "id": 1506, // Gas mask
     "weight": 0.25,
-    "tradeable": true
+    "tradeable": false
+  },
+  {
+    "id": 1507, // A small key
+    "weight": 0.01,
+    "tradeable": false
+  },
+  {
+    "id": 1508, // A scruffy note
+    "weight": 0.01,
+    "tradeable": false
+  },
+  {
+    "id": 1509, // Turnip book
+    "weight": 0.51,
+    "tradeable": false
   },
   {
     "id": 1510, // Picture
     "weight": 0.4,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 1511, // Logs

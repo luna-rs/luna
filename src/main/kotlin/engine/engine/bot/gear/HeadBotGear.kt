@@ -166,6 +166,13 @@ enum class HeadBotGear(private val priority: Int,
         BotGearPurpose.SKILLING
     ),
 
+    GAS_MASK(
+        0,
+        setOf(1506),
+        BotGearPurpose.SHOW_OFF,
+        BotGearPurpose.SKILLING
+    ),
+
     GNOME_HAT(
         0,
         setOf(

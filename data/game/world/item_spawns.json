@@ -25,6 +25,11 @@
     "position": { "x": 2564, "y": 9662, "z": 0 }
   },
   {
+    "id": 1510,
+    "amount": 1,
+    "position": { "x": 2576, "y": 3334, "z": 0 }
+  },
+  {
     "id": 0,
     "amount": 1,
     "position": {

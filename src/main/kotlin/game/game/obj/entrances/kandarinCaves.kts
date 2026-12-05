@@ -5,6 +5,8 @@ import api.attr.getValue
 import api.attr.setValue
 import api.predef.*
 import api.predef.ext.*
+import game.content.plagueCity.PlagueCity as Quest
+import game.content.plagueCity.PlagueCityDialogue
 import io.luna.game.event.impl.LoginEvent
 import io.luna.game.model.Position
 import io.luna.game.model.item.Item
@@ -45,16 +47,18 @@ fun digThroughMud(plr: Player) {
         .then {
             it.mudPatchDug = true
             it.sendVarbit(Varbit(DUG_HOLE_VARBIT, 1))
-            it.move(Position(2518, 9760))
+            val withEdmond = Quest.advance(it, Quest.SOFTENED, Quest.DUG)
+            if (withEdmond) Quest.refreshScene(it)
+            it.move(Quest.mudLanding)
             it.newDialogue().text("You fall through...", "...you land in the sewer.").open()
         }
         .open()
 }
 
-// The mud patch in Edmond's garden, softened with four buckets of water and dug through with a spade (Plague City).
-// Once it's been dug, the hole stays open.
-// TODO Once Plague City is added, the patch only takes water and a spade at that point in the quest, Edmond follows
-//  the player down, and the hole is filled in again after the quest.
+// The public mud-patch passage keeps its existing saved water and dug-hole state.
+for (id in listOf(Quest.EDMOND_GARDEN, Quest.EDMOND_SEWER)) {
+    npc1(id) { PlagueCityDialogue.edmond(plr, targetNpc, plr.mudPatchWater) }
+}
 for (patch in listOf(2531, 2532)) {
     useItem(BUCKET_OF_WATER).onObject(patch) {
         if (plr.mudPatchWater >= 4) {
@@ -65,6 +69,8 @@ for (patch in listOf(2531, 2532)) {
         if (plr.inventory.remove(usedItemIndex, Item(BUCKET_OF_WATER))) {
             plr.inventory.add(Item(BUCKET))
             plr.mudPatchWater++
+            val stage = Quest.stage(plr)
+            if (stage in Quest.SOFTENING until Quest.SOFTENED) Quest.advance(plr, stage, stage + 1)
             plr.newDialogue()
                 .text("You pour water onto the soil.", if (plr.mudPatchWater == 4)
                     "The soil is now soft enough to dig into." else "The soil softens slightly.")
@@ -83,8 +89,9 @@ for (patch in listOf(2531, 2532)) {
 // The dug hole back down into the sewer.
 object1(2532) {
     if (plr.mudPatchDug) {
+        if (Quest.advance(plr, Quest.SOFTENED, Quest.DUG)) Quest.refreshScene(plr)
         plr.sendMessage("You climb down into the hole.")
-        plr.move(Position(2518, 9760))
+        plr.move(Quest.mudLanding)
     }
 }
 

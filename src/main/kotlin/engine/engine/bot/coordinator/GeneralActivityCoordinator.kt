@@ -14,6 +14,7 @@ import game.bot.scripts.DragonSlayerBotScript
 import game.bot.scripts.DwarfCannonBotScript
 import game.bot.scripts.ClockTowerBotScript
 import game.bot.scripts.ElementalWorkshopBotScript
+import game.bot.scripts.PlagueCityBotScript
 import game.bot.scripts.WaterfallQuestBotScript
 import game.bot.scripts.FremennikTrialsBotScript
 import game.bot.scripts.DruidicRitualBotScript
@@ -134,6 +135,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (SheepShearerBotScript.eligible(bot)) return SheepShearerBotScript(bot)
         if (CooksAssistantBotScript.eligible(bot)) return CooksAssistantBotScript(bot)
         if (DoricsQuestBotScript.eligible(bot)) return DoricsQuestBotScript(bot)
+        if (PlagueCityBotScript.eligible(bot)) return PlagueCityBotScript(bot)
         if (RuneMysteriesBotScript.eligible(bot)) return RuneMysteriesBotScript(bot)
         if (HeroesQuestBotScript.eligible(bot)) return HeroesQuestBotScript(bot)
         if (ShieldOfArravBotScript.eligible(bot)) return ShieldOfArravBotScript(bot)
