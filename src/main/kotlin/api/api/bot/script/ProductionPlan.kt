@@ -1,5 +1,6 @@
 package api.bot.script
 
+import api.bot.action.trading.BotTradeManager
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import io.luna.game.persistence.PlayerData
@@ -284,6 +285,20 @@ class ProductionPlan(
             require(prices.size() <= 64 && attempted.size() <= 64 && continuations.size() < ProductionChainEconomics.MAX_STAGES)
             require(personal.size() <= 64)
             val recipe = loadRecipe(data)
+            val operations = data.get("operations").asInt
+            val saleGuard = data.getAsJsonObject("sale_guard")?.let { saved ->
+                val guard = ProductionSaleGuard.load(saved)
+                val toolCost = saved.get("fixed_cost")?.asLong ?: 0L
+                require(toolCost in 0..guard.batchCost)
+                if (toolCost == 0L || recipe.chargesToolCostsToBatch) guard else {
+                    val cost = guard.batchCost - toolCost
+                    val units = recipe.products.getValue(guard.itemId).toLong() * operations
+                    require(units > 0L)
+                    val floor = maxOf(ProductionSaleGuard.minimumGross(cost, units, taxed = false),
+                        (BotTradeManager.MINIMUM_OFFER_VALUE + units - 1L) / units)
+                    guard.copy(minimumPrice = floor, batchCost = cost)
+                }
+            }
             val ratios = data.getAsJsonArray("stage_ratios")?.let { raw ->
                 require(raw.size() == continuations.size() + 1)
                 raw.map { value ->
@@ -291,13 +306,13 @@ class ProductionPlan(
                     value.asString.toInt()
                 }
             }
-            return ProductionPlan(recipe, data.get("training").asBoolean, data.get("operations").asInt,
+            return ProductionPlan(recipe, data.get("training").asBoolean, operations,
                 data.get("maximum_coins").asLong,
                 prices.entrySet().associate { it.key.toInt() to it.value.asLong }, data.get("deadline").asLong,
                 data.get("completed").asInt, data.get("spent_coins").asLong,
                 attempted.map { it.asInt }.toSet(), continuations.map { loadRecipe(it.asJsonObject) },
                 data.get("stage")?.asInt ?: 0, personal.entrySet().associate { it.key.toInt() to it.value.asLong },
-                ratios, data.getAsJsonObject("sale_guard")?.let(ProductionSaleGuard::load),
+                ratios, saleGuard,
                 data.get("single_purchase_batch")?.asBoolean ?: false,
                 data.get("refill_vials")?.asBoolean ?: false,
                 data.get("fixed_training_batch")?.asBoolean ?: false,

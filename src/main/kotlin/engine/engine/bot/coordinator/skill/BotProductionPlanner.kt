@@ -152,7 +152,7 @@ object BotProductionPlanner {
             val floor = maxOf(ProductionSaleGuard.minimumGross(cost, output, taxed = false),
                 (BotTradeManager.MINIMUM_OFFER_VALUE + output - 1L) / output)
             val deadline = now + work.inWholeMilliseconds
-            val guard = ProductionSaleGuard(rune.id, floor, cost, now, fixedCost = 0L)
+            val guard = ProductionSaleGuard(rune.id, floor, cost, now)
             if (!NativeOutputDemand.reserve(bot, guard.identity, mapOf(rune.id to output), deadline,
                     mapOf(rune.id to floor))) continue
             val plan = ProductionPlan(recipe, false, operations, purchase,
@@ -660,11 +660,12 @@ object BotProductionPlanner {
                 recipe.materials.all { (id, quantity) -> unnoted(id) >= quantity.toLong() * quote.operations })
                 return@mapNotNull null
             val guard = merchantOutput?.let { id ->
-                val toolCost = recipe.tools.filter { (stock[it] ?: 0L) == 0L }.fold(0L) { total, tool ->
-                    ProductionEconomics.saturatingAdd(total, inputPrices.getValue(tool))
-                }
-                val batchCost = ProductionEconomics.saturatingAdd(toolCost,
-                    ProductionEconomics.saturatingMultiply(quote.inputValue, quote.operations.toLong()))
+                val materialCost = ProductionEconomics.saturatingMultiply(quote.inputValue, quote.operations.toLong())
+                val batchCost = if (recipe.chargesToolCostsToBatch) {
+                    recipe.tools.filter { (stock[it] ?: 0L) == 0L }.fold(materialCost) { total, tool ->
+                        ProductionEconomics.saturatingAdd(total, inputPrices.getValue(tool))
+                    }
+                } else materialCost
                 val units = (merchantAmount * quote.operations * recipe.productProbability).toLong()
                 val profitFloor = ProductionSaleGuard.minimumGross(batchCost, units, taxed = false)
                 val floor = if (singlePurchaseBatch || fundedRunecrafting)
@@ -674,7 +675,7 @@ object BotProductionPlanner {
                     (!singlePurchaseBatch && !fundedRunecrafting && !BotTradeManager.hasNativeSaleStock(bot, id, units.toInt())))
                     return@mapNotNull null
                 if (singlePurchaseBatch && !hasSingleBatchBuyer(bot, id, units.toInt(), floor)) return@mapNotNull null
-                ProductionSaleGuard(id, floor, batchCost, now, fixedCost = toolCost.takeIf { fundedRunecrafting })
+                ProductionSaleGuard(id, floor, batchCost, now)
             }
             val ticks = path.stages.sumOf { processingTicks(it.recipe) * it.operations }
             val netCost = (quote.inputValue - quote.outputValue).coerceAtLeast(0L).toDouble()

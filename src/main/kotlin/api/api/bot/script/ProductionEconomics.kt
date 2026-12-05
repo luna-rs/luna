@@ -28,6 +28,11 @@ data class ProductionRecipe(
      */
     val valuedProducts: Map<Int, Int> get() = products.filterKeys { it !in zeroValueByproducts }
 
+    /**
+     * Runecrafting talismans provide reusable altar access and are paid from the purchase budget.
+     */
+    internal val chargesToolCostsToBatch: Boolean get() = skill != SKILL_RUNECRAFTING
+
     init {
         require(key.isNotBlank() && key.length <= 128)
         require(skill >= 0 && level in 1..99)
@@ -143,7 +148,8 @@ object ProductionEconomics {
         }
         fun economicallyUseful(operations: Int): Boolean {
             val allowance = saturatingMultiply(saturatingAdd(output, permittedLoss), operations.toLong())
-            val cost = saturatingAdd(saturatingMultiply(input, operations.toLong()), toolCost)
+            val materialCost = saturatingMultiply(input, operations.toLong())
+            val cost = if (recipe.chargesToolCostsToBatch) saturatingAdd(materialCost, toolCost) else materialCost
             return if (training) cost <= allowance else cost < allowance
         }
         // Affordability is monotone; at most seven checks cover the complete one-hundred-operation limit.

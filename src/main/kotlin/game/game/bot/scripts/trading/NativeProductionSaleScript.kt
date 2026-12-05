@@ -9,6 +9,7 @@ import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
 import api.bot.script.ProductionSaleGuard
+import api.predef.SKILL_RUNECRAFTING
 import com.google.gson.JsonObject
 import engine.bot.economy.BotProductionMetrics
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
@@ -97,11 +98,11 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
         internal fun create(bot: Bot, plan: ProductionPlan, deadline: Long): BotScript? {
             if (plan.hasNextStage()) return null
             val guard = plan.saleGuard ?: return null
-            val prepared = if (guard.fixedCost == null) guard else {
+            val prepared = if (plan.recipe.skill == SKILL_RUNECRAFTING) {
                 val essencePrice = plan.maximumUnitPrices.getValue(plan.recipe.materials.keys.single())
                 val cost = guard.costForOperations(plan.completedOperations, plan.currentStageOperations, essencePrice)
-                guard.copy(batchCost = cost, fixedCost = null)
-            }
+                guard.copy(batchCost = cost)
+            } else guard
             return create(bot, prepared, plan.guardedOutputProduced, deadline, waitForBuyer = plan.demandAwareFire)
         }
 
