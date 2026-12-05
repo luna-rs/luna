@@ -2,6 +2,8 @@ package game.content.treasureTrails
 
 import api.predef.*
 import game.content.clockTower.ClockTower
+import game.content.doricsQuest.DoricsQuest
+import game.content.doricsQuest.DoricsQuestDialogue
 import io.luna.game.event.impl.NpcClickEvent.NpcFirstClickEvent
 import io.luna.game.event.impl.ObjectClickEvent.ObjectFirstClickEvent
 import io.luna.game.event.impl.ObjectClickEvent.ObjectSecondClickEvent
@@ -43,7 +45,8 @@ playerStopAttack { attack ->
 
 // Run after ordinary dialogue so a clue's result remains visible, without replacing NPC services.
 val npcPolicy = InteractionPolicySupplier { player, target ->
-    if (target is Npc && (target.id in TrailNavigation.suppliers || TrailClues.all.any { it.npcId == target.id && player.inventory.contains(it.id) }))
+    if (target is Npc && (target.id == DoricsQuest.DORIC || target.id in TrailNavigation.suppliers ||
+            TrailClues.all.any { it.npcId == target.id && player.inventory.contains(it.id) }))
         InteractionPolicy.STANDARD_SIZE else InteractionPolicy.UNSPECIFIED
 }
 val objectPolicy = InteractionPolicySupplier { player, target ->
@@ -53,8 +56,11 @@ val objectPolicy = InteractionPolicySupplier { player, target ->
         }) InteractionPolicy.STANDARD_SIZE else InteractionPolicy.UNSPECIFIED
 }
 on(NpcFirstClickEvent::class, interaction = npcPolicy) {
-    if (!TreasureTrails.talk(plr, targetNpc) && targetNpc.id == ClockTower.KOJO) {
-        ClockTower.talk(plr, targetNpc)
+    if (!TreasureTrails.talk(plr, targetNpc)) {
+        when (targetNpc.id) {
+            ClockTower.KOJO -> ClockTower.talk(plr, targetNpc)
+            DoricsQuest.DORIC -> DoricsQuestDialogue.talk(plr)
+        }
     }
 }
 on(ObjectFirstClickEvent::class, interaction = objectPolicy) {

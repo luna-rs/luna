@@ -9,6 +9,7 @@ import game.bot.scripts.ChampionsChallengeBotScript
 import game.bot.scripts.CooksAssistantBotScript
 import game.bot.scripts.BlackKnightsFortressBotScript
 import game.bot.scripts.DemonSlayerBotScript
+import game.bot.scripts.DoricsQuestBotScript
 import game.bot.scripts.DragonSlayerBotScript
 import game.bot.scripts.DwarfCannonBotScript
 import game.bot.scripts.ClockTowerBotScript
@@ -132,6 +133,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (RomeoJulietBotScript.eligible(bot)) return RomeoJulietBotScript(bot)
         if (SheepShearerBotScript.eligible(bot)) return SheepShearerBotScript(bot)
         if (CooksAssistantBotScript.eligible(bot)) return CooksAssistantBotScript(bot)
+        if (DoricsQuestBotScript.eligible(bot)) return DoricsQuestBotScript(bot)
         if (RuneMysteriesBotScript.eligible(bot)) return RuneMysteriesBotScript(bot)
         if (HeroesQuestBotScript.eligible(bot)) return HeroesQuestBotScript(bot)
         if (ShieldOfArravBotScript.eligible(bot)) return ShieldOfArravBotScript(bot)
