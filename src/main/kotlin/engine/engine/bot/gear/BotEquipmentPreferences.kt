@@ -61,6 +61,7 @@ object BotEquipmentPreferences {
         BotGearSet.WHITE_FULL_LEGS.equipment + BotGearSet.WHITE_FULL_SKIRT.equipment +
         WeaponBotGear.BLACK_WEAPONS.ids + WeaponBotGear.WHITE_WEAPONS.ids +
         ShieldBotGear.BLACK.ids + ShieldBotGear.WHITE.ids + GlovesBotGear.BLACK.ids).toSet()
+    private val starterCombatItems = BotGearSet.MONK_ROBES.equipment
     private val cosmeticItems = run {
         val costumeSets = BotGearSet.entries.filter { BotGearPurpose.SHOW_OFF in it.purposes }
             .flatMap { it.equipment }
@@ -68,7 +69,7 @@ object BotEquipmentPreferences {
             BotGearPurpose.SHOW_OFF in group.purposes() && group.purposes().none { it in combatPurposes }
         }.flatMap { it.ids() }
         ((costumeSets + costumeGroups + CapeBotGear.REGULAR.ids + CapeBotGear.FREMENNIK_CLOAK.ids).toSet() -
-            ordinaryItems - functionalWeapons - RingBotGear.entries.flatMap { it.ids() }.toSet() -
+            ordinaryItems - starterCombatItems - functionalWeapons - RingBotGear.entries.flatMap { it.ids() }.toSet() -
             setOf(552, 4250, 4021, 6208, 6707) - AmuletBotGear.GAMES.ids) + blackAndWhite
     }
     private val families: Map<String, Set<Int>> = run {
@@ -367,7 +368,8 @@ object BotEquipmentPreferences {
         val cosmeticLayout = BotGearPurpose.SHOW_OFF in purposes && purposes.none { it in combatPurposes }
         val tolerance = favouriteLevelGap(bot.personality.intelligence, bot.personality.social)
         val favourites = if (bot.preferences.isPker && BotGearPurpose.PKING in purposes) emptyList() else
-            candidates.filter { prefers(bot, it.id) && (cosmeticLayout || tolerance > 0 &&
+            candidates.filter { (purpose == null || it.id !in starterCombatItems || it == best) &&
+                prefers(bot, it.id) && (cosmeticLayout || tolerance > 0 &&
             it.def.value.highestRequirement >= best.def.value.highestRequirement - tolerance) }
         return favourites.ifEmpty { candidates }.maxWithOrNull(compareBy<BotGearItem> { score(bot, it, purpose) }
             .thenBy { if (it.id == current) 1 else 0 }

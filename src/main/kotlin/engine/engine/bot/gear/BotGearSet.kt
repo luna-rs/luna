@@ -1341,6 +1341,19 @@ enum class BotGearSet(
         BotGearPurpose.SKILLING
     ),
 
+    MONK_ROBES(
+        1,
+        setOf(
+            544, // Monk's robe top
+            542 // Monk's robe bottom
+        ),
+        BotGearPurpose.MELEE,
+        BotGearPurpose.RANGED,
+        BotGearPurpose.MAGIC,
+        BotGearPurpose.SHOW_OFF,
+        BotGearPurpose.SKILLING
+    ),
+
     // Random event, quest, and disguise sets.
     HAM(
         1,

@@ -238,7 +238,7 @@ object GeneralProfitCoordinator : BotCoordinator {
         val target = minOf(MAX_EGG_STOCK.toLong(), current + minOf(16, quote.quantity)).toInt()
         val duration = rand(15, 30).minutes
         return CollectGroundItemBotScript(bot, EGG, target, duration,
-            mutableListOf(SubZone.LUMBRIDGE_CHICKEN_COOP), sellOnCompletion = true).also {
+            mutableListOf(SubZone.LUMBRIDGE_CHICKEN_COOP), sellOnCompletion = true, persistentOnly = true).also {
             it.profitGathering = ProfitGatheringGoal.create(bot, quote, duration)
         }
     }

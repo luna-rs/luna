@@ -8,10 +8,12 @@ import api.bot.action.trading.BotMarketplace
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotTradePrice
 import api.bot.action.trading.BotTradePurpose
+import api.bot.webwalk.plan.BankAccess
 import api.bot.zone.SubZone
 import api.predef.*
 import api.predef.ext.totalItemAmount
 import com.google.gson.JsonObject
+import engine.controllers.Controllers.inWilderness
 import engine.spawn.PersistentGroundItem
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
@@ -21,9 +23,10 @@ import io.luna.game.model.mob.bot.Bot
 import game.bot.scripts.trading.TradeBotScript
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
- * Collects an existing ground resource without combat, using ordinary pickups and the shared zone/bank lifecycle.
+ * Collects existing ground resources without combat, using ordinary pickups and the shared zone/bank lifecycle.
  * Native visibility and inventory rules apply; disappearing drops only count when carried stock increases.
  * An empty or repeatedly unreachable field is abandoned through the inherited search timeout.
  *
@@ -33,21 +36,24 @@ import kotlin.time.Duration.Companion.minutes
  * Cowhide visits stop when the bot reaches the early-combat cutoff, including after a saved script is restored.
  * Limited world-spawn outings can start with existing inventory space.
  *
- * @property itemId The unnoted resource to collect.
- * @property stockTarget The total owned quantity at which collection ends.
+ * @property stockTargets The desired total owned quantity for each unnoted resource.
  * @property sellOnCompletion Advertise collected surplus when this is a profit outing.
  * @property persistentOnly Restrict pickups to world spawns.
  * @author lare96
  */
 class CollectGroundItemBotScript(
     bot: Bot,
-    val itemId: Int,
-    val stockTarget: Int,
+    val stockTargets: Map<Int, Int>,
     duration: Duration,
     zones: MutableList<SubZone>,
     val sellOnCompletion: Boolean = false,
     private val persistentOnly: Boolean = false
 ) : TargetingZonedBotScript<GroundItem>(bot, duration, zones) {
+
+    constructor(
+        bot: Bot, itemId: Int, stockTarget: Int, duration: Duration, zones: MutableList<SubZone>,
+        sellOnCompletion: Boolean = false, persistentOnly: Boolean = false
+    ) : this(bot, mapOf(itemId to stockTarget), duration, zones, sellOnCompletion, persistentOnly)
 
     /**
      * Serializable resource goal and inherited zone/session data; live ground references are never saved.
@@ -56,14 +62,9 @@ class CollectGroundItemBotScript(
      */
     class CollectionData : ZonedBotScriptData() {
         /**
-         * Resource identifier, invalid until a complete collection snapshot is loaded.
+         * Total owned stock goals, retained across pauses and reloads.
          */
-        var itemId = -1
-
-        /**
-         * Total owned stock goal, retained across pauses and reloads.
-         */
-        var stockTarget = 0
+        var stockTargets: Map<Int, Int> = emptyMap()
 
         /**
          * Whether this outing should offer its collected item at a marketplace when complete.
@@ -73,16 +74,24 @@ class CollectGroundItemBotScript(
 
         override fun load(data: JsonObject) {
             super.load(data)
-            itemId = data.get("item_id")?.asInt ?: -1
-            stockTarget = data.get("stock_target")?.asInt ?: 0
+            stockTargets = data.getAsJsonObject("stock_targets")?.entrySet()
+                ?.associate { (id, target) -> id.toInt() to target.asInt }
+                ?: mapOf((data.get("item_id")?.asInt ?: -1) to (data.get("stock_target")?.asInt ?: 0))
             sellOnCompletion = data.get("sell_on_completion")?.asBoolean ?: false
             persistentOnly = data.get("persistentOnly")?.asBoolean ?: false
         }
 
         override fun save(data: JsonObject) {
             super.save(data)
-            data.addProperty("item_id", itemId)
-            data.addProperty("stock_target", stockTarget)
+            val single = stockTargets.entries.singleOrNull()
+            if (single != null) {
+                data.addProperty("item_id", single.key)
+                data.addProperty("stock_target", single.value)
+            } else {
+                val targets = JsonObject()
+                stockTargets.forEach { (id, target) -> targets.addProperty(id.toString(), target) }
+                data.add("stock_targets", targets)
+            }
             data.addProperty("sell_on_completion", sellOnCompletion)
             if (persistentOnly) data.addProperty("persistentOnly", true)
         }
@@ -91,38 +100,52 @@ class CollectGroundItemBotScript(
     /**
      * Restores the same owned-stock goal and candidate fields after persistence.
      */
-    constructor(bot: Bot, data: CollectionData) : this(bot, data.itemId, data.stockTarget, data.duration,
+    constructor(bot: Bot, data: CollectionData) : this(bot, data.stockTargets, data.duration,
         data.zones, data.sellOnCompletion, data.persistentOnly)
 
-    override val targetSearchTimeout = 2.minutes
+    private val lavaMazeTrip = SubZone.LAVA_MAZE_STEEL_PLATEBODY in zones
+    override val targetSearchTimeout = if (lavaMazeTrip) 20.seconds else 2.minutes
     override val resource = BotPlacesMemory.Resource.GROUND_ITEMS
 
-    override fun wildernessNotingItems(): Set<Int> = setOf(itemId)
+    override fun wildernessNotingItems(): Set<Int> = stockTargets.keys
 
     /**
      * Checks current ownership so other pickups and banking cannot restart or inflate the collection goal.
      */
-    private fun goalReached(): Boolean = bot.totalItemAmount(itemId) >= stockTarget
+    private fun needs(itemId: Int): Boolean =
+        stockTargets[itemId]?.let { bot.totalItemAmount(itemId) < it } ?: false
+
+    private fun goalReached(): Boolean = stockTargets.keys.none(::needs)
 
     /**
      * A completed collection still deposits carried notes before handing over to the next activity.
      */
-    private fun carryingResource(): Boolean = itemId in bot.inventory ||
-        itemDef(itemId).notedId.orElse(-1) in bot.inventory
+    private fun carryingResource(): Boolean = stockTargets.keys.any {
+        val notedId = itemDef(it).notedId
+        it in bot.inventory || (notedId.isPresent && notedId.asInt in bot.inventory)
+    }
 
     override suspend fun onInit(resumed: Boolean): Boolean =
-        ItemDefinition.isIdValid(itemId) && stockTarget > 0 && (!goalReached() || carryingResource())
+        stockTargets.isNotEmpty() && stockTargets.all { (id, target) -> ItemDefinition.isIdValid(id) && target > 0 } &&
+            (!goalReached() || carryingResource())
 
     override suspend fun equipment() = null
+
+    override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean = when (zone) {
+        SubZone.LAVA_MAZE_STEEL_PLATEBODY -> handler.webWalkTo(zone, bank = BankAccess.NONE, fallback = false)
+        SubZone.WATERBIRTH_SNAPE_GRASS -> handler.webWalkTo(zone, bank = bank, fallback = false)
+        else -> super.travelToWorkZone(zone, bank)
+    }
+
+    override suspend fun beforeLeavingZone(): Boolean =
+        !lavaMazeTrip || !bot.inWilderness() || handler.combat.fleeWilderness()
 
     override suspend fun onBankRequestedTargeting(initial: Boolean): Boolean =
         !initial || !persistentOnly || bot.inventory.isFull || goalReached()
 
-    private fun matches(item: GroundItem): Boolean =
-        item.id == itemId && (!persistentOnly || item is PersistentGroundItem)
-
     override fun allowsLoot(item: GroundItem): Boolean =
-        matches(item) && !goalReached()
+        needs(item.id) && (!persistentOnly ||
+            item is PersistentGroundItem && activeZone?.area?.contains(item.position) == true)
 
     override suspend fun beforeZoneWork(): Boolean {
         if (!goalReached()) return false
@@ -144,9 +167,8 @@ class CollectGroundItemBotScript(
 
     override suspend fun find(searchBase: Position, searchRadius: Int): MutableCollection<GroundItem> {
         val zone = activeZone ?: return mutableListOf()
-        if (goalReached()) return mutableListOf()
         return world.locator.findItems(searchBase, searchRadius) {
-            matches(it) && it.state == EntityState.ACTIVE && it.position in zone.area && it.isVisibleTo(bot)
+            it.state == EntityState.ACTIVE && it.position in zone.area && it.isVisibleTo(bot) && allowsLoot(it)
         }
     }
 
@@ -155,7 +177,7 @@ class CollectGroundItemBotScript(
             if (goalReached()) forceBanking = true
             return false
         }
-        return matches(newFocus) && newFocus.position in activeZone!!.area && handler.loot.canPickup(newFocus)
+        return newFocus.position in activeZone!!.area && handler.loot.canPickup(newFocus)
     }
 
     override suspend fun interactWithTarget(option: Int, target: GroundItem): Boolean {
@@ -174,6 +196,7 @@ class CollectGroundItemBotScript(
 
     private fun queueSale() {
         if (!sellOnCompletion || !BotMarketCooldown.ready(bot, BotTradePurpose.SELL)) return
+        val itemId = stockTargets.keys.singleOrNull() ?: return
         val quote = BotTradeManager.computeTargetedSaleItem(bot, BotTradePrice.computePriceStrategy(bot), itemId)
         if (quote != null && quote.totalPrice().toLong() >= BotTradeManager.MINIMUM_OFFER_VALUE) {
             bot.scriptStack.softPushHead(TradeBotScript(bot, BotTradePurpose.SELL,
@@ -182,8 +205,7 @@ class CollectGroundItemBotScript(
     }
 
     override fun snapshot(): CollectionData = CollectionData().also {
-        it.itemId = itemId
-        it.stockTarget = stockTarget
+        it.stockTargets = stockTargets
         it.sellOnCompletion = sellOnCompletion
         it.persistentOnly = persistentOnly
         it.duration = duration

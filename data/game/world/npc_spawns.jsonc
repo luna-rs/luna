@@ -97755,6 +97755,103 @@
       "frequency": "NORMAL"
     }
   },
+  // Additional ground-floor Edgeville Monastery monks (id 803) x8
+  {
+    "id": 803,
+    "position": {
+      "x": 3049,
+      "y": 3485,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 803,
+    "position": {
+      "x": 3052,
+      "y": 3485,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 803,
+    "position": {
+      "x": 3055,
+      "y": 3485,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 803,
+    "position": {
+      "x": 3048,
+      "y": 3490,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 803,
+    "position": {
+      "x": 3056,
+      "y": 3490,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 803,
+    "position": {
+      "x": 3050,
+      "y": 3495,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 803,
+    "position": {
+      "x": 3052,
+      "y": 3495,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 803,
+    "position": {
+      "x": 3055,
+      "y": 3496,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
   // Brother Althric (id 2588)
   {
     "id": 2588,

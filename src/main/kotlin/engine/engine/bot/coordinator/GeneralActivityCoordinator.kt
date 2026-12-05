@@ -198,7 +198,8 @@ object GeneralActivityCoordinator : BotCoordinator {
         GodBookBotScript.select(bot)?.let { return it }
         BuyCannonBotScript.select(bot)?.let { return it }
         BuyInitiateArmourBotScript.select(bot)?.let { return it }
-        return HerbloreSecondaryActivities.general(bot, duration) ?: starterScript(bot, duration)
+        return WorldSpawnActivities.select(bot, duration) ?: HerbloreSecondaryActivities.general(bot, duration)
+            ?: starterScript(bot, duration)
     }
 
     internal fun starterScript(bot: Bot, duration: Duration): BotScript? {

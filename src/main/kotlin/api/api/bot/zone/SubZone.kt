@@ -485,6 +485,15 @@ enum class SubZone(
         area = SimpleBoxArea.of(3152, 9870, 3245, 9919),
         parent = { VARROCK }),
 
+    /**
+     * The Varrock Sewer passage with the mind and body rune spawns.
+     */
+    VARROCK_SEWERS_RUNES(
+        inside = Position(3224, 9910),
+        entrance = VARROCK_SEWERS.entrance,
+        area = SimpleBoxArea.of(3223, 9909, 3227, 9911, 0),
+        parent = { VARROCK }),
+
     //todo SKELETAL_WYVERNS(inside = Position())3060, 9553 |3022, 9537, 3071, 9558
     KARAMJA_DUNGEON(
         inside = Position(2856, 9570),
@@ -585,6 +594,14 @@ enum class SubZone(
     EDGEVILLE_MONASTERY(
         inside = Position(3051, 3482),
         area = SimpleBoxArea.of(3041, 3480, 3062, 3509),
+        parent = { EDGEVILLE }),
+
+    /**
+     * The upstairs east room with both monk robe spawns.
+     */
+    EDGEVILLE_MONASTERY_ROBES(
+        inside = Position(3058, 3487, 1),
+        area = SimpleBoxArea.of(3057, 3486, 3059, 3490, 1),
         parent = { EDGEVILLE }),
 
     /**
@@ -1044,6 +1061,14 @@ enum class SubZone(
     LAVA_MAZE_HILL_GIANTS(
         inside = Position(3110, 3855),
         area = SimpleBoxArea.of(3088, 3840, 3122, 3860),
+        parent = { WILDERNESS }, bankZone = { EDGEVILLE }),
+
+    /**
+     * The steel platebody spawn in the Lava Maze.
+     */
+    LAVA_MAZE_STEEL_PLATEBODY(
+        inside = Position(3085, 3859),
+        area = SimpleBoxArea.of(3083, 3857, 3087, 3861, 0),
         parent = { WILDERNESS }, bankZone = { EDGEVILLE }),
 
     /**
@@ -3187,6 +3212,14 @@ enum class SubZone(
         parent = { RELLEKKA }),
 
     /**
+     * Six walkable snape grass spawns near Jarvald's landing on Waterbirth Island.
+     */
+    WATERBIRTH_SNAPE_GRASS(
+        inside = Position(2546, 3763),
+        area = SimpleBoxArea.of(2539, 3750, 2554, 3766, 0),
+        parent = { RELLEKKA }),
+
+    /**
      * The western Waterfall Dungeon chamber, containing three fire giants. Its arrival remains in this room.
      */
     WATERFALL_FIRE_GIANTS_WEST(
@@ -3422,6 +3455,10 @@ enum class SubZone(
      * @return Why [bot] can't get in, or `null` if nothing stops it.
      */
     fun entryBlocker(bot: Bot): String? = when (this) {
+        LAVA_MAZE_STEEL_PLATEBODY ->
+            if (!bot.preferences.isSkiller && bot.personality.isConfident) null
+            else "Lava Maze equipment runs need a confident combat account"
+
         EAST_WILDERNESS_HILL_GIANTS, LAVA_MAZE_HILL_GIANTS, DEEP_WILDERNESS_DUNGEON_HILL_GIANTS,
         DEEP_WILDERNESS_DUNGEON_FIRE_GIANTS, WILDERNESS_MOSS_GIANTS ->
             if (bot.personality.isConfident) null else "Wilderness giant camps need a confident personality"
