@@ -19,7 +19,7 @@ class QuestProgress @JvmOverloads constructor(private val stageVarp: PersistentV
         require(stageVarp != PersistentVarp.QUEST_POINTS)
         require(completionStage > 0)
         require(lastStage >= completionStage)
-        require(stageMask and (stageMask + 1) == 0 && lastStage and stageMask == lastStage)
+        require(stageMask != 0 && completionStage and stageMask == completionStage && lastStage and stageMask == lastStage)
         require(questPoints >= 0)
     }
 
@@ -39,6 +39,7 @@ class QuestProgress @JvmOverloads constructor(private val stageVarp: PersistentV
     fun advance(player: Player, nextStage: Int): Boolean {
         val current = stage(player)
         if (nextStage <= current || nextStage > lastStage || nextStage == completionStage) return false
+        if (nextStage and stageMask != nextStage) return false
         if (current < completionStage && nextStage > completionStage) return false
         player.varpManager.setAndSendValue(stageVarp, withStage(player, nextStage))
         return true

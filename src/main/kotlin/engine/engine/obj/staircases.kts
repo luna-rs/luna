@@ -1,6 +1,7 @@
 package engine.obj
 
 import api.predef.*
+import game.content.elementalWorkshop.ElementalWorkshop
 import io.luna.game.event.impl.ObjectClickEvent
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerLaunchEvent
 import io.luna.game.model.def.GameObjectDefinition
@@ -22,6 +23,9 @@ fun climb(plr: Player, stairs: GameObject, up: Boolean) {
         return
     }
     plr.move(destination)
+    if (stairs.id == ElementalWorkshop.DOWNSTAIRS && destination == ElementalWorkshop.workshopEntrance) {
+        ElementalWorkshop.climbedDown(plr)
+    }
     known?.message?.let { plr.sendMessage(it) }
     known?.box?.let { plr.newDialogue().text(*it.toTypedArray()).open() }
 }

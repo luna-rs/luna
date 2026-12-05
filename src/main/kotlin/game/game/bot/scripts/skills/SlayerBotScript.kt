@@ -9,6 +9,7 @@ import api.predef.ext.*
 import com.google.gson.JsonObject
 import engine.bot.coordinator.skill.SlayerScriptFactory
 import game.bot.scripts.DruidPouchBotScript
+import game.bot.scripts.ElementalWorkshopBotScript
 import game.skill.slayer.ActiveSlayerTask
 import game.skill.slayer.Slayer.activeSlayerTask
 import game.skill.slayer.SlayerMaster
@@ -96,9 +97,13 @@ class SlayerBotScript private constructor(
         }
         val remaining = (deadline - System.currentTimeMillis()).milliseconds
         if (remaining <= Duration.ZERO) return true
-        val preparation = if (task.task == SlayerTaskType.SHADE && SlayerScriptFactory.hasLoadout(bot)) {
-            DruidPouchBotScript.select(bot, remaining)
-        } else null
+        val preparation = when (task.task) {
+            SlayerTaskType.SHADE -> if (SlayerScriptFactory.hasLoadout(bot)) {
+                DruidPouchBotScript.select(bot, remaining)
+            } else null
+            SlayerTaskType.SKELETAL_WYVERN -> ElementalWorkshopBotScript.forShield(bot)
+            else -> null
+        }
         val next = preparation ?: SlayerScriptFactory.combatScript(bot, remaining)
         if (next == null) {
             bot.log("No supported, supply-ready camp for ${task.task}; preserving assignment and streak.")

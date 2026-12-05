@@ -54,6 +54,11 @@ object QuestDoors {
     val heroesDoors = mapOf(2621 to 1534, 2622 to 1534, 2626 to 1534, 2627 to 1534, 2628 to 1534, 2629 to 2629)
 
     /**
+     * Public passages behind the odd looking wall in Seers' Village.
+     */
+    val workshopWalls = mapOf(3390 to 3392, 3391 to 3393)
+
+    /**
      * Every quest door, mapped to the object that is shown while it stands open. A door mapped to itself has no
      * separate open object, so the same one is shown turned.
      */
@@ -114,8 +119,6 @@ object QuestDoors {
         2912 to 2914, 2913 to 2915, 2922 to 2924, 2923 to 2925,
         // TODO Underground Pass: Kardia's cat.
         3270 to 1531,
-        // TODO Elemental Workshop: the battered key.
-        3390 to 3392, 3391 to 3393,
         // TODO Priest in Peril: Drezel's cell key.
         3463 to 3464,
         // TODO Nature Spirit: Drezel's warning.
@@ -157,7 +160,7 @@ object QuestDoors {
         // TODO Recipe for Disaster: the Lumbridge dining room and Evil Dave's pen.
         12348 to 7260, 12349 to 12349, 12350 to 12350, 12467 to 12469, 12468 to 12470,
         // TODO In Aid of the Myreque: the Burgh de Rott gate.
-        12816 to 12818, 12817 to 12819) + fortressDoors + cauldronDoors + heroesDoors
+        12816 to 12818, 12817 to 12819) + fortressDoors + cauldronDoors + heroesDoors + workshopWalls
 
     /**
      * Melzar's Maze and the Oracle's magic door. Dragon Slayer locks these itself and calls [cross] once a player may
@@ -193,10 +196,10 @@ object QuestDoors {
     /**
      * Takes [plr] through [door], together with its partner leaf if it has one.
      */
-    fun cross(plr: Player, door: GameObject, afterSinglePassage: (() -> Unit)? = null) {
+    fun cross(plr: Player, door: GameObject, afterPassage: (() -> Unit)? = null) {
         val open = doors[door.id] ?: dragonSlayerDoors[door.id] ?:
             if (door.id == ClockTowerDungeon.SECRET_WALL && door.position == ClockTowerDungeon.secretWall) 1587 else return
-        cross(plr, door, open, afterSinglePassage)
+        cross(plr, door, open, afterPassage)
     }
 
     /**
@@ -206,7 +209,7 @@ object QuestDoors {
         cross(plr, door, door.id)
     }
 
-    private fun cross(plr: Player, door: GameObject, open: Int, afterSinglePassage: (() -> Unit)? = null) {
+    private fun cross(plr: Player, door: GameObject, open: Int, afterPassage: (() -> Unit)? = null) {
         if (door.objectType != ObjectType.STRAIGHT_WALL || door.position in swung) {
             return
         }
@@ -214,10 +217,10 @@ object QuestDoors {
         if (partner == null) {
             if (plr.actions.first(Single::class.java) == null) {
                 plr.submitAction(Single(plr, door, DoorType(door.id, open, null, soundOf(door.id), null, OPEN_TICKS),
-                    afterSinglePassage))
+                    afterPassage))
             }
         } else if (plr.actions.first(Double::class.java) == null) {
-            plr.submitAction(Double(plr, door, partner.first, partner.second))
+            plr.submitAction(Double(plr, door, partner.first, partner.second, afterPassage))
         }
     }
 
@@ -227,7 +230,7 @@ object QuestDoors {
     private fun soundOf(id: Int): Sound? = when (id) {
         in grates -> Sound.GRATE_OPEN
         in gates -> Sound.GATE_OPEN
-        2341 -> Sound.COFFIN_OPEN
+        2341, in workshopWalls -> Sound.COFFIN_OPEN
         else -> null
     }
 
@@ -330,7 +333,7 @@ object QuestDoors {
      * walking away cancels it.
      */
     private class Double(plr: Player, private val door: GameObject, private val partner: GameObject,
-                         private val side: DoorSide) : Action<Player>(plr, ActionType.WEAK) {
+                         private val side: DoorSide, private val afterPassage: (() -> Unit)?) : Action<Player>(plr, ActionType.WEAK) {
 
         /**
          * If the player stands on the door's own tile, as opposed to the tile across from it.
@@ -373,6 +376,7 @@ object QuestDoors {
             // TODO Check the door's quest here.
             if (open(mob, door, partner, side)) {
                 mob.walking.addForcedStep(Direction.between(start, destination))
+                afterPassage?.invoke()
             }
             return true
         }

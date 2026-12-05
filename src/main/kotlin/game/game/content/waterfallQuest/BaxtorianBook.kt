@@ -1,21 +1,19 @@
 package game.content.waterfallQuest
 
-import io.luna.game.model.mob.Player
-import io.luna.game.model.mob.overlay.StandardInterface
-import io.luna.net.msg.out.WidgetVisibilityMessageWriter
+import game.player.book.BookInterface
 
 /**
- * The native two-page book widget used by the tourist centre's Book on Baxtorian.
+ * The two-page book found at the Baxtorian Falls tourist centre.
  *
  * @author lare96
  */
-class BaxtorianBook : StandardInterface(837) {
+class BaxtorianBook : BookInterface("Book on Baxtorian", PAGES) {
     companion object {
-        const val PREVIOUS = 839
-        const val NEXT = 841
-        const val CLOSE = 10162
+        const val PREVIOUS = BookInterface.PREVIOUS
+        const val NEXT = BookInterface.NEXT
+        const val CLOSE = BookInterface.CLOSE
 
-        private val spreads = listOf(
+        private val PAGES = listOf(
             listOf(
                 "The missing relics\n\nMany artefacts of elven history\nwere lost after the fourth age.\nThe greatest loss was the\nhidden treasure of Baxtorian.\n\nSome believe it lies unclaimed.\nOthers say dwarven miners\nfound it in the third age.",
                 "Another great loss was Glarial's\npebble, a key that let her family\nvisit her tomb. A gnome family\ntook the pebble over a century\nago.\n\nTheir descendant Golrie is\nbelieved to have the stone in the\ncaves under the Tree Gnome\nVillage."
@@ -29,26 +27,5 @@ class BaxtorianBook : StandardInterface(837) {
                 "Ode to eternity\n\nA short piece written by\nBaxtorian himself.\n\nWhat care I for this mortal coil,\nWhere treasures are yet so frail,\nFor it is you that is my life blood,\nThe wine to my holy grail."
             )
         )
-    }
-
-    private var page = 0
-
-    override fun onOpen(plr: Player) = render(plr)
-
-    fun turn(player: Player, offset: Int) {
-        page = (page + offset).coerceIn(spreads.indices)
-        render(player)
-    }
-
-    private fun render(player: Player) {
-        player.sendText("Book on Baxtorian", 903)
-        for ((side, text) in spreads[page].withIndex()) {
-            val lines = text.lines()
-            for (index in 0..10) player.sendText(lines.getOrNull(index) ?: "", 843 + side * 11 + index)
-        }
-        player.sendText("", 14165)
-        player.sendText("", 14166)
-        player.queue(WidgetVisibilityMessageWriter(840, page == 0))
-        player.queue(WidgetVisibilityMessageWriter(842, page == spreads.lastIndex))
     }
 }

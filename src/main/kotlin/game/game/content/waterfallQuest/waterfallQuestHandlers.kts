@@ -9,12 +9,6 @@ import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
 
 on(DefaultTabOpenedEvent::class).filter { tab == TabIndex.QUEST }.then { Quest.refresh(plr) }
 button(Quest.JOURNAL_BUTTON) { Quest.journal(plr) }
-button(BaxtorianBook.PREVIOUS) { plr.overlays.getOverlay(BaxtorianBook::class.java)?.turn(plr, -1) }
-button(BaxtorianBook.NEXT) { plr.overlays.getOverlay(BaxtorianBook::class.java)?.turn(plr, 1) }
-button(BaxtorianBook.CLOSE) {
-    if (plr.overlays.getOverlay(BaxtorianBook::class.java) != null) plr.overlays.closeWindows()
-}
-
 npc1(Quest.ALMERA) { Quest.talkAlmera(plr, targetNpc) }
 npc1(Quest.HUDON) { Quest.talkHudon(plr, targetNpc) }
 npc1(Quest.GOLRIE) { Quest.talkGolrie(plr, targetNpc) }

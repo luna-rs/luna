@@ -43,7 +43,7 @@ object ConditionalDoorCrossing : CrossingHandler {
             id != GnomeStrongholdGate.GATE && id != FishingGuild.DOOR && !hardwood &&
             TrollArenaGates.GATES.none { it.id == id } && id !in TenzingDoors.IDS &&
             id !in QuestDoors.fortressDoors && id !in QuestDoors.cauldronDoors &&
-            id !in QuestDoors.heroesDoors && treeDoor == null) {
+            id !in QuestDoors.heroesDoors && id !in QuestDoors.workshopWalls && treeDoor == null) {
             return "unsupported conditional door $id"
         }
         if (treeDoor != null && (position != treeDoor.position ||
