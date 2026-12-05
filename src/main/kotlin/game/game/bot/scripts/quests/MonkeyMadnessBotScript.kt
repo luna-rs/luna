@@ -32,6 +32,7 @@ import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.DialogueInterface
 import io.luna.game.model.mob.dialogue.DialogueQueue
+import io.luna.game.model.mob.dialogue.GiveItemDialogue
 import io.luna.game.model.mob.dialogue.OptionDialogue
 import io.luna.game.model.mob.interact.InteractionPolicy
 import io.luna.game.model.mob.interact.InteractionType
@@ -322,12 +323,16 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         if (!Quest.carries(bot, Quest.KARAMJAN_GREEGREE)) {
             if (!Quest.gaveTalisman.on(bot) && !has(Quest.TALISMAN)) return getTalisman()
             if (!reachZooknock()) return false
-            if (!Quest.gaveTalisman.on(bot) && !give(Quest.TALISMAN) {
-                    Quest.gaveTalisman.on(bot) && (!Quest.gaveRemains.on(bot) || has(Quest.KARAMJAN_GREEGREE))
+            if (!Quest.gaveTalisman.on(bot) && !give(Quest.TALISMAN, timeout = 90_000) {
+                    if (Quest.gaveRemains.on(bot)) stage() >= Quest.CHAPTER_2_DONE else Quest.gaveTalisman.on(bot)
                 }) return false
-            if (!Quest.gaveRemains.on(bot) && !give(MONKEY_BONES) { has(Quest.KARAMJAN_GREEGREE) }) return false
+            if (!Quest.gaveRemains.on(bot) &&
+                !give(MONKEY_BONES, timeout = 90_000) { stage() >= Quest.CHAPTER_2_DONE }) return false
             if (!has(Quest.KARAMJAN_GREEGREE) &&
-                !talk(Quest.ZOOKNOCK, zooknock) { has(Quest.KARAMJAN_GREEGREE) }) return false
+                !talk(Quest.ZOOKNOCK, zooknock, timeout = 90_000) { stage() >= Quest.CHAPTER_2_DONE }) return false
+        } else if (stage() == Quest.ARRIVED_ATOLL && bot.position.isWithinDistance(zooknock, 5) &&
+            bot.overlays.has(GiveItemDialogue::class.java)) {
+            bot.output.sendContinueDialogue()
         }
         return actions.await(60_000) { stage() >= Quest.CHAPTER_2_DONE }
     }
@@ -638,10 +643,10 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         }
     }
 
-    private suspend fun give(item: Int, done: () -> Boolean): Boolean {
+    private suspend fun give(item: Int, timeout: Long = 35_000, done: () -> Boolean): Boolean {
         val mage = actions.npc(Quest.ZOOKNOCK, zooknock) ?: return false
         if (!approach(mage, InteractionPolicy.STANDARD_SIZE)) return false
-        return dialogue(emptyArray(), 35_000, done) { handler.inventory.useItem(item).onNpc(mage, actions::live) }
+        return dialogue(emptyArray(), timeout, done) { handler.inventory.useItem(item).onNpc(mage, actions::live) }
     }
 
     private suspend fun scenery(id: Int, at: Position, vararg options: String, done: () -> Boolean): Boolean {
