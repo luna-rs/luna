@@ -7,6 +7,8 @@ import api.bot.action.eating.PvmEating
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import com.google.gson.JsonObject
+import engine.bot.gear.BotGearPurpose
+import engine.bot.gear.BotGearSelector
 import game.bot.scripts.TreasureTrailPuzzleSolver
 import game.content.grandTree.GrandTree
 import game.content.monkeyMadness.ApeAtoll
@@ -24,6 +26,7 @@ import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Item
+import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -36,11 +39,14 @@ import io.luna.game.model.mob.movement.NavigationResult
 import io.luna.game.model.mob.overlay.StandardInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -72,8 +78,9 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         private val child = Position(2743, 2795)
         private val palaceGuard = Position(2801, 2757)
         private val throne = Position(2802, 2765)
+        private val denturesCrate = Position(2767, 2769)
+        private val mouldEntrance = Position(2769, 2765)
         private val minder = Position(2602, 3274)
-        private val cage = Position(2604, 3281)
         private val jailExit = Position(2771, 2796)
         private val jailGuards = setOf(Quest.ABERAB, Quest.TREFAJI)
         private val bars = InteractionPolicy(InteractionType.LINE_OF_SIGHT, 5)
@@ -162,11 +169,16 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
                 val stage = stage()
                 val captures = Quest.jailCount[bot]
                 bot.log("Monkey Madness: working on stage $stage at " + bot.position + ".")
-                val progressed = step(stage)
-                if (!progressed) delay(400)
+                val progressed = try {
+                    step(stage)
+                } catch (cancelled: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    false
+                }
+                if (!progressed) delay(900)
                 if (progressed || stage() > stage || Quest.jailCount[bot] != captures || Quest.unconscious.on(bot)) {
                     failures = 0
-                } else if (++failures == 3) {
+                } else if (++failures == 6) {
                     return@withTimeoutOrNull false
                 }
             }
@@ -338,12 +350,12 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
                 actions.await { has(Quest.UNSTRUNG_AMULET) }
         }
         if (!Quest.gaveDentures.on(bot) && !has(Quest.DENTURES)) {
-            return enterVillage() && scenery(4715, Position(2767, 2769), "Yes", done = { has(Quest.DENTURES) })
+            return enterVillage() && scenery(4715, denturesCrate, "Yes", done = { has(Quest.DENTURES) })
         }
         if (!Quest.gaveMould.on(bot) && !has(Quest.AMULET_MOULD)) {
             if (!inCaves() || bot.y !in 9155..9185) {
-                if (!enterVillage() ||
-                    !scenery(MmVillage.HOLE_CRATE, Position(2769, 2765), "Yes, I'm sure.",
+                if (!enterVillage() || !walkLocally(mouldEntrance.translate(0, 1)) ||
+                    !scenery(MmVillage.HOLE_CRATE, mouldEntrance, "Yes, I'm sure.",
                         done = { inCaves() && bot.y in 9155..9185 })) return false
             }
             return scenery(4724, Position(2782, 9172), "Yes", done = { has(Quest.AMULET_MOULD) })
@@ -395,9 +407,16 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
 
     private suspend fun chapterThree(): Boolean {
         if (!has(Quest.BACKPACK_MONKEY) && Quest.awowogei[bot] == Quest.AWOWOGEI_TASK) {
-            if (!exitPalace() || !leaveAtoll() || !equipAmulet() || !actions.walk(minder, 4) || !disguise()) return false
-            if (!insideCage() && !talk(Quest.MONKEY_MINDER, minder, policy = bars, done = ::insideCage)) return false
-            if (!talk(Quest.ZOO_MONKEY, cage) { has(Quest.BACKPACK_MONKEY) }) return false
+            if (!insideCage()) {
+                if (!exitPalace() || !leaveAtoll() || !equipAmulet() || !actions.walk(minder, 4) || !disguise()) {
+                    return false
+                }
+                if (!talk(Quest.MONKEY_MINDER, minder, policy = bars, done = ::insideCage)) return false
+            }
+            val monkeys = bot.world.locator.findNpcs(bot, 8, true) {
+                it.id == Quest.ZOO_MONKEY && it.isAlive && MmPalace.inCage(it.position)
+            }
+            if (monkeys.none { talk(it) { has(Quest.BACKPACK_MONKEY) } }) return false
             return exitCage()
         }
         if (insideCage() && !exitCage()) return false
@@ -508,13 +527,13 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         val route = if (toMage) tunnel else tunnel.asReversed()
         val nearby = route.indices.sortedBy { route[it].computeLongestDistance(bot.position) }.take(4)
         for (index in nearby) {
-            if (walkInCave(route[index])) return route.drop(index + 1).all { walkInCave(it) }
+            if (inCaves() && walkLocally(route[index])) return route.drop(index + 1).all { inCaves() && walkLocally(it) }
         }
         return false
     }
 
-    private suspend fun walkInCave(at: Position): Boolean {
-        if (!actions.live() || !inCaves()) return false
+    private suspend fun walkLocally(at: Position): Boolean {
+        if (!actions.live()) return false
         if (bot.position == at) return true
         return withTimeoutOrNull(25_000) { bot.navigator.navigate(at, false).await() } == NavigationResult.REACHED
     }
@@ -557,7 +576,8 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         return click(4776, Position(2729, 2766, 2)) && actions.await { bot.z == 0 }
     }
 
-    private fun villageSide(): Boolean = atKrukTower() || bot.y > 2766 || bot.x >= 2770 && bot.y >= 2730
+    private fun villageSide(): Boolean = atKrukTower() || bot.y > 2766 || bot.x >= 2770 && bot.y >= 2730 ||
+        (bot.x in 2762..2769 && bot.y in 2764..2766)
 
     private suspend fun leaveAtoll(): Boolean {
         if (onAtoll() || inCaves()) {
@@ -578,8 +598,12 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         (restoreWeapon() && talk(Quest.MONKEY_MINDER, minder, policy = bars) { !insideCage() })
 
     private suspend fun restoreWeapon(): Boolean {
-        if (data.weapon > 0 && has(data.weapon)) return handler.equipment.equip(data.weapon)
-        return Greegree.held(bot) == null || handler.equipment.unequip(Equipment.WEAPON)
+        if (bot.equipment[Equipment.WEAPON] != null && Greegree.held(bot) == null) return true
+        val weapon = data.weapon.takeIf { it > 0 && has(it) } ?: BotGearSelector.find(bot, setOf(BotGearPurpose.MELEE)) {
+            it.id in Quest.GREEGREES || !has(it.id)
+        }.equipment[Equipment.WEAPON]
+        if (weapon != null) return handler.equipment.equip(weapon)
+        return handler.equipment.unequip(Equipment.WEAPON)
     }
 
     private suspend fun disguise() = Greegree.disguises(bot) ||
@@ -596,6 +620,12 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
                              policy: InteractionPolicy = InteractionPolicy.STANDARD_SIZE,
                              timeout: Long = 75_000, done: () -> Boolean): Boolean {
         val npc = actions.npc(id, at) ?: return false
+        return talk(npc, *options, policy = policy, timeout = timeout, done = done)
+    }
+
+    private suspend fun talk(npc: Npc, vararg options: String,
+                             policy: InteractionPolicy = InteractionPolicy.STANDARD_SIZE,
+                             timeout: Long = 75_000, done: () -> Boolean): Boolean {
         if (!approach(npc, policy)) return false
         return dialogue(options, timeout, done) {
             handler.interactions.interact(1, npc, policy, actions::live)
@@ -621,16 +651,17 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
 
     private suspend fun approach(target: Entity, policy: InteractionPolicy): Boolean {
         if (!settle()) return false
+        if (bot.walking.isEmpty && bot.world.collisionManager.reached(bot, target, policy)) return true
         val nearby = bot.z == target.position.z && bot.position.isWithinDistance(target.position, 64)
-        val island = nearby && (onAtoll() || inCaves())
-        if (island) {
+        val local = nearby && (onAtoll() || inCaves() || insideCage())
+        if (local) {
             val captures = Quest.jailCount[bot]
             if (withTimeoutOrNull(25_000) { handler.interactions.approachLocally(target, policy) } == true) return true
             if (!settle() || Quest.jailCount[bot] != captures) return false
         }
         return handler.interactions.approach(target, policy, timeout = 160.seconds, allowOutOfView = true,
             canContinue = actions::live) ||
-            (nearby && !island &&
+            (nearby && !local &&
                 withTimeoutOrNull(25_000) { handler.interactions.approachLocally(target, policy) } == true)
     }
 

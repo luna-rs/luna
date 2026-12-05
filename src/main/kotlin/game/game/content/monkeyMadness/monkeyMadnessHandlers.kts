@@ -90,7 +90,7 @@ npc1(Mm.UWOGO) { MmPalace.adviser(plr, targetNpc) }
 npc1(Mm.MURUWOI) { MmPalace.adviser(plr, targetNpc) }
 object1(MmPalace.THRONE) { MmPalace.throne(plr, gameObject) }
 useItem(Mm.BACKPACK_MONKEY).onObject(MmPalace.THRONE) { MmPalace.showMonkey(plr, gameObject) }
-npc1(Mm.MONKEY_MINDER, { _, _ -> throughBars }) { MmPalace.minder(plr, targetNpc) }
+npc1(Mm.MONKEY_MINDER, { _, _ -> throughBars }) { MmPalace.minder(plr) }
 npc1(Mm.ZOO_MONKEY) { MmPalace.zooMonkey(plr, targetNpc) }
 npc1(Mm.FREED_MONKEY) { MmPalace.zooMonkey(plr, targetNpc) }
 item1(Mm.BACKPACK_MONKEY) { MmPalace.poke(plr) }

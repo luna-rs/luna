@@ -41,7 +41,6 @@ object MmBattle {
     private const val ASSASSIN = 1413
     private const val CAST = 1415
     private const val VIAL_BURST = 176
-    private const val ASHES = 592
     private val corners = listOf(Position(2702, 9173, 1), Position(2729, 9200, 1), Position(2700, 9202, 1),
         Position(2729, 9173, 1))
     private val escape = Position(2712, 2784)
@@ -264,7 +263,6 @@ object MmBattle {
     fun demonDied(demon: Npc, killer: Mob?) {
         val owner = demons.remove(demon) ?: return
         val battle = battles[owner]
-        world.addItem(ASHES, 1, demon.position, owner)
         if (owner.state != EntityState.ACTIVE) return
         owner.queue(ClearHintMessageWriter())
         if (killer !== owner || Mm.stage(owner) != Mm.CHAPTER_3_DONE) return

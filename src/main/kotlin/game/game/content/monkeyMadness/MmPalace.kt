@@ -35,6 +35,7 @@ object MmPalace {
     private val audience = Position(2802, 2762)
     private val doorstep = Position(2802, 2756)
     private val cage = Position(2604, 3281)
+    private val zooExit = Position(2602, 3274)
     private val monkeyFood = setOf(4012, 4014, 4016)
 
     private var Player.monkeyChatters by Attr.boolean()
@@ -272,9 +273,11 @@ object MmPalace {
     }
 
     internal fun inCage(position: Position) = position.z == 0 &&
-        ((position.x in 2598..2600 && position.y in 3274..3278) || (position.x in 2600..2604 && position.y in 3276..3282))
+        ((position.x in 2598..2600 && position.y in 3274..3278) ||
+            (position.x in 2600..2604 && position.y in 3276..3282) ||
+            (position.x in 2605..2606 && position.y in 3278..3280))
 
-    fun minder(player: Player, npc: Npc) {
+    fun minder(player: Player) {
         val id = Mm.MONKEY_MINDER
         if (inCage(player.position)) {
             if (ApeAtoll.disguised(player)) {
@@ -286,10 +289,7 @@ object MmPalace {
                         "monkeys!")
                     npc(id, "Well, don't worry. We'll have you out of there shortly.")
                     then {
-                        val outside = (0 until 30).asSequence()
-                            .map { npc.position.translate(Random.nextInt(-3, 4), Random.nextInt(-3, 4)) }
-                            .firstOrNull { tile -> !inCage(tile) && LadderDestination.canLand(tile) } ?: npc.position
-                        MmScenes.fadeTravel(it, outside, out = 3, back = 4, after = { saved ->
+                        MmScenes.fadeTravel(it, zooExit, out = 3, back = 4, after = { saved ->
                             saved.talk {
                                 player("Thank you.")
                                 npc(id, "No problem.")
