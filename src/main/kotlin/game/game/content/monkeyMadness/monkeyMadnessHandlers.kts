@@ -37,7 +37,7 @@ combat(Mm.NINJA_GUARD) {
     attack { if (ApeAtoll.strike(npc, other, false)) melee(launch = { null }) else default() }
 }
 
-// The jailed gnomes and the zoo's minders are spoken to through the bars.
+// Conversations across the jail, palace and zoo barriers use a short line of sight.
 val throughBars = InteractionPolicy(InteractionType.LINE_OF_SIGHT, 5)
 
 npc1(Mm.LUMO, { _, _ -> throughBars }) { MmSquad.lumo(plr) }
@@ -84,7 +84,7 @@ npc1(Mm.PADULAH) { MmVillage.padulah(plr) }
 npc1(Mm.SLEEPING_MONKEY) { plr.talk { text("The monkey looks a little too sleepy to talk to.") } }
 
 npc1(Mm.ELDER_GUARD_WEST) { MmPalace.elderGuardWest(plr) }
-npc1(Mm.ELDER_GUARD_EAST) { MmPalace.elderGuardEast(plr, targetNpc) }
+npc1(Mm.ELDER_GUARD_EAST, { _, _ -> throughBars }) { MmPalace.elderGuardEast(plr, targetNpc) }
 npc1(Mm.KRUK) { MmPalace.kruk(plr) }
 npc1(Mm.UWOGO) { MmPalace.adviser(plr, targetNpc) }
 npc1(Mm.MURUWOI) { MmPalace.adviser(plr, targetNpc) }

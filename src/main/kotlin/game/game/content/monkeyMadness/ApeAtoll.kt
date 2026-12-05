@@ -16,6 +16,7 @@ import game.player.Sound
 import game.skill.Skills
 import io.luna.game.model.Direction
 import io.luna.game.model.EntityState
+import io.luna.game.model.EntityType
 import io.luna.game.model.Locatable
 import io.luna.game.model.Position
 import io.luna.game.model.Region
@@ -336,12 +337,12 @@ object ApeAtoll {
     }
 
     /**
-     * Raises the alarm: the guards arrive six ticks later.
+     * Calls the guards after the witness has had time to raise the alarm.
      */
-    fun alarm(player: Player) {
+    fun alarm(player: Player, delay: Int = 6) {
         if (player.guardsCalled) return
         player.guardsCalled = true
-        world.scheduleOnce(6) {
+        world.scheduleOnce(delay) {
             player.guardsCalled = false
             if (player.state == EntityState.ACTIVE) summon(player, false)
         }
@@ -470,7 +471,7 @@ object ApeAtoll {
         val nearest = Position(player.x.coerceIn(guard.position.x, guard.position.x + reach),
             player.y.coerceIn(guard.position.y, guard.position.y + reach), guard.position.z)
         return guard.position.z == player.position.z && nearest.computeLongestDistance(player.position) == 1 &&
-            world.collisionManager.raycast(nearest, player.position)
+            world.collisionManager.traversable(nearest, EntityType.PLAYER, Direction.between(nearest, player.position))
     }
 
     /**
@@ -514,8 +515,8 @@ object ApeAtoll {
         if (house(aunt.position) != house(player.position)) return
         val garden = aunt.position.x in 2733..2739 && aunt.position.y in 2792..2794
         if (garden && !(player.x in 2732..2739 && player.y in 2789..2796)) return
-        player.overlays.closeWindows()
         if (alarmed(player)) return
+        player.overlays.closeWindows()
         player.talk {
             if (Mm.wearsAmulet(player)) {
                 npc(Mm.MONKEYS_AUNT, "How dare you come near my farmhouse! Guards! Guards! Remove this human!")
@@ -529,8 +530,8 @@ object ApeAtoll {
         if (dugopul.position.x in 2800..2804 && dugopul.position.y in 2758..2764) return
         if (!player.position.isWithinDistance(dugopul.position, 5) ||
             !world.collisionManager.raycast(dugopul.position, player.position)) return
-        player.overlays.closeWindows()
         if (alarmed(player)) return
+        player.overlays.closeWindows()
         player.talk {
             if (Mm.carries(player, Mm.AMULET)) npc(Mm.DUGOPUL, "Guards! I've found a human!")
             else gibberish(Mm.DUGOPUL)
@@ -545,12 +546,14 @@ object ApeAtoll {
         val guard = actor(Mm.SLEEPING_MONKEY) ?: return
         val inside = player.x in 2762..2767 && player.y in 2767..2772 && player.position.z == 0
         if (inside && hunted(player)) {
-            player.overlays.closeWindows()
             if (!sleeperUp) {
                 sleeperUp = true
                 guard.animation(Animation(GET_UP))
             }
-            summon(player, true)
+            if (!alarmed(player)) {
+                player.overlays.closeWindows()
+                alarm(player, delay = 12)
+            }
         } else if (sleeperUp && world.locator.findPlayers(Position(2764, 2769), 3) {
                 hunted(it) && it.x in 2762..2767 && it.y in 2767..2772
             }.isEmpty()) {
