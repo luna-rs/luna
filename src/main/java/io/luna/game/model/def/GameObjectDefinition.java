@@ -27,7 +27,7 @@ public final class GameObjectDefinition implements Definition {
     /**
      * Total number of object definitions expected for this cache.
      */
-    public static final int SIZE = 14975;
+    public static final int SIZE = 14974;
 
     /**
      * Repository of all {@link GameObjectDefinition}s, indexed by object id.

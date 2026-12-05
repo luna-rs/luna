@@ -6,7 +6,6 @@ import io.luna.Luna
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerLaunchEvent
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerReadyEvent
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerShutdownEvent
-import java.time.Instant
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -31,10 +30,6 @@ on(ServerLaunchEvent::class) {
  * - Saves persistent data to the disk when needed.
  */
 on(ServerReadyEvent::class) {
-    val votersDayFlags = VotersDayFlags(world)
-    votersDayFlags.refresh(Instant.now())
-    world.schedule(1) { votersDayFlags.refresh(Instant.now()) }
-
     if (SeasonalEventPersistence.loaded) {
         world.schedule(1.minutes, instant = true) { SeasonalEventScheduler.update() }
         world.schedule(5.minutes) { SeasonalEventPersistence.save() }
