@@ -52,17 +52,17 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
     }
 
     /**
-     * @return Where the shop's nearest live seller stands, or `null` if none is in the world.
+     * Finds the live sellers available for an individual route estimate.
      */
-    fun seller(shop: Shop): Position? = findSellers(shop).firstOrNull()?.first?.position
+    fun sellers(shop: Shop): List<Npc> = findSellers(shop).map { it.first }.distinct()
 
-    suspend fun open(shop: Shop, canContinue: () -> Boolean): ShopInterface? {
+    suspend fun open(shop: Shop, canContinue: () -> Boolean, onlySeller: Npc? = null): ShopInterface? {
         fun eligible() = bot.state == EntityState.ACTIVE && ActionSafety.NON_COMBAT.allows(bot) && canContinue()
         if (!eligible()) return null
-        if (canTradeWith(shop)) return visit?.overlay
+        if (canTradeWith(shop) && (onlySeller == null || visit?.npc === onlySeller)) return visit?.overlay
 
         visit = null
-        val candidates = findSellers(shop)
+        val candidates = findSellers(shop).filter { onlySeller == null || it.first === onlySeller }
         if (candidates.isEmpty()) return null
 
         bot.overlays.closeWindows()
