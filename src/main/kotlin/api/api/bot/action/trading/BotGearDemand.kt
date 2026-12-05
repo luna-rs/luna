@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotSupplySources
+import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.predef.ext.canUseWantedItem
 import api.predef.ext.get
 import api.predef.ext.totalItemAmount
@@ -104,7 +105,8 @@ object BotGearDemand {
             save(bot, values)
             return null
         }
-        val deadline = now + 120_000L
+        // The deadline wraps a whole shop trip, so it lasts as long as one: bank, walk and purchase.
+        val deadline = now + SUPPLY_TRIP_TIMEOUT.inWholeMilliseconds
         values[skill] = Acquisition(deadline, 0L)
         save(bot, values)
         return deadline

@@ -51,6 +51,11 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
         bot.position.computeLongestDistance(npc.position).toLong()
     }
 
+    /**
+     * @return Where the shop's nearest live seller stands, or `null` if none is in the world.
+     */
+    fun seller(shop: Shop): Position? = findSellers(shop).firstOrNull()?.first?.position
+
     suspend fun open(shop: Shop, canContinue: () -> Boolean): ShopInterface? {
         fun eligible() = bot.state == EntityState.ACTIVE && ActionSafety.NON_COMBAT.allows(bot) && canContinue()
         if (!eligible()) return null
