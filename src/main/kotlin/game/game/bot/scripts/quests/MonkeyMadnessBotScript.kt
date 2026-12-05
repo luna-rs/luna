@@ -345,8 +345,10 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
                     (!click(4879, trap) || !actions.await { actions.objectAt(4880, trap) != null })) return false
                 if (!click(4880, trap) || !actions.await { inCaves() && bot.y >= 9190 && !bot.isLocked }) return false
             }
-            val wall = actions.objectAt(4766, Position(2810, 9209)) ?: return false
-            return handler.inventory.useItem(Quest.ENCHANTED_BAR).onObject(wall, actions::live) &&
+            // The client draws the upper-plane flame wall on the bridged floor below it.
+            val wall = actions.objectAt(4765, Position(2811, 9208, 1)) ?: return false
+            return walkLocally(Position(2810, 9208)) &&
+                handler.inventory.useItem(Quest.ENCHANTED_BAR).onObject(wall, actions::live) &&
                 actions.await { has(Quest.UNSTRUNG_AMULET) }
         }
         if (!Quest.gaveDentures.on(bot) && !has(Quest.DENTURES)) {
