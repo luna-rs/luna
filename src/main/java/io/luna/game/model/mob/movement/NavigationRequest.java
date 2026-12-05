@@ -118,7 +118,17 @@ public final class NavigationRequest {
          * @return This builder.
          */
         public Builder pathfinder(PathfinderType pathfinder) {
-            this.pathfinder = pathfinder.getPfFunction().apply(mob);
+            return pathfinder(pathfinder.getPfFunction().apply(mob));
+        }
+
+        /**
+         * Uses a pathfinder with the traversal rules for this request.
+         *
+         * @param pathfinder The pathfinder for the requested movement.
+         * @return This builder.
+         */
+        Builder pathfinder(GamePathfinder<Position> pathfinder) {
+            this.pathfinder = requireNonNull(pathfinder, "pathfinder");
             return this;
         }
 

@@ -138,13 +138,28 @@ public class WalkingNavigator {
      * @return The pending navigation result.
      */
     public CompletableFuture<NavigationResult> navigate(Position position, boolean async) {
+        return navigate(position, null, async);
+    }
+
+    /**
+     * Navigates to a tile using the supplied pathfinder's traversal rules and the ordinary walking queue.
+     *
+     * @param position The exact position to navigate to.
+     * @param pathfinder The request's pathfinder, or {@code null} to use the default.
+     * @param async {@code true} to compute the path asynchronously.
+     * @return The pending navigation result.
+     */
+    public CompletableFuture<NavigationResult> navigate(Position position, GamePathfinder<Position> pathfinder,
+                                                        boolean async) {
         var request = NavigationRequest.builder(mob)
                 .async(async)
                 .continuous(false)
                 .policy(new InteractionPolicy(InteractionType.SIZE, 0))
-                .target(position)
-                .build();
-        return submit(request);
+                .target(position);
+        if (pathfinder != null) {
+            request.pathfinder(pathfinder);
+        }
+        return submit(request.build());
     }
 
     /**

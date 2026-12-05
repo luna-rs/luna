@@ -171,7 +171,9 @@ object PassBridge {
             plr.sendMessage("You rush across the bridge.")
             lowerBridge(8)
         })
-        scene(plr, steps, message)
+        scene(plr, steps, message) {
+            UndergroundPassQuest.advance(plr, UndergroundPassQuest.KOFTIK_MET, UndergroundPassQuest.BRIDGE_CROSSED)
+        }
     }
 
     /**

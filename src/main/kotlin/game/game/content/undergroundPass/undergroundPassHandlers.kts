@@ -1,6 +1,8 @@
 package game.content.undergroundPass
 
 import api.predef.*
+import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.game.model.mob.interact.InteractionType
 
 object1(PassObstacles.ROCKSLIDE) { PassObstacles.climbRockslide(plr, gameObject) }
 object1(PassObstacles.SWAMP) { PassObstacles.crossSwamp(plr) }
@@ -46,7 +48,9 @@ object1(PassTraps.HAND_HOLDS, { _, _ -> PassObstacles.NEARBY }) { PassTraps.clim
 object1(PassTraps.SPEARS) { PassTraps.searchSpears(plr, gameObject) }
 object1(PassTraps.FLAT_ROCK) { PassTraps.searchFlatRock(plr) }
 useItem(UndergroundPass.PLANK).onObject(PassTraps.FLAT_ROCK) { PassTraps.plankFlatRock(plr, gameObject) }
-object1(PassTraps.LOG_TRAP_ROCK) { PassTraps.searchLogTrap(plr) }
+object1(PassTraps.LOG_TRAP_ROCK, { _, _ -> InteractionPolicy(InteractionType.DISTANCE, 1) }) {
+    PassTraps.searchLogTrap(plr)
+}
 object3(PassTraps.ORB) { PassTraps.swingLog(plr) }
 
 object1(PassScenery.CAGE_DOOR) { PassScenery.pickLock(plr, gameObject) }
@@ -57,8 +61,8 @@ object2(PassScenery.UNICORN_CAGE) { PassScenery.searchUnicornCage(plr) }
 object1(PassScenery.SMASHED_CAGE) { PassScenery.searchSmashedCage(plr) }
 object1(PassScenery.FOOD_CRATE) { PassScenery.searchFoodCrate(plr) }
 object1(PassScenery.WELL_OF_BLOOD) { PassScenery.searchWellOfBlood(plr) }
-object1(PassScenery.SOULLESS_CAGE) { PassScenery.searchSoullessCage(plr) }
-object1(PassScenery.SOULLESS_CAGE_2) { PassScenery.searchSoullessCage(plr) }
+object1(PassScenery.SOULLESS_CAGE) { PassScenery.searchSoullessCage(plr, gameObject.id) }
+object1(PassScenery.SOULLESS_CAGE_2) { PassScenery.searchSoullessCage(plr, gameObject.id) }
 object1(PassScenery.TOMB_LEFT) { PassScenery.searchTomb(plr) }
 object1(PassScenery.TOMB_RIGHT) { PassScenery.searchTomb(plr) }
 object1(PassScenery.SEALED_CHEST) { PassScenery.openSealedChest(plr) }

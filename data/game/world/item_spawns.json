@@ -11180,5 +11180,9 @@
       "z": 1
     },
     "respawn_ticks": 95
-  }
+  },
+  {"id": 1482, "amount": 1, "position": {"x": 2386, "y": 9677, "z": 0}},
+  {"id": 1483, "amount": 1, "position": {"x": 2385, "y": 9685, "z": 0}},
+  {"id": 1484, "amount": 1, "position": {"x": 2416, "y": 9698, "z": 0}},
+  {"id": 1493, "amount": 1, "position": {"x": 2417, "y": 9673, "z": 0}}
 ]

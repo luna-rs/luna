@@ -284,8 +284,7 @@ object PassTraps {
     }
 
     /**
-     * Tries the log trap's catch. The orb it guards has been burnt, so a success only resets the trap.
-     * TODO Once Underground Pass is added, a success takes the orb of light while it is still needed.
+     * Tries the log trap's catch and retrieves the first orb while it is still needed for the story.
      */
     private fun disarmLogTrap(plr: Player) {
         plr.overlays.closeWindows()
@@ -294,7 +293,14 @@ object PassTraps {
         val message = "You try to disarm the trap..."
         if (succeeds(plr.thieving.level, 110, 320)) {
             scene(plr, listOf(pick), message) {
-                plr.sendMessage("...and succeed, you hear it resetting after a few seconds.")
+                val quest = UndergroundPassQuest
+                val orb = PassObstacles.ORBS.first
+                if (quest.stage(plr) == quest.BRIDGE_CROSSED && !quest.has(plr, quest.orbFlag(orb)) &&
+                    quest.give(plr, orb)) {
+                    plr.sendMessage("...and succeed long enough to take the orb.")
+                } else {
+                    plr.sendMessage("...and succeed, you hear it resetting after a few seconds.")
+                }
             }
         } else {
             scene(plr, listOf(pick) + logSwing(plr, "...and fail, activating the trap!"), message) { stun(plr) }
@@ -337,8 +343,19 @@ object PassTraps {
  * @author TheLining
  */
 object PassAreaListener : PlayerAreaListener() {
-    override fun computeLocatables(): ImmutableSet<Locatable> = ImmutableSet.of(Region(38, 151), Region(37, 151))
+    override fun computeLocatables(): ImmutableSet<Locatable> =
+        ImmutableSet.of(Region(38, 151), Region(37, 151), Region(33, 72), Region(36, 153), Region(36, 154))
     override fun enter(plr: Player) {}
     override fun exit(plr: Player) {}
-    override fun process(plr: Player) = PassTraps.process(plr)
+    override fun process(plr: Player) {
+        PassTraps.process(plr)
+        PassQuestScenes.tick(plr)
+        val quest = UndergroundPassQuest
+        if (quest.stage(plr) == quest.CAVERN_ENTERED && !quest.has(plr, quest.KOFTIK_INSANE) &&
+            (plr.position == Position(2336, 9794) || plr.position == Position(2305, 9915))) {
+            quest.mark(plr, quest.KOFTIK_INSANE)
+            plr.newDialogue().npc(975, "Is that you? The voices won't leave me alone.",
+                "The dwarves are camped here. Perhaps they can help.").open()
+        }
+    }
 }

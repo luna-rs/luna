@@ -40,6 +40,8 @@ object PassObstacles {
     const val GRATED_PIPE = 3235
     const val GRILLED_PIPE = 3236
     const val CAVE_PIPE = 3237
+    const val UNICORN_PIPE_CHOICE = "Squeeze into the unicorn cave."
+    const val WESTERN_PIPE_CHOICE = "Squeeze into the western cave."
     const val LEDGE = 3238
     const val STONE_BRIDGE = 3276
     const val BRIDGE = 3254
@@ -190,6 +192,9 @@ object PassObstacles {
             AgilityStep(WELL_BOTTOM, 1, jump = true, message = "You feel the grip of icy hands all around you...")),
             "You climb into the well...") {
             plr.sendMessage("... slowly dragging you further down into the caverns.")
+            if (UndergroundPassQuest.has(plr, UndergroundPassQuest.ORBS)) {
+                UndergroundPassQuest.advance(plr, UndergroundPassQuest.BRIDGE_CROSSED, UndergroundPassQuest.WELL_DESCENDED)
+            }
         }
     }
 
@@ -248,15 +253,28 @@ object PassObstacles {
     }
 
     /**
-     * Squeezes through a pipe in the skeletons' caves. The east cave's pipes lead through to the cave of the smashed
-     * cage, 26 tiles west of the cave that holds the unicorn.
+     * The eastern pipe offers both original westbound routes. Each western opening returns to the east cave.
      */
     fun squeezeThroughCavePipe(plr: Player, obj: GameObject) {
+        if (!ready(plr)) return
+        when (obj.position.x) {
+            2417 -> plr.newDialogue().options(UNICORN_PIPE_CHOICE, {
+                it.overlays.closeWindows()
+                crawlCavePipe(it, obj, 1)
+            }, WESTERN_PIPE_CHOICE, {
+                it.overlays.closeWindows()
+                crawlCavePipe(it, obj, 26)
+            }).title("Where do you want to go?").open()
+            2413 -> crawlCavePipe(plr, obj, 1)
+            2388 -> crawlCavePipe(plr, obj, 26)
+        }
+    }
+
+    private fun crawlCavePipe(plr: Player, obj: GameObject, skip: Int) {
         if (!ready(plr)) return
         val east = obj.position.x < 2415
         val step = if (east) 1 else -1
         val start = obj.position.translate(if (east) -1 else 2, 0)
-        val skip = if (obj.position.x == 2413) 1 else 26
         if (plr.position.computeLongestDistance(start) > 5) return
         from(plr, start) {
             if (cavePipeFree >= world.currentTick) {

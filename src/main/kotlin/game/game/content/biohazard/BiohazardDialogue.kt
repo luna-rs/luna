@@ -8,6 +8,7 @@ import game.content.plagueCity.PlagueCity
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
+import game.content.undergroundPass.UndergroundPassQuest
 import io.luna.game.model.mob.Player
 
 /**
@@ -237,6 +238,10 @@ object BiohazardDialogue {
     }
 
     fun lathas(player: Player, npc: Npc) {
+        if (Quest.stage(player) == Quest.COMPLETE) {
+            UndergroundPassQuest.lathas(player, npc)
+            return
+        }
         val chat = player.newDialogue()
         when (Quest.stage(player)) {
             Quest.TOLD_ELENA -> chat.player("Guidor has proved that the plague is a hoax.")
@@ -248,7 +253,6 @@ object BiohazardDialogue {
                         .npc(npc.id, "He is my brother. I'll need your help when my scouts return.")
                         .then { visitor -> if (near(visitor, npc)) Quest.finish(visitor) }.open()
                 }, LEAVE, {})
-            Quest.COMPLETE -> chat.npc(npc.id, "Thank you for your help, adventurer. I'll send word when the scouts return.")
             else -> chat.npc(npc.id, "The king is attending to other matters.")
         }
         chat.open()

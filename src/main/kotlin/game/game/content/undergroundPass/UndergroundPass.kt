@@ -17,10 +17,7 @@ import io.luna.game.model.`object`.ObjectType
  * What the Underground Pass's obstacles share: the items they use, where a fall lands and the helpers that walk a
  * player onto an obstacle, time a scene and stand one object in for another.
  *
- * The pass is open as it is to someone who has finished its quest: the well, the pipes and the skull doors need none
- * of the quest's offerings.
- * TODO Once Underground Pass is added, the well needs the four orbs burnt, the pipes and tunnels lead to the caged
- *  unicorn until the boulder has crushed it, and Koftik's and Iban's parts follow the quest.
+ * The well, pipes and skull doors serve as ordinary passages. The quest records its own crossings and offerings.
  *
  * @author TheLining
  */

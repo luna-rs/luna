@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.predef.*
 import api.predef.ext.*
+import game.content.undergroundPass.UndergroundPassQuest as Quest
 import game.content.undergroundPass.UndergroundPass.pause
 import game.content.undergroundPass.UndergroundPass.ready
 import game.content.undergroundPass.UndergroundPass.scene
@@ -46,7 +47,6 @@ object PassScenery {
     const val KOFTIK_AT_EXIT = 976
 
     private const val OPEN_CAGE_DOOR = 3269
-    private const val KLANKS_GAUNTLETS = 1495
     private const val CLAW = 187
     private const val STONE = 3023
     private const val SCROLL = 1136
@@ -142,7 +142,7 @@ object PassScenery {
 
     fun searchSmashedCage(plr: Player) {
         if (!ready(plr)) return
-        scene(plr, listOf(pause(plr, 3)), "You search the cage remains...") { plr.sendMessage("But find nothing.") }
+        scene(plr, listOf(pause(plr, 3)), "You search the cage remains...") { PassQuestScenes.takeHorn(plr) }
     }
 
     /**
@@ -187,6 +187,7 @@ object PassScenery {
         if (!ready(plr)) return
         scene(plr, listOf(pause(plr, 1), pause(plr, 2, "On the side you find an old inscription,",
             begin = { plr.sendMessage("It reads...") })), "You search the stone structure...") {
+            if (Quest.stage(plr) == Quest.UNICORN_CRUSHED) Quest.mark(plr, Quest.INSCRIPTION_READ)
             show(plr, SCROLL, SCROLL + 3, INSCRIPTION)
         }
     }
@@ -201,15 +202,16 @@ object PassScenery {
 
     /**
      * Searches a soulless prisoner's cage, and is bitten for it unless Klank's gauntlets are worn.
-     * TODO Once Underground Pass is added, the cage with Iban's dove gives it to someone who still needs it.
      */
-    fun searchSoullessCage(plr: Player) {
+    fun searchSoullessCage(plr: Player, cage: Int) {
         if (!ready(plr)) return
-        val guarded = plr.equipment[Equipment.HANDS]?.id == KLANKS_GAUNTLETS
+        val guarded = plr.equipment[Equipment.HANDS]?.id == PassServices.GAUNTLETS
         val steps = mutableListOf(
             pause(plr, 2),
             pause(plr, 2, "You search through the bottom of the cage..."),
-            pause(plr, 2, "...But you find nothing."))
+            pause(plr, 2, begin = {
+                plr.sendMessage(if (PassDoll.findDove(plr, cage)) "You find Iban's dove." else "...But you find nothing.")
+            }))
         if (guarded) steps += pause(plr, 2, "The soulless being bites into your arm.")
         scene(plr, steps, "The man seems to be entranced.") {
             if (guarded) {
@@ -238,12 +240,9 @@ object PassScenery {
         }
     }
 
-    /**
-     * TODO Once Underground Pass is added, the three demons' amulets open the chest.
-     */
     fun openSealedChest(plr: Player) {
         plr.sendMessage("You attempt to open the chest...")
-        plr.sendMessage("But it's magically sealed.")
+        if (!PassDoll.takeShadow(plr)) plr.sendMessage("But it's magically sealed.")
     }
 
     fun talkToKoftikAtGrid(plr: Player) {
@@ -256,16 +255,20 @@ object PassScenery {
      */
     fun leaveWithKoftik(plr: Player) {
         if (!ready(plr)) return
-        plr.newDialogue()
-            .npc(KOFTIK_AT_EXIT, "Traveller, where am I? I can't remember a thing!")
+        val dialogue = plr.newDialogue()
+        if (Quest.stage(plr) == Quest.IBAN_DEFEATED) {
+            dialogue.npc(KOFTIK_AT_EXIT, "Traveller, where am I? I can't remember a thing!")
             .player("We were losing you to Iban's influence...")
             .npc(KOFTIK_AT_EXIT, "What?..of course, the voices. ...But they've", "stopped. What happened?")
             .player("Iban's dead, I destroyed him.")
             .npc(KOFTIK_AT_EXIT, "You've done well, now we must inform the King.",
                 "He'll have to send in some high mages to", "resurrect the Well of Voyage. Follow me, I'll lead",
                 "you out.")
-            .player("At last! I've had enough of caves.")
-            .then {
+                .player("At last! I've had enough of caves.")
+        } else {
+            dialogue.npc(KOFTIK_AT_EXIT, "Follow me. I'll lead you back to the entrance.")
+        }
+        dialogue.then {
                 it.overlays.closeWindows()
                 if (ready(it)) {
                     scene(it, listOf(AgilityStep(ENTRANCE_CAVE, 3, jump = true)),
