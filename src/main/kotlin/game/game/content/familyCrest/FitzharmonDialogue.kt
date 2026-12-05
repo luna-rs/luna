@@ -28,7 +28,7 @@ object FitzharmonDialogue {
     const val RECOVER = "I lost the piece you gave me."
 
     private const val LEAVE = "I'll be on my way."
-    private const val GAUNTLETS = "I'd like to ask about the gauntlets."
+    internal const val GAUNTLETS = "I'd like to ask about the gauntlets."
 
     fun dimintheis(player: Player, npc: Npc) {
         val id = npc.id

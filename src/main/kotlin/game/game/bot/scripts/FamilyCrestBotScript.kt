@@ -44,15 +44,14 @@ class FamilyCrestBotScript(bot: Bot, private val data: CrestData = CrestData()) 
         private const val RETRY_MS = 30 * 60_000L
         private const val GEM_TRADER = 540
         private const val RUBY = 1603
-        private val dimintheis = Position(3279, 3404)
-        private val caleb = Position(2819, 3451)
-        private val avan = Position(3295, 3285)
-        private val johnathon = Position(3279, 3503, 1)
+        private val dimintheis = FamilyCrest.dimintheisPosition
+        private val caleb = Son.CALEB.position
+        private val avan = Son.AVAN.position
+        private val johnathon = Son.JOHNATHON.position
         private val chronozon = Position(3087, 9935)
         private val mine = Position(2737, 9689)
         private val furnace = Position(2976, 3368)
         private val runeStock = mapOf(560 to 12, 556 to 48, 555 to 4, 557 to 4, 554 to 20)
-        private val sons = mapOf(Son.CALEB to caleb, Son.AVAN to avan, Son.JOHNATHON to johnathon)
         private var Bot.familyCrestRetryAt by Attr.long().persist("family_crest_bot_retry_at")
 
         fun eligible(bot: Bot): Boolean {
@@ -60,13 +59,10 @@ class FamilyCrestBotScript(bot: Bot, private val data: CrestData = CrestData()) 
                 bot.controllers.primary.javaClass != PlayerController::class.java ||
                 System.currentTimeMillis() < bot.familyCrestRetryAt) return false
             val stage = Quest.stage(bot)
-            if (stage == Quest.COMPLETE) return needsEnchanting(bot)
+            if (stage == Quest.COMPLETE) return false
             return bot.mining.staticLevel >= 40 && bot.smithing.staticLevel >= 40 && bot.crafting.staticLevel >= 40 &&
                 bot.magic.staticLevel >= 59 && (stage > 0 || bot.position.isWithinDistance(dimintheis, 48))
         }
-
-        private fun needsEnchanting(bot: Bot) = !FamilyCrest.hasChosenEnchantment(bot) &&
-            (bot.inventory.contains(FamilyCrest.STEEL_GAUNTLETS) || bot.bank.contains(FamilyCrest.STEEL_GAUNTLETS))
 
         fun preferredEnchantment(bot: Bot): Son {
             val preferences = bot.preferences
@@ -124,7 +120,10 @@ class FamilyCrestBotScript(bot: Bot, private val data: CrestData = CrestData()) 
                     if (live() && Quest.stage(bot) == stage && !step(stage)) return@withTimeoutOrNull false
                 }
             }
-            Quest.stage(bot) == Quest.COMPLETE && (!needsEnchanting(bot) || enchant())
+            if (Quest.stage(bot) != Quest.COMPLETE) return@withTimeoutOrNull false
+            if (!FitzharmonGauntletsBotScript.needsEnchanting(bot)) return@withTimeoutOrNull true
+            if (bot.overlays.hasWindow()) bot.overlays.closeWindows()
+            FitzharmonGauntletsBotScript.enchant(bot)
         } == true
         if (!done && live()) {
             failure = "Could not proceed at ${bot.position}, quest stage ${Quest.stage(bot)}."
@@ -271,13 +270,6 @@ class FamilyCrestBotScript(bot: Bot, private val data: CrestData = CrestData()) 
         return handler.interactions.interact(1, fragment, ::live) && await { has(Quest.JOHNATHON_PART) }
     }
 
-    private suspend fun enchant(): Boolean {
-        val son = preferredEnchantment(bot)
-        if (!has(FamilyCrest.STEEL_GAUNTLETS) && !withdraw(FamilyCrest.STEEL_GAUNTLETS, 1)) return false
-        val speech = (son.ask + son.accept).toSet() + son.ask.joinToString(" ")
-        return talk(son.npc, sons.getValue(son), listOf(son.accept), playerSpeech = speech) { has(son.gauntlets) }
-    }
-
     private suspend fun antipoison(): Int? {
         Quest.antipoisons.firstOrNull(::has)?.let { return it }
         val id = Quest.antipoisons.firstOrNull(bot.bank::contains) ?: Quest.antipoisons.last()
@@ -285,13 +277,12 @@ class FamilyCrestBotScript(bot: Bot, private val data: CrestData = CrestData()) 
     }
 
     private suspend fun talk(id: Int, at: Position, options: List<String> = emptyList(), item: Int? = null,
-                             playerSpeech: Set<String> = emptySet(), done: () -> Boolean): Boolean {
+                             done: () -> Boolean): Boolean {
         if (bot.overlays.hasWindow()) bot.overlays.closeWindows()
         val target = npc(id, at) ?: return false
         if (!handler.interactions.approach(target, InteractionPolicy.STANDARD_SIZE, timeout = 270.seconds,
                 allowOutOfView = true, canContinue = ::live)) return false
-        return BotNpcDialogues.respond(bot, target, options, allowed = ::live, completed = done,
-            playerSpeech = playerSpeech, advanceSpeech = true) {
+        return BotNpcDialogues.respond(bot, target, options, allowed = ::live, completed = done, advanceSpeech = true) {
             if (item == null) handler.interactions.interactLocally(1, target, allowed = ::live)
             else handler.inventory.useItem(item).onNpc(target, ::live)
         } || await(5000, done)

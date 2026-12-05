@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import game.content.familyCrest.FamilyCrestQuest
 import game.content.questRewards.QuestRewards.owns
+import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.dialogue.Expression
@@ -22,6 +23,9 @@ object FamilyCrest {
      */
     const val DIMINTHEIS = 664
 
+    internal val dimintheisPosition = Position(3279, 3404)
+    internal const val ACCEPT_GAUNTLETS = "Yes please."
+
     /**
      * The gauntlets that Dimintheis hands out before a son changes them.
      */
@@ -38,6 +42,7 @@ object FamilyCrest {
      * The three sons and what each one tells and does.
      */
     enum class Son(val npc: Int,
+                   val position: Position,
                    val gauntlets: Int,
                    val gauntletsName: String,
                    val greeting: List<String>,
@@ -53,7 +58,7 @@ object FamilyCrest {
                    val acceptFace: Expression = Expression.DEFAULT,
                    val declineFace: Expression = Expression.CONFUSED,
                    val declineOption: String = decline.joinToString(" ")) {
-        CALEB(666, 775, "cooking gauntlets",
+        CALEB(666, Position(2819, 3451), 775, "cooking gauntlets",
               listOf("I hear you brought the completed crest to my father. I",
                      "must say, that was awfully impressive work."),
               listOf("I believe your father mentioned you would be able to",
@@ -73,7 +78,7 @@ object FamilyCrest {
                      "and seasonings on them, bakes them on his range for a",
                      "short time, then hands them back to you."),
               askFace = Expression.DEFAULT, declineFace = Expression.DEFAULT),
-        AVAN(663, 776, "goldsmithing gauntlets",
+        AVAN(663, Position(3295, 3285), 776, "goldsmithing gauntlets",
              listOf("I have received word from my father of your assistance",
                     "to our family in this matter. You have my thanks for",
                     "restoring our honour."),
@@ -96,7 +101,7 @@ object FamilyCrest {
                     "and pounds them into a slightly new shape, then hands",
                     "them back to you."),
              declineOption = "I think I'll check my other options with your brothers."),
-        JOHNATHON(668, 777, "chaos gauntlets",
+        JOHNATHON(668, Position(3279, 3503, 1), 777, "chaos gauntlets",
                   listOf("Hello again. My family now considers you a hero."),
                   listOf("Your father tells me you can improve these gauntlets",
                          "for me..."),
@@ -154,9 +159,9 @@ object FamilyCrest {
             } else {
                 dialogue.npc(DIMINTHEIS, Expression.HAPPY, "Your $name returned to me through",
                              "their magic power recently. Would you like them back?")
-                    .options("Yes please.", {
+                    .options(ACCEPT_GAUNTLETS, {
                         it.newDialogue()
-                            .player(Expression.HAPPY, "Yes please.")
+                            .player(Expression.HAPPY, ACCEPT_GAUNTLETS)
                             .npc(DIMINTHEIS, "Here you go.")
                             .then { plr -> if (!owns(plr, gauntlets)) QuestRewards.give(plr, gauntlets) }
                             .open()

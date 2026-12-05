@@ -21,6 +21,7 @@ import game.bot.scripts.RestlessGhostBotScript
 import game.bot.scripts.WitchsHouseBotScript
 import game.bot.scripts.WitchsPotionBotScript
 import game.bot.scripts.FamilyCrestBotScript
+import game.bot.scripts.FitzharmonGauntletsBotScript
 import game.bot.scripts.WaterfallQuestBotScript
 import game.bot.scripts.FremennikTrialsBotScript
 import game.bot.scripts.DruidicRitualBotScript
@@ -128,6 +129,7 @@ object GeneralActivityCoordinator : BotCoordinator {
             EquipmentDropJobs.ancientStaffCandidate(bot)?.let { return it }
         }
         bot.actionHandler.prayerRestoration.preparation()?.let { return it }
+        FitzharmonGauntletsBotScript.select(bot)?.let { return it }
         if (TreasureTrailBotScript.eligible(bot)) return TreasureTrailBotScript(bot)
         if (BlackKnightsFortressBotScript.eligible(bot)) return BlackKnightsFortressBotScript(bot)
         if (DemonSlayerBotScript.eligible(bot)) return DemonSlayerBotScript(bot)
