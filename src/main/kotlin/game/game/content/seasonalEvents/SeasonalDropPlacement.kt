@@ -16,7 +16,7 @@ import kotlin.math.abs
  */
 internal object SeasonalDropPlacement {
 
-    private val nearbyChances = intArrayOf(30, 25, 20, 15, 10, 5, 0)
+    private val nearbyChances = intArrayOf(75, 25, 20, 15, 10, 5, 0)
     private const val MIN_DISTANCE = 4
     private const val MAX_DISTANCE = 10
     private const val MAX_TILE_ATTEMPTS = 4

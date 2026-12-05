@@ -107,8 +107,8 @@ object SeasonalEventScheduler {
         val dropTarget = if (humans.isNotEmpty()) {
             rolled
         } else {
-            val maximum = rolled / 2
-            rand(Math.ceilDiv(rolled, 4).coerceAtMost(maximum), maximum)
+            // Empty and bot-only worlds get at most a fifth of the rolled drops.
+            rand(rolled / 5)
         }
         var placed = 0
         var queued = 0
