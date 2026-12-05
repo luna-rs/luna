@@ -59,6 +59,12 @@ object QuestDoors {
     val workshopWalls = mapOf(3390 to 3392, 3391 to 3393)
 
     /**
+     * Public gates and hall doors at the Legends' Guild.
+     */
+    val legendsDoors = mapOf(2391 to 1562, 2392 to 1563, 2896 to 2898, 2897 to 2899)
+    val legendsOffice = Position(2726, 3368)
+
+    /**
      * The public Shipyard gates at the western fence.
      */
     val shipyardGateIds = setOf(2438, 2439)
@@ -165,7 +171,7 @@ object QuestDoors {
         // TODO Recipe for Disaster: the Lumbridge dining room and Evil Dave's pen.
         12348 to 7260, 12349 to 12349, 12350 to 12350, 12467 to 12469, 12468 to 12470,
         // TODO In Aid of the Myreque: the Burgh de Rott gate.
-        12816 to 12818, 12817 to 12819) + fortressDoors + cauldronDoors + heroesDoors + workshopWalls
+        12816 to 12818, 12817 to 12819) + fortressDoors + cauldronDoors + heroesDoors + workshopWalls + legendsDoors
 
     /**
      * Melzar's Maze and the Oracle's magic door. Dragon Slayer locks these itself and calls [cross] once a player may
@@ -212,6 +218,13 @@ object QuestDoors {
      */
     fun crossBronzeShadeDoor(plr: Player, door: GameObject) {
         cross(plr, door, door.id)
+    }
+
+    /**
+     * Lets the player pass the ordinary office door even while Radimus is busy.
+     */
+    fun crossLegendsOffice(plr: Player, door: GameObject) {
+        cross(plr, door, 1534)
     }
 
     private fun cross(plr: Player, door: GameObject, open: Int, afterPassage: (() -> Unit)? = null) {

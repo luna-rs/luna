@@ -10,6 +10,14 @@
 */
 [
   {
+    "ids": [732],
+    "styles": [
+      { "type": "THROWN_AXE_ACCURATE", "attack": 385, "defend": 424 },
+      { "type": "THROWN_AXE_RAPID", "attack": 385, "defend": 424 },
+      { "type": "THROWN_AXE_LONGRANGE", "attack": 385, "defend": 424 }
+    ]
+  },
+  {
     "ids": [
       1305 // Dragon longsword
     ],

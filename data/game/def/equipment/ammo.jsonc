@@ -4,6 +4,23 @@
 */
 [
   {
+    "type": "HOLY_WATER",
+    "strength": 12,
+    "start_graphic": { "id": 193, "height": 96, "delay": 0 },
+    "projectile": {
+      "id": 192,
+      "launch_delay": 32,
+      "flight_length": 0,
+      "flight_step": 5,
+      "launch_offset": 11,
+      "start_height": 40,
+      "end_height": 36,
+      "curve": 15
+    },
+    "weapons": [732],
+    "ammo": []
+  },
+  {
     "type": "BRONZE_ARROW",
     "strength": 7,
     "start_graphic": {

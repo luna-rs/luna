@@ -1,5 +1,7 @@
 package game.skill.smithing.smithBar
 
+import game.content.legendsQuest.LegendsWater
+
 import api.predef.*
 import api.predef.ext.*
 import game.skill.smithing.BarType
@@ -59,6 +61,9 @@ for (anvil in Smithing.ANVIL_OBJECTS) {
         }
     }
     for (bar in BarType.VALUES) {
-        useItem(bar.id).onObject(anvil) { plr.overlays.open(SmithingInterface(bar)) }
+        useItem(bar.id).onObject(anvil) {
+            if (bar.id == LegendsWater.GOLD_BAR) LegendsWater.forge(plr, gameObject)
+            else plr.overlays.open(SmithingInterface(bar))
+        }
     }
 }

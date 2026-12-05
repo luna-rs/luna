@@ -43,8 +43,7 @@ fun showShadowLadder(plr: Player) {
 // The Heroes' Guild doors (2624/2625) use ordinary door handling for everyone.
 // The Barbarian Outpost gates (2115/2116) also use ordinary door handling.
 // The Piscatoris colony gate follows the same policy until Swan Song is implemented.
-// The Legends' Guild doors likewise remain ordinary passages until Legends' Quest supplies
-// its legends_returned_to_radimus admission state. TODO Restore that source quest check then.
+// The Legends' Guild doors use ordinary passage for everyone.
 on(LoginEvent::class) {
     // Enakhra's Lament: the four secret entrances into Enakhra's temple.
     for (varbit in 1598..1601) {

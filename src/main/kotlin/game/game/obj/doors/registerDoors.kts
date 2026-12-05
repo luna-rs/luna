@@ -33,5 +33,9 @@ on(ServerLaunchEvent::class) {
 }
 
 fun handleDoorClick(gameObject: GameObject, plr: Player) {
-    Doors.toggle(world, plr, gameObject)
+    if (gameObject.id == 1533 && gameObject.position == QuestDoors.legendsOffice) {
+        QuestDoors.crossLegendsOffice(plr, gameObject)
+    } else {
+        Doors.toggle(world, plr, gameObject)
+    }
 }

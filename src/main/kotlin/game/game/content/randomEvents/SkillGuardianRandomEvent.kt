@@ -231,8 +231,8 @@ internal object GuardianHerbDropTable : DropTable() {
 /**
  * Lost City's members randomjewel subtable, shared by skill guardians. Native NPC death passes
  * the victim as mob and the killer as source. Ring of Wealth removes empty slots within this
- * subroll only; underground coordinates change its talisman. Legends' Quest is not implemented,
- * so the completion-only megarare upgrade remains unavailable rather than being given to all.
+ * subroll only, and underground coordinates change its talisman. The table applies at every
+ * Legends' Quest stage.
  *
  * @author lare96
  */

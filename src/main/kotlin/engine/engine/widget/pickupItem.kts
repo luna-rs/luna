@@ -2,6 +2,7 @@ package engine.widget
 
 import api.predef.*
 import game.content.clockTower.ClockTower
+import game.content.legendsQuest.LegendsEncounters
 import game.content.witchsHouse.WitchsHouse
 import game.content.shiloVillage.Nazastarool
 import game.content.dwarfCannon.DwarfCannon
@@ -66,6 +67,7 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
         MurderEvidence.takeFromScene(plr, groundItem) -> Unit
         RestlessGhost.isTowerSkull(groundItem) && !RestlessGhost.canTakeSkull(plr) -> Unit
         Nazastarool.pickup(plr, groundItem) -> Unit
+        LegendsEncounters.touchHat(plr, groundItem) -> Unit
         pickupItem.id in ClockTower.cogItems && !ClockTower.canTakeCog(plr, pickupItem.id) -> Unit
 
         !plr.inventory.hasSpaceFor(pickupItem) -> plr.sendMessage(Messages.inventoryFull())

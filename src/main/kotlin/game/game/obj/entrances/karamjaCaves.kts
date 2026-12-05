@@ -2,6 +2,7 @@ package game.obj.entrances
 
 import api.predef.*
 import api.predef.ext.*
+import game.content.legendsQuest.LegendsQuest
 import game.content.shiloVillage.ShiloTombs
 import game.skill.Skills
 import io.luna.game.model.Direction
@@ -47,11 +48,10 @@ fun crawlIntoShamanCaves(plr: Player) {
              { plr.sendMessage("After some time, you find a small cave opening... and walk through.") }, null, null)
 }
 
-// The rocks into the shaman caves (Legends' Quest).
-// TODO Once Legends' Quest is added, the rocks only show the crevice once the player has agreed to rescue Ungadulu
-//  ("You search the rocks but you see nothing significant..."), and the first time they find it "...at first.".
+// Anyone can search for the entrance. Gujuo's directions also make the discovery a quest milestone.
 for (rocks in 2900..2902) {
     object1(rocks) {
+        LegendsQuest.advance(plr, LegendsQuest.AGREED_TO_RESCUE, LegendsQuest.FOUND_CAVES)
         plr.newDialogue()
             .text("You see that there is a small crevice that you may be able to crawl", "though. Would you like to " +
                 "try to crawl through, it looks quite an", "enclosed area?")

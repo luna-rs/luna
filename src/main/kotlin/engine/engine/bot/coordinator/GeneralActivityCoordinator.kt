@@ -10,6 +10,7 @@ import game.bot.scripts.CooksAssistantBotScript
 import game.bot.scripts.BlackKnightsFortressBotScript
 import game.bot.scripts.DemonSlayerBotScript
 import game.bot.scripts.DoricsQuestBotScript
+import game.bot.scripts.LegendsQuestBotScript
 import game.bot.scripts.DragonSlayerBotScript
 import game.bot.scripts.DwarfCannonBotScript
 import game.bot.scripts.ClockTowerBotScript
@@ -130,6 +131,7 @@ object GeneralActivityCoordinator : BotCoordinator {
             EquipmentDropJobs.ancientStaffCandidate(bot)?.let { return it }
         }
         bot.actionHandler.prayerRestoration.preparation()?.let { return it }
+        if (LegendsQuestBotScript.eligible(bot)) return LegendsQuestBotScript(bot)
         FitzharmonGauntletsBotScript.select(bot)?.let { return it }
         if (TreasureTrailBotScript.eligible(bot)) return TreasureTrailBotScript(bot)
         if (BlackKnightsFortressBotScript.eligible(bot)) return BlackKnightsFortressBotScript(bot)
