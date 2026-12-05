@@ -7,6 +7,7 @@ import game.content.mageArena.MageArena
 import game.content.witchsHouse.WitchsGarden
 import game.content.witchsHouse.WitchsHouse
 import game.content.merlinsCrystal.MerlinsCrystal
+import game.content.monkeyMadness.MmPalace
 import game.content.petCats.PetCats
 import game.item.degradable.DegradableDropWarningDialogue
 import game.item.degradable.DegradableEquipmentHandler
@@ -47,6 +48,7 @@ on(DropItemEvent::class, EventPriority.HIGH) {
         WitchsGarden.lureMouse(plr, index)) return@on
     if (ChompyHunting.releaseToad(plr, index)) return@on
     if (PetCats.release(plr, index)) return@on
+    if (MmPalace.release(plr, index)) return@on
     if (item.id == MerlinsCrystal.BAT_BONES && MerlinsCrystal.dropBones(plr, index)) return@on
     if (MageArena.dropCape(plr, index)) {
         plr.overlays.closeWindows()

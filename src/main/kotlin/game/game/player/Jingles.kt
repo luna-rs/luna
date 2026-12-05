@@ -7,7 +7,7 @@ package game.player
  * @property id The jingle's music file id.
  * @property length How long the jingle plays, in milliseconds. The client waits this long before resuming music.
  * [ADVANCE_WOODCUTTING_2], [DUEL_WIN_2] and [DICE_WIN] end at the bar line after their last note, since their
- * files run on silently to bar 100.
+ * files run on silently to bar 100. [MISSION_OVER] ends the same way; its file runs on for four minutes.
  * @author lare96
  */
 enum class Jingles(val id: Int, val length: Int) {
@@ -61,6 +61,9 @@ enum class Jingles(val id: Int, val length: Int) {
     QUEST_COMPLETE_2(239, 12000),
     QUEST_COMPLETE_3(240, 8000),
     PERFECTLY_TUNED(300, 4800),
+    NEW_CHAPTER(309, 13523),
+    MEANWHILE(310, 7975),
+    MISSION_OVER(313, 11586),
     BALLAD_OPENING(301, 2460),
     BALLAD_REFRAIN(302, 2760),
     SKULLBALL_GOAL(350, 6214),

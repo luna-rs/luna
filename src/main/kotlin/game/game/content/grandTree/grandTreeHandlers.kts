@@ -6,6 +6,8 @@ import api.predef.ext.*
 import engine.obj.LadderDestination
 import game.content.grandTree.GrandTree as Quest
 import game.content.grandTree.GrandTree.shipyardPassword
+import game.content.monkeyMadness.MmNarnode
+import game.content.monkeyMadness.MonkeyMadness
 import game.obj.entrances.Entrances
 import game.player.Sound
 import game.skill.agility.Agility
@@ -24,7 +26,7 @@ npc1(Quest.KING) {
     if (GrandTreeScenes.owns(plr, targetNpc)) GrandTreeDialogue.king(plr, targetNpc)
 }
 npc1(Quest.GLOUGH) {
-    if (GrandTreeScenes.owns(plr, targetNpc)) GrandTreeDialogue.glough(plr, targetNpc)
+    if (GrandTreeScenes.owns(plr, targetNpc) && !MmNarnode.glough(plr)) GrandTreeDialogue.glough(plr, targetNpc)
 }
 npc1(Quest.CHARLIE, { _, _ -> Quest.prisonerReach }) {
     if (GrandTreeScenes.owns(plr, targetNpc)) GrandTreeDialogue.charlie(plr)
@@ -32,7 +34,8 @@ npc1(Quest.CHARLIE, { _, _ -> Quest.prisonerReach }) {
 npc1(Quest.ANITA) { GrandTreeDialogue.anita(plr) }
 npc1(Quest.SHIPYARD_WORKER) { GrandTreeDialogue.shipyardWorker(plr) }
 npc1(Quest.FOREMAN) {
-    if (GrandTreeScenes.owns(plr, targetNpc)) GrandTreeDialogue.foreman(plr, targetNpc)
+    if (MonkeyMadness.stage(plr) == MonkeyMadness.SHOWN_SEAL) MmNarnode.foreman(plr)
+    else if (GrandTreeScenes.owns(plr, targetNpc)) GrandTreeDialogue.foreman(plr, targetNpc)
 }
 npc1(Quest.FEMI) { GrandTreeDialogue.femi(plr) }
 useItem(Quest.BARK).onNpc(Quest.HAZELMERE_NPC) { GrandTreeDialogue.hazelmere(plr) }

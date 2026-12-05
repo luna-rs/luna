@@ -1,6 +1,7 @@
 package game.npc.spawn.apeAtoll
 
 import api.predef.*
+import game.content.monkeyMadness.MmVillage
 import api.shop.dsl.ShopHandler
 import game.npc.spawn.GeneralStore
 import io.luna.game.model.item.Equipment
@@ -55,9 +56,9 @@ fun monkeySpeak(): String {
     return noises.joinToString(" ")
 }
 
-// TODO Once monkey greegrees and the Ape Atoll guards are added, call the guards on players who aren't wearing a
-//  greegree instead of trading with them.
+// A human on the quest gets the guards called on them instead of a trade.
 npc1(1436) {
+    if (MmVillage.traderAlarm(plr, targetNpc)) return@npc1
     if (plr.equipment[Equipment.AMULET]?.id != AMULET_OF_MONKEYSPEAK) {
         plr.newDialogue()
             .npc(1436, *DialogueUtils.splitChatLines(monkeySpeak()))

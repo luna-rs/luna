@@ -6,6 +6,7 @@
 package game.npc.spawn.apeAtoll
 
 import api.predef.*
+import game.content.monkeyMadness.MmVillage
 import api.shop.dsl.ShopHandler
 import game.npc.spawn.GeneralStore
 import io.luna.game.model.item.shop.BuyPolicy
@@ -30,4 +31,4 @@ ShopHandler.create("Solihib's Food Stall") {
     }
 }
 
-npc1(1433) { GeneralStore.open(plr, "Solihib's Food Stall") }
+npc1(1433) { if (!MmVillage.traderAlarm(plr, targetNpc)) GeneralStore.open(plr, "Solihib's Food Stall") }
