@@ -9,6 +9,9 @@ package game.skill.cooking.cookFood
  */
 object Cooking {
 
+    const val COOKED_MEAT = 2142
+    const val BURNT_MEAT = 2146
+
     /**
      * Fire object ids.
      *

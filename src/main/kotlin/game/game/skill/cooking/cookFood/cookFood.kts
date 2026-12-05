@@ -5,7 +5,12 @@ import api.predef.ext.*
 import game.skill.cooking.cookFood.Cooking.COOKING_OBJECTS
 import game.skill.cooking.cookFood.Cooking.FIRES
 import game.skill.cooking.cookFood.MakeWineActionItem.Companion.wineFermentTask
+import game.content.randomEvents.RandomEvents
+import game.player.Animations
+import game.player.Sound
+import io.luna.game.action.impl.ItemContainerAction.InventoryAction
 import io.luna.game.event.impl.LoginEvent
+import io.luna.game.model.item.Item
 import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.interact.InteractionPolicy
@@ -57,6 +62,31 @@ on(LoginEvent::class) {
 Food.RAW_TO_FOOD.forEach { (rawId, food) ->
     COOKING_OBJECTS.forEach { sourceId ->
         useItem(rawId).onObject(sourceId) { open(plr, gameObject, food) }
+    }
+}
+
+// Lost City revision-377 cooking_burn_meat recipe. Recooking already-cooked meat grants no XP.
+COOKING_OBJECTS.forEach { sourceId ->
+    useItem(Cooking.COOKED_MEAT).onObject(sourceId) {
+        val cookObj = gameObject
+        val usingFire = cookObj.id in FIRES
+        plr.submitAction(object : InventoryAction(plr, true, 4, 1) {
+            override fun executeIf(start: Boolean): Boolean =
+                cookObj.state == EntityState.ACTIVE &&
+                    world.collisionManager.reached(mob, cookObj, InteractionPolicy.STANDARD_SIZE) &&
+                    (!start || !RandomEvents.offerProduction(mob, remove()))
+
+            override fun remove() = listOf(Item(Cooking.COOKED_MEAT))
+
+            override fun add() = listOf(Item(Cooking.BURNT_MEAT))
+
+            override fun execute() {
+                mob.face(cookObj.position)
+                mob.animation(if (usingFire) Animations.FIRE_COOKING else Animations.RANGE_COOKING)
+                mob.sendMessage("You deliberately burn the cooked meat.")
+                mob.playSound(Sound.FRY)
+            }
+        })
     }
 }
 
