@@ -547,7 +547,11 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
                 4781 to Position(2763, 9103)
             }
             in 9152..9189 -> 4728 to Position(2798, 9169)
-            else -> 4881 to Position(2808, 9201)
+            else -> {
+                val rope = actions.objectAt(4881, Position(2808, 9201, 1)) ?: return false
+                return walkLocally(Position(2807, 9201)) && bot.output.sendObjectInteraction(1, rope) &&
+                    actions.await { onAtoll() && !bot.isLocked }
+            }
         }
         return click(id, at) && actions.await { onAtoll() && !bot.isLocked }
     }
