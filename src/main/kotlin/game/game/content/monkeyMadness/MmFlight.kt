@@ -38,12 +38,22 @@ object MmFlight {
 
     private fun onApeAtoll(position: Position) = position.x in 2688..2815 && position.y in 2688..2815
 
+    internal fun canBoard(player: Player, route: NativeVoyages.Route): Boolean {
+        val openVoyage = !Mm.started(player) && QuestGates.passes(player, Quest.MONKEY_MADNESS)
+        return when (route) {
+            NativeVoyages.Route.TO_MILITARY_HANGAR -> openVoyage || Mm.daero[player] >= Mm.DAERO_REINIT_DONE
+            NativeVoyages.Route.TO_CRASH_ISLAND -> openVoyage || Mm.daero[player] >= Mm.DAERO_DONE
+            NativeVoyages.Route.TO_APE_ATOLL -> openVoyage || Mm.lumdo[player] >= Mm.LUMDO_SAILED
+            else -> true
+        }
+    }
+
     /**
      * Whether the quest answers for [npc]. A player who has not begun it is left to the open voyages unless quests
      * are gated.
      */
     fun talk(player: Player, npc: Npc): Boolean {
-        if (!Mm.started(player) && QuestGates.passes(player, Quest.MONKEY_MADNESS)) return false
+        if (!Mm.started(player) && NativeVoyages.route(npc)?.let { canBoard(player, it) } == true) return false
         when (npc.id) {
             Mm.DAERO -> daero(player, npc)
             Mm.WAYDAR -> waydar(player, npc)

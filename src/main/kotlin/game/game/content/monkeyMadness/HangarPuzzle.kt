@@ -54,7 +54,7 @@ object HangarPuzzle {
      */
     private class SpareInterface : StandardInterface(INTERFACE)
 
-    private fun button(number: Int) = 3902 + number * 2
+    internal fun button(number: Int) = 3902 + number * 2
 
     private fun spare(number: Int) = 3950 + number * 2
 
@@ -74,7 +74,7 @@ object HangarPuzzle {
         return tiles
     }
 
-    private fun tiles(player: Player): List<Int>? {
+    internal fun tiles(player: Player): List<Int>? {
         val tiles = player.reinitTiles.split(',').map { it.toIntOrNull() ?: return null }
         return tiles.takeIf { it.size == 25 && it.toSet() == solved.toSet() }
     }

@@ -124,9 +124,8 @@ class BuyToolAtShopScript(bot: Bot, private val tool: Int, private val walk: Dou
         val purchase = BotSupplyPurchase(bot, handler)
         fun safe() = !isPaused() && !isTerminated() && bot.scriptStack.current() === this && purchase.safe()
         if (!safe()) return false
-        val stall = chosen ?: choose() ?: return false
+        var stall = chosen ?: choose() ?: return false
         chosen = stall
-        val shop = stall.shop
         val carried = bot.inventory.computeAmountForId(Currency.COINS.id).toLong()
         if (carried < stall.price || bot.inventory.computeRemainingSize() < 1) {
             if (!handler.banking.travelToBankOpen() || !safe()) return false
@@ -137,7 +136,12 @@ class BuyToolAtShopScript(bot: Bot, private val tool: Int, private val walk: Dou
             if ((missing > 0 && !handler.banking.withdraw(Item(Currency.COINS.id, missing.toInt()))) || !safe()) {
                 return false
             }
+            // The bank detour changes the available routes and the buyer's position.
+            bot.overlays.closeWindows()
+            stall = choose() ?: return false
+            chosen = stall
         }
+        val shop = stall.shop
         // Opening a shop gives its walk at most four minutes, so the long part of the trip is walked first.
         if (!safe() || !handler.webWalkTo(stall.seller, SELLER_RADIUS, 2, BankAccess.NONE, false)) return false
         if (handler.shop.travelToShop(shop, ::safe) == null) {
@@ -149,7 +153,7 @@ class BuyToolAtShopScript(bot: Bot, private val tool: Int, private val walk: Dou
             if (safe() && handler.shop.canTradeWith(shop)) {
                 val price = shop.computeBuyValue(tool, 1).orElse(-1)
                 val coins = bot.inventory.computeAmountForId(Currency.COINS.id)
-                if (price in 1..coins) {
+                if (price in 1..coins && price <= BotGearDemand.allowance(bot)) {
                     val before = bot.inventory.computeAmountForId(tool)
                     handler.shop.buyUpTo(shop, tool, 1, coins)
                     val spent = (coins - bot.inventory.computeAmountForId(Currency.COINS.id)).coerceAtLeast(0)
@@ -169,10 +173,9 @@ class BuyToolAtShopScript(bot: Bot, private val tool: Int, private val walk: Dou
      */
     private suspend fun choose(): Stall? {
         val safe = BotSupplyPurchase(bot, handler)::safe
-        val planned = stalls(bot, tool, walk).map { it to WebWalker.planAsync(bot, it.seller) }
-        val best = planned.mapNotNull { (stall, plan) ->
+        val best = stalls(bot, tool, walk).mapNotNull { stall ->
             val cost = try {
-                plan.await()?.cost
+                WebWalker.planAsync(bot, stall.seller).await()?.cost
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

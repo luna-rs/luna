@@ -74,6 +74,26 @@ object MmBattle {
      */
     fun mayAttack(attacker: Mob, npc: Npc): Boolean = demons[npc]?.let { it === attacker } ?: true
 
+    internal fun demonFor(player: Player): Npc? =
+        battles[player]?.demon?.takeIf { it.isAlive && it.state == EntityState.ACTIVE }
+
+    /**
+     * Recreates a disappeared encounter for a participant whose saved position is inside the arena.
+     */
+    internal fun resume(player: Player) {
+        if (!inArena(player.position) || battles.containsKey(player)) return
+        val stage = Mm.stage(player)
+        if (stage !in Mm.CHAPTER_3_DONE..Mm.DEMON_DEFEATED) return
+        val battle = Battle(player)
+        battles[player] = battle
+        if (stage == Mm.CHAPTER_3_DONE) {
+            begin(player, battle)
+        } else {
+            battle.started = true
+            point(player, battle, if (Mm.garkor[player] < Mm.GARKOR_FINISHED) Mm.GARKOR_BATTLE else Mm.ZOOKNOCK_BATTLE)
+        }
+    }
+
     private fun around(centre: Position, near: Int, far: Int): Position =
         (0 until 40).asSequence()
             .map { centre.translate(Random.nextInt(-far, far + 1), Random.nextInt(-far, far + 1)) }

@@ -100,7 +100,10 @@ for (food in listOf(Mm.BANANA, 4012, 4014, 4016)) {
         MmPalace.feed(plr, slot, food)
     }
 }
-on(LoginEvent::class) { MmPalace.chatter(plr) }
+on(LoginEvent::class) {
+    MmPalace.chatter(plr)
+    MmBattle.resume(plr)
+}
 
 on(EquipmentChangeEvent::class) {
     if (index == Equipment.AMULET && newItem?.id == Mm.SIGIL) MmBattle.wearSigil(plr)

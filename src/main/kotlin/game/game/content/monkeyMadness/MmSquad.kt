@@ -464,6 +464,15 @@ object MmSquad {
     }
 
     fun zooknock(player: Player) {
+        if (Mm.collectingAmulet.on(player) && Mm.gaveGoldBar.on(player) && Mm.gaveMould.on(player) &&
+            Mm.gaveDentures.on(player)) {
+            amuletReady(player)
+            return
+        }
+        if (Mm.collectingTalisman.on(player) && Mm.gaveTalisman.on(player) && Mm.gaveRemains.on(player)) {
+            talismanReady(player)
+            return
+        }
         when (Mm.zooknock[player]) {
             Mm.ZOOKNOCK_ITEMS, Mm.ZOOKNOCK_GREEGREE -> player.talk {
                 val amulet = if (Mm.collectingAmulet.on(player)) {

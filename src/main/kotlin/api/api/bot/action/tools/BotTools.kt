@@ -19,6 +19,7 @@ import game.bot.scripts.tools.BuyToolAtShopScript
 import game.bot.scripts.tools.MakeToolScript
 import game.bot.scripts.trading.TradeBotScript
 import game.skill.mining.Pickaxe
+import game.skill.smithing.Smithing
 import game.skill.smithing.smithBar.SmithingItem
 import game.skill.smithing.smithBar.SmithingTable
 import game.skill.woodcutting.cutTree.Axe
@@ -330,9 +331,9 @@ object BotTools {
         if (now < tools.next() || BotAim.inStint(bot) || bot.inWilderness() || !ActionSafety.NON_COMBAT.allows(bot)) {
             return null
         }
-        tools.next(now + interval(bot, kind))
         val skills = skills(bot)
         if (skills.isEmpty()) return null
+        tools.next(now + interval(bot, kind))
         for (skill in skills) {
             val state = bot.tools
             state.errand = false
@@ -480,7 +481,7 @@ object BotTools {
         val guide = bot.world.economy.getPrice(id)
         if (guide > 0L && (sellers(bot, id) > 0 || marketWith(bot, id) != null)) open[Way.TOOL_MARKET] = guide
         if (kind == BotFood.Kind.PLANNER) makeItem(id)?.let { item ->
-            if (bot.skill(Skill.SMITHING).staticLevel >= item.level) {
+            if (bot.skill(Skill.SMITHING).staticLevel >= item.level && bot.totalItemAmount(Smithing.HAMMER) > 0) {
                 val bar = item.barType.id
                 val barPrice = bot.world.economy.getPrice(bar)
                 if (bot.totalItemAmount(bar) > 0) open[Way.TOOL_MAKE] = 0L

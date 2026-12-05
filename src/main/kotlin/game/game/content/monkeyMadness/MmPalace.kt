@@ -271,7 +271,7 @@ object MmPalace {
         }
     }
 
-    private fun inCage(position: Position) = position.z == 0 &&
+    internal fun inCage(position: Position) = position.z == 0 &&
         ((position.x in 2598..2600 && position.y in 3274..3278) || (position.x in 2600..2604 && position.y in 3276..3282))
 
     fun minder(player: Player, npc: Npc) {

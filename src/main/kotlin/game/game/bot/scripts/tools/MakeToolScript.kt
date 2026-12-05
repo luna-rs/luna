@@ -2,10 +2,13 @@ package game.bot.scripts.tools
 
 import api.bot.action.tools.BotTools
 import api.bot.script.DynamicBotScript
+import api.bot.script.ProductionPlan
 import api.predef.ext.totalItemAmount
+import engine.bot.coordinator.skill.ProductionCatalogue
 import game.bot.scripts.skills.SmithBarBotScript
 import game.bot.scripts.trading.TradeBotScript
 import game.skill.smithing.smithBar.SmithingItem
+import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 import kotlin.time.Duration.Companion.minutes
 
@@ -48,9 +51,15 @@ class MakeToolScript(bot: Bot, private val tool: Int, private val item: Smithing
             return false
         }
         if (smithed) return done()
+        val recipe = ProductionCatalogue.entries.firstOrNull {
+            it.skill == Skill.SMITHING && tool in it.outputs
+        }?.describe?.invoke(bot) ?: return done()
+        val plan = ProductionPlan(recipe, training = true, operations = 1, maximumCoins = 0L,
+            maximumUnitPrices = emptyMap(), deadline = System.currentTimeMillis() + SMITH.inWholeMilliseconds,
+            fixedTrainingBatch = true, allowAcquisition = false)
         smithed = true
         bot.log("Tools: smithing ${BotTools.name(tool)}.")
-        bot.scriptStack.pushHead(SmithBarBotScript(bot, mutableListOf(item), SMITH))
+        bot.scriptStack.pushHead(SmithBarBotScript(bot, mutableListOf(item), SMITH).planProduction(plan))
         return false
     }
 

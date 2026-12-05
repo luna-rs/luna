@@ -116,6 +116,10 @@ internal object MmScenes {
         player.overlays.open(Card(title, first, second))
     }
 
+    internal fun isChapterCard(player: Player) = player.overlays.has(Card::class.java) && !isWatching(player)
+
+    internal fun isWatching(player: Player) = player.controllers.primary is SceneController
+
     private fun hero(player: Player) = if (player.appearance.isMale) "hero" else "heroine"
 
     private fun self(player: Player) = if (player.appearance.isMale) "himself" else "herself"
