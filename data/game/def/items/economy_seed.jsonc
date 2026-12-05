@@ -1741,11 +1741,6 @@
     "initial_popularity": 10
   },
   {
-    "id": 783, // Bark sample
-    "initial_price": 25,
-    "initial_popularity": 20
-  },
-  {
     "id": 796, // Exploding vial
     "initial_price": 25,
     "initial_popularity": 40

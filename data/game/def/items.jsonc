@@ -1158,14 +1158,64 @@
     "tradeable": true
   },
   {
+    "id": 783, // Bark sample
+    "weight": 0.015,
+    "tradeable": false
+  },
+  {
+    "id": 784, // Translation book
+    "weight": 0.51,
+    "tradeable": false
+  },
+  {
+    "id": 785, // Glough's journal
+    "weight": 0.51,
+    "tradeable": false
+  },
+  {
+    "id": 786, // Hazelmere's scroll
+    "weight": 0.02,
+    "tradeable": false
+  },
+  {
+    "id": 787, // Lumber order
+    "weight": 0.02,
+    "tradeable": false
+  },
+  {
     "id": 788, // Glough's key
-    "weight": 1.0,
-    "tradeable": true
+    "weight": 0.01,
+    "tradeable": false
+  },
+  {
+    "id": 789, // T twigs
+    "weight": 0.02,
+    "tradeable": false
+  },
+  {
+    "id": 790, // U twigs
+    "weight": 0.02,
+    "tradeable": false
+  },
+  {
+    "id": 791, // Z twigs
+    "weight": 0.02,
+    "tradeable": false
+  },
+  {
+    "id": 792, // O twigs
+    "weight": 0.02,
+    "tradeable": false
   },
   {
     "id": 793, // Daconia rock
-    "weight": 3.0,
-    "tradeable": true
+    "weight": 0.907,
+    "tradeable": false
+  },
+  {
+    "id": 794, // Invasion plans
+    "weight": 0.02,
+    "tradeable": false
   },
   {
     "id": 837, // Crossbow

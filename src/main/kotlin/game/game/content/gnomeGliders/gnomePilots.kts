@@ -4,6 +4,9 @@ import api.predef.*
 import game.content.gnomeGliders.GnomeGliders.GliderMap
 import game.content.gnomeGliders.GnomeGliders.openMap
 import game.content.gnomeGliders.GnomeGliders.select
+import game.content.grandTree.GrandTree
+import game.content.grandTree.GrandTree.crashedGlider
+import game.obj.entrances.Entrances
 import io.luna.game.model.Position
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.dialogue.Expression
@@ -22,6 +25,7 @@ val GNORMADIUM_AVLAFRIM = 1800
  * Where the pilot of the glider that crashed on Karamja during The Grand Tree spawns.
  */
 val KARAMJA_CRASH = Position(2918, 3057)
+val QUEST_KARAMJA = "Take me to Karamja please!"
 
 /**
  * Asks the pilot at [site] for a flight, then opens the glider map.
@@ -61,10 +65,23 @@ fun praiseGliders(plr: Player, site: GliderSite) {
  * Talks to the pilot at [site].
  */
 fun talkToPilot(plr: Player, site: GliderSite) {
-    // TODO The Grand Tree: until it's complete, pilots say "Welcome to Gnome Air!" and offer "What's Gnome Air?",
-    //  "Where can you take me?", "How much for one-way to Varrock?" and "I'll leave you to it.", refusing
-    //  because "Glough has ordered that I only take gnomes on Gnome Air." During the quest, the Ta Quir Priw pilot
-    //  flies the player to the Karamja crash site instead.
+    if (site == GliderSite.TA_QUIR_PRIW && GrandTree.stage(plr) == GrandTree.RELEASED) {
+        plr.newDialogue().npc(GNOME_PILOT, "The King said you need to leave. Where to?")
+            .options("Can you take me on the glider?", { askForFlight(it, site) },
+                "Why are gliders better than other transport?", { praiseGliders(it, site) },
+                QUEST_KARAMJA, {
+                    it.newDialogue().npc(GNOME_PILOT, "Hold on tight. It'll be a rough ride!")
+                        .then { traveller ->
+                            if (GrandTree.stage(traveller) == GrandTree.RELEASED) {
+                                Entrances.travel(traveller, GrandTree.crashLanding, delay = 3,
+                                    arrival = "The glider crash-lands in the Karamja jungle.") { arrived ->
+                                    arrived.crashedGlider = true
+                                }
+                            }
+                        }.open()
+                }, "Sorry, I don't want anything now.", { declineFlight(it) }).open()
+        return
+    }
     plr.newDialogue().options(
         "Can you take me on the glider?", { askForFlight(it, site) },
         "Why are gliders better than other transport?", { praiseGliders(it, site) },
@@ -81,11 +98,13 @@ npc1(GNOME_PILOT) {
                 .open()
 
         null -> if (spawn == KARAMJA_CRASH) {
-            // TODO The Grand Tree: during the quest, this pilot points the player to the shipyard instead.
-            plr.newDialogue()
+            val dialogue = plr.newDialogue()
                 .npc(GNOME_PILOT, Expression.SAD, "I don't think I can fix this.",
                      "Looks like I'll be heading back by foot.")
-                .open()
+            if (GrandTree.stage(plr) == GrandTree.RELEASED) {
+                dialogue.npc(GNOME_PILOT, "I saw buildings on the coast east of here. I'd look there for the shipyard.")
+            }
+            dialogue.open()
         }
 
         else -> talkToPilot(plr, site)

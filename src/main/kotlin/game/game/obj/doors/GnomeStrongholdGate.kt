@@ -78,7 +78,6 @@ object GnomeStrongholdGate {
      * Sends [plr] through [gate].
      */
     fun open(plr: Player, gate: GameObject) {
-        // TODO Once The Grand Tree is added, the gate guard keeps players out, or in, at its quest stages.
         if (gate.id != GATE || gate.position != POSITION) {
             return
         }

@@ -59,6 +59,11 @@ object QuestDoors {
     val workshopWalls = mapOf(3390 to 3392, 3391 to 3393)
 
     /**
+     * The public Shipyard gates at the western fence.
+     */
+    val shipyardGateIds = setOf(2438, 2439)
+
+    /**
      * Every quest door, mapped to the object that is shown while it stands open. A door mapped to itself has no
      * separate open object, so the same one is shown turned.
      */
@@ -101,7 +106,7 @@ object QuestDoors {
         2397 to 1534, 2398 to 1534, 2399 to 1534,
         // TODO Family Crest: the lever puzzle.
         2427 to 2428, 2429 to 2428, 2430 to 2428, 2431 to 2428,
-        // TODO The Grand Tree: the shipyard password.
+        // The shipyard gates are public. Its worker checks the password for the quest's lumber order.
         2438 to 2438, 2439 to 2439,
         // Dragon Slayer: the Crandor secret door and Elvarg's gate.
         2606 to 1588, 2607 to 1563, 2608 to 1562,

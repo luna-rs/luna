@@ -1,6 +1,8 @@
 package game.content.treasureTrails
 
 import api.predef.*
+import game.content.grandTree.GrandTree
+import game.content.grandTree.GrandTreeDialogue
 import game.content.clockTower.ClockTower
 import game.content.doricsQuest.DoricsQuest
 import game.content.doricsQuest.DoricsQuestDialogue
@@ -60,6 +62,7 @@ on(NpcFirstClickEvent::class, interaction = npcPolicy) {
         when (targetNpc.id) {
             ClockTower.KOJO -> ClockTower.talk(plr, targetNpc)
             DoricsQuest.DORIC -> DoricsQuestDialogue.talk(plr)
+            GrandTree.HAZELMERE_NPC -> GrandTreeDialogue.hazelmere(plr)
         }
     }
 }

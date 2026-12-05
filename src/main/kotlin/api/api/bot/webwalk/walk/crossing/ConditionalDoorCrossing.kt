@@ -8,6 +8,7 @@ import game.content.miningGuild.MiningGuild
 import game.content.fishingGuild.FishingGuild
 import game.content.craftingGuild.CraftingGuild
 import game.content.gnomeBall.GnomeBall
+import game.content.grandTree.GrandTree
 import game.content.hardwoodGrove.HardwoodGrove
 import game.obj.doors.BrassKeyDoor
 import game.obj.doors.Doors
@@ -43,7 +44,8 @@ object ConditionalDoorCrossing : CrossingHandler {
             id != GnomeStrongholdGate.GATE && id != FishingGuild.DOOR && !hardwood &&
             TrollArenaGates.GATES.none { it.id == id } && id !in TenzingDoors.IDS &&
             id !in QuestDoors.fortressDoors && id !in QuestDoors.cauldronDoors &&
-            id !in QuestDoors.heroesDoors && id !in QuestDoors.workshopWalls && treeDoor == null) {
+            id !in QuestDoors.heroesDoors && id !in QuestDoors.workshopWalls &&
+            id !in QuestDoors.shipyardGateIds && id != GrandTree.ROOT_DOOR && treeDoor == null) {
             return "unsupported conditional door $id"
         }
         if (treeDoor != null && (position != treeDoor.position ||

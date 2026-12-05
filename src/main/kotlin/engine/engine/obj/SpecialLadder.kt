@@ -23,6 +23,7 @@ enum class SpecialLadder(val ladder: Position, val destination: Position) {
 
     // Brimstail's cave, Tree Gnome Stronghold.
     BRIMSTAIL_CAVE(ladder = Position(2409, 9818), destination = Position(2410, 3421)),
+    GRAND_TREE_FOUNDATIONS(ladder = Position(2463, 9897), destination = Position(2464, 3497)),
 
     // Phoenix Gang hideout, Varrock.
     PHOENIX_GANG_UP(ladder = Position(3244, 9783), destination = Position(3244, 3382)),
