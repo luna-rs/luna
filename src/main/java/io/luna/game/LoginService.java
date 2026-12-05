@@ -7,6 +7,7 @@ import game.content.bankPin.BankPinKt;
 import game.content.bankPin.PinState;
 import io.luna.game.LoginService.LoginRequest;
 import io.luna.game.GameSettings.PasswordStrength;
+import io.luna.game.LogoutService.ReconnectTarget;
 import io.luna.game.model.EntityState;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.Player;
@@ -26,6 +27,8 @@ import org.apache.logging.log4j.Logger;
 import org.mindrot.jbcrypt.BCrypt;
 
 import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.Map;
@@ -128,6 +131,11 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
         private volatile String passwordHash;
 
         /**
+         * Existing session whose current password was verified by the worker.
+         */
+        private volatile ReconnectTarget reconnectTarget;
+
+        /**
          * Creates a new {@link LoginRequest}.
          *
          * @param player The player.
@@ -185,7 +193,9 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
 
     @Override
     boolean addRequest(String username, LoginRequest request) {
-        if (world.isFull()) {
+        boolean online = world.getPlayerMap().containsKey(username);
+        boolean reconnect = request.message.isReconnecting() && online;
+        if (!reconnect && world.isFull()) {
             // Too many players online.
             request.client.sendLoginResponse(request.player, LoginResponse.WORLD_FULL);
             return false;
@@ -195,7 +205,7 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
             request.client.sendLoginResponse(request.player, LoginResponse.COULD_NOT_COMPLETE_LOGIN);
             return false;
         }
-        if (world.getPlayerMap().containsKey(username) || world.getLogoutService().isSavePending(username) ||
+        if ((!reconnect && (online || world.getLogoutService().isSavePending(username))) ||
                 hasPendingPasswordChange(username)) {
             // Account already online, or a save in progress.
             request.client.sendLoginResponse(request.player, LoginResponse.ACCOUNT_ONLINE);
@@ -211,7 +221,8 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
             } else {
                 try {
                     loadMap.computeIfAbsent(username,
-                            key -> CompletableFuture.supplyAsync(startWorker(username, request), workers));
+                            key -> reconnect ? verifyReconnectAsync(username, request) :
+                                    CompletableFuture.supplyAsync(startWorker(username, request), workers));
                     return true;
                 } catch (RejectedExecutionException unavailable) {
                     rejection = LoginResponse.LOGIN_SERVER_OFFLINE;
@@ -236,6 +247,16 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
             Boolean result = loadMap.remove(username).join();
             if (Boolean.FALSE.equals(result)) {
                 // Load failed or response already sent; do not proceed.
+                return;
+            }
+
+            if (request.reconnectTarget != null) {
+                if (hasPendingPasswordChange(username)) {
+                    client.sendLoginResponse(request.player, LoginResponse.ACCOUNT_ONLINE);
+                } else if (client.sendReconnectResponse(request.reconnectTarget, request.message)) {
+                    loginAttempts.recordSuccess(username);
+                    logger.info("{} has reconnected.", username);
+                }
                 return;
             }
 
@@ -418,6 +439,52 @@ public final class LoginService extends AuthenticationService<LoginRequest> {
         PasswordStrength strength = Luna.settings().game().passwordStrength();
         return strength == PasswordStrength.NONE ? "password" :
                 BCrypt.hashpw(password, BCrypt.gensalt(strength.getRounds()));
+    }
+
+    /**
+     * Snapshots the detached player on the game thread and verifies their current password on a login worker.
+     *
+     * @param username The canonical account name.
+     * @param request The reconnect login attempt.
+     * @return Whether this request can try to attach the existing session on the game thread.
+     */
+    private CompletableFuture<Boolean> verifyReconnectAsync(String username, LoginRequest request) {
+        return world.getContext().getGame()
+                .sync(() -> world.getLogoutService().findReconnectTarget(username))
+                .thenApplyAsync(target -> verifyReconnect(username, request, target), workers)
+                .exceptionally(failure -> {
+                    logger.error("Issue verifying {}'s reconnect request!", username, failure);
+                    request.client.disconnect();
+                    return false;
+                });
+    }
+
+    private boolean verifyReconnect(String username, LoginRequest request, ReconnectTarget target) {
+        LoginClient client = request.client;
+        if (!client.getChannel().isActive()) {
+            return false;
+        }
+        if (target == null) {
+            client.sendLoginResponse(request.player, LoginResponse.ACCOUNT_ONLINE);
+            return false;
+        }
+        String source = Objects.toString(client.getIpAddress(), "unknown");
+        if (!loginAttempts.allow(source, username)) {
+            client.sendLoginResponse(request.player, LoginResponse.LOGIN_ATTEMPTS_EXCEEDED);
+            return false;
+        }
+        String password = request.message.getPassword();
+        byte[] runtimePassword = target.runtimePassword();
+        boolean verified = runtimePassword != null
+                ? MessageDigest.isEqual(runtimePassword, password.getBytes(StandardCharsets.UTF_8))
+                : target.passwordHash() != null && BCrypt.checkpw(password, target.passwordHash());
+        if (!verified) {
+            loginAttempts.recordFailure(source, username);
+            client.sendLoginResponse(request.player, LoginResponse.INVALID_CREDENTIALS);
+            return false;
+        }
+        request.reconnectTarget = target;
+        return true;
     }
 
     /**

@@ -4,6 +4,7 @@ import com.google.common.base.MoreObjects;
 import com.google.common.base.Stopwatch;
 import engine.controllers.WildernessLocatableController;
 import engine.player.sounds.PlayerHitSounds;
+import game.content.bankPin.BankPinKt;
 import game.player.Messages;
 import game.player.Sound;
 import io.luna.Luna;
@@ -38,6 +39,8 @@ import io.luna.game.model.mob.dialogue.DialogueQueueBuilder;
 import io.luna.game.model.mob.overlay.AbstractOverlaySet;
 import io.luna.game.model.mob.overlay.GameTabSet;
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex;
+import io.luna.game.model.mob.overlay.OverlayType;
+import io.luna.game.model.mob.overlay.WalkableInterface;
 import io.luna.game.model.mob.varp.PersistentVarp;
 import io.luna.game.model.mob.varp.PersistentVarpManager;
 import io.luna.game.model.mob.varp.Varbit;
@@ -50,12 +53,16 @@ import io.luna.net.LunaChannelFilter;
 import io.luna.net.client.GameClient;
 import io.luna.net.msg.GameMessageWriter;
 import io.luna.net.msg.out.AssignmentMessageWriter;
+import io.luna.net.msg.out.FriendsListStatusMessageWriter;
 import io.luna.net.msg.out.GameChatboxMessageWriter;
 import io.luna.net.msg.out.LogoutMessageWriter;
 import io.luna.net.msg.out.RegionMessageWriter;
+import io.luna.net.msg.out.SkillUpdateMessageWriter;
 import io.luna.net.msg.out.DynamicMapMessageWriter;
 import io.luna.game.model.map.DynamicMap;
 import io.luna.net.msg.out.SoundMessageWriter;
+import io.luna.net.msg.out.UpdateIgnoreListMessageWriter;
+import io.luna.net.msg.out.UpdatePrivacyOptionMessageWriter;
 import io.luna.net.msg.out.UpdateRunEnergyMessageWriter;
 import io.luna.net.msg.out.UpdateWeightMessageWriter;
 import io.luna.net.msg.out.VarpMessageWriter;
@@ -164,7 +171,7 @@ public class Player extends Mob {
     /**
      * The active {@link GameClient} backing this player's session.
      */
-    private GameClient client;
+    private volatile GameClient client;
 
     /**
      * The memory mode reported for this connection; it is not a saved character setting.
@@ -735,11 +742,14 @@ public class Player extends Mob {
     public void disconnect() {
         if (isBot()) {
             asBot().forceLogout();
-        } else if (client.getChannel().isActive()) {
-            queue(new LogoutMessageWriter());
-            // Close after the message, so a client that ignores it can't stay online.
-            client.flush();
-            client.disconnect();
+        } else {
+            client.disallowReconnect();
+            if (client.getChannel().isActive()) {
+                queue(new LogoutMessageWriter());
+                // Close after the message, so a client that ignores it can't stay online.
+                client.flush();
+                client.disconnect();
+            }
         }
     }
 
@@ -1117,6 +1127,13 @@ public class Player extends Mob {
     }
 
     /**
+     * @return The current credential revision for authentication snapshots. Game-thread only.
+     */
+    public long getPasswordRevision() {
+        return passwordRevision;
+    }
+
+    /**
      * Installs matching plaintext and prepared hash together on the game thread.
      *
      * @param revision The reserved revision.
@@ -1182,6 +1199,67 @@ public class Player extends Mob {
             return;
         }
         client = newClient;
+    }
+
+    /**
+     * Rebuilds a freshly authenticated client's view of this existing world player.
+     * The logout service owns the pending session claim and the client holds packets during setup.
+     *
+     * @param previous The exact disconnected transport.
+     * @param replacement The authenticated replacement transport.
+     */
+    public void reattachClient(GameClient previous, GameClient replacement) {
+        if (Thread.currentThread() != context.getGame().getThread() || client != previous ||
+                !previous.isDetachedForReconnect()) {
+            throw new IllegalStateException("Cannot replace the current player connection.");
+        }
+        client = replacement;
+        try {
+            resendClientState();
+        } catch (RuntimeException | Error failure) {
+            client = previous;
+            throw failure;
+        }
+    }
+
+    private void resendClientState() {
+        // Dismiss transient input windows without interrupting the existing combat action.
+        overlays.closeWindows(false);
+        BankPinKt.setBankPinEntered(this, false);
+        resetIdleTimer();
+
+        localMobs.clearForLogout();
+        pendingPlacement = true;
+        lastRegion = null;
+        lastViewPosition = null;
+        flags.flag(UpdateFlag.APPEARANCE);
+        queue(new AssignmentMessageWriter(true));
+        updateRegion();
+
+        tabs.resend();
+        for (PlayerContextMenuOption option : contextMenu) {
+            if (option != null) {
+                queue(option.toMessage(false));
+            }
+        }
+        WalkableInterface walkable = overlays.getOverlay(OverlayType.WIDGET_WALKABLE);
+        if (walkable != null) {
+            walkable.open(this);
+        }
+        inventory.updatePrimaryWidget(this);
+        equipment.updatePrimaryWidget(this);
+        equipment.loadBonuses();
+        combat.getSpecialBar().update();
+        queue(new UpdateRunEnergyMessageWriter());
+        queue(new UpdateWeightMessageWriter((int) weight));
+        queue(new UpdatePrivacyOptionMessageWriter());
+        getSkills().forEach(skill -> queue(new SkillUpdateMessageWriter(skill.getId())));
+        cachedVarps.forEach((id, value) -> queue(new VarpMessageWriter(new Varp(id, value))));
+        music.resendTrack();
+        queue(new FriendsListStatusMessageWriter(2));
+        PlayerPrivacy.sendFriendsList(this);
+        queue(new UpdateIgnoreListMessageWriter());
+        context.getGame().sendSystemUpdate(this);
     }
 
     /**

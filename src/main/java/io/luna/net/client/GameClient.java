@@ -14,9 +14,11 @@ import io.netty.channel.Channel;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -96,6 +98,16 @@ public class GameClient extends Client<GameMessage> {
     private volatile boolean forcedLogout;
 
     /**
+     * The game initiated the disconnect, so this connection cannot be resumed.
+     */
+    private volatile boolean intentionalDisconnect;
+
+    /**
+     * The old logout deadline, retained until the replacement login handshake succeeds.
+     */
+    private volatile Instant reconnectDeadline;
+
+    /**
      * Creates a new {@link GameClient} bound to the given network channel and player.
      *
      * @param channel The Netty channel for this connection.
@@ -152,6 +164,9 @@ public class GameClient extends Client<GameMessage> {
      * </p>
      */
     public void handleDecodedMessages() {
+        if (reconnectDeadline != null) {
+            return;
+        }
         boolean simulated = this instanceof BotClient;
         int processed = 0;
         GameMessage msg;
@@ -211,18 +226,23 @@ public class GameClient extends Client<GameMessage> {
             msg.getPayload().releaseAll();
             return;
         }
-        channel.eventLoop().execute(() -> {
-            if (channel.isActive()) {
-                channel.write(msg).addListener(future -> {
-                    // Netty won't release our payload if the write fails (e.g. no encoder for the message).
-                    if (!future.isSuccess() && msg.getPayload().refCnt() > 0) {
-                        msg.getPayload().releaseAll();
-                    }
-                });
-            } else if (msg.getPayload().refCnt() > 0) {
-                msg.getPayload().releaseAll();
-            }
-        });
+        try {
+            channel.eventLoop().execute(() -> {
+                if (channel.isActive()) {
+                    channel.write(msg).addListener(future -> {
+                        // Netty won't release our payload if the write fails (e.g. no encoder for the message).
+                        if (!future.isSuccess() && msg.getPayload().refCnt() > 0) {
+                            msg.getPayload().releaseAll();
+                        }
+                    });
+                } else if (msg.getPayload().refCnt() > 0) {
+                    msg.getPayload().releaseAll();
+                }
+            });
+        } catch (RejectedExecutionException stopped) {
+            msg.getPayload().releaseAll();
+            throw stopped;
+        }
     }
 
     /**
@@ -288,10 +308,41 @@ public class GameClient extends Client<GameMessage> {
      * </p>
      */
     public void sendLogoutRequest() {
-        if (pendingLogout.compareAndSet(false, true)) {
+        if (player.getClient() == this && pendingLogout.compareAndSet(false, true)) {
             LogoutService logoutService = player.getWorld().getLogoutService();
-            logoutService.submit(player.getUsername(), new LogoutRequest(player));
+            GameClient detached = !player.isBot() && isDetachedForReconnect() ? this : null;
+            logoutService.submit(player.getUsername(), new LogoutRequest(player, detached, reconnectDeadline));
         }
+    }
+
+    /**
+     * Marks an explicit or server-initiated disconnect.
+     */
+    public void disallowReconnect() {
+        intentionalDisconnect = true;
+    }
+
+    /**
+     * @return Whether this transport ended without an explicit or forced logout.
+     */
+    public boolean isDetachedForReconnect() {
+        return !channel.isActive() && !intentionalDisconnect && !forcedLogout;
+    }
+
+    /**
+     * Carries the previous transport's logout deadline while this handshake is in flight.
+     *
+     * @param deadline The original logout deadline.
+     */
+    public void retainReconnectDeadline(Instant deadline) {
+        reconnectDeadline = deadline;
+    }
+
+    /**
+     * Completes the reconnect handshake. A subsequent disconnect starts its own logout window.
+     */
+    public void completeReconnectHandshake() {
+        reconnectDeadline = null;
     }
 
     /**

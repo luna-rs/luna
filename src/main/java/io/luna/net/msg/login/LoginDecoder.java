@@ -121,6 +121,11 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
     private int rsaBlockSize;
 
     /**
+     * Whether this request uses the client's reconnect login form.
+     */
+    private boolean reconnecting;
+
+    /**
      * The challenge issued to this connection during its login handshake.
      */
     private long serverChallenge;
@@ -180,6 +185,7 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
     protected void resetState() {
         rsaBlockSize = 0;
         serverChallenge = 0;
+        reconnecting = false;
     }
 
     @Override
@@ -238,6 +244,7 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
         if (in.readableBytes() >= 2) {
             int loginType = in.readUnsignedByte();
             checkState(loginType == 16 || loginType == 18, "loginType != 16 or 18");
+            reconnecting = loginType == 18;
 
             rsaBlockSize = in.readUnsignedByte();
             checkState((rsaBlockSize - 40) > 0, "(rsaBlockSize - 40) <= 0");
@@ -312,7 +319,7 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
                 }
 
                 return new LoginRequestMessage(username,
-                        password, encryptor, decryptor, ctx.channel().pipeline(), memoryVersion == 1);
+                        password, encryptor, decryptor, ctx.channel().pipeline(), memoryVersion == 1, reconnecting);
             } finally {
                 rsaBuffer.release();
             }

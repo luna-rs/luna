@@ -194,4 +194,11 @@ public final class GameTabSet {
             reset(taxIndex);
         }
     }
+
+    /**
+     * Sends the existing tab assignments to a replacement client.
+     */
+    public void resend() {
+        tabs.forEach((index, id) -> player.queue(new TabInterfaceMessageWriter(index, id)));
+    }
 }

@@ -8,31 +8,11 @@ import io.luna.game.event.impl.LogoutEvent
 import io.luna.game.event.impl.PrivacyListChangeEvent.*
 import io.luna.game.event.impl.PrivacyModeChangedEvent
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.PlayerPrivacy
 import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
 import io.luna.net.msg.out.FriendsListStatusMessageWriter
 import io.luna.net.msg.out.UpdateFriendsListMessageWriter
 import io.luna.net.msg.out.UpdateIgnoreListMessageWriter
-
-/**
- * Determines whether [viewer] should see [subject] as online.
- *
- * @param viewer The player viewing their friends list.
- * @param subject The player whose online visibility is being checked.
- * @return `true` if [subject] should appear online for [viewer].
- */
-fun isVisibleTo(viewer: Player, subject: Player): Boolean {
-    val mode = subject.privacyOptions.privateChat
-    return when {
-        subject.ignores.contains(viewer.usernameHash) -> false
-        mode == PrivacyMode.ON -> true
-        mode == PrivacyMode.FRIENDS -> subject.friends.contains(viewer.usernameHash)
-        mode == PrivacyMode.OFF -> false
-        else -> {
-            logger.warn("Unexpected null or invalid privacy mode for {}!", subject)
-            true
-        }
-    }
-}
 
 /**
  * Sends a single friend list update to [receiver] about [subject].
@@ -42,7 +22,7 @@ fun isVisibleTo(viewer: Player, subject: Player): Boolean {
  * @param visible Optional explicit visibility override. If `null`, computed automatically.
  */
 fun updateFriendOnlineStatus(receiver: Player, subject: Player, visible: Boolean? = null) {
-    val msg = UpdateFriendsListMessageWriter(subject.usernameHash, visible ?: isVisibleTo(receiver, subject))
+    val msg = UpdateFriendsListMessageWriter(subject.usernameHash, visible ?: PlayerPrivacy.isVisibleTo(receiver, subject))
     receiver.queue(msg)
 }
 
@@ -54,17 +34,6 @@ fun broadcastOnlineStatus(subject: Player, visible: Boolean? = null) {
         if (viewer.friends.contains(subject.usernameHash)) {
             updateFriendOnlineStatus(viewer, subject, visible)
         }
-    }
-}
-
-/**
- * Updates [plr]'s own friends list snapshot on login.
- */
-fun updateFriendsListForSelf(plr: Player) {
-    for (friendHash in plr.friends) {
-        val friendOpt = world.getPlayer(friendHash)
-        val online = friendOpt.map { isVisibleTo(plr, it) }.orElse(false)
-        plr.queue(UpdateFriendsListMessageWriter(friendHash, online))
     }
 }
 
@@ -147,7 +116,7 @@ on(LogoutEvent::class) {
 
 on(LoginEvent::class) {
     plr.queue(FriendsListStatusMessageWriter(2))
-    updateFriendsListForSelf(plr)
+    PlayerPrivacy.sendFriendsList(plr)
     broadcastOnlineStatus(plr)
     updateIgnoreListForSelf(plr)
 }

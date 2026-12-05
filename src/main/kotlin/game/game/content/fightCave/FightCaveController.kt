@@ -162,6 +162,8 @@ class FightCaveController(plr: Player, startWave: Int) : DynamicMapController(pl
         ending = Ending.LOGGED_OUT
     }
 
+    override fun retainOnDisconnect(): Boolean = ending == null && !pauseAsked
+
     override fun exit(player: Player): Position {
         val map = player.dynamicMap
         // The map still holds the player until this returns, so it can't be deleted yet.
