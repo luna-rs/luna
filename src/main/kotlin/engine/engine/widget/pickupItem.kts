@@ -79,7 +79,7 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
             plr.playSound(Sound.PICKUP_ITEM)
             plr.inventory.add(pickupItem)
             if (RestlessGhost.isTowerSkull(groundItem)) RestlessGhost.tookSkull(plr)
-            TreasureTrails.acquired(plr, pickupItem.id)
+            TreasureTrails.acquired(plr, groundItem)
             logger.log(itemPickup, "{}: {}(x{})", plr.username, groundItem.def().name, box(groundItem.amount))
         }
 

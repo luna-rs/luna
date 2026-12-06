@@ -9,6 +9,8 @@ import game.content.treasureTrails.EasyClues.Kind
 import game.content.treasureTrails.TrailGuardians.defeatedGuardian
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
+import io.luna.game.model.chunk.ChunkUpdatableView
+import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
@@ -30,6 +32,26 @@ object TreasureTrails {
     var Player.trailSteps by Attr.int().persist("treasure_trail_steps")
     var Player.trailRevision by Attr.int()
 
+    /**
+     * Carries the active step's progress on this player's specific ground drop.
+     *
+     * @author lare96
+     */
+    private class DroppedScroll(player: Player, item: Item, val steps: Int, val guardianDefeated: Boolean) :
+        GroundItem(player.context, item, player.position, ChunkUpdatableView.localView(player))
+
+    fun isScroll(id: Int): Boolean = id in TrailClues.byId
+
+    fun scrollDrop(player: Player, item: Item): GroundItem {
+        val active = player.trailItem == item.id
+        return DroppedScroll(player, item, if (active) player.trailSteps else 0,
+            active && player.defeatedGuardian == item.id)
+    }
+
+    fun releasedScroll(player: Player, id: Int) {
+        if (player.trailItem == id) activate(player, 0, null)
+    }
+
     fun hasTrail(player: Player): Boolean = EasyClues.trailItems.any {
         player.inventory.contains(it) || player.bank.contains(it)
     }
@@ -49,14 +71,22 @@ object TreasureTrails {
     }
 
     fun acquired(player: Player, id: Int) {
-        if (id in EasyClues.trailItems) {
-            // Picking the same clue back up keeps its beaten guardian; a new clue drop clears it.
-            TrailGuardians.leave(player, reset = id != player.trailItem)
-            TrailPuzzle.clear(player)
-            player.trailItem = id
-            player.trailSteps = 0
-            player.trailRevision++
-        }
+        if (id in EasyClues.trailItems) activate(player, id, null)
+    }
+
+    fun acquired(player: Player, item: GroundItem) {
+        if (item.id !in EasyClues.trailItems) return
+        val scroll = (item as? DroppedScroll)?.takeIf { it.view.isViewableFor(player) }
+        activate(player, item.id, scroll)
+    }
+
+    private fun activate(player: Player, id: Int, scroll: DroppedScroll?) {
+        TrailGuardians.leave(player)
+        TrailPuzzle.clear(player)
+        player.trailItem = id
+        player.trailSteps = scroll?.steps ?: 0
+        if (scroll?.guardianDefeated == true) player.defeatedGuardian = id
+        player.trailRevision++
     }
 
     private fun available(player: Player): Boolean = player.isAlive && !player.isLocked
@@ -77,7 +107,6 @@ object TreasureTrails {
         if (hasTrail(player) || random(128) != 0) return
         val choices = TrailClues.all.filter { it.tier == tier }
         val clue = choices[random(choices.size)]
-        player.defeatedGuardian = 0
         world.addItem(clue.id, position = npc.position, plr = player)
     }
 
@@ -90,7 +119,6 @@ object TreasureTrails {
         if (player == null || TrailClues.tierForNpc(npcId) != null || hasTrail(player)) return null
         val tier = TrailClues.byId[item.id]?.tier ?: return null
         val choices = TrailClues.all.filter { it.tier == tier }
-        player.defeatedGuardian = 0
         return Item(choices[random(choices.size)].id)
     }
 

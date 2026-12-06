@@ -135,7 +135,7 @@ class TelekineticGrabAction(plr: Player, private val groundItem: GroundItem) : L
                     mob.sendMessage(Messages.inventoryFull())
                 } else if (world.items.pickUp(groundItem, mob)) {
                     mob.inventory.add(item)
-                    TreasureTrails.acquired(mob, item.id)
+                    TreasureTrails.acquired(mob, groundItem)
                 }
                 true
             }
