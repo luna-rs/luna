@@ -230,6 +230,13 @@ public class GroundItem extends StationaryEntity {
     }
 
     /**
+     * Returns whether this queued drop can become visible when space opens on its tile.
+     */
+    public boolean canPromoteFromQueue() {
+        return true;
+    }
+
+    /**
      * Invoked when this item is about to transition from {@code local (tradeable) -> global} or 
      * {@code local (untradeable) -> expired}.
      *

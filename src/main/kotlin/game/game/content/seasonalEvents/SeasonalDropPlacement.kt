@@ -4,8 +4,10 @@ import api.bot.isRealBot
 import api.predef.rand
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
+import io.luna.game.model.World
 import io.luna.game.model.collision.CollisionManager
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.PlayerRights
 import java.util.random.RandomGenerator
 import kotlin.math.abs
 
@@ -22,11 +24,13 @@ internal object SeasonalDropPlacement {
     private const val MAX_TILE_ATTEMPTS = 4
     private const val MAX_WORLD_COORDINATE = 16383
 
-    fun isOnlineHuman(player: Player): Boolean =
-        !player.isRealBot() && !player.isEventBot && player.state == EntityState.ACTIVE &&
-                player.client?.isPendingLogout == false
+    fun hasEligiblePlayer(world: World): Boolean = world.players.any(::isEligiblePlayer)
 
-    fun targets(players: List<Player>, event: SeasonalEvent, year: Int): List<Player> =
+    fun isEligiblePlayer(player: Player): Boolean =
+        !player.isRealBot() && !player.isEventBot && player.state == EntityState.ACTIVE &&
+                player.client?.isPendingLogout == false && player.rights < PlayerRights.ADMINISTRATOR
+
+    fun targets(players: Iterable<Player>, event: SeasonalEvent, year: Int): List<Player> =
         players.filter { canTarget(it) && chanceForPickups(SeasonalPlayerPickups.count(it, event, year)) > 0 }
 
     fun chanceForPickups(count: Int): Int = nearbyChances[count.coerceIn(0, nearbyChances.lastIndex)]
@@ -60,5 +64,5 @@ internal object SeasonalDropPlacement {
         return null
     }
 
-    private fun canTarget(player: Player): Boolean = isOnlineHuman(player) && player.isAlive && player.dynamicMap == null
+    private fun canTarget(player: Player): Boolean = isEligiblePlayer(player) && player.isAlive && player.dynamicMap == null
 }

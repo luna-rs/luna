@@ -44,7 +44,7 @@ object SeasonalEventScheduler {
         val due = active.filter { event ->
             isWaveDue(SeasonalEventPersistence.getLastWaveStart(event), now.toInstant(), settings.waveIntervalHours())
         }
-        if (due.isEmpty()) return
+        if (due.isEmpty() || !SeasonalDropPlacement.hasEligiblePlayer(world)) return
 
         val saved = SeasonalEventPersistence.saveWaveStarts(due, now, settings.lifetimeQuota()) ?: return
         scheduleWaves(due, active.size, now, saved)
@@ -70,6 +70,13 @@ object SeasonalEventScheduler {
         world.schedule(1.minutes) { task ->
             if (!saved.isDone) return@schedule
             try {
+                if (!saved.isCompletedExceptionally && !SeasonalDropPlacement.hasEligiblePlayer(world)) {
+                    // The saved start still applies if the last eligible player left before placement.
+                    SeasonalEventPersistence.recordWaveStarts(events, start.toInstant())
+                    task.cancel()
+                    waveRunning = false
+                    return@schedule
+                }
                 repeat(WAVE_STEPS_PER_BATCH) {
                     if (!steps.hasNext()) {
                         task.cancel()
@@ -100,22 +107,15 @@ object SeasonalEventScheduler {
             return
         }
 
-        val humans = world.players.filter(SeasonalDropPlacement::isOnlineHuman)
-        val targets = SeasonalDropPlacement.targets(humans, event, seasonYear)
+        val targets = SeasonalDropPlacement.targets(world.players, event, seasonYear)
         val drops = computeDropItems(event)
         val rolled = drops.size
-        val dropTarget = if (humans.isNotEmpty()) {
-            rolled
-        } else {
-            // Empty and bot-only worlds get at most a fifth of the rolled drops.
-            rand(rolled / 5)
-        }
         var placed = 0
         var queued = 0
         var placedNearPlayers = 0
         val collision = world.collisionManager
         zones@ for (zone in SubZone.entries.shuffled()) {
-            if (drops.isEmpty() || placed + queued == dropTarget) break
+            if (drops.isEmpty()) break
             if (taggedZones.count(zone) >= maxTags) continue
 
             val tries = (zone.area.size() / 100).coerceIn(1, 25)
@@ -138,11 +138,11 @@ object SeasonalEventScheduler {
                 }
 
                 yield(Unit)
-                if (drops.isEmpty() || placed + queued == dropTarget) break@zones
+                if (drops.isEmpty()) break@zones
             }
         }
-        logger.info("{} seasonal wave placed {} of {} selected drops ({} rolled, {} queued, {} placed near players).",
-                    event.title, placed, dropTarget, rolled, queued, placedNearPlayers)
+        logger.info("{} seasonal wave placed {} of {} rolled drops ({} queued, {} placed near players).",
+                    event.title, placed, rolled, queued, placedNearPlayers)
     }
 
     /**

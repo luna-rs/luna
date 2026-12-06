@@ -112,6 +112,8 @@ class SeasonalEventGroundItem(
 
     override fun globalLifetimeTicks(): Int = SEASONAL_ITEM_EXPIRE_TICKS
 
+    override fun canPromoteFromQueue(): Boolean = SeasonalDropPlacement.hasEligiblePlayer(world)
+
     override fun onPickedUp(player: Player) {
         if (countsTowardQuota) {
             SeasonalEventPersistence.incrementPickups(event)

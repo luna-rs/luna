@@ -141,7 +141,7 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
         /**
          * Drains queued items from {@link #pending} into {@link #active} when a tile has available capacity.
          * <p>
-         * Items are promoted per-tile, in insertion order, until the tile reaches {@link #MAX_ITEMS_PER_TILE}.
+         * Eligible items are promoted per-tile, in insertion order, until the tile reaches {@link #MAX_ITEMS_PER_TILE}.
          */
         private void processPendingItems() {
             List<Position> positionList = new ArrayList<>(pending.keys());
@@ -158,6 +158,9 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
                 Iterator<GroundItem> it = pending.get(position).iterator();
                 while (it.hasNext()) {
                     GroundItem pendingItem = it.next();
+                    if (!pendingItem.canPromoteFromQueue()) {
+                        continue;
+                    }
                     pendingItem.setState(EntityState.ACTIVE);
                     pendingItem.show();
                     activeList.add(pendingItem);
