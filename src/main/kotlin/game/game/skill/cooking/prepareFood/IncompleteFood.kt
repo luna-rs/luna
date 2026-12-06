@@ -183,7 +183,7 @@ enum class IncompleteFood(val id: Int, val lvl: Int, val exp: Double, val baseIn
                      otherIngredients = listOf(1927)),
     CUP_OF_NETTLE_TEA(id = 4242,
                       lvl = 20,
-                      exp = 52.0,
+                      exp = 0.0,
                       baseIngredient = 1980,
                       otherIngredients = listOf(4239)),
     CUP_OF_MILKY_NETTLE_TEA(id = 4243,
