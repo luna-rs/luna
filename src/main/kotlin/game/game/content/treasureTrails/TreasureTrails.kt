@@ -6,6 +6,7 @@ import api.attr.setValue
 import api.predef.*
 import api.predef.ext.*
 import game.content.treasureTrails.EasyClues.Kind
+import game.content.treasureTrails.TrailGuardians.defeatedGuardian
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Item
@@ -49,7 +50,8 @@ object TreasureTrails {
 
     fun acquired(player: Player, id: Int) {
         if (id in EasyClues.trailItems) {
-            TrailGuardians.leave(player)
+            // Picking the same clue back up keeps its beaten guardian; a new clue drop clears it.
+            TrailGuardians.leave(player, reset = id != player.trailItem)
             TrailPuzzle.clear(player)
             player.trailItem = id
             player.trailSteps = 0
@@ -75,6 +77,7 @@ object TreasureTrails {
         if (hasTrail(player) || random(128) != 0) return
         val choices = TrailClues.all.filter { it.tier == tier }
         val clue = choices[random(choices.size)]
+        player.defeatedGuardian = 0
         world.addItem(clue.id, position = npc.position, plr = player)
     }
 
@@ -87,6 +90,7 @@ object TreasureTrails {
         if (player == null || TrailClues.tierForNpc(npcId) != null || hasTrail(player)) return null
         val tier = TrailClues.byId[item.id]?.tier ?: return null
         val choices = TrailClues.all.filter { it.tier == tier }
+        player.defeatedGuardian = 0
         return Item(choices[random(choices.size)].id)
     }
 
