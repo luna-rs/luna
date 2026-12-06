@@ -41,7 +41,7 @@ class SmeltAction @JvmOverloads constructor(plr: Player, val barType: BarType, t
 
     override fun execute() {
         val wearingGoldsmithGauntlet = mob.equipment.computeIdForIndex(Equipment.HANDS) == 776
-        val xp = if (wearingGoldsmithGauntlet) barType.smeltXp * 2.5 else barType.smeltXp
+        val xp = if (wearingGoldsmithGauntlet && barType == BarType.GOLD) barType.smeltXp * 2.5 else barType.smeltXp
 
         mob.playSound(Sound.FURNACE)
         mob.animation(Animations.SMELT)
