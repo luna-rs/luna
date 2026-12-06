@@ -9,6 +9,7 @@ import game.content.witchsHouse.WitchsHouse
 import game.content.merlinsCrystal.MerlinsCrystal
 import game.content.monkeyMadness.MmPalace
 import game.content.petCats.PetCats
+import game.content.treasureTrails.TreasureTrails
 import game.item.degradable.DegradableDropWarningDialogue
 import game.item.degradable.DegradableEquipmentHandler
 import game.player.Sound
@@ -50,15 +51,18 @@ on(DropItemEvent::class, EventPriority.HIGH) {
     if (PetCats.release(plr, index)) return@on
     if (MmPalace.release(plr, index)) return@on
     if (item.id == MerlinsCrystal.BAT_BONES && MerlinsCrystal.dropBones(plr, index)) return@on
+    val clueScroll = TreasureTrails.isScroll(item.id)
     if (MageArena.dropCape(plr, index)) {
         plr.overlays.closeWindows()
     } else if(DegradableEquipmentHandler.isDropRestricted(item.id)) {
         plr.overlays.open(DegradableDropWarningDialogue(index, item.id))
-    } else if ((itemDef.isTradeable || EssencePouch.ID_TO_POUCH.containsKey(item.id)) &&
+    } else if (clueScroll || (itemDef.isTradeable || EssencePouch.ID_TO_POUCH.containsKey(item.id)) &&
         !itemDef.inventoryActions.contains("Destroy")) {
-        val drop = GroundItem(ctx, item, plr.position, ChunkUpdatableView.localView(plr))
+        val drop = if (clueScroll) TreasureTrails.scrollDrop(plr, item)
+        else GroundItem(ctx, item, plr.position, ChunkUpdatableView.localView(plr))
         if (world.items.register(drop)) {
             plr.inventory[index] = null
+            if (clueScroll) TreasureTrails.releasedScroll(plr, item.id)
             plr.playSound(Sound.PUT_DOWN)
             plr.overlays.closeWindows()
         } else {
