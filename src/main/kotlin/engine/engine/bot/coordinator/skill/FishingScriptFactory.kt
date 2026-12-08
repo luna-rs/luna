@@ -12,6 +12,7 @@ import game.skill.Skills
 import api.bot.zone.SubZone
 import api.predef.*
 import game.bot.scripts.skills.FishBotScript
+import game.bot.scripts.skills.MiningBehavior
 import game.skill.fishing.catchFish.Tool
 import game.skill.fishing.catchFish.Fish
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
@@ -224,6 +225,14 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
         zones: MutableList<SubZone>
     ): BotScript {
         val fishing = minOf(level, bot.fishing.level)
+        if (fishing >= FLY_FISHING_ROD.level && MiningBehavior.styleOf(bot.personality) == MiningBehavior.Style.POWER_MINER) {
+            val flyFishingZones = getZones(bot, FLY_FISHING_ROD)
+                .filter { it.entryBlocker(bot) == null && bot.recentEscape?.avoids(it) != true }
+                .toMutableList()
+            if (flyFishingZones.isNotEmpty()) {
+                return FishBotScript(bot, FLY_FISHING_ROD, getDuration(bot, skillId), flyFishingZones, powerFishing = true)
+            }
+        }
         val activities = BOT_TOOLS.filter { tool ->
             when (tool) {
                 LAVA_EEL_FISHING_ROD -> bot.itemTracker.contains(tool.id)

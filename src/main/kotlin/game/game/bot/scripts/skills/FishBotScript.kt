@@ -40,6 +40,7 @@ import game.player.item.consume.potion.Potion
 import io.luna.game.action.ActionType
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
+import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
@@ -84,8 +85,13 @@ class FishBotScript(
      * A bounded karambwanji-gathering detour which resumes vessel fishing with the remaining session time.
      */
     val gatherKarambwanBait: Boolean = false,
-    private val reserveCatchTarget: Int = 0
+    private val reserveCatchTarget: Int = 0,
+    powerFishing: Boolean = false
 ) : SkillingBotScript<Npc>(bot, duration, zones, bot.fishing), SocialBotScript {
+
+    val powerFishing = powerFishing && selectedTool == Tool.FLY_FISHING_ROD && !gatherKarambwanBait && reserveCatchTarget == 0
+    private val discardedCatchIds = if (this.powerFishing) selectedTool.fish.map { it.id } else emptyList()
+    private var dropFailures = 0
 
     override fun wildernessNotingItems(): Set<Int> = selectedTool.fish.mapTo(HashSet()) { it.id }
 
@@ -163,6 +169,7 @@ class FishBotScript(
 
             var gatherKarambwanBait = false
             var reserveCatchTarget = 0
+            var powerFishing = false
             var bycatchLanded = 0
             var bycatchOpeningStock = 0
 
@@ -171,6 +178,7 @@ class FishBotScript(
                 tool = Tool.valueOf(data.get("tool").asString)
                 gatherKarambwanBait = data.get("gatherKarambwanBait")?.asBoolean ?: false
                 reserveCatchTarget = data.get("reserveCatchTarget")?.asInt?.coerceIn(0, MAX_RESERVE_CATCH) ?: 0
+                powerFishing = data.get("powerFishing")?.asBoolean ?: false
                 bycatchLanded = data.get("bycatchLanded")?.asInt?.coerceAtLeast(0) ?: 0
                 bycatchOpeningStock = data.get("bycatchOpeningStock")?.asInt?.coerceAtLeast(0) ?: 0
             }
@@ -180,6 +188,7 @@ class FishBotScript(
                 data.addProperty("tool", tool.name)
                 data.addProperty("gatherKarambwanBait", gatherKarambwanBait)
                 if (reserveCatchTarget > 0) data.addProperty("reserveCatchTarget", reserveCatchTarget)
+                if (powerFishing) data.addProperty("powerFishing", true)
                 if (bycatchLanded > 0) {
                     data.addProperty("bycatchLanded", bycatchLanded)
                     data.addProperty("bycatchOpeningStock", bycatchOpeningStock)
@@ -192,7 +201,7 @@ class FishBotScript(
      * Restores a Fishing script from saved script data.
      */
     constructor(bot: Bot, data: FishData) :
-        this(bot, data.tool, data.duration, data.zones, data.gatherKarambwanBait, data.reserveCatchTarget) {
+        this(bot, data.tool, data.duration, data.zones, data.gatherKarambwanBait, data.reserveCatchTarget, data.powerFishing) {
         bycatchLanded = data.bycatchLanded
         bycatchOpeningStock = data.bycatchOpeningStock
     }
@@ -292,6 +301,7 @@ class FishBotScript(
         Potion.FISHING_POTION.doses.none { bot.inventory.contains(it) } && BotPotionSupport.owns(bot, Potion.FISHING_POTION)
 
     override suspend fun onBankOpenSkilling(initial: Boolean) {
+        dropFailures = 0
         if (caveFishing) {
             if (!GiantMoleTrip.collectLight(bot) || !bot.swampCavesRoped &&
                 (!handler.banking.withdraw(Item(954)) || 954 !in bot.inventory)) {
@@ -344,7 +354,37 @@ class FishBotScript(
         }
     }
 
+    override fun allowsLoot(item: GroundItem): Boolean = item.id !in discardedCatchIds
+
+    override suspend fun handleFullInventory(): Boolean {
+        if (!powerFishing || dropFailures >= 3) return false
+        if (!isActionSafe()) return true
+        bot.actions.first(CatchFishAction::class.java)?.interrupt()
+        // Use the same individual inventory clicks as iron powermining.
+        repeat(bot.inventory.capacity()) {
+            if (!isActionSafe()) return true
+            val id = discardedCatchIds.firstOrNull { it in bot.inventory }
+            if (id == null) {
+                dropFailures = 0
+                return !bot.inventory.isFull
+            }
+            val before = bot.inventory.computeAmountForId(id)
+            val dropped = handler.inventory.dropItem(id)
+            if (!isActionSafe()) return true
+            if (!dropped || bot.inventory.computeAmountForId(id) >= before) {
+                dropFailures++
+                return dropFailures < 3
+            }
+            dropFailures = 0
+        }
+        return !bot.inventory.isFull
+    }
+
     override suspend fun beforeZoneWork(): Boolean {
+        if (powerFishing && !forceBanking && bot.inventory.isFull) {
+            if (handleFullInventory()) return true
+            forceBanking = true
+        }
         if (reserveCatchTarget > 0) {
             val cooking = minOf(bot.cooking.staticLevel, bot.cooking.level)
             val catches = selectedTool.fish.asSequence().map { it.id }.toSet()
@@ -458,6 +498,7 @@ class FishBotScript(
         data.tool = selectedTool
         data.gatherKarambwanBait = gatherKarambwanBait
         data.reserveCatchTarget = reserveCatchTarget
+        data.powerFishing = powerFishing
         data.bycatchLanded = bycatchLanded
         data.bycatchOpeningStock = bycatchOpeningStock
         return data
@@ -511,7 +552,7 @@ class FishBotScript(
     }
 
     override suspend fun completed() {
-        if (reserveCatchTarget > 0) return
+        if (powerFishing || reserveCatchTarget > 0) return
         if (gatherKarambwanBait) {
             queueVesselFishing()
             return
