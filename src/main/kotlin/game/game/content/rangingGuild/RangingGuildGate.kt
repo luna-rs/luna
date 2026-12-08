@@ -11,6 +11,7 @@ import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.ExactMovement
+import io.luna.game.model.mob.dialogue.Expression
 import io.luna.game.model.mob.movement.NavigationResult
 import io.luna.game.model.`object`.GameObject
 import java.util.concurrent.CompletableFuture
@@ -26,11 +27,10 @@ object RangingGuildGate {
     val INSIDE = Position(2659, 3437)
 
     fun enter(p: Player, door: GameObject): Boolean {
-        if (!ArcheryCompetition.ready(p) || door.id != 2514 || door.position != POSITION ||
+        if (door.id != 2514 || door.position != POSITION ||
             door.state != EntityState.ACTIVE || !p.position.isWithinDistance(POSITION, 3)) return false
-        p.overlays.closeWindows()
-        p.submitAction(Approach(p, door))
-        return true
+        // The click itself is a strong action. Check readiness after it has returned.
+        return p.actions.submitIfAbsent(Approach(p, door))
     }
 
     fun logout(p: Player) {
@@ -52,6 +52,7 @@ object RangingGuildGate {
         override fun run(): Boolean {
             if (++ticks > 30 || !ArcheryCompetition.ready(mob) || door.state != EntityState.ACTIVE ||
                 !mob.position.isWithinDistance(POSITION, 4)) return true
+            if (ticks == 1) mob.overlays.closeWindows(false)
             if (walking?.isDone == false) return false
             if (mob.position != start) {
                 if (walking != null) return true
@@ -59,7 +60,11 @@ object RangingGuildGate {
                 return false
             }
             if (entering && mob.ranged.level < 40) {
-                mob.sendMessage("You need a Ranged level of 40 to enter the Ranging Guild.")
+                val doorman = mob.world.locator.findNpcs(mob, 5) { it.id == 679 && it.isAlive }.firstOrNull()
+                if (doorman != null) {
+                    mob.newDialogue().npc(doorman.id, Expression.NEUTRAL,
+                        "Hey you can't come in here. You must be a level 40 ranger to enter.").open()
+                }
             } else mob.submitAction(Crossing(mob, if (entering) INSIDE else OUTSIDE))
             return true
         }
