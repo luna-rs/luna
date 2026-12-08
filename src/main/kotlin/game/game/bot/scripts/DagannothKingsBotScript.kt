@@ -2,6 +2,7 @@ package game.bot.scripts
 
 import api.bot.Suspendable.delay
 import api.bot.action.BotCombatActionHandler
+import api.bot.action.BotLootActionHandler
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -230,7 +231,7 @@ class DagannothKingsBotScript(bot: Bot, private var attempted: Boolean = false,
                 it.position.isWithinDistance(bot.position, 6) && it.isVisibleTo(bot) &&
                     it.state == EntityState.ACTIVE &&
                     (it.id in setOf(6731, 6733, 6735, 6737, 6739, 6729, 6155) || handler.loot.value(it) >= 10_000)
-            }).firstOrNull { bot.inventory.hasSpaceFor(it.toItem()) }
+            }, BotLootActionHandler.Purpose.NPC_COMBAT).firstOrNull { bot.inventory.hasSpaceFor(it.toItem()) }
             if (loot != null) {
                 looting = true
                 try {

@@ -1646,7 +1646,8 @@ open class NpcCombatScript(bot: Bot,
             forceBanking = true
         }
         val groundItems = world.locator.findViewableItems(bot) { isLoot(it) && it.isVisibleTo(bot) }
-        for (item in handler.loot.ordered(groundItems, BotLootActionHandler.Purpose.NPC_COMBAT)) {
+        val targetedCollection = this is NpcDropGatheringScript
+        for (item in handler.loot.ordered(groundItems, BotLootActionHandler.Purpose.NPC_COMBAT, targetedCollection)) {
             if (!isActionSafe() || forceBanking || !assignmentActive()) return
             if (!isLoot(item)) continue
             if (!handler.loot.canPickup(item)) continue

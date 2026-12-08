@@ -196,7 +196,7 @@ class DeathReflexScript(bot: Bot) : ReflexBotScript(bot) {
             return false to "nothing I dropped is left there"
         }
         val value = pile.sumOf { world.economy.getTotalPrice(it.toItem()) }
-        val threshold = LootItemReflexScript.calculateMinLootValue(bot)
+        val threshold = handler.loot.minimumLootValue()
         if (value < threshold) {
             return false to "what I dropped is worth $value, under the $threshold I bother with"
         }

@@ -18,14 +18,11 @@ import game.player.item.consume.potion.Potion
 import game.skill.fletching.attachArrow.Arrow
 import game.skill.magic.Rune
 import game.skill.prayer.Bone
-import io.luna.Luna
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
-import kotlin.math.roundToInt
 
 /**
  * A [ReflexBotScript] that collects wanted, valuable, and death-related ground items.
@@ -53,6 +50,8 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
          */
         const val FAILED_PICKUP_TICKS = 100
 
+        private const val PUBLIC_LOOT_RADIUS = 8
+        private const val PUBLIC_LOOT_SCAN_TICKS = 8
         private const val PROFIT_ORE_RADIUS = 8
         private const val PROFIT_ORE_SCAN_TICKS = 5
         private const val PROFIT_ORE_CANDIDATES = 32
@@ -74,56 +73,6 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
                         Rune.ID_TO_RUNE.keys +
                         Arrow.IDS
                 ).toSet()
-
-        /**
-         * Calculates the minimum item value this bot considers worth collecting.
-         *
-         * Skill progress and time played determine maturity within a combat-level price range. Intelligence and
-         * confidence adjust that value, while greed lowers it for the current scan.
-         *
-         * @param bot The bot whose loot threshold is being calculated.
-         * @return The minimum loot value in coins, never less than one.
-         */
-        fun calculateMinLootValue(bot: Bot): Int {
-            val hoursPlayed = bot.timePlayed.toMinutes().coerceAtLeast(0) / 60.0
-            val experience = hoursPlayed / (hoursPlayed + 100.0)
-
-            val skills = bot.skills.toList()
-            val totalLevel = skills.sumOf { it.staticLevel }
-            val startingTotal = skills.size + 9
-            val maximumTotal = skills.size * 99
-            val progress = ((totalLevel - startingTotal).toDouble() /
-                    (maximumTotal - startingTotal)).coerceIn(0.0, 1.0)
-
-            val maturity = 0.75 * progress + 0.25 * experience
-            val (minimumMultiplier, maximumMultiplier) = when {
-                bot.combatLevel < 20 -> 0.10 to 0.25
-                bot.combatLevel < 40 -> 0.25 to 0.50
-                bot.combatLevel < 60 -> 0.50 to 0.75
-                bot.combatLevel < 80 -> 0.75 to 1.00
-                else -> 1.00 to 1.25
-            }
-            val combatMultiplier = minimumMultiplier +
-                    (maximumMultiplier - minimumMultiplier) * maturity
-
-            val intelligence = bot.personality.intelligence.coerceIn(0.0, 1.0)
-            val confidence = bot.personality.confidence.coerceIn(0.0, 1.0)
-            val personalityMultiplier = (0.75 + 0.50 * intelligence) *
-                    (0.90 + 0.20 * confidence)
-
-            val greedMultiplier = if (bot.emotions.isFeeling(EmotionType.GREEDY)) {
-                rand().nextDouble(0.50, 0.75)
-            } else {
-                1.0
-            }
-
-            val value = Luna.settings().bots().baseLootValue().toDouble() *
-                    combatMultiplier *
-                    personalityMultiplier *
-                    greedMultiplier
-
-            return value.roundToInt().coerceAtLeast(1)
-        }
     }
 
     /**
@@ -135,7 +84,7 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
     /**
      * Returns the minimum loot value for the current scan, working it out on first use.
      */
-    private fun minimumLootValue(): Int = scanLootValue ?: calculateMinLootValue(bot).also { scanLootValue = it }
+    private fun minimumLootValue(): Int = scanLootValue ?: handler.loot.minimumLootValue().also { scanLootValue = it }
 
     /**
      * Ground items selected for pickup, ordered by death recovery, profit ore, wanted-item status and general value.
@@ -305,36 +254,16 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
         failedPickups.entries.removeIf { (groundItem, until) -> until <= now || groundItem.state != EntityState.ACTIVE }
         findSeasonalDrops(now)
         findProfitOre(now)
-        for (groundItem in bot.viewableItems) {
-            // The pickup refuses an item the bot can't see, such as one beyond its viewing distance.
-            if (groundItem.state != EntityState.ACTIVE ||
-                !groundItem.isWithinDistance(bot, Position.VIEWING_DISTANCE * 2) ||
-                groundItem.id in ignored || !groundItem.isVisibleTo(bot) || groundItem in failedPickups) {
-                continue
-            }
-            if (bot.scriptStack.current()?.allowsLoot(groundItem) == false) continue
-
-            val item = groundItem.toItem()
-            if (!bot.inventory.hasSpaceFor(item) &&
-                (isJunk(item) || droppedJunk)) {
-                continue
-            }
-
-            val valuable = when {
-                TreasureTrailBotScript.wantsClue(bot, item.id) -> true
-                ChampionsChallengeBotScript.wantsScroll(bot, item.id) -> true
-                groundItem in bot.deathItems -> true
-                BotSeasonalItems.isCollectible(item.itemDef.unnotedId.orElse(item.id)) -> true
-                bot.preferences.needsWantedItem(item.id) -> true
-                item.id == 995 -> item.amount >
-                        (minimumLootValue() * 0.25).coerceAtLeast(MINIMUM_LOOT_GP_VALUE)
-                else -> world.economy.getTotalPrice(item) >= minimumLootValue()
-            }
-            if (valuable) {
-                valuableItems += groundItem
-            }
+        val ownedDrops = bot.viewableItems
+        ownedDrops.forEach(::considerLoot)
+        if ((now + bot.index) % PUBLIC_LOOT_SCAN_TICKS == 0L) {
+            bot.world.locator.findItems(bot, PUBLIC_LOOT_RADIUS) {
+                it.isGlobal && it.isExpiring && it !is SeasonalEventGroundItem &&
+                    it !in ownedDrops && it !in profitOreItems
+            }.forEach(::considerLoot)
         }
 
+        if (valuableItems.isEmpty() && profitOreItems.isEmpty()) return
         val ordered = handler.loot.ordered(valuableItems)
         valuableItems.clear()
         if (profitOreItems.isEmpty()) {
@@ -344,6 +273,30 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
             valuableItems.addAll(profitOreItems.sortedBy { bot.position.computeLongestDistance(it.position) })
             valuableItems.addAll(ordered.filterNot { it in bot.deathItems || it is SeasonalEventGroundItem })
         }
+    }
+
+    /**
+     * Applies the same visibility, capacity, activity, and value rules to owned and nearby public drops.
+     */
+    private fun considerLoot(groundItem: GroundItem) {
+        if (groundItem.state != EntityState.ACTIVE || groundItem.id in ignored ||
+            !groundItem.isVisibleTo(bot) || groundItem in failedPickups ||
+            bot.scriptStack.current()?.allowsLoot(groundItem) == false) return
+
+        val item = groundItem.toItem()
+        if (!bot.inventory.hasSpaceFor(item) && (isJunk(item) || droppedJunk)) return
+        if (!handler.loot.meetsStackLootMinimum(groundItem, ::minimumLootValue)) return
+
+        val valuable = when {
+            TreasureTrailBotScript.wantsClue(bot, item.id) -> true
+            ChampionsChallengeBotScript.wantsScroll(bot, item.id) -> true
+            groundItem in bot.deathItems -> true
+            BotSeasonalItems.isCollectible(item.itemDef.unnotedId.orElse(item.id)) -> true
+            bot.preferences.needsWantedItem(item.id) -> true
+            item.id == 995 -> item.amount > (minimumLootValue() * 0.25).coerceAtLeast(MINIMUM_LOOT_GP_VALUE)
+            else -> handler.loot.value(groundItem) >= minimumLootValue()
+        }
+        if (valuable) valuableItems += groundItem
     }
 
     /**

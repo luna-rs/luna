@@ -7,13 +7,17 @@ import api.bot.action.trading.BotSeasonalItems
 import api.bot.script.BotScript.ActionSafety
 import api.combat.death.DeathHookHandler.deathItems
 import api.predef.ext.rebalanceWantedItems
+import api.predef.rand
 import com.google.common.math.LongMath
 import game.content.seasonalEvents.SeasonalEventGroundItem
 import game.player.item.consume.food.Food
+import io.luna.Luna
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -58,16 +62,58 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
     }
 
     /**
+     * Calculates the bot's minimum guide value for one opportunistic pickup.
+     * Combat level, skill progression, play time, personality, and greed determine the threshold.
+     */
+    fun minimumLootValue(): Int {
+        val hoursPlayed = bot.timePlayed.toMinutes().coerceAtLeast(0) / 60.0
+        val experience = hoursPlayed / (hoursPlayed + 100.0)
+        val skills = bot.skills.toList()
+        val startingTotal = skills.size + 9
+        val maximumTotal = skills.size * 99
+        val progress = ((skills.sumOf { it.staticLevel } - startingTotal).toDouble() /
+                (maximumTotal - startingTotal)).coerceIn(0.0, 1.0)
+        val maturity = 0.75 * progress + 0.25 * experience
+        val (minimumMultiplier, maximumMultiplier) = when {
+            bot.combatLevel < 20 -> 0.10 to 0.25
+            bot.combatLevel < 40 -> 0.25 to 0.50
+            bot.combatLevel < 60 -> 0.50 to 0.75
+            bot.combatLevel < 80 -> 0.75 to 1.00
+            else -> 1.00 to 1.25
+        }
+        val combatMultiplier = minimumMultiplier + (maximumMultiplier - minimumMultiplier) * maturity
+        val intelligence = bot.personality.intelligence.coerceIn(0.0, 1.0)
+        val confidence = bot.personality.confidence.coerceIn(0.0, 1.0)
+        val personalityMultiplier = (0.75 + 0.50 * intelligence) * (0.90 + 0.20 * confidence)
+        val greedMultiplier = if (bot.emotions.isFeeling(EmotionType.GREEDY)) rand(0.50, 0.75) else 1.0
+        val value = Luna.settings().bots().baseLootValue() * combatMultiplier * personalityMultiplier * greedMultiplier
+        return value.roundToInt().coerceAtLeast(1)
+    }
+
+    /**
+     * Checks the value of the whole ground stack before wanted-item priority. Personal recovery and seasonal
+     * collectibles retain their dedicated pickup rules.
+     */
+    fun meetsStackLootMinimum(item: GroundItem, minimum: () -> Int): Boolean =
+        !item.def().isStackable || item in bot.deathItems ||
+            BotSeasonalItems.isCollectible(item.def().unnotedId.orElse(item.id)) || value(item) >= minimum()
+
+    /**
      * Keeps personal recovery first. After player fights, a bot without healing food seeks food before other supplies
      * and prioritizes coins and valuable gear ahead of spare consumables. Monster training favors stackable loot
-     * alongside valuable individual drops. Items can remain eligible when a caller can make room for them.
+     * alongside valuable individual drops. Combat uses the stack minimum unless the activity is collecting a target drop.
      */
     @JvmOverloads
-    fun ordered(items: Iterable<GroundItem>, purpose: Purpose = Purpose.GENERAL): List<GroundItem> {
+    fun ordered(items: Iterable<GroundItem>, purpose: Purpose = Purpose.GENERAL,
+                targetedCollection: Boolean = false): List<GroundItem> {
         val needsFood = purpose == Purpose.PLAYER_COMBAT && CarriedFood.of(bot).none { it.food.heal > 0 }
         val recovery = bot.deathItems
         val position = bot.position
-        return items.distinct().map { item ->
+        val minimum by lazy { minimumLootValue() }
+        return items.distinct().mapNotNull { item ->
+            if (purpose != Purpose.GENERAL && !targetedCollection && !meetsStackLootMinimum(item) { minimum }) {
+                return@mapNotNull null
+            }
             val guideValue = value(item)
             val priority = when {
                 item in recovery -> 0

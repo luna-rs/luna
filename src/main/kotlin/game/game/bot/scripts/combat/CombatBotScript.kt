@@ -28,7 +28,6 @@ import engine.bot.speech.BotPkingSpeechPool
 import engine.bot.speech.BotReactions
 import engine.combat.prayer.CombatPrayer
 import engine.controllers.Controllers.inWilderness
-import game.bot.scripts.LootItemReflexScript
 import game.player.item.consume.food.Food
 import game.player.item.consume.food.Food.Companion.lastEat
 import game.player.item.consume.potion.Potion
@@ -297,7 +296,7 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
      * The least value the bot bothers to loot, which a prize must be worth. Worked out once, since greed lowers it at
      * random.
      */
-    private val minimumLootValue by lazy { LootItemReflexScript.calculateMinLootValue(bot) }
+    private val minimumLootValue by lazy { handler.loot.minimumLootValue() }
 
     /**
      * The opponent [hasPrize] last looked at.
