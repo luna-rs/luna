@@ -4166,6 +4166,10 @@
     "tradeable": true
   },
   {
+    "id": 2517, // Pot of flour (note)
+    "tradeable": false
+  },
+  {
     "id": 2528, // Lamp
     "weight": 0.1,
     "tradeable": false

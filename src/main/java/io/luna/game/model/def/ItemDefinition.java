@@ -303,7 +303,7 @@ public final class ItemDefinition implements Definition {
      * <ul>
      *     <li>mutates {@code unnotedDef.notedId} to reference this note id</li>
      *     <li>returns a new {@link ItemDefinition} representing the noted item using the unnoted name/value and a
-     *     banknote-style description</li>
+     *     banknote-style description, retaining the note's configured tradeability</li>
      * </ul>
      *
      * @param unnotedDef The unnoted item definition that this note represents.
@@ -334,7 +334,7 @@ public final class ItemDefinition implements Definition {
                 modelScaleZ,
                 teamId,
                 weight,
-                true
+                tradeable
         );
     }
 
