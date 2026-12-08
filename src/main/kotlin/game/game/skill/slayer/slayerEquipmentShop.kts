@@ -32,7 +32,7 @@ ShopHandler.create("Slayer Equipment") {
         "Nose peg" x 50
         "Slayer's staff" x 50
         "Spiny helmet" x 50
-        "Fishing explosive" x 5000
+        6664 x 5000 // Fishing explosive
         "Ice cooler" x 5000
         6720 x 50 // Wearable Slayer gloves; the same name also belongs to the skill-guide icon.
         "Unlit bug lantern" x 50
