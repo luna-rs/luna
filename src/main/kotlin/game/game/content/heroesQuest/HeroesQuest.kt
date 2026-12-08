@@ -149,8 +149,7 @@ object HeroesQuest {
                 journal.addLine("@dbl@I can speak to @dre@Achietties@dbl@ outside the Heroes' Guild")
                 journal.addLine("@dbl@in Burthorpe to ask about the quest.")
                 journal.newLine()
-                journal.addLine("@dbl@I need 55 quest points and must have finished Dragon Slayer,")
-                journal.addLine("@dbl@Lost City, Merlin's Crystal and Shield of Arrav.")
+                journal.addLine("@dbl@I need 55 quest points and must have finished\nDragon Slayer, Lost City,\nMerlin's Crystal and Shield of Arrav.")
             }
             COMPLETE -> {
                 journal.addLine("@str@I gave Achietties the fire feather, lava eel and armband.")
@@ -165,19 +164,19 @@ object HeroesQuest {
                 journal.newLine()
                 proof(journal, player, FIRE_FEATHER, "An Entranan firebird feather")
                 if (!owns(player, FIRE_FEATHER)) {
-                    journal.addLine("@dbl@Ice gloves from the Ice Queen will protect me from the heat.")
+                    journal.addLine("@dbl@Ice gloves from the Ice Queen\nwill protect me from the heat.")
                     journal.addLine("@dbl@The Ice Queen lives under White Wolf Mountain.")
                 }
                 journal.newLine()
                 proof(journal, player, LAVA_EEL, "A cooked lava eel")
                 if (!owns(player, LAVA_EEL)) {
-                    journal.addLine("@dbl@Gerrant in Port Sarim knows how to prepare an oily fishing rod.")
+                    journal.addLine("@dbl@Gerrant in Port Sarim knows\nhow to prepare an oily fishing rod.")
                     journal.addLine("@dbl@I can bait lava eels in Taverley Dungeon and cook one.")
                 }
                 journal.newLine()
                 proof(journal, player, ARMBAND, "A master thief's armband")
                 when (current) {
-                    STARTED -> journal.addLine("@dbl@I should ask my gang contact in Varrock about the armband.")
+                    STARTED -> journal.addLine("@dbl@I should ask my gang contact in Varrock\nabout the armband.")
                     PHOENIX_BRIEFED -> journal.addLine("@dbl@I need to give Alfonse in Brimhaven the gang password.")
                     PHOENIX_SPOKE_TO_ALFONSE -> journal.addLine("@dbl@Alfonse sent me to Charlie in the kitchen.")
                     PHOENIX_SPOKE_TO_CHARLIE -> journal.addLine("@dbl@A Black Arm partner can help me ambush Grip.")

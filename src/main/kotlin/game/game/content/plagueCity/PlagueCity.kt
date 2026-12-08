@@ -185,7 +185,7 @@ object PlagueCity {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\nPlague City Quest!", 12144)
+                plr.sendText("You have completed the\\nPlague City Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, MASK))
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("2,425 Mining XP", 12151)

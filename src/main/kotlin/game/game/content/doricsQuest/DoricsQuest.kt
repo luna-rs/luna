@@ -58,7 +58,7 @@ object DoricsQuest {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed\n$TITLE!", 12144)
+                plr.sendText("You have completed\\n$TITLE!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, Pickaxe.STEEL.id))
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("1,300 Mining XP", 12151)
@@ -85,7 +85,7 @@ object DoricsQuest {
                 journal.addLine("@dbl@north of @dre@Falador@dbl@.")
             }
             COMPLETE -> {
-                journal.addLine("@str@I spoke to Doric and brought him clay, copper ore and iron ore.")
+                journal.addLine("@str@I spoke to Doric\nand brought him clay, copper ore and iron ore.")
                 journal.addLine("@str@Doric rewarded me for my work.")
                 journal.newLine()
                 journal.addLine("@dre@QUEST COMPLETE!")

@@ -232,7 +232,7 @@ object BlackKnightsFortress {
                 "@dbl@The Black Knights are making an invincibility potion.",
                 "@dbl@I can ruin it with an ordinary @dre@cabbage@dbl@.",
                 "@dbl@I should find the hole above the witch's cauldron.")
-            SABOTAGED -> listOf("@str@I overheard the witch and ruined the potion with a cabbage.",
+            SABOTAGED -> listOf("@str@I overheard the witch\nand ruined the potion with a cabbage.",
                 "@dbl@I should return to @dre@Sir Amik Varze@dbl@ in @dre@White Knights' Castle@dbl@.")
             else -> listOf("@str@I spied on the Black Knights in a guard's uniform.",
                 "@str@I ruined the witch's potion and claimed my reward.", "",

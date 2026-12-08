@@ -287,9 +287,9 @@ object MonkeyMadness {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\n'Monkey Madness' Quest!", 12144)
+                plr.sendText("You have completed the\\n'Monkey Madness' Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, BACKPACK_MONKEY))
-                listOf("3 Quest Points", "10,000 coins", "3 diamonds", "Royal Guard training from Daero", "", "")
+                listOf("3 Quest Points", "10,000 coins", "3 diamonds", "Royal Guard training", "from Daero", "")
                     .forEachIndexed { index, line -> plr.sendText(line, 12150 + index) }
             }
 

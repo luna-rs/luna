@@ -128,7 +128,7 @@ object FamilyCrestQuest {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\nFamily Crest Quest!", 12144)
+                plr.sendText("You have completed the\\nFamily Crest Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, FamilyCrest.STEEL_GAUNTLETS))
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("Steel gauntlets", 12151)
@@ -171,7 +171,7 @@ object FamilyCrestQuest {
             journal.newLine()
             val next = when (current) {
                 STARTED -> listOf("Find Caleb, a chef in Catherby.")
-                CALEB_MET -> listOf("Bring Caleb cooked swordfish, bass, tuna, salmon and shrimps.")
+                CALEB_MET -> listOf("Bring Caleb cooked swordfish,\nbass, tuna, salmon and shrimps.")
                 CALEB_PAID -> listOf("Ask Caleb where his brothers went.")
                 AVAN_HINT -> listOf("Ask the Al Kharid Gem trader about Avan.")
                 TRADER_MET -> listOf("Find Avan at the mine north of Al Kharid.")
@@ -183,7 +183,7 @@ object FamilyCrestQuest {
                     QuestRewards.owns(player, CREST) -> listOf("Return the restored crest to Dimintheis.")
                     QuestRewards.owns(player, JOHNATHON_PART) -> listOf("Put the three fragments together.")
                     else -> listOf("Chronozon has the last piece, below the Air Obelisk.",
-                        "Hit him with Wind, Water, Earth and Fire Blast, then defeat him.")
+                        "Hit him with Wind, Water, Earth\nand Fire Blast, then defeat him.")
                 }
                 else -> listOf("I returned the crest and received steel gauntlets.", "I earned 1 Quest Point.")
             }

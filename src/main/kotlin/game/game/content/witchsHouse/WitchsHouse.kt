@@ -182,7 +182,7 @@ object WitchsHouse {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed\nWitch's House!", 12144)
+                plr.sendText("You have completed\\nWitch's House!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 180, BALL))
                 plr.sendText("4 Quest Points", 12150)
                 plr.sendText("6,325 Hitpoints XP", 12151)

@@ -260,7 +260,7 @@ object MerlinsCrystal {
             0 -> "I can start by speaking to King Arthur at Camelot."
             STARTED -> "I should ask Sir Gawain what happened to Merlin."
             SPOKE_GAWAIN -> "Sir Lancelot may know how to reach Keep Le Faye."
-            SPOKE_LANCELOT -> "Arhein's shipment leaves from Catherby. I need to confront Mordred."
+            SPOKE_LANCELOT -> "Arhein's shipment leaves from Catherby.\nI need to confront Mordred."
             SPOKE_MORGAN -> "I need bat bones, a lit black candle and the binding words."
             SPIRIT_BOUND -> "I can shatter Merlin's crystal with Excalibur."
             FREED_MERLIN -> "Merlin is free. I should tell King Arthur."

@@ -66,7 +66,7 @@ object SheepShearer {
         player.sendMessage("Congratulations! Quest complete!")
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\n$TITLE Quest!", 12144)
+                plr.sendText("You have completed the\\n$TITLE Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, SheepShearing.SHEARS))
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("150 Crafting XP", 12151)
@@ -93,7 +93,7 @@ object SheepShearer {
                 journal.addLine("@dre@farm@dbl@ just a little way @dre@North West of Lumbridge@dbl@.")
             }
             COMPLETE -> {
-                journal.addLine("@str@I brought Farmer Fred 20 balls of wool, and he paid me for it!")
+                journal.addLine("@str@I brought Farmer Fred 20 balls of wool,\nand he paid me for it!")
                 journal.newLine()
                 journal.addLine("@dre@QUEST COMPLETE!")
             }
@@ -103,7 +103,7 @@ object SheepShearer {
                 journal.newLine()
                 val needed = ballsRemaining(player) - player.inventory.computeAmountForId(ball.id)
                 if (needed <= 0) {
-                    journal.addLine("@dbl@I have enough @dre@balls of wool @dbl@to give @dre@Fred @dbl@and get my reward!")
+                    journal.addLine("@dbl@I have enough @dre@balls of wool @dbl@to give @dre@Fred\n@dbl@and get my reward!")
                 } else {
                     val wool = if (needed == 1) "ball" else "balls"
                     journal.addLine("@dbl@I need to collect $needed more @dre@$wool of wool@dbl@.")

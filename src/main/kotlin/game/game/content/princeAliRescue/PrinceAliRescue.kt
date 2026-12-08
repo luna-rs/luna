@@ -131,8 +131,9 @@ object PrinceAliRescue {
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, COINS))
                 plr.sendText("${progress.questPoints} Quest Points", 12150)
                 plr.sendText("$CASH_REWARD Coins", 12151)
-                plr.sendText("Free passage through the Al Kharid toll gate", 12152)
-                for (id in 12153..12155) plr.sendText("", id)
+                plr.sendText("Free passage through", 12152)
+                plr.sendText("the Al Kharid toll gate", 12153)
+                for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }

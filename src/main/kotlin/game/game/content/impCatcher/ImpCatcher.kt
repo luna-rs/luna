@@ -94,7 +94,7 @@ object ImpCatcher {
             COMPLETE -> {
                 journal.addLine("@str@I spoke to Wizard Mizgog and collected his four beads.")
                 journal.newLine()
-                journal.addLine("@str@Wizard Mizgog thanked me and gave me an Amulet of accuracy.")
+                journal.addLine("@str@Wizard Mizgog thanked me\\n@str@and gave me an Amulet of accuracy.")
                 journal.newLine()
                 journal.addLine("@red@QUEST COMPLETE!")
             }

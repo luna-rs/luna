@@ -59,9 +59,10 @@ object RuneMysteries {
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, AIR_TALISMAN))
                 plr.sendText("${progress.questPoints} Quest Point", 12150)
                 plr.sendText("Air talisman", 12151)
-                plr.sendText("Ask a wizard to visit the Rune Essence mine.", 12152)
-                plr.sendText("Take the essence to an altar to craft runes.", 12153)
-                for (id in 12154..12155) plr.sendText("", id)
+                plr.sendText("Ask a wizard to visit", 12152)
+                plr.sendText("the Rune Essence mine.", 12153)
+                plr.sendText("Take the essence to an", 12154)
+                plr.sendText("altar to craft runes.", 12155)
             }
         })
     }
@@ -70,14 +71,15 @@ object RuneMysteries {
         val current = stage(player)
         val journal = QuestJournalInterface("Rune Mysteries")
         val history = listOf(
-            "Duke Horacio found a strange talisman and asked me to take it|" +
-                "to the head wizard at the Wizards' Tower.",
+            "Duke Horacio found a strange talisman and asked me|" +
+                "to take it to the head wizard at the Wizards' Tower.",
             "I delivered the talisman to Sedridor, the head wizard.",
             "I agreed to take Sedridor's research package to Aubury.",
             "I delivered the research package to Aubury in Varrock.",
-            "Aubury gave me his own research notes to take back to Sedridor.",
-            "I returned the notes. Sedridor explained how he and Aubury|" +
-                "rediscovered Runecrafting and gave me back the air talisman."
+            "Aubury gave me his own research notes\nto take back to Sedridor.",
+            "I returned the notes. Sedridor explained how|" +
+                "he and Aubury rediscovered Runecrafting|" +
+                "and gave me back the air talisman."
         )
         history.take(current).flatMap { it.split('|') }.forEach { journal.addLine("@str@$it") }
         if (current != NOT_STARTED) journal.newLine()
@@ -88,7 +90,7 @@ object RuneMysteries {
                 "@dre@Wizards' Tower@dbl@, south-west of Lumbridge.")
             TALISMAN_DELIVERED -> listOf("@dbl@Talk to @dre@Sedridor@dbl@ again about his research.")
             PACKAGE_RECEIVED -> listOf("@dbl@Take the @dre@research package@dbl@ to @dre@Aubury@dbl@ in @dre@Varrock@dbl@.")
-            PACKAGE_DELIVERED -> listOf("@dbl@Speak to @dre@Aubury@dbl@ again after he has examined the package.")
+            PACKAGE_DELIVERED -> listOf("@dbl@Speak to @dre@Aubury@dbl@ again\nafter he has examined the package.")
             NOTES_RECEIVED -> listOf("@dbl@Return @dre@Aubury's notes@dbl@ to @dre@Sedridor@dbl@ at the Wizards' Tower.")
             else -> listOf("@red@QUEST COMPLETE!")
         }

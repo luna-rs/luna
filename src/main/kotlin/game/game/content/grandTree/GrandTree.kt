@@ -194,7 +194,7 @@ object GrandTree {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\nGrand Tree Quest!", 12144)
+                plr.sendText("You have completed the\\nGrand Tree Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, DACONIA))
                 listOf("5 Quest Points", "18,400 Attack XP", "7,900 Agility XP", "2,150 Magic XP", "", "")
                     .forEachIndexed { index, line -> plr.sendText(line, 12150 + index) }
@@ -213,7 +213,7 @@ object GrandTree {
         } else {
             val steps = listOf(
                 "Take the King's bark sample to Hazelmere, east of Yanille.",
-                "Translate Hazelmere's message and report to King Narnode.",
+                "Translate Hazelmere's message\nand report to King Narnode.",
                 "Tell Glough about the Daconia rocks.",
                 "Report back to King Narnode.",
                 "Speak to Charlie at the top of the Grand Tree.",

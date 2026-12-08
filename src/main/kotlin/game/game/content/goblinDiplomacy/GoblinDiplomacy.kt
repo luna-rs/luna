@@ -101,7 +101,7 @@ object GoblinDiplomacy {
             journal.addLine("@str@General Bentnoze and General Wartface rejected orange.")
         }
         if (stage >= NEED_BROWN) {
-            journal.addLine("@str@They rejected blue and asked for their original brown armour.")
+            journal.addLine("@str@They rejected blue\nand asked for their original brown armour.")
         }
         if (stage >= GAVE_BROWN) {
             journal.addLine("@str@I gave the generals some of their original brown armour.")
@@ -116,7 +116,7 @@ object GoblinDiplomacy {
             NEED_ORANGE -> journal.addLine("@dbl@I should bring the generals @dre@orange goblin armour@dbl@.")
             NEED_BLUE -> journal.addLine("@dbl@I should bring the generals @dre@blue goblin armour@dbl@.")
             NEED_BROWN -> journal.addLine("@dbl@I should bring the generals @dre@brown goblin armour@dbl@.")
-            GAVE_BROWN -> journal.addLine("@dbl@I should see what the generals thought of the brown armour.")
+            GAVE_BROWN -> journal.addLine("@dbl@I should see what the generals\nthought of the brown armour.")
             COMPLETE -> {
                 journal.addLine("@str@The generals agreed to keep their brown armour.")
                 journal.newLine()

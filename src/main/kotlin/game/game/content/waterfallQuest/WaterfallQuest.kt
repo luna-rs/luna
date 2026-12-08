@@ -337,7 +337,7 @@ object WaterfallQuest {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\nWaterfall Quest!", 12144)
+                plr.sendText("You have completed the\\nWaterfall Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, DIAMOND))
                 val lines = listOf("1 Quest Point", "13,750 Strength XP", "13,750 Attack XP",
                     "2 Diamonds", "2 Gold Bars", "40 Mithril Seeds")
@@ -362,7 +362,7 @@ object WaterfallQuest {
             journal.addLine("@dbl@I can start by talking to @dre@Almera@dbl@ in her house")
             journal.addLine("@dbl@next to the @dre@Baxtorian Falls@dbl@.")
             journal.newLine()
-            journal.addLine("@dbl@I should be able to survive encounters with level 84 giants.")
+            journal.addLine("@dbl@I should be able to survive\nencounters with level 84 giants.")
         } else {
             fun entry(done: Boolean, text: String) {
                 text.lines().forEach { journal.addLine((if (done) "@str@" else "@dbl@") + it) }
@@ -377,12 +377,12 @@ object WaterfallQuest {
             if (current >= ENTERED_TOMB) entry(current >= ENTERED_DUNGEON,
                 "Glarial's tomb holds her amulet and ashes.\nI should take the amulet to the door behind the falls.")
             if (current >= ENTERED_DUNGEON) entry(current >= ENTERED_PUZZLE,
-                "I entered the waterfall with Glarial's amulet.\nI should search the cavern for the key to Baxtorian's chamber.")
+                "I entered the waterfall with Glarial's amulet.\nI should search the cavern for the key\nto Baxtorian's chamber.")
             if (current >= ENTERED_PUZZLE) entry(current >= RAISED_ROOM,
-                "The chalice is out of reach. Baxtorian used runes\nto control the elements, and Glarial's statue has no amulet.")
+                "The chalice is out of reach. Baxtorian used runes\nto control the elements,\nand Glarial's statue has no amulet.")
             if (current >= RAISED_ROOM) entry(current == COMPLETE,
                 if (current == COMPLETE) "I exchanged Glarial's ashes for Baxtorian's treasure."
-                else "I raised the floor and can reach the chalice.\nI should return Glarial's ashes before taking the treasure.")
+                else "I raised the floor and can reach the chalice.\nI should return Glarial's ashes\nbefore taking the treasure.")
             if (current == COMPLETE) journal.addLine("@red@QUEST COMPLETE!")
         }
         player.overlays.open(journal)

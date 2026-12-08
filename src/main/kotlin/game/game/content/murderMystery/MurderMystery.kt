@@ -148,8 +148,8 @@ object MurderMystery {
             }
             COMPLETE -> {
                 journal.addLine("@str@I investigated the murder at Sinclair Mansion.")
-                journal.addLine("@str@I showed the guards the evidence that identified the killer.")
-                journal.addLine("@str@The guards arrested the killer and the family rewarded me.")
+                journal.addLine("@str@I showed the guards the evidence\nthat identified the killer.")
+                journal.addLine("@str@The guards arrested the killer\nand the family rewarded me.")
                 journal.newLine()
                 journal.addLine("@red@QUEST COMPLETE!")
             }

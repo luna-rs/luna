@@ -118,8 +118,7 @@ object ShieldOfArrav {
 
     fun readBook(player: Player) {
         val journal = QuestJournalInterface("The Shield of Arrav")
-        journal.addLine("Arrav was a hero of Avarrocka. His shield was kept in the")
-        journal.addLine("city for generations until thieves stole it from the museum.")
+        journal.addLine("Arrav was a hero of Avarrocka. His shield\nwas kept in the city for generations\nuntil thieves stole it from the museum.")
         journal.addLine("The Phoenix Gang took it. A feud split the gang and left")
         journal.addLine("the gang's former allies in possession of half the shield.")
         journal.addLine("The king offered a reward for the shield's safe return.")
@@ -322,9 +321,9 @@ object ShieldOfArrav {
             journal.addLine("@str@The tramp told me where to find the Black Arm Gang.")
         }
         if (phoenixStage >= PHOENIX_JOINED) {
-            journal.addLine("@str@I gave Jonny's report to Straven and joined the Phoenix Gang.")
+            journal.addLine("@str@I gave Jonny's report to Straven\nand joined the Phoenix Gang.")
         } else if (blackArmStage >= BLACK_ARM_JOINED) {
-            journal.addLine("@str@I gave Katrine two Phoenix crossbows and joined the Black Arm Gang.")
+            journal.addLine("@str@I gave Katrine two Phoenix crossbows\nand joined the Black Arm Gang.")
         }
 
         val certificateCount = player.inventory.computeAmountForId(CERTIFICATE) +
@@ -337,28 +336,29 @@ object ShieldOfArrav {
                 "", "@red@QUEST COMPLETE!", "1 Quest Point", "600 Coins")
             certificateCount >= 2 -> listOf(
                 "The curator wrote two certificates for the shield.",
-                "I should give one to my partner and take one to King Roald.")
+                "I should give one to my partner\nand take one to King Roald.")
             certificateCount == 1L -> listOf(
-                "I should take my certificate to King Roald in Varrock Palace.")
+                "I should take my certificate to King Roald\nin Varrock Palace.")
             joined(player) && owns(player, PHOENIX_HALF) && owns(player, BLACK_ARM_HALF) -> listOf(
-                "I have both shield halves. I should take them to the curator",
-                "at the Varrock Museum.")
+                "I have both shield halves.",
+                "I should take them to the curator at the Varrock Museum.")
             joined(player) && owns(player, ownHalf) -> listOf(
-                "I found my gang's half of the shield. I need an adventurer",
-                "from the other gang to help me bring both halves to the curator.")
+                "I found my gang's half of the shield.",
+                "I need an adventurer from the other gang",
+                "to help me bring both halves to the curator.")
             joined(player) -> listOf(
                 if (ownHalf == PHOENIX_HALF) "I can search the chest in the Phoenix Gang hideout."
-                else "I can search the upstairs cupboard in the Black Arm hideout.",
-                "If my partner has both halves, I should ask them for a certificate.")
+                else "I can search the upstairs cupboard\nin the Black Arm hideout.",
+                "If my partner has both halves,\nI should ask them for a certificate.")
             blackArmStage == ASSIGNED_CROSSBOWS -> when {
                 player.inventory.computeAmountForId(CROSSBOW) >= 2 ->
                     listOf("I should take the two Phoenix crossbows to Katrine.")
                 owns(player, STORE_KEY) -> listOf(
-                    "I have a key to the Phoenix weapons store east of the inn.",
+                    "I have a key to the Phoenix weapons store\neast of the inn.",
                     "The crossbows Katrine asked for are upstairs.")
                 else -> listOf(
-                    "Katrine wants two crossbows from the Phoenix weapons store.",
-                    "A Phoenix Gang member can help me get a key to the store.")
+                    "Katrine wants two crossbows\nfrom the Phoenix weapons store.",
+                    "A Phoenix Gang member can help me\nget a key to the store.")
             }
             blackArmStage == 1 -> listOf("I should speak to Katrine down the alley.")
             phoenixStage == ASSIGNED_REPORT -> listOf(
@@ -366,8 +366,8 @@ object ShieldOfArrav {
                 else "I need Jonny the Beard's report from the Blue Moon Inn.")
             phoenixStage == PAID_BARAEK -> listOf(
                 "The Phoenix Gang poses as the VTAM Corporation.",
-                "I should speak to Straven in the hideout south-east of the inn.")
-            phoenixStage == ASKED_RELDO -> listOf("Baraek in Varrock Square might know where to find the gang.")
+                "I should speak to Straven\nin the hideout south-east of the inn.")
+            phoenixStage == ASKED_RELDO -> listOf("Baraek in Varrock Square\nmight know where to find the gang.")
             phoenixStage == READ_BOOK -> listOf("I should tell Reldo what I learned about the shield.")
             phoenixStage == 1 -> listOf("Reldo sent me to look for a book about the shield.")
             else -> listOf(

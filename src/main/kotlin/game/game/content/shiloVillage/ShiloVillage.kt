@@ -189,7 +189,7 @@ object ShiloVillage {
             if (hasClue(player, Clue.DOOR)) journal.addLine("@str@I found a door with a lock made of bone.")
             if (stage >= ENTERED_WITH_BEADS) journal.addLine("@str@My Beads of the Dead glowed in Rashiliyia's tomb.")
             if (stage >= OFFERED_BONES) journal.addLine("@str@I filled the three recesses in the skeletal door with bones.")
-            if (stage >= RETRIEVED_REMAINS) journal.addLine("@str@I defeated Nazastarool and recovered Rashiliyia's remains.")
+            if (stage >= RETRIEVED_REMAINS) journal.addLine("@str@I defeated Nazastarool\nand recovered Rashiliyia's remains.")
             journal.newLine()
             when (stage) {
                 STARTED, FOUND_MOUND -> journal.addLine("@dbl@I must look for @dre@Ah Za Rhoon@dbl@ by the river.")
@@ -198,11 +198,11 @@ object ShiloVillage {
                 LIT_MOUND -> journal.addLine("@dbl@I need to secure a @dre@rope@dbl@ to the anchor in the fissure.")
                 ROPED_MOUND -> journal.addLine("@dbl@I can follow the @dre@rope@dbl@ down into the cavern.")
                 ENTERED_TEMPLE, LEFT_TEMPLE -> {
-                    journal.addLine("@dbl@I should investigate the ruins and show @dre@Trufitus@dbl@ what I find.")
+                    journal.addLine("@dbl@I should investigate the ruins\nand show @dre@Trufitus@dbl@ what I find.")
                     if (hasClue(player, Clue.TATTERED)) journal.addLine("@dbl@I should explore the @dre@tomb on Cairn Isle@dbl@.")
                 }
                 ENTERED_BERVIRIUS -> {
-                    journal.addLine("@dbl@I need to find @dre@Rashiliyia's tomb@dbl@ and examine the entrance.")
+                    journal.addLine("@dbl@I need to find @dre@Rashiliyia's tomb@dbl@\nand examine the entrance.")
                     if (owns(player, ZADIMUS_REMAINS)) journal.addLine("@dbl@Zadimus needs to be buried in @dre@sacred ground@dbl@.")
                     if (owns(player, SHARD)) journal.addLine("@dbl@Zadimus told me he was the @dre@key@dbl@.")
                 }

@@ -188,14 +188,14 @@ object UndergroundPassQuest {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\nUnderground Pass Quest!", 12144)
+                plr.sendText("You have completed the\\nUnderground Pass Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, DOLL))
                 plr.sendText("5 Quest Points", 12150)
                 plr.sendText("3,000 Agility XP", 12151)
                 plr.sendText("3,000 Attack XP", 12152)
                 plr.sendText("Iban's staff", 12153)
-                plr.sendText("15 death runes and 30 fire runes", 12154)
-                plr.sendText("", 12155)
+                plr.sendText("15 death runes", 12154)
+                plr.sendText("and 30 fire runes", 12155)
             }
         })
     }

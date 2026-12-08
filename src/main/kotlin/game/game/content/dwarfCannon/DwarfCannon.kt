@@ -145,7 +145,7 @@ object DwarfCannon {
         player.sendMessage("You hand the Dwarf Commander the mould and Nulodion's notes.")
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\nDwarf Cannon Quest!", 12144)
+                plr.sendText("You have completed the\\nDwarf Cannon Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 200, CANNONBALL))
                 plr.sendText("${progress.questPoints} Quest Point", 12150)
                 plr.sendText("750 Crafting XP", 12151)
@@ -179,7 +179,7 @@ object DwarfCannon {
         val journal = QuestJournalInterface("Dwarf Cannon")
         val stage = stage(player)
         if (stage == 0) {
-            journal.addLine("@dbl@I can start this quest by speaking to the @dre@Dwarf Commander@dbl@.")
+            journal.addLine("@dbl@I can start this quest\nby speaking to the @dre@Dwarf Commander@dbl@.")
             journal.addLine("@dbl@His camp is @dre@north-west of the Fishing Guild@dbl@.")
         } else {
             journal.addLine("@str@The Commander recruited me to help the Black Guard.")

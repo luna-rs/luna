@@ -90,18 +90,18 @@ object RomeoJuliet {
         }
         if (stage >= SPOKEN_JULIET) journal.addLine("@str@Juliet gave me a message for Romeo.")
         if (stage >= PASSED_MESSAGE) {
-            journal.addLine("@str@I delivered Juliet's message. Her father opposes the marriage.")
+            journal.addLine("@str@I delivered Juliet's message.\nHer father opposes the marriage.")
             journal.addLine("@str@Romeo asked me to consult Father Lawrence.")
         }
         if (stage >= SPOKEN_FATHER) {
-            journal.addLine("@str@Father Lawrence suggested a potion to make Juliet seem dead.")
+            journal.addLine("@str@Father Lawrence suggested a potion\nto make Juliet seem dead.")
             journal.addLine("@str@He sent me to the Apothecary to have it made.")
         }
         if (stage >= SPOKEN_APOTHECARY) {
             journal.addLine("@str@The Apothecary asked me to find some Cadava berries.")
         }
         if (stage >= JULIET_CRYPT) {
-            journal.addLine("@str@I gave Juliet the potion. She asked me to explain the plan to Romeo.")
+            journal.addLine("@str@I gave Juliet the potion.\nShe asked me to explain the plan to Romeo.")
         }
         val next = when (stage) {
             NOT_STARTED -> listOf("@dbl@I can start by talking to @dre@Romeo@dbl@ in @dre@Varrock Square@dbl@.")
@@ -111,7 +111,7 @@ object RomeoJuliet {
                 player.bank.contains(MESSAGE) -> "@dbl@I should withdraw Juliet's message and take it to @dre@Romeo@dbl@."
                 else -> "@dbl@I should ask @dre@Juliet@dbl@ for another copy of her message."
             })
-            PASSED_MESSAGE -> listOf("@dbl@I should see @dre@Father Lawrence@dbl@ in the church in northeast Varrock.")
+            PASSED_MESSAGE -> listOf("@dbl@I should see @dre@Father Lawrence@dbl@\nin the church in northeast Varrock.")
             SPOKEN_FATHER -> listOf("@dbl@I need to speak to the @dre@Apothecary@dbl@ in southwest Varrock.")
             SPOKEN_APOTHECARY -> listOf(when {
                 player.inventory.contains(POTION) -> "@dbl@I should take the @dre@Cadava potion@dbl@ to Juliet."
@@ -121,7 +121,7 @@ object RomeoJuliet {
                 else -> "@dbl@I can find @dre@Cadava berries@dbl@ southeast of Varrock."
             })
             JULIET_CRYPT -> listOf("@dbl@I should tell @dre@Romeo@dbl@ the plan in Varrock Square.")
-            COMPLETE -> listOf("@str@Romeo came to the crypt, then left with Juliet's cousin Phillipa.", "", "@red@QUEST COMPLETE!",
+            COMPLETE -> listOf("@str@Romeo came to the crypt,\nthen left with Juliet's cousin Phillipa.", "", "@red@QUEST COMPLETE!",
                 "${progress.questPoints} Quest Points")
             else -> emptyList()
         }

@@ -59,21 +59,21 @@ object LegendsQuest {
         Skill.HERBLORE to 45, Skill.PRAYER to 42)
 
     private val milestones = linkedMapOf(
-        STARTED to "Radimus Erkle asked me to map Kharazi and bring back a gift.",
+        STARTED to "Radimus Erkle asked me to map Kharazi\nand bring back a gift.",
         MAPPED_JUNGLE to "I completed the map of the Kharazi Jungle.",
-        RECEIVED_BULLROARER to "A Jungle Forester copied my map and gave me a bull roarer.",
-        AGREED_TO_RESCUE to "Gujuo asked me to free Ungadulu and get the Yommi seeds.",
+        RECEIVED_BULLROARER to "A Jungle Forester copied my map\nand gave me a bull roarer.",
+        AGREED_TO_RESCUE to "Gujuo asked me to free Ungadulu\nand get the Yommi seeds.",
         FOUND_CAVES to "I found the crevice into the shaman caves.",
         LEARNED_ABOUT_WATER to "Sacred water can put out the flames around Ungadulu.",
         DEFEATED_FIRST_DEMON to "I freed Ungadulu from Nezikchened's possession.",
         GERMINATED_SEEDS to "I germinated the Yommi seeds in sacred water.",
-        LEARNED_ABOUT_SOURCE to "Gujuo told me to look for the spring below the shaman caves.",
+        LEARNED_ABOUT_SOURCE to "Gujuo told me to look for the spring\nbelow the shaman caves.",
         ENTERED_LOWER_CAVE to "I descended the winch into the Viyeldi caves.",
         PLACED_CRYSTAL to "I placed the glowing heart crystal in the recess.",
         DEFEATED_SECOND_DEMON to "I defeated Nezikchened at the source of the spring.",
         COLLECTED_SACRED_WATER to "I collected fresh sacred water from the source.",
         COLLECTED_TOTEM to "I made a totem from the trunk of a sacred Yommi tree.",
-        REPLACED_TOTEM to "I defeated Nezikchened and replaced the corrupted totem.",
+        REPLACED_TOTEM to "I defeated Nezikchened\nand replaced the corrupted totem.",
         RECEIVED_GILDED_TOTEM to "Gujuo gave me a gilded totem for the Legends' Guild.",
         RETURNED_TO_RADIMUS to "I gave Radimus the completed map and the gilded totem."
     )
@@ -163,7 +163,7 @@ object LegendsQuest {
         DEFEATED_SECOND_DEMON -> "I should move the boulder and fill my blessed bowl."
         COLLECTED_SACRED_WATER -> "I must grow a Yommi tree and shape it into a totem."
         COLLECTED_TOTEM -> "I should use my new totem on the corrupted totem pole."
-        SUMMONED_FINAL_DEMON -> "I need to fight Nezikchened to drive him out of the jungle."
+        SUMMONED_FINAL_DEMON -> "I need to fight Nezikchened\nto drive him out of the jungle."
         DEFEATED_FINAL_DEMON -> "I can now replace the corrupted totem pole."
         REPLACED_TOTEM -> "I should call Gujuo to tell him about the new totem."
         RECEIVED_GILDED_TOTEM -> "I should take the map and gilded totem to Radimus."
