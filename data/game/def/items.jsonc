@@ -53,27 +53,27 @@
   {
     "id": 20, // Cog
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 21, // Cog
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 22, // Cog
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 23, // Cog
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 24, // Rat poison
     "weight": 0.1,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 30, // Bucket of wax
@@ -241,9 +241,25 @@
     "tradeable": true
   },
   {
+    "id": 271, // Pressure gauge
+    "tradeable": false
+  },
+  {
+    "id": 274, // Poisoned fish food
+    "tradeable": false
+  },
+  {
+    "id": 275, // Key
+    "tradeable": false
+  },
+  {
+    "id": 276, // Rubber tube
+    "tradeable": false
+  },
+  {
     "id": 277, // Oil can
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 278, // Cattleprod
@@ -1180,12 +1196,20 @@
   {
     "id": 775, // Cooking gauntlets
     "weight": 0.2,
-    "tradeable": true
+    "tradeable": false
+  },
+  {
+    "id": 776, // Goldsmith gauntlet
+    "tradeable": false
+  },
+  {
+    "id": 777, // Chaos gauntlets
+    "tradeable": false
   },
   {
     "id": 778, // Steel gauntlets
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 779, // Crest part
@@ -2548,9 +2572,53 @@
     "tradeable": true
   },
   {
+    "id": 1535, // Map part
+    "tradeable": false
+  },
+  {
+    "id": 1536, // Map part
+    "tradeable": false
+  },
+  {
+    "id": 1537, // Map part
+    "tradeable": false
+  },
+  {
+    "id": 1538, // Crandor map
+    "tradeable": false
+  },
+  {
     "id": 1540, // Anti-dragon shield
     "weight": 5.4,
     "tradeable": true
+  },
+  {
+    "id": 1542, // Maze key
+    "tradeable": false
+  },
+  {
+    "id": 1543, // Key
+    "tradeable": false
+  },
+  {
+    "id": 1544, // Key
+    "tradeable": false
+  },
+  {
+    "id": 1545, // Key
+    "tradeable": false
+  },
+  {
+    "id": 1546, // Key
+    "tradeable": false
+  },
+  {
+    "id": 1547, // Key
+    "tradeable": false
+  },
+  {
+    "id": 1548, // Key
+    "tradeable": false
   },
   {
     "id": 1549, // Stake
@@ -2565,7 +2633,7 @@
   {
     "id": 1580, // Ice gloves
     "weight": 0.2,
-    "tradeable": false
+    "tradeable": true
   },
   {
     "id": 1581, // Blamish snail slime
