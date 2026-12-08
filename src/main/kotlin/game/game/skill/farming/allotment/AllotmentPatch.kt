@@ -34,11 +34,8 @@ class AllotmentPatch(location: AllotmentPatchLocation) : FarmingPatch(location) 
         flowerPatch = patches[flowerPatchLocation] as? FlowerPatch
     }
 
-    /**
-     * The crop is protected when the flower patch of the same farming area holds what protects it, see
-     * [AllotmentSeed.flowerProtection].
-     */
     override fun isProtected(): Boolean {
+        if (super.isProtected()) return true
         val seed = crop as? AllotmentSeed ?: return false
         val protection = flowerPatch?.protection() ?: return false
         return protection in seed.flowerProtection

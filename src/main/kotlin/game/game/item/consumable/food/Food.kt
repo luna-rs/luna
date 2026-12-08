@@ -239,6 +239,9 @@ enum class Food(val heal: Int,
     TUNA(heal = 10,
          delay = 3,
          id = 361),
+    FIELD_RATION(heal = 10,
+                 delay = 3,
+                 id = 7934),
     PINEAPPLE_PIZZA(heal = 11,
                     delay = 3,
                     id = 2301, id2 = 2303),
@@ -653,6 +656,14 @@ enum class Food(val heal: Int,
               delay = 3,
               id = 2162) {
         override fun consumeMessage(name: String) = "You eat the king worm. They're a bit chewy."
+        override fun healMessage(name: String): String? = null
+    },
+    CHOCOLATEY_MILK(heal = 4,
+                    delay = 3,
+                    id = 1977,
+                    leftover = 1925,
+                    sound = Sound.LIQUID) {
+        override fun consumeMessage(name: String) = "You drink the chocolatey milk."
         override fun healMessage(name: String): String? = null
     },
     CUP_OF_TEA(heal = 3,

@@ -1,9 +1,12 @@
 package io.luna.game.persistence;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.Skill;
 import io.luna.game.model.mob.attr.Attribute;
 
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -23,17 +26,86 @@ public final class SqlGameSerializer extends GameSerializer {
     }
 
     @Override
+    protected boolean hasProtectedBankPins(World world) throws IOException {
+        try (var connection = world.getConnectionPool().take();
+             var query = connection.prepareStatement("""
+                     SELECT 1 FROM main
+                     WHERE JSON_UNQUOTE(JSON_EXTRACT(json_data, ?)) LIKE ?
+                        OR JSON_UNQUOTE(JSON_EXTRACT(json_data, ?)) LIKE ?
+                     LIMIT 1
+                     """)) {
+            query.setString(1, "$.attributes.\"" + BankPinCredential.ACTIVE + "\"");
+            query.setString(2, BankPinCredential.VERSION + "%");
+            query.setString(3, "$.attributes.\"" + BankPinCredential.PENDING + "\"");
+            query.setString(4, BankPinCredential.VERSION + "%");
+            try (var results = query.executeQuery()) {
+                return results.next();
+            }
+        } catch (SQLException e) {
+            throw new IOException("Could not check saved bank PINs in the game database.", e);
+        }
+    }
+
+    @Override
+    protected boolean hasIpHashes(World world) throws IOException {
+        try (var connection = world.getConnectionPool().take();
+             var query = connection.prepareStatement("""
+                     SELECT 1 FROM main WHERE JSON_CONTAINS_PATH(json_data, 'one', '$.last_ip_hash', '$.lastIpHash') LIMIT 1
+                     """);
+             var results = query.executeQuery()) {
+            return results.next();
+        } catch (SQLException e) {
+            throw new IOException("Could not check saved IP hashes in the game database.", e);
+        }
+    }
+
+    @Override
+    void migrateIpAddresses(World world, IpAddressHash hasher) throws IOException {
+        try (var connection = world.getConnectionPool().take()) {
+            connection.setAutoCommit(false);
+            try (var query = connection.prepareStatement("""
+                    SELECT id, json_data FROM main
+                    WHERE JSON_CONTAINS_PATH(json_data, 'one', '$.last_ip', '$.lastIp', '$.last_ip_hash', '$.lastIpHash')
+                    FOR UPDATE
+                    """);
+                 var update = connection.prepareStatement("UPDATE main SET json_data = ? WHERE id = ?");
+                 var results = query.executeQuery()) {
+                while (results.next()) {
+                    // MySQL's binary JSON representation reorders nested keys and rounds number text.
+                    var data = JsonParser.parseString(results.getString("json_data")).getAsJsonObject();
+                    hasher.verifySavedHashes(data);
+                    if (IpAddressHash.hasLegacyFields(data)) {
+                        hasher.migrateSavedFields(data);
+                        update.setString(1, data.toString());
+                        update.setInt(2, results.getInt("id"));
+                        update.addBatch();
+                    }
+                }
+                update.executeBatch();
+                connection.commit();
+            } catch (SQLException | IOException | RuntimeException e) {
+                rollbackAfterFailure(connection, e);
+                throw e;
+            }
+            connection.setAutoCommit(true);
+        } catch (SQLException e) {
+            throw new IOException("Could not migrate saved IP addresses in the game database.", e);
+        }
+    }
+
+    @Override
     public PlayerData loadPlayer(World world, String username) {
         PlayerData data = null;
         try (var connection = world.getConnectionPool().take();
-             var loadData = connection.prepareStatement("SELECT bot, json_data FROM main WHERE username = ?;")) {
+             var loadData = connection.prepareStatement("SELECT id, bot, json_data FROM main WHERE username = ?;")) {
             loadData.setString(1, username);
 
             try (var results = loadData.executeQuery()) {
                 if (results.next()) {
-                    boolean isBot = results.getBoolean("bot");
                     String jsonData = results.getString("json_data");
                     data = Attribute.getGsonInstance().fromJson(jsonData, PlayerData.class);
+                    data.isBot = results.getBoolean("bot");
+                    data.databaseId = results.getInt("id");
                 }
             }
         } catch (Exception e) {
@@ -44,18 +116,39 @@ public final class SqlGameSerializer extends GameSerializer {
 
     @Override
     public void savePlayer(World world, String username, PlayerData data) {
+        savePlayer(world, username, data, null);
+    }
+
+    @Override
+    void savePlayer(World world, String username, PlayerData data, JsonObject json) {
+        int previousDatabaseId = data.databaseId;
         try (var connection = world.getConnectionPool().take()) {
             connection.setAutoCommit(false);
             try {
                 if (data.databaseId == -1) {
-                    saveNewPlayer(connection, username, data);
-                } else {
-                    saveExistingPlayer(connection, data);
+                    // A preceding snapshot may have created the account after this snapshot was taken.
+                    try (var findId = connection.prepareStatement("SELECT id FROM main WHERE username = ?;")) {
+                        findId.setString(1, username);
+                        try (var results = findId.executeQuery()) {
+                            if (results.next()) {
+                                data.databaseId = results.getInt("id");
+                            }
+                        }
+                    }
                 }
-            } finally {
-                connection.setAutoCommit(true);
+                if (data.databaseId == -1) {
+                    saveNewPlayer(connection, username, data, json);
+                } else {
+                    saveExistingPlayer(connection, data, json);
+                }
+                connection.commit();
+            } catch (Exception failure) {
+                rollbackAfterFailure(connection, failure);
+                throw failure;
             }
+            connection.setAutoCommit(true);
         } catch (Exception e) {
+            data.databaseId = previousDatabaseId;
             throw new RuntimeException(username + "'s data could not be saved.", e);
         }
     }
@@ -106,9 +199,10 @@ public final class SqlGameSerializer extends GameSerializer {
      * @param connection The connection.
      * @param username The username.
      * @param data The player's data.
+     * @param json The original JSON during recovery.
      * @throws SQLException If any errors occur.
      */
-    private void saveNewPlayer(Connection connection, String username, PlayerData data) throws SQLException {
+    private void saveNewPlayer(Connection connection, String username, PlayerData data, JsonObject json) throws SQLException {
         try (var insertPlayer = connection.prepareStatement("INSERT INTO main (username, password, bot, rights, json_data) VALUES (?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS);
              var insertSkills = connection.prepareStatement("INSERT INTO skills (id,attack_xp,attack_level,defence_xp,defence_level,strength_xp,strength_level,hitpoints_xp,hitpoints_level," +
                      "ranged_xp,ranged_level,prayer_xp,prayer_level,magic_xp,magic_level,cooking_xp,cooking_level,woodcutting_xp,woodcutting_level,fletching_xp,fletching_level,fishing_xp,fishing_level," +
@@ -122,7 +216,9 @@ public final class SqlGameSerializer extends GameSerializer {
             insertPlayer.setBoolean(3, data.isBot);
             insertPlayer.setString(4, data.rights.name());
             insertPlayer.setString(5, "[]");
-            insertPlayer.executeUpdate();
+            if (insertPlayer.executeUpdate() < 1) {
+                throw new SQLException("The player row was not inserted.");
+            }
 
             // Get database ID.
             int databaseId = -1;
@@ -132,32 +228,23 @@ public final class SqlGameSerializer extends GameSerializer {
                 }
             }
             if (databaseId == -1) {
-                connection.rollback();
-                return;
+                throw new SQLException("The player insert returned no row ID.");
             }
 
             // Insert player data to the skills table.
             insertSkills.setInt(1, databaseId);
             addSkillParameters(2, data.skills, insertSkills);
             if (insertSkills.executeUpdate() < 1) {
-                connection.rollback();
-                return;
+                throw new SQLException("The player skill row was not inserted.");
             }
 
             // Update json data with database ID.
             data.databaseId = databaseId;
-            updateJsonData.setString(1, Attribute.getGsonInstance().toJson(data));
+            updateJsonData.setString(1, snapshotJson(data, json));
             updateJsonData.setInt(2, databaseId);
             if (updateJsonData.executeUpdate() < 1) {
-                connection.rollback();
-                return;
+                throw new SQLException("The player snapshot was not initialized.");
             }
-
-            // Commit transaction.
-            connection.commit();
-        } catch (Exception e) {
-            connection.rollback();
-            throw new IllegalStateException(e);
         }
     }
 
@@ -166,9 +253,10 @@ public final class SqlGameSerializer extends GameSerializer {
      *
      * @param connection The connection.
      * @param data The player's data.
+     * @param json The original JSON during recovery.
      * @throws SQLException If any errors occur.
      */
-    private void saveExistingPlayer(Connection connection, PlayerData data) throws SQLException {
+    private void saveExistingPlayer(Connection connection, PlayerData data, JsonObject json) throws SQLException {
         try (var updatePlayer = connection.prepareStatement("UPDATE main SET password = ?, rights = ?, json_data = ? WHERE id = ?;", Statement.RETURN_GENERATED_KEYS);
              var updateSkills = connection.prepareStatement("UPDATE skills SET attack_xp = ?,attack_level = ?,defence_xp = ?,defence_level = ?,strength_xp = ?,strength_level = ?,hitpoints_xp = ?,hitpoints_level = ?," +
                      "ranged_xp = ?,ranged_level = ?,prayer_xp = ?,prayer_level = ?,magic_xp = ?,magic_level = ?,cooking_xp = ?,cooking_level = ?,woodcutting_xp = ?,woodcutting_level = ?,fletching_xp = ?,fletching_level = ?,fishing_xp = ?,fishing_level = ?," +
@@ -178,26 +266,43 @@ public final class SqlGameSerializer extends GameSerializer {
             // Update player data in the main table.
             updatePlayer.setString(1, data.password);
             updatePlayer.setString(2, data.rights.name());
-            updatePlayer.setString(3, Attribute.getGsonInstance().toJson(data));
+            updatePlayer.setString(3, snapshotJson(data, json));
             updatePlayer.setInt(4, data.databaseId);
             if (updatePlayer.executeUpdate() < 1) {
-                connection.rollback();
-                return;
+                throw new SQLException("The player snapshot was not updated.");
             }
 
             // Update player data in the skills table.
             int index = addSkillParameters(1, data.skills, updateSkills);
             updateSkills.setInt(index, data.databaseId);
             if (updateSkills.executeUpdate() < 1) {
-                connection.rollback();
-                return;
+                throw new SQLException("The player skill row was not updated.");
             }
+        }
+    }
 
-            // Commit transaction.
-            connection.commit();
-        } catch (Exception e) {
+    private static String snapshotJson(PlayerData data, JsonObject json) {
+        if (json == null) {
+            return Attribute.getGsonInstance().toJson(data);
+        }
+        json.addProperty("database_id", data.databaseId);
+        return json.toString();
+    }
+
+    /**
+     * Resolves a failed save before changing autocommit, or discards the connection if rollback fails.
+     */
+    private static void rollbackAfterFailure(Connection connection, Exception failure) {
+        try {
             connection.rollback();
-            throw new IllegalStateException(e);
+            connection.setAutoCommit(true);
+        } catch (Exception cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+            try {
+                connection.abort(Runnable::run);
+            } catch (Exception abortFailure) {
+                failure.addSuppressed(abortFailure);
+            }
         }
     }
 

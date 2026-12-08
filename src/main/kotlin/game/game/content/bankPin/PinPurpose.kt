@@ -20,6 +20,11 @@ enum class PinPurpose(val heading: String, val forgettable: Boolean) {
     SETTINGS("Please enter your FOUR DIGIT PIN using the buttons below.", true),
 
     /**
+     * Authorizing a single password change.
+     */
+    PASSWORD_CHANGE("Please enter your BANK PIN to change your password.", false),
+
+    /**
      * Choosing a new PIN.
      */
     NEW_PIN("Please enter your NEW PIN using the buttons below.", false),

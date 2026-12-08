@@ -10,6 +10,7 @@ import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.webwalk.plan.BankAccess
 import api.attr.Attr
 import api.attr.getValue
@@ -96,11 +97,11 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
         private const val WATCH_LIMIT_TICKS = 30L
 
         /**
-         * Shortest and longest pumping burst, in ticks, for a pumper with no gauge reader. A chosen range wide
-         * enough that a burst sometimes overheats the furnace.
+         * Shortest and longest pumping burst, in ticks, for a pumper nobody is watching. A chosen range: from the
+         * pump call, the longest burst carries the heat just past the green band, so a burst sometimes overheats.
          */
-        private const val BURST_MIN_TICKS = 4
-        private const val BURST_MAX_TICKS = 8
+        private const val BURST_MIN_TICKS = 2
+        private const val BURST_MAX_TICKS = 4
         private var Bot.nextAttempt by Attr.long()
 
         private fun defer(bot: Bot) { bot.nextAttempt = System.currentTimeMillis() + 15 * 60_000L }
@@ -190,7 +191,7 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             return null
         }
 
-        private fun pendingWork(bot: Bot): Boolean = BlastFurnace.totalBars(bot) > 0 || oreWork(bot)
+        internal fun pendingWork(bot: Bot): Boolean = BlastFurnace.totalBars(bot) > 0 || oreWork(bot)
 
         /**
          * Reports ore still moving on the belt or enough loaded ore for another bar.
@@ -396,6 +397,8 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             prepared = false
         }
         if (role != Role.SMELTER || pendingWork()) return retireSupplies()
+        if (trainingGoal == SKILL_SMITHING)
+            BotTrainingSupplies.remember(bot, SKILL_SMITHING, BlastFurnace.ingredients(selectedBar), carriedBatch = true)
         val purchase = supplyPlan
         if (purchase == null && plan() != null) return true
         val acquisition = purchase ?: BlastFurnaceSupplies.create(bot, selectedBar, tools(bot, role),
@@ -525,33 +528,32 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
     }
 
     /**
-     * Whether this bot or a smelter in the room has ore to smelt or bars to take.
-     */
-    private fun furnaceInUse(): Boolean = pendingWork() || BlastFurnaceCrew.members(bot).any {
-        it.role == Role.SMELTER && it.arrived && pendingWork(it.bot)
-    }
-
-    /**
      * Whether this bot should check the gauge now: a furnace in use with no recent reading, more often while
      * someone pumps.
      */
     private fun gaugeDue(): Boolean {
         val interval = if (BlastFurnace.operator(bot, BlastFurnaceWorkAction.Role.PUMP) != null)
             PUMPING_WATCH_TICKS else WATCH_TICKS
-        return furnaceInUse() && BlastFurnaceCrew.call(bot, interval - 1) == null
+        return BlastFurnace.hasSmeltingWork(bot) && BlastFurnaceCrew.call(bot, interval - 1) == null
     }
 
     /**
-     * Pumps on a fresh "pump" call until the reader calls stop. A pumper with no reader pumps one short burst and
-     * then checks the gauge itself, so a long burst can overheat the furnace.
+     * Pumps on a fresh "pump" call until the reader calls stop. A pumper nobody has read the gauge for since it
+     * started pumps one short burst and then checks the gauge itself, so a long burst can overheat the furnace.
      */
     private suspend fun pump(): Boolean {
-        val start = world.currentTick
+        val clicked = world.currentTick
         val burst = rand(BURST_MIN_TICKS, BURST_MAX_TICKS)
-        val result = click(BlastFurnace.PUMP, 9090) && waitFor(3.seconds) { operating() } && waitFor(20.seconds) {
-            !valid() || !operating() || BlastFurnace.damage(bot) != null ||
-                BlastFurnaceCrew.call(bot)?.let { it.tick > start && it.call != Call.PUMP } == true ||
-                !BlastFurnaceCrew.readerNearby(bot) && world.currentTick - start >= burst
+        var result = click(BlastFurnace.PUMP, 9090) && waitFor(3.seconds) { operating() }
+        if (result) {
+            // The burst counts from the first pumping tick, not the click, since the walk to the pump can be long.
+            val start = world.currentTick
+            result = waitFor(20.seconds) {
+                val latest = BlastFurnaceCrew.call(bot)
+                !valid() || !operating() || BlastFurnace.damage(bot) != null ||
+                    latest != null && latest.tick > clicked && latest.call != Call.PUMP ||
+                    (latest == null || latest.tick <= start) && world.currentTick - start >= burst
+            }
         }
         pumpedUntil = world.currentTick
         stepOff()
@@ -763,7 +765,7 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             BlastFurnace.operator(bot, BlastFurnaceWorkAction.Role.PUMP).let { it == null || it === bot }) {
             val heard = BlastFurnaceCrew.call(bot)?.takeIf { it.tick > pumpedUntil }
             if (heard?.call == Call.PUMP) return pump()
-            if (heard == null && !BlastFurnaceCrew.readerNearby(bot) && furnaceInUse()) return readGauge()
+            if (heard == null && !BlastFurnaceCrew.readerNearby(bot) && BlastFurnace.hasSmeltingWork(bot)) return readGauge()
         }
         if (handles(Role.PEDALS) && BlastFurnace.hasBeltWork(bot) &&
             BlastFurnace.operator(bot, BlastFurnaceWorkAction.Role.PEDALS).let { it == null || it === bot }) {

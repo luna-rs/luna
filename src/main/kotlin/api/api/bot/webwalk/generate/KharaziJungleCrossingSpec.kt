@@ -10,7 +10,7 @@ import io.luna.game.model.Direction
 /**
  * Generates the source's two-tile jungle cuts from actual revision-377 tree/bush placements. Each cardinal
  * direction follows KharaziJungle.destination exactly; reverse traversal has the same native tool checks.
- * Source quest admission remains unchanged, including its existing Legends placeholder.
+ * Both directions are open to anyone with the native cutting tools.
  *
  * @author lare96
  */

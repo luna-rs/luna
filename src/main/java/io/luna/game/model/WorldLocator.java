@@ -1,6 +1,7 @@
 package io.luna.game.model;
 
 import io.luna.game.model.chunk.Chunk;
+import io.luna.game.model.chunk.ChunkManager;
 import io.luna.game.model.chunk.ChunkRepository;
 import io.luna.game.model.item.GroundItem;
 import io.luna.game.model.mob.Mob;
@@ -10,8 +11,10 @@ import io.luna.game.model.object.GameObject;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
@@ -38,6 +41,88 @@ public final class WorldLocator {
      * Default maximum tile distance for nearest-entity searches (ten chunks).
      */
     private static final int DEFAULT_NEAREST_DISTANCE = Chunk.SIZE * 10;
+
+    /**
+     * Lazily gathers mob candidates for each viewer chunk and plane during a single synchronization pass.
+     *
+     * @author lare96
+     */
+    static final class VisibilityCache {
+
+        /**
+         * The chunk repositories cover every plane, so include the viewer's plane in the cache key.
+         *
+         * @author lare96
+         */
+        private record ChunkPlane(Chunk chunk, int plane) {}
+
+        private final ChunkManager chunks;
+        private final Map<ChunkPlane, VisibilityCandidates> byChunkAndPlane = new HashMap<>();
+
+        VisibilityCache(ChunkManager chunks) {
+            this.chunks = chunks;
+        }
+
+        VisibilityCandidates candidatesFor(Position position) {
+            var key = new ChunkPlane(position.getChunk(), position.getZ());
+            return byChunkAndPlane.computeIfAbsent(key, this::collectCandidates);
+        }
+
+        private VisibilityCandidates collectCandidates(ChunkPlane key) {
+            var candidates = new VisibilityCandidates();
+            int radius = radiusForDistance(Position.VIEWING_DISTANCE);
+
+            // Cover the full view from any tile in this chunk, in the same order as find().
+            for (int x = -radius; x <= radius; x++) {
+                for (int y = -radius; y <= radius; y++) {
+                    ChunkRepository repository = chunks.load(key.chunk().translate(x, y));
+                    collectOnPlane(repository.getAll(EntityType.PLAYER), key.plane(), candidates.players);
+                    collectOnPlane(repository.getAll(EntityType.NPC), key.plane(), candidates.npcs);
+                }
+            }
+            return candidates;
+        }
+
+        private static <T extends Mob> void collectOnPlane(Set<T> mobs, int plane, List<T> candidates) {
+            for (T mob : mobs) {
+                if (mob.getPosition().getZ() == plane) {
+                    candidates.add(mob);
+                }
+            }
+        }
+    }
+
+    /**
+     * Ordered candidates shared by viewers in the same chunk and plane. Each viewer gets its own filtered lists
+     * for the packet workers.
+     *
+     * @author lare96
+     */
+    static final class VisibilityCandidates {
+
+        private final List<Player> players = new ArrayList<>();
+        private final List<Npc> npcs = new ArrayList<>();
+
+        List<Player> visiblePlayersFor(Player player) {
+            return filterVisible(players, player);
+        }
+
+        List<Npc> visibleNpcsFor(Player player) {
+            return filterVisible(npcs, player);
+        }
+
+        private static <T extends Mob> List<T> filterVisible(List<T> candidates, Player player) {
+            Position position = player.getPosition();
+            List<T> visible = new ArrayList<>();
+            for (T mob : candidates) {
+                if (mob.getPosition().isWithinDistance(position, Position.VIEWING_DISTANCE) &&
+                        mob.isViewableFrom(player)) {
+                    visible.add(mob);
+                }
+            }
+            return visible;
+        }
+    }
 
     /**
      * The world being searched.
@@ -872,7 +957,7 @@ public final class WorldLocator {
      * @param distance The tile distance to convert.
      * @return The chunk radius required to cover that distance.
      */
-    private int radiusForDistance(int distance) {
+    private static int radiusForDistance(int distance) {
         return Math.floorDiv(distance, Chunk.SIZE) + 1;
     }
 }

@@ -7,16 +7,18 @@ import api.predef.ext.*
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.skill.farming.Farming
 import game.skill.farming.Farming.storedTools
+import game.skill.farming.toolLeprechaun.CropNoting
 import game.skill.farming.toolLeprechaun.StorableTool
 import game.skill.farming.toolLeprechaun.ToolLeprechaunInterface
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
+import io.luna.game.model.item.ItemContainer
 import io.luna.game.model.mob.bot.Bot
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Exchanges genuinely owned farming supplies through the native tool-leprechaun NPC and storage interface.
+ * Exchanges farming supplies and notes carried crops through the native Tool Leprechaun.
  * Storage stays in Farming's persisted varbits; this helper never changes quantities or watering-can doses itself.
  * Scripts supply their normal action-safety predicate, which is checked after travel and before every exchange.
  *
@@ -61,13 +63,30 @@ class BotFarmingActionHandler(private val bot: Bot, private val handler: BotActi
          * Whether a supplied visit must retrieve something before the normal bank/inventory lifecycle can start.
          */
         fun needsStorage(bot: Bot, items: List<Item>): Boolean = items.any { portableStock(bot, it.id) < it.amount }
+
+        /**
+         * Orders noteable crops by the slots they save, provided they can make room for the next harvest.
+         */
+        internal fun cropsToNote(inventory: ItemContainer, output: Item): List<Int> {
+            val needed = inventory.computeSpaceFor(output) - inventory.computeRemainingSize()
+            if (needed <= 0) return emptyList()
+            val candidates = inventory.filterNotNull().filterNot { it.isDynamic }.groupBy { it.id }
+                .mapNotNull { (id, items) ->
+                    val noteId = CropNoting.noteId(items.first()) ?: return@mapNotNull null
+                    val count = inventory.computeNonDynamicAmountForId(id)
+                    val saved = items.size - inventory.computeSpaceFor(Item(noteId, count))
+                    (id to saved).takeIf { saved > 0 }
+                }
+            if (candidates.sumOf { it.second } < needed) return emptyList()
+            return candidates.sortedByDescending { it.second }.map { it.first }
+        }
     }
 
     /**
      * Finds a live leprechaun near a mapped plot, including its ordinary wandering range.
      */
-    private fun leprechaun(zone: SubZone) = world.locator.findNpcs(zone.inside, 32) {
-        it.id == 3021 && it.state == EntityState.ACTIVE && it.position.z == zone.inside.z
+    private fun leprechaun(zone: SubZone) = bot.world.locator.findNpcs(zone.inside, 32) {
+        it.id == CropNoting.TOOL_LEPRECHAUN_ID && it.state == EntityState.ACTIVE && it.position.z == zone.inside.z
     }.minByOrNull { bot.position.computeLongestDistance(it.position) }
 
     /**
@@ -140,6 +159,34 @@ class BotFarmingActionHandler(private val bot: Bot, private val handler: BotActi
                 if (ToolLeprechaunInterface::class in bot.overlays) handler.widgets.clickCloseInterface()
             }
         } == true
+
+    /**
+     * Uses loose crops on a nearby leprechaun until the next harvest fits, checking each exchange through inventory.
+     */
+    suspend fun noteProduce(zone: SubZone, output: Item, allowed: () -> Boolean): Boolean = withTimeoutOrNull(20.seconds) {
+        if (!allowed()) return@withTimeoutOrNull false
+        val inventory = bot.inventory
+        val crops = cropsToNote(inventory, output)
+        if (crops.isEmpty()) return@withTimeoutOrNull false
+        val npc = leprechaun(zone)?.takeIf { bot.position.isViewable(it) } ?: return@withTimeoutOrNull false
+        val canExchange = { allowed() && npc.state == EntityState.ACTIVE && bot.position.z == npc.position.z }
+        for (id in crops) {
+            if (!canExchange()) return@withTimeoutOrNull false
+            val selected = inventory.withIndex().firstOrNull { (_, item) -> item?.id == id && !item.isDynamic } ?: continue
+            val noteId = CropNoting.noteId(selected.value) ?: continue
+            val count = inventory.computeNonDynamicAmountForId(id)
+            val expectedNotes = inventory.computeNonDynamicAmountForId(noteId).toLong() + count
+            if (expectedNotes > Int.MAX_VALUE) continue
+            val exchanged = {
+                allowed() && inventory.computeNonDynamicAmountForId(id) == 0 &&
+                    inventory.computeNonDynamicAmountForId(noteId).toLong() == expectedNotes
+            }
+            if (!handler.inventory.useItem(id, selected.index).onNpc(npc, canExchange) ||
+                (!exchanged() && !waitFor(3.seconds, exchanged))) return@withTimeoutOrNull false
+            if (inventory.hasSpaceFor(output)) return@withTimeoutOrNull true
+        }
+        false
+    } == true
 
     /**
      * Puts carried farming tools, empty buckets and unused fertilizer away at a nearby leprechaun after a plot

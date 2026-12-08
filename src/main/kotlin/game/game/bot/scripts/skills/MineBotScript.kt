@@ -1,7 +1,11 @@
 package game.bot.scripts.skills
 
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.memory.BotPlacesMemory
+import api.bot.script.rememberCrowding
+import api.bot.script.BotAim
 import api.bot.script.BotScriptData
+import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.skill.SkillingBotScript
@@ -39,6 +43,7 @@ import io.luna.game.model.`object`.GameObject
 import java.util.*
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -82,6 +87,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
         Style.BALANCED -> MiningVoice.BALANCED
     }
     override val targetSearchTimeout = behavior.searchTimeout
+    override val resource = BotPlacesMemory.Resource.ROCKS
     override val crowdedSearchLimit = behavior.crowdedSearchLimit
     override val reuseTargetOptions = false
 
@@ -97,6 +103,8 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
     private var frustrations = 0
     private var dropFailures = 0
     private var attemptedRock: GameObject? = null
+    /** Set when mining starts, until the bot has noticed that it stopped. */
+    private var noticePending = false
     private var attemptExperience = 0.0
     private var profitOreContext: ProfitOrePickupContext? = null
     private val coalTrucks = CoalTruckMining(bot, handler) { !isTerminated() && !isPaused() }
@@ -404,6 +412,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
                 bot.personality.intelligence, bot.personality.dexterity)
             if (!ignoresGas) {
                 MiningRandomEvents.cancelContinuation(bot, gas)
+                noticePending = false
                 return true
             }
         }
@@ -411,6 +420,14 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
         BotConversations.tick(bot)
         if (bot.actions.first(MineOreAction::class.java) != null) return true
         finishMiningAttempt()
+        if (noticePending) {
+            noticePending = false
+            val reaction = behavior.reactionTicks()
+            if (reaction > 0) {
+                delay(600.milliseconds * reaction)
+                return true
+            }
+        }
         val coalMine = activeZone == SubZone.COAL_TRUCKS_MINE ||
                 activeZone == null && originalZones.firstOrNull() == SubZone.COAL_TRUCKS_MINE
         if (!powerMining && Ore.COAL in ores && coalMine && CoalTrucks.storedCoal(bot) >= CoalTrucks.CAPACITY)
@@ -428,11 +445,13 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
     override suspend fun beforeLeavingZone(): Boolean {
         BotConversations.cancel(bot)
         profitOreContext = null
-        // Leaving from inside the mine with time left means the rock search gave up, not the session ending.
+        // Leaving from inside the mine with time left means the rock search gave up, not the session ending. It is only
+        // packed if others are mining it: alone, the bot was waiting on respawns or couldn't reach a rock.
         val zone = activeZone
-        if (zone != null && duration > Duration.ZERO && !forceBanking && zone.area.contains(bot.position)) {
-            bot.lastFullMine = FullMine(zone)
-            bot.log("Leaving $zone without a free rock; skipping it for ${FullMine.SKIP_FOR}.")
+        if (zone != null && duration > Duration.ZERO && !forceBanking && zone.area.contains(bot.position) &&
+            visibleMiners().keys.any { zone.area.contains(it) }) {
+            bot.rememberCrowding(zone, BotPlacesMemory.Resource.ROCKS)
+            bot.log("Leaving $zone without a free rock while others mine it; remembering it as packed.")
         }
         if (!powerMining && Ore.COAL in ores && (zone == SubZone.COAL_TRUCKS_MINE || coalTrucks.haulPending) &&
             (CoalTrucks.storedCoal(bot) > 0 || coalTrucks.haulPending) && coalTrucks.ready()) {
@@ -508,6 +527,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
             behavior.settle()
             attemptedRock = target
             attemptExperience = experience
+            noticePending = true
             MiningArguments.consider(bot, target)
             if (bot.actions.first(MineOreAction::class.java) == null) finishMiningAttempt()
             if (behavior.style == Style.MEAN && (visibleMiners()[target.position] ?: 0) > 0)
@@ -586,6 +606,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
     }
 
     override suspend fun completed() {
+        if (BotAim.ownsStep(bot, this)) return
         if (powerMining || ores.all { it in setOf(Ore.GEM_ROCK, Ore.LIMESTONE, Ore.SANDSTONE, Ore.GRANITE) }) return
         // Chance to queue a smelting, smithing, or runecrafting script.
         if (rand(bot.personality.intelligence) || bot.personality.isDextrous) {

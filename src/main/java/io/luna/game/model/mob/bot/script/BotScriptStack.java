@@ -272,6 +272,17 @@ public final class BotScriptStack {
     }
 
     /**
+     * Removes a completed owner's script without dropping scripts from other activities.
+     *
+     * @param script The specific script the owner is ending.
+     */
+    public void discard(BotScript script) {
+        if (buffer.remove(script)) {
+            script.stop();
+        }
+    }
+
+    /**
      * Pushes a new script to the head of the buffer and pauses the current script.
      * <p>
      * Use this for urgent scripts that should override the bot's current activity, such as emergency banking, fleeing,

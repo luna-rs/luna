@@ -3,8 +3,8 @@ package game.skill.cooking.cookFood
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
-import api.predef.*
 import api.bot.isRealBot
+import api.predef.cooking
 import engine.bot.economy.BotProductionMetrics
 import game.skill.cooking.prepareFood.IncompleteFood
 import io.luna.game.model.EntityState
@@ -15,16 +15,18 @@ import io.luna.game.model.mob.Player
 import io.luna.game.task.Task
 
 /**
- * Advances dynamic unfermented wines in the inventory and bank of a [Player] once per game tick.
- * Each wine retains its persisted counter and becomes a jug of wine after twenty ticks, awarding the
- * preparation recipe experience once. Empty slots and unrelated items do not keep this task alive.
- * The task stops when no pending dynamic wine remains, or when the player becomes inactive.
+ * Ferments wines in the inventory and bank of a [Player], awarding Cooking experience for each jug.
+ * Newly mixed wines use their own persisted twenty-tick timer. Jugs whose timers were lost to older
+ * deposits are ready to finish on the first tick.
  *
  * @author lare96
  */
 class FermentWineTask(val plr: Player) : Task(false, 1) {
 
     companion object {
+
+        private const val FERMENT_TICKS = 20
+        private const val FINISHED_WINE_ID = 1993
 
         /**
          * How many ticks this wine has been fermenting for.
@@ -33,27 +35,32 @@ class FermentWineTask(val plr: Player) : Task(false, 1) {
     }
 
     /**
-     * Advances the wine in [container] at [index], returning whether it still needs more ticks.
-     * Finished wines are replaced through the container setter so inventory listeners observe the conversion.
+     * Advances the wine in [container] at [index], returning whether fermentation is still pending.
      */
     private fun advanceWine(item: Item?, container: ItemContainer, index: Int): Boolean {
-        if (item != null && item.id == 1995 && item is DynamicItem) {
-            if (++item.wineFermentCounter >= 20) {
-                item.wineFermentCounter = 0
-                // Route finished wine through the container API so it merges into
-                // an existing ordinary stack instead of consuming another slot.
-                // If the container is genuinely full with no matching stack,
-                // retain the dynamic wine and retry on the next tick.
-                if (container.add(Item(1993))) {
-                    container[index] = null
-                    if (plr.isRealBot()) BotProductionMetrics.recordConversion(1995, 1L, 1993, 1L)
-                    plr.cooking.addExperience(IncompleteFood.UNFERMENTED_WINE.exp)
-                    return false
-                }
-                return true
-            }
-            return true
+        val recipe = IncompleteFood.UNFERMENTED_WINE
+        if (item?.id != recipe.id) return false
+
+        if (item is DynamicItem && item.wineFermentCounter < FERMENT_TICKS) {
+            item.wineFermentCounter++
+            if (item.wineFermentCounter < FERMENT_TICKS) return true
         }
+
+        val wine = Item(FINISHED_WINE_ID, item.amount)
+        when (container.computeSpaceFor(wine)) {
+            Int.MAX_VALUE -> return true
+            0 -> {
+                if (!container.add(wine)) return true
+                container[index] = null
+            }
+            // Reuse the original slot for a new bank stack or a loose inventory jug.
+            else -> container[index] = wine
+        }
+
+        if (plr.isRealBot()) {
+            BotProductionMetrics.recordConversion(recipe.id, item.amount.toLong(), wine.id, wine.amount.toLong())
+        }
+        plr.cooking.addExperience(recipe.exp * item.amount)
         return false
     }
 

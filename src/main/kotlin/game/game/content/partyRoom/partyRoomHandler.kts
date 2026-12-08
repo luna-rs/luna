@@ -29,25 +29,38 @@ class PartyPeteAction(private val npc: Npc) : Action<Npc>(npc, ActionType.STRONG
         )
     }
 
+    private var lastDropPartyAnnouncement: String? = null
+
     override fun run(): Boolean {
         // Every 3 ticks, never completes.
         npc.animation(Animation(if (rand().nextBoolean()) 866 else 862))
 
-        when (PartyRoom.option) {
+        val option = PartyRoom.option
+        if (option !== DropPartyOption && lastDropPartyAnnouncement != null) {
+            lastDropPartyAnnouncement = null
+            npc.speak("The balloon drops have finished!")
+            return false
+        }
+
+        when (option) {
             null -> {}
             DropPartyOption -> {
                 val secondsLeft = DropPartyOption.secondsLeft ?: return false
-                npc.speak(when {
-                              secondsLeft == 0 -> "The drop party has started! Everyone come join!"
-                              secondsLeft < 60 -> "The drop party is starting in $secondsLeft seconds!"
-                              secondsLeft < 3600 -> "The drop party is starting in ${secondsLeft / 60} minutes!"
-                              else -> "The drop party is starting soon!"
-                          })
+                val announcement = when {
+                    secondsLeft == 0 -> "The drop party has started! Everyone come join!"
+                    secondsLeft == 1 -> "The drop party is starting in 1 second!"
+                    secondsLeft == 60 -> "The drop party is starting in 1 minute!"
+                    else -> "The drop party is starting in $secondsLeft seconds!"
+                }
+                if (announcement != lastDropPartyAnnouncement) {
+                    lastDropPartyAnnouncement = announcement
+                    npc.speak(announcement)
+                }
             }
 
             else -> {
                 if (rand(4) == 0) {
-                    npc.speak(MESSAGES.random()(PartyRoom.option!!.description))
+                    npc.speak(MESSAGES.random()(option.description))
                 }
             }
         }

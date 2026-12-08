@@ -6,6 +6,7 @@ import com.google.common.collect.UnmodifiableIterator;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import engine.bot.coordinator.Minigame;
 import engine.bot.gear.BotGearSet;
 import io.luna.game.model.def.ItemDefinition;
 import io.luna.game.model.def.WantedItemDefinition;
@@ -15,6 +16,7 @@ import io.luna.game.model.mob.Skill;
 import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplate;
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType;
+import io.luna.game.model.mob.bot.memory.BotPeopleMemory;
 import io.luna.util.GsonUtils;
 import io.luna.util.RandomUtils;
 
@@ -56,13 +58,18 @@ public final class BotPreference {
      * from the supplied personality when not explicitly configured.
      */
     public static final class Builder {
+
+        /**
+         * The maximum number of preferred skills kept when they are generated from the personality.
+         */
+        private static final int MAX_GENERATED_SKILLS = 5;
+
         private final BotPersonality personality;
         private final BotPersonalityManager personalityManager;
         private final Map<BotActivity, Double> activities = new HashMap<>();
         private final Set<Integer> skills = new HashSet<>();
         private final Map<Integer, WantedItemDefinition> wantedItems = new HashMap<>();
         private final Set<BotGearSet> gear = new HashSet<>();
-        private final Map<String, Double> playerFeelings = new HashMap<>();
 
         private BotPkPreference pk;
 
@@ -146,18 +153,6 @@ public final class BotPreference {
         }
 
         /**
-         * Sets a player's initial feeling, clamped to {@code 0.0..1.0}.
-         *
-         * @param username The player's username.
-         * @param feeling The feeling value to store.
-         * @return This builder for chaining.
-         */
-        public Builder setFeelingsFor(String username, double feeling) {
-            playerFeelings.put(username, Math.min(1.0, Math.max(feeling, 0.0)));
-            return this;
-        }
-
-        /**
          * Copies activity weights from a predefined personality template.
          * <p>
          * Existing weights for matching activities are overwritten without random variance.
@@ -210,7 +205,8 @@ public final class BotPreference {
          * Generates preferred skills from the personality unless explicit skills were added.
          * <p>
          * Personality traits may select overlapping skill IDs. If none are selected, two to four
-         * IDs are drawn without replacement from {@link Skill#IDS}.
+         * IDs are drawn without replacement from {@link Skill#IDS}. {@link #build()} trims a larger
+         * set to {@link #MAX_GENERATED_SKILLS}.
          *
          * @return A mutable set of preferred skill IDs.
          */
@@ -355,7 +351,9 @@ public final class BotPreference {
         /**
          * Builds a preference profile from the current builder state.
          * <p>
-         * Preferred skills and gear are generated only when their builder sets are empty.
+         * Preferred skills and gear are generated only when their builder sets are empty. Generated skills
+         * are trimmed at random to {@link #MAX_GENERATED_SKILLS} after the skiller and PK build filters, so
+         * strong personalities do not prefer nearly every skill.
          *
          * @return A new {@link BotPreference} instance.
          */
@@ -370,14 +368,18 @@ public final class BotPreference {
                     new HashMap<>(activities),
                     new HashSet<>(generateSkills()),
                     new HashMap<>(wantedItems),
-                    new HashSet<>(generateGear()),
-                    new HashMap<>(playerFeelings));
+                    new HashSet<>(generateGear()));
             preference.pk = skiller ? null : pk != null ? pk :
                     personality.getType() == PersonalityTemplateType.PKER ||
                     preference.likesActivity(BotActivity.PKING) ? BotPkPreference.generate(null) : null;
             if (skiller) preference.skills.removeIf(Skill::isCombatSkill);
             else if (preference.pk != null) preference.skills.removeIf(id ->
                     Skill.isCombatSkill(id) && preference.pk.build().targetLevel(id) == 1);
+            if (skills.isEmpty() && preference.skills.size() > MAX_GENERATED_SKILLS) {
+                List<Integer> kept = new ArrayList<>(preference.skills);
+                Collections.shuffle(kept);
+                preference.skills.retainAll(kept.subList(0, MAX_GENERATED_SKILLS));
+            }
             return preference;
         }
     }
@@ -393,6 +395,25 @@ public final class BotPreference {
      * Saved profiles replace the builder's provisional profile when an account is restored.
      */
     private BotPkPreference pk;
+
+    /**
+     * The native minigame this account regularly returns to.
+     */
+    private Minigame favoriteMinigame;
+
+    /**
+     * Gets the account's dedicated minigame, if it has one.
+     */
+    public Minigame getFavoriteMinigame() {
+        return favoriteMinigame;
+    }
+
+    /**
+     * Updates the account's dedicated minigame after a successful selection or permanent completion.
+     */
+    public void setFavoriteMinigame(Minigame favoriteMinigame) {
+        this.favoriteMinigame = favoriteMinigame;
+    }
 
     /**
      * One-off introductory allowance and PK detour cooldown, independent of the permanent account build.
@@ -507,14 +528,6 @@ public final class BotPreference {
     private final Set<BotGearSet> gear;
 
     /**
-     * The mutable feelings toward players, keyed by username.
-     * <p>
-     * A value of {@code 0.0} represents strong dislike, {@code 0.5} neutrality, and {@code 1.0}
-     * strong approval. Unknown players are treated as neutral by {@link #getFeelingsToward(String)}.
-     */
-    private final Map<String, Double> playerFeelings;
-
-    /**
      * Creates a preference profile from the supplied collections.
      * <p>
      * Inserts default general-activity and general-profit weights and missing default wanted items into the
@@ -524,17 +537,16 @@ public final class BotPreference {
      * @param skills The preferred skill IDs.
      * @param wantedItems The wanted-item definitions, keyed by item ID.
      * @param gear The preferred gear sets.
-     * @param playerFeelings The player feelings, keyed by username.
      */
     public BotPreference(Map<BotActivity, Double> activities,
                          Set<Integer> skills,
                          Map<Integer, WantedItemDefinition> wantedItems,
-                         Set<BotGearSet> gear,
-                         Map<String, Double> playerFeelings) {
+                         Set<BotGearSet> gear) {
 
         // New and legacy profiles participate in general activities unless an explicit weight is provided.
         activities.putIfAbsent(BotActivity.GENERAL_ACTIVITIES, 0.25);
         activities.putIfAbsent(BotActivity.GENERAL_PROFIT, 0.30);
+        activities.putIfAbsent(BotActivity.GENERAL_PRODUCTION, 0.65);
 
         // Load default wanted items.
         for (WantedItemDefinition def : WantedItemDefinition.DEFAULT) {
@@ -545,14 +557,13 @@ public final class BotPreference {
         this.skills = skills;
         this.wantedItems = wantedItems;
         this.gear = gear;
-        this.playerFeelings = playerFeelings;
     }
 
     /**
      * Serializes this preference profile into JSON.
      * <p>
-     * Saves activity weights, preferred skills and gear, custom wanted-item definitions, explicit shopping requests,
-     * and player feelings. Unchanged wanted-item defaults are restored during construction.
+     * Saves activity weights, preferred skills and gear, custom wanted-item definitions and explicit shopping
+     * requests. Unchanged wanted-item defaults are restored during construction.
      * The associated bot is not serialized.
      *
      * @return The JSON representation of this preference profile.
@@ -608,18 +619,12 @@ public final class BotPreference {
         gear.forEach(it -> gearJson.add(it.name()));
         preferences.add("gear", gearJson);
 
-        // Serialize feelings towards players.
-        JsonArray playerFeelingsJson = new JsonArray();
-        for (var entry : playerFeelings.entrySet()) {
-            JsonObject feelingsJson = new JsonObject();
-            feelingsJson.addProperty("username", entry.getKey());
-            feelingsJson.addProperty("feeling", entry.getValue());
-            playerFeelingsJson.add(feelingsJson);
-        }
-        preferences.add("player_feelings", playerFeelingsJson);
         preferences.add("pk", pk == null ? com.google.gson.JsonNull.INSTANCE : pk.save());
         preferences.add("scavenging", scavenging.save());
         preferences.add("runeRunning", runeRunning.save());
+        if (favoriteMinigame != null) {
+            preferences.addProperty("favoriteMinigame", favoriteMinigame.name());
+        }
         return preferences;
     }
 
@@ -640,8 +645,9 @@ public final class BotPreference {
     /**
      * Loads saved preferences into the existing collections.
      * <p>
-     * Saved entries are merged without clearing current values. Wanted items lacking a minimum
-     * field are skipped; missing priority or tags use their respective default values. Unchanged
+     * Saved preferred skills and gear replace the current ones. Other saved entries are merged without
+     * clearing current values. Wanted items lacking a minimum field are skipped; missing priority or
+     * tags use their respective default values. Unchanged
      * definitions in legacy saves reuse the shared defaults. Explicit shopping requests are restored separately;
      * older saves without that field do not activate their catalogue entries.
      *
@@ -649,6 +655,9 @@ public final class BotPreference {
      */
     public void load(JsonObject object) {
         newAccountInitialized = true;
+        JsonElement favorite = object.get("favoriteMinigame");
+        favoriteMinigame = favorite != null && favorite.isJsonPrimitive() && favorite.getAsJsonPrimitive().isString()
+                ? Minigame.fromSave(favorite.getAsString()) : null;
         scavenging = object.has("scavenging") && object.get("scavenging").isJsonObject()
                 ? BotScavengingPreference.load(object.getAsJsonObject("scavenging")) : new BotScavengingPreference(0);
         runeRunning = object.has("runeRunning") && object.get("runeRunning").isJsonObject()
@@ -658,6 +667,7 @@ public final class BotPreference {
             scavenging.completeIntroduction();
         }
         // Deserialize activities and their weightings.
+        activities.put(BotActivity.GENERAL_PRODUCTION, 0.65);
         JsonArray activitiesJson = object.getAsJsonArray("activities");
         for (JsonElement activityJson : activitiesJson) {
             JsonObject activityJsonObj = activityJson.getAsJsonObject();
@@ -666,7 +676,9 @@ public final class BotPreference {
             activities.put(activity, weight);
         }
 
-        // Deserialize preferred skills and gear, wanted items, and feelings towards players.
+        // Deserialize preferred skills and gear, and wanted items.
+        // A returning bot is built with a throwaway personality, whose rolled favourites would pile up on each login.
+        skills.clear();
         object.getAsJsonArray("skills").forEach(it -> skills.add(it.getAsInt()));
         object.getAsJsonArray("wanted_items").forEach(it -> {
             JsonObject itemJson = it.getAsJsonObject();
@@ -696,11 +708,8 @@ public final class BotPreference {
                 }
             });
         }
+        gear.clear();
         object.getAsJsonArray("gear").forEach(it -> gear.add(BotGearSet.valueOf(it.getAsString())));
-        object.getAsJsonArray("player_feelings").forEach(it -> {
-            JsonObject feelingsJson = it.getAsJsonObject();
-            playerFeelings.put(feelingsJson.get("username").getAsString(), feelingsJson.get("feeling").getAsDouble());
-        });
         // load() runs after PlayerData restores the actual personality and skills.
         if (object.has("pk")) {
             pk = object.get("pk").isJsonNull() ? null : BotPkPreference.load(object.getAsJsonObject("pk"));
@@ -863,28 +872,17 @@ public final class BotPreference {
     }
 
     /**
-     * Gets the stored feeling toward a player, defaulting to {@code 0.5}.
+     * Gets the current feeling toward a player, defaulting to {@code 0.5}.
+     * <p>
+     * Feelings are held by the bot's {@link BotPeopleMemory}, which also changes them. A value of {@code 0.0}
+     * represents strong dislike, {@code 0.5} neutrality, and {@code 1.0} strong approval, and a feeling drifts back
+     * toward {@code 0.5} as it fades.
      *
      * @param username The player's username.
-     * @return The stored feeling value, or {@code 0.5} if no entry exists.
+     * @return The feeling value, or {@code 0.5} if the bot holds nothing about them.
      */
     public double getFeelingsToward(String username) {
-        return playerFeelings.getOrDefault(username, 0.5);
-    }
-
-    /**
-     * Adjusts the feeling toward a player, clamping the result to {@code 0.0..1.0}.
-     * <p>
-     * Players without a stored feeling begin at {@code 0.5}.
-     *
-     * @param username The player's username.
-     * @param amount The amount to add to the existing feeling.
-     */
-    public void adjustFeelingsToward(String username, double amount) {
-        playerFeelings.compute(username, (k, v) -> {
-            double current = v == null ? 0.5 : v;
-            return Math.max(0.0, Math.min(1.0, current + amount));
-        });
+        return bot == null ? BotPeopleMemory.NEUTRAL : bot.getMemory().getPeople().feeling(username);
     }
 
     /**
@@ -1137,12 +1135,14 @@ public final class BotPreference {
     }
 
     /**
-     * Gets the mutable player-feeling map.
+     * Gets the current feeling toward every player the bot does not feel neutral about.
+     * <p>
+     * The map is a copy taken from the bot's {@link BotPeopleMemory}.
      *
      * @return The player feeling values keyed by username.
      */
     public Map<String, Double> getPlayerFeelings() {
-        return playerFeelings;
+        return bot == null ? Map.of() : bot.getMemory().getPeople().feelings();
     }
 
 

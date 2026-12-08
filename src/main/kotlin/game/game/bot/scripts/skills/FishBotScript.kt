@@ -3,9 +3,13 @@ package game.bot.scripts.skills
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotPotionSupport
 import api.bot.action.BotPotionTrip
-import api.bot.action.FoodSupplyAcquisition
+import api.bot.script.BotAim
 import api.bot.script.ProfitGatheringGoal
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
+import api.bot.action.trading.BotTradeManager
+import api.bot.action.trading.NativeOutputDemand
+import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.social.SocialBotScript
 import engine.bot.speech.BotConversationPool.ConversationSpeech
@@ -19,6 +23,8 @@ import com.google.common.collect.ImmutableSetMultimap
 import com.google.gson.JsonObject
 import engine.bot.coordinator.skill.CookingScriptFactory
 import game.bot.scripts.GiantMoleTrip
+import game.bot.scripts.trading.NativeProductionSaleScript
+import game.bot.scripts.trading.TradeBotScript
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.skill.fishing.catchFish.Fish
 import game.skill.fishing.catchFish.CatchFishAction
@@ -111,6 +117,11 @@ class FishBotScript(
         private const val SPOT_CLICK_ATTEMPTS = 3
 
         /**
+         * The most fish a saved food-reserve catch may still aim for.
+         */
+        private const val MAX_RESERVE_CATCH = 100
+
+        /**
          * Maps each fishing tool to the NPC fishing spots that use it as their first-click action.
          */
         val FIRST_CLICK_SPOTS: ImmutableSetMultimap<Tool, Int> = buildSpots { it.firstOption }
@@ -152,12 +163,16 @@ class FishBotScript(
 
             var gatherKarambwanBait = false
             var reserveCatchTarget = 0
+            var bycatchLanded = 0
+            var bycatchOpeningStock = 0
 
             override fun load(data: JsonObject) {
                 super.load(data)
                 tool = Tool.valueOf(data.get("tool").asString)
                 gatherKarambwanBait = data.get("gatherKarambwanBait")?.asBoolean ?: false
-                reserveCatchTarget = data.get("reserveCatchTarget")?.asInt?.coerceIn(0, FoodSupplyAcquisition.TARGET) ?: 0
+                reserveCatchTarget = data.get("reserveCatchTarget")?.asInt?.coerceIn(0, MAX_RESERVE_CATCH) ?: 0
+                bycatchLanded = data.get("bycatchLanded")?.asInt?.coerceAtLeast(0) ?: 0
+                bycatchOpeningStock = data.get("bycatchOpeningStock")?.asInt?.coerceAtLeast(0) ?: 0
             }
 
             override fun save(data: JsonObject) {
@@ -165,6 +180,10 @@ class FishBotScript(
                 data.addProperty("tool", tool.name)
                 data.addProperty("gatherKarambwanBait", gatherKarambwanBait)
                 if (reserveCatchTarget > 0) data.addProperty("reserveCatchTarget", reserveCatchTarget)
+                if (bycatchLanded > 0) {
+                    data.addProperty("bycatchLanded", bycatchLanded)
+                    data.addProperty("bycatchOpeningStock", bycatchOpeningStock)
+                }
             }
         }
     }
@@ -173,7 +192,24 @@ class FishBotScript(
      * Restores a Fishing script from saved script data.
      */
     constructor(bot: Bot, data: FishData) :
-        this(bot, data.tool, data.duration, data.zones, data.gatherKarambwanBait, data.reserveCatchTarget)
+        this(bot, data.tool, data.duration, data.zones, data.gatherKarambwanBait, data.reserveCatchTarget) {
+        bycatchLanded = data.bycatchLanded
+        bycatchOpeningStock = data.bycatchOpeningStock
+    }
+
+    private var bycatchLanded = 0
+    private var bycatchOpeningStock = 0
+
+    /**
+     * Measures freshly landed harpoon bycatch without including the fish already owned when it arrives.
+     */
+    internal fun recordHarpoonBycatch(fish: Fish) {
+        val goal = profitGathering ?: return
+        if (selectedTool != Tool.HARPOON || fish.id == goal.itemId || bycatchLanded == Int.MAX_VALUE) return
+        if (bycatchLanded == 0)
+            bycatchOpeningStock = (BotTradeManager.transferableAmount(bot, fish.id) - 1).coerceAtLeast(0)
+        bycatchLanded++
+    }
 
     /**
      * All NPC ids that can be fished using [selectedTool].
@@ -250,6 +286,8 @@ class FishBotScript(
     private fun usefulFishingPotion(): Boolean = !gatherKarambwanBait && reserveCatchTarget == 0 && bot.fishing.staticLevel < 99 &&
         duration >= 2.minutes && selectedTool.fish.any { it.level <= bot.fishing.staticLevel + 3 }
 
+    private var attemptedBaitTrade = false
+
     override fun prepareOptionalSuppliesAtStart(): Boolean = usefulFishingPotion() &&
         Potion.FISHING_POTION.doses.none { bot.inventory.contains(it) } && BotPotionSupport.owns(bot, Potion.FISHING_POTION)
 
@@ -262,7 +300,18 @@ class FishBotScript(
             }
         }
         val baitId = baitId
-        if (baitId != null && baitId !in bot.itemTracker) {
+        if (trainingGoal == SKILL_FISHING)
+            BotTrainingSupplies.remember(bot, SKILL_FISHING, listOfNotNull(baitId?.let { Item(it, 50) }))
+        val needsBait = baitId != null && !(selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id in bot.inventory)
+        if (baitId != null && needsBait && ProfitGatheringGoal.physical(bot, baitId) == 0L) {
+            if (!attemptedBaitTrade && profitGathering == null && reserveCatchTarget == 0) {
+                attemptedBaitTrade = true
+                val deadline = System.currentTimeMillis() + 60_000L
+                TradeBotScript.buySpecific(bot, baitId, 100, deadline)?.let {
+                    bot.scriptStack.pushHead(it)
+                    return
+                }
+            }
             bot.log("We do not have the required bait to use this tool.")
             stop()
             if (profitGathering != null || reserveCatchTarget > 0) return
@@ -276,10 +325,17 @@ class FishBotScript(
             return
         }
 
-        if (baitId != null && (!handler.banking.withdraw(Item(baitId, minOf(250, bot.bank.computeAmountForId(baitId)))) ||
-            baitId !in bot.inventory)) {
-            stop()
-            return
+        if (baitId != null && needsBait && baitId !in bot.inventory) {
+            val note = itemDef(baitId).notedId.orElse(-1)
+            if (note >= 0 && note in bot.inventory && !handler.banking.deposit(Item(note, bot.inventory.computeAmountForId(note)))) {
+                stop()
+                return
+            }
+            val amount = minOf(250, bot.bank.computeAmountForId(baitId))
+            if (amount < 1 || !handler.banking.withdrawUnnoted(Item(baitId, amount)) || baitId !in bot.inventory) {
+                stop()
+                return
+            }
         }
         if (usefulFishingPotion() && bot.inventory.computeRemainingSize() >= 8) {
             val budget = BotPotionSupport.skillingBudget(bot)
@@ -402,6 +458,8 @@ class FishBotScript(
         data.tool = selectedTool
         data.gatherKarambwanBait = gatherKarambwanBait
         data.reserveCatchTarget = reserveCatchTarget
+        data.bycatchLanded = bycatchLanded
+        data.bycatchOpeningStock = bycatchOpeningStock
         return data
     }
 
@@ -409,6 +467,7 @@ class FishBotScript(
      * Reuses net fishing for bait and keeps the original activity's remaining time budget across both legs.
      */
     private fun queueBaitGathering() {
+        if (BotAim.ownsStep(bot, this)) return
         val remaining = remainingDuration()
         if (continuationQueued || remaining <= Duration.ZERO) return
         continuationQueued = true
@@ -420,11 +479,35 @@ class FishBotScript(
      * Resumes only after real bait was caught; a failed or empty detour cannot recursively repeat itself.
      */
     private fun queueVesselFishing() {
+        if (BotAim.ownsStep(bot, this)) return
         val remaining = remainingDuration()
         if (continuationQueued || remaining <= Duration.ZERO || bot.itemTracker.count(Fish.KARAMBWANJI.id) == 0) return
         continuationQueued = true
         bot.scriptStack.softPushHead(FishBotScript(bot, Tool.KARAMBWAN_VESSEL, remaining,
             mutableListOf(SubZone.KARAMJA_KARAMBWAN_FISHING)))
+    }
+
+    internal fun fundedHarpoonBycatch(goal: ProfitGatheringGoal): BotScript? {
+        if (selectedTool != Tool.HARPOON || bycatchLanded == 0) return null
+        val fish = selectedTool.fish.first { it.id != goal.itemId }
+        val owned = BotTradeManager.transferableAmount(bot, fish.id)
+        val available = minOf(bycatchLanded, (owned - bycatchOpeningStock).coerceAtLeast(0),
+            BotTradeManager.saleableAmount(bot, fish.id))
+        if (available == 0) return null
+        val now = System.currentTimeMillis()
+        val (amount, price) = NativeOutputDemand.depth(bot, fish.id, now).mapNotNull { depth ->
+            val quantity = minOf(available, depth.quantity)
+            if (BotTradeManager.hasNativeSaleStock(bot, fish.id, quantity) &&
+                depth.unitPrice >= (BotTradeManager.MINIMUM_OFFER_VALUE + quantity - 1L) / quantity)
+                quantity to depth.unitPrice else null
+        }.maxByOrNull { it.first } ?: return null
+        return NativeProductionSaleScript.createForOutput(bot, UUID.randomUUID().toString(), fish.id,
+            amount, price, now + 5.minutes.inWholeMilliseconds)
+    }
+
+    override fun completedProfitGathering(goal: ProfitGatheringGoal) {
+        if (!BotAim.ownsStep(bot, this)) fundedHarpoonBycatch(goal)?.let(bot.scriptStack::softPushHead)
+        super.completedProfitGathering(goal)
     }
 
     override suspend fun completed() {
@@ -433,7 +516,8 @@ class FishBotScript(
             queueVesselFishing()
             return
         }
-        // Chance to queue a fletching script.
+        if (BotAim.ownsStep(bot, this)) return
+        // Chance to queue a cooking script.
         if (rand(bot.personality.intelligence) || bot.personality.isDextrous) {
             val script = CookingScriptFactory.getScript(bot, bot.cooking.staticLevel, mutableListOf(), randBoolean())
             bot.scriptStack.pushTail(script, 2)

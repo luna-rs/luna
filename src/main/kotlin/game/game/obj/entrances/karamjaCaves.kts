@@ -2,6 +2,8 @@ package game.obj.entrances
 
 import api.predef.*
 import api.predef.ext.*
+import game.content.legendsQuest.LegendsQuest
+import game.content.shiloVillage.ShiloTombs
 import game.skill.Skills
 import io.luna.game.model.Direction
 import io.luna.game.model.Position
@@ -14,28 +16,8 @@ import io.luna.game.model.`object`.GameObject
  */
 val BEND_DOWN = Animation(827)
 
-// The rocks into the jungle cave in the north of Karamja (Jungle Potion), and the hand holds back out.
-object2(2584) {
-    plr.newDialogue()
-        .text("You search the rocks... You find an entrance into some caves.")
-        .options("Yes, I'll enter the cave.", {
-            it.newDialogue()
-                .text("You decide to enter the caves. You climb down several steep rock",
-                      "faces into the cavern below.")
-                .then { p -> p.move(Position(2830, 9520)) }
-                .open()
-        }, "No thanks, I'll give it a miss.", {
-            it.newDialogue().text("You decide to stay where you are!").open()
-        })
-        .title("Would you like to enter the caves?")
-        .open()
-}
-object1(2585) {
-    plr.newDialogue()
-        .text("You attempt to climb the rocks back out.")
-        .then { it.move(Position(2823, 3120)) }
-        .open()
-}
+object2(JungleCave.ENTRANCE) { JungleCave.enter(plr) }
+object1(JungleCave.EXIT) { JungleCave.leave(plr) }
 
 /**
  * [plr] tries to crawl through the crevice into the shaman caves (Legends' Quest).
@@ -66,11 +48,10 @@ fun crawlIntoShamanCaves(plr: Player) {
              { plr.sendMessage("After some time, you find a small cave opening... and walk through.") }, null, null)
 }
 
-// The rocks into the shaman caves (Legends' Quest).
-// TODO Once Legends' Quest is added, the rocks only show the crevice once the player has agreed to rescue Ungadulu
-//  ("You search the rocks but you see nothing significant..."), and the first time they find it "...at first.".
+// Anyone can search for the entrance. Gujuo's directions also make the discovery a quest milestone.
 for (rocks in 2900..2902) {
     object1(rocks) {
+        LegendsQuest.advance(plr, LegendsQuest.AGREED_TO_RESCUE, LegendsQuest.FOUND_CAVES)
         plr.newDialogue()
             .text("You see that there is a small crevice that you may be able to crawl", "though. Would you like to " +
                 "try to crawl through, it looks quite an", "enclosed area?")
@@ -95,8 +76,6 @@ for (exit in listOf(2903, 2904)) {
 }
 
 // The rocks into the Tomb of Bervirius (Shilo Village), and the climbing rocks back out.
-// TODO Once Shilo Village is added, searching only finds the crawl-way once the tattered scroll has been read ("You
-//  find nothing of significance. And it does look quite scary."), and the first entry moves the quest on.
 object1(2234) { plr.newDialogue().text("These rocks look like they have been stacked uniformly.").open() }
 object2(2234) {
     plr.newDialogue()
@@ -141,6 +120,7 @@ fun crawlIntoTomb(plr: Player) {
                 .text("You struggle through the narrow crevice in the rocks.")
                 .then { p ->
                     p.move(Position(2760, 9389))
+                    ShiloTombs.enterBervirius(p)
                     p.newDialogue().text("And drop to your feet into a narrow underground corridor.").open()
                 }
                 .open()
@@ -161,65 +141,4 @@ object1(2236) {
     }
     Entrances.sequence(plr, { plr.sendMessage("You manage to climb back out again!") }, null,
              { plr.move(Position(2764, 2976)) }, null, { plr.walking.addStep(Direction.EAST) })
-}
-
-// Ah Za Rhoon, the fissure under the mound of earth (Shilo Village).
-// TODO Once Shilo Village is added, the mound has to be dug with a spade, lit with a candle or torch and roped before
-//  the fissure can be climbed into. Players who have already done that see the roped fissure, as here.
-for (id in listOf(2217, 2218, 2219)) {
-    object1(id) { seeFissure(plr, gameObject, enter = false) }
-    object2(id) { seeFissure(plr, gameObject, enter = true) }
-}
-
-/**
- * The roped fissure under the mound of earth.
- */
-val ROPED_FISSURE = 2219
-
-/**
- * Shows [plr] the roped fissure at [mound], and asks whether to climb in if they're searching it.
- */
-fun seeFissure(plr: Player, mound: GameObject, enter: Boolean) {
-    if (mound.id != ROPED_FISSURE) {
-        Entrances.replace(mound, ROPED_FISSURE, 50)
-    }
-    val dialogue = plr.newDialogue()
-    if (!enter) {
-        dialogue.text("You see a small fissure in the granite that you might just be able to",
-                      "crawl through. You can see that a rope is attached nearby.").open()
-        return
-    }
-    dialogue.text("You see a small fissure in the granite that you might just be able to",
-                  "crawl through. You can see that a rope is attached nearby. Do you",
-                  "want to try to crawl through the fissure?")
-        .options("Yes, I'll give it a go!", { climbIntoFissure(it) },
-                 "No thanks, I'm having second thoughts.", {
-                     it.newDialogue().text("You think better of attempting to squeeze into the fissure.")
-                         .then { p -> p.speak("It looks very dangerous, and dark... Scary!") }.open()
-                 })
-        .title("Climb into the fissure?")
-        .open()
-}
-
-/**
- * [plr] climbs down into Ah Za Rhoon.
- */
-fun climbIntoFissure(plr: Player) {
-    plr.overlays.closeWindows()
-    if (plr.agility.level < 32) {
-        Entrances.sequence(plr, null, { plr.sendMessage("You need a level 32 agility to attempt this.") })
-        return
-    }
-    Entrances.sequence(plr, null, {
-        plr.sendMessage("You start to contort your body...")
-        plr.move(Position(2922, 3000))
-    }, {
-        plr.sendMessage("With some difficulty you manage to push yourself through the small crack in")
-        plr.sendMessage("the rock.")
-        plr.animation(BEND_DOWN)
-    }, {
-        plr.sendMessage("You cleverly use the rope to slowly lower yourself to the floor.")
-        plr.agility.addExperience(3.0)
-        plr.move(Position(2898, 9401))
-    })
 }

@@ -1,7 +1,5 @@
 package api.bot.action
 
-import api.bot.action.trading.BotFoodDemand
-import api.bot.action.trading.BotTradeIntentions
 import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.waitFor
 import api.bot.SuspendableCondition
@@ -13,6 +11,7 @@ import api.bot.script.recentEscape
 import api.predef.*
 import api.predef.ext.*
 import engine.bank.Banking
+import engine.bank.QuestBank
 import engine.controllers.Controllers.inWilderness
 import game.npc.spawn.wilderness.WildernessCapeNoting
 import game.player.item.consume.food.Food
@@ -419,7 +418,7 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
      * be selected until the requested amount is satisfied or no more matching food remains.
      *
      * When [retry] is enabled and no food matches the requested heal range, the bank is scanned again without heal
-     * restrictions. If no withdrawal succeeds, the bot's preferred food is added to its wanted-item list.
+     * restrictions.
      *
      * @param amount The number of food items to withdraw.
      * @param minimumHeal The minimum permitted heal amount.
@@ -434,7 +433,6 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
         retry: Boolean = true
     ): Boolean {
         var currentAmount = amount.coerceAtLeast(1)
-        val previousFood = bot.inventory.filterNotNull().filter { it.id in Food.ID_TO_FOOD }.sumOf { it.amount }
 
         fun resolveWithdrawList(min: Int, max: Int): List<Item> {
             val withdraw = ArrayList<Item>()
@@ -470,18 +468,6 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
             if (withdraw(item)) {
                 success = true
             }
-        }
-
-        val requested = amount.coerceAtLeast(1)
-        val moved = (bot.inventory.filterNotNull().filter { it.id in Food.ID_TO_FOOD }.sumOf { it.amount } -
-            previousFood).coerceAtLeast(0)
-        if (!success || moved < requested || BotFoodDemand.active(bot)) {
-            val minimum = if (retry) 0 else minimumHeal
-            val carried = bot.inventory.filterNotNull().filter {
-                Food.ID_TO_FOOD[it.id]?.heal?.let { heal -> heal in minimum..maximumHeal } == true
-            }.sumOf { it.amount }
-            BotTradeIntentions.requestFood(bot, maxOf(requested, carried + (requested - moved).coerceAtLeast(0)),
-                minimum, maximumHeal)
         }
         return success
     }
@@ -553,36 +539,44 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
     /**
      * Opens a bank that the bot is at, a booth or a banker, by interacting with it.
      *
-     * Returns immediately if the bank is already open. Object interactions retain their direct-open fallback after a
-     * safe interface timeout. NPCs require the native bank window and use their second-click banking handler;
-     * cache action positions do not correspond to bot interaction numbers.
+     * Returns immediately if the bank is already open. Regular booths retain their direct-open fallback after a safe
+     * interface timeout. Quest banks and NPCs require their native bank window.
      *
      * @param bank The booth or banker.
      * @return `true` if the bank opened, or an object's safe direct-open fallback was executed.
      */
-    suspend fun open(bank: Entity): Boolean {
-        if (!ActionSafety.NON_COMBAT.await(bot)) return false
+    suspend fun open(bank: Entity, local: Boolean = false, allowed: () -> Boolean = { true }): Boolean {
+        if (!allowed() || !ActionSafety.NON_COMBAT.await(bot)) return false
+        val questBank = (bank as? GameObject)?.let { QuestBank.forObject(it.id) }
+        if (questBank?.passes(bot) == false) return false
         if (bot.bank.isOpen) {
             return true
         }
         bot.naturalDelay()
-        if (!ActionSafety.NON_COMBAT.await(bot)) return false
+        if (!ActionSafety.NON_COMBAT.await(bot) || !allowed()) return false
         bot.log("Opening bank.")
         val option = when (bank) {
-            is GameObject -> 2
+            is GameObject -> questBank?.option ?: 2
             // Native bankers register npc2; interaction 3 is attack, regardless of the cache action index.
             is Npc -> if (bankerAvailable(bank)) 2 else return false
             else -> throw IllegalStateException("Invalid bank entity type.")
         }
-        val interacted = handler.interactions.interact(option, bank)
-        if (!ActionSafety.NON_COMBAT.await(bot)) return false
+        val permitted = { allowed() && questBank?.passes(bot) != false }
+        val interacted = when {
+            local -> handler.interactions.interactLocally(option, bank, allowed = permitted)
+            questBank == null -> handler.interactions.interact(option, bank)
+            else -> handler.interactions.interact(option, bank, permitted)
+        }
+        if (!ActionSafety.NON_COMBAT.await(bot) || !permitted()) return false
         if (interacted) {
             if (bank is Npc && !bankerAvailable(bank, requireReach = true)) return false
             val opened = waitFor(3.seconds) {
-                bot.bank.isOpen || bank is Npc && !bankerAvailable(bank, requireReach = true)
+                bot.bank.isOpen || !permitted() ||
+                    bank is Npc && !bankerAvailable(bank, requireReach = true)
             }
-            if (!ActionSafety.NON_COMBAT.await(bot)) return false
+            if (!ActionSafety.NON_COMBAT.await(bot) || !permitted()) return false
             if (bank is Npc) return bot.bank.isOpen && bankerAvailable(bank, requireReach = true)
+            if (questBank != null) return bot.bank.isOpen && questBank.passes(bot)
             if (!opened) {
                 bot.bank.open()
             }

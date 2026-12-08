@@ -1,6 +1,7 @@
 package engine.controllers
 
 import api.bot.isRealBot
+import api.bot.social.BotWildernessLures
 
 import api.attr.Attr
 import api.predef.*
@@ -55,6 +56,7 @@ object WildernessLocatableController : PlayerAreaListener() {
     }
 
     override fun exit(plr: Player) {
+        BotWildernessLures.onWildernessExit(plr)
         plr.contextMenu.hide(OPTION_ATTACK)
         plr.overlays.closeWalkable()
         plr.wildernessLevel = 0

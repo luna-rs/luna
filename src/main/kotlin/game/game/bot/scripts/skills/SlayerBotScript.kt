@@ -8,9 +8,12 @@ import api.predef.*
 import api.predef.ext.*
 import com.google.gson.JsonObject
 import engine.bot.coordinator.skill.SlayerScriptFactory
+import game.bot.scripts.DruidPouchBotScript
+import game.bot.scripts.ElementalWorkshopBotScript
 import game.skill.slayer.ActiveSlayerTask
 import game.skill.slayer.Slayer.activeSlayerTask
 import game.skill.slayer.SlayerMaster
+import game.skill.slayer.SlayerTaskType
 import io.luna.game.model.Position
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
@@ -94,18 +97,24 @@ class SlayerBotScript private constructor(
         }
         val remaining = (deadline - System.currentTimeMillis()).milliseconds
         if (remaining <= Duration.ZERO) return true
-        val combat = SlayerScriptFactory.combatScript(bot, remaining)
-        if (combat == null) {
+        val preparation = when (task.task) {
+            SlayerTaskType.SHADE -> if (SlayerScriptFactory.hasLoadout(bot)) {
+                DruidPouchBotScript.select(bot, remaining)
+            } else null
+            SlayerTaskType.SKELETAL_WYVERN -> ElementalWorkshopBotScript.forShield(bot)
+            else -> null
+        }
+        val next = preparation ?: SlayerScriptFactory.combatScript(bot, remaining)
+        if (next == null) {
             bot.log("No supported, supply-ready camp for ${task.task}; preserving assignment and streak.")
             return true
         }
-        // softPushHead inserts immediately after us: queue continuation first, then combat before it.
+        // A supply errand does not count as a combat attempt.
+        val continuation = if (preparation == null) SlayerBotScript(bot, deadline, key(task), task.remaining)
+                           else SlayerBotScript(bot, deadline, previousTask, previousRemaining)
         dispatched = true
-        bot.scriptStack.softPushHead(SlayerBotScript(bot, deadline, key(task), task.remaining).also {
-            it.trainingGoal = trainingGoal
-        })
-        combat.trainingGoal = trainingGoal
-        bot.scriptStack.softPushHead(combat)
+        bot.scriptStack.softPushHead(continuation.also { it.trainingGoal = trainingGoal })
+        bot.scriptStack.softPushHead(next.also { it.trainingGoal = trainingGoal })
         return true
     }
 

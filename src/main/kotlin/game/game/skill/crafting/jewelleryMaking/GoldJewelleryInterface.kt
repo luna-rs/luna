@@ -13,7 +13,7 @@ import io.luna.net.msg.out.WidgetTextMessageWriter
  *
  * @author lare96
  */
-class GoldJewelleryInterface : StandardInterface(4161) {
+class GoldJewelleryInterface @JvmOverloads constructor(val perfectGold: Boolean = false) : StandardInterface(4161) {
 
     override fun onOpen(plr: Player) {
         val hasRingMould = plr.inventory.contains(GoldJewelleryTable.RINGS.mouldId)

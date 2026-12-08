@@ -10,8 +10,7 @@ import io.luna.game.model.mob.Player
 /**
  * Iban's staff charge balance and Underground Pass well recharge.
  * The revision-377 balance belongs to the player, so bank transfers and switching staves cannot refill it.
- * Accounts without saved charge data start with a full staff, preserving existing ownership while quest reward
- * handling is unfinished. A successful Iban Blast consumes one charge against NPCs or two against players,
+ * Accounts without saved charge data start with a full staff, preserving existing saves. A successful Iban Blast consumes one charge against NPCs or two against players,
  * including splashes and zero hits; rejected casts and later impact cancellation do not alter that policy.
  *
  * @author lare96
@@ -42,6 +41,13 @@ object IbanStaff {
      * Returns the player's saved charge balance, bounded to the staff's capacity.
      */
     fun remaining(player: Player): Int = player.charges.coerceIn(0, CAPACITY)
+
+    /**
+     * Fills the player's charge balance when a staff is awarded or recharged.
+     */
+    fun fill(player: Player) {
+        player.charges = CAPACITY
+    }
 
     /**
      * Resolves the charge cost for the cast's original recipient.
@@ -81,7 +87,7 @@ object IbanStaff {
         player.lock(1) {
             if (player.state == EntityState.ACTIVE && player.isAlive && player.position == position &&
                 player.inventory[index]?.id == STAFF) {
-                player.charges = CAPACITY
+                fill(player)
                 player.sendMessage("...And feel the power of Zamorak flow through you.")
             }
         }

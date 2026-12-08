@@ -6,10 +6,13 @@ import io.luna.game.model.mob.PlayerCredentials;
 import io.luna.util.RandomUtils;
 import io.luna.util.markov.MarkovChain;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,8 +23,8 @@ import java.util.regex.Pattern;
  * <p>
  * The username model has no end-of-name state, and its digit transitions only repeat a few patterns. Raw output
  * starts and stops mid-word and often ends in a long run of the same digit. This generator starts every name at a
- * word boundary, keeps the words before the first digit, cuts long names at a break between words, and adds its own
- * short number suffix.
+ * word boundary, keeps the words before the first digit, and cuts long names at a break between words. A small
+ * share of new names use digits in place of letters inside a word.
  *
  * @author TheLining
  */
@@ -33,7 +36,7 @@ public final class BotUsernameGenerator {
     private static final int MAX_LENGTH = 12;
 
     /**
-     * The minimum length of a username, not counting its number suffix.
+     * The minimum length of a username.
      */
     private static final int MIN_LENGTH = 4;
 
@@ -44,14 +47,22 @@ public final class BotUsernameGenerator {
     private static final int GENERATED_LENGTH = 18;
 
     /**
-     * The number of attempts made before giving up.
+     * The number of attempts made before giving up when readable base names are already in use.
      */
-    private static final int MAX_ATTEMPTS = 20;
+    private static final int MAX_ATTEMPTS = 96;
 
     /**
-     * The chance of a username ending in a number.
+     * The chance of stylizing a name with one or more internal digit substitutions.
      */
-    private static final double SUFFIX_CHANCE = 0.35;
+    private static final double LEET_CHANCE = 0.08;
+    private static final double MULTIPLE_SUBSTITUTIONS_CHANCE = 0.25;
+    private static final String LEET_LETTERS = "oieast";
+    private static final String LEET_DIGITS = "013457";
+
+    /**
+     * Matches number suffixes and their optional separators in existing names.
+     */
+    private static final Pattern NUMBER_SUFFIX = Pattern.compile("[0-9_ ]+$");
 
     /**
      * The minimum next-state entropy, in bits, for a position to count as a break between two words.
@@ -134,7 +145,7 @@ public final class BotUsernameGenerator {
     private String nextUsername() {
         // Starting from a space puts the first letters in the same contexts as the start of a word.
         List<Character> generated = chain.generate(' ', GENERATED_LENGTH, ImmutableSet.of());
-        String raw = new String(Chars.toArray(generated)).toLowerCase(Locale.CANADA);
+        String raw = new String(Chars.toArray(generated)).toLowerCase(Locale.ROOT);
         Matcher leadingWords = LEADING_WORDS.matcher(raw);
         if (!leadingWords.find()) {
             return null;
@@ -142,10 +153,8 @@ public final class BotUsernameGenerator {
         String words = REPEATED_CHARACTER.matcher(leadingWords.group()).replaceAll("$1$1");
         words = REPEATED_SPACES.matcher(words).replaceAll(" ").trim();
 
-        String suffix = RandomUtils.roll(SUFFIX_CHANCE) ? Integer.toString(RandomUtils.inclusive(1, 99)) : "";
-        int maxWordsLength = MAX_LENGTH - suffix.length();
-        if (words.length() > maxWordsLength) {
-            int wordBreak = findWordBreak(words, maxWordsLength);
+        if (words.length() > MAX_LENGTH) {
+            int wordBreak = findWordBreak(words);
             if (wordBreak == -1) {
                 return null;
             }
@@ -154,19 +163,79 @@ public final class BotUsernameGenerator {
         if (!isReadable(words)) {
             return null;
         }
-        String username = words.replace(' ', '_') + suffix;
+        String username = words.replace(' ', '_');
+        if (RandomUtils.roll(LEET_CHANCE)) {
+            username = stylize(username);
+        }
         return PlayerCredentials.isValidUsername(username) ? username : null;
     }
 
     /**
-     * Finds the last break between words that keeps {@code words} within {@code maxLength}.
+     * Returns the letters of a bot's name with its word boundaries, for matching its activity tags.
+     *
+     * @param username The saved or generated username.
+     * @return The name with a legacy number suffix removed and internal digit substitutions reversed.
+     */
+    static String baseName(String username) {
+        String name = NUMBER_SUFFIX.matcher(username.toLowerCase(Locale.ROOT)).replaceFirst("");
+        StringBuilder letters = new StringBuilder(name);
+        for (int i = 0; i < letters.length(); i++) {
+            int digit = LEET_DIGITS.indexOf(letters.charAt(i));
+            if (digit != -1) {
+                letters.setCharAt(i, LEET_LETTERS.charAt(digit));
+            }
+        }
+        return letters.toString();
+    }
+
+    /**
+     * Identifies bot names that differ only by a numeric suffix, separators or supported digit substitutions.
+     *
+     * @param username The saved or generated username.
+     * @return The key used to check whether the bot name's base is taken.
+     */
+    public static String baseKey(String username) {
+        return baseName(username).replace("_", "").replace(" ", "");
+    }
+
+    /**
+     * Substitutes digits inside words so the original letters can be recovered from a saved name.
+     *
+     * @param username The cleaned, unstyled username.
+     * @return The styled name, or the original if there are no eligible letters.
+     */
+    private static String stylize(String username) {
+        List<Integer> positions = new ArrayList<>();
+        for (int i = 1; i < username.length() - 1; i++) {
+            if (LEET_LETTERS.indexOf(username.charAt(i)) != -1 &&
+                    username.charAt(i - 1) != '_' && username.charAt(i + 1) != '_') {
+                positions.add(i);
+            }
+        }
+        if (positions.isEmpty()) {
+            return username;
+        }
+
+        Collections.shuffle(positions, ThreadLocalRandom.current());
+        int substitutions = positions.size() > 1 && RandomUtils.roll(MULTIPLE_SUBSTITUTIONS_CHANCE) ?
+                RandomUtils.inclusive(2, Math.min(3, positions.size())) : 1;
+        StringBuilder styled = new StringBuilder(username);
+        for (int i = 0; i < substitutions; i++) {
+            int position = positions.get(i);
+            int letter = LEET_LETTERS.indexOf(username.charAt(position));
+            styled.setCharAt(position, LEET_DIGITS.charAt(letter));
+        }
+        return styled.toString();
+    }
+
+    /**
+     * Finds the last break between words that keeps the name within the username length limit.
      *
      * @param words The words to cut.
-     * @param maxLength The maximum length after cutting.
      * @return The index to cut at, or {@code -1} if there is no break.
      */
-    private int findWordBreak(String words, int maxLength) {
-        for (int index = maxLength; index >= MIN_LENGTH; index--) {
+    private int findWordBreak(String words) {
+        for (int index = MAX_LENGTH; index >= MIN_LENGTH; index--) {
             if (words.charAt(index) == ' ' || nextStateEntropy(words.substring(0, index)) >= WORD_BREAK_ENTROPY) {
                 return index;
             }

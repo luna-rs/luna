@@ -1,6 +1,11 @@
 package game.content.treasureTrails
 
 import api.predef.*
+import game.content.grandTree.GrandTree
+import game.content.grandTree.GrandTreeDialogue
+import game.content.clockTower.ClockTower
+import game.content.doricsQuest.DoricsQuest
+import game.content.doricsQuest.DoricsQuestDialogue
 import io.luna.game.event.impl.NpcClickEvent.NpcFirstClickEvent
 import io.luna.game.event.impl.ObjectClickEvent.ObjectFirstClickEvent
 import io.luna.game.event.impl.ObjectClickEvent.ObjectSecondClickEvent
@@ -19,7 +24,7 @@ for (id in TrailClues.byCasket.keys) item1(id) { TreasureTrails.open(plr, id) }
 for ((id, clue) in TrailClues.byAuxiliary) item1(id) {
     if (clue.puzzle) TrailPuzzle.open(plr, id) else TreasureTrails.read(plr, id)
 }
-for (clue in TrailClues.medium.filter { it.key != -1 }) {
+for (clue in TrailClues.all.filter { it.key != -1 }) {
     val objects = if (clue.kind == EasyClues.Kind.DRAWER) EasyClues.drawer else EasyClues.closedChests
     for (id in objects) useItem(clue.key).onObject(id) { TreasureTrails.search(plr, gameObject, 1) }
 }
@@ -42,16 +47,24 @@ playerStopAttack { attack ->
 
 // Run after ordinary dialogue so a clue's result remains visible, without replacing NPC services.
 val npcPolicy = InteractionPolicySupplier { player, target ->
-    if (target is Npc && (target.id in TrailNavigation.suppliers || TrailClues.all.any { it.npcId == target.id && player.inventory.contains(it.id) }))
+    if (target is Npc && (target.id == DoricsQuest.DORIC || target.id in TrailNavigation.suppliers ||
+            TrailClues.all.any { it.npcId == target.id && player.inventory.contains(it.id) }))
         InteractionPolicy.STANDARD_SIZE else InteractionPolicy.UNSPECIFIED
 }
 val objectPolicy = InteractionPolicySupplier { player, target ->
     if (target is GameObject && TrailClues.all.any {
-            (it.kind != null || it.targetObjects.isNotEmpty()) && it.position == target.position && player.inventory.contains(it.id)
+            (it.kind != null || it.targetObjects.isNotEmpty()) && it.position == TreasureTrails.shownAt(player, target) &&
+                player.inventory.contains(it.id)
         }) InteractionPolicy.STANDARD_SIZE else InteractionPolicy.UNSPECIFIED
 }
 on(NpcFirstClickEvent::class, interaction = npcPolicy) {
-    TreasureTrails.talk(plr, targetNpc)
+    if (!TreasureTrails.talk(plr, targetNpc)) {
+        when (targetNpc.id) {
+            ClockTower.KOJO -> ClockTower.talk(plr, targetNpc)
+            DoricsQuest.DORIC -> DoricsQuestDialogue.talk(plr)
+            GrandTree.HAZELMERE_NPC -> GrandTreeDialogue.hazelmere(plr)
+        }
+    }
 }
 on(ObjectFirstClickEvent::class, interaction = objectPolicy) {
     TreasureTrails.search(plr, gameObject, 1)

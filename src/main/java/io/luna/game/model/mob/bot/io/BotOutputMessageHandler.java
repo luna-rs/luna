@@ -4,6 +4,7 @@ import java.util.function.BooleanSupplier;
 
 import com.google.common.collect.ImmutableList;
 import io.luna.game.model.item.GroundItem;
+import io.luna.game.model.EntityState;
 import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.block.PlayerAppearance;
@@ -22,6 +23,7 @@ import io.luna.net.msg.in.CommandMessageReader;
 import io.luna.net.msg.in.ContinueDialogueMessageReader;
 import io.luna.net.msg.in.DesignPlayerMessageReader;
 import io.luna.net.msg.in.GroundItemClickMessageReader;
+import io.luna.net.msg.in.ItemOnGroundItemMessageReader;
 import io.luna.net.msg.in.ItemClickMessageReader;
 import io.luna.net.msg.in.ItemOnItemMessageReader;
 import io.luna.net.msg.in.ItemOnNpcMessageReader;
@@ -30,6 +32,7 @@ import io.luna.net.msg.in.ItemOnPlayerMessageReader;
 import io.luna.net.msg.in.MagicOnItemMessageReader;
 import io.luna.net.msg.in.MagicOnObjectMessageReader;
 import io.luna.net.msg.in.MagicOnGroundItemMessageReader;
+import io.luna.net.msg.in.MagicOnNpcMessageReader;
 import io.luna.net.msg.in.MagicOnPlayerMessageReader;
 import io.luna.net.msg.in.NpcClickMessageReader;
 import io.luna.net.msg.in.NumberInputMessageReader;
@@ -252,6 +255,24 @@ public final class BotOutputMessageHandler {
         msg.putShort(target.getIndex());
         msg.putShort(spellId, ByteOrder.LITTLE);
         client.queueSimulated(new GameMessage(31, MessageType.FIXED, msg));
+        return true;
+    }
+
+    /**
+     * Queues a {@link MagicOnNpcMessageReader} request for an active, visible NPC.
+     *
+     * @param spellId The spell widget identifier.
+     * @param target The NPC to cast on.
+     * @return Whether the input was queued.
+     */
+    public boolean useSpellOnNpc(int spellId, Npc target) {
+        if (target == null || !target.isAlive() || target.getState() != EntityState.ACTIVE || !target.isViewableFrom(bot)) {
+            return false;
+        }
+        ByteMessage msg = ByteMessage.raw();
+        msg.putShort(spellId, ValueType.ADD);
+        msg.putShort(target.getIndex(), ByteOrder.LITTLE);
+        client.queueSimulated(new GameMessage(104, MessageType.FIXED, msg));
         return true;
     }
 
@@ -856,6 +877,22 @@ public final class BotOutputMessageHandler {
         msg.putShort(usedInventoryIndex);
         msg.putShort(targetObject.getPosition().getX(), ByteOrder.LITTLE, ValueType.ADD);
         client.queueSimulated(new GameMessage(152, MessageType.FIXED, msg));
+        return true;
+    }
+
+    /** Queues the native {@link ItemOnGroundItemMessageReader} input for a visible ground item. */
+    public boolean useItemOnGroundItem(int usedInventoryIndex, int usedId, GroundItem target) {
+        if (target == null || !target.isVisibleTo(bot) || !target.getPosition().isViewable(bot.getPosition())) {
+            return false;
+        }
+        ByteMessage msg = ByteMessage.raw();
+        msg.putShort(usedInventoryIndex, ByteOrder.LITTLE, ValueType.ADD);
+        msg.putShort(usedId, ValueType.ADD);
+        msg.putShort(target.getPosition().getY(), ByteOrder.LITTLE, ValueType.ADD);
+        msg.putShort(target.getPosition().getX(), ByteOrder.LITTLE, ValueType.ADD);
+        msg.putShort(3214, ByteOrder.LITTLE);
+        msg.putShort(target.getId(), ByteOrder.LITTLE);
+        client.queueSimulated(new GameMessage(211, MessageType.FIXED, msg));
         return true;
     }
 }

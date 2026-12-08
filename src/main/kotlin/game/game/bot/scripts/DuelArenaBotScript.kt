@@ -12,9 +12,11 @@ import api.predef.ext.contains
 import com.google.gson.JsonObject
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearLocator
+import engine.bot.gear.BotGearSelector
 import engine.controllers.Controllers.inWilderness
 import game.content.duelArena.DuelArena
 import game.content.duelArena.DuelRules
+import game.content.plagueCity.PlagueCity
 import game.player.item.consume.food.Food
 import io.luna.game.model.EntityState
 import io.luna.game.model.def.CombatSpellDefinition
@@ -238,6 +240,10 @@ class DuelArenaBotScript(bot: Bot, private var attempted: Boolean = false,
         if (stakeBudget < 0) {
             val chance = 0.1 + bot.personality.confidence.coerceIn(0.0, 1.0) * 0.4
             stakeBudget = if (rand(chance)) DuelBotPolicy.stakeLimit(bot) else 0
+        }
+        if (stakeBudget == 0 &&
+            BotGearSelector.find(bot, setOf(BotGearPurpose.SHOW_OFF)).equipment[Equipment.HEAD] == PlagueCity.MASK) {
+            selected.gear[Equipment.HEAD] = PlagueCity.MASK
         }
         if (!BotGearLocator(bot, selected.gear, clearUnselected = true).locateAndEquip()) return false
         val runeStock = selected.runes.mapValues { (_, amount) -> amount * 50 }.toMutableMap()

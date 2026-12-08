@@ -2,6 +2,7 @@ package io.luna.game.persistence;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.annotations.SerializedName;
 import io.luna.Luna;
 import io.luna.game.GameService;
 import io.luna.game.GameSettings.PasswordStrength;
@@ -39,9 +40,18 @@ public class PlayerData {
        the 'old' way simply declare a field then add it to the 'save' and 'load' functions. */
     public int databaseId;
     public volatile String password;
+    public long lastPasswordChangeAt;
     public Position position;
     public PlayerRights rights;
-    public String lastIp;
+    @SerializedName(value = "last_ip_hash", alternate = "lastIpHash")
+    public String lastIpHash;
+
+    /**
+     * The raw address from a legacy save, kept available for offline moderation until migration.
+     */
+    @SerializedName(value = "last_ip", alternate = "lastIp")
+    private String lastIp;
+
     public Instant logoutTime;
     public int[] appearance;
     public List<IndexedItem> inventory;
@@ -73,6 +83,7 @@ public class PlayerData {
     public List<BotScriptSnapshot> scripts;
     public BotPersonality personality;
     public JsonObject preferences;
+    public JsonObject memory;
     public transient Boolean isBot; // We use boxed version to ensure its set by save()/load()
 
     /**
@@ -105,12 +116,12 @@ public class PlayerData {
      * Bot identity is restored before queued scripts, whose constructors may cache personality or preference choices.
      */
     public void load(Player player) {
-        player.getAttributes().load(attributes);
+        player.getAttributes().load(BankPinCredential.migrateLegacy(player.getUsernameHash(), attributes));
         player.setDatabaseId(databaseId);
         player.setHashedPassword(password);
+        player.setLastPasswordChangeAt(lastPasswordChangeAt);
         player.setPosition(position);
         player.setRights(rights);
-        player.setLastIp(lastIp);
         player.getAppearance().setValues(appearance);
         player.getInventory().load(inventory);
         player.getBank().load(bank);
@@ -135,6 +146,7 @@ public class PlayerData {
         if (player.isBot()) {
             Bot bot = (Bot) player;
             bot.setPersonality(personality);
+            bot.getMemory().load(memory);
             bot.getPreferences().load(preferences);
             bot.getScriptStack().load(scripts);
             isBot = true;
@@ -157,13 +169,14 @@ public class PlayerData {
             // We have a hashed password, use it.
             password = hashedPw;
         }
+        lastPasswordChangeAt = player.getLastPasswordChangeAt();
 
         databaseId = player.getDatabaseId();
         // Private space is recycled and is not restored with this save. Recovery must not run activity cleanup.
         position = player.getDynamicMap() == null ? player.getControllers().getPrimary().getPersistencePosition() :
                 player.getDynamicMap().getRecoveryPosition(player);
         rights = player.getRights();
-        lastIp = player.getClient().getIpAddress();
+        lastIpHash = player.getClient().getIpAddressHash();
         logoutTime = Instant.now();
         appearance = player.getAppearance().toArray();
         inventory = player.getInventory().save();
@@ -191,6 +204,7 @@ public class PlayerData {
             scripts = bot.getScriptStack().save();
             personality = bot.getPersonality();
             preferences = bot.getPreferences().save();
+            memory = bot.getMemory().save();
             isBot = true;
         } else {
             isBot = false;
@@ -206,6 +220,13 @@ public class PlayerData {
      */
     public String getUsername() {
         return username;
+    }
+
+    /**
+     * @return The old saved address, if the migration has not converted this account.
+     */
+    public String getLegacyLastIp() {
+        return lastIp;
     }
 
     /**

@@ -1,6 +1,7 @@
 package io.luna.game.model.mob;
 
 import com.google.common.collect.ImmutableMap;
+import io.luna.net.msg.out.UpdateFriendsListMessageWriter;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -159,5 +160,42 @@ public final class PlayerPrivacy {
      */
     public PrivacyMode getTrade() {
         return trade;
+    }
+
+    /**
+     * @param viewer The player viewing the friends list.
+     * @param subject The online player whose visibility is being checked.
+     * @return Whether the subject should be shown online to the viewer.
+     */
+    public static boolean isVisibleTo(Player viewer, Player subject) {
+        long viewerName = viewer.getUsernameHash();
+        if (subject.getIgnores().contains(viewerName)) {
+            return false;
+        }
+        PrivacyMode mode = subject.getPrivacyOptions().getPrivateChat();
+        if (mode == PrivacyMode.ON) {
+            return true;
+        }
+        if (mode == PrivacyMode.FRIENDS) {
+            return subject.getFriends().contains(viewerName);
+        }
+        if (mode == PrivacyMode.OFF) {
+            return false;
+        }
+        logger.warn("Unexpected null or invalid privacy mode for {}!", subject);
+        return true;
+    }
+
+    /**
+     * Sends the existing friends list with current visibility to its owner.
+     *
+     * @param player The owner of the friends list.
+     */
+    public static void sendFriendsList(Player player) {
+        for (long friendName : player.getFriends()) {
+            boolean visible = player.getWorld().getPlayer(friendName)
+                    .map(friend -> isVisibleTo(player, friend)).orElse(false);
+            player.queue(new UpdateFriendsListMessageWriter(friendName, visible));
+        }
     }
 }

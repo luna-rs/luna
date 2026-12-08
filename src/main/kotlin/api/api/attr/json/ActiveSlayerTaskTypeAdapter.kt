@@ -1,6 +1,6 @@
 package api.attr.json
 
-import api.attr.Attr.readJsonMember
+import com.google.gson.JsonParseException
 import com.google.gson.TypeAdapter
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
@@ -30,13 +30,26 @@ object ActiveSlayerTaskTypeAdapter : TypeAdapter<ActiveSlayerTask?>() {
 
     override fun read(reader: JsonReader): ActiveSlayerTask? {
         if (reader.peek() == JsonToken.NULL) {
+            reader.nextNull()
             return null
         }
+        var task: SlayerTaskType? = null
+        var assignee: SlayerMaster? = null
+        var remaining: Int? = null
         reader.beginObject()
-        val task = readJsonMember(reader, "task") { SlayerTaskType.valueOf(it.nextString()) }
-        val assignee = readJsonMember(reader, "assignee") { SlayerMaster.valueOf(reader.nextString()) }
-        val remaining = readJsonMember(reader, "remaining") { it.nextInt() }
+        while (reader.hasNext()) {
+            when (val name = reader.nextName()) {
+                "task" -> task = SlayerTaskType.valueOf(reader.nextString())
+                "assignee" -> assignee = SlayerMaster.valueOf(reader.nextString())
+                "remaining" -> remaining = reader.nextInt()
+                else -> throw JsonParseException("Unexpected Slayer task field [$name].")
+            }
+        }
         reader.endObject()
-        return ActiveSlayerTask(task, assignee, remaining)
+        return ActiveSlayerTask(
+            requireNotNull(task) { "Missing Slayer task." },
+            requireNotNull(assignee) { "Missing Slayer task assignee." },
+            requireNotNull(remaining) { "Missing Slayer task remaining count." }
+        )
     }
 }

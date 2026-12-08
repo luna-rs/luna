@@ -34,6 +34,15 @@ data class ProductionSaleGuard(val itemId: Int, val minimumPrice: Long, val batc
         return batchCost / totalUnits * units + batchCost % totalUnits * units / totalUnits
     }
 
+    /**
+     * Caps the cost of a partial Runecrafting trip at the planned batch cost and the essence it used.
+     */
+    internal fun costForOperations(completed: Int, planned: Int, maximumMaterialCost: Long): Long {
+        require(planned > 0 && completed in 0..planned)
+        val used = ProductionEconomics.saturatingMultiply(maximumMaterialCost, completed.toLong())
+        return minOf(batchCost, used)
+    }
+
     companion object {
         /**
          * Restores the exact floor and cost of the admitted batch.

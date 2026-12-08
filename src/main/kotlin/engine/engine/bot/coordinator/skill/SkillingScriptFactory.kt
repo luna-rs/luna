@@ -4,6 +4,9 @@ import api.bot.action.BotCombatActionHandler
 import io.luna.game.model.mob.bot.Bot
 import api.bot.script.BotScript
 import api.bot.script.VoidBotScript
+import api.bot.script.findsDangerous
+import api.bot.script.findsPacked
+import io.luna.game.model.mob.bot.memory.BotPlacesMemory.Resource
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
 import api.predef.*
@@ -86,11 +89,18 @@ abstract class SkillingScriptFactory(val skillId: Int) {
      * @return A skilling script matching the requested mode, or an empty script if the training goal is complete.
      */
     fun getScript(bot: Bot, level: Int, zones: MutableList<SubZone>, training: Boolean): BotScript {
-        return createScript(bot, level, zones, training).also { it.trainingGoal = if (training) skillId else null }
+        val ordinary = createScript(bot, level, zones, training)
+        val script = if (ordinary is VoidBotScript && (!training || BotCombatActionHandler.wantsToTrain(bot, skillId)))
+            ProductionGathering.forSkill(bot, skillId, level, getDuration(bot, skillId), zones) ?: ordinary
+        else ordinary
+        return script.also { it.trainingGoal = if (training) skillId else null }
     }
 
     private fun createScript(bot: Bot, level: Int, zones: MutableList<SubZone>, training: Boolean): BotScript {
         if (training && !BotCombatActionHandler.wantsToTrain(bot, skillId)) return VoidBotScript(bot)
+        if (!training && skillId == SKILL_SMITHING) {
+            SmithingScriptFactory.ownedCannonballProfit(bot, level, getDuration(bot, skillId))?.let { return it }
+        }
         if (skillId in setOf(SKILL_SMITHING, SKILL_AGILITY, SKILL_FIREMAKING, SKILL_CRAFTING)) {
             BlastFurnaceBotScript.select(bot, skillId, getDuration(bot, skillId).inWholeMilliseconds)?.let { return it }
         }
@@ -99,8 +109,11 @@ abstract class SkillingScriptFactory(val skillId: Int) {
                 StarterLeatherBotScript.select(bot, level, getDuration(bot, skillId))?.let { return it }
             if (skillId == SKILL_COOKING && !training)
                 CookingScriptFactory.getOwnedMillingScript(bot)?.let { return it }
-            return BotProductionPlanner.select(bot, skillId, level, training, getDuration(bot, skillId))
-                ?: VoidBotScript(bot)
+            val duration = getDuration(bot, skillId)
+            return BotProductionPlanner.select(bot, skillId, level, training, duration)
+                ?: if (skillId == SKILL_FLETCHING && training)
+                    BotProductionPlanner.collectTrainingLogs(bot, skillId, level, duration) ?: VoidBotScript(bot)
+                else VoidBotScript(bot)
         }
         return if (training) {
             getTrainingScript(bot, level, zones)
@@ -178,20 +191,24 @@ abstract class SkillingScriptFactory(val skillId: Int) {
 
     /**
      * Applies the existing best/worst/random personality choice to complete resource-and-location groups. Activities
-     * whose every zone is near the bot's recent escape from an attacker are left out while others remain, so the bot
-     * isn't sent straight back to that attacker.
+     * whose every zone is near the bot's recent escape from an attacker, is one it stays away from after dying there,
+     * or recently had its [resource] taken by others are left out while others remain, so the bot isn't sent straight
+     * back to them. Work no one else can use up has no resource and is never skipped as packed.
      */
     protected fun <T> getBestSkillingActivity(
         bot: Bot,
         level: Int,
         levelFunc: (T) -> Int,
-        options: Collection<BotSkillingActivity<T>>
+        options: Collection<BotSkillingActivity<T>>,
+        resource: Resource? = null
     ): BotSkillingActivity<T>? {
         val available = getSkillingActivities(level, levelFunc, options)
         val escape = bot.recentEscape
-        val activities = if (escape == null) available else
-            available.filterNot { activity -> activity.zones.isNotEmpty() && activity.zones.all { escape.avoids(it) } }
-                .ifEmpty { available }
+        val activities = available.filterNot { activity ->
+            activity.zones.isNotEmpty() && activity.zones.all {
+                escape?.avoids(it) == true || bot.findsDangerous(it) || bot.findsPacked(it, resource)
+            }
+        }.ifEmpty { available }
         return selectRankedActivity(bot, activities)
     }
 

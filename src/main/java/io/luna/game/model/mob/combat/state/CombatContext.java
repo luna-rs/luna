@@ -2,8 +2,10 @@ package io.luna.game.model.mob.combat.state;
 
 import api.bot.boss.BossOutingDefence;
 import api.bot.action.BotCombatActionHandler;
+import api.bot.social.BotWildernessLures;
 import engine.combat.status.StatusEffectType;
 import engine.controllers.MultiCombatAreaListener;
+import engine.trade.PlayerTradeAttributesKt;
 import game.combat.npcHooks.skeletalWyvern.WyvernIcyBreathStatusEffect;
 import io.luna.game.TickTimer;
 import io.luna.game.model.EntityState;
@@ -397,12 +399,16 @@ public abstract class CombatContext<T extends Mob> {
         if (attacker instanceof Player player && mob instanceof Player victim && player != victim) {
             player.getControllers().getPrimary().pvpAttackCommitted(victim);
             BossOutingDefence.observeAttack(player, victim);
+            BotWildernessLures.onPvpAttack(player, victim);
         }
         if (mob instanceof Npc npc && attacker instanceof Player player) {
             npc.getCombat().setLastAttackingPlayer(player);
         }
         setLastCombatWith(attacker);
         resetCombatTimer();
+        if (mob instanceof Bot bot && attacker != bot && !bot.isConnectedPlayer()) {
+            PlayerTradeAttributesKt.cancelTrade(bot);
+        }
     }
 
     /**

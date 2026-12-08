@@ -2,6 +2,9 @@ package game.obj.entrances
 
 import api.predef.*
 import api.predef.ext.*
+import game.content.dwarfCannon.DwarfCannon
+import game.content.undergroundPass.PassQuestScenes
+import game.obj.doors.QuestDoors
 
 /**
  * A rope.
@@ -31,10 +34,23 @@ val KALPHITE_QUEEN_TIED = 3831
 val DANGER_SIGN = 5127
 
 for (id in Entrance.BY_ID.keys) {
+    if (id == Entrance.PLAGUE_CITY_PIPE.id) continue
     object1(id) {
         val entrance = Entrance.forObject(id, gameObject.position)
         if (entrance == null) {
-            plr.sendMessage("Nothing interesting happens.")
+            if (id == Entrance.SHADE_CATACOMBS_OUT.id) {
+                QuestDoors.crossBronzeShadeDoor(plr, gameObject)
+            } else {
+                plr.sendMessage("Nothing interesting happens.")
+            }
+        } else if (entrance == Entrance.UNDERGROUND_PASS_SKULL_DOOR_LEFT ||
+                   entrance == Entrance.UNDERGROUND_PASS_SKULL_DOOR_RIGHT) {
+            PassQuestScenes.useSkullDoor(plr, entrance)
+        } else if (entrance == Entrance.UNDERGROUND_PASS_TEMPLE_LEFT ||
+                   entrance == Entrance.UNDERGROUND_PASS_TEMPLE_RIGHT) {
+            PassQuestScenes.useTempleDoor(plr, gameObject, entrance)
+        } else if (entrance == Entrance.DWARF_CANNON_CAVE_IN) {
+            Entrances.use(plr, entrance, DwarfCannon::enterCave)
         } else {
             Entrances.use(plr, entrance)
         }

@@ -28,5 +28,15 @@ jobs:
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
 
+    # The 377 cache is not committed. Tests that decode map data, such as PaterdomusGateTest, need it.
+    - name: Install 377 cache
+      run: |
+        curl -fsSL -o "$RUNNER_TEMP/luna-cache.zip" \
+          "https://github.com/luna-rs/luna-client/releases/download/v1.0/luna-cache.zip"
+        echo "db6401aeb2dc0d3c3b4340dad70488cdb8cddad5e69685772a7effa3e68fe1e2  $RUNNER_TEMP/luna-cache.zip" | sha256sum -c -
+        unzip -q "$RUNNER_TEMP/luna-cache.zip" -d data/game/cache
+
     - name: Build with Gradle Wrapper
+      env:
+        LUNA_REQUIRE_377_CACHE: "true"
       run: ./gradlew test

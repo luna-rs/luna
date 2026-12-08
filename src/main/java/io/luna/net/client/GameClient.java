@@ -14,8 +14,11 @@ import io.netty.channel.Channel;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -40,12 +43,14 @@ public class GameClient extends Client<GameMessage> {
 
     /**
      * The maximum number of incoming messages that can be processed in a single game cycle.
-     * <p>
-     * This hard limit prevents potential abuse from excessive packet spam or malformed clients
-     * attempting to saturate the message queue.
-     * </p>
      */
     private static final int MAX_READ_MESSAGES = 100;
+
+    /**
+     * Allows queued client input to survive a short delay on the game thread.
+     */
+    static final int MAX_PENDING_READ_MESSAGES = 1024;
+    static final int MAX_PENDING_READ_BYTES = 256 * 1024;
 
     /**
      * The logger.
@@ -55,7 +60,7 @@ public class GameClient extends Client<GameMessage> {
     /**
      * A queue of decoded messages awaiting processing.
      */
-    protected final Queue<GameMessage> pendingReadMessages = new ConcurrentLinkedQueue<>();
+    final PendingReadMessages pendingReadMessages = new PendingReadMessages();
 
     /**
      * A queue of outgoing messages held back until the game encoder is installed on the channel. Only used while
@@ -93,6 +98,16 @@ public class GameClient extends Client<GameMessage> {
     private volatile boolean forcedLogout;
 
     /**
+     * The game initiated the disconnect, so this connection cannot be resumed.
+     */
+    private volatile boolean intentionalDisconnect;
+
+    /**
+     * The old logout deadline, retained until the replacement login handshake succeeds.
+     */
+    private volatile Instant reconnectDeadline;
+
+    /**
      * Creates a new {@link GameClient} bound to the given network channel and player.
      *
      * @param channel The Netty channel for this connection.
@@ -107,12 +122,32 @@ public class GameClient extends Client<GameMessage> {
 
     @Override
     public void onInactive() {
+        releasePendingMessages();
         sendLogoutRequest();
     }
 
     @Override
     public void onMessageReceived(GameMessage msg) {
+        if (!pendingReadMessages.offer(msg)) {
+            msg.getPayload().releaseAll();
+            channel.close();
+        }
+    }
+
+    /**
+     * Queues trusted game-thread input from a simulated client.
+     *
+     * @param msg The synthetic game message.
+     */
+    protected final void queueSimulatedReadMessage(GameMessage msg) {
         pendingReadMessages.add(msg);
+    }
+
+    /**
+     * Discards queued synthetic game messages while keeping the simulated client open.
+     */
+    protected final void clearSimulatedReadMessages() {
+        pendingReadMessages.clear();
     }
 
     /**
@@ -129,6 +164,10 @@ public class GameClient extends Client<GameMessage> {
      * </p>
      */
     public void handleDecodedMessages() {
+        if (reconnectDeadline != null) {
+            return;
+        }
+        boolean simulated = this instanceof BotClient;
         int processed = 0;
         GameMessage msg;
         while (processed++ < MAX_READ_MESSAGES && (msg = pendingReadMessages.poll()) != null) {
@@ -138,12 +177,16 @@ public class GameClient extends Client<GameMessage> {
                     logger.warn("No assigned reader for opcode {}, size {}", msg.getOpcode(), msg.getSize());
                     continue;
                 }
-                if (!(this instanceof BotClient) &&
+                if (!simulated &&
                         player instanceof Bot controller && controller.isAutomationActive() &&
                         PlayerAutomation.interrupts(reader)) {
                     controller.stopAutomation();
                 }
-                reader.submitMessage(player, msg);
+                if (simulated) {
+                    reader.submitSimulatedMessage(player, msg);
+                } else {
+                    reader.submitMessage(player, msg);
+                }
             } catch (Exception e) {
                 logger.error("Error reading packet {}.", msg.getOpcode(), e);
             } finally {
@@ -183,18 +226,23 @@ public class GameClient extends Client<GameMessage> {
             msg.getPayload().releaseAll();
             return;
         }
-        channel.eventLoop().execute(() -> {
-            if (channel.isActive()) {
-                channel.write(msg).addListener(future -> {
-                    // Netty won't release our payload if the write fails (e.g. no encoder for the message).
-                    if (!future.isSuccess() && msg.getPayload().refCnt() > 0) {
-                        msg.getPayload().releaseAll();
-                    }
-                });
-            } else if (msg.getPayload().refCnt() > 0) {
-                msg.getPayload().releaseAll();
-            }
-        });
+        try {
+            channel.eventLoop().execute(() -> {
+                if (channel.isActive()) {
+                    channel.write(msg).addListener(future -> {
+                        // Netty won't release our payload if the write fails (e.g. no encoder for the message).
+                        if (!future.isSuccess() && msg.getPayload().refCnt() > 0) {
+                            msg.getPayload().releaseAll();
+                        }
+                    });
+                } else if (msg.getPayload().refCnt() > 0) {
+                    msg.getPayload().releaseAll();
+                }
+            });
+        } catch (RejectedExecutionException stopped) {
+            msg.getPayload().releaseAll();
+            throw stopped;
+        }
     }
 
     /**
@@ -224,13 +272,12 @@ public class GameClient extends Client<GameMessage> {
      * buffers do not cause memory leaks.
      */
     public void releasePendingMessages() {
-        GameMessage msg;
-
-        while ((msg = pendingReadMessages.poll()) != null) {
-            if (msg.getPayload().refCnt() > 0) {
-                msg.getPayload().releaseAll();
-            }
+        if (this instanceof BotClient) {
+            pendingReadMessages.clear();
+        } else {
+            pendingReadMessages.close();
         }
+        GameMessage msg;
         while ((msg = heldMessages.poll()) != null) {
             if (msg.getPayload().refCnt() > 0) {
                 msg.getPayload().releaseAll();
@@ -261,10 +308,41 @@ public class GameClient extends Client<GameMessage> {
      * </p>
      */
     public void sendLogoutRequest() {
-        if (pendingLogout.compareAndSet(false, true)) {
+        if (player.getClient() == this && pendingLogout.compareAndSet(false, true)) {
             LogoutService logoutService = player.getWorld().getLogoutService();
-            logoutService.submit(player.getUsername(), new LogoutRequest(player));
+            GameClient detached = !player.isBot() && isDetachedForReconnect() ? this : null;
+            logoutService.submit(player.getUsername(), new LogoutRequest(player, detached, reconnectDeadline));
         }
+    }
+
+    /**
+     * Marks an explicit or server-initiated disconnect.
+     */
+    public void disallowReconnect() {
+        intentionalDisconnect = true;
+    }
+
+    /**
+     * @return Whether this transport ended without an explicit or forced logout.
+     */
+    public boolean isDetachedForReconnect() {
+        return !channel.isActive() && !intentionalDisconnect && !forcedLogout;
+    }
+
+    /**
+     * Carries the previous transport's logout deadline while this handshake is in flight.
+     *
+     * @param deadline The original logout deadline.
+     */
+    public void retainReconnectDeadline(Instant deadline) {
+        reconnectDeadline = deadline;
+    }
+
+    /**
+     * Completes the reconnect handshake. A subsequent disconnect starts its own logout window.
+     */
+    public void completeReconnectHandshake() {
+        reconnectDeadline = null;
     }
 
     /**
@@ -272,6 +350,13 @@ public class GameClient extends Client<GameMessage> {
      */
     public boolean isPendingLogout() {
         return pendingLogout.get();
+    }
+
+    /**
+     * @return The username associated with this game connection.
+     */
+    public String getUsername() {
+        return player.getUsername();
     }
 
     /**
@@ -295,5 +380,53 @@ public class GameClient extends Client<GameMessage> {
      */
     public GameMessageRepository getRepository() {
         return repository;
+    }
+
+    /**
+     * Owns the inbound buffer backlog and its byte count across the network and game threads.
+     *
+     * @author lare96
+     */
+    static final class PendingReadMessages {
+        private final Queue<GameMessage> messages = new ArrayDeque<>();
+        private long bytes;
+        private boolean closed;
+
+        synchronized boolean offer(GameMessage msg) {
+            if (closed) {
+                return false;
+            }
+            if (messages.size() >= MAX_PENDING_READ_MESSAGES || bytes + msg.getSize() > MAX_PENDING_READ_BYTES) {
+                close();
+                return false;
+            }
+            add(msg);
+            return true;
+        }
+
+        synchronized void add(GameMessage msg) {
+            messages.add(msg);
+            bytes += msg.getSize();
+        }
+
+        synchronized GameMessage poll() {
+            GameMessage msg = messages.poll();
+            if (msg != null) {
+                bytes -= msg.getSize();
+            }
+            return msg;
+        }
+
+        synchronized void clear() {
+            GameMessage msg;
+            while ((msg = poll()) != null) {
+                msg.getPayload().releaseAll();
+            }
+        }
+
+        synchronized void close() {
+            closed = true;
+            clear();
+        }
     }
 }

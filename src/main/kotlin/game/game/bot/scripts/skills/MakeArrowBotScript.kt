@@ -135,6 +135,7 @@ class MakeArrowBotScript(
      * Continues verified headless arrows once, before depleted inputs cancel the current script.
      */
     private fun queueContinuation() {
+        if (!allowsLegacyContinuation()) return
         if (!produced || continued || isPaused() || isTerminated() || productionRetriesExhausted() || !isActionSafe()) return
         val remaining = remainingDuration()
         if (remaining <= Duration.ZERO) return

@@ -41,13 +41,9 @@ used Luna's smart wandering action and native pathfinder. Results cover bot move
 processing. Networked player traffic, combat, skilling, and trade require separate workloads.
 
 Each run directory holds a manifest with the exact revision and environment, the effective configuration,
-the source patch, raw telemetry, a chart, and commands in `reproduce.txt`. From the repository root in the
-benchmark environment, start a fresh run or replay the archived November source patch and configuration.
-
-```sh
-python3 scripts/performance/run.py run current
-python3 scripts/performance/run.py replay data/benchmarks/benchmark-2026-11-21-run-20261121T235914749522Z
-```
+the source patch, raw telemetry, a chart, and the original commands in `reproduce.txt`.
+The private Beta repository retains the runner for replaying those historical workloads.
+For a new benchmark against the current checkout, follow the [benchmark guide](../tools/benchmark/README.md).
 
 The harness verifies the revision 377 cache archive before use and uses the JDK and Gradle cache paths
 recorded in the manifests. Chart rendering requires Pillow and DejaVu Sans.

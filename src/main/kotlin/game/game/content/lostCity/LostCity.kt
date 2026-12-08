@@ -251,7 +251,7 @@ object LostCity {
                 "@dbl@while holding a Dramen staff.", "@dbl@A Dramen tree grows in a cave on Entrana.")
             SPIRIT_DEFEATED -> listOf("@str@I defeated the Tree Spirit.", "@dbl@I can now cut a branch from the Dramen tree.")
             TREE_CHOPPED -> listOf("@str@I cut a branch from the Dramen tree.", "@dbl@I should carve it into a staff using a knife.")
-            STAFF_MADE -> listOf("@str@I crafted a Dramen staff.", "@dbl@I should enter the shed in Lumbridge Swamp with it equipped.")
+            STAFF_MADE -> listOf("@str@I crafted a Dramen staff.", "@dbl@I should enter the shed\nin Lumbridge Swamp with it equipped.")
             else -> listOf("@str@I found and entered the Lost City of Zanaris.", "", "@red@QUEST COMPLETE!", "${progress.questPoints} Quest Points")
         }
         lines.forEach(journal::addLine)

@@ -1,6 +1,7 @@
 package api.bot.action.trading
 
 import api.attr.Attr
+import api.bot.action.BotBankSpace
 import api.bot.action.trading.BotTradeSpeechPool.BotTradeSpeech
 import api.predef.*
 import api.predef.ext.*
@@ -13,6 +14,7 @@ import io.luna.game.model.def.WantedItemDefinition.WantedItemPriority
 import io.luna.game.model.item.Item
 import io.luna.game.model.item.economy.WorldEconomy
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.brain.BotActivityWeights
 import io.luna.game.model.mob.bot.io.BotOutputMessageHandler.ChatColor
 import io.luna.game.model.mob.bot.io.BotOutputMessageHandler.ChatEffect
 import io.luna.util.NumberUtils
@@ -164,10 +166,12 @@ object BotTradeManager {
      * @param priceStrategy The pricing strategy used for non-coin items.
      * @param purpose The buying or selling purpose of the trade.
      * @param nativeTrade Whether direct sellers need a qualifying stack of each bulk commodity.
+     * @param routineSale Whether to size the surplus for an ordinary selling visit.
      * @return Candidate items for the bot's side of the trade.
      */
     fun computeOfferItems(bot: Bot, priceStrategy: BotTradePrice, purpose: BotTradePurpose,
-                          nativeTrade: Boolean = false): List<BotTradeItem> {
+                          nativeTrade: Boolean = false, routineSale: Boolean = false,
+                          suppliesOnly: Boolean = false): List<BotTradeItem> {
         return when (purpose) {
             BotTradePurpose.BUY, BotTradePurpose.MERCHANT_BUY -> {
                 // Buyers may pay with coins and eligible surplus stock, never retained equipment or supplies.
@@ -184,17 +188,56 @@ object BotTradeManager {
 
             // Sellers offer whatever they're selling.
             BotTradePurpose.SELL, BotTradePurpose.MERCHANT_SELL -> {
-                val candidates = computeSellItems(bot, priceStrategy, purpose)
-                if (purpose == BotTradePurpose.MERCHANT_SELL || bot.preferences.isMerchant) {
+                val candidates = computeSellItems(bot, priceStrategy, purpose).let { items ->
+                    if (suppliesOnly) items.filter(::bulkSupply) else items
+                }
+                val stock = if (purpose == BotTradePurpose.MERCHANT_SELL || bot.preferences.isMerchant) {
                     BotTradeSelection.merchantSales(candidates.map { quote ->
                         if (canSellAsStack(quote.item.itemDef)) quote
                         else BotTradeItem(Item(quote.item.id, 1), quote.price, quote.purpose, bot)
-                    }, nativeTrade = nativeTrade)
-                } else if (nativeTrade) candidates.filter { hasNativeSaleStock(bot, it.item.id, it.item.amount) }
+                    }, nativeTrade = nativeTrade, bulkSupplies = routineSale)
+                } else if (nativeTrade) candidates.filter {
+                    hasNativeSaleStock(bot, it.item.id, it.item.amount) || routineSale && bulkSupply(it)
+                }
                 else candidates
+                if (routineSale) sizeRoutineSales(bot, stock) else stock
             }
         }
     }
+
+    /**
+     * Sizes direct market lots against funded buyers and competing advertisements.
+     */
+    private fun sizeRoutineSales(bot: Bot, stock: List<BotTradeItem>): List<BotTradeItem> {
+        val fullSurplus by lazy {
+            BotActivityWeights.needsStarterCoins(bot) || bot.bank.computeRemainingSize() <= BotBankSpace.START_FREE_SLOTS ||
+                BotMerchantCapital.active(bot) && BotMerchantCapital.snapshot(bot).let { it.cashRecovery || it.stockHeavy }
+        }
+        val traders by lazy { NativeOutputDemand.traders(bot).toList() }
+        val bids by lazy { traders.mapNotNull { it.nativeProfitBid() }.groupBy { it.item.id } }
+        val fraction = BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)
+        return stock.mapNotNull { quote ->
+            val id = quote.item.id
+            if (bulkSupply(quote)) {
+                if (quote.price < 1L) return@mapNotNull null
+                val limit = BotSupplyLots.limit(id, quote.price)
+                val funded = bids[id].orEmpty().filter { it.price >= quote.price }
+                    .sumOf { it.item.amount.toLong() }.coerceAtMost(limit.toLong()).toInt()
+                val advertised = traders.mapNotNull { it.profitGatheringSupply(id) }.filter { it.price <= quote.price }
+                    .sumOf { it.item.amount.toLong() }.coerceAtMost(limit.toLong()).toInt()
+                val amount = BotSupplyLots.saleQuantity(quote.item.amount, limit, funded, advertised)
+                return@mapNotNull if (amount >= BotSupplyLots.MIN_LOT)
+                    BotTradeItem(Item(id, amount), quote.price, quote.purpose, bot) else null
+            }
+            if (fullSurplus) return@mapNotNull quote
+            val amount = (quote.item.amount * fraction).toInt().coerceAtLeast(1)
+            if (amount == quote.item.amount || !hasNativeSaleStock(bot, id, amount)) quote
+            else BotTradeItem(Item(id, amount), quote.price, quote.purpose, bot)
+        }
+    }
+
+    internal fun bulkSupply(quote: BotTradeItem): Boolean = quote.item.amount >= BotSupplyLots.MIN_LOT &&
+        BotSupplyLots.isSupply(quote.item.id) && canSellAsStack(quote.item.itemDef)
 
     /**
      * Checks a direct sale's available quantity at the economy guide price for the base item.
@@ -231,11 +274,24 @@ object BotTradeManager {
         val available = computeOfferItems(bot, priceStrategy, purpose)
         if (purpose != BotTradePurpose.BUY && purpose != BotTradePurpose.MERCHANT_BUY) return available
         val fraction = BotTradeIntentions.budgetFraction(bot, purpose).coerceIn(0.0, 1.0)
-        val coins = available.filter { it.item.id == 995 }.mapNotNull { quote ->
-            val amount = BotMerchantCapital.purse(bot, (quote.item.amount.toDouble() * fraction).toInt())
-            if (amount > 0) BotTradeItem(Item(995, amount), quote.price, quote.purpose, quote.bot) else null
-        }
-        return coins + spendingStock(available.filter { it.item.id != 995 }, fraction)
+        val coins = available.firstOrNull { it.item.id == 995 }
+            ?.let { budgetCoinOffer(bot, it.item.amount, purpose, fraction) }
+        return listOfNotNull(coins) + spendingStock(available.filter { it.item.id != 995 }, fraction)
+    }
+
+    /**
+     * Prepares cash payment using the normal spending fraction and merchant reserve.
+     */
+    internal fun computeBudgetedCoinOffer(bot: Bot, purpose: BotTradePurpose): BotTradeItem? {
+        val coins = transferableAmount(bot, 995)
+        if (coins == 0) return null
+        val fraction = BotTradeIntentions.budgetFraction(bot, purpose).coerceIn(0.0, 1.0)
+        return budgetCoinOffer(bot, coins, purpose, fraction)
+    }
+
+    private fun budgetCoinOffer(bot: Bot, coins: Int, purpose: BotTradePurpose, fraction: Double): BotTradeItem? {
+        val amount = BotMerchantCapital.purse(bot, (coins.toDouble() * fraction).toInt())
+        return if (amount > 0) BotTradeItem(Item(995, amount), 1L, purpose, bot) else null
     }
 
     /**
@@ -379,7 +435,8 @@ object BotTradeManager {
             .filter { !it.isDynamic && it.itemDef.isTradeable }
             .map { it.itemDef.unnotedId.orElse(it.id) }.filter { it != 995 && it != 0 }.distinct()
         for (id in ids) {
-            val retained = (retainedStock[id] ?: 0).coerceAtLeast(0)
+            val retained = maxOf(retainedStock[id] ?: 0,
+                if (GatheringLiquidity.isEssence(id)) GatheringLiquidity.ESSENCE_WORKING_STOCK else 0)
             val note = itemDef(id).notedId.orElse(-1)
             val owned = bot.itemTracker.count(id).toLong() + if (note == -1) 0L else bot.itemTracker.count(note).toLong()
             val count = minOf(transferableAmount(bot, id),
@@ -400,13 +457,16 @@ object BotTradeManager {
      * Protects explicit urgent personal requirements, then favours common supplies and market history.
      * Equipment upgrades and cosmetic opportunities remain eligible without overriding bulk supply selection.
      */
-    internal fun prioritizePurchases(bot: Bot, candidates: List<BotTradeItem>): List<BotTradeItem> {
-        val intentions = BotTradeIntentions.purchases(bot).associateBy { it.id }
+    internal fun prioritizePurchases(bot: Bot, candidates: List<BotTradeItem>,
+                                     intentions: Map<Int, WantedItemDefinition> =
+                                         BotTradeIntentions.purchases(bot).associateBy { it.id }): List<BotTradeItem> {
+        val collector = BotSeasonalItems.isCollector(bot)
         return BotTradeSelection.order(candidates)
             .sortedWith(compareByDescending<BotTradeItem> {
                 it.purpose == BotTradePurpose.BUY &&
                     intentions[it.item.id]?.priority == WantedItemPriority.URGENT
-            }.thenByDescending { bot.canUseWantedItem(it.item.id) })
+            }.thenByDescending { bot.canUseWantedItem(it.item.id) }
+                .thenByDescending { collector && BotSeasonalItems.isCollectible(it.item.id) })
     }
 
     /**
@@ -463,18 +523,19 @@ object BotTradeManager {
                 if (quantity <= 0 || quote < 1L) continue
                 candidates += BotTradeItem(Item(id, quantity), quote, purpose, bot)
             }
-            return prioritizePurchases(bot, candidates + potionPurchases + foodPurchases)
+            return prioritizePurchases(bot, candidates + potionPurchases + foodPurchases, useful)
         }
 
         // Otherwise, buy any wanted items we need to acquire.
-        val wantedItems = BotTradeIntentions.purchases(bot).filterNot {
+        val intentions = BotTradeIntentions.purchases(bot)
+        val wantedItems = intentions.filterNot {
             BotFoodDemand.handles(bot, it.id) ||
             PotionFamily.forId(it.id)?.let { family -> BotPotionDemand.reserveDoses(bot, family) > 0 } == true &&
                 !BotTradeIntentions.hasExactSupplyDemand(bot, it.id)
         }
         if (wantedItems.isEmpty()) {
             // Bot has nothing they want to buy.
-            return prioritizePurchases(bot, potionPurchases + foodPurchases)
+            return prioritizePurchases(bot, potionPurchases + foodPurchases, intentions.associateBy { it.id })
         } else {
             // Ownership targets describe total holdings, so buy only the current deficit.
             val candidates = ArrayList<BotTradeItem>()
@@ -482,25 +543,27 @@ object BotTradeManager {
                 if (item.id == 995) {
                     continue
                 }
-                val price = world.economy.getPrice(item.id)
+                val seasonal = BotSeasonalItems.isCollectible(item.id)
+                val price = if (seasonal) BotMerchantValuation.peekGuide(bot.world, item.id)
+                    else world.economy.getPrice(item.id)
                 if (price > 0) {
                     val deficit = (item.target.toLong() - bot.totalItemAmount(item.id))
                         .coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
                     if (deficit < 1 || !itemDef(item.id).isTradeable) continue
-                    val quote = if (BotEquipmentPreferences.isCosmetic(item.id))
+                    val quote = if (seasonal || BotEquipmentPreferences.isCosmetic(item.id))
                         BotMerchantValuation.cosmeticBuy(bot, item.id, price)
                     else priceStrategy.applyBuy(price).coerceAtLeast(1)
+                    val limit = BotTradeIntentions.productionLimit(bot, item.id)?.maximumUnitPrice ?: Long.MAX_VALUE
                     candidates += BotTradeItem(Item(item.id, deficit),
                                                BotMarketExperience.buy(bot, item.id, quote,
-                                                   BotTradeIntentions.productionLimit(bot, item.id)?.maximumUnitPrice
-                                                       ?: Long.MAX_VALUE),
+                                                   if (seasonal) minOf(limit, Int.MAX_VALUE.toLong()) else limit),
                                                purpose,
                                                bot)
                 }
             }
             return prioritizePurchases(bot, candidates + foodPurchases + potionPurchases.filterNot { potion ->
                 candidates.any { it.item.id == potion.item.id }
-            })
+            }, intentions.associateBy { it.id })
         }
     }
 
@@ -547,11 +610,16 @@ object BotTradeManager {
     fun saleableAmount(bot: Bot, id: Int, offered: Collection<Item> = emptyList()): Int =
         saleableAmount(bot, id, offered, BotTradeIntentions.retainedStock(bot))
 
+    internal fun saleableMinedFireEssence(bot: Bot, id: Int, retained: Int): Int =
+        saleableAmount(bot, id, emptyList(), BotTradeIntentions.retainedStock(bot), retained)
+
     /**
      * Applies the same current reserves to every outgoing commodity before either native trade acceptance.
      * Coins retain their independent spending policy; offered goods are counted exactly once across notes.
      */
-    fun outgoingAllowed(bot: Bot, offered: Collection<Item>): Boolean {
+    fun outgoingAllowed(bot: Bot, offered: Collection<Item>): Boolean = outgoingAllowed(bot, offered, null)
+
+    internal fun outgoingAllowed(bot: Bot, offered: Collection<Item>, minedFireEssenceReserve: Int?): Boolean {
         val quantities = offered.asSequence().filter { it.id != 995 && it.amount > 0 }
             .groupBy { itemDef(it.id).unnotedId.orElse(it.id) }
         if (quantities.isEmpty()) return true
@@ -571,11 +639,12 @@ object BotTradeManager {
         }
         return quantities.all { (id, items) ->
             items.none { it.isDynamic } && items.sumOf { it.amount.toLong() } <=
-                saleableAmount(bot, id, offered, reserves)
+                saleableAmount(bot, id, offered, reserves, minedFireEssenceReserve)
         }
     }
 
-    private fun saleableAmount(bot: Bot, id: Int, offered: Collection<Item>, reserves: Map<Int, Int>): Int {
+    private fun saleableAmount(bot: Bot, id: Int, offered: Collection<Item>, reserves: Map<Int, Int>,
+                               minedFireEssenceReserve: Int? = null): Int {
         val definition = ItemDefinition.ALL.get(id).orElse(null) ?: return 0
         val base = definition.unnotedId.orElse(id)
         if (base == 995 || !definition.isTradeable) return 0
@@ -584,7 +653,13 @@ object BotTradeManager {
         }.sumOf { it.amount.toLong() }
         val owned = bot.totalItemAmount(base).toLong() + onOffer
         val transferable = transferableAmount(bot, base).toLong() + onOffer
-        val reserve = (reserves[base] ?: 0).coerceAtLeast(0)
+        val reserve = maxOf(reserves[base] ?: 0, BotSeasonalItems.reserve(bot, base),
+            when {
+                base == game.bot.scripts.skills.CraftRuneBotScript.PURE_ESSENCE && minedFireEssenceReserve != null ->
+                    minedFireEssenceReserve
+                GatheringLiquidity.isEssence(base) -> GatheringLiquidity.ESSENCE_WORKING_STOCK
+                else -> 0
+            })
         val potionLimit = PotionFamily.forId(base)?.let { family ->
             val wanted = BotPotionDemand.reserveDoses(bot, family).toLong()
             if (wanted <= 0L) Long.MAX_VALUE else {

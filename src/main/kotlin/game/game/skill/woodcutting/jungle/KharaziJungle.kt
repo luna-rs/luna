@@ -45,7 +45,6 @@ object KharaziJungle {
      */
     fun chop(player: Player, jungle: GameObject) {
         if (!ready(player) || jungle.id !in STUMPS || !usable(player, jungle)) return
-        // TODO Once Legends' Quest exists, require carried Radimus notes or quest completion, as for its entrances.
         if (Axe.computeAxeType(player) == null) {
             player.sendMessage("You'll need an axe you have the Woodcutting level to use to get through this rough jungle.")
             offerEscape(player)

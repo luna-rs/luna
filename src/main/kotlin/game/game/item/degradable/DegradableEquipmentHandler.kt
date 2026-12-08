@@ -8,7 +8,10 @@ import game.item.degradable.DegradableEquipmentHandler.degrade
 import game.item.degradable.DegradableEquipmentHandler.dropRestricted
 import game.item.degradable.DegradableEquipmentHandler.idMap
 import game.item.degradable.DegradableEquipmentHandler.nextItem
+import io.luna.game.model.chunk.ChunkUpdatableView
 import io.luna.game.model.item.DynamicItem
+import io.luna.game.model.item.Equipment
+import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 
@@ -43,9 +46,10 @@ object DegradableEquipmentHandler {
     const val RING_OF_RECOIL_CHARGES = 40
 
     /**
-     * The starting charge count assigned to Crystal items managed by this handler.
+     * The charges each stage of a crystal bow or shield holds: 250 shots, or 250 damage taken, before it degrades to
+     * the next stage, so a new item lasts 2,500 across its ten stages.
      */
-    const val CRYSTAL_ITEMS_CHARGES = 2500
+    const val CRYSTAL_ITEMS_CHARGES = 250
 
     /**
      * The player's remaining Ring of Recoil capacity.
@@ -103,6 +107,21 @@ object DegradableEquipmentHandler {
     fun isDropRestricted(id: Int) = dropRestricted.contains(id)
 
     /**
+     * Consumes a crystal bow charge after its shot has launched.
+     *
+     * @param player The player who fired the bow.
+     */
+    @JvmStatic
+    fun consumeCrystalBowCharge(player: Player) {
+        degrade(player, Equipment.WEAPON, CRYSTAL_ITEMS_CHARGES,
+                { it == DegradableItemType.CRYSTAL_BOW }, { --it.charges <= 0 },
+                {
+                    if (it is DynamicItem) "Your crystal bow has degraded a little."
+                    else "Your crystal bow reverts into a seed."
+                })
+    }
+
+    /**
      * Applies degradation logic to the equipped item in the specified slot.
      *
      * The slot is ignored if it is empty or if the equipped item id is not present in the degradable lookup table.
@@ -112,10 +131,9 @@ object DegradableEquipmentHandler {
      * If it is already a [DynamicItem], [degraded] is evaluated to determine whether the item should advance to its
      * next stage.
      *
-     * When a stage transition occurs, the equipped item is replaced with the result of [nextItem]. The replacement
-     * may be another degradable [DynamicItem], a plain [Item], or `null` if the item has no further stage and should
-     * be removed. After the transition, [degradedMsg] is invoked with the replacement item. If it returns a non-null
-     * message, that message is sent to the player.
+     * The result of [nextItem] normally replaces the equipped item. The crystal bow's seed goes to the player's
+     * inventory or drops at their feet when there is no room. After the transition, [degradedMsg] is invoked with the
+     * replacement item, or `null` if the item has no further stage. The player receives any message it returns.
      *
      * @param plr The player whose equipped item should be processed.
      * @param index The equipment slot index to inspect.
@@ -141,7 +159,14 @@ object DegradableEquipmentHandler {
                 plr.equipment[index] = buildDynamicItem(item.id, initialCharges)
             } else if (degraded(item)) {
                 val nextItem = nextItem(degradable, initialCharges)
-                plr.equipment[index] = nextItem
+                if (set.type == DegradableItemType.CRYSTAL_BOW && nextItem != null && nextItem.equipDef == null) {
+                    plr.equipment[index] = null
+                    if (!plr.inventory.add(nextItem)) {
+                        plr.world.items.register(GroundItem(plr.context, nextItem, plr.position, ChunkUpdatableView.localView(plr)))
+                    }
+                } else {
+                    plr.equipment[index] = nextItem
+                }
                 val message = degradedMsg(nextItem)
                 if (message != null) {
                     plr.sendMessage(message)

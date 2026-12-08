@@ -4,13 +4,20 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotSupplySources
+import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.predef.ext.canUseWantedItem
+import api.predef.ext.get
 import api.predef.ext.totalItemAmount
+import engine.bot.gear.BotEquipmentPreferences
+import engine.bot.gear.BotGearSelector
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import engine.trade.ConfirmTradeInterface
+import engine.trade.OfferTradeInterface
 import engine.trade.tradingWith
 import game.skill.mining.Pickaxe
 import game.skill.woodcutting.cutTree.Axe
 import io.luna.game.model.def.ItemDefinition
+import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.Skill
@@ -98,7 +105,8 @@ object BotGearDemand {
             save(bot, values)
             return null
         }
-        val deadline = now + 120_000L
+        // The deadline wraps a whole shop trip, so it lasts as long as one: bank, walk and purchase.
+        val deadline = now + SUPPLY_TRIP_TIMEOUT.inWholeMilliseconds
         values[skill] = Acquisition(deadline, 0L)
         save(bot, values)
         return deadline
@@ -124,28 +132,77 @@ object BotGearDemand {
         BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)).toLong().coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
     /**
+     * Shares the ordinary buying allowance across equipment slots after working supply reserves.
+     * A direct trade may already have moved part of the wallet onto the offer screen.
+     */
+    fun equipmentAllowance(bot: Bot): Int {
+        val cash = equipmentCash(bot)
+        val fraction = BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)
+        val maximum = (cash * fraction).toLong()
+        val now = System.currentTimeMillis()
+        val minimums = BotTradeIntentions.committedSupplyMinimums(bot, now).toMutableMap()
+        for ((id, plan) in BotTrainingSupplies.stock(bot, now)) {
+            minimums.merge(id, plan.minimum(), ::maxOf)
+        }
+        if (minimums.isEmpty()) return maximum.toInt()
+        var workingCoins = 0L
+        for ((id, minimum) in minimums) {
+            val missing = (minimum.toLong() - bot.totalItemAmount(id)).coerceAtLeast(0L)
+            val guide = bot.world.economy.getPrice(id).coerceIn(1L, Int.MAX_VALUE.toLong())
+            workingCoins += minOf(cash - workingCoins, missing * guide)
+            if (workingCoins == cash) break
+        }
+        return minOf(maximum, cash - workingCoins).toInt()
+    }
+
+    internal fun equipmentSlotLimit(bot: Bot, slot: Int): Int =
+        if (slot == Equipment.AMULET) (equipmentCash(bot) / 20L).toInt() else Int.MAX_VALUE
+
+    private fun equipmentCash(bot: Bot): Long =
+        (BotTradeManager.transferableAmount(bot, 995).toLong() + offeredCoins(bot))
+            .coerceIn(0L, Int.MAX_VALUE.toLong())
+
+    private fun offeredCoins(bot: Bot): Int {
+        val overlays = bot.overlays
+        if (!overlays.hasWindow()) return 0
+        val offer = overlays[OfferTradeInterface::class] ?: overlays[ConfirmTradeInterface::class]?.offer
+        return offer?.items?.computeNonDynamicAmountForId(995) ?: 0
+    }
+
+    /**
+     * Reviews the bot's current role before looking for any specific equipment alternative.
+     */
+    internal fun refreshEquipment(bot: Bot, id: Int) {
+        if (BotEquipmentPreferences.reviews(bot, id)) BotEquipmentPreferences.progressionCandidates(bot)
+    }
+
+    /**
      * Reads real finite stock without reserving it. The purchase owner must still enforce its captured price.
      */
     fun sourcePrice(bot: Bot, id: Int, maximumCoins: Int = allowance(bot)): Long? {
-        val shop = BotSupplySources.quote(bot, id, 1)?.totalCoins?.takeIf { it in 1..maximumCoins.toLong() }
-        return shop
+        return BotSupplySources.quote(bot, id, 1)?.totalCoins?.takeIf { it in 1..maximumCoins.toLong() }
     }
 
     /**
      * Chooses an attainable improvement without deleting the ideal tier when only an intermediate is available.
      */
     fun record(bot: Bot, key: String, aspiration: Int, ordered: Collection<Int>, fallback: Int? = null,
-               expires: Long = System.currentTimeMillis() + 2 * 60 * 60_000L): Need? {
+               expires: Long = System.currentTimeMillis() + 2 * 60 * 60_000L,
+               spendingLimit: Int = Int.MAX_VALUE, equipmentBudget: Int? = null): Need? {
         val choices = ordered.distinct().filter { id -> usableNow(bot, id) &&
             ItemDefinition.ALL.get(id).map { it.isTradeable }.orElse(false) }
         if (choices.isEmpty()) { clear(bot, key); return null }
         val previous = state(bot)[key]
-        if (bot.tradingWith != -1 && previous != null && previous.aspiration == aspiration) return previous
-        val coins = allowance(bot)
-        val selected = choices.firstOrNull { sourcePrice(bot, it, coins) != null } ?: aspiration.takeIf {
-            it in choices && bot.world.economy.getPrice(it).toLong() in 1..coins.toLong()
-        } ?: -1
-        return Need(key, aspiration, selected, choices, fallback, expires, coins).also {
+        val equipment = key.startsWith("gear:")
+        if (!equipment && bot.tradingWith != -1 && previous?.aspiration == aspiration) return previous
+        val coins = minOf(equipmentBudget ?: allowance(bot), spendingLimit)
+        val selected = choices.firstOrNull { sourcePrice(bot, it, coins) != null } ?:
+            choices.firstOrNull { id -> (equipment || id == aspiration) &&
+                bot.world.economy.getPrice(id) in 1L..coins.toLong() } ?: -1
+        val need = Need(key, aspiration, selected, choices, fallback, expires, coins)
+        if (equipment && previous != null && previous.expires > System.currentTimeMillis() + 60_000L &&
+            previous == need.copy(expires = previous.expires)) return previous
+        return need.also {
             state(bot)[key] = it
             saveNeeds(bot)
         }
@@ -160,23 +217,38 @@ object BotGearDemand {
     fun clear(bot: Bot, key: String) { if (state(bot).remove(key) != null) saveNeeds(bot) }
 
     fun forItem(bot: Bot, id: Int): Need? {
-        val current = current(bot)
-        return current.firstOrNull { it.selected == id } ?:
-            current.firstOrNull { it.key.startsWith("tool:") && id in it.alternatives } ?:
-            current.firstOrNull { id in it.alternatives }
+        val needs = current(bot)
+        if (needs.isEmpty()) return null
+        val tool = needs.firstOrNull { it.key.startsWith("tool:") && id in it.alternatives }
+        if (tool != null) return tool
+        val slot = BotGearSelector.ALL_GEAR_IDS.value[id]?.index ?: return null
+        if (bot.preferences.isSkiller) return null
+        val key = "gear:${BotEquipmentPreferences.planningPurpose(bot).name}:$slot"
+        return needs.firstOrNull { it.key == key && id in it.alternatives }
     }
 
-    fun targets(bot: Bot): Set<Int> = current(bot).filter { it.selected >= 0 && deficit(bot, it.selected) > 0 }
+    /**
+     * Returns a currently useful combat improvement for a player quote or bank-funded purchase.
+     */
+    internal fun equipmentNeed(bot: Bot, id: Int): Need? {
+        if (!BotEquipmentPreferences.reviews(bot, id) ||
+            BotTradeIntentions.hasLiteralSupplyDemand(bot, id) || !usableNow(bot, id)) return null
+        BotEquipmentPreferences.progressionCandidates(bot)
+        val need = forItem(bot, id)?.takeIf { it.key.startsWith("gear:") } ?: return null
+        return need.takeIf { deficit(bot, id) > 0 }
+    }
+
+    fun targets(bot: Bot): Set<Int> = current(bot).filter { it.selected >= 0 &&
+        forItem(bot, it.selected)?.key == it.key && deficit(bot, it.selected) > 0 }
         .mapTo(linkedSetOf()) { it.selected }
 
     /**
-     * One physical or promised useful replacement satisfies this generated purchase, without erasing aspiration.
+     * One owned replacement satisfies this generated purchase, including a banked or noted copy.
      */
-    fun deficit(bot: Bot, id: Int, includePending: Boolean = true): Int {
+    fun deficit(bot: Bot, id: Int): Int {
         if (BotTradeIntentions.hasLiteralSupplyDemand(bot, id)) return Int.MAX_VALUE
         val need = forItem(bot, id) ?: return Int.MAX_VALUE
         if (need.alternatives.any { bot.totalItemAmount(it) > 0 }) return 0
-
         return 1
     }
 
@@ -187,7 +259,17 @@ object BotGearDemand {
     fun priceCeiling(bot: Bot, id: Int): Long {
         if (BotTradeIntentions.hasLiteralSupplyDemand(bot, id)) return Long.MAX_VALUE
         val need = forItem(bot, id) ?: return Long.MAX_VALUE
-        return minOf(need.maximumCoins.toLong(), sourcePrice(bot, id, need.maximumCoins) ?: Long.MAX_VALUE)
+        return if (need.key.startsWith("gear:")) equipmentPriceCeiling(bot, id)
+        else minOf(need.maximumCoins.toLong(), sourcePrice(bot, id, need.maximumCoins) ?: Long.MAX_VALUE)
+    }
+
+    /**
+     * Quotes the same funded limit for an offered replacement as for a planned upgrade.
+     */
+    internal fun equipmentPriceCeiling(bot: Bot, id: Int): Long {
+        val slot = BotGearSelector.ALL_GEAR_IDS.value[id]?.index ?: return 0L
+        val budget = minOf(equipmentAllowance(bot), equipmentSlotLimit(bot, slot))
+        return minOf(budget.toLong(), sourcePrice(bot, id, budget) ?: Long.MAX_VALUE)
     }
 
     fun constrain(quote: BotTradeItem): BotTradeItem? {
@@ -195,10 +277,15 @@ object BotGearDemand {
         if (BotTradeIntentions.hasLiteralSupplyDemand(quote.bot, quote.item.id)) return quote
         val count = minOf(quote.item.amount, deficit(quote.bot, quote.item.id))
         if (!usableNow(quote.bot, quote.item.id)) return null
-        val maximum = need.maximumCoins.toLong()
-        val source = sourcePrice(quote.bot, quote.item.id, maximum.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-        val price = minOf(quote.price, source ?: Long.MAX_VALUE)
-        return if (count < 1 || price < 1L || price > maximum) null else
+        val budget = priceCeiling(quote.bot, quote.item.id)
+        val price = when {
+            !need.key.startsWith("gear:") -> minOf(quote.price,
+                sourcePrice(quote.bot, quote.item.id, budget.toInt()) ?: Long.MAX_VALUE)
+            minOf(quote.bot.world.economy.getPrice(quote.item.id), quote.price) <= budget -> minOf(quote.price, budget)
+            sourcePrice(quote.bot, quote.item.id, budget.toInt()) != null -> minOf(quote.price, budget)
+            else -> return null
+        }
+        return if (count < 1 || price < 1L || price > budget) null else
             BotTradeItem(Item(quote.item.id, count), price, quote.purpose, quote.bot)
     }
 

@@ -7,8 +7,10 @@ import api.bot.webwalk.model.ItemRequirement
 import api.bot.webwalk.model.Requirements
 import api.bot.webwalk.walk.crossing.ConditionalDoorCrossing
 import game.content.craftingGuild.CraftingGuild
+import game.content.grandTree.GrandTree
 import game.obj.doors.GnomeStrongholdGate
 import game.obj.doors.GrandTreeDoors
+import game.obj.doors.QuestDoors
 import game.content.miningGuild.MiningGuild
 import game.content.fishingGuild.FishingGuild
 import game.obj.doors.BrassKeyDoor
@@ -287,10 +289,21 @@ object SpecialCrossings {
             CrossingPlacement(MortMyreBridge.TREE, it.tree, it.bank, it.opposite.bank)
         })
 
+    private val FORTRESS = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.fortressDoors.keys, cost = 4)
+    private val CAULDRON = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.cauldronDoors.keys, cost = 4)
+    private val WORKSHOP = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.workshopWalls.keys, cost = 4)
+    private val BRIMHAVEN_MANSION = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.heroesDoors.keys, cost = 4)
+    private val SHIPYARD_GATES = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.shipyardGateIds, cost = 4)
+    private val LEGENDS_GUILD_DOORS = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.legendsDoors.keys, cost = 4)
+    private val GRAND_TREE_ROOT_DOOR = CrossingSpec(ConditionalDoorCrossing.ID, setOf(GrandTree.ROOT_DOOR), cost = 4,
+        placements = listOf(CrossingPlacement(GrandTree.ROOT_DOOR, GrandTree.rootDoor,
+            GrandTree.rootDoor.translate(1, -1), GrandTree.rootDoor.translate(1, 1))))
+
     /**
      * Every spec.
      */
-    val ALL = listOf(BORDER_GATE, HARDWOOD_GROVE, HAM_TRAPDOOR, MINING_GUILD, YANILLE_DOOR, CHAOS_DRUID_TOWER_DOOR, CRAFTING_GUILD,
+    val ALL = listOf(FORTRESS, CAULDRON, WORKSHOP, BRIMHAVEN_MANSION, SHIPYARD_GATES, LEGENDS_GUILD_DOORS, GRAND_TREE_ROOT_DOOR,
+        BORDER_GATE, HARDWOOD_GROVE, HAM_TRAPDOOR, MINING_GUILD, YANILLE_DOOR, CHAOS_DRUID_TOWER_DOOR, CRAFTING_GUILD,
                      JEWELLERS_DOOR, BRASS_KEY_DOOR, WEBS, DUSTY_KEY_GATE, TAVERLEY_PIPE, TAVERLEY_STRANGE_FLOOR,
         GNOME_BALL_GATE, GNOME_STRONGHOLD_GATE, GRAND_TREE_DOORS, WILDERNESS_RIDGE_IN, WILDERNESS_RIDGE_OUT, FISHING_GUILD, BARBARIAN_PIPE,
         ARDOUGNE_STILES, MORT_MYRE_BRIDGE, ZanarisCrossingSpec.ENTRY, ZanarisCrossingSpec.EXIT, ShiloVillageCrossingSpec.TRAVEL,

@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.predef.*
 import api.predef.ext.*
+import engine.bot.event.BotEventLobby
 import engine.bot.event.canJoinEventMatch
 import game.skill.Skills
 import game.player.Jingles
@@ -29,6 +30,18 @@ import io.luna.net.msg.out.CameraShakeMessageWriter
  * @author lare96
  */
 object FishingTrawler {
+    internal val eventLobby = BotEventLobby(::waitingToSail) {
+        if (voyage != null) {
+            crew.toList().forEach {
+                leave(it)
+                it.overlays.closeWindows()
+                it.move(DOCK)
+                it.sendMessage("The voyage was reset for the upcoming bot event.")
+            }
+            finish(false)
+        }
+        if (departure > 0) departure = DEPARTURE_TICKS
+    }
     val DOCK = Position(2668, 3162)
     val LOBBY = Position(2671, 3174, 1)
     val START = Position(1889, 4825)
@@ -43,7 +56,8 @@ object FishingTrawler {
     private val swimming = PlayerModelAnimation.Builder().setStandingId(773).setStandingTurnId(773)
         .setWalkingId(772).setRunningId(772).setTurning180DegreesId(772)
         .setTurning90DegreesCwId(772).setTurning90DegreesCcwId(772).build()
-    private var departure = false
+    private const val DEPARTURE_TICKS = 100
+    private var departure = 0
     private var voyage: TrawlerVoyage? = null
     private var ticks = 0
     var Player.catchRolls by Attr.int().persist("trawler_catch_rolls")
@@ -68,11 +82,11 @@ object FishingTrawler {
         waiting.add(player)
         player.move(LOBBY)
         player.sendMessage("The boat leaves in one minute. Bring swamp paste, rope and a bailing bucket.")
-        if (departure) return
-        departure = true
-        world.schedule(object : Task(100) {
+        if (departure > 0) return
+        departure = DEPARTURE_TICKS
+        world.schedule(object : Task(1) {
             override fun execute() {
-                departure = false
+                if (eventLobby.waitingForRoster || --departure > 0) return
                 waiting.filterNot { it.canJoinEventMatch() }.forEach(::abandon)
                 waiting.removeIf { it.state != EntityState.ACTIVE || !inLobby(it.position) }
                 if (waiting.isNotEmpty()) start()
@@ -85,7 +99,8 @@ object FishingTrawler {
         crew.addAll(waiting)
         waiting.clear()
         ticks = -33
-        voyage = TrawlerVoyage { bound -> rand().nextInt(bound) }
+        val boat = TrawlerVoyage { bound -> rand().nextInt(bound) }
+        voyage = boat
         originals.clear()
         for (x in listOf(1889, 2017)) for (plane in 0..1) {
             originals += world.locator.findObjects(Position(x, 4825, plane), 12) {
@@ -102,8 +117,7 @@ object FishingTrawler {
         render()
         world.schedule(object : Task(1) {
             override fun execute() {
-                val boat = voyage
-                if (boat == null) { cancel(); return }
+                if (voyage !== boat) { cancel(); return }
                 ticks++
                 crew.filter { it.state != EntityState.ACTIVE || !atSea(it.position) }.forEach(::leave)
                 if (crew.isEmpty()) { finish(false); cancel(); return }

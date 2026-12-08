@@ -1,7 +1,9 @@
 package engine.bot.coordinator.skill
 
 import api.attr.Attr
+import api.bot.isRealBot
 import api.bot.action.BotCombatActionHandler
+import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.bot.action.BotSupplySources
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotFoodDemand
@@ -13,7 +15,17 @@ import api.bot.script.*
 import api.predef.*
 import api.predef.ext.totalItemAmount
 import game.bot.scripts.skills.HerbloreVialRefill
+import game.bot.scripts.skills.CutTreeBotScript
+import game.bot.scripts.skills.CraftRuneBotScript
+import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
+import game.skill.runecrafting.craftRune.CraftableRune
+import game.skill.fletching.attachArrow.Arrow
+import game.skill.woodcutting.Woodcutting
+import game.skill.woodcutting.cutTree.Axe
+import game.skill.woodcutting.cutTree.Tree
+import io.luna.Luna
 import game.skill.herblore.makeUnfPotion.UnfPotion
+import game.skill.smithing.BarType
 import engine.bot.economy.BotProductionUses
 import engine.bot.economy.BotProductionMetrics
 import engine.bot.economy.BotProductionMetrics.Reason
@@ -25,9 +37,13 @@ import io.luna.game.model.def.EquipmentDefinition
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.SkillSet
 import io.luna.game.model.mob.bot.Bot
+import io.luna.util.RandomUtils
 import java.util.IdentityHashMap
 import kotlin.math.ceil
+import kotlin.math.roundToLong
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Selects finite production goals before testing whether their materials are already owned.
@@ -93,6 +109,162 @@ object BotProductionPlanner {
     fun supports(skill: Int): Boolean = skill in ProductionCatalogue.bySkill
 
     /**
+     * Whether an aim step works with owned stock or has permission to fetch its missing inputs.
+     *
+     * @author lare96
+     */
+    enum class AimStock { OWNED, ACQUIRE }
+
+    /**
+     * Reserves one native altar load against a live funded Fire-rune buyer before looking for essence.
+     */
+    internal fun demandAwareFire(bot: Bot, level: Int, duration: Duration): CraftRuneBotScript? {
+        val rune = CraftableRune.FIRE
+        val altar = rune.altar
+        val current = minOf(level, bot.runecrafting.level, bot.runecrafting.staticLevel)
+        if (!bot.isRealBot() || bot.isTemporary ||
+            bot.preferences.isMerchant || current < rune.level || !BotCombatActionHandler.mayGainExperience(bot, SKILL_RUNECRAFTING) ||
+            bot.recentEscape?.avoids(altar.zone) == true || owned(bot, altar.talisman) < 1L) return null
+        val now = System.currentTimeMillis()
+        val work = minOf(duration, 10.minutes)
+        if (work <= Duration.ZERO) return null
+        val key = RunecraftingScriptFactory.recipeKey(rune, PURE_ESSENCE)
+        val recipe = ProductionCatalogue.byOutput[rune.id].orEmpty().firstNotNullOfOrNull {
+            it.describe(bot)?.takeIf { native -> native.key == key }
+        } ?: return null
+        val yield = recipe.products.getValue(rune.id)
+        val purse = BotTradeManager.computeBudgetedCoinOffer(bot, BotTradePurpose.BUY)?.item?.amount?.toLong() ?: 0L
+        val available = owned(bot, PURE_ESSENCE).coerceAtMost(Int.MAX_VALUE.toLong())
+        val currentSaleStock = BotTradeManager.saleableAmount(bot, rune.id)
+        val guide = runeSupply(bot, PURE_ESSENCE)?.unitPrice ?: bot.world.economy.getPrice(PURE_ESSENCE).coerceAtLeast(1L)
+        for (buyer in NativeOutputDemand.depth(bot, rune.id, now)) {
+            val ceiling = minOf(guide, buyer.unitPrice * yield - 1L, Int.MAX_VALUE.toLong())
+            if (ceiling < 1L) continue
+            val operations = minOf(bot.inventory.capacity() - 1L,
+                (buyer.quantity - currentSaleStock).coerceAtLeast(0).toLong() / yield,
+                available + purse / ceiling).toInt()
+            if (operations < 1) continue
+            val output = operations.toLong() * yield
+            val purchase = (operations - available).coerceAtLeast(0L) * ceiling
+            if (buyer.unitPrice * output < BotTradeManager.MINIMUM_OFFER_VALUE ||
+                purchase in 1 until BotTradeManager.MINIMUM_OFFER_VALUE) continue
+            val cost = operations * ceiling
+            val floor = maxOf(ProductionSaleGuard.minimumGross(cost, output, taxed = false),
+                (BotTradeManager.MINIMUM_OFFER_VALUE + output - 1L) / output)
+            val deadline = now + work.inWholeMilliseconds
+            val guard = ProductionSaleGuard(rune.id, floor, cost, now)
+            if (!NativeOutputDemand.reserve(bot, guard.identity, mapOf(rune.id to output), deadline,
+                    mapOf(rune.id to floor))) continue
+            val plan = ProductionPlan(recipe, false, operations, purchase,
+                mapOf(PURE_ESSENCE to ceiling, altar.talisman to 1L), deadline,
+                saleGuard = guard, demandAwareFire = true)
+            plan.supplyDeadline = minOf(deadline, now + SUPPLY_TRIP_TIMEOUT.inWholeMilliseconds)
+            BotProductionMetrics.recordDecision(bot, Source.PLANNER, Reason.SELECTED, key, SKILL_RUNECRAFTING, plan = plan)
+            return CraftRuneBotScript(bot, altar, work, profit = true).also { it.planProduction(plan) }
+        }
+        return null
+    }
+
+    /**
+     * Stocks a full training visit from native Woodcutting when the bot cannot buy logs and still has none to use.
+     * The gathering script carries the exact recipe and resumes it only once the whole lot is owned.
+     */
+    internal fun collectTrainingLogs(bot: Bot, skill: Int, level: Int, duration: Duration,
+                                     failed: ProductionPlan? = null): CutTreeBotScript? {
+        if (skill != SKILL_FIREMAKING && skill != SKILL_FLETCHING) return null
+        if (failed != null && (!failed.training || failed.recipes.size != 1 || trainingLogId(failed.recipe) == null))
+            return null
+        if (duration <= Duration.ZERO || !BotCombatActionHandler.wantsToTrain(bot, skill) ||
+            !BotCombatActionHandler.mayGainExperience(bot, SKILL_WOODCUTTING)) return null
+        val recipes = logRecipes(bot, skill, level).map { it.second }
+        if (recipes.any { owned(bot, it.materials.keys.single()) > 0L }) return null
+        val woodcuttingLevel = minOf(bot.woodcutting.level, bot.woodcutting.staticLevel)
+        val axes = Axe.entries.filter { it.level <= woodcuttingLevel && owned(bot, it.id) > 0L }
+            .ifEmpty { listOf(Axe.BRONZE) }
+        val deferred = bot.attributes()[unavailableRecipes.attr]
+        val now = System.currentTimeMillis()
+        val ordered = recipes.sortedWith(compareByDescending<ProductionRecipe> { it.key == failed?.recipe?.key }
+            .thenByDescending { it.experience })
+        (ProductionGathering.forRecipes(bot, ordered.asSequence(), duration) as? CutTreeBotScript)
+            ?.let { return it.also { it.trainingGoal = skill } }
+        for (recipe in ordered) {
+            if (deferred[recipe.key]?.after?.let { it > now } == true) continue
+            val tree = Tree.entries.firstOrNull { it.logId in recipe.materials && it.level <= woodcuttingLevel }
+                ?: continue
+            if ((tree == Tree.TEAK || tree == Tree.MAHOGANY) && !CutTreeBotScript.groveSuppliesOwned(bot)) continue
+            val zones = WoodcuttingScriptFactory.routes[tree].orEmpty().filter {
+                it.entryBlocker(bot) == null && bot.recentEscape?.avoids(it) != true
+            }
+            if (zones.isEmpty()) continue
+            val operations = fullLogOperations(bot, recipe, duration)
+            if (operations < 1) continue
+            val chance = axes.minOf { Woodcutting.successRate(woodcuttingLevel, tree, it) }
+            if (chance <= 0.0) continue
+            val ticks = Luna.settings().skills().woodcuttingSpeed() / chance + 3.0
+            val gathering = SUPPLY_TRIP_TIMEOUT + ceil(operations * ticks * 1_200.0).toLong().milliseconds
+            val plan = logWorkPlan(bot, recipe, operations, duration + gathering, failed) ?: continue
+            return CutTreeBotScript(bot, setOf(tree), gathering, zones.toMutableList(), plan, duration)
+                .also { it.trainingGoal = skill }
+        }
+        return null
+    }
+
+    /**
+     * Gives Woodcutting a ready Firemaking follow-up when a single abundant log type covers the full visit.
+     */
+    internal fun stockedFiremaking(bot: Bot, duration: Duration =
+        SkillingScriptFactory.getDuration(bot, SKILL_FIREMAKING)): InventoryBotScript? {
+        if (duration <= Duration.ZERO || !BotCombatActionHandler.wantsToTrain(bot, SKILL_FIREMAKING)) return null
+        for ((entry, recipe) in logRecipes(bot, SKILL_FIREMAKING, bot.firemaking.staticLevel).asReversed()) {
+            val log = trainingLogId(recipe) ?: continue
+            if (log != Tree.WILLOW.logId && log != Tree.MAPLE.logId) continue
+            val operations = fullLogOperations(bot, recipe, duration)
+            if (operations < 1 || owned(bot, log) < operations) continue
+            val plan = logWorkPlan(bot, recipe, operations, duration, null, ownedLogs = true) ?: continue
+            return entry.create(bot, duration).planProduction(plan)
+        }
+        return null
+    }
+
+    private fun trainingLogId(recipe: ProductionRecipe): Int? =
+        if (recipe.key.startsWith("burn:") || recipe.key.startsWith("cut-log:")) recipe.materials.keys.single()
+        else null
+
+    private fun logRecipes(bot: Bot, skill: Int, level: Int): List<Pair<ProductionCatalogue.Entry, ProductionRecipe>> {
+        if (skill != SKILL_FIREMAKING && skill != SKILL_FLETCHING) return emptyList()
+        return ProductionCatalogue.bySkill[skill].orEmpty().mapNotNull { entry ->
+            val recipe = entry.describe(bot)?.takeIf { trainingLogId(it) != null &&
+                it.level <= minOf(level, bot.skill(skill).level) } ?: return@mapNotNull null
+            entry to recipe
+        }
+    }
+
+    private fun fullLogOperations(bot: Bot, recipe: ProductionRecipe, duration: Duration): Int {
+        val load = batchCapacity(recipe, bot.inventory.capacity())
+        val capacity = workCapacity(recipe, load, duration.inWholeMilliseconds, ProductionEconomics.MAX_OPERATIONS)
+        return minOf(capacity, ceil(trainingExperienceRemaining(bot, recipe.skill) / recipe.experience).toInt())
+    }
+
+    private fun logWorkPlan(bot: Bot, recipe: ProductionRecipe, operations: Int, duration: Duration,
+                            previous: ProductionPlan?, ownedLogs: Boolean = false): ProductionPlan? {
+        val toolPrices = recipe.tools.filter { owned(bot, it) < 1L }.associateWith {
+            BotSupplySources.quote(bot, it, 1)?.maximumUnitPrice ?: return null
+        }
+        val coins = BotTradeManager.transferableAmount(bot, 995).toLong()
+        val available = (coins * BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)).toLong()
+        val toolCost = toolPrices.values.sum()
+        if (toolCost > minOf(available, previous?.remainingCoins ?: available)) return null
+        val normalizeNotes = ownedLogs && recipe.materials.keys.any {
+            bot.inventory.computeAmountForId(it).toLong() + bot.bank.computeAmountForId(it) < operations
+        }
+        val acquire = toolPrices.isNotEmpty() || normalizeNotes
+        val ceilings = (recipe.materials.keys + recipe.tools).associateWith { toolPrices[it] ?: 1L }
+        return ProductionPlan(recipe, true, operations, toolCost, ceilings,
+            System.currentTimeMillis() + duration.inWholeMilliseconds,
+            fixedTrainingBatch = acquire, allowAcquisition = acquire)
+    }
+
+    /**
      * Chooses a bounded, affordable native batch or a fully funded short native production chain.
      * Native preparation may support a later training recipe only when the complete chain's
      * external materials and tools fit its shared budget. Experience remains with each native action.
@@ -102,7 +274,12 @@ object BotProductionPlanner {
                maximumCoinsLimit: Long = Long.MAX_VALUE,
                directOnly: Boolean = false,
                singlePurchaseBatch: Boolean = false,
-               deadlineLimit: Long = Long.MAX_VALUE): InventoryBotScript? {
+               deadlineLimit: Long = Long.MAX_VALUE,
+               mode: ProductionMode? = null,
+               outputDeficits: Map<Int, Int> = emptyMap(),
+               completedPlan: ProductionPlan? = null,
+               aimStock: AimStock? = null): InventoryBotScript? {
+        val production = mode == ProductionMode.PRODUCTION
         fun rejected(reason: Reason): InventoryBotScript? {
             val previous = BotProductionMetrics.latestDecision(bot)
             if (reason == Reason.COOLDOWN && previous?.source == Source.PLANNER &&
@@ -111,15 +288,16 @@ object BotProductionPlanner {
             return null
         }
         var lastRejection = Reason.NO_ELIGIBLE_RECIPE
+        if (mode != null && training || production && outputDeficits.isEmpty()) return rejected(lastRejection)
         if (finalFood != null && (directOnly || skill != SKILL_COOKING || !CookingProductionPaths.isFood(finalFood)))
             return rejected(Reason.INVALID_REQUEST)
         if (singlePurchaseBatch && (training || keyPrefix == null || finalFood != null || merchantOutput == null))
             return rejected(Reason.INVALID_REQUEST)
         val now = System.currentTimeMillis()
-        val key = "$skill:${keyPrefix.orEmpty()}:$training:${finalFood ?: -1}:${merchantOutput ?: -1}:$directOnly:$singlePurchaseBatch"
+        val key = "$skill:${keyPrefix.orEmpty()}:$training:${finalFood ?: -1}:${merchantOutput ?: -1}:$directOnly:$singlePurchaseBatch:$mode:$aimStock"
         val history = bot.attributes()[retries.attr]
         val retry = history[key]
-        if (retry != null && retry.revision == bot.itemOwnershipRevision && retry.level == level && retry.after > now)
+        if (completedPlan == null && retry != null && retry.revision == bot.itemOwnershipRevision && retry.level == level && retry.after > now)
             return rejected(Reason.COOLDOWN)
         if (duration <= Duration.ZERO) return rejected(Reason.INVALID_REQUEST)
         if (deadlineLimit <= now) return rejected(Reason.EXPIRED)
@@ -130,6 +308,8 @@ object BotProductionPlanner {
 
         val ownership = HashMap<Int, Long>()
         fun count(id: Int): Long = ownership.getOrPut(id) { owned(bot, id) }
+        fun unnoted(id: Int): Long =
+            bot.inventory.computeAmountForId(id).toLong() + bot.bank.computeAmountForId(id)
         val described = IdentityHashMap<ProductionCatalogue.Entry, ProductionRecipe?>()
         fun describe(entry: ProductionCatalogue.Entry): ProductionRecipe? {
             if (described.containsKey(entry)) return described[entry]
@@ -150,6 +330,7 @@ object BotProductionPlanner {
             .orEmpty().asSequence().filter { it.skill == skill }.take(16).toList()
         else ProductionCatalogue.bySkill[skill].orEmpty()
         val candidates = entriesForDecision.mapNotNull { entry ->
+            if (production && entry.outputs.none { productionOutput(it) in outputDeficits }) return@mapNotNull null
             val native = describe(entry) ?: return@mapNotNull null
             val failure = failedRecipes[native.key]
             val deferred = failure != null && failure.after > now
@@ -159,7 +340,14 @@ object BotProductionPlanner {
             else entry to native
         }
         if (candidates.isEmpty()) return rejected(lastRejection)
-        val goals = if (merchantOutput == null) usefulGoals(bot, ::count, ::describe)
+        val trainingSupplies = ProductionTrainingSupplies(bot)
+        val logIds = if (training) candidates.mapNotNull { (_, recipe) -> trainingLogId(recipe) }.toSet()
+            else emptySet()
+        val ownedLogs = logIds.filterTo(HashSet()) { owned(bot, it) > 0L }
+        val logSources = if (ownedLogs.isEmpty()) logIds.mapNotNull { id ->
+            trainingSupplies.firstSource(id)?.let { id to it }
+        }.toMap() else emptyMap()
+        val goals = if (merchantOutput == null && mode == null) usefulGoals(bot, ::count, ::describe)
             else UseGoals(emptyMap(), emptyMap(), emptyMap())
 
         /**
@@ -169,12 +357,14 @@ object BotProductionPlanner {
          */
         data class Pipeline(val entry: ProductionCatalogue.Entry, val stages: List<ProductionStage>,
                             val economy: ProductionRecipe)
-        val allowOtherSkills = merchantOutput != null && !training
+        val allowOtherSkills = production || merchantOutput != null && !training
         val pipelines = buildList {
             if (finalFood == null) for ((entry, recipe) in candidates) {
+                if (ownedLogs.isNotEmpty() && trainingLogId(recipe)?.let { it !in ownedLogs } == true) continue
                 val paths = if (directOnly || singlePurchaseBatch) listOf(listOf(ProductionStage(recipe, 1)))
                 else ProductionRecipePaths.forRecipe(recipe, ::describe, allowOtherSkills,
-                    trainingPrerequisites = training && ProductionTrainingPrerequisites.input(recipe) != null) {
+                    trainingPrerequisites = training && ProductionTrainingPrerequisites.input(recipe) != null,
+                    balanceShafts = training && skill == SKILL_FLETCHING) {
                     allowOtherSkills || skill != SKILL_COOKING || it.experience == 0.0
                 }
                 for (path in paths) {
@@ -202,6 +392,11 @@ object BotProductionPlanner {
                 add(Pipeline(entry, path, aggregate))
             }
         }.distinctBy { it.stages.map { stage -> stage.recipe.key to stage.operations } }
+        val selectSmithing = !production && skill == SKILL_SMITHING && keyPrefix == null && merchantOutput == null
+        fun smithWithOwnedSupplies(recipe: ProductionRecipe): Boolean =
+            recipe.materials.all { (id, amount) -> owned(bot, id) >= amount } &&
+                recipe.tools.all { owned(bot, it) > 0L } && recipe.coinCost <= owned(bot, 995)
+        val ownedSmithing = selectSmithing && pipelines.any { smithWithOwnedSupplies(it.economy) }
         val products = pipelines.flatMap { it.economy.products.entries }.groupBy { it.key }
             .mapValues { (_, entries) -> entries.maxOf { it.value } }
         val recoverable = HashMap<Int, Long>()
@@ -210,6 +405,11 @@ object BotProductionPlanner {
         }
         val prices = HashMap<Int, Long>()
         val runecrafting = skill == SKILL_RUNECRAFTING
+        val fundedRunecrafting = runecrafting && merchantOutput != null && directOnly && !training
+        val bankedRunecrafting = runecrafting && training
+        val operationLimit = if (production) ProductionEconomics.MAX_PRODUCTION_OPERATIONS
+            else ProductionEconomics.operationLimit(skill, training)
+        val workMillis = minOf(duration.inWholeMilliseconds, deadlineLimit - now)
         val runeSources = HashMap<Int, RuneSupply?>()
         fun runeSource(id: Int): RuneSupply? {
             if (!runeSources.containsKey(id)) runeSources[id] = runeSupply(bot, id)
@@ -229,7 +429,17 @@ object BotProductionPlanner {
             NativeOutputDemand.traders(bot).mapNotNull { it.profitGatheringSupply(id) }
                 .map { it.price to it.item.amount }.toList()
         }
+        val barSources = if (selectSmithing && !ownedSmithing) pipelines.asSequence()
+            .flatMap { it.stages.first().recipe.materials.keys.asSequence() }
+            .filter { it in BarType.ID_TO_BAR }
+            .distinct()
+            .mapNotNull { id ->
+                val price = smithingBarPrice(bot, id) ?: return@mapNotNull null
+                val offers = trainingSupplies.affordableSources(id, price)
+                if (offers.isEmpty()) null else id to offers
+            }.toMap() else emptyMap()
         fun ceiling(id: Int): Long = prices.getOrPut(id) {
+            logSources[id]?.let { return@getOrPut it.unitPrice }
             if (runecrafting) runeSource(id)?.let { return@getOrPut it.unitPrice }
             if (merchantOutput != null) {
                 val possible = listOfNotNull(source(id)?.maximumUnitPrice, direct(id).minOfOrNull { it.first })
@@ -242,6 +452,10 @@ object BotProductionPlanner {
         val coins = count(995)
         val budget = minOf(maximumCoinsLimit,
             (coins * BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)).toLong())
+        val barBudget by lazy {
+            val transferable = BotTradeManager.transferableAmount(bot, 995).toLong()
+            minOf(budget, (transferable * BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)).toLong())
+        }
         val current = bot.skill(skill)
         val remainingXp = if (!training) Double.MAX_VALUE else if (current.staticLevel < 99)
             (SkillSet.experienceForLevel(current.staticLevel + 1) - current.experience).coerceAtLeast(1.0)
@@ -255,17 +469,28 @@ object BotProductionPlanner {
         data class Candidate(val path: Pipeline, val quote: ProductionEconomics.Quote,
                              val caps: Map<Int, Long>, val usePrices: Map<Int, Long>,
                              val useful: Boolean, val stocked: Boolean, val score: Double,
-                             val saleGuard: ProductionSaleGuard?, val refillVials: Boolean, val fixedTrainingBatch: Boolean)
+                             val saleGuard: ProductionSaleGuard?, val refillVials: Boolean, val fixedTrainingBatch: Boolean,
+                             val barPurchase: Int?)
         val water = UnfPotion.VIAL_OF_WATER
         val emptyVial = HerbloreVialRefill.EMPTY_VIAL
         val vialShops by lazy { BotSupplySources.generalStores(bot, emptyVial, bot.inventory.capacity()) }
-        val trainingSupplies = ProductionTrainingSupplies(bot)
+        val requestedOrders = HashMap<Int, Int>()
         val scored = pipelines.mapNotNull { path ->
             val native = path.stages.first().recipe
             val recipe = path.economy
-            val fixedTrainingBatch = training && ProductionTrainingPrerequisites.input(path.stages.last().recipe) != null
+            val barPurchase = if (selectSmithing && !ownedSmithing)
+                path.stages.singleOrNull()?.recipe?.materials?.entries?.firstOrNull { (id, amount) ->
+                    id in BarType.ID_TO_BAR && owned(bot, id) < amount
+                }?.key else null
+            if (barPurchase != null && barPurchase !in barSources) {
+                lastRejection = Reason.MATERIALS_UNAVAILABLE
+                return@mapNotNull null
+            }
+            val finalStage = path.stages.last()
+            val fixedTrainingBatch = training && (aimStock != null || finalStage.operations > 1 ||
+                ProductionTrainingPrerequisites.input(finalStage.recipe) != null)
             val stockLimit = goals.operations[native.key]?.div(path.stages.first().operations)
-            if (!training && stockLimit == null && recipe.products.any { (id, amount) ->
+            if (!training && !production && stockLimit == null && recipe.products.any { (id, amount) ->
                     count(id) >= amount.toLong() * 56 }) return@mapNotNull null
             val ids = path.stages.flatMapTo(hashSetOf()) { it.recipe.materials.keys + it.recipe.tools }
             val inputPrices = if (singlePurchaseBatch) {
@@ -275,9 +500,20 @@ object BotProductionPlanner {
                 val price = singlePurchasePrice(bot, id, missing.toInt()) ?: return@mapNotNull null
                 mutableMapOf(id to price)
             } else ids.associateWith { id -> if (fixedTrainingBatch) 1L else ceiling(id) }.toMutableMap()
+            if (barPurchase != null) inputPrices[barPurchase] = barSources.getValue(barPurchase).maxOf { it.unitPrice }
             val inventorySize = bot.inventory.capacity()
-            val capacity = if (path.stages.size == 1) {
-                batchCapacity(recipe, inventorySize)
+            val capacity = if (production) {
+                val loads = path.stages.map { batchCapacity(it.recipe, inventorySize) }
+                if (loads.any { it < 1 }) 0 else {
+                    val ticks = path.stages.zip(loads).sumOf { (stage, load) ->
+                        (processingTicks(stage.recipe) + 30.0 / load) * stage.operations
+                    }
+                    minOf((workMillis / (600.0 * ticks)).toInt().coerceAtLeast(1),
+                        operationLimit / path.stages.maxOf { it.operations })
+                }
+            } else if (path.stages.size == 1) {
+                val load = batchCapacity(recipe, inventorySize)
+                if (bankedRunecrafting) workCapacity(recipe, load, workMillis, operationLimit) else load
             } else {
                 // A chain can bank between operations and stages. No single native operation can exceed one load.
                 if (path.stages.any { batchCapacity(it.recipe, inventorySize) == 0 }) 0
@@ -289,9 +525,15 @@ object BotProductionPlanner {
             }.keys.associateWith { goals.prices.getValue(it) }
             val useLimit = usePrices.keys.minOfOrNull { id ->
                 goals.quantities.getValue(id) / recipe.products.getValue(id)
-            } ?: ProductionEconomics.MAX_OPERATIONS
-            var requested = minOf(capacity, stockLimit ?: ProductionEconomics.MAX_OPERATIONS, useLimit)
+            } ?: operationLimit
+            var requested = if (production) minOf(capacity, outputOperations(finalStage, outputDeficits))
+                else minOf(capacity, stockLimit ?: operationLimit, useLimit)
             if (singlePurchaseBatch) requested = minOf(requested, 1)
+            if (barPurchase != null) {
+                val offered = barSources.getValue(barPurchase).sumOf { it.quantity.toLong() }
+                val available = (count(barPurchase) + offered) / recipe.materials.getValue(barPurchase)
+                requested = minOf(requested.toLong(), available).toInt()
+            }
             if (training && requested > 0) {
                 requested = ProductionRecipePaths.trainingOperationLimit(path.stages, requested,
                     trainingExperienceRemaining(bot, skill))
@@ -300,7 +542,17 @@ object BotProductionPlanner {
                     return@mapNotNull null
                 }
             }
-            val stock = ids.associateWith { if (fixedTrainingBatch) owned(bot, it) else count(it) }.toMutableMap()
+            val stock = ids.associateWith { id -> if (aimStock == AimStock.OWNED) unnoted(id) else count(id) }
+                .toMutableMap()
+            if (aimStock == AimStock.OWNED) {
+                if (recipe.tools.any { stock.getValue(it) == 0L }) return@mapNotNull null
+                for ((id, amount) in recipe.materials)
+                    requested = minOf(requested.toLong(), stock.getValue(id) / amount).toInt()
+                if (requested < 1) {
+                    lastRejection = Reason.MATERIALS_UNAVAILABLE
+                    return@mapNotNull null
+                }
+            }
             var refillVials = false
             if (fixedTrainingBatch) {
                 requested = trainingSupplies.limit(recipe, stock, requested)
@@ -335,7 +587,7 @@ object BotProductionPlanner {
             if (runecrafting) {
                 for ((id, amount) in recipe.materials) {
                     val available = (stock[id] ?: 0L) + (runeSource(id)?.quantity ?: 0L)
-                    requested = minOf(requested, (available / amount).coerceAtMost(100L).toInt())
+                    requested = minOf(requested, (available / amount).coerceAtMost(operationLimit.toLong()).toInt())
                 }
                 if (requested < 1) {
                     lastRejection = Reason.MATERIALS_UNAVAILABLE
@@ -351,7 +603,8 @@ object BotProductionPlanner {
                 recipe.valuedProducts.getValue(merchantOutput)
             } else 0
             if (merchantOutput != null) {
-                requested = minOf(requested, 4 + (8 * bot.personality.intelligence.coerceIn(0.0, 1.0)).toInt())
+                if (!fundedRunecrafting)
+                    requested = minOf(requested, 4 + (8 * bot.personality.intelligence.coerceIn(0.0, 1.0)).toInt())
                 for ((id, amount) in recipe.materials) {
                     val limit = inputPrices.getValue(id)
                     val reserved = retained[id] ?: 0
@@ -385,7 +638,9 @@ object BotProductionPlanner {
                 val bid = funded.mapNotNull { depth ->
                     val count = minOf(requested, (depth.quantity - existing).coerceAtLeast(0) / merchantAmount)
                     val margin = depth.unitPrice.toDouble() * merchantAmount * recipe.productProbability - cost
-                    if (count < 1 || margin <= 0) null else Triple(depth.unitPrice, count, margin * count)
+                    val gross = depth.unitPrice.toDouble() * merchantAmount * count
+                    if (count < 1 || margin <= 0 || fundedRunecrafting && gross < BotTradeManager.MINIMUM_OFFER_VALUE)
+                        null else Triple(depth.unitPrice, count, margin * count)
                 }.maxByOrNull { it.third } ?: return@mapNotNull null
                 merchantPrice = bid.first
                 requested = bid.second
@@ -394,31 +649,44 @@ object BotProductionPlanner {
                 lastRejection = if (capacity < 1) Reason.NO_SPACE else Reason.MATERIALS_UNAVAILABLE
                 return@mapNotNull null
             }
-            val exits = if (merchantOutput == null) recoverable.filterKeys { !personalOutput(bot, it) }
-                else mapOf(merchantOutput to merchantPrice)
+            val exits = if (merchantOutput == null) recipe.products.keys.mapNotNull { id ->
+                recoverable[id]?.takeUnless { personalOutput(bot, id) }?.let { id to it }
+            }.toMap() else mapOf(merchantOutput to merchantPrice)
             val quote = ProductionEconomics.quote(recipe, training, requested, remainingXp,
-                stock, budget, inputPrices, exits,
-                usePrices, rejected = { lastRejection = it }) ?: return@mapNotNull null
+                stock, if (barPurchase != null) barBudget else budget, inputPrices, exits,
+                usePrices, allowLoss = production, operationLimit = operationLimit,
+                rejected = { lastRejection = it }) ?: return@mapNotNull null
+            if (aimStock == AimStock.ACQUIRE && recipe.tools.all { unnoted(it) > 0L } &&
+                recipe.materials.all { (id, quantity) -> unnoted(id) >= quantity.toLong() * quote.operations })
+                return@mapNotNull null
             val guard = merchantOutput?.let { id ->
-                val toolCost = recipe.tools.filter { (stock[it] ?: 0L) == 0L }.fold(0L) { total, tool ->
-                    ProductionEconomics.saturatingAdd(total, inputPrices.getValue(tool))
-                }
-                val batchCost = ProductionEconomics.saturatingAdd(toolCost,
-                    ProductionEconomics.saturatingMultiply(quote.inputValue, quote.operations.toLong()))
+                val materialCost = ProductionEconomics.saturatingMultiply(quote.inputValue, quote.operations.toLong())
+                val batchCost = if (recipe.chargesToolCostsToBatch) {
+                    recipe.tools.filter { (stock[it] ?: 0L) == 0L }.fold(materialCost) { total, tool ->
+                        ProductionEconomics.saturatingAdd(total, inputPrices.getValue(tool))
+                    }
+                } else materialCost
                 val units = (merchantAmount * quote.operations * recipe.productProbability).toLong()
                 val profitFloor = ProductionSaleGuard.minimumGross(batchCost, units, taxed = false)
-                val floor = if (singlePurchaseBatch)
+                val floor = if (singlePurchaseBatch || fundedRunecrafting)
                     maxOf(profitFloor, (BotTradeManager.MINIMUM_OFFER_VALUE + units - 1L) / units)
                 else profitFloor
                 if (floor > minOf(merchantPrice, Int.MAX_VALUE.toLong()) ||
-                    (!singlePurchaseBatch && !BotTradeManager.hasNativeSaleStock(bot, id, units.toInt())))
+                    (!singlePurchaseBatch && !fundedRunecrafting && !BotTradeManager.hasNativeSaleStock(bot, id, units.toInt())))
                     return@mapNotNull null
                 if (singlePurchaseBatch && !hasSingleBatchBuyer(bot, id, units.toInt(), floor)) return@mapNotNull null
                 ProductionSaleGuard(id, floor, batchCost, now)
             }
             val ticks = path.stages.sumOf { processingTicks(it.recipe) * it.operations }
             val netCost = (quote.inputValue - quote.outputValue).coerceAtLeast(0L).toDouble()
-            val score = if (fixedTrainingBatch) {
+            val score = if (production) {
+                val needed = outputOperations(finalStage, outputDeficits)
+                val buyer = finalStage.recipe.valuedProducts.keys.any { id ->
+                    requestedOrders.getOrPut(id) { ProductionCoordinator.orderedQuantity(bot, productionOutput(id)) } > 0
+                }
+                ProductionCoordinator.recipeWeight(bot, quote.operations.toDouble() / needed,
+                    ticks * quote.operations, recipe.materials.all { (id, amount) -> (stock[id] ?: 0L) >= amount }, buyer)
+            } else if (fixedTrainingBatch) {
                 val travel = path.stages.sumOf {
                     ProductionTrainingPrerequisites.stationTicks(bot, it.recipe) ?: return@mapNotNull null
                 } + trainingSupplies.travelTicks(recipe, stock, quote.operations)
@@ -432,14 +700,37 @@ object BotProductionPlanner {
             val stocked = recipe.materials.all { (id, amount) -> (stock[id] ?: 0L) >= amount } &&
                 recipe.tools.all { (stock[it] ?: 0L) > 0L }
             Candidate(path, quote, inputPrices, usePrices, stockLimit != null, stocked, score, guard,
-                refillVials && quote.operations > HerbloreVialRefill.owned(bot, water), fixedTrainingBatch)
+                refillVials && quote.operations > HerbloreVialRefill.owned(bot, water), fixedTrainingBatch, barPurchase)
         }
         val compared = scored.filterNot { it.fixedTrainingBatch } + scored.filter { it.fixedTrainingBatch }
             .groupBy { it.path.stages.last().recipe.key }.values.map { choices -> choices.maxBy { it.score } }
-        val preferred = if (merchantOutput != null) compared else {
-            val suppliedPaths = compared.filter { it.stocked }.groupBy { it.path.stages.last().recipe.key }
-            val executable = if (compared.any { it.refillVials })
-                compared.filter { it.stocked || it.refillVials } else compared
+        fun soldLog(candidate: Candidate): Boolean =
+            trainingLogId(candidate.path.stages.first().recipe) in logSources
+        val smithingCandidates = when {
+            ownedSmithing -> compared.filter { smithWithOwnedSupplies(it.path.economy) }
+            selectSmithing -> compared.filter { it.barPurchase != null }
+            else -> emptyList()
+        }
+        val available = if (smithingCandidates.isNotEmpty()) smithingCandidates else if (compared.any(::soldLog)) compared.filter {
+            trainingLogId(it.path.stages.first().recipe) == null || soldLog(it)
+        } else compared
+        val trainingChoices = if (training && skill == SKILL_FLETCHING && merchantOutput == null) {
+            val intermediates = setOf(Arrow.HEADLESS_ARROW.tip, Arrow.HEADLESS_ARROW.id)
+            val arrowDemand = HashMap<Int, List<NativeOutputDemand.Depth>>()
+            val finished = available.filter { candidate ->
+                (candidate.stocked || candidate.fixedTrainingBatch) && candidate.path.economy.products.all { (id, yield) ->
+                    id !in intermediates && (id !in Arrow.IDS || id in candidate.usePrices ||
+                        arrowDemand.getOrPut(id) { NativeOutputDemand.depth(bot, id, now) }
+                            .any { it.quantity.toLong() >= yield.toLong() * candidate.quote.operations })
+                }
+            }
+            val usesStock = finished.filter { it.stocked && it.path.economy.materials.keys.any { id -> id in intermediates } }
+            usesStock.ifEmpty { finished }.ifEmpty { available }
+        } else available
+        val preferred = if (merchantOutput != null) trainingChoices else {
+            val suppliedPaths = trainingChoices.filter { it.stocked }.groupBy { it.path.stages.last().recipe.key }
+            val executable = if (trainingChoices.any { it.refillVials })
+                trainingChoices.filter { it.stocked || it.refillVials } else trainingChoices
             executable.filterNot { candidate ->
                 !candidate.fixedTrainingBatch && ProductionRecipePaths.hasSuppliedSuffix(candidate.path.stages,
                     suppliedPaths[candidate.path.stages.last().recipe.key].orEmpty().map { it.path.stages })
@@ -449,17 +740,37 @@ object BotProductionPlanner {
         val chosen = when {
             preferred.isEmpty() -> return rejected(lastRejection)
             merchantOutput != null -> preferred.maxBy { it.score }
+            production -> RandomUtils.weightedRoll(preferred.associateWith {
+                it.score.coerceAtLeast(0.001)
+            }) ?: return rejected(lastRejection)
             bot.personality.isIntelligent || bot.personality.isDextrous -> preferred.first()
             bot.personality.isDumb && randBoolean() -> preferred.last()
             else -> preferred.take(8).random()
         }
-        val deadline = minOf(deadlineLimit, now + minOf(duration.inWholeMilliseconds, 10 * 60_000L))
-        val plan = ProductionPlan(chosen.path.stages.first().recipe, training, chosen.quote.operations,
-            chosen.quote.maximumCoins, chosen.caps, deadline,
-            continuationRecipes = chosen.path.stages.drop(1).map { it.recipe }, personalUsePrices = chosen.usePrices,
-            stageRatios = chosen.path.stages.map { it.operations }, saleGuard = chosen.saleGuard,
-            singlePurchaseBatch = singlePurchaseBatch, refillVials = chosen.refillVials,
-            fixedTrainingBatch = chosen.fixedTrainingBatch)
+        val deadline = now + if (bankedRunecrafting || mode != null) workMillis else minOf(workMillis, 10 * 60_000L)
+        val stockGoal = if (production) completedPlan?.stockGoal ?: chosen.path.stages.last().recipe.valuedProducts.keys
+            .map(::productionOutput).firstNotNullOfOrNull { id ->
+                outputDeficits[id]?.let { missing ->
+                    val target = ProductionCoordinator.stockAmount(bot, id) + missing
+                    ProductionStockGoal(id, target.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                }
+            } else null
+        val plan = try {
+            ProductionPlan(chosen.path.stages.first().recipe, training, chosen.quote.operations,
+                chosen.quote.maximumCoins, chosen.caps, deadline,
+                continuationRecipes = chosen.path.stages.drop(1).map { it.recipe }, personalUsePrices = chosen.usePrices,
+                stageRatios = chosen.path.stages.map { it.operations }, saleGuard = chosen.saleGuard,
+                singlePurchaseBatch = singlePurchaseBatch, refillVials = chosen.refillVials,
+                fixedTrainingBatch = chosen.fixedTrainingBatch, barPurchase = chosen.barPurchase, mode = mode,
+                allowAcquisition = aimStock != AimStock.OWNED,
+                stockGoal = stockGoal, sessionMaximumCoins = if (production) completedPlan?.sessionMaximumCoins ?: budget
+                    else chosen.quote.maximumCoins,
+                priorSessionSpent = completedPlan?.let { ProductionEconomics.saturatingAdd(it.priorSessionSpent, it.spentCoins) } ?: 0L)
+        } catch (failure: IllegalArgumentException) {
+            if (!production) throw failure
+            bot.log("Skipped invalid production plan for ${chosen.path.stages.last().recipe.key} (${failure.message}).")
+            return rejected(Reason.INVALID_REQUEST)
+        }
         chosen.saleGuard?.let { guard ->
             val quantity = chosen.path.economy.valuedProducts.getValue(guard.itemId).toLong() * plan.operations
             if (!NativeOutputDemand.reserve(bot, guard.identity, mapOf(guard.itemId to quantity), deadline,
@@ -467,6 +778,27 @@ object BotProductionPlanner {
         }
         BotProductionMetrics.recordDecision(bot, Source.PLANNER, Reason.SELECTED, plan.recipe.key, skill, plan = plan)
         return chosen.path.entry.create(bot, duration).planProduction(plan)
+    }
+
+    private fun smithingBarPrice(bot: Bot, id: Int): Long? {
+        val economy = bot.world.economy
+        val recent = economy.getRecentTradeReference(id)?.price()?.takeIf { it.isFinite() && it > 0.0 }
+        return (recent?.roundToLong()?.coerceAtLeast(1L) ?: economy.getPrice(id))
+            .takeIf { it in 1L..Int.MAX_VALUE.toLong() }
+    }
+
+    /**
+     * Requotes the same output after a partial batch. The outing keeps its original purse and deadline.
+     */
+    internal fun nextBatch(bot: Bot, plan: ProductionPlan, duration: Duration): InventoryBotScript? {
+        val goal = plan.stockGoal ?: return null
+        if (plan.completedOperations < 1 || plan.remainingOperations != 0 || plan.hasNextStage()) return null
+        val missing = ProductionCoordinator.deficit(bot, goal)
+        if (missing < 1) return null
+        val skill = plan.goalSkill
+        return select(bot, skill, bot.skill(skill).staticLevel, training = false, duration = duration,
+            maximumCoinsLimit = plan.remainingSessionCoins, deadlineLimit = plan.deadline,
+            mode = ProductionMode.PRODUCTION, outputDeficits = mapOf(goal.itemId to missing), completedPlan = plan)
     }
 
     /**
@@ -502,6 +834,12 @@ object BotProductionPlanner {
             if (plan.fixedTrainingBatch) return true
         }
         val recipe = plan.economicRecipe() ?: return false
+        if (plan.mode == ProductionMode.PRODUCTION) {
+            // Procurement holds the saved ceilings and records actual payments. Production only needs room for
+            // the remaining native fees, even when current resale prices or quoted input tiers change.
+            return recipe.coinCost <= minOf(plan.remainingCoins, owned(bot, 995)) &&
+                plan.stockGoal?.let { ProductionCoordinator.deficit(bot, it) > 0 } != false
+        }
         if (!plan.allowAcquisition) return plan.targets().all { (id, target) ->
             bot.inventory.computeAmountForId(id).toLong() + bot.bank.computeAmountForId(id) >= target
         } && recipe.coinCost <= minOf(plan.remainingCoins, owned(bot, 995))
@@ -511,8 +849,7 @@ object BotProductionPlanner {
             val amount = recipe.products[it.itemId] ?: return false
             val desired = amount.toLong() + plan.guardedOutputProduced
             if (plan.singlePurchaseBatch && !hasSingleBatchBuyer(bot, it.itemId, amount, it.minimumPrice)) return false
-            if (!NativeOutputDemand.reserve(bot, it.identity, mapOf(it.itemId to desired), plan.deadline,
-                    mapOf(it.itemId to it.minimumPrice))) return false
+            if (!reserveFundedOutput(bot, plan, it, desired)) return false
             NativeOutputDemand.depth(bot, it.itemId, excluding = it.identity)
                 .firstOrNull { depth -> depth.quantity >= amount && depth.unitPrice >= it.minimumPrice }
                 ?.unitPrice ?: return false
@@ -525,7 +862,7 @@ object BotProductionPlanner {
         }.associateWith { recipe.materials.getValue(it) }
         val disposal = BotProductionUses.recoverableValues(bot, prepared, operations = 1)
         val inputPrices = plan.maximumUnitPrices.mapValues { (id, ceiling) ->
-            if (plan.refillVials) return@mapValues ceiling
+            if (id == plan.barPurchase || plan.refillVials) return@mapValues ceiling
             val basis = carried[id]?.takeIf { id in prepared }
             if (basis != null) maxOf(basis, disposal[id] ?: 0L)
             else if (plan.singlePurchaseBatch) {
@@ -558,6 +895,26 @@ object BotProductionPlanner {
             inputPrices.keys.associateWith { owned(bot, it) }, minOf(plan.remainingCoins, owned(bot, 995)),
             inputPrices, exits, usePrices) != null
     }
+
+    /**
+     * Revalidates downstream demand while a native offer may temporarily hold B's outgoing coins.
+     * Native confirmation checks the actual offered coins against the plan's remaining allowance.
+     */
+    internal fun fireInputPurchaseAllowed(bot: Bot, plan: ProductionPlan): Boolean {
+        val guard = plan.saleGuard?.takeIf { plan.demandAwareFire } ?: return false
+        val native = plan.recipe
+        if (plan.supplyDeadline <= System.currentTimeMillis() || plan.remainingOperations < 1 ||
+            bot.runecrafting.staticLevel < native.level || bot.runecrafting.level < native.level ||
+            !BotCombatActionHandler.mayGainExperience(bot, native.skill) || nativeEntry(bot, native) == null ||
+            owned(bot, CraftableRune.FIRE.altar.talisman) == 0L) return false
+        val output = native.products.getValue(guard.itemId).toLong() * plan.remainingOperations +
+            plan.guardedOutputProduced
+        return reserveFundedOutput(bot, plan, guard, output)
+    }
+
+    private fun reserveFundedOutput(bot: Bot, plan: ProductionPlan, guard: ProductionSaleGuard, amount: Long): Boolean =
+        NativeOutputDemand.reserve(bot, guard.identity, mapOf(guard.itemId to amount), plan.deadline,
+            mapOf(guard.itemId to guard.minimumPrice))
 
     /**
      * Native executable supply covered by a single unit ceiling.
@@ -700,6 +1057,23 @@ object BotProductionPlanner {
             SkillSet.experienceForLevel(level).toDouble()
         }
         return (target - bot.skill(skill).experience).coerceAtLeast(0.0)
+    }
+
+    private fun workCapacity(recipe: ProductionRecipe, load: Int, millis: Long, maximum: Int): Int {
+        if (load <= 0) return 0
+        val ticks = if (recipe.skill == SKILL_FIREMAKING) 6.0 else processingTicks(recipe)
+        return (millis / (600.0 * (ticks + 30.0 / load))).toInt().coerceIn(1, maximum)
+    }
+
+    private fun productionOutput(id: Int): Int = if (id == 1995) 1993 else id
+
+    private fun outputOperations(stage: ProductionStage, deficits: Map<Int, Int>): Int {
+        val recipe = stage.recipe
+        return recipe.valuedProducts.maxOfOrNull { (id, quantity) ->
+            val missing = deficits[productionOutput(id)] ?: 0
+            val yield = quantity.toDouble() * stage.operations * recipe.productProbability
+            if (missing <= 0 || yield <= 0.0) 0 else ceil(missing / yield).toInt()
+        } ?: 0
     }
 
     private fun batchCapacity(recipe: ProductionRecipe, inventorySize: Int): Int {

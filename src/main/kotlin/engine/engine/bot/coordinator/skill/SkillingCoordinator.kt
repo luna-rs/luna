@@ -4,10 +4,16 @@ import engine.bot.economy.BotProductionMetrics
 import engine.bot.economy.BotProductionMetrics.RunecraftingStage
 import api.bot.action.BotCombatActionHandler
 import api.attr.Attr
+import api.bot.script.BotGoals
 import api.bot.script.BotScript
+import api.bot.script.ProductionMode
 import api.bot.script.VoidBotScript
 import api.bot.zone.SubZone
 import api.predef.SKILL_MAGIC
+import api.predef.SKILL_FARMING
+import api.predef.SKILL_FISHING
+import api.predef.SKILL_MINING
+import api.predef.SKILL_WOODCUTTING
 import api.predef.SKILL_PRAYER
 import api.predef.SKILL_RUNECRAFTING
 import api.predef.SKILL_THIEVING
@@ -32,7 +38,9 @@ import io.luna.util.RandomUtils
  * In training mode, lower-level skills are favored to encourage broader account progression. In profit
  * mode, higher-level skills are favored because they are more likely to unlock stronger money-making methods.
  *
- * Preferred skills receive an additional flat weight bonus in either mode.
+ * Preferred skills receive an additional flat weight bonus in either mode. What the bot remembers of its recent
+ * sessions then scales each skill, so it tires of one it has just worked on and avoids one that would not start. The
+ * skill the bot is aiming for gets a share of the roll.
  *
  * @param training Whether this coordinator should choose training scripts or profit scripts.
  * @author lare96
@@ -62,6 +70,8 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
      */
 
     companion object {
+        private const val PRODUCTION = -1
+        private val rawGathering = setOf(SKILL_MINING, SKILL_FISHING, SKILL_WOODCUTTING)
 
         /**
          * Base skilling session duration, in minutes.
@@ -140,7 +150,7 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
     }
 
     /**
-     * Weights only skills with a supported factory, preserving account-build eligibility and preferences.
+     * Computes the base weights of supported skills, preserving account-build eligibility and preferences.
      * Prayer is available for training; its current methods do not provide a profit activity.
      */
     internal fun skillWeights(bot: Bot): Map<Int, Double> {
@@ -169,7 +179,7 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
                     STARTER_THIEVING_WEIGHT_MULTIPLIER else 1.0)
             weights.computeIfPresent(SKILL_THIEVING) { _, old -> old * thievingMultiplier }
         }
-
+        weights.replaceAll { skill, weight -> weight * bot.memory.interestIn(skill, skill in bot.preferences.skills) }
         return weights
     }
 
@@ -181,22 +191,48 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
      * Selects a concrete activity without changing script-stack ownership, so another activity can queue a follow-up.
      */
     internal fun getScript(bot: Bot): BotScript? {
-        val remaining = skillWeights(bot).toMutableMap()
+        val skills = skillWeights(bot)
+        val remaining = skills.toMutableMap()
+        val productionDuration = if (training) kotlin.time.Duration.ZERO else SkillingScriptFactory.getDuration(bot)
+        if (!training) {
+            remaining.keys.removeAll(ProductionCoordinator.productionSkills - setOf(SKILL_MAGIC, SKILL_FARMING))
+            val gatherTimeWeight = remaining.entries.filter { it.key in rawGathering }.sumOf { (skill, weight) ->
+                weight * SkillingSessionDuration.expectedMinutes(bot, skill in bot.preferences.skills)
+            }
+            if (skills.keys.any { it in ProductionCoordinator.productionSkills }) {
+                remaining[PRODUCTION] = maxOf(0.1, 1.5 * gatherTimeWeight / productionDuration.inWholeMinutes)
+            }
+        }
+        BotGoals.pullSkillWeights(bot, remaining, profit = !training)
         while (remaining.isNotEmpty()) {
             val selectedSkill = RandomUtils.weightedRoll(remaining) ?: return null
+            if (selectedSkill == PRODUCTION) {
+                remaining.remove(selectedSkill)
+                ProductionCoordinator.select(bot, ProductionMode.PROFIT, productionDuration, skills)?.let { return it }
+                continue
+            }
             BotProductionMetrics.recordRunecrafting(RunecraftingStage.SKILL_ROLL)
             if (selectedSkill == SKILL_RUNECRAFTING)
                 BotProductionMetrics.recordRunecrafting(RunecraftingStage.SELECTED)
             remaining.remove(selectedSkill)
             val factory = factories[selectedSkill] ?: continue
             bot.profitMode = !training
-            val script = factory.getScript(bot, bot.skill(selectedSkill).staticLevel, ArrayList(), training)
+            val level = bot.skill(selectedSkill).staticLevel
+            val script = when {
+                !training && selectedSkill == SKILL_MAGIC -> MagicScriptFactory.getRegularProfitScript(bot, level)
+                !training && selectedSkill == SKILL_FARMING -> FarmingScriptFactory.getProfitHarvestScript(bot)
+                else -> factory.getScript(bot, level, ArrayList(), training)
+            }
             if (selectedSkill == SKILL_RUNECRAFTING) {
                 BotProductionMetrics.recordRunecrafting(
                     if (script is VoidBotScript) RunecraftingStage.NO_PLAN else RunecraftingStage.PLAN)
                 if (script is VoidBotScript) continue
             }
-            if (training || script !is VoidBotScript) return script
+            if (training || script !is VoidBotScript) {
+                if (training) bot.memory.diary.training(selectedSkill)
+                else bot.memory.diary.profitSkill(selectedSkill)
+                return script
+            }
         }
         return null
     }

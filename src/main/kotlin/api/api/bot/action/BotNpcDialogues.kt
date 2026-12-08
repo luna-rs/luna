@@ -10,6 +10,7 @@ import io.luna.game.model.mob.dialogue.DialogueQueue
 import io.luna.game.model.mob.dialogue.NpcDialogue
 import io.luna.game.model.mob.dialogue.OptionDialogue
 import io.luna.game.model.mob.dialogue.PlayerDialogue
+import io.luna.game.model.mob.dialogue.TextDialogue
 import io.luna.game.model.mob.overlay.OverlayType
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -17,7 +18,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Selects fixed native NPC responses while the ordinary dialogue reflex advances speech.
+ * Selects fixed native NPC responses. The ordinary dialogue reflex usually advances speech.
  * Queue ownership starts with the expected NPC, and replacements require this call's own preceding choice.
  * Foreign speakers, options and windows abort without being clicked or closed. Rewards remain native.
  *
@@ -30,17 +31,42 @@ object BotNpcDialogues {
      *
      * @param bot The bot using its existing interaction and widget handlers.
      * @param npc The exact NPC targeted by the initiating player action.
-     * @param responses Exact option text in native conversation order.
+     * @param responses Exact option text in native conversation order, empty for a conversation with no choices.
      * @param timeout Complete interaction budget, including any approach performed by [start].
      * @param allowed Additional live activity permission checked before every option.
      * @param completed Real inventory or world-state result that completes the conversation.
+     * @param playerSpeech Exact scripted player pages that can occur independently of the selected options.
+     * @param advanceSpeech Whether to advance recognized speech here so the reflex cannot skip the opening page.
+     * @param speakerId NPC head shown by the dialogue when a morph uses a different ID from the clicked NPC.
      * @param start Native Talk-to or item-on-NPC interaction.
      */
     suspend fun respond(bot: Bot, npc: Npc, responses: List<String>, timeout: Duration = 30.seconds,
                         allowed: () -> Boolean = { true }, completed: () -> Boolean,
+                        playerSpeech: Set<String> = emptySet(), advanceSpeech: Boolean = false, speakerId: Int = npc.id,
                         start: suspend () -> Boolean): Boolean =
-        respondToSpeaker(bot, npc.id, responses, timeout, { npc.state == EntityState.ACTIVE && allowed() },
-            completed, start)
+        respond(bot, npc, responses, timeout, allowed, completed, playerSpeech, advanceSpeech, speakerId, emptySet(), start)
+
+    /**
+     * Also recognizes the supplied exact headless confirmation text after the NPC opens the conversation.
+     */
+    suspend fun respond(bot: Bot, npc: Npc, responses: List<String>, timeout: Duration = 30.seconds,
+                        allowed: () -> Boolean = { true }, completed: () -> Boolean,
+                        playerSpeech: Set<String> = emptySet(), advanceSpeech: Boolean = false, speakerId: Int = npc.id,
+                        textPages: Set<String>,
+                        start: suspend () -> Boolean): Boolean =
+        respond(bot, npc, responses, timeout, allowed, completed, playerSpeech, advanceSpeech, speakerId, textPages,
+            emptySet(), start)
+
+    /**
+     * Recognizes additional NPC heads in the same conversation after the targeted NPC opens it.
+     */
+    suspend fun respond(bot: Bot, npc: Npc, responses: List<String>, timeout: Duration = 30.seconds,
+                        allowed: () -> Boolean = { true }, completed: () -> Boolean,
+                        playerSpeech: Set<String> = emptySet(), advanceSpeech: Boolean = false, speakerId: Int = npc.id,
+                        textPages: Set<String>, additionalSpeakers: Set<Int>,
+                        start: suspend () -> Boolean): Boolean =
+        respondToSpeaker(bot, speakerId, responses, timeout, { npc.state == EntityState.ACTIVE && allowed() },
+            completed, playerSpeech, advanceSpeech, textPages, additionalSpeakers, start)
 
     /**
      * Answers a native remote speaker, such as Brian speaking through the Mystic jewel, without inventing an NPC.
@@ -52,33 +78,41 @@ object BotNpcDialogues {
      */
     suspend fun respondVirtual(bot: Bot, speakerId: Int, responses: List<String>, timeout: Duration = 30.seconds,
                                allowed: () -> Boolean = { true }, completed: () -> Boolean,
+                               playerSpeech: Set<String> = emptySet(), advanceSpeech: Boolean = false,
+                               textPages: Set<String> = emptySet(),
                                start: suspend () -> Boolean): Boolean =
-        respondToSpeaker(bot, speakerId, responses, timeout, allowed, completed, start)
+        respondToSpeaker(bot, speakerId, responses, timeout, allowed, completed, playerSpeech, advanceSpeech, textPages,
+            emptySet(), start)
 
     /**
      * Shares exact queue, speaker and page ownership between physical and remote native conversations.
      */
     private suspend fun respondToSpeaker(bot: Bot, speakerId: Int, responses: List<String>, timeout: Duration,
                                          allowed: () -> Boolean, completed: () -> Boolean,
+                                         playerSpeech: Set<String>, advanceSpeech: Boolean,
+                                         textPages: Set<String>, additionalSpeakers: Set<Int>,
                                          start: suspend () -> Boolean): Boolean {
-        require(responses.isNotEmpty())
         val previous = bot.dialogues
         var queue: DialogueQueue? = null
         var page: DialogueInterface? = null
         var selectedPage: OptionDialogue? = null
         var lastResponse: String? = null
         var next = 0
+        var retrySpeechAt = 0L
+        val previousReflex = advanceSpeech && bot.reflex.isDisableDialogueReflex
         fun safe() = ActionSafety.NON_COMBAT.allows(bot) && allowed()
-        fun speech(current: DialogueInterface): Boolean = when (current) {
-            is NpcDialogue -> current.npcId == speakerId
-            is PlayerDialogue -> lastResponse != null && current.lines == listOf(lastResponse)
+        fun speech(current: DialogueInterface, continuing: Boolean = false): Boolean = when (current) {
+            is NpcDialogue -> current.npcId == speakerId || continuing && current.npcId in additionalSpeakers
+            is PlayerDialogue -> current.lines.joinToString(" ").let { it == lastResponse || it in playerSpeech }
+            is TextDialogue -> queue != null && current.text.joinToString(" ") in textPages
             else -> false
         }
         fun recognized(current: DialogueInterface): Boolean = when (current) {
             is OptionDialogue -> current === selectedPage || responses.getOrNull(next)?.let { it in current.options } == true
-            else -> speech(current)
+            else -> speech(current, continuing = true)
         }
         try {
+            if (advanceSpeech) bot.reflex.isDisableDialogueReflex = true
             return withTimeoutOrNull(timeout) {
                 if (completed()) return@withTimeoutOrNull true
                 if (!safe() || !start()) return@withTimeoutOrNull false
@@ -86,10 +120,27 @@ object BotNpcDialogues {
                     if (completed()) return@withTimeoutOrNull true
                     val current = bot.overlays.getOverlay(DialogueInterface::class.java)
                     val currentQueue = bot.dialogues
+                    // The native builder opens single-page replies directly, outside the option's queue.
+                    if (advanceSpeech && selectedPage != null && current is PlayerDialogue &&
+                        current.lines.joinToString(" ") == lastResponse && currentQueue?.owns(current) != true) {
+                        if (current !== page || bot.world.currentTick >= retrySpeechAt) {
+                            if (!safe() || !bot.output.sendContinueDialogue()) return@withTimeoutOrNull false
+                            page = current
+                            retrySpeechAt = bot.world.currentTick + 2
+                        }
+                        delay(100.milliseconds)
+                        continue
+                    }
                     if (current != null && currentQueue != null && currentQueue !== previous) {
-                        if (!currentQueue.owns(current)) return@withTimeoutOrNull false
+                        if (!currentQueue.owns(current)) {
+                            if (selectedPage != null && current === selectedPage && currentQueue !== queue) {
+                                delay(100.milliseconds)
+                                continue
+                            }
+                            return@withTimeoutOrNull false
+                        }
                         if (queue == null) {
-                            if (current !is NpcDialogue || current.npcId != speakerId) return@withTimeoutOrNull false
+                            if (!speech(current)) return@withTimeoutOrNull false
                             queue = currentQueue
                         } else if (currentQueue !== queue) {
                             if (selectedPage == null || !speech(current)) return@withTimeoutOrNull false
@@ -97,6 +148,7 @@ object BotNpcDialogues {
                             selectedPage = null
                         }
                         if (!recognized(current)) return@withTimeoutOrNull false
+                        val changed = current !== page
                         page = current
                         if (current is OptionDialogue && current !== selectedPage) {
                             val response = responses.getOrNull(next) ?: return@withTimeoutOrNull false
@@ -105,8 +157,12 @@ object BotNpcDialogues {
                             selectedPage = current
                             lastResponse = response
                             next++
+                        } else if (advanceSpeech && (changed || bot.world.currentTick >= retrySpeechAt) &&
+                            speech(current, continuing = true)) {
+                            if (!safe() || !bot.output.sendContinueDialogue()) return@withTimeoutOrNull false
+                            retrySpeechAt = bot.world.currentTick + 2
                         }
-                    } else if (queue != null && currentQueue != null && currentQueue !== queue) {
+                    } else if (queue != null && currentQueue != null && currentQueue !== queue && selectedPage == null) {
                         return@withTimeoutOrNull false
                     }
                     delay(100.milliseconds)
@@ -114,6 +170,7 @@ object BotNpcDialogues {
                 false
             } == true
         } finally {
+            if (advanceSpeech) bot.reflex.isDisableDialogueReflex = previousReflex
             val current = bot.overlays.getOverlay(DialogueInterface::class.java)
             val ownedQueue = queue
             if (ownedQueue != null && bot.dialogues === ownedQueue && current != null &&

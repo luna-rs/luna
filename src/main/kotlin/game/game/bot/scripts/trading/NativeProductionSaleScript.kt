@@ -1,15 +1,20 @@
 package game.bot.scripts.trading
 
+import api.bot.Suspendable.waitFor
 import api.bot.action.trading.BotMarketplace
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotTradePurpose
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.ProductionPlan
 import api.bot.script.ProductionSaleGuard
+import api.predef.SKILL_RUNECRAFTING
 import com.google.gson.JsonObject
 import engine.bot.economy.BotProductionMetrics
+import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.persistence.PlayerData
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -33,6 +38,8 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
         var deadline = 0L
         var quotedPrice = 0L
         var advertiseStock = false
+        var minedFireEssence = false
+        var waitForBuyer = false
 
         override fun save(data: JsonObject) {
             data.add("guard", guard.save())
@@ -41,6 +48,8 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
             data.addProperty("attempts", attempts)
             data.addProperty("deadline", deadline)
             data.addProperty("advertise_stock", advertiseStock)
+            if (minedFireEssence) data.addProperty("mined_fire_essence", true)
+            if (waitForBuyer) data.addProperty("wait_for_buyer", true)
         }
 
         override fun load(data: JsonObject) {
@@ -50,7 +59,10 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
             attempts = data.get("attempts").asInt
             deadline = data.get("deadline").asLong
             advertiseStock = data.get("advertise_stock")?.asBoolean ?: false
+            minedFireEssence = data.get("mined_fire_essence")?.asBoolean ?: false
+            waitForBuyer = data.get("wait_for_buyer")?.asBoolean ?: false
             require(remaining >= 0 && retained >= 0 && attempts in 0..2 && deadline > 0L)
+            require(!minedFireEssence || guard.itemId == PURE_ESSENCE && !advertiseStock)
         }
 
         /**
@@ -66,17 +78,43 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
             BotProductionMetrics.recordMerchantSale(quantity, coins, cost,
                 (System.currentTimeMillis() - guard.startedAt).coerceAtLeast(0))
         }
+
+        /**
+         * Journals the same cargo and basis that the live settlement will remove after the trade commits.
+         */
+        internal fun projectNativeSale(data: PlayerData, quantity: Int) {
+            if (!waitForBuyer) return
+            val saved = data.scripts.asSequence().mapNotNull { it.data.takeIf { payload -> payload.isJsonObject }?.asJsonObject }
+                .single { it.getAsJsonObject("guard")?.get("identity")?.asString == guard.identity }
+            saved.addProperty("remaining", remaining - quantity)
+            saved.add("guard", guard.copy(batchCost = guard.batchCost - guard.costFor(quantity, remaining)).save())
+        }
     }
 
     companion object {
         /**
+         * Carries measured final output, using the materials consumed by a partial Runecrafting trip.
+         */
+        internal fun create(bot: Bot, plan: ProductionPlan, deadline: Long): BotScript? {
+            if (plan.hasNextStage()) return null
+            val guard = plan.saleGuard ?: return null
+            val prepared = if (plan.recipe.skill == SKILL_RUNECRAFTING) {
+                val essencePrice = plan.maximumUnitPrices.getValue(plan.recipe.materials.keys.single())
+                val cost = guard.costForOperations(plan.completedOperations, plan.currentStageOperations, essencePrice)
+                guard.copy(batchCost = cost)
+            } else guard
+            return create(bot, prepared, plan.guardedOutputProduced, deadline, waitForBuyer = plan.demandAwareFire)
+        }
+
+        /**
          * Carries new goods only, leaving prior and personally retained stock in the account.
          */
         internal fun createForOutput(bot: Bot, planId: String, itemId: Int, amount: Int, minimumUnitPrice: Long,
-                                     deadline: Long): BotScript? {
+                                     deadline: Long, advertiseStock: Boolean = false,
+                                     minedFireEssence: Boolean = false): BotScript? {
             if (minimumUnitPrice !in 1..Int.MAX_VALUE.toLong()) return null
             return create(bot, ProductionSaleGuard(itemId, minimumUnitPrice, 0L, System.currentTimeMillis(), planId),
-                amount, deadline)
+                amount, deadline, advertiseStock, minedFireEssence, waitForBuyer = minedFireEssence)
         }
 
         /**
@@ -90,13 +128,17 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
          * Transfers a production commitment to its sale visit after measuring the final output.
          */
         internal fun create(bot: Bot, guard: ProductionSaleGuard, produced: Int, deadline: Long,
-                            advertiseStock: Boolean = false): BotScript? {
+                            advertiseStock: Boolean = false, minedFireEssence: Boolean = false,
+                            waitForBuyer: Boolean = false): BotScript? {
             if (produced < 1) return null
             val minimum = maxOf(guard.minimumPrice,
                 ProductionSaleGuard.minimumGross(guard.batchCost, produced.toLong(), taxed = false))
             if (minimum > Int.MAX_VALUE) return null
             val owned = BotTradeManager.transferableAmount(bot, guard.itemId)
-            val amount = minOf(produced, owned, BotTradeManager.saleableAmount(bot, guard.itemId))
+            val saleable = if (minedFireEssence)
+                BotTradeManager.saleableMinedFireEssence(bot, guard.itemId, (owned - produced).coerceAtLeast(0))
+            else BotTradeManager.saleableAmount(bot, guard.itemId)
+            val amount = minOf(produced, owned, saleable)
             if (amount < 1 || advertiseStock && (!BotTradeManager.hasNativeSaleStock(bot, guard.itemId, amount) ||
                     minimum * amount < BotTradeManager.MINIMUM_OFFER_VALUE) || !NativeOutputDemand.track(bot, guard.identity,
                     mapOf(guard.itemId to amount.toLong()), deadline)) return null
@@ -106,6 +148,8 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
                 it.retained = owned - amount
                 it.deadline = deadline
                 it.advertiseStock = advertiseStock
+                it.minedFireEssence = minedFireEssence
+                it.waitForBuyer = waitForBuyer
             })
         }
     }
@@ -114,17 +158,31 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
         val time = data.deadline - System.currentTimeMillis()
         val guard = data.guard
         if (time < 1 || data.remaining < 1 || data.attempts >= 2 || !awaitActionSafety()) return true
-        val buyer = NativeOutputDemand.traders(bot).mapNotNull { trader ->
-            trader.profitGatheringPurchase(guard.itemId)?.takeIf { it.price >= guard.minimumPrice }?.let { trader to it }
+        fun findBuyer() = NativeOutputDemand.traders(bot).mapNotNull { trader ->
+            val quote = if (data.minedFireEssence) trader.fundedFireEssencePurchase()
+                else trader.profitGatheringPurchase(guard.itemId)
+            quote?.takeIf { it.price >= guard.minimumPrice &&
+                it.price * minOf(data.remaining, it.item.amount) >= BotTradeManager.MINIMUM_OFFER_VALUE }
+                ?.let { trader to it }
         }.maxByOrNull { it.second.item.amount }
+        var buyer = findBuyer()
+        if (buyer == null && data.waitForBuyer) {
+            waitFor(time.milliseconds) {
+                buyer = findBuyer()
+                buyer != null || !isActionSafe()
+            }
+            if (!isActionSafe()) return true
+        }
         if (buyer == null && (!data.advertiseStock || data.attempts > 0)) return true
+        val remainingTime = data.deadline - System.currentTimeMillis()
+        if (remainingTime < 1L) return true
         val market = buyer?.first?.profitMarketplace() ?: BotMarketplace.select(bot)
         if (!NativeOutputDemand.track(bot, guard.identity,
                 mapOf(guard.itemId to data.remaining.toLong()), data.deadline)) return true
         data.attempts++
         data.quotedPrice = buyer?.second?.price ?: guard.minimumPrice
         bot.scriptStack.pushHead(TradeBotScript(bot, BotTradePurpose.SELL, market,
-            time.milliseconds, purchaseDeadline = data.deadline, saleTarget = guard.itemId, fundedSale = data))
+            remainingTime.milliseconds, purchaseDeadline = data.deadline, saleTarget = guard.itemId, fundedSale = data))
         return false
     }
 

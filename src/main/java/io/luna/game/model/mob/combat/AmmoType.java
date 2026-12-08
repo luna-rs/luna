@@ -64,6 +64,11 @@ public enum AmmoType {
     CRYSTAL_ARROW,
 
     /**
+     * Ogre arrows.
+     */
+    OGRE_ARROW,
+
+    /**
      * Generic bolts.
      */
     BOLTS,
@@ -221,7 +226,12 @@ public enum AmmoType {
     /**
      * Toktz-xil-ul obsidian rings.
      */
-    TOKTZ_XIL_UL;
+    TOKTZ_XIL_UL,
+
+    /**
+     * Enchanted vials filled from a sacred spring.
+     */
+    HOLY_WATER;
 
     /**
      * The cached definition representing this constant.

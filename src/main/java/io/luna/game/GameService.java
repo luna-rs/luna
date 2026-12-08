@@ -546,8 +546,9 @@ public final class GameService extends AbstractScheduledService {
         for (Player player : world.getPlayers()) {
             try {
                 player.getOverlays().closeWindows();
+                if (player instanceof io.luna.game.model.mob.bot.Bot bot) api.bot.script.BotAim.logout(bot);
             } catch (Exception e) {
-                logger.error("Issue closing {}'s windows during shutdown.", player.getUsername(), e);
+                logger.error("Issue preparing {} for the shutdown save.", player.getUsername(), e);
             }
         }
 

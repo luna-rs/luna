@@ -2,7 +2,9 @@ package engine.bot.coordinator.skill
 
 import api.bot.action.BotSupplySources
 import api.bot.action.BotSupplySources.VisitQuote
+import api.bot.action.trading.BotMarketExperience
 import api.bot.action.trading.BotTradeManager
+import api.bot.action.trading.BotTradePrice
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.ProductionRecipe
 import io.luna.game.model.mob.bot.Bot
@@ -15,17 +17,24 @@ import io.luna.game.model.mob.bot.Bot
 internal class ProductionTrainingSupplies(private val bot: Bot) {
     private val visits = HashMap<Int, List<VisitQuote>>()
 
-    private fun sources(id: Int): List<VisitQuote> = visits.getOrPut(id) { buildList {
-        addAll(BotSupplySources.visits(bot, id, BotSupplySources.MAX_QUANTITY))
-        val direct = NativeOutputDemand.traders(bot)
-        for (trader in direct) {
-            val offer = trader.profitGatheringSupply(id) ?: continue
+    private fun sources(id: Int): List<VisitQuote> = visits.getOrPut(id) {
+        val guide = bot.world.economy.getPrice(id)
+        val maximumAsk = if (guide > 0L)
+            BotMarketExperience.buy(bot, id, BotTradePrice.computePriceStrategy(bot).applyBuy(guide)) else 0L
+        val order = compareBy<VisitQuote> { it.unitPrice }.thenBy { it.distance }
+        val direct = NativeOutputDemand.traders(bot).mapNotNull { trader ->
+            val offer = trader.profitGatheringSupply(id) ?: return@mapNotNull null
             val minimum = 1 + (BotTradeManager.MINIMUM_OFFER_VALUE - 1) / offer.price
-            if (offer.item.amount < minimum) continue
-            add(VisitQuote(offer.item.amount, offer.price,
-                bot.position.computeLongestDistance(trader.bot.position).toLong()))
-        }
-    }.sortedWith(compareBy<VisitQuote> { it.unitPrice }.thenBy { it.distance }) }
+            if (offer.item.amount < minimum || offer.price > maximumAsk) return@mapNotNull null
+            VisitQuote(offer.item.amount, offer.price, bot.position.computeLongestDistance(trader.bot.position).toLong())
+        }.sortedWith(order).toList()
+        direct + BotSupplySources.visits(bot, id, BotSupplySources.MAX_QUANTITY).sortedWith(order)
+    }
+
+    internal fun firstSource(id: Int): VisitQuote? = sources(id).firstOrNull()
+
+    internal fun affordableSources(id: Int, maximumUnitPrice: Long): List<VisitQuote> =
+        sources(id).filter { it.unitPrice <= maximumUnitPrice }
 
     /**
      * Bounds the native work to supplies already owned or currently offered. Reusable tools are bought once.
@@ -48,7 +57,7 @@ internal class ProductionTrainingSupplies(private val bot: Bot) {
     fun prices(recipe: ProductionRecipe, stock: Map<Int, Long>, operations: Int): Map<Int, Long> =
         deficits(recipe, stock, operations).mapValues { (id, deficit) ->
             var ceiling = 1L
-            forSources(id, deficit) { ceiling = it.unitPrice }
+            forSources(id, deficit) { ceiling = maxOf(ceiling, it.unitPrice) }
             ceiling
         }
 

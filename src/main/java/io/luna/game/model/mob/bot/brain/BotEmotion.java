@@ -1,16 +1,21 @@
 package io.luna.game.model.mob.bot.brain;
 
+import api.bot.action.eating.MonsterMemory;
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Multimap;
 import game.bot.scripts.combat.CombatBotScript.InitialState;
 import io.luna.game.model.mob.Mob;
+import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.bot.Bot;
+import io.luna.game.model.mob.bot.memory.BotKnowHowMemory;
+import io.luna.game.model.mob.bot.memory.BotOutlookMemory;
 import io.luna.util.RandomUtils;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumMap;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -20,8 +25,17 @@ import java.util.function.Function;
  * Each emotion has a baseline score derived from the bot's {@link BotPersonality}. Temporary
  * {@link EmotionalTrigger}s can modify these scores in response to gameplay events.
  * <p>
+ * Triggers for one emotion do not simply add up. The strongest counts in full and each one after it half as much as
+ * the one before, so one event moves a bot as far as its trigger says and a run of them cannot move it without end.
+ * <p>
+ * The bot's {@link BotOutlookMemory outlook} moves each score as well. It is the part of an emotion that lasts: how
+ * the last day has gone, kept in the bot's memory across logouts.
+ * <p>
  * Emotional checks are probabilistic. A higher score makes the bot more likely to feel an emotion, but does not
  * guarantee that the emotion will be felt on every check.
+ * <p>
+ * Each emotion is rolled once and the result stands for 30 to 90 seconds, so code that checks every tick sees one
+ * mood rather than a new roll each time. A new {@link EmotionalTrigger} for an emotion makes its next check roll again.
  * <p>
  * Emotions can be used to influence bot behavior such as combat, trading, speech, skilling, and risk-taking.
  *
@@ -132,6 +146,32 @@ public final class BotEmotion {
     }
 
     /**
+     * The shortest time a rolled emotion check stands, in ticks.
+     */
+    private static final int MINIMUM_HOLD_TICKS = 50;
+
+    /**
+     * The longest time a rolled emotion check stands, in ticks.
+     */
+    private static final int MAXIMUM_HOLD_TICKS = 150;
+
+    /**
+     * How much of a trigger counts when a stronger one for the same emotion is active, and again for each one after.
+     */
+    private static final double FOLLOWING = 0.5;
+
+    /**
+     * How far an outlook at its strongest moves an emotion's score.
+     */
+    private static final double OUTLOOK_SWAY = 0.25;
+
+    /**
+     * How much respect a kind of monster has to have earned by killing the bot before the bot runs from the next one
+     * that attacks it. One death is enough; the respect fades over a day or more of play.
+     */
+    public static final double RUN_FROM_KILLER = 0.2;
+
+    /**
      * The active temporary emotion modifiers grouped by emotion type.
      * <p>
      * Multiple triggers may affect the same emotion simultaneously.
@@ -145,6 +185,16 @@ public final class BotEmotion {
      * separately and are not stored in this map.
      */
     private final Map<EmotionType, Double> emotionMap = new EnumMap<>(EmotionType.class);
+
+    /**
+     * The result of the latest roll for each emotion, indexed by {@link EmotionType#ordinal()}.
+     */
+    private final boolean[] feeling = new boolean[EmotionType.values().length];
+
+    /**
+     * The tick each roll in {@link #feeling} stands until. A check at or after that tick rolls again.
+     */
+    private final long[] feelingUntil = new long[EmotionType.values().length];
 
     /**
      * The bot this emotional state belongs to.
@@ -165,6 +215,8 @@ public final class BotEmotion {
      * <p>
      * The trigger will modify future checks for its emotion until it expires. Expired triggers across all emotions
      * are removed when a trigger is added; checks also remove expired triggers for the emotion being queried.
+     * <p>
+     * The next check for the trigger's emotion rolls again, so the bot's mood can change as soon as something happens.
      *
      * @param trigger The trigger to add.
      */
@@ -173,27 +225,46 @@ public final class BotEmotion {
         triggerMap.values().removeIf(existing -> now.isAfter(existing.expire));
         // Something was triggering to our bot :(
         triggerMap.put(trigger.type, trigger);
+        feelingUntil[trigger.type.ordinal()] = 0;
     }
 
     /**
      * Determines whether the bot is currently feeling an emotion.
      * <p>
-     * The cached baseline score for {@code type} is combined with all active triggers before being compared against
-     * a random value. If {@code inverse} is enabled, {@code 1.0 - score} is checked instead.
+     * The {@link #score(EmotionType) score} for {@code type} is compared against a random value. If {@code inverse}
+     * is enabled, the opposite of that result is returned.
      * <p>
-     * Because the final check is probabilistic, repeated calls may return different results without the underlying
-     * emotional state changing.
+     * The roll stands for {@link #MINIMUM_HOLD_TICKS} to {@link #MAXIMUM_HOLD_TICKS} ticks, or until a trigger is
+     * added for {@code type}. Repeated calls in that time return the same result. Rolling on every call would let
+     * code that checks each tick pass within a few ticks whatever the score.
      *
      * @param type The emotion to check.
-     * @param inverse {@code true} to check the inverse of the final emotion score.
+     * @param inverse {@code true} to check that the bot is not feeling the emotion.
      * @return {@code true} if the probability check succeeds.
      */
     public boolean isFeeling(EmotionType type, boolean inverse) {
+        int index = type.ordinal();
+        long now = bot.getWorld().getCurrentTick();
+        if (now >= feelingUntil[index]) {
+            feeling[index] = score(type) > RandomUtils.nextDouble();
+            feelingUntil[index] = now + RandomUtils.inclusive(MINIMUM_HOLD_TICKS, MAXIMUM_HOLD_TICKS);
+        }
+        return feeling[index] != inverse;
+    }
+
+    /**
+     * Works out how likely the bot is to feel an emotion right now, without rolling.
+     * <p>
+     * The score is the baseline from the bot's personality, moved by its outlook and by its active triggers. It is
+     * used as a probability and is not clamped.
+     *
+     * @param type The emotion.
+     * @return The score.
+     */
+    public double score(EmotionType type) {
         BotPersonality personality = bot.getPersonality();
-        double score = emotionMap.computeIfAbsent(type, it -> type.computeScore.apply(personality));
-        score = checkTriggers(type, score);
-        score = inverse ? (1.0 - score) : score;
-        return score > RandomUtils.nextDouble();
+        double baseline = emotionMap.computeIfAbsent(type, it -> type.computeScore.apply(personality));
+        return baseline + OUTLOOK_SWAY * bot.getMemory().getOutlook().of(type) + checkTriggers(type);
     }
 
     /**
@@ -245,12 +316,20 @@ public final class BotEmotion {
      * If the attacker is not considered a threat, confidence primarily determines whether the bot fights back while
      * intelligence provides a smaller influence.
      * <p>
+     * A bot that a monster of the attacker's kind killed lately runs whatever the odds look like: one wolf seems easy,
+     * but it learned that the pack joins in. See {@link BotKnowHowMemory#respect(BotKnowHowMemory.Kind)}.
+     * <p>
      * This method only determines the bot's initial response. Continued combat behavior is handled elsewhere.
      *
      * @param attacker The mob attacking this bot.
      * @return {@link InitialState#ATTACK} if the bot decides to fight, otherwise {@link InitialState#RUN}.
      */
     public InitialState getCombatResponse(Mob attacker) {
+        if (attacker instanceof Npc && bot.getMemory().getKnowHow().respect(MonsterMemory.Companion.kind((Npc) attacker)) >=
+                RUN_FROM_KILLER) {
+            bot.log("Running from " + attacker + ": one of its kind killed the bot before.");
+            return InitialState.RUN;
+        }
         double confidence = bot.getPersonality().getConfidence();
         double intelligence = bot.getPersonality().getIntelligence();
 
@@ -274,41 +353,65 @@ public final class BotEmotion {
     }
 
     /**
-     * Applies all active triggers for an emotion to its baseline score.
+     * Works out how far the active triggers for an emotion move its score.
      * <p>
-     * Expired triggers are removed while iterating. Each active trigger adds its value directly to the supplied
-     * score.
+     * Expired triggers are removed first.
      *
      * @param type The emotion whose triggers should be applied.
-     * @param value The baseline emotion score.
-     * @return The score after applying all active triggers.
+     * @return The amount the triggers add to the score, which is negative if they lower it.
      */
-    private double checkTriggers(EmotionType type, double value) {
-        Iterator<EmotionalTrigger> it = triggerMap.get(type).iterator();
-        while (it.hasNext()) {
-            EmotionalTrigger trigger = it.next();
-            Instant now = Instant.now();
-            if (now.isAfter(trigger.expire)) {
-                // Our bot doesn't care about what happened anymore. Lazy removals here.
-                it.remove();
-                continue;
-            }
-            // Modulate their emotional score.
-            value += trigger.value;
+    private double checkTriggers(EmotionType type) {
+        Collection<EmotionalTrigger> triggers = triggerMap.get(type);
+        if (triggers.isEmpty()) {
+            return 0.0;
         }
-        return value;
+        // Our bot doesn't care about what happened anymore. Lazy removals here.
+        Instant now = Instant.now();
+        triggers.removeIf(trigger -> now.isAfter(trigger.expire));
+
+        double[] values = new double[triggers.size()];
+        int index = 0;
+        for (EmotionalTrigger trigger : triggers) {
+            values[index++] = Double.isFinite(trigger.value) ? trigger.value : 0.0;
+        }
+        return stacked(values);
+    }
+
+    /**
+     * Adds up trigger values so that each further one counts for less. Values that raise the score and values that
+     * lower it are stacked apart: the strongest of each counts in full, the next half as much, the next a quarter,
+     * and so on. Neither side can pass twice its strongest value.
+     *
+     * @param values The trigger values, in any order. The array is sorted.
+     * @return The amount they move the score together.
+     */
+    static double stacked(double[] values) {
+        Arrays.sort(values);
+        double total = 0.0;
+        double share = 1.0;
+        for (int index = values.length - 1; index >= 0 && values[index] > 0.0; index--) {
+            total += values[index] * share;
+            share *= FOLLOWING;
+        }
+        share = 1.0;
+        for (int index = 0; index < values.length && values[index] < 0.0; index++) {
+            total += values[index] * share;
+            share *= FOLLOWING;
+        }
+        return total;
     }
 
     /**
      * Clears all emotional state associated with this bot.
      * <p>
-     * All active triggers and cached baseline scores are removed. Emotion scores will be recalculated from the bot's
-     * current personality the next time they are checked.
+     * All active triggers, cached baseline scores and held rolls are removed. Emotion scores will be recalculated
+     * from the bot's current personality the next time they are checked.
      * <p>
      * This should be called when the bot's personality changes.
      */
     public void clear() {
         triggerMap.clear();
         emotionMap.clear();
+        Arrays.fill(feelingUntil, 0);
     }
 }

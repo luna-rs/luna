@@ -1,0 +1,9 @@
+{
+  // How strongly a bot keeps to the hours it usually plays, from 0.0 (not at all) to 1.0.
+  "pull": 0.85,
+  // Whether the online goal varies by time of day. With this off, use "base_online_count" all week.
+  "vary_population": false,
+  // The quietest weekday hour as a share of its busiest when varying the population.
+  // This also determines how many bots keep hours on another clock. 1.0 spreads their hours around the day.
+  "night": 0.75
+}

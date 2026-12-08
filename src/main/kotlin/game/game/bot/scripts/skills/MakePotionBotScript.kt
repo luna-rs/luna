@@ -133,6 +133,7 @@ class MakePotionBotScript(
      * Continues verified production once, retaining the remaining budget and rejecting interrupted work.
      */
     private fun queueContinuation() {
+        if (!allowsLegacyContinuation()) return
         if (!produced || continued || isPaused() || isTerminated() || productionRetriesExhausted() || !isActionSafe()) return
         val remaining = remainingDuration()
         if (remaining <= Duration.ZERO) return

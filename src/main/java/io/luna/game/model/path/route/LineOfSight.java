@@ -134,6 +134,57 @@ public final class LineOfSight {
     }
 
     /**
+     * Checks a straight line between the centers of two tiles against player movement collision.
+     * Both endpoints must be walkable. At a corner, the diagonal step and both adjacent tiles must be clear.
+     */
+    public static boolean hasClearWalkLine(CollisionView view, int level, int x, int y, int destX, int destY) {
+        if (flagged(view, x, y, level, LOC | FLOOR_BLOCKED)) {
+            return false;
+        }
+
+        long dx = Math.abs((long) destX - x);
+        long dy = Math.abs((long) destY - y);
+        int stepX = destX >= x ? 1 : -1;
+        int stepY = destY >= y ? 1 : -1;
+        int xFlags = stepX > 0 ? BLOCK_EAST : BLOCK_WEST;
+        int yFlags = stepY > 0 ? BLOCK_NORTH : BLOCK_SOUTH;
+        int diagonalFlags = stepY > 0
+                ? (stepX > 0 ? BLOCK_NORTH_EAST : BLOCK_NORTH_WEST)
+                : (stepX > 0 ? BLOCK_SOUTH_EAST : BLOCK_SOUTH_WEST);
+
+        // Compare the distance along the line to the next X and Y boundaries. Cross-multiplication keeps it exact.
+        long crossing = dy - dx;
+        long xIncrement = 2 * dy;
+        long yIncrement = 2 * dx;
+        while (x != destX || y != destY) {
+            if (crossing < 0) {
+                x += stepX;
+                if (flagged(view, x, y, level, xFlags)) {
+                    return false;
+                }
+                crossing += xIncrement;
+            } else if (crossing > 0) {
+                y += stepY;
+                if (flagged(view, x, y, level, yFlags)) {
+                    return false;
+                }
+                crossing -= yIncrement;
+            } else {
+                int nextX = x + stepX;
+                int nextY = y + stepY;
+                if (flagged(view, nextX, y, level, xFlags) || flagged(view, x, nextY, level, yFlags) ||
+                        flagged(view, nextX, nextY, level, diagonalFlags)) {
+                    return false;
+                }
+                x = nextX;
+                y = nextY;
+                crossing += xIncrement - yIncrement;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Traces the line between two tiles.
      *
      * @param los {@code true} to trace sight, which is stopped by what stops projectiles, or {@code false} to trace

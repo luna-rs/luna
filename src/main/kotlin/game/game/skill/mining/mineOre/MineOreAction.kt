@@ -2,6 +2,7 @@ package game.skill.mining.mineOre
 
 import api.predef.*
 import api.predef.ext.*
+import game.content.familyCrest.FamilyCrestQuest
 import game.player.Sound
 import game.content.randomEvents.RandomEvents
 import game.skill.mining.Mining
@@ -74,6 +75,11 @@ class MineOreAction(plr: Player, val pick: Pickaxe, val ore: Ore, val rockObj: G
     private var stopFull = false
 
     override fun executeIf(start: Boolean) = when {
+        ore == Ore.GOLD && Ore.isPerfectGoldRock(rockObj.position) && !FamilyCrestQuest.canWorkPerfectGold(mob) -> {
+            mob.sendMessage("You only need this gold while making jewellery for Avan.")
+            false
+        }
+
         mob.inventory.isFull -> {
             // No inventory space.
             mob.sendMessage(onInventoryFull())

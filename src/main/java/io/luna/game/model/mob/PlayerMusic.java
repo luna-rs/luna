@@ -187,9 +187,21 @@ public final class PlayerMusic {
     private void send(MusicDefinition track) {
         if (currentTrackId != track.id()) {
             currentTrackId = track.id();
-            player.queue(new WidgetTextMessageWriter(track.getName(), PLAYING_WIDGET));
-            player.queue(new MusicMessageWriter(track.id()));
+            sendTrack(track);
         }
+    }
+
+    private void sendTrack(MusicDefinition track) {
+        player.queue(new WidgetTextMessageWriter(track.getName(), PLAYING_WIDGET));
+        player.queue(new MusicMessageWriter(track.id()));
+    }
+
+    /**
+     * Sends the current background music to a replacement client.
+     */
+    public void resendTrack() {
+        library.getTrack(currentTrackId).ifPresentOrElse(this::sendTrack,
+                () -> player.queue(new WidgetTextMessageWriter(automatic ? "AUTO" : "None", PLAYING_WIDGET)));
     }
 
     /**

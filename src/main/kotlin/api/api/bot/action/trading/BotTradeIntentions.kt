@@ -1,5 +1,9 @@
 package api.bot.action.trading
 
+import game.bot.scripts.CannonBotSupport
+import game.content.dwarfMulticannon.DwarfMulticannon.CANNONBALL
+
+import game.bot.scripts.skills.PrayerBoneStock
 import api.bot.action.BotPotionTrip
 
 import api.attr.Attr
@@ -15,6 +19,7 @@ import api.predef.prayer
 import game.player.item.consume.food.Food
 import game.player.item.consume.potion.Potion
 import game.player.item.consume.potion.PotionFamily
+import game.skill.smithing.Smithing.DRAGON_SQUARE_SHIELD
 import com.google.common.collect.ImmutableSet
 import engine.bot.gear.BotEquipmentPreferences
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
@@ -29,6 +34,7 @@ import io.luna.game.model.def.WantedItemDefinition.WantedItemTag
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
+import io.luna.game.model.mob.bot.brain.BotActivityWeights
 import io.luna.game.model.item.Equipment
 
 /**
@@ -90,6 +96,9 @@ object BotTradeIntentions {
             plan.deadline, bot.productionOwner ?: plan)
     }
 
+    internal fun demandAwareFirePlan(bot: Bot): ProductionPlan? =
+        activeProductionPlan(bot, System.currentTimeMillis())?.takeIf { it.demandAwareFire }
+
     /**
      * Debits an actual confirmed GP payment once, keeping all inputs on the same finite allowance.
      */
@@ -118,6 +127,7 @@ object BotTradeIntentions {
      */
     fun supplyDemandIds(bot: Bot, now: Long = System.currentTimeMillis()): Set<Int> = buildSet {
         addAll(livePlans(bot, now).keys)
+        addAll(BotTrainingSupplies.stock(bot, now).keys)
         BotFoodDemand.selectedId(bot)?.let { add(it) }
         for (family in BotPotionDemand.requestedPotionFamilies(bot, now))
             add(if (game.skill.herblore.makePotion.FinishedPotion.entries.any { it.id == family.threeDose })
@@ -264,6 +274,7 @@ object BotTradeIntentions {
      */
     fun hasLiteralSupplyDemand(bot: Bot, id: Int, now: Long = System.currentTimeMillis()): Boolean =
         livePlans(bot, now)[id]?.target?.let { it > 0 } == true || explicitSupplyPlan(bot, id) != null ||
+            id in BotTrainingSupplies.stock(bot, now) ||
             activeProductionPlan(bot, now)?.target(id)?.let { it > 0 } == true
 
     /**
@@ -271,6 +282,7 @@ object BotTradeIntentions {
      */
     fun literalSupplyTarget(bot: Bot, id: Int, now: Long = System.currentTimeMillis()): Int =
         maxOf(bot.attributes()[plans.attr][id]?.takeIf { it.expires > now }?.target ?: 0,
+            BotTrainingSupplies.stock(bot, now)[id]?.target() ?: 0,
             explicitSupplyPlan(bot, id)?.target ?: 0,
             activeProductionPlan(bot, now)?.target(id) ?: 0)
 
@@ -278,7 +290,8 @@ object BotTradeIntentions {
      * Personal exact requirements exclude the current manufacturing plan's own inputs and future proceeds.
      */
     fun hasUnmetPersonalSupplyDemand(bot: Bot, id: Int, now: Long = System.currentTimeMillis()): Boolean =
-        maxOf(livePlans(bot, now)[id]?.target ?: 0, explicitSupplyPlan(bot, id)?.target ?: 0) > bot.totalItemAmount(id)
+        maxOf(livePlans(bot, now)[id]?.target ?: 0, explicitSupplyPlan(bot, id)?.target ?: 0,
+            BotTrainingSupplies.stock(bot, now)[id]?.target() ?: 0) > bot.totalItemAmount(id)
 
     /**
      * Personal native acquisition can pursue an unmet aspiration without implying a funded resale buyer.
@@ -312,8 +325,8 @@ object BotTradeIntentions {
     }
 
     /**
-     * Resolves active shopping needs while keeping rare cosmetic opportunities outside startup demand.
-     * Personal fashion goals are one-copy purchases; equipment candidates already respect real requirements.
+     * Resolves active shopping needs, including funded seasonal collection goals.
+     * Equipment candidates respect real requirements.
      */
     fun purchases(bot: Bot, now: Long = System.currentTimeMillis()): List<WantedItemDefinition> {
         val result = LinkedHashMap<Int, WantedItemDefinition>()
@@ -343,6 +356,7 @@ object BotTradeIntentions {
             result[id] = definition(id, minOf(wanted.min, bot.totalItemAmount(id) + quote.item.amount),
                 bot.totalItemAmount(id) + quote.item.amount, wanted.priority)
         }
+        for (wanted in BotSeasonalItems.purchases(bot)) result.putIfAbsent(wanted.id, wanted)
         val completion = BotEquipmentPreferences.completionCandidates(bot)
         val progression = BotEquipmentPreferences.progressionCandidates(bot)
         val progressionSlots = progression.mapTo(hashSetOf()) { equipDef(it).index }
@@ -363,7 +377,7 @@ object BotTradeIntentions {
         result.entries.removeIf { (id, _) ->
             val need = BotGearDemand.forItem(bot, id)
             need != null && !hasLiteralSupplyDemand(bot, id, now) &&
-                (need.selected != id || BotGearDemand.deficit(bot, id, false) < 1)
+                (need.selected != id || BotGearDemand.deficit(bot, id) < 1)
         }
         return result.values.sortedByDescending { it.priority().level }
     }
@@ -453,6 +467,10 @@ object BotTradeIntentions {
     fun retainedStock(bot: Bot, consumingOwner: Any? = null, consumingPlan: ProductionPlan? = null): Map<Int, Int> {
         val ownPlan = consumingPlan?.takeIf { bot.productionPlan === it && bot.productionOwner === consumingOwner }
         val retained = supplyPlans(bot, System.currentTimeMillis(), ownPlan).mapValuesTo(HashMap()) { it.value.target }
+        BotSeasonalItems.reserveOwned(bot, retained)
+        retained[DRAGON_SQUARE_SHIELD] = maxOf(retained[DRAGON_SQUARE_SHIELD] ?: 0, dragonShieldReserve(bot))
+        retained.merge(CANNONBALL, CannonBotSupport.retainedAmmo(bot), ::maxOf)
+        for ((id, amount) in PrayerBoneStock.reserves(bot)) retained[id] = maxOf(retained[id] ?: 0, amount)
         for ((id, amount) in BotGearDemand.retained(bot)) retained[id] = maxOf(retained[id] ?: 0, amount)
         for ((id, amount) in BotPotionDemand.retainedStock(bot)) retained[id] = maxOf(retained[id] ?: 0, amount)
         for ((id, amount) in BotFoodDemand.retainedStock(bot)) retained[id] = maxOf(retained[id] ?: 0, amount)
@@ -468,8 +486,14 @@ object BotTradeIntentions {
         }
         for (purpose in listOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC)) {
             for (items in owned.filter { BotEquipmentPreferences.supports(it, setOf(purpose)) }.groupBy { it.index }.values) {
-                val best = items.maxByOrNull { it.calculateScore() } ?: continue
+                val best = items.maxByOrNull { BotEquipmentPreferences.score(bot, it, purpose) } ?: continue
                 retained.putIfAbsent(best.id, 1)
+                if (bot.itemTracker.count(best.id) == 0) {
+                    // A noted replacement satisfies demand while the physical fallback still serves this role.
+                    items.filter { bot.itemTracker.count(it.id) > 0 }
+                        .maxByOrNull { BotEquipmentPreferences.score(bot, it, purpose) }
+                        ?.let { retained.putIfAbsent(it.id, 1) }
+                }
             }
         }
         for (script in bot.scriptStack.scripts.filterIsInstance<AlchemyBotScript>()) {
@@ -482,6 +506,13 @@ object BotTradeIntentions {
     }
 
     fun retained(bot: Bot, id: Int): Int = retainedStock(bot)[id] ?: 0
+
+    /**
+     * Keeps one working dragon square shield. Prepared non-merchants with enough coins may bank a replacement.
+     */
+    private fun dragonShieldReserve(bot: Bot): Int =
+        if (!bot.preferences.isMerchant && (bot.personality.isDextrous || bot.personality.isIntelligent) &&
+            bot.canUseWantedItem(DRAGON_SQUARE_SHIELD) && !BotActivityWeights.needsStarterCoins(bot)) 2 else 1
 
     /**
      * Reads only the quantity an activity explicitly requested, independently of larger catalogue targets.
@@ -519,7 +550,7 @@ object BotTradeIntentions {
      * Rechecks newly requested supplies during a suspended sale without rebuilding every equipment layout.
      */
     fun supplyTarget(bot: Bot, id: Int): Int = maxOf(supplyPlans(bot, System.currentTimeMillis())[id]?.target ?: 0,
-        BotPotionDemand.retainedStock(bot)[id] ?: 0, BotFoodDemand.retained(bot, id))
+        BotPotionDemand.retainedStock(bot)[id] ?: 0, BotFoodDemand.retained(bot, id), PrayerBoneStock.reserve(bot, id))
 
     /**
      * Reads one live sale reserve without copying or pruning the entire activity-supply map.
@@ -531,9 +562,13 @@ object BotTradeIntentions {
         val attributes = bot.attributes()
         val plan = attributes[plans.attr][id]
         var target = maxOf(BotGearDemand.retained(bot)[id] ?: 0, reusableReserve(bot, id), if (plan != null && plan.expires > now) plan.target else 0,
+            BotTrainingSupplies.stock(bot, now)[id]?.target() ?: 0,
+            BotSeasonalItems.reserve(bot, id),
             BotPotionDemand.retainedStock(bot)[id] ?: 0, BotFoodDemand.retained(bot, id),
             activeProductionPlan(bot, now)?.let { productionTarget(it, id) } ?: 0,
-            explicitSupplyPlan(bot, id)?.target ?: 0)
+            explicitSupplyPlan(bot, id)?.target ?: 0, PrayerBoneStock.reserve(bot, id))
+        if (id == DRAGON_SQUARE_SHIELD) target = maxOf(target, dragonShieldReserve(bot))
+        if (id == CANNONBALL) target = maxOf(target, CannonBotSupport.retainedAmmo(bot))
         val allocated = bot.scriptStack.findActive(AlchemyBotScript::class.java)
             .orElse(null)?.allocatedStock()?.takeIf { it.id == id }?.amount ?: 0
         target = (target.toLong() + allocated).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -555,8 +590,9 @@ object BotTradeIntentions {
      */
     fun supplyDemand(bot: Bot, id: Int, now: Long = System.currentTimeMillis()): WantedItemDefinition? {
         val plan = bot.attributes()[plans.attr][id]?.takeIf { it.expires > now }
-        var minimum = plan?.minimum ?: 0
-        var target = plan?.target ?: 0
+        val future = BotTrainingSupplies.stock(bot, now)[id]
+        var minimum = maxOf(plan?.minimum ?: 0, future?.minimum() ?: 0)
+        var target = maxOf(plan?.target ?: 0, future?.target() ?: 0)
         explicitSupplyPlan(bot, id)?.let { explicit ->
             minimum = maxOf(minimum, explicit.minimum)
             target = maxOf(target, explicit.target)
@@ -594,6 +630,11 @@ object BotTradeIntentions {
      */
     private fun supplyPlans(bot: Bot, now: Long, consumingPlan: ProductionPlan? = null): Map<Int, SupplyPlan> {
         val result = HashMap(livePlans(bot, now))
+        for ((id, stock) in BotTrainingSupplies.stock(bot, now)) {
+            val existing = result[id]
+            result[id] = SupplyPlan(maxOf(stock.minimum(), existing?.minimum ?: 0),
+                maxOf(stock.target(), existing?.target ?: 0), Long.MAX_VALUE)
+        }
         for (id in bot.preferences.explicitWantedItemTargets.keys) {
             val explicit = explicitSupplyPlan(bot, id) ?: continue
             val existing = result[id]
@@ -642,6 +683,12 @@ object BotTradeIntentions {
         if (wanted.maxLevel() != -1 && level > wanted.maxLevel()) return null
         return SupplyPlan(minOf(target, wanted.min().coerceAtLeast(1)), target, Long.MAX_VALUE)
     }
+
+    /**
+     * Reads supplies already committed to specific work before adding reserves for later use.
+     */
+    internal fun committedSupplyMinimums(bot: Bot, now: Long): Map<Int, Int> =
+        livePlans(bot, now).mapValues { (_, plan) -> plan.minimum }
 
     private fun livePlans(bot: Bot, now: Long): HashMap<Int, SupplyPlan> {
         val current = bot.attributes()[plans.attr]

@@ -2,7 +2,10 @@ package game.content.questRewards
 
 import api.predef.*
 import game.content.questRewards.QuestRewards.owns
+import game.content.restlessGhost.RestlessGhost as Quest
+import game.content.restlessGhost.RestlessGhostDialogue as Dialogue
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 import io.luna.game.model.mob.dialogue.Expression
 
 /**
@@ -16,19 +19,16 @@ val FATHER_URHNEY = 458
 val AMULET_OF_GHOSTSPEAK = 552
 
 npc1(FATHER_URHNEY) {
-    // TODO The Restless Ghost: before the quest he only offers the first and last options, and while it is started
-    //  "Father Aereck sent me to talk to you." is where he first hands over the amulet. Until the quest exists every
-    //  player has finished it.
-    val dialogue = plr.newDialogue().npc(FATHER_URHNEY, Expression.ANGRY, "Go away! I'm meditating!")
-    if (owns(plr, AMULET_OF_GHOSTSPEAK)) {
-        dialogue.options("Well, that's friendly.", { friendly(it) },
-                         "I've come to repossess your house.", { repossess(it) })
-    } else {
-        dialogue.options("Well, that's friendly.", { friendly(it) },
-                         "I've lost the amulet.", { lostAmulet(it) },
-                         "I've come to repossess your house.", { repossess(it) })
+    val options = mutableListOf(DialogueOption("Well, that's friendly.") { friendly(it) })
+    if (Quest.stage(plr) == Quest.STARTED) {
+        options += DialogueOption(Dialogue.REFERRED) { Dialogue.urhneyReferral(it) }
     }
-    dialogue.open()
+    if (!owns(plr, AMULET_OF_GHOSTSPEAK)) {
+        options += DialogueOption(Dialogue.LOST_AMULET) { lostAmulet(it) }
+    }
+    options += DialogueOption("I've come to repossess your house.") { repossess(it) }
+    plr.newDialogue().npc(FATHER_URHNEY, Expression.ANGRY, "Go away! I'm meditating!")
+        .options(options).open()
 }
 
 /**

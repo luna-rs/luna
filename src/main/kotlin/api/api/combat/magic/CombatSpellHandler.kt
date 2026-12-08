@@ -1,6 +1,7 @@
 package api.combat.magic
 
 import api.bot.isRealBot
+import api.bot.social.BotWildernessLures
 import api.combat.CombatHandler.displayCombatOverlay
 import engine.controllers.Controllers.inMultiArea
 import game.bot.scripts.combat.PkBotScript
@@ -172,7 +173,10 @@ object CombatSpellHandler {
                     it.combat.isAttackable && attacker.combat.checkMultiCombat(it) &&
                     CombatRestriction.permits(attacker, it) &&
                     (attacker !is Player || attacker.controllers.checkCombat(it))
-        }.filterNot { it is Player && clanSession?.protectsClanSplash(it) == true }.take(8).map { attack.calculateDamage(it) }.toList()
+        }.filterNot {
+            it is Player && (clanSession?.protectsClanSplash(it) == true ||
+                attacker.isRealBot() && BotWildernessLures.protectsTraveller(attacker, it))
+        }.take(8).map { attack.calculateDamage(it) }.toList()
     }
 
     /**

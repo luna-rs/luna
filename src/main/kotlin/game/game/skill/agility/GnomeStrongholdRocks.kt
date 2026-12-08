@@ -18,7 +18,6 @@ import io.luna.game.model.`object`.ObjectType
  * Both clickable decorations and the walkable opposite-side stands are verified against the revision377 cache.
  * The six-tick climb is reconstructed from their distance using the native Wilderness climbing animation737;
  * the original shortcut's movement script has not been recovered. There is no failure, damage or obstacle XP.
- * TODO Restore The Grand Tree's quest admission when that quest is implemented, without granting quest progress.
  *
  * @author lare96
  */

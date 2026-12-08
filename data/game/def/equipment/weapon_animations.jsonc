@@ -10,6 +10,14 @@
 */
 [
   {
+    "ids": [732],
+    "styles": [
+      { "type": "THROWN_AXE_ACCURATE", "attack": 385, "defend": 424 },
+      { "type": "THROWN_AXE_RAPID", "attack": 385, "defend": 424 },
+      { "type": "THROWN_AXE_LONGRANGE", "attack": 385, "defend": 424 }
+    ]
+  },
+  {
     "ids": [
       1305 // Dragon longsword
     ],
@@ -363,7 +371,8 @@
       851, // maple_longbow
       855, // yew_longbow
       859, // magic_longbow
-      2883 // ogre_bow
+      2883, // ogre_bow
+      4827 // comp_ogre_bow
     ],
     "styles": [
       {

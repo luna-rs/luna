@@ -3,13 +3,17 @@ package io.luna.game.model.mob.bot;
 import api.bot.action.BotActionHandler;
 import api.bot.action.trading.BotTradeManager;
 import api.bot.script.AbstractBotScript;
+import api.bot.script.BotAim;
 import api.bot.script.BotScript;
+import api.bot.social.BotWildernessLures;
 import api.bot.zone.SubZone;
 import api.bot.zone.Zone;
 import com.google.common.collect.ImmutableSet;
 import game.bot.scripts.DeathReflexScript;
 import game.bot.scripts.EatFoodReflexScript;
 import game.bot.scripts.LootItemReflexScript;
+import game.bot.scripts.PoisonReflexScript;
+import game.bot.scripts.PullChristmasCrackerBotScript;
 import game.bot.scripts.RandomEventReflexScript;
 import game.bot.scripts.RuneRunnerBotScript;
 import io.luna.Luna;
@@ -27,6 +31,7 @@ import io.luna.game.model.mob.block.LocalMobRepository;
 import io.luna.game.model.mob.block.LocalHumanView;
 import io.luna.game.model.mob.block.PlayerAppearance;
 import io.luna.game.model.mob.block.UpdateFlagSet.UpdateFlag;
+import io.luna.game.model.mob.bot.brain.BotAttention;
 import io.luna.game.model.mob.bot.brain.BotBrain;
 import io.luna.game.model.mob.bot.brain.BotBrain.BotCoordinator;
 import io.luna.game.model.mob.bot.brain.BotEmotion;
@@ -36,6 +41,7 @@ import io.luna.game.model.mob.bot.brain.BotReflex;
 import io.luna.game.model.mob.bot.io.BotClient;
 import io.luna.game.model.mob.bot.io.BotInputMessageHandler;
 import io.luna.game.model.mob.bot.io.BotOutputMessageHandler;
+import io.luna.game.model.mob.bot.memory.BotMemory;
 import io.luna.game.model.mob.bot.script.BotScriptStack;
 import io.luna.game.model.mob.bot.speech.BotSpeechStack;
 import io.luna.game.persistence.PlayerData;
@@ -455,15 +461,19 @@ public final class Bot extends Player {
     private long cycles;
 
     /**
+     * The sequence number of the next injectable event this bot has not yet been offered.
+     */
+    private long nextInjectedEvent;
+
+    /**
      * The reflex model used for immediate interrupt-style behavior.
      */
     private final BotReflex reflex;
 
     /**
-     * Keeps one visitor-response policy per bot across reconnects. Duplicate reflex instances
-     * would independently roll whether to ignore the same encounter.
+     * Keeps one poison and visitor reflex per bot across reconnects so their decisions are made once.
      */
-    private boolean randomEventReflexRegistered;
+    private boolean persistentReflexesRegistered;
 
     /**
      * The brain model used to choose new work when the script stack is idle.
@@ -474,6 +484,16 @@ public final class Bot extends Player {
      * The bot's current emotional state model.
      */
     private final BotEmotion emotions = new BotEmotion(this);
+
+    /**
+     * What the bot has noticed and not yet reacted to.
+     */
+    private final BotAttention attention = new BotAttention(this);
+
+    /**
+     * What the bot remembers across logouts.
+     */
+    private final BotMemory memory = new BotMemory(this);
 
     /**
      * The speech stack responsible for queued, contextual, and randomized bot chat.
@@ -582,14 +602,16 @@ public final class Bot extends Player {
         reflex.add(new LootItemReflexScript(this));
         reflex.add(new DeathReflexScript(this));
         reflex.add(new EatFoodReflexScript(this));
-        if (!randomEventReflexRegistered) {
+        if (!persistentReflexesRegistered) {
+            reflex.add(new PoisonReflexScript(this));
             reflex.add(new RandomEventReflexScript(this));
-            randomEventReflexRegistered = true;
+            persistentReflexesRegistered = true;
         }
     }
 
     @Override
     protected void onInactive() {
+        BotWildernessLures.onLogout(this);
         BotTradeManager.clearTradeRequests(this);
         if (connectedPlayer) stopAutomation();
         super.onInactive();
@@ -742,6 +764,7 @@ public final class Bot extends Player {
      *     <li>Run reflex behavior for immediate decisions.</li>
      *     <li>Process speech so the bot can speak while active.</li>
      *     <li>Inject contextual events from the bot injector manager.</li>
+     *     <li>React to at most one thing the bot has noticed, without pausing its script.</li>
      *     <li>Process the active script stack.</li>
      *     <li>Ask the brain for a new coordinator when no script work remains.</li>
      * </ol>
@@ -797,7 +820,9 @@ public final class Bot extends Player {
                 api.bot.social.BotAmbientConversations.INSTANCE.tick(this);
                 // Process context injectors before scripts so we can still react to events while doing stuff.
                 manager.getInjectorManager().injectEvents(this);
+                attention.process();
 
+                PullChristmasCrackerBotScript.enqueue(this);
                 processScripts();
             }
         } finally {
@@ -806,6 +831,7 @@ public final class Bot extends Player {
     }
 
     private void processScripts() {
+        BotAim.tick(this);
         if (scriptStack.process()) {
             BotCoordinator coordinator = brain.process(this);
             if (coordinator != null) {
@@ -925,6 +951,22 @@ public final class Bot extends Player {
     }
 
     /**
+     * @return The sequence number of the next injectable event this bot has not yet been offered.
+     */
+    public long getNextInjectedEvent() {
+        return nextInjectedEvent;
+    }
+
+    /**
+     * Sets the sequence number of the next injectable event this bot has not yet been offered.
+     *
+     * @param nextInjectedEvent The new sequence number.
+     */
+    public void setNextInjectedEvent(long nextInjectedEvent) {
+        this.nextInjectedEvent = nextInjectedEvent;
+    }
+
+    /**
      * @return The bot input handler.
      */
     public BotInputMessageHandler getInput() {
@@ -996,6 +1038,20 @@ public final class Bot extends Player {
      */
     public BotEmotion getEmotions() {
         return emotions;
+    }
+
+    /**
+     * @return What the bot has noticed and not yet reacted to.
+     */
+    public BotAttention getAttention() {
+        return attention;
+    }
+
+    /**
+     * @return What the bot remembers across logouts.
+     */
+    public BotMemory getMemory() {
+        return memory;
     }
 
     /**

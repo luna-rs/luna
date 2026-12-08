@@ -1,10 +1,7 @@
 package game.bot.scripts.combat
 
-import api.bot.webwalk.plan.BankAccess
-
-import api.bot.zone.SubZone
-
 import api.bot.action.BotCombatActionHandler
+import api.bot.action.BotLootActionHandler
 import api.bot.action.BotPotionActionHandler
 import api.bot.action.BotPotionSupport
 import api.bot.action.PkPotionUse
@@ -22,10 +19,9 @@ import api.bot.Suspendable.waitFor
 import api.drops.DropTableHandler
 import api.drops.SimpleDropTable
 import io.luna.game.model.mob.bot.Bot
-import api.bot.script.BotEscape
 import api.bot.script.DynamicBotScript
 import api.bot.script.ZonedBotScript
-import api.bot.script.lastEscape
+import api.bot.script.escapedFrom
 import api.predef.*
 import api.predef.ext.*
 import engine.bot.speech.BotPkingSpeechPool
@@ -37,8 +33,10 @@ import game.player.item.consume.food.Food
 import game.player.item.consume.food.Food.Companion.lastEat
 import game.player.item.consume.potion.Potion
 import io.luna.Luna
+import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Item
+import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
@@ -46,10 +44,10 @@ import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType
 import io.luna.game.model.mob.combat.damage.CombatDamageType
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -92,6 +90,7 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
     private var nextFinisherAt = 0L
     private var acknowledgedExchange = false
     private var clanCall: Player? = null
+    private var collectingVictoryLoot = false
 
     private val tacticalWithdrawal = if (bot.isBot && !bot.isConnectedPlayer) pkSession?.let { session ->
         PkTacticalWithdrawal(bot, combatPolicy, ::ownsTacticalTurn,
@@ -203,15 +202,9 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
         private const val SMART_RISK_HP = 35
 
         /**
-         * The run energy a bot that teleported home waits for before it goes back to work, so it can run if something
-         * goes for it again. Waiting also gives the attacker time to wander off.
+         * How long the bot runs from a player in the Wilderness before it looks back at whether it is getting away.
          */
-        private const val REST_RUN_ENERGY = 40.0
-
-        /**
-         * The longest a bot waits at home for its run energy.
-         */
-        private val MAX_REST = 5.minutes
+        private val WILDERNESS_FLIGHT_LEG = 6.seconds
 
         /**
          * The share of its prayer points below which a bot fighting a player keeps only its cheapest prayers on.
@@ -327,14 +320,41 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
     private val attackedAt = bot.position
 
     /**
-     * When the bot teleported home to get away, while it waits there for its run energy, or `null` if it isn't waiting.
+     * The Wilderness attacker this script already decided how to answer ([WildernessDefence.respond]).
      */
-    private var restingSince: Long? = null
+    private var answered: Player? = focus as? Player
 
     /**
-     * Whether the bot already reacted to getting away during this escape, so resting at home doesn't repeat it.
+     * Whether the bot is running from a player in the Wilderness, a leg at a time ([runFromPlayer]).
      */
-    private var reactedToEscape = false
+    private var fleeingPlayer = false
+
+    /**
+     * The tick the bot started running from a player in the Wilderness.
+     */
+    private var flightStart = -1L
+
+    /**
+     * How many attacks the bot has taken while running from a player in the Wilderness, and the last one counted.
+     */
+    private var flightHits = 0
+    private var lastFlightHit = -1L
+
+    /**
+     * Whether the bot, caught while running from a player in the Wilderness, already decided to keep running.
+     */
+    private var keepsRunning = false
+
+    /**
+     * The player the bot last ran from in the Wilderness.
+     */
+    private var chasedBy: Player? = null
+
+    /**
+     * Whether the bot is getting away without fighting back, because it is nearly dead or couldn't get away from its
+     * attacker. The escape is remembered once.
+     */
+    private var keepingAway = false
 
     /**
      * Prays against monsters, the same way bots training on them do.
@@ -394,15 +414,12 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
             if (focus is Player && bot.combat.inCombat()) activatePlayerPrayer()
             return runAway()
         }
+        if (answerWildernessAttacker()) return false
+        if (lootPlayerVictory()) return true
         if (focus is Npc && WineTheftLesson.attempt(bot) {
                 isRunning() && !running && targetAllowed() && focusAlive() && isActionSafe()
             }) return false
         if (usesPkSwitching) {
-            if (!focus.isAlive && lootOnVictory) {
-                waitFor(5.seconds) { focus.health > 0 || focus.state != io.luna.game.model.EntityState.ACTIVE }
-                if (isActionSafe()) lootItems()
-                return true
-            }
             reassessClanFocus()
             if (!focus.isAlive || !focus.isViewableFrom(bot)) return true
             if (stopStalledPkFight()) return !running
@@ -417,7 +434,7 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
                 if (isTerminated()) return true
             }
             targetEnemy()
-            if (isTerminated() || !focus.isAlive) return true
+            if (isTerminated() || lootPlayerVictory() || !focus.isAlive) return true
             talk()
             drinkPotion()
             activatePrayer()
@@ -437,6 +454,7 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
         targetEnemy()
         delay(600.milliseconds, 1200.milliseconds)
 
+        if (lootPlayerVictory()) return true
         if (!bot.combat.inCombat()) {
             return true
         }
@@ -561,7 +579,7 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
             return
         }
 
-        lootItems()
+        if (!hasPlayerVictory()) lootItems()
     }
 
     /**
@@ -698,32 +716,28 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
     }
 
     /**
-     * Runs from the fight for one cycle, to a tile far enough away that the attacker gives up the chase, then waits
-     * there until the combat timer runs out and the attacker drops it. In the Wilderness, or when nearly dead, the bot
-     * uses the default escape instead, which teleports it home. A bot that can't get away (nowhere to run, too tired to
-     * run, or its attacker keeps up) fights back against an attacker that isn't much stronger, unless it already gave
-     * up on the fight; otherwise it teleports home. A bot that gets away reacts to it ([BotReactions.reactToEscape]).
-     * Outside the Wilderness, a bot that teleports home remembers where it was attacked so its work keeps it away from
-     * there for a while, and waits at home until it has the energy to run.
+     * Runs from the fight for one cycle, to the nearest tile where the attacker gives up the chase
+     * ([BotCombatActionHandler.runFrom]), then waits there until the combat timer runs out and the attacker drops it.
+     * From a player in the Wilderness the bot runs out of the Wilderness a leg at a time and may turn on a player it
+     * can't outrun ([runFromPlayer]). Elsewhere in the Wilderness the bot uses the default escape instead. A bot that
+     * is nearly dead runs from its attacker without stopping to fight. A bot that can't get away (nowhere to run, too
+     * tired to run, or its attacker keeps up) fights back against an attacker that isn't much stronger, unless it
+     * already gave up on the fight; otherwise it keeps moving away on foot. A bot that gets away reacts to it
+     * ([BotReactions.reactToEscape]) and goes back to what it was doing. Outside the Wilderness, a bot that is nearly
+     * dead or can't get away remembers where it was attacked, so its work keeps it away from there for a while.
      *
-     * @return `true` once the bot is out of combat and done waiting.
+     * @return `true` once the bot is out of combat.
      */
     private suspend fun runAway(): Boolean {
+        if (bot.inWilderness() && (fleeingPlayer || WildernessDefence.attackingPlayer(bot) != null)) {
+            return runFromPlayer()
+        }
         val threat = combatPolicy.opponent() ?: focus.takeIf { focusAlive() }
         // Going back while the attacker still has the bot as its target would start the fight again.
         if (!bot.combat.inCombat() &&
             (threat?.combat?.target != bot || !bot.combat.timer.isRunning ||
                     bot.combat.timer.duration.seconds > MAX_KEEP_AWAY)) {
-            // React once, on getting away, while health still shows how close it was.
-            if (!reactedToEscape) {
-                BotReactions.reactToEscape(bot)
-                reactedToEscape = true
-            }
-            if (isResting()) {
-                delay(1.seconds)
-                return false
-            }
-            reactedToEscape = false
+            BotReactions.reactToEscape(bot)
             return true
         }
         if (bot.inWilderness()) {
@@ -734,12 +748,13 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
         // Auto retaliate would turn the bot back toward whatever hits it.
         bot.combat.isDisabled = true
         if (bot.healthPercent < 15) {
-            rememberEscape(threat ?: focus)
+            keepAway(threat ?: focus, "Nearly dead, running from ${threat ?: focus}.")
             handler.combat.fleeCombat()
-        } else if (threat != null && threat.combat.target == bot && threat.isViewableFrom(bot)) {
+        } else if (threat != null && threat.combat.target == bot && threat.isViewableFrom(bot) &&
+            !combatPolicy.outsideLeash(threat, bot.position)) {
             val tile = escapeTile
             if (tile == null || bot.position == tile || bot.walking.isEmpty ||
-                threat.isWithinDistance(tile, Position.VIEWING_DISTANCE)) {
+                !combatPolicy.outsideLeash(threat, tile) && threat.isWithinDistance(tile, Position.VIEWING_DISTANCE)) {
                 val stuck = when {
                     bot.runEnergy < MIN_RUN_ENERGY -> "Too tired to run from $threat"
                     caughtUp >= MAX_CAUGHT_UP -> "Can't shake off $threat"
@@ -760,9 +775,10 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
                     focusSpawn = (threat as? Npc)?.spawnCount
                     return false
                 } else {
-                    bot.log("${stuck ?: "Nowhere to run from $threat"}, routing to safety.")
-                    rememberEscape(threat)
-                    handler.webWalkTo(SubZone.HOME, bank = BankAccess.NONE, fallback = false)
+                    keepAway(threat, "${stuck ?: "Nowhere to run from $threat"}, keeping away on foot.")
+                    // Walking off still loses an attacker that keeps to its spawn, and the eat reflex eats on the way.
+                    escapeTile = if (stuck != null) combatPolicy.runFrom(threat) else null
+                    if (escapeTile == null) combatPolicy.stepAwayFrom(threat)
                 }
             }
         }
@@ -771,32 +787,112 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
     }
 
     /**
-     * Records that the bot is teleporting home to get away from [attacker], so the zoned script it goes back to and
-     * the skilling factories keep it away from where it was attacked for a while, and makes the bot wait at home for
-     * its run energy. PK sessions handle their own escapes and are left alone.
+     * Answers a player who starts attacking the bot in the Wilderness while it fights a monster or loots a kill, the
+     * same way it would have answered them first ([WildernessDefence.respond]). A PK fight still facing a live player
+     * keeps the patrol's own targeting.
+     *
+     * @return `true` if the bot now runs.
      */
-    private fun rememberEscape(attacker: Mob) {
-        if (pkSession != null) return
-        val zone = bot.scriptStack.findActive(ZonedBotScript::class.java).orElse(null)?.interruptedZone
-        bot.lastEscape = BotEscape(attackedAt, attacker.toString(), System.currentTimeMillis(), zone)
-        if (restingSince == null && bot.runEnergy < REST_RUN_ENERGY) {
-            bot.log("Will rest at home until run energy is back to $REST_RUN_ENERGY. runEnergy=${bot.runEnergy}")
-            restingSince = System.currentTimeMillis()
+    private fun answerWildernessAttacker(): Boolean {
+        if (!allowPlayerRetargeting) return false
+        if (pkSession != null && focus is Player && focus.isAlive && focus.isViewableFrom(bot)) return false
+        val pker = WildernessDefence.attackingPlayer(bot) ?: return false
+        if (pker === focus || pker === answered) return false
+        answered = pker
+        if (WildernessDefence.respond(bot, pker) == InitialState.RUN) {
+            running = true
+            return true
         }
+        focus = pker
+        focusSpawn = null
+        return false
     }
 
     /**
-     * Whether the bot, having teleported home, is still waiting there for its run energy. It waits until the energy is
-     * back to [REST_RUN_ENERGY], or for at most [MAX_REST].
+     * Runs from a player in the Wilderness, one leg of the escape at a time, eating on the way when the bot is nervous
+     * about its health. A player who keeps hitting the bot while it runs ([WildernessDefence.CAUGHT_HITS]) shows
+     * running isn't working, and a bot that can fight turns on them ([WildernessDefence.turnsWhenCaught]). Once the
+     * player is no longer on it, the bot finishes leaving the Wilderness.
+     *
+     * @return `true` once the bot is out of the Wilderness, or has finished its escape.
      */
-    private fun isResting(): Boolean {
-        val since = restingSince ?: return false
-        if (bot.runEnergy >= REST_RUN_ENERGY || System.currentTimeMillis() - since >= MAX_REST.inWholeMilliseconds) {
-            bot.log("Done resting. runEnergy=${bot.runEnergy}")
-            restingSince = null
+    private suspend fun runFromPlayer(): Boolean {
+        val chaser = WildernessDefence.attackingPlayer(bot)
+        if (chaser == null) {
+            handler.combat.fleeCombat()
+            if (!bot.inWilderness()) escapedPlayer()
+            return true
+        }
+        chasedBy = chaser
+        val now = world.currentTick
+        if (!fleeingPlayer) {
+            fleeingPlayer = true
+            flightStart = now
+            flightHits = 0
+            keepsRunning = false
+        }
+        val hit = bot.combat.lastAttackReceived
+        if (hit != null && hit.attacker === chaser && hit.launchTick >= flightStart && hit.launchTick != lastFlightHit) {
+            lastFlightHit = hit.launchTick
+            flightHits++
+        }
+        if (flightHits >= WildernessDefence.CAUGHT_HITS && !keepsRunning) {
+            keepsRunning = !WildernessDefence.turnsWhenCaught(bot, chaser, gaveUp)
+        }
+        if (flightHits >= WildernessDefence.CAUGHT_HITS && !keepsRunning) {
+            bot.log("Can't outrun $chaser, fighting back.")
+            fleeingPlayer = false
+            bot.combat.isDisabled = false
+            running = false
+            startedAt = System.currentTimeMillis()
+            focus = chaser
+            focusSpawn = null
+            answered = chaser
             return false
         }
-        return true
+        if (bot.emotions.isNervousAboutHp) handler.inventory.eatAnyFood()
+        if (bot.isLocked) {
+            // A teleport out is already being cast.
+            delay(600.milliseconds)
+            return false
+        }
+        bot.combat.isDisabled = true
+        if (bot.walking.isEmpty) {
+            withTimeoutOrNull(WILDERNESS_FLIGHT_LEG) { handler.combat.fleeCombat() }
+        } else {
+            // Planning a long route takes time, so the bot keeps to the route it has until that walk ends.
+            delay(600.milliseconds)
+        }
+        if (!bot.inWilderness()) {
+            escapedPlayer()
+            return true
+        }
+        return false
+    }
+
+    /**
+     * Records that the bot ran out of the Wilderness from a player, so the work it goes back to, PK patrols
+     * included, keeps it away from where it was attacked for a while.
+     */
+    private fun escapedPlayer() {
+        BotReactions.reactToEscape(bot)
+        val attacker = chasedBy ?: return
+        val zone = bot.scriptStack.findActive(ZonedBotScript::class.java).orElse(null)?.interruptedZone
+        bot.escapedFrom(attacker, attackedAt, zone)
+    }
+
+    /**
+     * Logs [why] and records that the bot is getting away from [attacker], once per fight, so the zoned script it goes
+     * back to and the skilling factories keep it away from where it was attacked for a while. PK sessions handle their
+     * own escapes and aren't recorded.
+     */
+    private fun keepAway(attacker: Mob, why: String) {
+        if (keepingAway) return
+        keepingAway = true
+        bot.log(why)
+        if (pkSession != null) return
+        val zone = bot.scriptStack.findActive(ZonedBotScript::class.java).orElse(null)?.interruptedZone
+        bot.escapedFrom(attacker, attackedAt, zone)
     }
 
     /**
@@ -1074,49 +1170,73 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
         }
     }
 
+    private fun hasPlayerVictory(): Boolean =
+        focus is Player && !focus.isAlive && (pkSession != null || lootOnVictory)
+
+    private fun canLootAfterVictory(): Boolean =
+        ownsTacticalTurn() && !running && pkSession?.allowsHuntingAt(bot.position) != false &&
+            combatPolicy.opponent()?.isViewableFrom(bot) != true
+
+    /**
+     * Gives the fight's recovery and restocking sequence priority over the general loot reflex.
+     */
+    internal fun handlesVictoryLoot(): Boolean =
+        !bot.isEventBot && !running && isRunning() && !isTerminated() &&
+            (collectingVictoryLoot || hasPlayerVictory())
+
+    /**
+     * Gives native player death processing time to place loot before recovering and collecting it.
+     */
+    private suspend fun lootPlayerVictory(): Boolean {
+        if (!hasPlayerVictory()) return false
+        if (!bot.isEventBot && canLootAfterVictory()) {
+            val defeated = focus
+            collectingVictoryLoot = true
+            try {
+                if (defeated.state == EntityState.ACTIVE) {
+                    waitFor(5.seconds) {
+                        !canLootAfterVictory() || defeated.isAlive || defeated.state != EntityState.ACTIVE
+                    }
+                }
+                if (canLootAfterVictory()) lootItems(afterVictory = true)
+            } finally {
+                collectingVictoryLoot = false
+            }
+        }
+        return true
+    }
+
     /**
      * Loots nearby food, potions, coins, and valuable items.
      *
-     * Personal recovery and wanted supplies retain shared priority; other candidates use total economy guide value.
-     * Actual capacity is rechecked per item, so existing stacks remain collectable after the last free slot is used.
+     * Player fights use combat supplies and guide value to choose an order. Monster fights use the monster-training
+     * order. Actual capacity is rechecked per item so existing stacks stay collectable after the last free slot.
      */
-    private suspend fun lootItems() {
+    private suspend fun lootItems(afterVictory: Boolean = false) {
         if (bot.isEventBot) return
-        // TODO@1.0 Move looting into its own dynamic system. What a bot wants to loot should depend on its current
-        //  intent. PK bots may prefer food and valuables, while PvM bots may prefer stackables, resources, and alchables.
         val local = world.locator.findViewableItems(bot) {
             it.isWithinDistance(bot, 10) &&
-                    (Food.ID_TO_FOOD.containsKey(it.id) ||
-                            isValuable(it.id) ||
+                    (handler.loot.isRecoveryOrWanted(it) ||
+                            Food.ID_TO_FOOD[it.id]?.let { food -> !afterVictory || food.heal > 0 } == true ||
+                            it.id == Currency.COINS.id ||
                             Potion.DOSE_TO_POTION.containsKey(it.id) ||
-                            handler.loot.value(it) > 5000)
+                            handler.loot.value(it) > BotLootActionHandler.VALUABLE_LOOT_VALUE)
         }
 
-        for (groundItem in handler.loot.ordered(local)) {
+        if (afterVictory) {
+            PkVictoryLoot(bot, handler).collect(local, ::canLootAfterVictory) {
+                pkSession?.allowsHuntingAt(it.position) != false
+            }
+            return
+        }
+        val purpose = if (focus is Player) BotLootActionHandler.Purpose.PLAYER_COMBAT
+                      else BotLootActionHandler.Purpose.NPC_COMBAT
+        for (groundItem in handler.loot.ordered(local, purpose)) {
             if (!isActionSafe()) return
             handler.loot.pickup(groundItem) {
                 isActionSafe() && pkSession?.allowsHuntingAt(bot.position) != false &&
                     pkSession?.allowsHuntingAt(groundItem.position) != false
             }
-        }
-    }
-
-    /**
-     * Checks whether an item should always be considered valuable by this combat script.
-     *
-     * This is currently a small hardcoded filter. More advanced bot logic should eventually use economy data,
-     * popularity, intrinsic value, fashion demand, resource scarcity, and the bot's current goals.
-     *
-     * @param id The item id to check.
-     * @return `true` if the item should be treated as valuable, otherwise `false`.
-     */
-    private fun isValuable(id: Int): Boolean {
-        // TODO@1.0 Move item valuation into a dynamic economy-aware system.
-        // tODO when doing a "search for item" script and shops are being checked, every shop should have an "anchor"
-        //  npc where applicable so the bot can find the npc (we can determine which zone the npc is in, if any, and travel there!)
-        return when (id) {
-            995 -> true
-            else -> false
         }
     }
 }

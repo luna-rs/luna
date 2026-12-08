@@ -102,15 +102,14 @@ public final class BotClient extends GameClient {
             msg.getPayload().releaseAll();
             return;
         }
-        pendingReadMessages.add(msg);
+        queueSimulatedReadMessage(msg);
     }
 
     /**
      * Discards pending synthetic input and observations when human control resumes. Game-thread only.
      */
     public void clearAutomationMessages() {
-        GameMessage msg;
-        while ((msg = pendingReadMessages.poll()) != null) msg.getPayload().releaseAll();
+        clearSimulatedReadMessages();
         pendingWriteMessages.clear();
         input.clear();
     }

@@ -70,13 +70,16 @@ public final class DialogueQueueBuilder {
     }
 
     /**
-     * Shortcut to {@link PlayerDialogue#PlayerDialogue(Expression, String...)}.
+     * Shortcut to {@link PlayerDialogue#PlayerDialogue(Expression, String...)}. Text too wide for the box is
+     * wrapped, continuing in more boxes when needed.
      *
      * @return This builder, for chaining.
      */
     public DialogueQueueBuilder player(Expression expression, String... text) {
         checkLocked();
-        dialogues.add(new PlayerDialogue(expression, text));
+        for (String[] lines : DialogueUtils.chatBoxes(text)) {
+            dialogues.add(new PlayerDialogue(expression, lines));
+        }
         return this;
     }
 
@@ -91,24 +94,30 @@ public final class DialogueQueueBuilder {
     }
 
     /**
-     * Shortcut to {@link NpcDialogue#NpcDialogue(int, int, String...)}.
+     * Shortcut to {@link NpcDialogue#NpcDialogue(int, int, String...)}. Text too wide for the box is wrapped,
+     * continuing in more boxes when needed.
      *
      * @return This builder, for chaining.
      */
     public DialogueQueueBuilder npc(int npcId, int expression, String... text) {
         checkLocked();
-        dialogues.add(new NpcDialogue(npcId, expression, text));
+        for (String[] lines : DialogueUtils.chatBoxes(text)) {
+            dialogues.add(new NpcDialogue(npcId, expression, lines));
+        }
         return this;
     }
 
     /**
-     * Shortcut to {@link NpcDialogue#NpcDialogue(int, Expression, String...)}.
+     * Shortcut to {@link NpcDialogue#NpcDialogue(int, Expression, String...)}. Text too wide for the box is
+     * wrapped, continuing in more boxes when needed.
      *
      * @return This builder, for chaining.
      */
     public DialogueQueueBuilder npc(int npcId, Expression expression, String... text) {
         checkLocked();
-        dialogues.add(new NpcDialogue(npcId, expression, text));
+        for (String[] lines : DialogueUtils.chatBoxes(text)) {
+            dialogues.add(new NpcDialogue(npcId, expression, lines));
+        }
         return this;
     }
 
@@ -123,13 +132,16 @@ public final class DialogueQueueBuilder {
     }
 
     /**
-     * Shortcut to {@link TextDialogue#TextDialogue(String...)}.
+     * Shortcut to {@link TextDialogue#TextDialogue(String...)}. Text too wide for the box is wrapped, continuing in
+     * more boxes when needed.
      *
      * @return This builder, for chaining.
      */
     public DialogueQueueBuilder text(String... text) {
         checkLocked();
-        dialogues.add(new TextDialogue(text));
+        for (String[] lines : DialogueUtils.textBoxes(text)) {
+            dialogues.add(new TextDialogue(lines));
+        }
         return this;
     }
 
@@ -337,6 +349,17 @@ public final class DialogueQueueBuilder {
     }
 
     /**
+     * Attaches an action to the opening of the most recently appended dialogue.
+     */
+    public DialogueQueueBuilder onLastOpen(Consumer<Player> action) {
+        checkLocked();
+        DialogueInterface dialogue = dialogues.peekLast();
+        checkState(dialogue != null, "No dialogue to attach action to.");
+        dialogue.setOpenAction(action);
+        return this;
+    }
+
+    /**
      * Sets the title of the last appended dialogue, which must be an {@link OptionDialogue}.
      *
      * @param title The title.
@@ -380,11 +403,21 @@ public final class DialogueQueueBuilder {
     }
 
     /**
-     * Creates and advances a new dialogue queue. Sets this builder's internal queue as the Player's current
-     * dialogue queue.
+     * Opens the dialogue, using a direct overlay when it has only one page.
      */
     public void open() {
-        if (dialogues.size() == 1) {
+        open(false);
+    }
+
+    /**
+     * Opens a dialogue queue even for a single page, so a continuation after an option has a new queue owner.
+     */
+    public void openQueued() {
+        open(true);
+    }
+
+    private void open(boolean queueSinglePage) {
+        if (!queueSinglePage && dialogues.size() == 1) {
             // Optimization for single-entry dialogues.
             DialogueInterface dialogue = dialogues.peekFirst();
             if(dialogue != null) {

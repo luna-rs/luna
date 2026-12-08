@@ -10,13 +10,14 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
+import java.util.SequencedSet;
 import java.util.Set;
 
 import static com.google.common.base.Preconditions.checkState;
 import static org.apache.logging.log4j.util.Unbox.box;
 
 /**
- * A rotating pool that assigns {@link DynamicMapSpace} regions to instances of {@link DynamicMap}.
+ * A pool that assigns {@link DynamicMapSpace} regions to instances of {@link DynamicMap}.
  *
  * <p>Pre-generates large sets of valid 128x128 areas in memory from world regions. Ensures isolation
  * between instances, and reclaims space when they're deleted.</p>
@@ -47,9 +48,9 @@ public class DynamicMapSpacePool {
     private final LunaContext context;
 
     /**
-     * The rotating pool of empty map space.
+     * The pool of empty map space, with the most recently released space first.
      */
-    private final Set<DynamicMapSpace> emptySpacePool = new LinkedHashSet<>();
+    private final SequencedSet<DynamicMapSpace> emptySpacePool = new LinkedHashSet<>();
 
     /**
      * A set of active instances with assigned space.
@@ -66,7 +67,7 @@ public class DynamicMapSpacePool {
     }
 
     /**
-     * Builds the rotating pool of {@link DynamicMapSpace} types. A huge portion of empty space is analyzed and
+     * Builds the pool of {@link DynamicMapSpace} types. A huge portion of empty space is analyzed and
      * formatted into 128x128 areas in preparation to be assigned to a {@link DynamicMap}.
      * <p>
      * We do this on startup so we can request map space for instances instantly while the server is running.
@@ -153,9 +154,9 @@ public class DynamicMapSpacePool {
      */
     void release(DynamicMap map) {
         if (map.getAssignedSpace() != null && instances.remove(map)) {
-            // Return the empty space back to the pool.
+            // Reuse the released space and its chunk repositories before opening fresh space.
             DynamicMapSpace assignedSpace = map.getAssignedSpace();
-            emptySpacePool.add(assignedSpace);
+            emptySpacePool.addFirst(assignedSpace);
             map.setAssignedSpace(null);
         }
     }

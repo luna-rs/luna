@@ -69,6 +69,18 @@ abstract class FarmingPatch(val location: PatchLocation) {
     var dead = false
 
     /**
+     * Whether a gardener has been paid to protect this planting from disease.
+     */
+    var gardenerProtected = false
+        private set
+
+    /**
+     * Identifies the current planting within this session, even if the same crop is replanted.
+     */
+    var plantingVersion = 0L
+        private set
+
+    /**
      * The compost this patch has been treated with, which lasts until the patch is next emptied.
      */
     var compost = CompostType.NONE
@@ -168,7 +180,14 @@ abstract class FarmingPatch(val location: PatchLocation) {
     /**
      * Determines if the crop is protected from disease, for example by a flower patch or a gardener.
      */
-    open fun isProtected(): Boolean = false
+    open fun isProtected(): Boolean = gardenerProtected
+
+    /**
+     * Protects a healthy growing crop for the rest of this planting.
+     */
+    internal fun protectByGardener() {
+        gardenerProtected = true
+    }
 
     /**
      * The harvest lives the crop starts with once it is fully grown.
@@ -312,6 +331,8 @@ abstract class FarmingPatch(val location: PatchLocation) {
      * Plants [newCrop] in this patch at time [now], in epoch milliseconds.
      */
     fun plant(newCrop: Crop, now: Long) {
+        plantingVersion++
+        gardenerProtected = false
         crop = newCrop
         stage = 1
         watered = false
@@ -413,6 +434,7 @@ abstract class FarmingPatch(val location: PatchLocation) {
         watered = false
         diseased = false
         dead = false
+        gardenerProtected = false
         compost = CompostType.NONE
         harvestLives = 0
         onReset()
@@ -429,6 +451,7 @@ abstract class FarmingPatch(val location: PatchLocation) {
         obj.addProperty("watered", watered)
         obj.addProperty("diseased", diseased)
         obj.addProperty("dead", dead)
+        if (gardenerProtected) obj.addProperty("gardener_protected", true)
         obj.addProperty("compost", compost.name)
         obj.addProperty("harvest_lives", harvestLives)
         obj.addProperty("last_updated", lastUpdated)
@@ -447,6 +470,7 @@ abstract class FarmingPatch(val location: PatchLocation) {
         watered = obj.get("watered")?.asBoolean ?: false
         diseased = obj.get("diseased")?.asBoolean ?: false
         dead = obj.get("dead")?.asBoolean ?: false
+        gardenerProtected = crop != null && !dead && (obj.get("gardener_protected")?.asBoolean ?: false)
         compost = CompostType.values().find { it.name == obj.get("compost")?.asString } ?: CompostType.NONE
         harvestLives = obj.get("harvest_lives")?.asInt ?: 0
         lastUpdated = obj.get("last_updated")?.asLong ?: 0L

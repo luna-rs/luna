@@ -36,6 +36,7 @@ public final class LoginRequestMessage {
     private final ChannelPipeline pipeline;
 
     private final boolean lowMemory;
+    private final boolean reconnecting;
 
     /**
      * Creates a new {@link LoginRequestMessage}.
@@ -56,16 +57,32 @@ public final class LoginRequestMessage {
      */
     public LoginRequestMessage(String username, String password, IsaacCipher encryptor, IsaacCipher decryptor,
                                ChannelPipeline pipeline, boolean lowMemory) {
+        this(username, password, encryptor, decryptor, pipeline, lowMemory, false);
+    }
+
+    /**
+     * Creates a login request with the client's reconnect intent.
+     */
+    public LoginRequestMessage(String username, String password, IsaacCipher encryptor, IsaacCipher decryptor,
+                               ChannelPipeline pipeline, boolean lowMemory, boolean reconnecting) {
         this.username = username;
         this.password = password;
         this.encryptor = encryptor;
         this.decryptor = decryptor;
         this.pipeline = pipeline;
         this.lowMemory = lowMemory;
+        this.reconnecting = reconnecting;
     }
 
     public boolean isLowMemory() {
         return lowMemory;
+    }
+
+    /**
+     * @return Whether the client used the reconnect login form.
+     */
+    public boolean isReconnecting() {
+        return reconnecting;
     }
 
     /**

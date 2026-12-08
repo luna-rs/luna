@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.predef.*
 import api.predef.ext.*
+import engine.bot.event.BotEventLobby
 import engine.bot.event.canJoinEventMatch
 import engine.combat.status.StatusEffectType
 import game.content.fightCave.FightCave
@@ -26,6 +27,21 @@ import java.util.ArrayDeque
  * @author TheLining
  */
 object FightPitRound {
+    internal val eventLobby = BotEventLobby(::waitingForRound) {
+        val occupants = fighters + listOfNotNull(champion)
+        occupants.forEach {
+            walkedOut(it)
+            it.combat.target = null
+            it.combat.autoRetaliateTarget = null
+            it.combat.impacts.clear()
+            it.actions.getAll(io.luna.game.model.mob.combat.damage.CombatDamageAction::class.java)
+                .forEach { action -> action.interrupt() }
+            if (it.isAlive) eject(it)
+            it.sendMessage("The fight was reset for the upcoming bot event.")
+        }
+        end(null)
+        clock = 0
+    }
 
     /**
      * Ticks from enough players waiting to a round starting.
@@ -213,7 +229,7 @@ object FightPitRound {
         // A player who drops now has fallen before their death hook runs, and before the round can end without them.
         fighters.filter { it.health == 0 }.forEach(::died)
         when (phase) {
-            Phase.IDLE, Phase.COUNTDOWN -> {
+            Phase.IDLE, Phase.COUNTDOWN -> if (!eventLobby.waitingForRoster) {
                 champion?.let { if (!it.canJoinEventMatch()) walkedOut(it) }
                 val ready = waiting().size + (if (champion != null) 1 else 0)
                 if (ready < 2) {
@@ -234,10 +250,12 @@ object FightPitRound {
     /**
      * The players in the waiting room, or watching through its orb, who'd be moved into the pit now.
      */
-    private fun waiting() = members.filter {
-        it.canJoinEventMatch() && it.isAlive && !it.isLocked && (it.controllers.primary as? FightPitController)?.withdrawing != true &&
-            (FightPit.WAITING_ROOM.contains(it.position) || viewing(it))
-    }
+    private fun waiting() = members.filter(::waitingForRound)
+
+    private fun waitingForRound(player: Player): Boolean =
+        player in members && player.canJoinEventMatch() && player.isAlive && !player.isLocked &&
+            (player.controllers.primary as? FightPitController)?.withdrawing != true &&
+            (FightPit.WAITING_ROOM.contains(player.position) || viewing(player))
 
     /**
      * Whether [plr] is watching through the orb.

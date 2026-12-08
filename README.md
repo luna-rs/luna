@@ -25,12 +25,19 @@ gameplay for yourself!
 
 To get started, visit the [wiki](https://github.com/luna-rs/luna/wiki) and follow the setup instructions.
 
-# Follow our development
+# Benchmarks
 
-- [Benchmarks](https://github.com/luna-rs/luna/tree/master/data/benchmarks) 
-- [Join the Discord](https://discord.gg/cpqFaHMdv9)
+In the November 23, 2026 benchmark, Luna kept **1,500 autonomous bots** online for an hour while
+they fought, trained skills, and traded. All **6,001 world ticks** finished within the 600 ms
+processing budget. Tick processing averaged 109.17 ms, and 99% of ticks finished in 191.12 ms
+or less.
+
+- [View benchmark reports](data/benchmarks)
+- [Run your own benchmarks](data/tools/benchmark)
 
 # Support our development
+
+- [Join the Discord](https://discord.gg/PyMpDMqp4j)
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/P4E72AFFM3)
 

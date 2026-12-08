@@ -47,7 +47,7 @@ internal object NativeOutputDemand {
 
     fun traders(bot: Bot): Sequence<TradeBotScript> = traders(bot.world, bot)
 
-    private fun traders(world: World, excluding: Bot? = null): Sequence<TradeBotScript> = BotMarketplace.entries.asSequence()
+    fun traders(world: World, excluding: Bot? = null): Sequence<TradeBotScript> = BotMarketplace.entries.asSequence()
         .flatMap { it.tradingSessions().asSequence() }.filterIsInstance<TradeBotScript>()
         .filter { it.bot !== excluding && it.bot.world === world }.take(MAX_TRADERS)
 

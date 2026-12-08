@@ -12,7 +12,6 @@ ShopHandler.create("Fishing shop") {
     buy = BuyPolicy.EXISTING
     restock = RestockPolicy.SLOW
     currency = Currency.COINS
-    // TODO Once Shilo Village is added, let in bots that have finished the quest.
 
     sell {
         "Fishing rod" x 5

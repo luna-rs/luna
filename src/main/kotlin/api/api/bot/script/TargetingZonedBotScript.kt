@@ -182,6 +182,7 @@ abstract class TargetingZonedBotScript<E : Entity>(
                     return false
                 }
                 if (!targetActionReady()) return true
+                if (shouldLeaveTargetZone()) return false
                 val target = iterator.next()
                 iterator.remove()
 
@@ -215,7 +216,7 @@ abstract class TargetingZonedBotScript<E : Entity>(
                 return true
             }
 
-            if (abandonExpiredSearch()) {
+            if (shouldLeaveTargetZone() || abandonExpiredSearch()) {
                 return false
             }
             bot.naturalDecisionDelay()
@@ -237,6 +238,7 @@ abstract class TargetingZonedBotScript<E : Entity>(
                         "Abandoning $zone because no target was interactable and the area is crowded. " +
                                 "Viewable players: $visiblePlayers."
                     )
+                    resource?.let { bot.rememberCrowding(zone, it) }
                     return false
                 }
 

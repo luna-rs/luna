@@ -1,8 +1,11 @@
 package game.content.nativeTravel
 
+import game.content.monkeyMadness.MmFlight
+
 import api.predef.ext.*
 import engine.obj.LadderDestination
 import game.content.gnomeGliders.GnomeGliders
+import game.content.fremennikTrials.MerchantTrial
 import game.content.minecart.KeldagrimMinecart
 import game.content.sailing.Sailing
 import game.player.Jingles
@@ -15,6 +18,7 @@ import io.luna.game.model.mob.MobDeathAction
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
+import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 import io.luna.game.model.mob.interact.InteractionPolicy
 import io.luna.game.model.mob.interact.InteractionType
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
@@ -105,13 +109,13 @@ object NativeVoyages {
         val route = route(npc) ?: return
         if (!canBoard(player, npc, route)) return
         var answered = false
-        player.newDialogue().npc(npc.id, route.question).options(AGREE, {
+        player.newDialogue().npc(npc.id, route.question).options(MerchantTrial.menu(player, npc.id, DialogueOption(AGREE) {
             if (!answered) {
                 answered = true
                 it.overlays.closeWindows()
                 travel(it, npc)
             }
-        }, DECLINE, { it.overlays.closeWindows() }).open()
+        }, DialogueOption(DECLINE) { it.overlays.closeWindows() })).open()
     }
 
     /**
@@ -120,11 +124,8 @@ object NativeVoyages {
     fun travel(player: Player, npc: Npc): Boolean {
         val route = route(npc) ?: return false
         if (!canBoard(player, npc, route) || !LadderDestination.canLand(route.destination)) return false
-        // TODO: Check Fremennik Trials for Miscellania when its quest progress is implemented.
         // TODO: Check Rum Deal progress and its quest-derived Slayer admission when implemented.
         // The temporary Rum Deal waiver does not change Fever Spider combat requirements.
-        // TODO: Restore Monkey Madness admission when its quest progression is implemented.
-        // The temporary admission uses the powered hangar and ordinary repeat journeys without quest state or rewards.
         // TODO: Restore The Giant Dwarf's first-arrival sequence when its quest progression is implemented.
         // Keldagrim currently offers the ordinary repeat boat journey without starting or completing the quest.
         val journey = Journey(player, npc, route)
@@ -137,6 +138,7 @@ object NativeVoyages {
         player.actions.getAll(MobDeathAction::class.java).none { !it.isFinished }
 
     private fun canBoard(player: Player, npc: Npc, route: Route): Boolean = ready(player) && route(npc) == route &&
+        MmFlight.canBoard(player, route) &&
         npc.state == EntityState.ACTIVE && npc.isAlive &&
         player.position.z == npc.position.z && player.position.isWithinDistance(npc.position, 3) &&
         player.world.collisionManager.reached(player, npc, BOARDING_REACH)

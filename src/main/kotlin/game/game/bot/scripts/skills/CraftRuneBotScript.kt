@@ -8,6 +8,7 @@ import api.bot.Suspendable.delay
 import api.bot.action.PkRiskBudget
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.crossing.AbyssCrossing
+import api.bot.script.BotAim
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
@@ -20,6 +21,8 @@ import api.predef.*
 import api.predef.ext.*
 import com.google.gson.JsonObject
 import engine.bot.coordinator.RuneRunningCoordinator
+import engine.bot.coordinator.skill.BotProductionPlanner
+import engine.bot.coordinator.skill.ProductionGathering
 import engine.bot.coordinator.skill.RunecraftingScriptFactory
 import engine.bot.economy.BotProductionMetrics
 import engine.bot.economy.BotProductionMetrics.RunecraftingStage
@@ -103,19 +106,15 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
         }
 
         /**
-         * Checks native shop visibility and stock without reserving it or creating essence.
+         * Uses owned essence first, then prefers the cheapest executable quote for a compatible essence.
          */
-        internal fun canPurchaseEssence(bot: Bot, id: Int): Boolean = bot.world.shops.sourcesForStock(id).any { shop ->
-            shop.npcSellers.isNotEmpty() && shop.items.computeAmountForId(shop.stockIdFor(id)) > 0
+        internal fun essenceForPurchase(bot: Bot, rune: CraftableRune): Int {
+            compatibleEssence(bot, rune)?.let { return it }
+            if (rune.level > 20) return PURE_ESSENCE
+            val runePrice = BotProductionPlanner.runeSupply(bot, RUNE_ESSENCE)?.unitPrice ?: Long.MAX_VALUE
+            val purePrice = BotProductionPlanner.runeSupply(bot, PURE_ESSENCE)?.unitPrice ?: Long.MAX_VALUE
+            return if (purePrice < runePrice) PURE_ESSENCE else RUNE_ESSENCE
         }
-
-        /**
-         * Keeps owned compatible stock first. Low-level recipes may buy pure essence when ordinary stock is absent;
-         * higher recipes always require pure essence. Missing shop stock still permits a bounded wanted request.
-         */
-        internal fun essenceForPurchase(bot: Bot, rune: CraftableRune): Int = compatibleEssence(bot, rune)
-            ?: if (rune.level > 20 || !canPurchaseEssence(bot, RUNE_ESSENCE) && canPurchaseEssence(bot, PURE_ESSENCE))
-                PURE_ESSENCE else RUNE_ESSENCE
 
         /**
          * Compares the selected essence against native multiple-rune output, without treating guide prices as sales.
@@ -218,6 +217,8 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
     }
 
     private var essenceBeforeAcquisition: Long? = null
+    /** The essence bought for the plan; by [finish], a chained plan has already moved on to its next recipe. */
+    private var acquiredEssence = -1
     private var purchaseRecorded = false
     private var altarRecorded = false
     private var craftRecorded = false
@@ -228,24 +229,38 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
 
     override fun onPlannedAcquisition(plan: ProductionPlan) {
         if (essenceBeforeAcquisition != null) return
-        essenceBeforeAcquisition = carriedAndBankedEssence(plan.recipe.materials.keys.single())
+        acquiredEssence = plan.recipe.materials.keys.single()
+        essenceBeforeAcquisition = carriedAndBankedEssence(acquiredEssence)
         BotProductionMetrics.recordRunecrafting(RunecraftingStage.ACQUISITION)
     }
 
     private fun recordPurchase() {
         val plan = productionPlan ?: return
         val before = essenceBeforeAcquisition ?: return
-        val id = plan.recipe.materials.keys.single()
         if (!purchaseRecorded && (plan.spentCoins > 0L) &&
-            carriedAndBankedEssence(id) > before) {
+            carriedAndBankedEssence(acquiredEssence) > before) {
             purchaseRecorded = true
             BotProductionMetrics.recordRunecrafting(RunecraftingStage.PURCHASE)
         }
     }
 
-    override fun prepareMissingPlannedSupplies(plan: ProductionPlan): Boolean = tryAlternative(plan)
+    override fun prepareMissingPlannedSupplies(plan: ProductionPlan): Boolean {
+        if (BotAim.ownsStep(bot, this)) return false
+        if (tryAlternative(plan)) return true
+        if (plan.saleGuard != null || bot.inWilderness() || inAbyss() || !isActionSafe() || isPaused() || isTerminated())
+            return false
+        val craftingRune = rune ?: return false
+        if (compatibleEssence(bot, craftingRune) != null) return false
+        val gathering = ProductionGathering.forSkill(bot, SKILL_RUNECRAFTING, bot.runecrafting.staticLevel,
+            remainingDuration(), wantedProducts = setOf(craftingRune.id)) ?: return false
+        gathering.trainingGoal = trainingGoal
+        bot.scriptStack.softPushHead(gathering)
+        stop()
+        return true
+    }
 
     private fun tryAlternative(plan: ProductionPlan, altarUnavailable: Boolean = false): Boolean {
+        if (BotAim.ownsStep(bot, this)) return false
         if (plan.saleGuard != null || plan.completedOperations > 0 || !plan.recipe.key.startsWith("runecraft:") ||
             usedAlternative || bot.inWilderness() || inAbyss() || !isActionSafe() || isPaused() || isTerminated() ||
             plan.deadline <= System.currentTimeMillis()) return false
@@ -276,7 +291,6 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
             bot.runecrafting.level < craftingRune.level || !isActionSafe(ActionSafety.NON_COMBAT) ||
             bot.inWilderness() || inAbyss()) return false
         val chosen = essenceForPurchase(bot, craftingRune)
-        if (profit && !profitable(bot, craftingRune, chosen)) return false
         val pouchSlots = EssencePouch.entries.count {
             it.level <= bot.runecrafting.staticLevel && it.isOwnedBy(bot) &&
                 (bot.attributes()[it.essence] == 0 || bot.attributes()[it.essenceId] == chosen) &&
@@ -287,8 +301,8 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
         val capacity = (bot.inventory.capacity() - 1 - reserved - pouchSlots).coerceAtLeast(1)
         fun owned(id: Int) = bot.bank.computeAmountForId(id).toLong() + bot.inventory.computeAmountForId(id)
         withTimeoutOrNull(minOf(120_000L, remaining.inWholeMilliseconds)) {
-            val alternatives = if (craftingRune.level <= 20 && chosen == RUNE_ESSENCE)
-                listOf(RUNE_ESSENCE, PURE_ESSENCE) else listOf(chosen)
+            val alternatives = if (craftingRune.level > 20) listOf(chosen)
+                else listOf(chosen, if (chosen == RUNE_ESSENCE) PURE_ESSENCE else RUNE_ESSENCE)
             for (id in alternatives) {
                 if (isPaused() || isTerminated() || bot.state != EntityState.ACTIVE ||
                     !isActionSafe(ActionSafety.NON_COMBAT) || bot.inWilderness() || inAbyss()) break
@@ -449,6 +463,17 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
 
     override fun bankParent(zone: SubZone): Zone = if (viaAbyss) Zone.EDGEVILLE else super.bankParent(zone)
 
+    /**
+     * Narrows the native altar interaction to the guarded recipe and its outstanding operation count.
+     */
+    internal fun fundedFireCraftLimit(rune: CraftableRune): Int? {
+        val plan = productionPlan?.takeIf { it.demandAwareFire } ?: return null
+        // The altar listener runs inside the deferred strong action scheduled by its own click.
+        if (rune != CraftableRune.FIRE || bot.scriptStack.current() !== this || isPaused() || isFinished() ||
+            isTerminated() || bot.state != EntityState.ACTIVE || !bot.isAlive || bot.isLocked || bot.combat.inCombat()) return 0
+        return if (BotProductionPlanner.remainsUseful(bot, plan)) plan.remainingOperations else 0
+    }
+
     override suspend fun onExecuteInZone(): Boolean {
         val zone = activeZone!!
         if (productionPlan != null && !altarRecorded && altar.zone.area.contains(bot.position)) {
@@ -506,8 +531,14 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
             runnerOffer = offer
             RuneRunningCoordinator.advertise(this, offer, training = !profit)
         }
+        if (fundedFireCraftLimit(craftingRune) == 0) {
+            stop()
+            return true
+        }
         attemptProduction(input, dexterityDelay = false) {
-            handler.interactions.interactLocally(1, altarObj) { isActionSafe() }
+            handler.interactions.interactLocally(1, altarObj) {
+                isActionSafe() && fundedFireCraftLimit(craftingRune) != 0
+            }
         }
         if (plan != null && !craftRecorded && bot.inventory.computeAmountForId(input) < before) {
             craftRecorded = true
@@ -731,8 +762,8 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
     override suspend fun finish() {
         withdrawRunnerOffer()
         if (isPaused()) return
-        recordPurchase()
         try {
+            recordPurchase()
             if (viaAbyss && bot.state == EntityState.ACTIVE && bot.isAlive) {
                 withContext(NonCancellable) { retreat() }
             }

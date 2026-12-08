@@ -1,7 +1,6 @@
 package game.item.degradable.jewellery
 
 import api.predef.*
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.dialogue.DialogueInterface
 import io.luna.net.msg.out.WidgetItemModelMessageWriter
@@ -32,12 +31,26 @@ for (id in RECHARGEABLE_GLORIES) {
         if (plr.inventory[usedItemIndex]?.id != usedItemId) {
             return@onObject
         }
-        val charged = Item(TeleportJewellery.AMULET_OF_GLORY.items.first())
-        plr.inventory[usedItemIndex] = charged
-        plr.sendMessage("You dip the amulet in the fountain...you feel a power emanating from it.")
-        plr.sendMessage("You can now rub the amulet to teleport and wear it to get more gems whilst mining.")
-        plr.overlays.open(GloryChargedDialogue(charged.id,
-                                               "You dip the amulet in the fountain...you feel a power\\nemanating from it.\\n" +
-                                               "@dbl@Effect:@bla@ You can now rub the amulet to teleport and\\nwear it to get more gems whilst mining."))
+        val chargedId = TeleportJewellery.AMULET_OF_GLORY.items.first()
+        var recharged = 0
+        val inventory = plr.inventory
+        inventory.startBulkUpdate()
+        try {
+            for (glory in RECHARGEABLE_GLORIES) {
+                recharged += inventory.replaceAll(glory, chargedId)
+                recharged += plr.equipment.replaceAll(glory, chargedId)
+            }
+        } finally {
+            inventory.finishBulkUpdate()
+        }
+        val amulets = if (recharged == 1) "the amulet" else "your amulets"
+        val pronoun = if (recharged == 1) "it" else "them"
+        val dip = "You dip $amulets in the fountain...you feel a power"
+        val charge = "emanating from $pronoun."
+        val teleport = "You can now rub $amulets to teleport and"
+        val mining = "wear $pronoun to get more gems whilst mining."
+        plr.sendMessage("$dip $charge")
+        plr.sendMessage("$teleport $mining")
+        plr.overlays.open(GloryChargedDialogue(chargedId, "$dip\\n$charge\\n@dbl@Effect:@bla@ $teleport\\n$mining"))
     }
 }

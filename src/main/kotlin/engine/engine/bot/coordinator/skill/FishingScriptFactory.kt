@@ -7,6 +7,7 @@ import api.bot.script.recentEscape
 import game.player.item.consume.food.Food as CookedFood
 import game.skill.cooking.cookFood.Food as RawFood
 import api.bot.action.trading.ProfitGatheringDemand
+import api.bot.action.trading.GatheringLiquidity
 import game.skill.Skills
 import api.bot.zone.SubZone
 import api.predef.*
@@ -18,6 +19,7 @@ import game.bot.scripts.GiantMoleTrip
 import game.obj.entrances.SwampCaveEntrance.swampCavesRoped
 import game.skill.fishing.catchFish.Tool.*
 import io.luna.game.model.mob.bot.Bot
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -211,8 +213,8 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
     /**
      * Builds a Fishing training script.
      *
-     * The selected tool is the best [Tool] the bot can use at its current Fishing level. If no valid tool can be
-     * found, the script falls back to [SMALL_NET].
+     * Tools are ranked by their Fishing requirements, with harpoon fishing ranked at level 50 once it can
+     * catch swordfish. If no valid tool can be found, the script falls back to [SMALL_NET].
      *
      * The selected tool is then used to choose an appropriate fishing zone.
      */
@@ -221,6 +223,7 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
         level: Int,
         zones: MutableList<SubZone>
     ): BotScript {
+        val fishing = minOf(level, bot.fishing.level)
         val activities = BOT_TOOLS.filter { tool ->
             when (tool) {
                 LAVA_EEL_FISHING_ROD -> bot.itemTracker.contains(tool.id)
@@ -231,7 +234,9 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
         }.map { tool ->
             BotSkillingActivity(tokens = setOf(tool), zones = getZones(bot, tool).toSet())
         }
-        val activity = getBestSkillingActivity(bot, level, { it.level }, activities)
+        val activity = getBestSkillingActivity(bot, fishing, { tool ->
+            if (tool == HARPOON && fishing >= Fish.SWORDFISH.level) Fish.SWORDFISH.level else tool.level
+        }, activities)
             ?: BotSkillingActivity(tokens = setOf(SMALL_NET), zones = getZones(bot, SMALL_NET).toSet())
 
         return FishBotScript(
@@ -252,19 +257,13 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
     ): BotScript = profitCandidate(bot, level)?.start(zones) ?: VoidBotScript(bot)
 
     internal fun profitCandidate(bot: Bot, level: Int, marketOnly: Boolean = false,
-                                 items: Set<Int>? = null): GatheringOpportunity? {
+                                 items: Set<Int>? = null, personal: Boolean = false): GatheringOpportunity? {
         val choices = linkedMapOf<Tool, ProfitGatheringDemand.Quote>()
         val destinations = HashMap<Tool, List<SubZone>>()
         for (tool in BOT_TOOLS) {
             if (items != null && tool.fish.none { it.id in items }) continue
             val baitId = if (tool == KARAMBWAN_VESSEL) Fish.KARAMBWANJI.id else tool.bait
-            val ownsTool = ProfitGatheringGoal.physical(bot, tool.id) > 0L ||
-                tool == KARAMBWAN_VESSEL && ProfitGatheringGoal.physical(bot, Tool.EMPTY_KARAMBWAN_VESSEL) > 0L
-            if (tool == BIG_NET || tool.level > minOf(level, bot.fishing.level) || !ownsTool ||
-                baitId?.let { ProfitGatheringGoal.physical(bot, it) < 1L } == true ||
-                tool == LAVA_EEL_FISHING_ROD && !bot.itemTracker.contains(tool.id) ||
-                tool == CAVE_EEL_FISHING_ROD && (!GiantMoleTrip.lightOwned(bot) ||
-                    !bot.swampCavesRoped && !bot.itemTracker.contains(954))) continue
+            if (!usableGatheringTool(bot, tool, minOf(level, bot.fishing.level), baitId)) continue
             val locations = getZones(bot, tool).filter { it.entryBlocker(bot) == null &&
                 bot.recentEscape?.avoids(it) != true }
             if (locations.isEmpty()) continue
@@ -280,18 +279,51 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
             val baitPerAttempt = bait * if (tool == KARAMBWAN_VESSEL) 1.0 else probabilities.values.sum()
             val outputs = probabilities.mapNotNull { (id, probability) ->
                 if (probability <= 0.0 || items != null && id !in items) null
-                else ProfitGatheringDemand.quote(bot, id,
-                    tool.delay.toDouble() / probability, baitPerAttempt / probability, marketOnly = marketOnly)
+                else GatheringLiquidity.ordinaryOrShortage(bot, id, tool.delay.toDouble() / probability,
+                    baitPerAttempt / probability, marketOnly = marketOnly, personal = personal)
             }
             val best = outputs.maxByOrNull { it.score } ?: continue
             choices[tool] = best.copy(score = outputs.sumOf { it.score })
             destinations[tool] = locations
         }
         val tool = ProfitGatheringDemand.select(bot, choices) ?: return null
-        return GatheringOpportunity(choices.getValue(tool), destinations.getValue(tool), bot, getDuration(bot, skillId),
-            tool.fish.mapTo(linkedSetOf()) { fish -> fish.id }) { duration, zones ->
+        val quote = choices.getValue(tool)
+        val outputs = if (tool == HARPOON) setOf(quote.itemId) else tool.fish.mapTo(linkedSetOf()) { it.id }
+        return GatheringOpportunity(quote, destinations.getValue(tool), bot, getDuration(bot, skillId), outputs) { duration, zones ->
             FishBotScript(bot, tool, duration, zones)
         }
+    }
+
+    /**
+     * Checks whether a personal Fishing trip has a usable native tool, bait, and accessible destination.
+     */
+    internal fun canGather(bot: Bot, id: Int, level: Int): Boolean = aimSource(bot, id, level) != null
+
+    internal fun gatherAim(bot: Bot, id: Int, level: Int, duration: Duration): FishBotScript? =
+        aimSource(bot, id, level)?.let { (tool, zones) -> FishBotScript(bot, tool, duration, zones.toMutableList()) }
+
+    private fun aimSource(bot: Bot, id: Int, level: Int): Pair<Tool, List<SubZone>>? {
+        for (tool in BOT_TOOLS) {
+            if (tool.fish.none { it.id == id && it.level <= level }) continue
+            val bait = if (tool == KARAMBWAN_VESSEL) Fish.KARAMBWANJI.id else tool.bait
+            if (!usableGatheringTool(bot, tool, level, bait)) continue
+            val zones = FishingZone.entries.asSequence()
+                .filter { group -> tool in group.tools && level >= group.requiredLevel }
+                .flatMap { it.zones(bot).asSequence() }
+                .filter { it.entryBlocker(bot) == null && bot.recentEscape?.avoids(it) != true }.distinct().toList()
+            if (zones.isNotEmpty()) return tool to zones
+        }
+        return null
+    }
+
+    private fun usableGatheringTool(bot: Bot, tool: Tool, level: Int, bait: Int?): Boolean {
+        val ownsTool = ProfitGatheringGoal.physical(bot, tool.id) > 0L ||
+            tool == KARAMBWAN_VESSEL && ProfitGatheringGoal.physical(bot, Tool.EMPTY_KARAMBWAN_VESSEL) > 0L
+        return tool != BIG_NET && tool.level <= level && ownsTool &&
+            (bait == null || ProfitGatheringGoal.physical(bot, bait) > 0L) &&
+            (tool != LAVA_EEL_FISHING_ROD || bot.itemTracker.contains(tool.id)) &&
+            (tool != CAVE_EEL_FISHING_ROD || GiantMoleTrip.lightOwned(bot) &&
+                (bot.swampCavesRoped || bot.itemTracker.contains(954)))
     }
 
     /**

@@ -1,5 +1,8 @@
 package game.npc.spawn.rellekka
 
+import game.content.fremennikTrials.MerchantTrial
+import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
+
 import api.predef.*
 import api.shop.dsl.ShopHandler
 import io.luna.game.model.area.SimpleBoxArea
@@ -53,10 +56,12 @@ ShopHandler.create(SHOP_NAME) {
  */
 npc1(SKULGRIMEN_ID) {
     if (Fremennik.isFremennik(plr)) {
-        // TODO The Fremennik Trials: greet the player by their Fremennik name.
+        val name = Fremennik.nameOf(plr).ifEmpty { plr.username }
         plr.newDialogue()
-            .npc(targetNpc.id, Expression.HAPPY, "Hello again ${plr.username}. Come to see what's for sale?")
-            .then { it.overlays.open(ShopInterface(world, SHOP_NAME)) }
+            .npc(targetNpc.id, Expression.HAPPY, "Hello again $name. Come to see what's for sale?")
+            .options(MerchantTrial.menu(plr, targetNpc.id,
+                DialogueOption("Yes, show me your wares.") { it.overlays.open(ShopInterface(world, SHOP_NAME)) },
+                DialogueOption("Can you make rock-shell armour?") { FremennikArmour.openMenu(it, FremennikArmour.ROCK_SHELL) }))
             .open()
     } else {
         plr.newDialogue()

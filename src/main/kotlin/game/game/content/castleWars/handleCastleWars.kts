@@ -10,6 +10,7 @@ import io.luna.game.event.impl.PlayerClickEvent.PlayerFifthClickEvent
 import io.luna.game.event.impl.WidgetItemClickEvent.WidgetItemFirstClickEvent
 import io.luna.game.event.impl.WidgetItemClickEvent.WidgetItemSecondClickEvent
 import io.luna.game.model.mob.interact.InteractionPolicy
+import api.combat.npc.NpcCombatHandler.combat
 import api.combat.player.PlayerCombatHandler.playerStopAttack
 import api.combat.player.PlayerCombatHandler.playerDefence
 
@@ -25,6 +26,10 @@ playerDefence {
     controller != null && (other !is Player || !controller.game.canFight(player, other))
 }.then { damage = null }
 
+// Barricades give no combat experience.
+combat(1532, 1533, 1534, 1535) {
+    damageExperienceMultiplier = 0.0
+}
 
 on(ServerLaunchEvent::class) { CastleWars.launch() }
 on(LoginEvent::class) { CastleWars.game.login(plr) }

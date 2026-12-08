@@ -3,6 +3,8 @@ package api.bot.webwalk.plan
 import api.bot.webwalk.walk.crossing.AltarCrossing
 import api.bot.webwalk.walk.crossing.AbyssCrossing
 import api.bot.webwalk.walk.crossing.CanoeCrossing
+import api.bot.webwalk.walk.crossing.BillTeachCrossing
+import api.bot.webwalk.walk.crossing.BorderGateCrossing
 import api.bot.webwalk.walk.crossing.JarvaldCrossing
 import api.bot.webwalk.walk.crossing.WaterbirthPartyCrossing
 import game.content.waterbirth.Jarvald
@@ -18,6 +20,7 @@ import game.skill.runecrafting.enterAltar.Altar
 import game.content.sailing.ShipSearch
 import game.content.craftingGuild.CraftingGuild
 import game.content.fishingGuild.FishingGuild
+import game.content.mosLeHarmless.BillTeach
 import game.obj.webs.Web
 import game.skill.agility.IsafdarForest
 import game.skill.agility.IsafdarLogs
@@ -29,12 +32,16 @@ import api.bot.webwalk.walk.crossing.NativeAccessCrossing
 import api.bot.webwalk.walk.crossing.PyramidRockSlideCrossing
 import api.bot.webwalk.walk.crossing.ApeGateCrossing
 import api.bot.webwalk.walk.crossing.YanilleDungeonCrossing
+import api.bot.webwalk.walk.crossing.ZanarisCrossing
 import api.bot.webwalk.walk.crossing.NativeAgilityShortcutCrossing
 import api.bot.webwalk.generate.NativeAgilityShortcutSpec
+import engine.bank.QuestBank
 import game.item.greegree.Greegree
 import game.skill.agility.GnomeStrongholdRocks
 import game.obj.entrances.BrimhavenDungeonAccess
 import game.obj.entrances.IceQueenRockSlide
+import game.obj.entrances.Zanaris
+import game.npc.spawn.alKharid.BorderGate
 import game.skill.thieving.lockedDoor.ArdougneHouseDoorAction
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
@@ -93,6 +100,8 @@ object BotConditions {
             Jarvald.fare(bot) == 0 || bot.inventory.computeAmountForId(995) >= Jarvald.FARE
         }, CRAFTING_GUILD_ENTRY to { bot: Bot -> CraftingGuild.canEnter(bot) },
                       FISHING_GUILD_ENTRY to { bot: Bot -> FishingGuild.canEnter(bot) },
+                      BillTeachCrossing.ADMISSION to BillTeach::canSail,
+                      BorderGateCrossing.FREE_PASSAGE to BorderGate::isFree,
                       BARBARIAN_PIPE_ENTRY to { bot: Bot -> bot.skill(Skill.AGILITY).level >= 35 },
                       AbyssCrossing.ENTRY_ALLOWED to { bot: Bot -> AbyssCrossing.optedIn(bot) },
                       AbyssCrossing.LAW_ALLOWED to { bot: Bot -> AbyssCrossing.lawAllowed(bot) },
@@ -106,11 +115,13 @@ object BotConditions {
                       ApeGateCrossing.GREEGREE_READY to { bot: Bot -> Greegree.held(bot) != null ||
                           Greegree.ITEMS.keys.any { bot.inventory.contains(it) } },
                       SLASH_WEB to { bot: Bot -> Web.blade(bot) != null },
+                      ZanarisCrossing.ENTRY_READY to { bot: Bot -> Zanaris.canEnter(bot) },
                       KharaziJungleCrossing.READY to { bot: Bot -> KharaziJungleCrossing.ready(bot) },
                       MoleCrossing.LIGHT_READY to { bot: Bot -> MoleCrossing.lightReady(bot) },
                       BrimhavenCrossing.PREPAID to { bot: Bot -> BrimhavenDungeonAccess.hasPaid(bot) },
                       SubzoneEntranceCrossing.SWAMP_READY to { bot: Bot -> SubzoneEntranceCrossing.canEnterSwamp(bot) },
-                      SubzoneEntranceCrossing.WATERFALL_AMULET to { bot: Bot -> SubzoneEntranceCrossing.canEnterWaterfall(bot) },
+                      // Existing generated graphs can still contain the former amulet flag.
+                      "waterfall_worn_amulet" to { _: Bot -> true },
                       ProductionAccessCrossing.CHEST_ADMISSION to { bot: Bot ->
                           bot.skill(Skill.THIEVING).level >= ArdougneHouseDoorAction.Lock.CHEST_HOUSE.level },
                       ProductionAccessCrossing.SOUTH_CHEST_ADMISSION to { bot: Bot ->
@@ -137,7 +148,9 @@ object BotConditions {
                 Altar.entries.associate { altar -> AltarCrossing.flag(altar) to { bot: Bot -> AltarCrossing.canEnter(bot, altar) } } +
                 EssenceMineWizard.entries.associate { wizard -> EssenceMineCrossing.exitFlag(wizard) to { bot: Bot ->
                     SubZone.ESSENCE_MINE.area.contains(bot) && EssenceMine.returnWizard(bot) == wizard
-                } }
+                } } + QuestBank.entries.associate { bank ->
+                    bank.flag to { bot: Bot -> bank.passes(bot) }
+                }
 
     /**
      * The names of every condition flag.

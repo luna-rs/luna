@@ -35,8 +35,11 @@ class ObtainGearBotScript(bot: Bot, ids: Collection<Int>) : DynamicBotScript(bot
         if (missing.isNotEmpty()) {
             val targets = BotTradeIntentions.generatedEquipmentTargets(bot)
             val selected = (targets + missing.filter { BotTradeIntentions.hasLiteralSupplyDemand(bot, it) }).toSet()
-            val coins = BotGearDemand.allowance(bot)
-            val ceilings = selected.mapNotNull { id -> BotGearDemand.sourcePrice(bot, id, coins)?.let { id to it } }.toMap()
+            val coins = BotGearDemand.equipmentAllowance(bot)
+            val ceilings = selected.mapNotNull { id ->
+                val ceiling = minOf(coins.toLong(), BotGearDemand.priceCeiling(bot, id)).toInt()
+                BotGearDemand.sourcePrice(bot, id, ceiling)?.let { id to it }
+            }.toMap()
             if (ceilings.isNotEmpty()) handler.shop.obtainWantedItems(ceilings.keys.associateWith { 1 }, coins, ceilings)
         }
         wanted.removeAll(attempt)

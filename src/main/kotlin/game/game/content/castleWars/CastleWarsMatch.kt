@@ -90,7 +90,16 @@ class CastleWarsMatch<K : Any> {
         playing.remove(player)
     }
 
-    fun tick(): Update<K> {
+    internal fun resetForEvent() {
+        check(playing.isEmpty())
+        active = false
+        remaining = 0
+        warmup = 0
+        scores.fill(0)
+        Team.entries.forEach(::resetFlag)
+    }
+
+    fun tick(advanceWaiting: Boolean = true): Update<K> {
         clock++
         if (active) {
             if (--remaining > 0) return Update()
@@ -105,6 +114,7 @@ class CastleWarsMatch<K : Any> {
             active = false
             return Update(rewards = rewards, ended = true)
         }
+        if (!advanceWaiting) return Update()
         if (warmup == 0) {
             if (Team.entries.any { it !in waiting.values }) return Update()
             warmup = 500

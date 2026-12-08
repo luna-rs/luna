@@ -7,6 +7,7 @@ import api.predef.*
 import api.predef.ext.*
 import game.player.item.consume.food.Food
 import io.luna.game.model.Entity
+import io.luna.game.model.item.GroundItem
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
@@ -64,7 +65,9 @@ class BotInventoryActionHandler(private val bot: Bot, private val handler: BotAc
          * @param action The packet-sending action that accepts the resolved inventory index.
          * @return `true` if the use action appeared to start successfully; otherwise `false`.
          */
-        private suspend fun useOnEntity(target: Entity, allowed: () -> Boolean = { true }, action: (Int) -> Unit): Boolean {
+        private suspend fun useOnEntity(target: Entity, allowed: () -> Boolean = { true },
+                                        policy: InteractionPolicy = InteractionPolicy.STANDARD_SIZE,
+                                        action: (Int) -> Boolean): Boolean {
             if (!allowed()) return false
             val index = if (usedIndex == -1) bot.inventory.computeIndexForId(usedId) else usedIndex
             if (index == -1) {
@@ -78,13 +81,12 @@ class BotInventoryActionHandler(private val bot: Bot, private val handler: BotAc
                 return false
             }
 
-            if (handler.interactions.approach(target, canContinue = allowed) && allowed() &&
-                world.collisionManager.reached(bot, target, InteractionPolicy.STANDARD_SIZE)) {
+            if (handler.interactions.approach(target, policy, canContinue = allowed) && allowed() &&
+                world.collisionManager.reached(bot, target, policy)) {
                 val currentIndex = if (usedIndex == -1) bot.inventory.computeIndexForId(usedId) else usedIndex
                 if (currentIndex == -1 || bot.inventory[currentIndex]?.id != usedId || !allowed()) return false
                 bot.log("Using ${itemName(usedId)} on $target.")
-                action(currentIndex)
-                return true
+                return action(currentIndex)
             }
 
             return false
@@ -172,6 +174,12 @@ class BotInventoryActionHandler(private val bot: Bot, private val handler: BotAc
          */
         suspend fun onObject(target: GameObject, allowed: () -> Boolean) =
             useOnEntity(target, allowed) { bot.output.useItemOnObject(it, usedId, target) }
+
+        /** Uses an inventory item on ground loot with the same reach as its native pickup interaction. */
+        suspend fun onGroundItem(target: GroundItem, allowed: () -> Boolean = { true }): Boolean =
+            useOnEntity(target, allowed, InteractionPolicy.GROUND_ITEM_PICKUP_BIF.apply(bot, target)) {
+                bot.output.useItemOnGroundItem(it, usedId, target)
+            }
     }
 
     /**

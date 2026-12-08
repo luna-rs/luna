@@ -1,6 +1,7 @@
 package game.obj.doors
 
 import api.predef.ext.*
+import game.content.biohazard.BiohazardScenes
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.mob.MobDeathAction
@@ -13,8 +14,7 @@ import io.luna.game.model.`object`.ObjectType
  * The two revision377 courtyard doors around the Mourner Headquarters. The source2037 open leaf has no menu, so
  * opening either side uses the existing temporary door passage and restores the closed leaf after three ticks.
  * The duration follows Luna's ordinary temporary passages; the original quest script's delay is unrecovered.
- * TODO Restore the quests' headquarters admission and mourner disguise checks when their progress is implemented.
- * The temporary waiver does not grant quest state or enable disguise-triggered guard hostility.
+ * Wearing the disguise during Biohazard advances the headquarters scene on the public passage.
  *
  * @author lare96
  */
@@ -43,6 +43,7 @@ object MournerHeadquartersDoors {
         if (!ready(player) || !validObject(player, obj)) return
         player.submitAction(object : DoorPassageAction(player, obj, type) {
             override fun checkAccess(entering: Boolean) = ready(mob) && validObject(mob, obj)
+            override fun onPassage(entering: Boolean) = BiohazardScenes.enterHeadquarters(mob, entering)
         })
     }
 

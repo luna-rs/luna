@@ -10,6 +10,7 @@ import engine.bot.coordinator.CombatCoordinator.Companion.Camp
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.KalphiteQueenTrip
+import game.bot.scripts.MorttonSlayerSupplies
 import game.bot.scripts.NpcCombatScript
 import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.skills.SlayerBotScript
@@ -96,9 +97,8 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         Camp(SubZone.KARAMJA_DUNGEON, 65, setOf("Giant bat")),
         Camp(SubZone.AL_KHARID_MINE, 25, setOf("Scorpion")),
         Camp(SubZone.DWARVEN_MINE, 35, setOf("Scorpion")),
-        Camp(SubZone.CRAFTING_GUILD_COW_FIELD, 35, setOf("Hobgoblin")),
+        Camp(SubZone.CRAFTING_GUILD_COW_FIELD, 35, setOf("Cow", "Cow calf"), tasks = setOf(SlayerTaskType.COW)),
         Camp(SubZone.ROCK_CRABS, 45, setOf("Hobgoblin")),
-        Camp(SubZone.EDGEVILLE_DUNGEON, 45, setOf("Hobgoblin")),
         Camp(SubZone.DRAYNOR_MANOR_GHOSTS, 13, setOf("Ghost"), tasks = setOf(SlayerTaskType.GHOST)),
         Camp(SubZone.VARROCK_SEWERS, 50, setOf("Ghost")),
         Camp(SubZone.UZER_JACKALS, 15, setOf("Jackal"), tasks = setOf(SlayerTaskType.DOG)),
@@ -243,6 +243,9 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
             selected.forEach { (zone, targets) -> names.putAll(zone, targets) }
             return NpcCombatScript(bot, duration, selected.keys.toMutableList(), names, purpose,
                 loadout.spell?.spell, task.task, task.assignee)
+        }
+        if (task.task == SlayerTaskType.SHADE && !MorttonSlayerSupplies.ownedReady(bot)) {
+            MorttonSlayerSupplies.requestFood(bot)
         }
         return null
     }

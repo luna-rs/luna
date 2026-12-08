@@ -3,7 +3,6 @@ package io.luna.game.model.collision;
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.Multimaps;
-import com.google.common.collect.Sets;
 import io.luna.LunaContext;
 import io.luna.game.cache.map.MapIndex;
 import io.luna.game.cache.map.MapIndexTable;
@@ -37,6 +36,8 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static org.apache.logging.log4j.util.Unbox.box;
@@ -72,11 +73,11 @@ public final class CollisionManager {
     private final Multimap<Chunk, Position> roofed = Multimaps.synchronizedMultimap(HashMultimap.create());
 
     /**
-     * Tiles that belong to bridged structures.
+     * Tiles that belong to bridged structures, keyed by chunk for instance cleanup.
      * <p>
      * These positions require special height handling when collision is applied or queried.
      */
-    private final Set<Position> bridges = Sets.newConcurrentHashSet();
+    private final ConcurrentMap<Chunk, Set<Position>> bridges = new ConcurrentHashMap<>();
 
     /**
      * The repositories that need their collision snapshots refreshed this tick.
@@ -160,17 +161,22 @@ public final class CollisionManager {
             world.getObjects().register(mapObject.toGameObject(context));
         }
 
-        // Apply blocked and roofed tiles. Bridged tiles are moved down a level when the update is applied.
-        CollisionUpdate.Builder tiles = new CollisionUpdate.Builder();
-        tiles.type(CollisionUpdateType.ADDING);
-        tiles.mapCoordinates();
+        // Bridge links lower floor clipping to the walking plane.
+        CollisionUpdate.Builder floors = new CollisionUpdate.Builder();
+        floors.type(CollisionUpdateType.ADDING);
+        floors.mapCoordinates();
         for (Position position : blocked.values()) {
-            tiles.flag(position, CollisionFlag.BLOCK_WALK);
+            floors.flag(position, CollisionFlag.BLOCK_WALK);
         }
+        apply(floors.build(), true);
+
+        // Roof flags describe the original terrain plane, including the ground below a bridge link.
+        CollisionUpdate.Builder roofs = new CollisionUpdate.Builder();
+        roofs.type(CollisionUpdateType.ADDING);
         for (Position position : roofed.values()) {
-            tiles.flag(position, CollisionFlag.ROOF);
+            roofs.flag(position, CollisionFlag.ROOF);
         }
-        apply(tiles.build(), true);
+        apply(roofs.build(), true);
 
         // Snapshot final built state.
         for (ChunkRepository repository : chunks.getAll()) {
@@ -318,6 +324,16 @@ public final class CollisionManager {
     }
 
     /**
+     * Returns whether a straight line to the destination is walkable on the same plane.
+     * Reads live collision from the game thread.
+     */
+    public boolean hasClearWalkLine(Position start, Position end) {
+        return start.getZ() == end.getZ() &&
+                LineOfSight.hasClearWalkLine(view(false), start.getZ(), start.getX(), start.getY(), end.getX(),
+                        end.getY());
+    }
+
+    /**
      * Creates a reader of the collision flags of tiles.
      *
      * @param safe {@code true} to read the snapshots, which is safe on any thread, or {@code false} to read the live
@@ -381,7 +397,13 @@ public final class CollisionManager {
      * @param position The bridged position.
      */
     public void markBridged(Position position) {
-        bridges.add(position);
+        bridges.compute(position.getChunk(), (chunk, positions) -> {
+            if (positions == null) {
+                positions = ConcurrentHashMap.newKeySet();
+            }
+            positions.add(position);
+            return positions;
+        });
     }
 
     /**
@@ -392,7 +414,7 @@ public final class CollisionManager {
     public void clearInstanceChunk(Chunk chunk) {
         blocked.removeAll(chunk);
         roofed.removeAll(chunk);
-        bridges.removeIf(position -> position.getChunk().equals(chunk));
+        bridges.remove(chunk);
     }
 
     /**
@@ -402,7 +424,8 @@ public final class CollisionManager {
      * @return {@code true} if the tile is bridged.
      */
     private boolean isBridged(Position position) {
-        return bridges.contains(new Position(position.getX(), position.getY(), 1));
+        Set<Position> positions = bridges.get(position.getChunk());
+        return positions != null && positions.contains(position.setZ(1));
     }
 
     /**
@@ -632,14 +655,22 @@ public final class CollisionManager {
         switch (policy.getType()) {
             case SIZE:
                 if (distance == 1) {
-                    if (target instanceof GroundItem) {
-                        // The 377 client retries ground-item routes with a 1-by-1 rectangle, without an object lookup.
-                        return matrices.reachedFacingEntity(start, (GroundItem) target, 1, 1, OptionalInt.empty());
-                    } else if (target instanceof Mob) {
-                        return reachedMob(source, (Mob) target, matrices);
-                    } else if (target instanceof GameObject) {
-                        // Check if we're right beside an object.
-                        return matrices.reachedObject(start, (GameObject) target);
+                    switch (target) {
+                        case GroundItem groundItem -> {
+                            // The 377 client retries ground-item routes with a 1-by-1 rectangle, without an object lookup.
+                            return matrices.reachedFacingEntity(start, groundItem, 1, 1, OptionalInt.empty());
+                            // The 377 client retries ground-item routes with a 1-by-1 rectangle, without an object lookup.
+                        }
+                        case Mob mob -> {
+                            return reachedMob(source, mob, matrices);
+                        }
+                        case GameObject gameObject -> {
+                            // Check if we're right beside an object.
+                            return matrices.reachedObject(start, gameObject);
+                            // Check if we're right beside an object.
+                        }
+                        default -> {
+                        }
                     }
                 } else if (target instanceof GameObject) {
                     // Check if we're within box distance of an object (based on its size).

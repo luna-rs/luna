@@ -27,9 +27,8 @@ object SpiritTreeCrossing : CrossingHandler {
         val to = from.destinations.firstOrNull { it.landing == leg.to }
             ?: return "the spirit tree at $from does not offer ${leg.to}"
         context.walk(leg.from, 0)?.let { return it }
-        val bot = context.bot
         val tree = context.find(position, from.objectId)
-        if (bot.overlays.hasWindow() || !context.handler.interactions.interactOnLeg(1, tree)) {
+        if (!context.closeLeftoverWindows() || !context.handler.interactions.interactOnLeg(1, tree)) {
             return "could not talk to the spirit tree at $from"
         }
 

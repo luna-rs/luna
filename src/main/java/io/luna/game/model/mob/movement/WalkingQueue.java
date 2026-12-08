@@ -37,6 +37,12 @@ import static com.google.common.base.Preconditions.checkArgument;
 public final class WalkingQueue {
 
     /**
+     * How many of its last steps a mob may walk back to rejoin a path that was computed from where it stood before
+     * them.
+     */
+    private static final int MAX_WALK_BACK = 8;
+
+    /**
      * A bounded route prepared without changing its queue, ready to install from its original position.
      *
      * @author lare96
@@ -106,6 +112,21 @@ public final class WalkingQueue {
      * or snapping.
      */
     private final Deque<Position> history = new ArrayDeque<>();
+
+    /**
+     * The tile the mob stood on before the oldest step in {@link #history}, or {@code null} while there is none.
+     */
+    private Position historyStart;
+
+    /**
+     * The last individual step and the follow destination seen before it changed this tick.
+     * This trail survives replacements of the walking queue and remains valid during idle ticks.
+     */
+    private Position lastStepFrom;
+    private Position lastStepTo;
+    private Position followPositionBeforeWalking;
+    private Position movementStart;
+    private long lastStepTick = -1;
 
     /**
      * Creates a new {@link WalkingQueue} for the specified mob.
@@ -178,7 +199,7 @@ public final class WalkingQueue {
             incrementRunEnergy();
             return;
         }
-        history.add(nextStep.setZ(plane));
+        recordStep(currentStep, nextStep.setZ(plane));
         mob.setLastDirection(firstStepDir);
         mob.setWalkingDirection(firstStepDir);
         currentStep = nextStep;
@@ -190,6 +211,10 @@ public final class WalkingQueue {
 
         // A second step is charged only after it passes validation. Keep it queued if energy runs out.
         nextStep = running ? current.peek() : null;
+        if (nextStep != null && !forced && mob instanceof Player player &&
+                player.getControllers().stopsRunningOn(currentStep.setZ(plane))) {
+            nextStep = null;
+        }
         if (nextStep != null) {
             if (!isAdjacent(currentStep, nextStep)) {
                 clear();
@@ -212,7 +237,7 @@ public final class WalkingQueue {
             if (decrementRunEnergy()) {
                 if (exitInstance(destination)) return;
                 current.poll();
-                history.add(nextStep.setZ(plane));
+                recordStep(currentStep.setZ(plane), destination);
                 mob.setLastDirection(nextStepDir);
                 mob.setRunningDirection(nextStepDir);
                 currentStep = nextStep;
@@ -319,6 +344,84 @@ public final class WalkingQueue {
     }
 
     /**
+     * Installs a path that was computed from {@code start} for a mob that has walked on since. The first waypoint
+     * of a path is reached in a straight line that no pathfinder checked from anywhere but {@code start}. If that
+     * line is blocked from where the mob stands now, the mob retraces its recent steps to {@code start} if those
+     * steps are still clear. If neither join is possible, the queue is cleared.
+     *
+     * @param start The tile the path was computed from.
+     * @param path The path as waypoints.
+     */
+    void replaceDriftedPath(Position start, Deque<Position> path) {
+        if (path != null && !path.isEmpty() && !unblocked(mob.getPosition(), path.peekFirst())) {
+            Deque<Position> joined = new ArrayDeque<>();
+            if (walkBack(start, joined)) {
+                joined.addAll(path);
+            }
+            path = joined;
+        }
+        // Discard history before interpolation so addFirst uses the join that passed collision checks.
+        clear();
+        replacePath(path);
+    }
+
+    /**
+     * Collects the recent steps the mob can still walk in reverse, newest first, back to the given tile.
+     *
+     * @param tile The tile to walk back to.
+     * @param steps Receives the tiles to walk, ending on {@code tile}.
+     * @return Whether the mob can reach {@code tile} within {@link #MAX_WALK_BACK} reverse steps.
+     */
+    private boolean walkBack(Position tile, Deque<Position> steps) {
+        Position newer = mob.getPosition();
+        if (!newer.equals(history.peekLast())) {
+            return false;
+        }
+        Iterator<Position> previous = history.descendingIterator();
+        previous.next();
+        boolean pastHistory = false;
+        while (steps.size() < MAX_WALK_BACK && !pastHistory) {
+            Position older;
+            if (previous.hasNext()) {
+                older = previous.next();
+            } else {
+                older = historyStart;
+                pastHistory = true;
+            }
+            if (older == null || older.getZ() != newer.getZ() || !isAdjacent(newer, older) ||
+                    !collisionAllows(newer, Direction.between(newer, older))) {
+                break;
+            }
+            steps.add(older);
+            if (older.equals(tile)) {
+                return true;
+            }
+            newer = older;
+        }
+        steps.clear();
+        return false;
+    }
+
+    /**
+     * Determines if live collision lets the mob walk the straight line that is filled in between two tiles.
+     *
+     * @param from The tile the line starts on.
+     * @param to The tile the line ends on.
+     * @return {@code true} if every step of the line is allowed.
+     */
+    private boolean unblocked(Position from, Position to) {
+        Position[] last = {from};
+        return visitSegment(from, to, next -> {
+            Position step = next.setZ(from.getZ());
+            if (!collisionAllows(last[0], Direction.between(last[0], step))) {
+                return false;
+            }
+            last[0] = step;
+            return true;
+        });
+    }
+
+    /**
      * Replaces the path and the collision mode together.
      *
      * @param path The path to queue.
@@ -368,6 +471,42 @@ public final class WalkingQueue {
     }
 
     /**
+     * Replaces the route with up to one tick of direct steps toward the follow destination.
+     * If a diagonal is blocked, try its cardinal components against live collision.
+     *
+     * @return The last queued step, to identify any remaining steps when the action ends.
+     */
+    Position queueDirectSteps(Position destination) {
+        clear();
+        Position from = mob.getPosition();
+        int limit = running ? 2 : 1;
+        for (int i = 0; i < limit && !from.equals(destination); i++) {
+            Direction direction = directDirection(from, destination);
+            if (direction == Direction.NONE) {
+                break;
+            }
+            from = from.translate(1, direction);
+            current.addLast(from);
+        }
+        return current.peekLast();
+    }
+
+    private Direction directDirection(Position from, Position destination) {
+        Direction direction = Direction.between(from, destination);
+        if (allowsStep(from, direction)) {
+            return direction;
+        }
+        if (direction.isDiagonal()) {
+            for (Direction component : Direction.diagonalComponents(direction)) {
+                if (allowsStep(from, component)) {
+                    return component;
+                }
+            }
+        }
+        return Direction.NONE;
+    }
+
+    /**
      * Clears both the current and previous steps for this walking queue.
      * <p>
      * After calling this, the mob will remain stationary until new steps are queued.
@@ -375,7 +514,80 @@ public final class WalkingQueue {
     public void clear() {
         current.clear();
         history.clear();
+        historyStart = null;
         forced = false;
+    }
+
+    /**
+     * Clears both queued movement and the follow trail after placing the mob outside the walking queue.
+     */
+    public void resetAfterPlacement() {
+        clear();
+        lastStepFrom = null;
+        lastStepTo = null;
+        followPositionBeforeWalking = null;
+        movementStart = null;
+        lastStepTick = -1;
+    }
+
+    /**
+     * Preserves the pre-movement follow tile on the first successful step of the tick.
+     * A second running step updates the trail without changing the view seen by other players this tick.
+     */
+    private void recordStep(Position from, Position to) {
+        if (history.isEmpty()) {
+            historyStart = from;
+        }
+        history.add(to);
+        if (mob instanceof Player) {
+            long tick = mob.getWorld().getCurrentTick();
+            if (lastStepTick != tick) {
+                followPositionBeforeWalking = previousStepFrom(from);
+                movementStart = from;
+                lastStepTick = tick;
+            }
+            lastStepFrom = from;
+            lastStepTo = to;
+        }
+    }
+
+    /**
+     * Returns the follow destination regardless of whether this player has already walked this tick.
+     */
+    Position getFollowPosition() {
+        Position position = mob.getPosition();
+        if (position.equals(lastStepTo) && lastStepTick == mob.getWorld().getCurrentTick()) {
+            return followPositionBeforeWalking;
+        }
+        return previousStepFrom(position);
+    }
+
+    /**
+     * Returns the tile a player started walking from this tick, including before both steps of a run.
+     * A placement or a later position change invalidates the trail.
+     *
+     * @return The starting tile, or {@code null} if no walking steps apply to this player this tick.
+     */
+    public Position getMovementStartThisTick() {
+        return lastStepTick == mob.getWorld().getCurrentTick() && mob.getPosition().equals(lastStepTo)
+                ? movementStart : null;
+    }
+
+    /**
+     * Checks whether a player has movement queued or has already stepped this tick.
+     * Using both states keeps a final walking step from depending on mob processing order.
+     *
+     * @return Whether player movement is active this tick.
+     */
+    public boolean isPlayerMoving() {
+        return !isEmpty() || getMovementStartThisTick() != null;
+    }
+
+    /**
+     * A player without a walking trail is approached from one tile west.
+     */
+    private Position previousStepFrom(Position position) {
+        return position.equals(lastStepTo) ? lastStepFrom : position.translate(1, Direction.WEST);
     }
 
     /**
@@ -391,6 +603,15 @@ public final class WalkingQueue {
      */
     public void cancelSingleStep(Position step) {
         if (step != null && step == getSingleStep()) {
+            clear();
+        }
+    }
+
+    /**
+     * Cancels only the route whose last step is still the one owned by the finishing action.
+     */
+    void cancelPathEndingAt(Position step) {
+        if (step != null && current.peekLast() == step) {
             clear();
         }
     }
@@ -435,6 +656,7 @@ public final class WalkingQueue {
             return true;
         });
         history.clear();
+        historyStart = null;
     }
 
     /**
@@ -555,9 +777,17 @@ public final class WalkingQueue {
      * @return {@code true} if the step is allowed.
      */
     private boolean allowsStep(Position from, Direction direction) {
-        if (forced) {
-            return true;
-        }
+        return forced || collisionAllows(from, direction);
+    }
+
+    /**
+     * Determines if live collision lets the mob take a step, for its current size and routing strategy.
+     *
+     * @param from The tile the step is taken from.
+     * @param direction The direction of the step.
+     * @return {@code true} if nothing blocks the step.
+     */
+    private boolean collisionAllows(Position from, Direction direction) {
         return mob.getWorld().getCollisionManager()
                 .traversable(from, mob.getType(), direction, mob.size(), mob.getRouteStrategy());
     }

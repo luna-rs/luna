@@ -230,6 +230,13 @@ public class GroundItem extends StationaryEntity {
     }
 
     /**
+     * Returns whether this queued drop can become visible when space opens on its tile.
+     */
+    public boolean canPromoteFromQueue() {
+        return true;
+    }
+
+    /**
      * Invoked when this item is about to transition from {@code local (tradeable) -> global} or 
      * {@code local (untradeable) -> expired}.
      *
@@ -246,6 +253,13 @@ public class GroundItem extends StationaryEntity {
      */
     public boolean onGlobalExpiration() {
         return true;
+    }
+
+    /**
+     * Returns the number of ticks this item can remain globally visible.
+     */
+    protected int globalLifetimeTicks() {
+        return GroundItemList.GLOBAL_TICKS;
     }
 
     /**

@@ -1,7 +1,21 @@
 package api.bot.script
 
+import api.bot.action.trading.BotTradeManager
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import io.luna.game.persistence.PlayerData
+import io.luna.game.model.mob.Skill
+
+/**
+ * The desired stock to reach before the production outing ends.
+ *
+ * @author lare96
+ */
+data class ProductionStockGoal(val itemId: Int, val target: Int) {
+    init {
+        require(itemId >= 0 && target > 0)
+    }
+}
 
 /**
  * A finite production goal whose purchase budget survives banking, child trades and saved sessions.
@@ -27,7 +41,13 @@ class ProductionPlan(
     val singlePurchaseBatch: Boolean = false,
     val refillVials: Boolean = false,
     val fixedTrainingBatch: Boolean = false,
-    val allowAcquisition: Boolean = true
+    val allowAcquisition: Boolean = true,
+    val barPurchase: Int? = null,
+    val mode: ProductionMode? = null,
+    val stockGoal: ProductionStockGoal? = null,
+    val sessionMaximumCoins: Long = maximumCoins,
+    val priorSessionSpent: Long = 0L,
+    val demandAwareFire: Boolean = false
 ) {
     val recipes = (listOf(recipe) + continuationRecipes).map { native -> native.copy(
         materials = native.materials.toMap(), tools = native.tools.toSet(), products = native.products.toMap(),
@@ -61,25 +81,36 @@ class ProductionPlan(
     var operations = operations
         private set
     val remainingCoins: Long get() = (maximumCoins - spentCoins).coerceAtLeast(0L)
+    val remainingSessionCoins: Long get() = (sessionMaximumCoins - priorSessionSpent - spentCoins).coerceAtLeast(0L)
+
 
     init {
-        require(operations in 1..ProductionEconomics.MAX_OPERATIONS)
+        require(mode == null || !training)
+        require(stockGoal == null || mode == ProductionMode.PRODUCTION)
+        val operationLimit = if (mode == ProductionMode.PRODUCTION) ProductionEconomics.MAX_PRODUCTION_OPERATIONS
+            else ProductionEconomics.operationLimit(goalSkill, training)
+        require(operations in 1..operationLimit)
         require(!refillVials || training && recipes.size == 2 && ratios.all { it == 1 } &&
             recipes.first().key.startsWith("unfinished:") && recipes.last().key.startsWith("potion:"))
         require(!fixedTrainingBatch || training && !refillVials)
         require(!singlePurchaseBatch || operations == 1 && !training && recipes.size == 1 && saleGuard != null)
+        require(!demandAwareFire || !training && allowAcquisition && recipes.size == 1 &&
+            recipes.single().key == "runecraft:pure:FIRE" && saleGuard?.itemId == 554)
         require(maximumCoins >= 0L && spentCoins >= 0L)
+        require(priorSessionSpent in 0..sessionMaximumCoins && maximumCoins <= sessionMaximumCoins - priorSessionSpent)
         require(deadline > 0L && maximumUnitPrices.size <= 64)
         require(maximumUnitPrices.all { (id, price) -> id >= 0 && price > 0L })
         require(recipes.size <= ProductionChainEconomics.MAX_STAGES && currentStageIndex in recipes.indices)
         require(ratios.size == recipes.size && (ratios.last() == 1 || fixedTrainingBatch))
-        require(ratios.all { it in 1..ProductionEconomics.MAX_OPERATIONS / operations })
-        stages = recipes.mapIndexed { index, native -> ProductionStage(native, ratios[index] * operations) }
+        require(ratios.all { it in 1..operationLimit / operations })
+        stages = recipes.mapIndexed { index, native -> ProductionStage(native, ratios[index] * operations, mode) }
         require(completedOperations in 0..currentStageOperations)
         require(recipes.all { native -> (native.materials.keys + native.tools).all { it in maximumUnitPrices } })
         require(attemptedMarketItems.size <= 64 && attemptedMarketItems.all { it in maximumUnitPrices })
         require(ProductionChainEconomics.aggregate(stages) != null)
         require(personalUsePrices.size <= 64 && personalUsePrices.all { (id, price) -> id >= 0 && price > 0L })
+        require(barPurchase == null || allowAcquisition && saleGuard == null && goalSkill == Skill.SMITHING &&
+            recipes.size == 1 && barPurchase in recipes.single().materials)
     }
 
     /**
@@ -111,10 +142,41 @@ class ProductionPlan(
      * spending limit and deadline.
      */
     internal fun limitVialRefillBatch(usable: Int) {
-        require(refillVials && currentStageIndex == 0 && completedOperations == 0 && usable in 1..operations)
+        require(refillVials)
+        limitUnstartedBatch(usable)
+    }
+
+    /**
+     * Commits only the whole Smithing operations covered by the bars actually obtained.
+     */
+    internal fun limitBarPurchaseBatch(usable: Int) {
+        require(barPurchase != null)
+        limitUnstartedBatch(usable)
+    }
+
+    /**
+     * Keeps a useful complete partial batch after the normal purchase routes have been exhausted.
+     */
+    internal fun useOwnedProductionBatch(owned: (Int) -> Long, coins: Long): Boolean {
+        if (mode != ProductionMode.PRODUCTION && !demandAwareFire || currentStageIndex != 0 || completedOperations != 0)
+            return false
+        val unit = ProductionChainEconomics.aggregate(recipes.mapIndexed { index, native ->
+            ProductionStage(native, ratios[index], mode)
+        }) ?: return false
+        if (unit.tools.any { owned(it) < 1L }) return false
+        var usable = operations.toLong()
+        for ((id, amount) in unit.materials) usable = minOf(usable, owned(id) / amount)
+        if (unit.coinCost > 0L) usable = minOf(usable, coins / unit.coinCost)
+        if (usable < 1L) return false
+        limitUnstartedBatch(usable.toInt())
+        return true
+    }
+
+    private fun limitUnstartedBatch(usable: Int) {
+        require(currentStageIndex == 0 && completedOperations == 0 && usable in 1..operations)
         if (usable == operations) return
         operations = usable
-        stages = stages.map { it.copy(operations = usable) }
+        stages = stages.mapIndexed { index, stage -> stage.copy(operations = ratios[index] * usable) }
         targetCache = null
     }
 
@@ -141,6 +203,17 @@ class ProductionPlan(
     }
 
     /**
+     * Projects the exact guarded debit into the native trade journal without mutating the live plan.
+     */
+    internal fun projectNativePurchase(data: PlayerData, coins: Long) {
+        val guard = saleGuard?.takeIf { demandAwareFire } ?: return
+        val saved = data.scripts.asSequence().mapNotNull { it.data.takeIf { payload -> payload.isJsonObject }?.asJsonObject }
+            .mapNotNull { it.getAsJsonObject("production_plan") }
+            .single { it.getAsJsonObject("sale_guard")?.get("identity")?.asString == guard.identity }
+        saved.addProperty("spent_coins", ProductionEconomics.saturatingAdd(spentCoins, coins))
+    }
+
+    /**
      * Counts verified complete native operations, bounded by the original goal.
      */
     fun recordProduction(amount: Int, guardedOutput: Int = 0) {
@@ -164,15 +237,26 @@ class ProductionPlan(
         } })
         data.addProperty("stage", currentStageIndex)
         data.addProperty("training", training)
+        mode?.let { data.addProperty("production_mode", it.name) }
+        stockGoal?.let {
+            data.addProperty("stock_item", it.itemId)
+            data.addProperty("stock_target", it.target)
+        }
+        if (mode == ProductionMode.PRODUCTION) {
+            data.addProperty("session_maximum_coins", sessionMaximumCoins)
+            data.addProperty("prior_session_spent", priorSessionSpent)
+        }
         data.addProperty("operations", operations)
         if (ratios.any { it != 1 }) data.add("stage_ratios", JsonArray().also { array ->
             ratios.forEach { array.add(it) }
         })
         saleGuard?.let { data.add("sale_guard", it.save()) }
+        if (demandAwareFire) data.addProperty("demand_aware_fire", true)
         if (singlePurchaseBatch) data.addProperty("single_purchase_batch", true)
         if (refillVials) data.addProperty("refill_vials", true)
         if (fixedTrainingBatch) data.addProperty("fixed_training_batch", true)
         if (!allowAcquisition) data.addProperty("allow_acquisition", false)
+        barPurchase?.let { data.addProperty("bar_purchase", it) }
         if (guardedOutputProduced > 0) data.addProperty("guarded_output", guardedOutputProduced)
         data.addProperty("completed", completedOperations)
         data.addProperty("maximum_coins", maximumCoins)
@@ -201,6 +285,20 @@ class ProductionPlan(
             require(prices.size() <= 64 && attempted.size() <= 64 && continuations.size() < ProductionChainEconomics.MAX_STAGES)
             require(personal.size() <= 64)
             val recipe = loadRecipe(data)
+            val operations = data.get("operations").asInt
+            val saleGuard = data.getAsJsonObject("sale_guard")?.let { saved ->
+                val guard = ProductionSaleGuard.load(saved)
+                val toolCost = saved.get("fixed_cost")?.asLong ?: 0L
+                require(toolCost in 0..guard.batchCost)
+                if (toolCost == 0L || recipe.chargesToolCostsToBatch) guard else {
+                    val cost = guard.batchCost - toolCost
+                    val units = recipe.products.getValue(guard.itemId).toLong() * operations
+                    require(units > 0L)
+                    val floor = maxOf(ProductionSaleGuard.minimumGross(cost, units, taxed = false),
+                        (BotTradeManager.MINIMUM_OFFER_VALUE + units - 1L) / units)
+                    guard.copy(minimumPrice = floor, batchCost = cost)
+                }
+            }
             val ratios = data.getAsJsonArray("stage_ratios")?.let { raw ->
                 require(raw.size() == continuations.size() + 1)
                 raw.map { value ->
@@ -208,17 +306,22 @@ class ProductionPlan(
                     value.asString.toInt()
                 }
             }
-            return ProductionPlan(recipe, data.get("training").asBoolean, data.get("operations").asInt,
+            return ProductionPlan(recipe, data.get("training").asBoolean, operations,
                 data.get("maximum_coins").asLong,
                 prices.entrySet().associate { it.key.toInt() to it.value.asLong }, data.get("deadline").asLong,
                 data.get("completed").asInt, data.get("spent_coins").asLong,
                 attempted.map { it.asInt }.toSet(), continuations.map { loadRecipe(it.asJsonObject) },
                 data.get("stage")?.asInt ?: 0, personal.entrySet().associate { it.key.toInt() to it.value.asLong },
-                ratios, data.getAsJsonObject("sale_guard")?.let(ProductionSaleGuard::load),
+                ratios, saleGuard,
                 data.get("single_purchase_batch")?.asBoolean ?: false,
                 data.get("refill_vials")?.asBoolean ?: false,
                 data.get("fixed_training_batch")?.asBoolean ?: false,
-                data.get("allow_acquisition")?.asBoolean ?: true).also {
+                data.get("allow_acquisition")?.asBoolean ?: true, data.get("bar_purchase")?.asInt,
+                data.get("production_mode")?.asString?.let(ProductionMode::valueOf),
+                data.get("stock_item")?.let { ProductionStockGoal(it.asInt, data.get("stock_target").asInt) },
+                data.get("session_maximum_coins")?.asLong ?: data.get("maximum_coins").asLong,
+                data.get("prior_session_spent")?.asLong ?: 0L,
+                data.get("demand_aware_fire")?.asBoolean ?: false).also {
                 it.supplyDeadline = data.get("supply_deadline")?.asLong ?: 0L
                 it.shopAttempted = data.get("shop_attempted")?.asBoolean ?: false
                 it.guardedOutputProduced = data.get("guarded_output")?.asInt ?: 0

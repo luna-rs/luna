@@ -8,6 +8,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.predef.*
 import api.predef.ext.*
+import engine.bot.event.BotEventLobby
 import game.skill.agility.AgilityAction
 import game.skill.agility.AgilityStep
 import io.luna.game.action.ActionState
@@ -38,6 +39,12 @@ object BrimhavenArena {
     internal var Player.paid by Attr.boolean().persist("brimhaven_arena_paid")
     private val sessions = mutableMapOf<Player, Session>()
     private val actions = mutableMapOf<Player, AgilityAction>()
+    private const val PILLAR_TICKS = 100L
+    private var nextPillarTick = PILLAR_TICKS
+    internal val eventLobby = BotEventLobby({ session(it) != null }) {
+        rotatePillar()
+        nextPillarTick = ticks + PILLAR_TICKS
+    }
     var targetIndex = 0
         private set
     internal var ticks = 0L
@@ -231,12 +238,18 @@ object BrimhavenArena {
 
     internal fun tick() {
         ticks++
-        if (ticks % 100 == 0L) {
-            // The arrow always moves to a new pillar.
-            rotate((targetIndex + 1 + rand().nextInt(pillars.size - 1)) % pillars.size)
-            ArenaTraps.rebuildPlanks()
+        if (eventLobby.waitingForRoster) {
+            nextPillarTick = ticks + PILLAR_TICKS
+        } else if (ticks >= nextPillarTick) {
+            rotatePillar()
+            nextPillarTick = ticks + PILLAR_TICKS
         }
         if (ticks % 10 == 0L) ArenaTraps.blades()
+    }
+
+    private fun rotatePillar() {
+        rotate((targetIndex + 1 + rand().nextInt(pillars.size - 1)) % pillars.size)
+        ArenaTraps.rebuildPlanks()
     }
 
     internal fun refresh(player: Player) {

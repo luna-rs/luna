@@ -5,6 +5,7 @@ import api.bot.action.trading.BotTradeIntentions
 import api.bot.zone.ProductionZones
 import api.bot.zone.SubZone
 import api.predef.*
+import game.bot.scripts.FillWaterBotScript
 import game.bot.scripts.skills.*
 import game.player.item.consume.potion.PotionFamily
 import game.obj.resource.fillable.WaterResource
@@ -61,13 +62,13 @@ internal object ProductionCatalogue {
      */
     data class Entry(val skill: Int, val describe: (Bot) -> ProductionRecipe?,
                      val create: (Bot, Duration) -> InventoryBotScript, val outputs: Set<Int>, val inputs: Set<Int>,
-                     val profitOnly: Boolean = false)
+                     val profitOnly: Boolean = false, val minimumLevel: Int? = null)
 
     private fun materials(items: List<Item>): Map<Int, Int> = items.groupBy { it.id }
         .mapValues { (_, values) -> values.sumOf { it.amount } }
 
     private fun fixed(recipe: ProductionRecipe, create: (Bot, Duration) -> InventoryBotScript) =
-        Entry(recipe.skill, { recipe }, create, recipe.products.keys, recipe.materials.keys)
+        Entry(recipe.skill, { recipe }, create, recipe.products.keys, recipe.materials.keys, minimumLevel = recipe.level)
 
     private fun recipe(key: String, skill: Int, level: Int, inputs: List<Item>, output: Int,
                        experience: Double, tools: Set<Int> = emptySet(), amount: Int = 1) =
@@ -86,13 +87,21 @@ internal object ProductionCatalogue {
                     val failedXp = floor((gem.exp * 10 + 2) / 4) / 10
                     recipe("gem:${gem.name}", SKILL_CRAFTING, gem.level, listOf(Item(gem.uncut)), gem.cut,
                         gem.exp * rate + failedXp * (1 - rate), setOf(Gem.CHISEL)).copy(productProbability = rate)
-                }, { bot, duration -> CutGemBotScript(bot, gem, duration) }, setOf(gem.cut), setOf(gem.uncut)))
+                }, { bot, duration -> CutGemBotScript(bot, gem, duration) }, setOf(gem.cut), setOf(gem.uncut),
+                    minimumLevel = gem.level))
             }
             HideArmor.ALL.forEach { armor ->
                 add(fixed(recipe("hide:${armor.name}", SKILL_CRAFTING, armor.level,
                     CraftArmorBotScript.supplies(armor), armor.id, armor.exp,
                     if (armor.hides == null) emptySet() else setOf(1733)),
                     { bot, duration -> CraftArmorBotScript(bot, armor, duration) }))
+            }
+            CommissionArmourBotScript.RECIPES.values.forEach { commission ->
+                val native = recipe("commission:${commission.product}", SKILL_CRAFTING, 1,
+                    commission.materials, commission.product, 0.0).copy(coinCost = commission.coins.toLong())
+                add(Entry(SKILL_CRAFTING, { bot -> native.takeIf { commission.isAvailable(bot) } },
+                    { bot, duration -> CommissionArmourBotScript(bot, commission, duration) },
+                    native.products.keys, native.materials.keys, profitOnly = true))
             }
             Hide.entries.forEach { hide ->
                 add(fixed(recipe("tan:${hide.name}", SKILL_CRAFTING, 1,
@@ -196,6 +205,9 @@ internal object ProductionCatalogue {
                     listOf(herb.idItem), herb.identified, herb.exp),
                     { bot, duration -> IdentifyHerbBotScript(bot, herb, duration, allowAcquisition = false) }))
             }
+            add(fixed(recipe("fill-vial", SKILL_HERBLORE, 1, listOf(Item(229)), 227, 0.0)) { bot, duration ->
+                FillWaterBotScript(bot, 229, Int.MAX_VALUE, duration)
+            })
             UnfPotion.entries.forEach { potion ->
                 add(fixed(recipe("unfinished:${potion.name}", SKILL_HERBLORE, potion.level,
                     listOf(potion.herbItem, Item(UnfPotion.VIAL_OF_WATER)), potion.id, 0.0),
@@ -232,7 +244,7 @@ internal object ProductionCatalogue {
                     .copy(productProbability = if (bar == BarType.IRON) 0.5 else 1.0), { bot, duration ->
                     SmeltOreBotScript(bot, bar, duration, ProductionZones.FURNACES.toMutableList()) }))
             }
-            add(fixed(recipe("cannonballs", SKILL_SMITHING, 35, listOf(Item(2353)), 2, 25.6,
+            add(fixed(recipe(MakeCannonballBotScript.RECIPE_KEY, SKILL_SMITHING, 35, listOf(Item(2353)), 2, 25.6,
                 setOf(4), 4), { bot, duration -> MakeCannonballBotScript(bot, duration) }))
 
             Food.entries.forEach { food ->

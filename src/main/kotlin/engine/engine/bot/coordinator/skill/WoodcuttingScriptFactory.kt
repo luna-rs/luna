@@ -1,10 +1,12 @@
 package engine.bot.coordinator.skill
 
+import io.luna.game.model.mob.bot.memory.BotPlacesMemory.Resource
 import api.bot.script.BotScript
 import api.bot.script.ProfitGatheringGoal
 import api.bot.script.VoidBotScript
 import api.bot.script.recentEscape
 import api.bot.action.trading.ProfitGatheringDemand
+import api.bot.action.trading.GatheringLiquidity
 import game.skill.Skills
 import game.skill.woodcutting.cutTree.Axe
 import io.luna.Luna
@@ -28,7 +30,7 @@ object WoodcuttingScriptFactory : SkillingScriptFactory(SKILL_WOODCUTTING) {
      * Dedicated native routes for each supported resource. Hardwood sessions retain the grove's paid admission
      * and only select it with owned trading sticks or gems accepted by Gabooty.
      */
-    private val routes = mapOf(
+    internal val routes = mapOf(
         NORMAL to setOf(SubZone.WEST_VARROCK_TREES, SubZone.EAST_EDGEVILLE_TREES, SubZone.NORTH_CATHERBY_TREES,
             SubZone.LUMBRIDGE_WOODLAND),
         OAK to setOf(SubZone.WEST_VARROCK_TREES, SubZone.EAST_EDGEVILLE_TREES, SubZone.NORTH_CATHERBY_TREES,
@@ -65,7 +67,7 @@ object WoodcuttingScriptFactory : SkillingScriptFactory(SKILL_WOODCUTTING) {
         profitCandidate(bot, level)?.start(zones) ?: VoidBotScript(bot)
 
     internal fun profitCandidate(bot: Bot, level: Int, marketOnly: Boolean = false,
-                                 items: Set<Int>? = null): GatheringOpportunity? {
+                                 items: Set<Int>? = null, personal: Boolean = false): GatheringOpportunity? {
         val axes = Axe.entries.filter { it.level <= bot.woodcutting.level &&
             ProfitGatheringGoal.physical(bot, it.id) > 0L }
         if (axes.isEmpty()) return null
@@ -82,11 +84,14 @@ object WoodcuttingScriptFactory : SkillingScriptFactory(SKILL_WOODCUTTING) {
             }
             if (chance <= 0.0) continue
             val ticks = Luna.settings().skills().woodcuttingSpeed().toDouble() / chance
-            val preliminary = ProfitGatheringDemand.quote(bot, tree.logId, ticks, marketOnly = marketOnly) ?: continue
+            val preliminary = GatheringLiquidity.ordinaryOrShortage(bot, tree.logId, ticks,
+                marketOnly = marketOnly, personal = personal) ?: continue
             val cost = if (tree in setOf(TEAK, MAHOGANY)) HardwoodGrove.FEE *
-                ProfitGatheringDemand.inputPrice(bot, HardwoodGrove.STICKS) / minOf(28, preliminary.quantity) else 0.0
+                ProfitGatheringDemand.inputPrice(bot, HardwoodGrove.STICKS) /
+                preliminary.quantity.coerceIn(1, 28) else 0.0
             if (cost == 0.0) options[tree] = preliminary
-            else ProfitGatheringDemand.quote(bot, tree.logId, ticks, cost, marketOnly = marketOnly)
+            else GatheringLiquidity.ordinaryOrShortage(bot, tree.logId, ticks, cost,
+                marketOnly = marketOnly, personal = personal)
                 ?.let { options[tree] = it }
         }
         val tree = ProfitGatheringDemand.select(bot, options) ?: return null
@@ -107,7 +112,7 @@ object WoodcuttingScriptFactory : SkillingScriptFactory(SKILL_WOODCUTTING) {
             if (tree in setOf(TEAK, MAHOGANY) && !CutTreeBotScript.groveSuppliesOwned(bot)) continue
             activities.add(BotSkillingActivity(tokens = setOf(tree), zones = routes.getValue(tree)))
         }
-        val activity = getBestSkillingActivity(bot, level, { it.level }, activities)
+        val activity = getBestSkillingActivity(bot, level, { it.level }, activities, Resource.TREES)
             ?: error("No woodcutting activity is available at level $level.")
         zones.clear()
         zones.addAll(activity.zones)

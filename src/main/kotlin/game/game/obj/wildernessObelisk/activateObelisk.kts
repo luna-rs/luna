@@ -2,6 +2,7 @@ package game.obj.wildernessObelisk
 
 import api.predef.*
 import api.predef.ext.*
+import game.player.Sound
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.block.Graphic
@@ -22,6 +23,7 @@ fun selectNearbyPlayers(obelisk: Obelisk, teleporting: ArrayList<Player>) {
             nearby.lock()
             nearby.graphic(Graphic(342))
             nearby.animation(Animation(1816))
+            nearby.playSound(Sound.TELEPORT_ALL)
             teleporting.add(nearby)
         }
     }

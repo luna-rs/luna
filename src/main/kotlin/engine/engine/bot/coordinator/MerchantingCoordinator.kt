@@ -5,6 +5,8 @@ import api.bot.action.trading.BotTradePurpose
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotTradePrice
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
+import api.bot.isRealBot
 import api.bot.action.trading.BotMarketCooldown
 import api.bot.action.trading.MerchantStoreBargains
 import api.bot.action.trading.BotMerchantCapital
@@ -18,11 +20,14 @@ import game.bot.scripts.trading.BuyFromStoreBotScript
 import game.bot.scripts.trading.BuyStoreBargainBotScript
 import game.bot.scripts.trading.SellToStoreBotScript
 import game.bot.scripts.trading.TradeBotScript
+import game.bot.scripts.skills.FirelighterStock
 import engine.controllers.Controllers.inWilderness
 import io.luna.game.model.EntityState
+import io.luna.game.model.World
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotBrain.BotCoordinator
 import io.luna.game.model.item.shop.Currency
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Coordinates merchanting activities for bots.
@@ -39,6 +44,54 @@ import io.luna.game.model.item.shop.Currency
 object MerchantingCoordinator : BotCoordinator {
 
     private val nextFundingCheck = Attr.long()
+    private val nextSupplyVisit = Attr.long()
+    private var checkedWorld: World? = null
+    private var checkedTick = Long.MIN_VALUE
+    private var checkedBots = 0
+
+    /**
+     * Gives ordinary bots short visits to an existing local marketplace between their usual activities.
+     */
+    @JvmStatic
+    fun nearbySupplies(bot: Bot): TradeBotScript? {
+        if (!bot.isRealBot() || bot.isTemporary || bot.isEventBot || bot.state != EntityState.ACTIVE ||
+            bot.inWilderness() || !ActionSafety.NON_COMBAT.allows(bot)) return null
+        val now = System.currentTimeMillis()
+        val attributes = bot.attributes()
+        if (attributes.has(nextSupplyVisit.attr) && now < attributes[nextSupplyVisit.attr]) return null
+        val market = BotMarketplace.entries.filter {
+            it.contains(bot.position) || it.arrival.computeLongestDistance(bot.position) <= 20
+        }.minByOrNull { it.arrival.computeLongestDistance(bot.position) }
+        if (market == null) {
+            attributes[nextSupplyVisit.attr] = now + 60_000L
+            return null
+        }
+        val world = bot.world
+        if (checkedWorld !== world || checkedTick != world.currentTick) {
+            checkedWorld = world
+            checkedTick = world.currentTick
+            checkedBots = 0
+        }
+        if (checkedBots >= 3) return null
+        checkedBots++
+        attributes[nextSupplyVisit.attr] = now + 15 * 60_000L + Math.floorMod(bot.usernameHash, 6 * 60_000L)
+        if (!market.hasAvailableTradingSpot(bot)) return null
+        if (BotMarketCooldown.ready(bot, BotTradePurpose.BUY, now)) {
+            val missing = BotTrainingSupplies.stock(bot, now).entries
+                .filter { (id, stock) -> bot.totalItemAmount(id) < stock.target() && bot.canUseWantedItem(id) }
+                .sortedByDescending { (id, stock) -> stock.minimum() - bot.totalItemAmount(id) }
+            for ((id, stock) in missing.take(3)) {
+                TradeBotScript.buySpecific(bot, id, stock.target(), now + 120_000L, nearby = market)?.let { return it }
+            }
+        }
+        if (!BotMarketCooldown.ready(bot, BotTradePurpose.SELL, now)) return null
+        val purpose = if (bot.preferences.isMerchant) BotTradePurpose.MERCHANT_SELL else BotTradePurpose.SELL
+        val strategy = BotTradePrice.computePriceStrategy(bot)
+        val surplus = BotTradeManager.computeOfferItems(bot, strategy, purpose, nativeTrade = true,
+            routineSale = true, suppliesOnly = true)
+        if (surplus.isEmpty()) return null
+        return TradeBotScript(bot, purpose, market, duration = 4.minutes, suppliesOnly = true)
+    }
 
     /**
      * Creates a selling-only follow-up for a completed activity without changing merchant preferences.
@@ -69,6 +122,7 @@ object MerchantingCoordinator : BotCoordinator {
     }
 
     override fun accept(bot: Bot) {
+        FirelighterStock.request(bot)
         val canMarketSell = BotMarketCooldown.ready(bot, BotTradePurpose.SELL)
         val canMarketBuyNow = BotMarketCooldown.ready(bot, BotTradePurpose.BUY)
         if (bot.preferences.isMerchant) {

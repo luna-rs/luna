@@ -1,5 +1,7 @@
 package io.luna.game.model.mob.combat.state;
 
+import game.content.duelArena.DuelController;
+
 import io.luna.game.model.def.AmmoDefinition;
 import io.luna.game.model.item.Equipment;
 import io.luna.game.model.item.Item;
@@ -96,6 +98,9 @@ public class PlayerRangedCombat {
             player.getEquipment().set(Equipment.AMMUNITION, decrementAmmo(ammoItem));
             return true;
         } else if (ammo.isAmmoless()) {
+            if (weaponId == 732 && player.getControllers().getPrimary() instanceof DuelController) {
+                return true;
+            }
             // We are using a ranged weapon that doesn't require ammo.
             if (rangedWeapon.getItemDef().isStackable()) {
                 // We are using a stackable weapon like knives or throwing axes.

@@ -98,7 +98,8 @@ object Slayer {
      */
     fun assignTask(plr: Player, master: SlayerMaster): ActiveSlayerTask? {
         val taskList = master.tasks.filter {
-            plr.slayer.level >= it.type.level && (!plr.difficultyChecking || it.type.difficulty(plr))
+            plr.slayer.level >= it.type.level && it.type.hasAccess(plr) &&
+                (!plr.difficultyChecking || it.type.difficulty(plr))
         }
         if (taskList.isEmpty()) {
             return null
@@ -164,20 +165,9 @@ object Slayer {
                            "Your new task is to kill ${selectedTask.remaining} ${selectedTask.task.plural}.")
                     .options("Got any tips for me?",
                              {
-                                 val tip = selectedTask.task.tip.split("\n")
-                                 val currentDialogue = it.newDialogue().player("Got any tips for me?")
-                                 val nextDialogue = run {
-                                     if (tip.size > 1) {
-                                         currentDialogue.npc(master.id,
-                                                             Expression.DEFAULT,
-                                                             *tip.toTypedArray())
-                                     } else {
-                                         currentDialogue.npc(master.id,
-                                                             Expression.DEFAULT,
-                                                             tip[0])
-                                     }
-                                 }
-                                 nextDialogue.player("Great, thanks!").open()
+                                 it.newDialogue().player("Got any tips for me?")
+                                     .npc(master.id, Expression.DEFAULT, *selectedTask.task.tipFor(it).toTypedArray())
+                                     .player("Great, thanks!").open()
                              },
                              "Okay, great!",
                              {
@@ -191,7 +181,8 @@ object Slayer {
             }
         }
 
-        if (plr.activeSlayerTask == null) {
+        val assignment = plr.activeSlayerTask
+        if (assignment == null) {
             val nextMaster = SlayerMaster.nextEligibleMaster(master, plr.combatLevel, plr.slayer.level)
             if (nextMaster != null) {
                 val nextMasterName = npcDef(nextMaster.id).name
@@ -214,9 +205,10 @@ object Slayer {
                 assignTaskDialogue(dialogue)
             }
         } else {
-            val activeTask = plr.activeSlayerTask!!.task
-            val remaining = plr.activeSlayerTask!!.remaining
-            if (master == SlayerMaster.TURAEL && !master.types.contains(activeTask)) {
+            val activeTask = assignment.task
+            val remaining = assignment.remaining
+            val hasAccess = activeTask.hasAccess(plr)
+            if (hasAccess && master == SlayerMaster.TURAEL && !master.types.contains(activeTask)) {
                 dialogue.npc(master.id,
                              Expression.DEFAULT,
                              "You're still hunting ${activeTask.plural}, with $remaining to go.")
@@ -236,7 +228,7 @@ object Slayer {
                     },
                              "No, thanks.", { it.overlays.closeWindows() })
                     .open()
-            } else if (plr.slayer.level < activeTask.level || !activeTask.difficulty(plr)) {
+            } else if (!hasAccess || plr.slayer.level < activeTask.level || !activeTask.difficulty(plr)) {
                 dialogue.npc(master.id,
                              Expression.DEFAULT,
                              "You're still hunting ${activeTask.plural}, with $remaining to go.")
@@ -248,7 +240,9 @@ object Slayer {
                         it.newDialogue().player("Yes, please cancel it.")
                             .npc(master.id, Expression.DEFAULT, "Alright, consider the task cancelled.",
                                  "You can now get a new assignment when you want one.")
-                            .then { plr.activeSlayerTask = null }
+                            .then { player ->
+                                if (player.activeSlayerTask === assignment) player.activeSlayerTask = null
+                            }.open()
                     },
                              "No, thanks, I want to try doing it.", { it.overlays.closeWindows() }).open()
             } else {

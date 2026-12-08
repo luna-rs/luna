@@ -231,10 +231,10 @@ public final class ItemDefinition implements Definition {
      * Returns {@code true} if the given id is within the valid item id bounds for this cache.
      *
      * @param id The id to test.
-     * @return {@code true} if {@code id} is within {@code (0, SIZE)}.
+     * @return {@code true} if {@code id} is within {@code [0, SIZE)}.
      */
     public static boolean isIdValid(int id) {
-        return id > 0 && id < SIZE;
+        return id >= 0 && id < SIZE;
     }
 
     /**
@@ -303,7 +303,7 @@ public final class ItemDefinition implements Definition {
      * <ul>
      *     <li>mutates {@code unnotedDef.notedId} to reference this note id</li>
      *     <li>returns a new {@link ItemDefinition} representing the noted item using the unnoted name/value and a
-     *     banknote-style description</li>
+     *     banknote-style description, retaining the note's configured tradeability</li>
      * </ul>
      *
      * @param unnotedDef The unnoted item definition that this note represents.
@@ -334,7 +334,7 @@ public final class ItemDefinition implements Definition {
                 modelScaleZ,
                 teamId,
                 weight,
-                true
+                tradeable
         );
     }
 

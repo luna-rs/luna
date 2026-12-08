@@ -4,11 +4,13 @@ import com.google.common.base.MoreObjects;
 import com.google.common.base.Stopwatch;
 import engine.controllers.WildernessLocatableController;
 import engine.player.sounds.PlayerHitSounds;
+import game.content.bankPin.BankPinKt;
 import game.player.Messages;
 import game.player.Sound;
 import io.luna.Luna;
 import io.luna.LunaContext;
 import io.luna.game.LogoutService;
+import io.luna.game.TickTimer;
 import io.luna.game.event.impl.DamageReceivedEvent;
 import io.luna.game.event.impl.LoginEvent;
 import io.luna.game.event.impl.LogoutEvent;
@@ -37,6 +39,8 @@ import io.luna.game.model.mob.dialogue.DialogueQueueBuilder;
 import io.luna.game.model.mob.overlay.AbstractOverlaySet;
 import io.luna.game.model.mob.overlay.GameTabSet;
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex;
+import io.luna.game.model.mob.overlay.OverlayType;
+import io.luna.game.model.mob.overlay.WalkableInterface;
 import io.luna.game.model.mob.varp.PersistentVarp;
 import io.luna.game.model.mob.varp.PersistentVarpManager;
 import io.luna.game.model.mob.varp.Varbit;
@@ -49,12 +53,16 @@ import io.luna.net.LunaChannelFilter;
 import io.luna.net.client.GameClient;
 import io.luna.net.msg.GameMessageWriter;
 import io.luna.net.msg.out.AssignmentMessageWriter;
+import io.luna.net.msg.out.FriendsListStatusMessageWriter;
 import io.luna.net.msg.out.GameChatboxMessageWriter;
 import io.luna.net.msg.out.LogoutMessageWriter;
 import io.luna.net.msg.out.RegionMessageWriter;
+import io.luna.net.msg.out.SkillUpdateMessageWriter;
 import io.luna.net.msg.out.DynamicMapMessageWriter;
 import io.luna.game.model.map.DynamicMap;
 import io.luna.net.msg.out.SoundMessageWriter;
+import io.luna.net.msg.out.UpdateIgnoreListMessageWriter;
+import io.luna.net.msg.out.UpdatePrivacyOptionMessageWriter;
 import io.luna.net.msg.out.UpdateRunEnergyMessageWriter;
 import io.luna.net.msg.out.UpdateWeightMessageWriter;
 import io.luna.net.msg.out.VarpMessageWriter;
@@ -163,7 +171,7 @@ public class Player extends Mob {
     /**
      * The active {@link GameClient} backing this player's session.
      */
-    private GameClient client;
+    private volatile GameClient client;
 
     /**
      * The memory mode reported for this connection; it is not a saved character setting.
@@ -231,14 +239,14 @@ public class Player extends Mob {
     private String hashedPassword;
 
     /**
+     * Epoch milliseconds of the last durable self-service password change, or zero.
+     */
+    private long lastPasswordChangeAt;
+
+    /**
      * Invalidates password changes prepared for an older credential state. Game-thread only.
      */
     private long passwordRevision;
-
-    /**
-     * The last known IP address this player logged in with.
-     */
-    private String lastIp;
 
     /**
      * Timestamp when this player will be unbanned, or {@code null} if not banned.
@@ -299,6 +307,11 @@ public class Player extends Mob {
      * Stopwatch tracking how long this player has been online for the current session.
      */
     private final Stopwatch timeOnline = Stopwatch.createUnstarted();
+
+    /**
+     * Tracks the current period of client-reported inactivity. Accessed on the game thread.
+     */
+    private final TickTimer idleTimer = new TickTimer(world);
 
     /**
      * The combat context holding important combat data.
@@ -729,11 +742,14 @@ public class Player extends Mob {
     public void disconnect() {
         if (isBot()) {
             asBot().forceLogout();
-        } else if (client.getChannel().isActive()) {
-            queue(new LogoutMessageWriter());
-            // Close after the message, so a client that ignores it can't stay online.
-            client.flush();
-            client.disconnect();
+        } else {
+            client.disallowReconnect();
+            if (client.getChannel().isActive()) {
+                queue(new LogoutMessageWriter());
+                // Close after the message, so a client that ignores it can't stay online.
+                client.flush();
+                client.disconnect();
+            }
         }
     }
 
@@ -1064,7 +1080,7 @@ public class Player extends Mob {
 
     /**
      * Sets the plaintext password and clears any previously stored hash.
-     * Active accounts should use {@link io.luna.game.LoginService#changePassword(Player, String)} so hashing stays
+     * Active accounts should use {@link io.luna.game.LoginService} so hashing stays
      * off the game thread.
      *
      * @param password The plaintext password.
@@ -1073,6 +1089,22 @@ public class Player extends Mob {
         credentials.setPassword(password);
         hashedPassword = null;
         passwordRevision++;
+    }
+
+    /**
+     * @return The epoch milliseconds of the last saved password change, or zero.
+     */
+    public long getLastPasswordChangeAt() {
+        return lastPasswordChangeAt;
+    }
+
+    /**
+     * Restores the saved password change timestamp when loading the account.
+     *
+     * @param changedAt The epoch milliseconds of the last saved change.
+     */
+    public void setLastPasswordChangeAt(long changedAt) {
+        lastPasswordChangeAt = changedAt;
     }
 
     /**
@@ -1092,6 +1124,13 @@ public class Player extends Mob {
      */
     public boolean isPasswordChangeCurrent(long revision) {
         return revision == passwordRevision;
+    }
+
+    /**
+     * @return The current credential revision for authentication snapshots. Game-thread only.
+     */
+    public long getPasswordRevision() {
+        return passwordRevision;
     }
 
     /**
@@ -1160,6 +1199,67 @@ public class Player extends Mob {
             return;
         }
         client = newClient;
+    }
+
+    /**
+     * Rebuilds a freshly authenticated client's view of this existing world player.
+     * The logout service owns the pending session claim and the client holds packets during setup.
+     *
+     * @param previous The exact disconnected transport.
+     * @param replacement The authenticated replacement transport.
+     */
+    public void reattachClient(GameClient previous, GameClient replacement) {
+        if (Thread.currentThread() != context.getGame().getThread() || client != previous ||
+                !previous.isDetachedForReconnect()) {
+            throw new IllegalStateException("Cannot replace the current player connection.");
+        }
+        client = replacement;
+        try {
+            resendClientState();
+        } catch (RuntimeException | Error failure) {
+            client = previous;
+            throw failure;
+        }
+    }
+
+    private void resendClientState() {
+        // Dismiss transient input windows without interrupting the existing combat action.
+        overlays.closeWindows(false);
+        BankPinKt.setBankPinEntered(this, false);
+        resetIdleTimer();
+
+        localMobs.clearForLogout();
+        pendingPlacement = true;
+        lastRegion = null;
+        lastViewPosition = null;
+        flags.flag(UpdateFlag.APPEARANCE);
+        queue(new AssignmentMessageWriter(true));
+        updateRegion();
+
+        tabs.resend();
+        for (PlayerContextMenuOption option : contextMenu) {
+            if (option != null) {
+                queue(option.toMessage(false));
+            }
+        }
+        WalkableInterface walkable = overlays.getOverlay(OverlayType.WIDGET_WALKABLE);
+        if (walkable != null) {
+            walkable.open(this);
+        }
+        inventory.updatePrimaryWidget(this);
+        equipment.updatePrimaryWidget(this);
+        equipment.loadBonuses();
+        combat.getSpecialBar().update();
+        queue(new UpdateRunEnergyMessageWriter());
+        queue(new UpdateWeightMessageWriter((int) weight));
+        queue(new UpdatePrivacyOptionMessageWriter());
+        getSkills().forEach(skill -> queue(new SkillUpdateMessageWriter(skill.getId())));
+        cachedVarps.forEach((id, value) -> queue(new VarpMessageWriter(new Varp(id, value))));
+        music.resendTrack();
+        queue(new FriendsListStatusMessageWriter(2));
+        PlayerPrivacy.sendFriendsList(this);
+        queue(new UpdateIgnoreListMessageWriter());
+        context.getGame().sendSystemUpdate(this);
     }
 
     /**
@@ -1393,24 +1493,6 @@ public class Player extends Mob {
     }
 
     /**
-     * Returns the last IP address this player logged in with.
-     *
-     * @return The last login IP address, or {@code null}.
-     */
-    public String getLastIp() {
-        return lastIp;
-    }
-
-    /**
-     * Sets the last IP address this player logged in with.
-     *
-     * @param lastIp The new last login IP.
-     */
-    public void setLastIp(String lastIp) {
-        this.lastIp = lastIp;
-    }
-
-    /**
      * Returns this player's SQL database id, or {@code -1} if not yet assigned.
      *
      * @return The database id.
@@ -1460,6 +1542,20 @@ public class Player extends Mob {
      */
     public Stopwatch getTimeOnline() {
         return timeOnline;
+    }
+
+    /**
+     * @return The timer used by the idle logout handler.
+     */
+    public TickTimer getIdleTimer() {
+        return idleTimer;
+    }
+
+    /**
+     * Clears the current period of inactivity after player input.
+     */
+    public void resetIdleTimer() {
+        idleTimer.reset();
     }
 
     /**
@@ -1536,6 +1632,9 @@ public class Player extends Mob {
      * This method updates {@link #timePlayed} by adding the elapsed {@link #timeOnline} duration since the last call,
      * then resets and restarts the stopwatch. Avoid calling this too frequently if you need a stable snapshot of playtime.
      * </p>
+     * <p>
+     * Before login the stopwatch has not started, and the saved time is returned as it is.
+     * </p>
      *
      * @return The accumulated time played.
      */
@@ -1543,9 +1642,11 @@ public class Player extends Mob {
         if (timePlayed == null) {
             timePlayed = Duration.ZERO;
         }
-        // Update on the fly.
-        timePlayed = timePlayed.plus(timeOnline.elapsed());
-        timeOnline.reset().start();
+        // Update on the fly. Starting the stopwatch here would make the login's own start fail.
+        if (timeOnline.isRunning()) {
+            timePlayed = timePlayed.plus(timeOnline.elapsed());
+            timeOnline.reset().start();
+        }
         return timePlayed;
     }
 

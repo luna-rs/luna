@@ -54,6 +54,7 @@ internal val TRADE_TRIP_TIMEOUT = 4.minutes
 class BotShopActionHandler(private val bot: Bot, private val handler: BotActionHandler) {
 
     private val visits = BotShopVisits(bot, handler)
+    private val toolShops = BotToolShops(bot, handler, visits)
 
     /**
      * Opens the expected shop by travelling to and interacting with one of its NPCs.
@@ -88,7 +89,8 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
     private class PurchaseBudget(var remainingCoins: Int, val maximumUnitPrices: Map<Int, Long>,
                                  val recordSpending: (Int) -> Unit,
                                  val productionLimits: Map<Int, BotTradeIntentions.ProductionPurchaseLimit>,
-                                 val foodIdentities: Map<Int, String>)
+                                 val foodIdentities: Map<Int, String>, val bankSupplies: Boolean = false,
+                                 val toolVisit: BotToolShops.Visit? = null)
 
     /**
      * Executes one price-protected GP purchase on the game thread through the native shop transaction.
@@ -336,7 +338,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
             (plan.supplyDeadline - System.currentTimeMillis()).milliseconds)
         if (visit <= Duration.ZERO) return false
         val trade = TradeBotScript.buySpecific(bot, id, target, plan.supplyDeadline,
-            quotedUnitPrice = plan.maximumUnitPrices[id]) ?: return false
+            quotedUnitPrice = plan.maximumUnitPrices[id], demandAwareFire = plan.takeIf { it.demandAwareFire }) ?: return false
         return obtainWantedItem(trade, visit)
     }
 
@@ -346,25 +348,37 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
      * access, capacity and payment guards. A funded generated bid can remain while ordinary work resumes.
      */
     suspend fun obtainGeneratedTool(ordered: List<Int>, deadlineMillis: Long): Int? {
-        if (ordered.isEmpty() || deadlineMillis <= System.currentTimeMillis()) return null
+        val remaining = deadlineMillis - System.currentTimeMillis()
+        if (remaining <= 0L) return null
+        val usable = ordered.filter { BotGearDemand.usableNow(bot, it) }
+        if (usable.isEmpty()) return null
+        val owned = usable.firstOrNull { bot.totalItemAmount(it) > 0 }
+        if (owned != null && supplyCount(owned, bankSupplies = false) > 0) return owned
+        if (owned != null) return withTimeoutOrNull(remaining) {
+            try {
+                if (ActionSafety.NON_COMBAT.await(bot) && withdrawWantedStock(owned, 1, setOf(owned)) &&
+                    supplyCount(owned, bankSupplies = false) > 0) owned else null
+            } finally {
+                if (bot.bank.isOpen) bot.overlays.closeWindows()
+            }
+        }
         val key = BotGearDemand.toolKey(ordered)
         val need = BotGearDemand.record(bot, key, ordered.first(), ordered) ?: return null
         val coins = minOf(need.maximumCoins, BotGearDemand.allowance(bot))
         if (coins < 1) return null
-        for (id in ordered) {
-            if (deadlineMillis <= System.currentTimeMillis()) return null
-            if (!BotGearDemand.usableNow(bot, id)) continue
-            if (BotGearDemand.deficit(bot, id) < 1 && bot.totalItemAmount(id) < 1) return null
-            val shop = BotSupplySources.quote(bot, id, 1)?.takeIf { it.totalCoins in 1..coins.toLong() }
-            if (shop == null && bot.totalItemAmount(id) < 1) continue
-            val remaining = deadlineMillis - System.currentTimeMillis()
-            if (remaining <= 0L) return null
-            val acquired = withTimeoutOrNull(remaining) {
-                obtainWantedItems(mapOf(id to 1), coins, mapOf(id to (shop?.maximumUnitPrice ?: coins.toLong())))
-            }.orEmpty()
-            if (id in acquired) return id
-            if (bot.scriptStack.current()?.isPaused() == true) return null
+        val acquired = withTimeoutOrNull(remaining) {
+            try {
+                val visit = toolShops.choose(usable, coins, deadlineMillis) ?: return@withTimeoutOrNull null
+                if (bot.scriptStack.current()?.isPaused() == true ||
+                    usable.any { bot.totalItemAmount(it) > 0 }) return@withTimeoutOrNull null
+                val purchased = obtainQuotedItems(mapOf(visit.id to 1), coins, mapOf(visit.id to visit.price), {},
+                    bankSupplies = false, toolVisit = visit)
+                visit.id.takeIf { it in purchased }
+            } finally {
+                if (bot.bank.isOpen) bot.overlays.closeWindows()
+            }
         }
+        if (acquired != null || bot.scriptStack.current()?.isPaused() == true) return acquired
         if (need.selected >= 0 && BotGearDemand.deficit(bot, need.selected) > 0 &&
             deadlineMillis > System.currentTimeMillis()) {
             TradeBotScript.buySpecific(bot, need.selected, 1, deadlineMillis)?.let {
@@ -397,7 +411,19 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
      */
     suspend fun obtainWantedItems(amounts: Map<Int, Int>, maximumCoins: Int,
                                   maximumUnitPrices: Map<Int, Long>,
-                                  recordSpending: (Int) -> Unit = {}): Set<Int> {
+                                  recordSpending: (Int) -> Unit = {}): Set<Int> =
+        obtainQuotedItems(amounts, maximumCoins, maximumUnitPrices, recordSpending, bankSupplies = false)
+
+    /**
+     * Buys under the production plan's limits, allowing a banked lot to span several inventories.
+     */
+    internal suspend fun obtainWantedItems(plan: ProductionPlan, bankSupplies: Boolean): Set<Int> =
+        obtainQuotedItems(plan.targets(), plan.remainingCoins.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            plan.maximumUnitPrices, {}, bankSupplies)
+
+    private suspend fun obtainQuotedItems(amounts: Map<Int, Int>, maximumCoins: Int,
+                                          maximumUnitPrices: Map<Int, Long>, recordSpending: (Int) -> Unit,
+                                          bankSupplies: Boolean, toolVisit: BotToolShops.Visit? = null): Set<Int> {
         require(maximumCoins >= 0)
         require(maximumUnitPrices.values.all { it > 0L })
         val limits = amounts.keys.mapNotNull { id ->
@@ -406,7 +432,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         return obtainWantedItems(amounts,
             PurchaseBudget(maximumCoins, maximumUnitPrices.toMap(), recordSpending, limits,
                 amounts.keys.mapNotNull { id -> BotFoodDemand.identity(bot)?.takeIf { BotFoodDemand.handles(bot, id) }
-                    ?.let { id to it } }.toMap()))
+                    ?.let { id to it } }.toMap(), bankSupplies, toolVisit))
     }
 
     /**
@@ -435,7 +461,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         require(amounts.values.all { it > 0 })
         val targets = amounts.toMap()
         fun acquired() = targets.filter { (id, amount) ->
-            bot.inventory.computeAmountForId(id).toLong() + bot.equipment.computeAmountForId(id) >= amount
+            supplyCount(id, budget?.bankSupplies == true) >= amount
         }.keys
         val owner = if (budget == null) bot.scriptStack.current()?.takeUnless { it is TradeBotScript } else null
         val attempted = owner?.let { supplyAttempts.getOrPut(it) { hashMapOf() } }
@@ -510,6 +536,9 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
      * Attempts one target while preserving the rest of the basket during banking.
      */
     private suspend fun acquireWantedItem(id: Int, amount: Int, basket: Set<Int>, budget: PurchaseBudget?): Boolean {
+        if (budget?.bankSupplies == true) {
+            return supplyCount(id, bankSupplies = true) >= amount || acquireQuotedItem(id, amount, basket, budget)
+        }
         fun carried() = bot.inventory.computeAmountForId(id).toLong() + bot.equipment.computeAmountForId(id)
         if (carried() >= amount) return true
         if (!ActionSafety.NON_COMBAT.await(bot)) return false
@@ -585,16 +614,21 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         return handler.banking.withdraw(Item(id, banked))
     }
 
+    private fun supplyCount(id: Int, bankSupplies: Boolean): Long =
+        if (bankSupplies) bot.totalItemAmount(id).toLong()
+        else bot.inventory.computeAmountForId(id).toLong() + bot.equipment.computeAmountForId(id)
+
     /**
-     * Preserves the basket while staging only authorized GP, refreshing quotes after each suspension.
+     * Stages only authorized GP and banks a bulk lot when more shop inventory space is needed.
      * Native quoted purchases cannot race another queued shop click between price validation and payment.
      */
     private suspend fun acquireQuotedItem(id: Int, amount: Int, basket: Set<Int>, budget: PurchaseBudget): Boolean {
         val ceiling = budget.maximumUnitPrices[id] ?: return false
         val coins = Currency.COINS.id
         if (id == coins || budget.remainingCoins < 1) return false
-        fun carried() = bot.inventory.computeAmountForId(id).toLong() + bot.equipment.computeAmountForId(id)
-        val shops = world.shops.values().filter {
+        val keep = if (budget.bankSupplies) setOf(coins) else basket + coins
+        fun owned() = supplyCount(id, budget.bankSupplies)
+        val shops = budget.toolVisit?.let { listOf(it.shop) } ?: world.shops.values().filter {
             it.currency == Currency.COINS && it.npcSellers.isNotEmpty() && it.items.computeAmountForId(it.stockIdFor(id)) > 0
         }.mapNotNull { shop -> shopDistance(shop)?.let { shop to it } }
             .sortedWith(compareBy<Pair<Shop, Long>> { (shop) ->
@@ -603,7 +637,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         bot.actions.interruptWeak()
         bot.overlays.closeWindows()
         for (shop in shops) {
-            while (carried() < amount && budget.remainingCoins > 0) {
+            while (owned() < amount && budget.remainingCoins > 0) {
                 if (!ActionSafety.NON_COMBAT.await(bot)) return false
                 val stockId = shop.stockIdFor(id)
                 if (shop.items.computeAmountForId(stockId) < 1) break
@@ -612,20 +646,24 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
                 val held = bot.inventory.computeAmountForId(coins)
                 if (held.toLong() + bot.bank.computeAmountForId(coins) < price) break
                 if (held < price || !bot.inventory.hasSpaceFor(Item(stockId))) {
+                    if (budget.toolVisit != null) break
                     if (!handler.banking.travelToBankOpen() || !ActionSafety.NON_COMBAT.await(bot)) break
                     handler.banking.clickBankingMode(false)
                     if (!bot.inventory.hasSpaceForAll(listOf(Item(stockId), Item(coins))) &&
-                        !handler.banking.depositInventory(basket + coins)) break
+                        !handler.banking.depositInventory(keep)) break
                     if (!ActionSafety.NON_COMBAT.await(bot)) return false
-                    if (carried() >= amount) return true
+                    if (owned() >= amount) return true
                     val wallet = minOf(budget.remainingCoins.toLong(),
                         bot.inventory.computeAmountForId(coins).toLong() + bot.bank.computeAmountForId(coins))
                     val missing = (wallet - bot.inventory.computeAmountForId(coins)).coerceAtLeast(0L).toInt()
                     if (missing > 0 && !handler.banking.withdraw(Item(coins, missing))) break
                 }
                 if (!ActionSafety.NON_COMBAT.await(bot)) return false
-                if (travelToShop(shop) == null) break
-                val before = carried()
+                val visit = budget.toolVisit
+                val window = if (visit == null) travelToShop(shop)
+                    else visits.open(shop, visit::safe, onlySeller = visit.seller)
+                if (window == null) break
+                val before = owned()
                 val production = BotTradeIntentions.productionLimit(bot, id)
                 val captured = budget.productionLimits[id]
                 if (captured != null && (production == null || production.expires != captured.expires ||
@@ -657,11 +695,11 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
                 budget.remainingCoins = (budget.remainingCoins - spent).coerceAtLeast(0)
                 if (spent > 0) budget.recordSpending(spent)
                 if (!bought) break
-                if (stockId != id && !withdrawWantedStock(id, amount, basket)) break
-                if (carried() <= before) break
+                if (!budget.bankSupplies && stockId != id && !withdrawWantedStock(id, amount, basket)) break
+                if (owned() <= before) break
                 delay(1.seconds)
             }
-            if (carried() >= amount) return true
+            if (owned() >= amount) return true
         }
         return false
     }

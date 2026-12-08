@@ -2,6 +2,8 @@
   "game": {
     // Controls whether the server runs in development, testing, or production-style mode.
     "runtime_mode": "DEVELOPMENT",
+    // Opt in only on a development world dedicated to testing Party Room drops.
+    "party_room_test_autofill": false,
     // Account names that always receive developer rights at login (case-insensitive).
     "developer_usernames": ["lare96", "hydrozoa", "the lining"],
     // The shared starting position for new players and bots, also used for death respawns and safety fallbacks.
@@ -137,6 +139,11 @@
     "max_firemaking_light_ticks": 10,
     // The cooldown, in seconds, between tele-other requests sent to the same player.
     "tele_other_throttle_seconds": 30
+  },
+  "quests": {
+    // Whether quest-gated content needs its quest. When false, quest-gated items, areas and NPC services are open to
+    // everyone. Quests that Luna does not have yet never gate anything.
+    "gated": false
   },
   "bots": {
     // The baseline number of bots the world should try to keep online.

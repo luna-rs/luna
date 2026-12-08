@@ -111,6 +111,13 @@ public class PlayerController {
     }
 
     /**
+     * @return Whether this activity should run during the reconnect window after a lost connection.
+     */
+    public boolean retainOnDisconnect() {
+        return false;
+    }
+
+    /**
      * Called when a {@link TeleportAction} attempts to move the player.
      * <p>
      * Controllers may block teleports in restricted areas such as the Wilderness or minigames.

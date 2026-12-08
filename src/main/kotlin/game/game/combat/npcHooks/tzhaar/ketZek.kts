@@ -2,6 +2,7 @@ package game.combat.npcHooks.tzhaar
 
 import api.combat.npc.NpcCombatHandler.combat
 import api.predef.*
+import game.player.Sound
 import io.luna.game.model.LocalProjectile
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Npc
@@ -49,6 +50,8 @@ class KetZekMagic(attacker: Npc, victim: Mob) : MagicCombatAttack<Npc>(
     null,
     attacker.combatDef().attackSpeed,
     KET_ZEK_MAGIC_RANGE) {
+
+    override fun getNpcAttackSound(): Int = Sound.MAGMAQUIRIS_ATTACK.id
 
     override fun usesProjectileTiming() = true
 

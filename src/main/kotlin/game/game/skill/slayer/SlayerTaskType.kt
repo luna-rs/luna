@@ -2,6 +2,10 @@ package game.skill.slayer
 
 import api.predef.*
 import com.google.common.collect.ImmutableSet
+import game.content.tirannwn.LletyaTrees
+import game.item.teleport.TeleportCrystal
+import game.skill.agility.IsafdarForest
+import game.skill.agility.IsafdarLogs
 import io.luna.game.model.mob.Player
 
 /**
@@ -231,9 +235,7 @@ enum class SlayerTaskType(val level: Int = 1,
                      "most dragons, watch out for their fiery breath."),
     ELF(plural = "elves",
         npcs = setOf(1183, 1184, 2359, 2360, 2361, 2362),
-        difficulty = { combatLevel >= 70 },
-        tip = "Elves are quick, agile, and vicious fighters which\n" +
-              "often favour bows and polearms."),
+        difficulty = { combatLevel >= 70 }),
     GREATER_DEMON(plural = "greater demons",
                   npcs = setOf(83),
                   difficulty = { combatLevel >= 70 },
@@ -451,6 +453,43 @@ enum class SlayerTaskType(val level: Int = 1,
                tip = "Dark Beasts are large, dog-like predators. Their\n" +
                      "massively muscled bodies protect them from\n" +
                      "crushing weapons.");
+
+    /**
+     * Checks travel requirements independently of the master's optional difficulty checks.
+     */
+    fun hasAccess(plr: Player): Boolean = this != ELF || elfRoute(plr) != null
+
+    /**
+     * Gives the master's advice for this player, including a route when the assignment is elves.
+     */
+    fun tipFor(plr: Player): List<String> = if (this == ELF) {
+        elfRoute(plr) ?: listOf("Ask a Slayer master to cancel this assignment.", "You can keep your task streak.")
+    } else {
+        tip.split("\n")
+    }
+
+    /**
+     * Finds a route to task-counting warriors. Use trained Agility for journeys that can outlast a boost.
+     */
+    private fun elfRoute(plr: Player): List<String>? = when {
+        TeleportCrystal.CHARGED.any { plr.inventory.contains(it) || plr.bank.contains(it) } ->
+            listOf("Use your charged teleport crystal to reach Lletya.",
+                   "You'll find elf warriors close to where you arrive.")
+        plr.agility.staticLevel >= IsafdarForest.REQUIRED_LEVEL ->
+            listOf("Follow Arandar into Isafdar, then cross the logs",
+                   "and dense woodland to reach the Elf Camp to the west.")
+        LletyaTrees.canPass(plr) ->
+            listOf("Take the Underground Pass from West Ardougne.",
+                   "Climb down the well in Iban's temple and exit the cave.",
+                   "Follow the trail southwest and step over the tripwire.",
+                   "Head east through Lletya's trees to find the warriors.")
+        plr.agility.staticLevel >= IsafdarLogs.REQUIRED_LEVEL ->
+            listOf("Take the Underground Pass from West Ardougne.",
+                   "Climb down the well in Iban's temple and exit the cave.",
+                   "Follow the forest trail west and cross the log",
+                   "to reach the elf warriors at the Elf Camp.")
+        else -> null
+    }
 
     companion object {
 

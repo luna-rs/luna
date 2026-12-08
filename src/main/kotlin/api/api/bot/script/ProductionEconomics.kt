@@ -1,5 +1,6 @@
 package api.bot.script
 
+import api.predef.SKILL_RUNECRAFTING
 import engine.bot.economy.BotProductionMetrics.Reason
 import kotlin.math.ceil
 
@@ -27,6 +28,11 @@ data class ProductionRecipe(
      */
     val valuedProducts: Map<Int, Int> get() = products.filterKeys { it !in zeroValueByproducts }
 
+    /**
+     * Runecrafting talismans provide reusable altar access and are paid from the purchase budget.
+     */
+    internal val chargesToolCostsToBatch: Boolean get() = skill != SKILL_RUNECRAFTING
+
     init {
         require(key.isNotBlank() && key.length <= 128)
         require(skill >= 0 && level in 1..99)
@@ -52,6 +58,12 @@ object ProductionEconomics {
      * A single plan cannot purchase an indefinite training or resale stockpile.
      */
     const val MAX_OPERATIONS = 100
+    internal const val MAX_PRODUCTION_OPERATIONS = 10_000
+
+    private const val MAX_RUNECRAFTING_TRAINING_OPERATIONS = 1_000
+
+    internal fun operationLimit(skill: Int, training: Boolean): Int =
+        if (training && skill == SKILL_RUNECRAFTING) MAX_RUNECRAFTING_TRAINING_OPERATIONS else MAX_OPERATIONS
 
     /**
      * The affordable complete recipe basket and its immutable per-unit purchase ceilings.
@@ -87,6 +99,7 @@ object ProductionEconomics {
         recoverableOutputPrices: Map<Int, Long>,
         personalUsePrices: Map<Int, Long> = emptyMap(),
         allowLoss: Boolean = false,
+        operationLimit: Int = operationLimit(recipe.skill, training),
         rejected: ((Reason) -> Unit)? = null
     ): Quote? {
         fun reject(reason: Reason): Quote? {
@@ -116,9 +129,12 @@ object ProductionEconomics {
             } else if (output <= input) return reject(Reason.UNECONOMIC)
         }
 
-        var limit = requestedOperations.coerceAtMost(MAX_OPERATIONS)
+        val maximumOperations = operationLimit
+        if (maximumOperations !in 1..MAX_PRODUCTION_OPERATIONS ||
+            !allowLoss && maximumOperations > operationLimit(recipe.skill, training)) return reject(Reason.INVALID_REQUEST)
+        var limit = requestedOperations.coerceAtMost(maximumOperations)
         if (training) limit = minOf(limit,
-            ceil(remainingExperience / recipe.experience).coerceIn(1.0, MAX_OPERATIONS.toDouble()).toInt())
+            ceil(remainingExperience / recipe.experience).coerceIn(1.0, maximumOperations.toDouble()).toInt())
         val toolCost = recipe.tools.fold(0L) { total, id ->
             saturatingAdd(total, if ((owned[id] ?: 0L) > 0L) 0L else inputUnitPrices.getValue(id))
         }
@@ -132,7 +148,8 @@ object ProductionEconomics {
         }
         fun economicallyUseful(operations: Int): Boolean {
             val allowance = saturatingMultiply(saturatingAdd(output, permittedLoss), operations.toLong())
-            val cost = saturatingAdd(saturatingMultiply(input, operations.toLong()), toolCost)
+            val materialCost = saturatingMultiply(input, operations.toLong())
+            val cost = if (recipe.chargesToolCostsToBatch) saturatingAdd(materialCost, toolCost) else materialCost
             return if (training) cost <= allowance else cost < allowance
         }
         // Affordability is monotone; at most seven checks cover the complete one-hundred-operation limit.

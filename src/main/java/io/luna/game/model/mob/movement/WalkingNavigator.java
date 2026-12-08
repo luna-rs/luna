@@ -123,7 +123,8 @@ public class WalkingNavigator {
             cancel();
         }
         active = request;
-        mob.submitAction(new NavigationAction(mob, request));
+        mob.submitAction(request.isPlayerFollow() ? new PlayerFollowAction(mob, request) :
+                new NavigationAction(mob, request));
         return request.getPending();
     }
 
@@ -137,13 +138,28 @@ public class WalkingNavigator {
      * @return The pending navigation result.
      */
     public CompletableFuture<NavigationResult> navigate(Position position, boolean async) {
+        return navigate(position, null, async);
+    }
+
+    /**
+     * Navigates to a tile using the supplied pathfinder's traversal rules and the ordinary walking queue.
+     *
+     * @param position The exact position to navigate to.
+     * @param pathfinder The request's pathfinder, or {@code null} to use the default.
+     * @param async {@code true} to compute the path asynchronously.
+     * @return The pending navigation result.
+     */
+    public CompletableFuture<NavigationResult> navigate(Position position, GamePathfinder<Position> pathfinder,
+                                                        boolean async) {
         var request = NavigationRequest.builder(mob)
                 .async(async)
                 .continuous(false)
                 .policy(new InteractionPolicy(InteractionType.SIZE, 0))
-                .target(position)
-                .build();
-        return submit(request);
+                .target(position);
+        if (pathfinder != null) {
+            request.pathfinder(pathfinder);
+        }
+        return submit(request.build());
     }
 
     /**
@@ -219,6 +235,25 @@ public class WalkingNavigator {
      */
     public CompletableFuture<NavigationResult> follow(Mob mob) {
         return navigateBehind(mob, false, true);
+    }
+
+    /**
+     * Handles a player's Follow click by tracking the tile its target last walked off.
+     *
+     * @param target The player to follow.
+     * @return The pending navigation result.
+     */
+    public CompletableFuture<NavigationResult> followPlayer(Player target) {
+        if (!(mob instanceof Player) || mob == target || !mob.isAlive() || !target.isAlive() ||
+                !mob.getPosition().isViewable(target.getPosition())) {
+            return CompletableFuture.completedFuture(NavigationResult.DIDNT_REACH);
+        }
+        return submit(NavigationRequest.builder(mob)
+                .target(target)
+                .policy(InteractionPolicy.EQUAL_POSITION)
+                .continuous(true)
+                .playerFollow()
+                .build());
     }
 
     /**
@@ -498,7 +533,7 @@ public class WalkingNavigator {
                     if (isStale(start, request, generation)) {
                         return;
                     }
-                    mob.getWalking().replacePath(path);
+                    queue(start, path);
                 }, mob.getService().getGameExecutor());
         result.whenComplete((value, error) -> {
             if (result.isCancelled()) {
@@ -506,6 +541,22 @@ public class WalkingNavigator {
             }
         });
         return handleExceptions(destination, result);
+    }
+
+    /**
+     * Hands a computed path to the walking queue. A mob that walked on while the path was computed is no longer on
+     * the tile the path starts from, so the path is rejoined first.
+     *
+     * @param start The tile the path was computed from.
+     * @param path The path, or {@code null} if none was found.
+     */
+    private void queue(Position start, Deque<Position> path) {
+        WalkingQueue walking = mob.getWalking();
+        if (mob.getPosition().equals(start)) {
+            walking.replacePath(path);
+        } else {
+            walking.replaceDriftedPath(start, path);
+        }
     }
 
     /**
@@ -523,7 +574,7 @@ public class WalkingNavigator {
                 CompletableFuture.completedFuture(findInteractionPath(start, candidates, pathfinder));
         var result = search.thenAcceptAsync(path -> {
             if (!isStale(start, request, generation)) {
-                mob.getWalking().replacePath(path);
+                queue(start, path);
             }
         }, mob.getService().getGameExecutor());
         result.whenComplete((value, error) -> {

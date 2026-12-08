@@ -54,6 +54,9 @@
     { "id": "underground_pass_inner_south_bend", "pos": [2153, 4683, 1] },
     { "id": "underground_pass_inner_west_walkway", "pos": [2140, 4686, 1] },
     { "id": "underground_pass_outer_west_walkway", "pos": [2116, 4699, 1] },
-    { "id": "underground_pass_outer_south_west_bend", "pos": [2116, 4715, 1] }
+    { "id": "underground_pass_outer_south_west_bend", "pos": [2116, 4715, 1] },
+    { "id": "lava_maze_north_east_passage", "pos": [3104, 3876, 0] },
+    { "id": "lava_maze_north_passage", "pos": [3094, 3879, 0] },
+    { "id": "lava_maze_north_west_passage", "pos": [3084, 3876, 0] }
   ]
 }

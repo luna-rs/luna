@@ -1,8 +1,15 @@
 package game.bot.scripts
 
+import game.content.demonSlayer.Delrith
+import game.content.dwarfMulticannon.DwarfMulticannon
+import api.predef.ext.totalItemAmount
+
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.boss.BossTarget
 import api.bot.boss.BossReadiness
+import api.bot.boss.BossRecruitment
+import api.bot.boss.BossTripSupplies
 import api.bot.boss.BossFood
 import api.bot.boss.BossAttendance
 import api.bot.boss.BossEncounterLearning
@@ -11,6 +18,7 @@ import api.bot.boss.BossOutingTravel
 import api.bot.action.CombatLoadout
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotCombatMagic
+import api.bot.action.BotLootActionHandler
 import api.bot.action.BotPyramidTravel
 import api.bot.action.MagicOnlyCombat
 import api.bot.action.MagicSupplyPreparation
@@ -22,6 +30,7 @@ import api.bot.action.NpcPotionPolicy
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.waitFor
+import api.bot.script.BotGoals
 import api.bot.script.TargetingZonedBotScript
 import api.bot.social.CombatCampBehavior
 import api.bot.social.SocialBotScript
@@ -44,12 +53,14 @@ import game.skill.slayer.SlayerMaster
 import game.skill.slayer.SlayerTaskType
 import game.bot.scripts.combat.NpcSafespotCombat
 import game.bot.scripts.combat.WineTheftLesson
+import game.bot.scripts.combat.WildernessDefence
 import game.bot.scripts.skills.EctofuntusBotScript
 import game.combat.npcHooks.giantMole.GiantMole
 import game.combat.npcHooks.chaosElemental.ChaosElementalAttack
 import game.combat.spells.IbanStaff
 import game.combat.npcHooks.zygomite.Zygomites
 import game.combat.npcHooks.shades.MorttonShades
+import game.content.mortton.ShadeRewards
 import game.combat.npcHooks.wallBeast.WallBeasts
 import game.combat.npcHooks.mogre.Mogres
 import game.skill.firemaking.Firemaking
@@ -59,6 +70,7 @@ import api.bot.webwalk.walk.crossing.RopeEntranceCrossing
 import game.combat.npcHooks.giantMole.GiantMole.burrowing
 import engine.combat.prayer.CombatPrayer
 import io.luna.game.model.EntityState
+import io.luna.game.model.item.shop.Currency
 import game.skill.fishing.catchFish.Fish
 import game.skill.herblore.identifyHerb.Herb
 import game.skill.magic.Magic
@@ -126,7 +138,7 @@ import kotlin.time.Duration.Companion.minutes
  * position across the full lair. Their banking accepts group food through the shared boss-specific healing policy.
  * Remaining assignments share the same lifecycle: enclosed cave lights, worn specialist protection, cooler and
  * explosive stocks, source-native dormant-form attacks, exact wall-beast front tiles and owned Mogre throws.
- * Waterfall trips keep Glarial's amulet equipped; metal dragons retain owned antifire and stronger food.
+ * Metal dragon trips retain owned antifire and stronger food.
  *
  * Magic sessions switch to their saved spell's book at the Ancient altar before preparing equipment. Ancient Magicks requires
  * combat level 60, a compatible staff and owned rune supplies.
@@ -159,6 +171,8 @@ open class NpcCombatScript(bot: Bot,
     }
 
     internal var outingMembership: BossOutings.Member? = null
+    private var bossSupplies: BossTripSupplies? = null
+    private var bossSuppliesPrepared = false
     private var bossArrivalUntil = 0L
     private var bossCompanyEstablished = false
     private var leavingUnsupportedBoss = false
@@ -303,11 +317,11 @@ open class NpcCombatScript(bot: Bot,
          * Source-native entry and high-damage supplies are checked without inspecting camp occupancy.
          */
         internal fun campSuppliesOwned(bot: Bot, zone: SubZone): Boolean {
+            if (zone == SubZone.MORTTON_SURFACE) return MorttonSlayerSupplies.ownedReady(bot)
             if (zone == SubZone.CHAOS_ELEMENTAL_WILDERNESS && !ChaosElementalTrip.ready(bot)) return false
             if (zone == SubZone.ICE_QUEEN_LAIR && zone !in bot.subZones &&
                 (bot.mining.level < IceQueenRockSlide.LEVEL ||
                     Pickaxe.entries.none { bot.itemTracker.contains(it.id) })) return false
-            if (zone in WATERFALL_ZONES && !bot.itemTracker.contains(295)) return false
             if (zone == SubZone.BRIMHAVEN_UPPER_FIRE_GIANTS && zone !in bot.subZones &&
                 (bot.woodcutting.level < BrimhavenDungeonAccess.Vine.FIRST.level ||
                     Axe.entries.none { bot.woodcutting.level >= it.level && bot.itemTracker.contains(it.id) })) return false
@@ -321,7 +335,7 @@ open class NpcCombatScript(bot: Bot,
         }
 
         /**
-         * Waterfall chambers share the native worn Glarial amulet requirement; other equipment stays unchanged.
+         * Waterfall chambers share the same rope crossing.
          */
         private val WATERFALL_ZONES = setOf(SubZone.WATERFALL_FIRE_GIANTS_WEST, SubZone.WATERFALL_FIRE_GIANTS_EAST)
 
@@ -458,7 +472,8 @@ open class NpcCombatScript(bot: Bot,
          * Magic Dart staff and rune requirements. Salt demand is a standing stock target, independent of trip size.
          */
         internal fun slayerLoadout(bot: Bot, purpose: BotGearPurpose, task: SlayerTaskType?,
-                                   requested: CombatSpell? = null, nativeRules: Boolean = false): CombatLoadout? {
+                                   requested: CombatSpell? = null, nativeRules: Boolean = false,
+                                   trainingSkill: Int? = null): CombatLoadout? {
             if (nativeRules && task != null && bot.slayer.level < task.level) return null
             monsterEquipment(task, nativeRules).values.forEach { id ->
                 if (nativeRules) return@forEach
@@ -482,7 +497,8 @@ open class NpcCombatScript(bot: Bot,
             val loadout = CombatLoadout.find(bot, purpose, if (dart) CombatSpell.MAGIC_DART else requested,
                 requiredEquipment = equipment,
                 requiredAmmo = 4160.takeIf { restricted && purpose == BotGearPurpose.RANGED },
-                allowedWeapons = if (restricted && purpose == BotGearPurpose.MELEE) setOf(4158) else emptySet())
+                allowedWeapons = if (restricted && purpose == BotGearPurpose.MELEE) setOf(4158) else emptySet(),
+                trainingSkill = trainingSkill)
                 ?: return null
             return loadout.takeIf { acceptsSlayerLoadout(bot, purpose, task, it, nativeRules) }
         }
@@ -568,7 +584,14 @@ open class NpcCombatScript(bot: Bot,
                 val savedNames = data.get("names")?.takeUnless { it.isJsonNull }?.asJsonObject
                 savedNames?.entrySet()?.forEach { (zoneName, npcs) ->
                     val zone = SubZone.fromSavedName(zoneName) ?: return@forEach
-                    npcs.asJsonArray.forEach { builder.put(zone, it.asString) }
+                    val targets = npcs.asJsonArray.map { it.asString }.toSet()
+                    // Older ordinary outings saved cows alongside the hobgoblins here.
+                    if (zone == SubZone.CRAFTING_GUILD_COW_FIELD && slayerTask == null &&
+                        targets == setOf("Cow", "Cow calf", "Hobgoblin")) {
+                        builder.put(zone, "Hobgoblin")
+                    } else {
+                        builder.putAll(zone, targets)
+                    }
                 }
                 names = builder.build()
             }
@@ -662,6 +685,9 @@ open class NpcCombatScript(bot: Bot,
     /** Style selection happens after gear is equipped, and is retained until the next bank visit. */
     private var combatConfigured = false
 
+    /** The melee skill the bot was aiming for when its style was chosen, so a new aim chooses again. */
+    private var styledForAim: Int? = null
+
     private val magicTactics = BotCombatMagic(bot, handler)
     private var ibanRechargeQueued = false
 
@@ -689,8 +715,7 @@ open class NpcCombatScript(bot: Bot,
      * Access equipment is retained through initial gearing, bank deposits and saved-session restoration.
      */
     private val requiredCampGear =
-        (if (originalZones.any { it in WATERFALL_ZONES }) mapOf(Equipment.AMULET to 295) else emptyMap()) +
-        (if (SubZone.TROLLHEIM_MOUNTAIN_TROLLS in originalZones) mapOf(Equipment.BOOTS to 3105) else emptyMap())
+        if (SubZone.TROLLHEIM_MOUNTAIN_TROLLS in originalZones) mapOf(Equipment.BOOTS to 3105) else emptyMap()
 
     private val queenTrip: Boolean get() = SubZone.KALPHITE_QUEEN in originalZones
 
@@ -721,6 +746,13 @@ open class NpcCombatScript(bot: Bot,
      * Optional cannon supplies are selected once at each bank visit and never manufactured by this session.
      */
     private var cannonPrepared = false
+    private val trainingStyleSkill: Int?
+        get() = trainingGoal?.takeIf {
+            it == SKILL_ATTACK || it == SKILL_STRENGTH || it == SKILL_DEFENCE || it == SKILL_RANGED
+        }
+
+    private val allowsCannon: Boolean
+        get() = !queenTrip && !ownedCombatSuppliesOnly && !magicOnly && slayerTask == null && trainingStyleSkill == null
 
     private val socialCamp: Boolean get() = !queenTrip && !chaosTrip && activeZone != null && activeZone !in DRAGON_ZONES
 
@@ -786,16 +818,21 @@ open class NpcCombatScript(bot: Bot,
 
         bot.sendVarp(PersistentVarp.AUTO_RETALIATE, 1)
 
+        val boss = bossTarget
+        if (boss != null && !BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
+
         if (purpose == BotGearPurpose.MAGIC) {
             val spellbook = spell?.def?.spellbook ?: bot.spellbook
             if (!handler.combat.switchSpellbook(spellbook)) return false
             if (slayerTask == null && !prepareMagicSupplies()) return false
         }
-        loadout = (bossTarget?.let { BossReadiness.loadout(bot, it, groupBoss, purpose) }
-            ?: if (bossTarget == null) slayerLoadout(bot, purpose, encounterTask, spell,
-                monsterRequirement != null) else null) ?: return false
-        val boss = bossTarget
-        if (boss != null && !BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
+        if (boss != null && BossTripSupplies.supports(boss) && !bossSuppliesPrepared) {
+            if (!stockBossSupplies(boss)) return false
+            bossSuppliesPrepared = true
+        }
+        loadout = (boss?.let { BossReadiness.loadout(bot, it, groupBoss, purpose) }
+            ?: if (boss == null) slayerLoadout(bot, purpose, encounterTask, spell,
+                monsterRequirement != null, trainingStyleSkill) else null) ?: return false
         if (!resumed && boss != null && !BossReadiness.ready(bot, boss, groupBoss, purpose)) return false
         if (originalZones.any { zone -> boss?.zone != zone && !campSuppliesOwned(bot, zone) }) return false
         requiredCampGear.forEach { (slot, id) -> loadout!!.gear[slot] = id }
@@ -891,6 +928,19 @@ open class NpcCombatScript(bot: Bot,
      */
     private val antiDragonShield = item("Anti-dragon shield")
     override suspend fun onBankOpen(initial: Boolean) {
+        val boss = bossTarget
+        if (!initial && boss != null && BossTripSupplies.supports(boss) &&
+            !BossReadiness.ready(bot, boss, groupBoss, purpose)) {
+            if (!stockBossSupplies(boss) || (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll())) {
+                if (!isPaused()) stop()
+                return
+            }
+            loadout = BossReadiness.loadout(bot, boss, groupBoss, purpose)
+        }
+        if (allowsCannon && CannonBotSupport.canPrepare(bot, originalZones, purpose) &&
+            bot.totalItemAmount(DwarfMulticannon.CANNONBALL) < DwarfMulticannon.MAX_AMMO) {
+            CannonAmmoSupply.restock(bot, CannonBotSupport.ammoTarget(bot))
+        }
 
         if (purpose == BotGearPurpose.MAGIC && slayerTask == null) {
             if (!prepareMagicSupplies()) {
@@ -973,8 +1023,11 @@ open class NpcCombatScript(bot: Bot,
             return
         }
         val ammo = if (purpose == BotGearPurpose.RANGED) selected.gear[Equipment.AMMUNITION] ?: weapon else null
-        if (ammo != null) BotTradeIntentions.recordSupplies(bot,
-            listOf(Item(ammo, 100)), stockTarget = 1_000)
+        if (ammo != null) {
+            val rounds = listOf(Item(ammo, 100))
+            BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 1_000)
+            if (trainingGoal != null) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
+        }
         if (purpose == BotGearPurpose.RANGED) {
             if (ammo == null || (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory &&
                     !handler.banking.withdraw(Item(ammo, 500)))) {
@@ -1029,6 +1082,13 @@ open class NpcCombatScript(bot: Bot,
                 stop()
                 return
             }
+        } else if (SubZone.MORTTON_SURFACE in zones) {
+            if (!MorttonSlayerSupplies.withdraw(bot)) {
+                MorttonSlayerSupplies.requestFood(bot)
+                bot.log("Mort'ton food could not meet the trip's healing budget.")
+                stop()
+                return
+            }
         } else {
             val strongFood = originalZones.any { it in STRONG_FOOD_ZONES }
             if (strongFood) {
@@ -1048,8 +1108,7 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
-        if (!queenTrip) cannonPrepared = !ownedCombatSuppliesOnly && !magicOnly && slayerTask == null &&
-            CannonBotSupport.prepare(bot, originalZones, purpose)
+        cannonPrepared = allowsCannon && CannonBotSupport.prepare(bot, originalZones, purpose)
         if (!wieldAtBank(weapon, ammo, thrown) ||
             (slayerTask == SlayerTaskType.ZYGOMITE && !refillFungicide()) || !configureCombat()) {
             stop()
@@ -1060,6 +1119,22 @@ open class NpcCombatScript(bot: Bot,
             return
         }
         if (!queenTrip && !ownedCombatSuppliesOnly) prepareTripPotions()
+        if (groupBoss && boss != null && outingMembership == null && !isPaused() && !isTerminated()) {
+            outingMembership = BossOutings.joinOrCreate(bot, boss, BossRecruitment.meetingBank(bot, boss))
+            if (outingMembership == null) stop()
+        }
+    }
+
+    private suspend fun stockBossSupplies(boss: BossTarget): Boolean {
+        if (!BossReadiness.ready(bot, boss, groupBoss, purpose)) {
+            if (!BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
+            val supplies = bossSupplies ?: BossTripSupplies(bot).also { bossSupplies = it }
+            supplies.prepare(boss, groupBoss, purpose) { !isPaused() && !isTerminated() }
+        }
+        val ready = BossReadiness.ready(bot, boss, groupBoss, purpose)
+        if (ready) bossSupplies = null
+        else if (!isPaused()) bot.log("Boss supplies unavailable for ${boss.zone}.")
+        return ready
     }
 
     /**
@@ -1137,14 +1212,16 @@ open class NpcCombatScript(bot: Bot,
      */
     private suspend fun wieldAtBank(weapon: Int?, ammo: Int?, thrown: Boolean): Boolean {
         val shield = dragonTrip && bot.equipment.shield?.id != 1540
+        val unarmedTraining = trainingStyleSkill != null && weapon == null && bot.equipment.weapon != null
         val wield = listOfNotNull(weapon?.takeIf { bot.equipment.weapon?.id != it },
                                   ammo?.takeIf { it != weapon && bot.equipment.computeAmountForId(it) == 0 }) +
                 (requiredSlayerGear + requiredCampGear).filter { (slot, id) -> bot.equipment[slot]?.id != id }.values +
                 listOfNotNull(1540.takeIf { shield })
         val needsLight = (moleTrip && !GiantMoleTrip.carried(bot)) ||
             (darkCaveTrip && !GiantMoleTrip.lightCarried(bot))
-        if (wield.isEmpty() && !needsLight) return true
+        if (wield.isEmpty() && !needsLight && !unarmedTraining) return true
         if (!handler.widgets.clickCloseInterface()) return false
+        if (unarmedTraining && !handler.equipment.unequip(Equipment.WEAPON)) return false
         for (id in wield) {
             if (!handler.equipment.equip(id)) {
                 if (id == weapon) bot.preferences.addWantedItem(id, if (thrown) 1000 else 3)
@@ -1159,6 +1236,8 @@ open class NpcCombatScript(bot: Bot,
 
     override suspend fun onNewActiveZone(lastZone: SubZone?) {
         safespotCombat.release()
+        if (socialCamp) campBehavior.tick(activeZone)
+        if (activeZone == SubZone.MORTTON_SURFACE && !forceBanking) checkMorttonArrival()
         if (activeZone in DRAGON_ZONES && 1540 !in bot.equipment &&
             (1540 !in bot.inventory || !handler.equipment.equip(1540) || bot.equipment.weapon == null)) {
             stop()
@@ -1166,6 +1245,13 @@ open class NpcCombatScript(bot: Bot,
     }
 
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean {
+        if (zone == SubZone.MORTTON_SURFACE) {
+            if (!MorttonSlayerSupplies.hasArrivalFood(bot)) return false
+            tactics.stopAttending()
+            val arrived = super.travelToWorkZone(zone, bank)
+            if (arrived && isActionSafe() && !isPaused() && !isTerminated()) checkMorttonArrival()
+            return arrived
+        }
         val missing = travelTools(bot, listOf(zone)).filterNot { bot.inventory.contains(it) }
         if (missing.any { !bot.itemTracker.contains(it.id) } || !bot.inventory.hasSpaceForAll(missing)) {
             missing.forEach { bot.preferences.addWantedItem(it.id, 3) }
@@ -1195,10 +1281,20 @@ open class NpcCombatScript(bot: Bot,
             }
         }
         if (zone in CombatCoordinator.additionalBigBoneZones ||
-            zone in CombatCoordinator.hillGiantCamps && WildernessLocatableController.levelAt(zone.inside) > 0) {
+            (zone in CombatCoordinator.hillGiantCamps || zone in CombatCoordinator.hobgoblinCamps) &&
+            WildernessLocatableController.levelAt(zone.inside) > 0) {
             return handler.webWalkTo(zone, attempts = 2, bank = bank, fallback = false)
         }
         return super.travelToWorkZone(zone, bank)
+    }
+
+    /**
+     * Heads back to restock if the approach leaves too little healing to start the assignment.
+     */
+    private suspend fun checkMorttonArrival() {
+        if (MorttonSlayerSupplies.readyOnArrival(bot)) return
+        bot.log("Arrived in Mort'ton without enough health or food to start fighting.")
+        forceBanking = true
     }
     // todo auto bury bones after each kill
     // todo use potions, etc. when available and needed
@@ -1346,13 +1442,12 @@ open class NpcCombatScript(bot: Bot,
         if (needsFinishingReach(focus)) safespotCombat.release()
         if (safespotCombat.isHolding && !safespotCombat.maintain(focus, activeZone) {
                 isActionSafe() && !forceBanking && acceptsAssignment(focus!!) && prepareCombat() &&
-                    bot.combat.checkMultiCombat(focus) && (!socialCamp || campBehavior.acceptsTarget(focus!!))
+                    checkCombatAvailability(focus!!) && (!socialCamp || campBehavior.acceptsTarget(focus!!))
             }) return true
         if (bot.combat.target == focus && bot.actions.contains(CombatAction::class.java)) {
             return false
         }
-        if (!bot.combat.checkMultiCombat(focus)) {
-            if (socialCamp) campBehavior.lost(focus!!)
+        if (!checkCombatAvailability(focus!!)) {
             lastOptions.clear()
             if (bot.combat.lastCombatWith is Npc && bot.combat.inCombat() &&
                 (!queenTrip || canAttack(bot.combat.lastCombatWith as Npc))) {
@@ -1368,15 +1463,17 @@ open class NpcCombatScript(bot: Bot,
 
     override suspend fun onAssignFocus(newFocus: Npc): Boolean {
         if ((queenTrip || moleTrip) && !canAttack(newFocus)) return false
-        val allowed = acceptsAssignment(newFocus) && bot.combat.checkMultiCombat(newFocus)
-        if (socialCamp) {
-            if (!allowed) campBehavior.lost(newFocus)
-            if (!campBehavior.acceptsTarget(newFocus)) return false
-        }
-        if (!allowed) {
+        if (!acceptsAssignment(newFocus) || !checkCombatAvailability(newFocus)) {
             bot.log("Rejected combat target id=${newFocus.id} at ${newFocus.position}: multi-combat check failed.")
+            return false
         }
-        return allowed
+        return !socialCamp || campBehavior.acceptsTarget(newFocus)
+    }
+
+    private fun checkCombatAvailability(target: Npc): Boolean {
+        if (bot.combat.checkMultiCombat(target)) return true
+        if (socialCamp) campBehavior.lost(target)
+        return false
     }
 
     override val targetSearchTimeout: Duration
@@ -1431,7 +1528,7 @@ open class NpcCombatScript(bot: Bot,
         val allowed = {
             isActionSafe() && !forceBanking && acceptsAssignment(target) && prepareCombat() &&
                 (!moleTrip || canAttack(target)) &&
-                bot.combat.checkMultiCombat(target) && (!socialCamp || campBehavior.acceptsTarget(target)) &&
+                checkCombatAvailability(target) && (!socialCamp || campBehavior.acceptsTarget(target)) &&
                 (!nativeInteraction || target.spawnCount == life &&
                     (target.id == expectedId || active != null && target.id == active && target.combat.target === bot))
         }
@@ -1487,6 +1584,7 @@ open class NpcCombatScript(bot: Bot,
 
     // todo static set of valid npcs
     private fun canAttack(npc: Npc): Boolean {
+        if (npc.baseId == Delrith.DEMON && (npc.id != npc.baseId || !Delrith.canFight(bot))) return false
         if (exclusiveNpcIds?.contains(npc.id) == false) return false
         if (unsupportedFocus != null && !companyAvailable &&
             (npc !== unsupportedFocus || npc.spawnCount != unsupportedSpawn)) return false
@@ -1522,7 +1620,10 @@ open class NpcCombatScript(bot: Bot,
      * Determines if the bot should pick up [item] after a kill.
      */
     protected open fun isLoot(item: GroundItem): Boolean {
-        return TreasureTrailBotScript.wantsClue(bot, item.id) || item is DeathGroundItem || item.id in ALL_LOOT_ITEMS.value
+        return item.id == Currency.COINS.id || item is DeathGroundItem || handler.loot.isRecoveryOrWanted(item) ||
+            (slayerTask == SlayerTaskType.SHADE && item.id in ShadeRewards.remains) ||
+            TreasureTrailBotScript.wantsClue(bot, item.id) || ChampionsChallengeBotScript.wantsScroll(bot, item.id) ||
+            item.id in ALL_LOOT_ITEMS.value
     }
 
     /**
@@ -1531,7 +1632,7 @@ open class NpcCombatScript(bot: Bot,
     protected open fun buryLootedBones(): Boolean = true
 
     /**
-     * Collects eligible drops in shared recovery, wanted-item and guide-value order, checking actual capacity per drop.
+     * Collects training loot using the monster-combat priorities, checking actual capacity per drop.
      * Supply checks still run between attempts; an item that will not fit cannot hide a later compatible stack.
      */
     protected suspend fun lootItems() {
@@ -1545,7 +1646,7 @@ open class NpcCombatScript(bot: Bot,
             forceBanking = true
         }
         val groundItems = world.locator.findViewableItems(bot) { isLoot(it) && it.isVisibleTo(bot) }
-        for (item in handler.loot.ordered(groundItems)) {
+        for (item in handler.loot.ordered(groundItems, BotLootActionHandler.Purpose.NPC_COMBAT)) {
             if (!isActionSafe() || forceBanking || !assignmentActive()) return
             if (!isLoot(item)) continue
             if (!handler.loot.canPickup(item)) continue
@@ -1580,7 +1681,7 @@ open class NpcCombatScript(bot: Bot,
                 BossFood.carriedHealing(bot, BossTarget.KBD, groupBoss) <= 0)) {
             forceBanking = true
         }
-        if (!tactics.check()) {
+        if (!tactics.check() || activeZone == SubZone.MORTTON_SURFACE && !MorttonSlayerSupplies.hasCombatFood(bot)) {
             forceBanking = true
         }
         if (!ownedCombatSuppliesOnly && !forceBanking) {
@@ -1628,7 +1729,7 @@ open class NpcCombatScript(bot: Bot,
         }
         if (chaosTrip && !forceBanking && !restoreChaosGear()) return true
         if (!queenTrip) {
-            campBehavior.tick(activeZone, focus)
+            campBehavior.tick(activeZone)
             if (campBehavior.holdingConversation && duration < 60.seconds) duration = 60.seconds
             return false
         }
@@ -1750,6 +1851,12 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return false
         }
+        if (!magicOnly && WildernessDefence.attackingPlayer(bot) != null) {
+            // A player attacking the bot is answered by the combat reflex, the way a player turns from the monster.
+            bot.combat.target = null
+            bot.reflex.isDisableCombatReflex = false
+            return false
+        }
         val opponent = bot.combat.lastCombatWith
         if (slayerTask != null && bot.combat.inCombat() && opponent != null &&
             (opponent !is Npc || !acceptsAssignment(opponent))) {
@@ -1817,7 +1924,11 @@ open class NpcCombatScript(bot: Bot,
         val selected = loadout ?: return purpose == BotGearPurpose.MELEE
         val weapon = selected.gear[Equipment.WEAPON]
         if (weapon == null && bot.equipment.weapon != null) {
-            stop()
+            if (trainingStyleSkill != null) {
+                combatConfigured = false
+                forceBanking = true
+                bot.combat.target = null
+            } else stop()
             return false
         }
         if (weapon != null && bot.equipment.weapon?.id != weapon) {
@@ -1878,7 +1989,9 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return false
         }
-        if (!combatConfigured || bot.combat.weapon.styleDef !in allowed) {
+        val aim = BotGoals.meleeAim(bot)
+        if (!combatConfigured || bot.combat.weapon.styleDef !in allowed || aim != styledForAim) {
+            styledForAim = aim
             bot.combat.weapon.changeStyle(selectCombatStyle(allowed).button)
             combatConfigured = true
         }
@@ -1889,7 +2002,7 @@ open class NpcCombatScript(bot: Bot,
         -1 -> BotCombatActionHandler.trainingPurposeEligible(bot, purpose)
         in 0..6 -> BotCombatActionHandler.wantsToTrain(bot, goal!!) && when (purpose) {
             BotGearPurpose.MAGIC -> goal == SKILL_MAGIC || goal == SKILL_HITPOINTS
-            BotGearPurpose.RANGED -> goal == SKILL_RANGED || goal == SKILL_HITPOINTS
+            BotGearPurpose.RANGED -> goal == SKILL_RANGED || goal == SKILL_DEFENCE || goal == SKILL_HITPOINTS
             BotGearPurpose.MELEE -> goal in setOf(SKILL_ATTACK, SKILL_STRENGTH, SKILL_DEFENCE, SKILL_HITPOINTS)
             else -> false
         }
@@ -1911,6 +2024,9 @@ open class NpcCombatScript(bot: Bot,
     }
 
     private fun selectCombatStyle(styles: List<CombatStyleDefinition>): CombatStyleDefinition {
+        trainingStyleSkill?.let { skill ->
+            styles.firstOrNull { it.exp.size == 1 && skill in it.exp }?.let { return it }
+        }
         if (queenTrip) {
             val weapon = bot.equipment.weapon?.id?.let(::equipDef)
             return styles.maxBy { weapon?.getBonus(it.bonus.index) ?: 0 }
@@ -1922,6 +2038,12 @@ open class NpcCombatScript(bot: Bot,
         fun getDefaultStyle(): CombatStyleDefinition {
             return if (bot.personality.isIntelligent && randBoolean() && bot.strength.staticLevel < 99)
                 styles.firstOrNull { it.exp.contains(Skill.STRENGTH) } ?: styles.random() else styles.random()
+        }
+
+        // A bot working toward a melee level mostly trains that skill alone.
+        val aim = BotGoals.meleeAim(bot)
+        if (aim != null && rand(bot.memory.goals.focus())) {
+            styles.firstOrNull { it.exp.size == 1 && aim in it.exp }?.let { return it }
         }
 
         // Intelligent bots are more likely to use the controlled style.

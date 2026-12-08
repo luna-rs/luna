@@ -23,6 +23,7 @@ enum class SpecialLadder(val ladder: Position, val destination: Position) {
 
     // Brimstail's cave, Tree Gnome Stronghold.
     BRIMSTAIL_CAVE(ladder = Position(2409, 9818), destination = Position(2410, 3421)),
+    GRAND_TREE_FOUNDATIONS(ladder = Position(2463, 9897), destination = Position(2464, 3497)),
 
     // Phoenix Gang hideout, Varrock.
     PHOENIX_GANG_UP(ladder = Position(3244, 9783), destination = Position(3244, 3382)),
@@ -40,6 +41,9 @@ enum class SpecialLadder(val ladder: Position, val destination: Position) {
     WIZARDS_TOWER_DOWN(ladder = Position(3104, 3162), destination = Position(3104, 9576)),
     WIZARDS_TOWER_UP(ladder = Position(3103, 9576), destination = Position(3105, 3162)),
 
+    // Glarial's tomb, back to the surface beside the memorial.
+    GLARIALS_TOMB_UP(ladder = Position(2556, 9844), destination = Position(2558, 3443)),
+
     // Observatory dungeon.
     OBSERVATORY_DUNGEON_DOWN(ladder = Position(2444, 3191), destination = Position(2420, 9459)),
     OBSERVATORY_DUNGEON_UP(ladder = Position(2420, 9460), destination = Position(2444, 3192)),
@@ -50,7 +54,7 @@ enum class SpecialLadder(val ladder: Position, val destination: Position) {
     ENTRANA_DUNGEON(ladder = Position(2820, 3374), destination = Position(2822, 9774)),
 
     // Lady Lumbridge at Port Sarim (Dragon Slayer).
-    LADY_LUMBRIDGE_DOWN(ladder = Position(3049, 3208, 1), destination = Position(3047, 9640, 1)),
+    LADY_LUMBRIDGE_DOWN(ladder = Position(3049, 3208, 1), destination = Position(3047, 9640, 3)),
     LADY_LUMBRIDGE_UP_1(ladder = Position(3049, 9640, 1), destination = Position(3047, 3207, 1)),
     LADY_LUMBRIDGE_UP_2(ladder = Position(3049, 9640, 2), destination = Position(3047, 3207, 1)),
     LADY_LUMBRIDGE_UP_3(ladder = Position(3049, 9640, 3), destination = Position(3047, 3207, 1)),
@@ -61,6 +65,14 @@ enum class SpecialLadder(val ladder: Position, val destination: Position) {
     // Brimhaven Agility Arena.
     AGILITY_ARENA_DOWN(ladder = Position(2809, 3194), destination = Position(2805, 9589, 3)),
     AGILITY_ARENA_UP(ladder = Position(2805, 9590, 3), destination = Position(2808, 3193)),
+
+    // Ape Atoll's escape footbridge and the two towers overlooking the ravine.
+    APE_ATOLL_FOOTBRIDGE_UP(ladder = Position(2803, 2734), destination = Position(2803, 2733, 2)),
+    APE_ATOLL_FOOTBRIDGE_DOWN(ladder = Position(2803, 2734, 2), destination = Position(2803, 2735)),
+    APE_ATOLL_WEST_TOWER_UP(ladder = Position(2713, 2766), destination = Position(2713, 2767, 2)),
+    APE_ATOLL_WEST_TOWER_DOWN(ladder = Position(2713, 2766, 2), destination = Position(2713, 2767)),
+    APE_ATOLL_EAST_TOWER_UP(ladder = Position(2729, 2766), destination = Position(2729, 2767, 2)),
+    APE_ATOLL_EAST_TOWER_DOWN(ladder = Position(2729, 2766, 2), destination = Position(2729, 2767)),
 
     // Rellekka, Swensen's maze (The Fremennik Trials).
     SWENSEN_MAZE_DOWN(ladder = Position(2644, 3657), destination = Position(2631, 10004)),
@@ -112,6 +124,7 @@ enum class SpecialLadder(val ladder: Position, val destination: Position) {
 
     // Ladders out to the trapdoor above.
     CHAMPIONS_GUILD_UP(ladder = Position(3190, 9758, 1), destination = Position(3190, 3356)),
+    CHAMPIONS_ARENA_UP(ladder = Position(3183, 9758), destination = Position(3185, 9758)),
     CANIFIS_CELLAR_UP(ladder = Position(3477, 9846), destination = Position(3494, 3464)),
     WEREWOLF_AGILITY_COURSE_UP(ladder = Position(3549, 9864), destination = Position(3543, 3462)),
     ECTOFUNTUS_UP(ladder = Position(3668, 9888, 3), destination = Position(3653, 3519)),

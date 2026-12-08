@@ -1,17 +1,24 @@
 package io.luna.game;
 
+import api.bot.script.BotAim;
 import com.google.common.base.Stopwatch;
+import io.luna.Luna;
+import io.luna.game.GameSettings.PasswordStrength;
 import io.luna.game.LogoutService.LogoutRequest;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.MobDeathAction;
 import io.luna.game.model.mob.Player;
+import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.persistence.PlayerData;
+import io.luna.net.client.GameClient;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -45,6 +52,20 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
     private static final Duration FORCE_LOGOUT_THRESHOLD = Duration.ofMinutes(1);
 
     /**
+     * Snapshot of the exact detached world session and its credentials for reconnect authentication.
+     *
+     * @author lare96
+     */
+    public record ReconnectTarget(Player player, GameClient previousClient, LogoutRequest request,
+                                  String passwordHash, long passwordRevision, byte[] runtimePassword) {
+
+        @Override
+        public String toString() {
+            return "ReconnectTarget[username=" + player.getUsername() + "]";
+        }
+    }
+
+    /**
      * Container for a logout attempt.
      * <p>
      * Holds the player and a completion latch so other systems can wait until the logout (and save) has finished.
@@ -57,9 +78,24 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
         private final Player player;
 
         /**
+         * The disconnected client if the logout started as an involuntary transport loss.
+         */
+        private final GameClient detachedClient;
+
+        /**
          * Absolute timestamp at which this request will time out and be forced to complete.
          */
         private Instant timeoutAt;
+
+        /**
+         * Once a detached fight is retained, keep it through brief gaps in combat until this deadline.
+         */
+        private boolean retainFight;
+
+        /**
+         * A death while detached ends the reconnect opportunity, even after the death action finishes.
+         */
+        private boolean reconnectRevoked;
 
         /**
          * Completion latch used by callers that must block until logout/save completes.
@@ -72,14 +108,29 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
          * @param player The player.
          */
         public LogoutRequest(Player player) {
+            this(player, null, null);
+        }
+
+        /**
+         * Creates a logout request for a specific connection.
+         *
+         * @param player The current world player.
+         * @param detachedClient The transport that disconnected involuntarily, or {@code null}.
+         * @param deadline The retained deadline after a failed reconnect, or {@code null}.
+         */
+        public LogoutRequest(Player player, GameClient detachedClient, Instant deadline) {
             this.player = player;
+            this.detachedClient = detachedClient;
+            timeoutAt = deadline;
         }
 
         /**
          * Arms the timeout deadline for this request.
          */
         private void setTimeout() {
-            timeoutAt = Instant.now().plus(FORCE_LOGOUT_THRESHOLD);
+            if (timeoutAt == null) {
+                timeoutAt = Instant.now().plus(FORCE_LOGOUT_THRESHOLD);
+            }
         }
 
         /**
@@ -138,6 +189,7 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
 
         // Removing the player clears the death action, so the items would never drop.
         if (player.getActions().first(MobDeathAction.class) != null) {
+            request.reconnectRevoked = true;
             return false;
         }
 
@@ -146,8 +198,87 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
             return true;
         }
 
+        if (request.detachedClient != null && !request.reconnectRevoked && player.isAlive() &&
+                request.detachedClient.isDetachedForReconnect()) {
+            // Keep an involuntarily disconnected fight going without calling the manual logout hook.
+            if (request.retainFight || player.getCombat().isLogoutBlocked() ||
+                    player.getControllers().getPrimary().retainOnDisconnect()) {
+                request.retainFight = true;
+                return request.isTimeout();
+            }
+            if (player.isLocked()) {
+                return request.isTimeout();
+            }
+        }
         return (player.getControllers().checkLogout() && !player.isLocked() && !player.getCombat().isLogoutBlocked())
                 || request.isTimeout();
+    }
+
+    /**
+     * Finds the exact pending involuntary logout for an authenticated reconnect attempt. Game-thread only.
+     *
+     * @param username The canonical account name.
+     * @return The current reconnect target, or {@code null} if it cannot be resumed.
+     */
+    public ReconnectTarget findReconnectTarget(String username) {
+        LogoutRequest request = pending.get(username);
+        if (!canReconnect(username, request)) {
+            return null;
+        }
+        Player player = request.player;
+        byte[] runtimePassword = null;
+        if (Luna.settings().game().passwordStrength() == PasswordStrength.NONE) {
+            String password = player.getPassword();
+            if (password == null) {
+                return null;
+            }
+            runtimePassword = password.getBytes(StandardCharsets.UTF_8);
+        }
+        return new ReconnectTarget(player, request.detachedClient, request,
+                player.getHashedPassword(), player.getPasswordRevision(), runtimePassword);
+    }
+
+    /**
+     * Claims an authenticated player's exact pending logout and reattaches its live world state.
+     * The replacement connection must be holding outgoing game packets. Game-thread only.
+     *
+     * @param target The session and credentials snapshot accepted by the authentication worker.
+     * @param replacement The freshly authenticated client.
+     * @return Whether the new client took ownership of the live session.
+     */
+    public boolean attachReconnect(ReconnectTarget target, GameClient replacement) {
+        Player player = target.player();
+        String username = player.getUsername();
+        LogoutRequest request = target.request();
+        if (!replacement.getChannel().isActive() || !canReconnect(username, request) ||
+                request.player != player || request.detachedClient != target.previousClient() ||
+                !player.isPasswordChangeCurrent(target.passwordRevision()) ||
+                !Objects.equals(player.getHashedPassword(), target.passwordHash()) ||
+                !pending.remove(username, request)) {
+            return false;
+        }
+        replacement.retainReconnectDeadline(request.timeoutAt);
+        try {
+            player.reattachClient(target.previousClient(), replacement);
+        } catch (RuntimeException | Error failure) {
+            pending.putIfAbsent(username, request);
+            throw failure;
+        }
+        request.complete();
+        return true;
+    }
+
+    private boolean canReconnect(String username, LogoutRequest request) {
+        if (request == null || request.detachedClient == null || request.reconnectRevoked || request.isTimeout() ||
+                saves.containsKey(username)) {
+            return false;
+        }
+        Player player = request.player;
+        Instant unban = player.getUnbanInstant();
+        return world.getPlayerMap().get(username) == player && player.getClient() == request.detachedClient &&
+                request.detachedClient.isDetachedForReconnect() && player.isAlive() &&
+                player.getActions().first(MobDeathAction.class) == null &&
+                (unban == null || Instant.now().isAfter(unban));
     }
 
     @Override
@@ -157,18 +288,22 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
         request.player.getOverlays().closeWindows();
         // Never persist a coordinate in recyclable instance space, including forced logout timeouts.
         if (request.player.getDynamicMap() != null) request.player.getDynamicMap().remove(request.player);
+        if (request.player instanceof Bot bot) BotAim.logout(bot);
         PlayerData saveData = request.player.createSaveData();
 
         // Flush any buffered outbound reads and writes before disconnect/removal.
         request.player.getClient().releasePendingMessages();
 
+        if (saveData != null) {
+            world.getPersistenceService().journalLogout(saveData);
+            saves.put(username, request);
+        }
+
         // Remove player from the world immediately (game thread).
         world.getPlayers().remove(request.player);
 
         if (saveData != null) {
-            // Mark save pending and dispatch async persistence work.
-            saves.put(username, request);
-            startWorker(username, request, saveData);
+            startWorker(username, request);
         } else {
             // No persistence required (or could not be generated); treat as complete.
             request.complete();
@@ -185,24 +320,21 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
     }
 
     /**
-     * Dispatches an asynchronous save on the worker pool and completes the request when finished.
-     * <p>
-     * On completion, the request is removed from {@link #saves} and {@link LogoutRequest#complete()} is invoked
-     * so waiters can proceed.
+     * Dispatches the retained snapshot to the worker pool. A failed write is recovered by persistence before the
+     * next login or offline mutation can load the account.
      *
      * @param username Username being saved.
      * @param request Logout request context.
-     * @param saveData Snapshot of persistence data to write.
      */
-    private void startWorker(String username, LogoutRequest request, PlayerData saveData) {
+    private void startWorker(String username, LogoutRequest request) {
         workers.submit(() -> {
             try {
                 Stopwatch timer = Stopwatch.createStarted();
-                world.getPersistenceService().write(username, saveData);
+                world.getPersistenceService().recoverSave(username);
                 logger.debug("Finished saving {}'s data (took {}ms).",
                         username, box(timer.elapsed().toMillis()));
             } catch (Exception e) {
-                logger.error("Issue servicing {}'s logout request!", username, e);
+                logger.error("Could not save {} on logout. The snapshot is retained for recovery.", username, e);
             } finally {
                 saves.remove(username);
                 request.complete();
@@ -217,11 +349,11 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
      * @return {@code true} if a logout request or save is in-flight.
      */
     public boolean isSavePending(String username) {
-        return saves.containsKey(username) || hasRequest(username);
+        return hasRequest(username) || saves.containsKey(username);
     }
 
     /**
-     * Blocks until any pending logout/save for {@code username} has completed.
+     * Blocks until any pending logout and its initial save attempt have finished.
      * <p>
      * This is used to guarantee persistence ordering (e.g., preventing login during a save window).
      *

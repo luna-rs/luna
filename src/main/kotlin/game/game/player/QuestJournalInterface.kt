@@ -14,6 +14,11 @@ class QuestJournalInterface(private val title: String) : StandardInterface(8134)
     companion object {
 
         /**
+         * Inline formatting codes interpreted by the revision 377 client.
+         */
+        private val INLINE_FORMATTING = Regex("@[a-z0-9]{3}@")
+
+        /**
          * The title line id.
          */
         const val TITLE_LINE = 8144
@@ -61,13 +66,23 @@ class QuestJournalInterface(private val title: String) : StandardInterface(8134)
     }
 
     /**
-     * Adds a line to be displayed.
+     * Adds text to the journal. Authored line breaks start new centered rows and carry the inline formatting forward.
      */
     fun addLine(obj: Any) {
-        if (size == 100) {
+        val rows = if (obj is String && '\n' in obj) {
+            var formatting = ""
+            obj.split('\n').map { row ->
+                val styled = formatting + row
+                formatting += INLINE_FORMATTING.findAll(row).joinToString("") { it.value }
+                styled
+            }
+        } else {
+            listOf(obj)
+        }
+        if (size + rows.size > 100) {
             throw IllegalStateException("Maximum lines reached! (100)")
         }
-        lines.add(obj)
+        lines.addAll(rows)
     }
 
     /**

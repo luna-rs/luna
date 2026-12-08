@@ -118,7 +118,7 @@ class PvmEating(private val bot: Bot) {
      */
     suspend fun check(fight: PvmFight?): Boolean {
         val now = bot.world.currentTick
-        bot.attendingUntil = now + ATTENTION_TICKS
+        attend()
         val hp = bot.health
         if (hp <= 0) {
             return true
@@ -131,6 +131,13 @@ class PvmEating(private val bot: Bot) {
             eatingBeforeRestock = false
         }
         return fed
+    }
+
+    /**
+     * Keeps the food reflex idle while an encounter manages its own eating decisions.
+     */
+    fun attend() {
+        bot.attendingUntil = bot.world.currentTick + ATTENTION_TICKS
     }
 
     /**

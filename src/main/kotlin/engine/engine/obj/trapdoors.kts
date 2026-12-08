@@ -4,6 +4,9 @@ import api.predef.*
 import api.predef.ext.*
 import engine.obj.TrapdoorLanding.Companion.BELOW
 import engine.obj.TrapdoorLanding.Companion.floorsDown
+import game.content.grandTree.GrandTree
+import game.content.grandTree.GrandTreeScenes
+import game.obj.entrances.Entrances
 import game.obj.entrances.MournerBasement
 import game.player.Sound
 import game.skill.Skills
@@ -372,17 +375,17 @@ object1(MournerBasement.CLOSED) {
 }
 
 // Tree Gnome Stronghold, the trapdoors into the Grand Tree's tunnels (The Grand Tree). They swing open as they're used.
-object1(2446) {
+object1(GrandTree.KING_TRAPDOOR) {
     plr.animation(BEND_DOWN)
     plr.playSound(Sound.DOOR_OPEN)
-    change(gameObject, 2445, 6)
+    change(gameObject, GrandTree.OPEN_TRAPDOOR, 6)
     climbDown(plr, BELOW.from(gameObject.position, plr.position), message = null, bend = false, delay = 2)
 }
-object1(2444) {
-    plr.animation(BEND_DOWN)
+object1(GrandTree.TRAPDOOR) {
     plr.playSound(Sound.DOOR_OPEN)
-    change(gameObject, 2445, 5)
-    climbDown(plr, Position(2491, 9864), message = null, bend = false, delay = 2)
+    change(gameObject, GrandTree.OPEN_TRAPDOOR, 5)
+    Entrances.travel(plr, GrandTree.tunnelLanding, delay = 2, animation = 827,
+        onArrival = GrandTreeScenes::tunnelEntry)
 }
 
 // Lumbridge, the H.A.M. Hideout. Its lock has to be picked, and it only opens for whoever picked it.

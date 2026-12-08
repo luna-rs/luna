@@ -1,5 +1,6 @@
 package api.bot.webwalk.plan
 
+import api.bot.webwalk.model.BankDefinition
 import api.bot.webwalk.model.Requirements
 
 /**
@@ -19,16 +20,18 @@ import api.bot.webwalk.model.Requirements
  * @property teleportSpends What each of the [usableTeleports] uses up, keyed by teleport id, which the planner counts
  * against [items] and [charges] so that a trip doesn't use more of them than the bot has. A teleport that isn't here uses up
  * nothing.
+ * @property avoided Ground that the bot would rather not walk over, which the planner goes around when it can.
  *
  * @author Hydrozoa
  */
-class CapabilitySnapshot(val skillLevels: Map<Int, Int> = emptyMap(),
-                         val items: Map<Int, Int> = emptyMap(),
-                         val flags: Set<String> = emptySet(),
-                         val wildernessLevel: Int = 0,
-                         val usableTeleports: Set<String> = emptySet(),
-                         val charges: Map<String, Int> = emptyMap(),
-                         val teleportSpends: Map<String, Spend> = emptyMap()) {
+data class CapabilitySnapshot(val skillLevels: Map<Int, Int> = emptyMap(),
+                              val items: Map<Int, Int> = emptyMap(),
+                              val flags: Set<String> = emptySet(),
+                              val wildernessLevel: Int = 0,
+                              val usableTeleports: Set<String> = emptySet(),
+                              val charges: Map<String, Int> = emptyMap(),
+                              val teleportSpends: Map<String, Spend> = emptyMap(),
+                              val avoided: AvoidedGround = AvoidedGround.NONE) {
 
     companion object {
 
@@ -48,6 +51,11 @@ class CapabilitySnapshot(val skillLevels: Map<Int, Int> = emptyMap(),
      */
     val coins: Int
         get() = items[COINS] ?: 0
+
+    /**
+     * Whether the bot meets the quest gate for [bank], if it has one.
+     */
+    fun canUseBank(bank: BankDefinition): Boolean = bank.questBank?.flag?.let { it in flags } ?: true
 
     /**
      * Determines if the bot meets requirements.

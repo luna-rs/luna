@@ -3,6 +3,7 @@ run.bat
 /data/game/bots/items/economy/prices.json
 data/archives
 /data/game/saved_players
+/data/game/save_recovery.json*
 /data/game/bots/saved_bots
 /data/game/bots/login_requests.json
 /data/game/bots/webwalk/banks.jsonc
@@ -20,6 +21,7 @@ data/archives
 /bin/
 /out/
 /data/game/minigames/party_room/items.json
+/data/game/world/seasonal_event_waves.json
 
 ### Gradle ###
 .gradle
@@ -102,3 +104,5 @@ gradle-app.setting
 /data/game/bots/logs/
 
 /data/game/bots/clans.json
+
+/data/net/ip-address-migration.lock

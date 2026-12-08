@@ -61,11 +61,12 @@ class PlayerTradeAdvertisementParser(private val resolveItems: (String) -> IntAr
      * Distinguishes ordinary conversation from a new sales advertisement whose invalid clauses withdraw old terms.
      * A recognized but empty sale returns an empty list; unrelated chat returns `null`.
      */
-    fun parseAdvertisement(text: String): List<PlayerTradeAdvertisement>? {
+    fun parseAdvertisement(text: String, allowed: () -> Boolean = { true }): List<PlayerTradeAdvertisement>? {
         if (text.length > MAX_MESSAGE_LENGTH || text.any { it == '\n' || it == '\r' }) return null
         val normalized = text.lowercase(Locale.ROOT).trim().replace(SPACES, " ")
         val direction = if (SELLING.containsMatchIn(normalized)) Direction.SELL else Direction.BUY
         val prefix = (if (direction == Direction.SELL) SELLING else BUYING).find(normalized) ?: return null
+        if (!allowed()) return null
         val result = ArrayList<PlayerTradeAdvertisement>()
         for (clause in normalized.substring(prefix.range.last + 1).split(SEPARATORS)) {
             for (offer in parseOffers(clause, direction)) {

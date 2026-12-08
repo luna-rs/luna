@@ -139,6 +139,7 @@ class CutLogBotScript(
      * Enqueues a single forward stage before stock exhaustion cancels this coroutine.
      */
     private fun queueContinuation() {
+        if (!allowsLegacyContinuation()) return
         if (!produced || continued || isPaused() || isTerminated() || productionRetriesExhausted() || !isActionSafe()) return
         val remaining = remainingDuration()
         if (remaining <= Duration.ZERO) return

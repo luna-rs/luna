@@ -485,6 +485,15 @@ enum class SubZone(
         area = SimpleBoxArea.of(3152, 9870, 3245, 9919),
         parent = { VARROCK }),
 
+    /**
+     * The Varrock Sewer passage with the mind and body rune spawns.
+     */
+    VARROCK_SEWERS_RUNES(
+        inside = Position(3224, 9910),
+        entrance = VARROCK_SEWERS.entrance,
+        area = SimpleBoxArea.of(3223, 9909, 3227, 9911, 0),
+        parent = { VARROCK }),
+
     //todo SKELETAL_WYVERNS(inside = Position())3060, 9553 |3022, 9537, 3071, 9558
     KARAMJA_DUNGEON(
         inside = Position(2856, 9570),
@@ -585,6 +594,14 @@ enum class SubZone(
     EDGEVILLE_MONASTERY(
         inside = Position(3051, 3482),
         area = SimpleBoxArea.of(3041, 3480, 3062, 3509),
+        parent = { EDGEVILLE }),
+
+    /**
+     * The upstairs east room with both monk robe spawns.
+     */
+    EDGEVILLE_MONASTERY_ROBES(
+        inside = Position(3058, 3487, 1),
+        area = SimpleBoxArea.of(3057, 3486, 3059, 3490, 1),
         parent = { EDGEVILLE }),
 
     /**
@@ -709,6 +726,14 @@ enum class SubZone(
         inside = Position(3109, 3164),
 
         area = SimpleBoxArea.of(3090, 3143, 3127, 3177),
+        parent = { DRAYNOR }),
+
+    /**
+     * The upper floor of the Wizards' Tower where the armoured wizard takes commissions.
+     */
+    WIZARDS_TOWER_ARMOUR(
+        inside = Position(3104, 3161, 1),
+        area = SimpleBoxArea.of(3100, 3156, 3113, 3166, 1),
         parent = { DRAYNOR }),
 
     /**
@@ -1039,6 +1064,14 @@ enum class SubZone(
         parent = { WILDERNESS }, bankZone = { EDGEVILLE }),
 
     /**
+     * The steel platebody spawn in the Lava Maze.
+     */
+    LAVA_MAZE_STEEL_PLATEBODY(
+        inside = Position(3085, 3859),
+        area = SimpleBoxArea.of(3083, 3857, 3087, 3861, 0),
+        parent = { WILDERNESS }, bankZone = { EDGEVILLE }),
+
+    /**
      * Six hill giants below the staircase in the northwestern Wilderness.
      */
     DEEP_WILDERNESS_DUNGEON_HILL_GIANTS(
@@ -1070,6 +1103,38 @@ enum class SubZone(
         entrance = EDGEVILLE_DUNGEON_MINE.entrance,
         area = SimpleBoxArea.of(3115, 9867, 3130, 9883),
         parent = { VARROCK }),
+
+    /**
+     * The northern hobgoblin tunnel in the Asgarnian Ice Dungeon.
+     */
+    ASGARNIAN_DUNGEON_HOBGOBLINS(
+        inside = Position(3014, 9593),
+        area = SimpleBoxArea.of(3004, 9586, 3024, 9600),
+        parent = { PORT_SARIM }, bankZone = { DRAYNOR }),
+
+    /**
+     * The coastal hobgoblins west of the Crafting Guild.
+     */
+    CRAFTING_GUILD_HOBGOBLINS(
+        inside = Position(2907, 3287),
+        area = SimpleBoxArea.of(2899, 3280, 2911, 3300),
+        parent = { FALADOR }),
+
+    /**
+     * The hobgoblins around the Wilderness mine.
+     */
+    WILDERNESS_HOBGOBLIN_MINE(
+        inside = Position(3092, 3758),
+        area = SimpleBoxArea.of(3069, 3736, 3113, 3779),
+        parent = { WILDERNESS }, bankZone = { EDGEVILLE }),
+
+    /**
+     * The eastern Wilderness hobgoblins north of the hill giants.
+     */
+    EAST_WILDERNESS_HOBGOBLINS(
+        inside = Position(3298, 3682),
+        area = SimpleBoxArea.of(3287, 3673, 3311, 3691),
+        parent = { WILDERNESS }, bankZone = { EDGEVILLE }),
 
     /**
      * The yew trees north of Varrock Palace. Intended for money making woodcutters.
@@ -2590,6 +2655,14 @@ enum class SubZone(
         parent = { RELLEKKA }),
 
     /**
+     * The Rellekka streets and buildings where Skulgrimen, Sigli and Peer make armour.
+     */
+    RELLEKKA_ARMOUR_MAKERS(
+        inside = Position(2640, 3676),
+        area = SimpleBoxArea.of(2627, 3647, 2670, 3701, 0),
+        parent = { RELLEKKA }),
+
+    /**
      * Miscellania's market, containing two fish stalls and one vegetable stall.
      */
     MISCELLANIA_MARKET_STALLS(
@@ -3139,8 +3212,15 @@ enum class SubZone(
         parent = { RELLEKKA }),
 
     /**
-     * The western Waterfall Dungeon chamber, containing three fire giants. Its arrival remains in this room,
-     * and trips keep Glarial's amulet equipped.
+     * Six walkable snape grass spawns near Jarvald's landing on Waterbirth Island.
+     */
+    WATERBIRTH_SNAPE_GRASS(
+        inside = Position(2546, 3763),
+        area = SimpleBoxArea.of(2539, 3750, 2554, 3766, 0),
+        parent = { RELLEKKA }),
+
+    /**
+     * The western Waterfall Dungeon chamber, containing three fire giants. Its arrival remains in this room.
      */
     WATERFALL_FIRE_GIANTS_WEST(
         inside = Position(2567, 9888),
@@ -3148,8 +3228,7 @@ enum class SubZone(
         parent = { ARDOUGNE }),
 
     /**
-     * The eastern Waterfall Dungeon chamber, containing seven fire giants. Its arrival remains in this room,
-     * and trips keep Glarial's amulet equipped.
+     * The eastern Waterfall Dungeon chamber, containing seven fire giants. Its arrival remains in this room.
      */
     WATERFALL_FIRE_GIANTS_EAST(
         inside = Position(2578, 9892),
@@ -3376,9 +3455,16 @@ enum class SubZone(
      * @return Why [bot] can't get in, or `null` if nothing stops it.
      */
     fun entryBlocker(bot: Bot): String? = when (this) {
+        LAVA_MAZE_STEEL_PLATEBODY ->
+            if (!bot.preferences.isSkiller && bot.personality.isConfident) null
+            else "Lava Maze equipment runs need a confident combat account"
+
         EAST_WILDERNESS_HILL_GIANTS, LAVA_MAZE_HILL_GIANTS, DEEP_WILDERNESS_DUNGEON_HILL_GIANTS,
         DEEP_WILDERNESS_DUNGEON_FIRE_GIANTS, WILDERNESS_MOSS_GIANTS ->
             if (bot.personality.isConfident) null else "Wilderness giant camps need a confident personality"
+
+        WILDERNESS_HOBGOBLIN_MINE, EAST_WILDERNESS_HOBGOBLINS ->
+            if (bot.personality.isConfident) null else "Wilderness hobgoblin camps need a confident personality"
 
         MOSS_GIANT_ISLAND ->
             if (this !in bot.subZones && bot.agility.level < AgilityShortcut.MOSS_GIANT_ROPE.level)
@@ -3402,9 +3488,6 @@ enum class SubZone(
             else -> null
         }
 
-        WATERFALL_FIRE_GIANTS_WEST, WATERFALL_FIRE_GIANTS_EAST ->
-            if (!bot.itemTracker.contains(295)) "the Waterfall entrance needs Glarial's amulet" else null
-
         else -> null
     }
 
@@ -3415,7 +3498,6 @@ enum class SubZone(
         get() = when (this) {
             TAVERLEY_DUNGEON_ZAMORAK_MONKS, TAVERLY_BLACK_DEMONS, TAVERLY_HELLHOUND,
             TAVERLY_DUNGEON_BLUE_DRAGONS -> TaverleyJailDoor.DUSTY_KEY_GATE.key
-            WATERFALL_FIRE_GIANTS_WEST, WATERFALL_FIRE_GIANTS_EAST -> 295
             KALPHITE_WORKERS, KALPHITE_SOLDIERS, KALPHITE_GUARDIANS ->
                 api.bot.webwalk.walk.crossing.RopeEntranceCrossing.ROPE
             EDGEVILLE_DUNGEON_MINE, EDGEVILLE_DUNGEON_HILL_GIANTS,

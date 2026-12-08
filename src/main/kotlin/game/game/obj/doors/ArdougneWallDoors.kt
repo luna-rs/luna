@@ -30,8 +30,7 @@ import io.luna.net.msg.out.RemoveObjectMessageWriter
  * is reconstructed because the original opening choreography is unrecovered. Like the Barrows tunnel doors,
  * private chunk updates hide the four leaves during passage and restore them for that player afterward; world
  * objects and collision remain intact, allowing concurrent players to own their separate opening visuals.
- * TODO Restore Biohazard completion admission when that quest is implemented. Its temporary waiver charges no
- * fare and grants no quest progress, items or rewards.
+ * The crossing is available independently of Biohazard.
  *
  * @author lare96
  */

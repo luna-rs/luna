@@ -4,6 +4,7 @@ import api.bot.Suspendable.delay
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.PkCombatObservations
 import api.bot.action.PkLoadoutPreparation
+import api.bot.isRealBot
 import engine.bot.coordinator.PkCoverage
 import engine.bot.coordinator.PkRuneRestocking
 import engine.bot.coordinator.ScavengingCoordinator
@@ -11,6 +12,7 @@ import engine.bot.event.BotEventParticipant
 import api.bot.action.PkClanPolicy
 import api.bot.script.BotScript
 import api.bot.social.BotSocialInteractions
+import api.bot.social.BotWildernessLures
 import api.bot.script.BotScriptData
 import api.bot.script.recentEscape
 import api.bot.webwalk.plan.BankAccess
@@ -18,6 +20,8 @@ import api.bot.zone.SubZone
 import api.predef.*
 import api.predef.ext.*
 import engine.bot.gear.BotGearPurpose
+import engine.bot.speech.BotReactionSpeechPool
+import engine.bot.speech.BotReactionSpeechPool.ReactionSpeech
 import com.google.common.collect.ImmutableList
 import com.google.gson.JsonObject
 import engine.controllers.Controllers.inWilderness
@@ -31,6 +35,7 @@ import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.SkullIcon
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotPkPreference.Purpose
+import io.luna.game.model.mob.bot.speech.BotSpeech
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -158,6 +163,11 @@ class PkBotScript(bot: Bot, val duration: Duration,
      * Shared PK bot constants.
      */
     companion object {
+
+        /**
+         * How long a patrol that ran out of the Wilderness waits before going back in.
+         */
+        private val REENTRY_HOLD = 1.minutes
 
         internal fun forEvent(bot: Bot, participant: BotEventParticipant, area: PkPatrolArea): PkBotScript =
             PkBotScript(bot, Duration.ZERO, soloClanOuting = true, purpose = Purpose.VALUE).apply {
@@ -643,6 +653,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
     private fun permitsPursuit(target: Player, clanReady: Boolean? = null): Boolean {
         if (isRestocking() || System.currentTimeMillis() >= expireAt) return false
         if (isAvoidedStalledTarget(target) && !combatPolicy.canRetaliateAgainst(target)) return false
+        if (huntsLuredTarget(target)) return clan.wearingCape()
         if (!allowsHuntingAt(bot.position) || !allowsHuntingAt(target.position)) return false
         if (clan.enabled) {
             if (!clan.wearingCape()) return false
@@ -653,9 +664,22 @@ class PkBotScript(bot: Bot, val duration: Duration,
         }
         if (!isGenericSession()) return true
         if (isKindGenericSession()) return target.skullIcon != SkullIcon.NONE ||
-            observations.canProtectAgainst(target) || combatPolicy.canRetaliateAgainst(target)
-        return !bot.personality.isUncertain || combatPolicy.canRetaliateAgainst(target)
+            observations.canProtectAgainst(target) || combatPolicy.canRetaliateAgainst(target) || avenges(target)
+        return !bot.personality.isUncertain || combatPolicy.canRetaliateAgainst(target) || avenges(target)
     }
+
+    /**
+     * Whether the bot holds a grudge against [target] that it acts on when a patrol runs into them. A grudge only
+     * widens who a GENERIC patrol may start on and who is picked first; the bot never travels to find anyone.
+     * Event fights and skillers are left out.
+     */
+    private fun avenges(target: Player): Boolean = event == null && !bot.preferences.isSkiller &&
+        bot.memory.people.holdsGrudge(target.username)
+
+    /**
+     * The players this patrol has already told why it is after them.
+     */
+    private val revengeSaid = HashSet<String>()
 
     /**
      * Gives patrol a minute to choose another opponent after a fight made no attack progress.
@@ -741,10 +765,12 @@ class PkBotScript(bot: Bot, val duration: Duration,
      * Non-kind uncertain bots only retaliate. Other non-kind bots can initiate, with vulnerability preference
      * applied separately unless they are stupidly confident. Clan sessions challenge other capes and witnessed
      * friendly initiators, requiring their own cape and an online clanmate unless this is a solo outing.
+     * Any GENERIC bot may start on a player it holds a grudge against.
      */
     internal fun wantsToAttack(target: Player): Boolean = wantsToAttack(target, null)
 
     private fun wantsToAttack(target: Player, clanReady: Boolean?): Boolean {
+        if (huntsLuredTarget(target)) return true
         if (clan.apparentAlly(target) && !observations.canDefendClanAgainst(target)) return false
         return when (purpose) {
             Purpose.SKILL -> BotCombatActionHandler.isPkParticipant(target)
@@ -753,12 +779,20 @@ class PkBotScript(bot: Bot, val duration: Duration,
                 (clanReady ?: clanReadyToHunt()) &&
                 insidePatrolArea(bot.position) && insidePatrolArea(target.position) &&
                 (!clan.apparentAlly(target) || observations.canDefendClanAgainst(target))
-            Purpose.GENERIC -> if (isKindGenericSession()) observations.canProtectAgainst(target) ||
+            Purpose.GENERIC -> avenges(target) || if (isKindGenericSession()) observations.canProtectAgainst(target) ||
                 (target.skullIcon != SkullIcon.NONE && !target.combat.inCombat() && target.combat.target == null)
                 else !bot.personality.isUncertain && !bot.preferences.isSkiller
             else -> false
         }
     }
+
+    /**
+     * Revealed victims are local opportunities for any ordinary PK outing. Native range, visibility, combat
+     * ownership, kit, and risk are checked by the usual selection and combat paths.
+     */
+    internal fun huntsLuredTarget(target: Player): Boolean = event == null && bot.isRealBot() &&
+        !bot.isEventBot && !bot.preferences.isSkiller && purpose != null && target !== bot &&
+        BotWildernessLures.isHunted(target)
 
     /**
      * Records only attack starts visible during this session; a later damage impact supplies no new evidence.
@@ -779,6 +813,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
      * Preserves ordinary patrol ordering for reckless challengers. Other non-kind GENERIC bots prefer visible
      * vulnerability, while kind bots prioritize a witnessed victim's aggressor over ordinary skull challenges.
      * This ranks an already legal candidate list; it never grants permission to interfere in single combat.
+     * Outside a clan outing, a player the bot holds a grudge against comes before everyone else.
      */
     internal fun orderTargets(targets: List<Player>): List<Player> = when {
         clan.clanOuting -> {
@@ -792,7 +827,8 @@ class PkBotScript(bot: Bot, val duration: Duration,
         isGenericSession() && !bot.personality.isStupidlyConfident && !bot.personality.isUncertain ->
             targets.sortedByDescending { combatPolicy.pkTargetVulnerability(it, observations.isFleeing(it)) }
         else -> targets
-    }
+    }.let { ordered -> if (clan.clanOuting) ordered else ordered.sortedByDescending(::avenges) }
+        .let { ordered -> if (ordered.any(::huntsLuredTarget)) ordered.sortedByDescending(::huntsLuredTarget) else ordered }
 
     /**
      * Cooperates with nearby clanmates during a multi fight. Losing the old focus can expose a replacement at
@@ -977,7 +1013,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
     private fun canSearchWhileTravelling(): Boolean = huntingTravel && isRunning() &&
         bot.scriptStack.current() === this && preparationState == PreparationState.READY &&
         System.currentTimeMillis() < expireAt && mayStartFight() && isActionSafe() && !bot.combat.inCombat() &&
-        bot.combat.target == null && bot.inWilderness() && insidePatrolArea(bot.position)
+        bot.combat.target == null && bot.inWilderness()
 
     /**
      * More intelligent hunters notice nearby opportunities sooner, ranging from eight to four game cycles.
@@ -1004,7 +1040,9 @@ class PkBotScript(bot: Bot, val duration: Duration,
         travelSearchOffset = (offset + count) % nearby.size
         val local = List(count) { nearby[(offset + it) % nearby.size] }
         val clanReady = !clan.clanOuting || clanReadyToHunt()
-        val eligible = local.filter { permitsPursuit(it, clanReady) && wantsToAttack(it, clanReady) &&
+        val ordinaryHuntingArea = insidePatrolArea(bot.position)
+        val eligible = local.filter { (ordinaryHuntingArea || huntsLuredTarget(it)) &&
+            permitsPursuit(it, clanReady) && wantsToAttack(it, clanReady) &&
             combatPolicy.canAttackWildernessPlayer(it) }
         if (eligible.isEmpty() || !patrolReady() || !riskAffordable()) return null
         return orderTargets(eligible).firstOrNull()
@@ -1014,16 +1052,25 @@ class PkBotScript(bot: Bot, val duration: Duration,
      * Shares ordinary patrol eligibility with travel handoff, including a fresh native legality and risk check.
      */
     private fun checkTarget(other: Player): Boolean = other !== bot && allowsPursuit(other) &&
-        wantsToAttack(other) && combatPolicy.canAttackWildernessPlayer(other)
+        wantsToAttack(other) && combatPolicy.canAttackWildernessPlayer(other) &&
+        (!huntsLuredTarget(other) || patrolReady())
 
     private fun queueFight(target: Player) {
         val participant = event
-        val fight = if (participant == null) CombatBotScript(bot, target, pkSession = this) else {
-            if (!participant.canStart()) return
-            eventFightQueued = true
-            CombatBotScript(bot, target, pkSession = this, allowPlayerRetargeting = false,
-                targetAllowed = { participant.canStart() ||
-                    (bot.combat.inCombat() && bot.combat.lastCombatWith === target) })
+        if (avenges(target) && revengeSaid.add(target.username)) {
+            BotReactionSpeechPool.take(bot, ReactionSpeech.REVENGE)?.let { bot.speechStack.pushHead(BotSpeech(it, 0)) }
+        }
+        val fight = when {
+            participant != null -> {
+                if (!participant.canStart()) return
+                eventFightQueued = true
+                CombatBotScript(bot, target, pkSession = this, allowPlayerRetargeting = false,
+                    targetAllowed = { participant.canStart() ||
+                        (bot.combat.inCombat() && bot.combat.lastCombatWith === target) })
+            }
+            huntsLuredTarget(target) -> CombatBotScript(bot, target, pkSession = this, allowPlayerRetargeting = false,
+                targetAllowed = { BotWildernessLures.isHunted(target) && levelAt(bot.position) > 0 })
+            else -> CombatBotScript(bot, target, pkSession = this)
         }
         bot.scriptStack.pushHead(fight)
     }
@@ -1202,6 +1249,12 @@ class PkBotScript(bot: Bot, val duration: Duration,
             } else if (attacker is Player) {
                 if (event != null && (!mayStartFight() || !checkTarget(attacker))) return true
                 bot.log("Player attacker detected. Pushing CombatBotScript for $attacker")
+                if (event == null && WildernessDefence.attackingPlayer(bot) === attacker) {
+                    // Defending itself is not a hunt: answer the way any bot does, outside the patrol's rules.
+                    bot.scriptStack.pushHead(CombatBotScript(bot, attacker, WildernessDefence.respond(bot, attacker),
+                        WildernessDefence.defenceSession(this, attacker)))
+                    return true
+                }
                 queueFight(attacker)
                 return true
             }
@@ -1330,6 +1383,12 @@ class PkBotScript(bot: Bot, val duration: Duration,
      */
     internal suspend fun enterWild(): Boolean {
         if (!riskAffordable() || !clan.wearingCape() || !clanCanHunt()) return false
+        val escape = bot.recentEscape
+        if (!bot.inWilderness() && event == null && escape != null &&
+            System.currentTimeMillis() - escape.time < REENTRY_HOLD.inWholeMilliseconds) {
+            // A bot that just ran out of the Wilderness catches its breath before going back in.
+            return false
+        }
         if (!bot.inWilderness() || !insidePatrolArea(bot.position)) {
             val anchor = patrolDestination?.takeUnless { bot.recentEscape?.avoids(it) == true } ?: when {
                 isGroupOuting() -> selectPatrolDestination()
@@ -1344,8 +1403,14 @@ class PkBotScript(bot: Bot, val duration: Duration,
             patrolDestination = anchor
 
             bot.log("Bot is outside hunting area. Walking to entry anchor $anchor")
-            val reached = if (isGroupOuting()) walkHuntingRoute(anchor, PkClanPolicy.FOLLOW_RADIUS, fallback = false)
+            val radius = if (isGroupOuting()) PkClanPolicy.FOLLOW_RADIUS else 0
+            var reached = if (isGroupOuting()) walkHuntingRoute(anchor, radius, fallback = false)
                 else walkHuntingRoute(anchor, fallback = event == null)
+            if (!reached && !huntingTravelInterrupted && !bot.inWilderness()) {
+                // The hunting route spends only carried coins, so a bot that banked them behind a paid exit (the Shilo
+                // Village cart) has no way out. It tries once more with its banked coins for fares, outside the race.
+                reached = handler.webWalkTo(anchor, radius = radius, bank = BankAccess.COINS, fallback = false)
+            }
             if (!reached && !huntingTravelInterrupted) {
                 if (event == null) PkCoverage.live.recordFailure(bot, PkCoverage.Failure.TRAVEL)
                 patrolDestination = null

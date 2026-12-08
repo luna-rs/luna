@@ -35,15 +35,16 @@ class CombatCampBehavior(private val script: NpcCombatScript, private val accept
     private var availableToChatAt = 0L
     private var poorSince = -1L
     private var lastKill = 0L
-    private var watched: Npc? = null
-    private var watchedLife = -1
     private val lostLives = linkedMapOf<Npc, Int>()
+    private val recentLosses = ArrayDeque<Long>(LOSSES_TO_LEAVE)
     private var irritation = 0.0
     private var crowded = false
     private var rival: Player? = null
     private var rivalUntil = 0L
     private var partner: Player? = null
     private var talkedUntil = 0L
+    /** The tick this camp was last looked after. A longer gap means the bot was away, and that time doesn't count. */
+    private var lastTick = -1L
 
     val tone: Tone get() = when {
         mean -> Tone.MEAN
@@ -56,7 +57,7 @@ class CombatCampBehavior(private val script: NpcCombatScript, private val accept
     val holdingConversation: Boolean get() = !mean && bot.personality.kindness >= 0.5 &&
         now < talkedUntil && partner?.let { nearby(it) } == true
 
-    fun tick(currentZone: SubZone?, focus: Npc?) {
+    fun tick(currentZone: SubZone?) {
         if (currentZone == null) {
             // A pause clears the script's active zone briefly. Keep this camp's timing until the bot leaves it.
             close()
@@ -70,32 +71,28 @@ class CombatCampBehavior(private val script: NpcCombatScript, private val accept
             nextSample = now
             nextSpeech = now + Random.nextLong(60, 150)
             irritation = 0.0
-            watched = null
             lostLives.clear()
             rival = null
             crowded = false
+        } else if (lastTick >= 0 && now - lastTick > AWAY_TICKS) {
+            // Back from a bank trip or a pause: only time spent here counts, and the camp is looked at afresh.
+            val away = now - lastTick
+            if (poorSince >= 0) poorSince += away
+            lastKill += away
+            crowded = false
+            nextSample = now
         }
+        lastTick = now
         BotConversations.tick(bot)
         if (!script.canSocialize()) return
         if (now >= rivalUntil || rival?.let { !nearby(it) } == true) rival = null
-        if (now >= nextSample) {
-            nextSample = now + 10
-            observe(focus)
-        }
+        sampleIfDue()
         if (now >= nextSpeech) converse()
     }
 
-    private fun observe(focus: Npc?) {
-        val previous = watched
-        if (previous != null && previous.spawnCount == watchedLife && !previous.isAlive) {
-            lastKill = now
-            irritation = (irritation - 0.8).coerceAtLeast(0.0)
-            watched = null
-        }
-        if (focus?.isAlive == true && bot.combat.target === focus) {
-            watched = focus
-            watchedLife = focus.spawnCount
-        }
+    private fun sampleIfDue() {
+        if (now < nextSample) return
+        nextSample = now + 10
         val npcs = bot.world.locator.findViewableNpcs(bot) {
             it.isAlive && bot.isWithinDistance(it, 12) && accepts(it)
         }
@@ -105,7 +102,7 @@ class CombatCampBehavior(private val script: NpcCombatScript, private val accept
         }
         val free = npcs.count { owner(it) == null }
         crowded = players.isNotEmpty() && free <= maxOf(1, players.size / 2)
-        if (crowded && now - lastKill >= 30) {
+        if (crowded && now - lastKill >= KILL_GRACE_TICKS) {
             if (poorSince < 0) poorSince = now
             irritation = (irritation + 0.18 * (0.5 + bot.personality.confidence)).coerceAtMost(12.0)
         } else {
@@ -123,8 +120,22 @@ class CombatCampBehavior(private val script: NpcCombatScript, private val accept
         if (lostLives[npc] == npc.spawnCount) return
         lostLives[npc] = npc.spawnCount
         if (lostLives.size > 32) lostLives.remove(lostLives.keys.first())
+        if (recentLosses.size == LOSSES_TO_LEAVE) recentLosses.removeFirst()
+        recentLosses.addLast(now)
         irritation = (irritation + 1.0).coerceAtMost(12.0)
         if (mean && Random.nextDouble() < 0.45) antagonize(competitor)
+    }
+
+    /**
+     * Resets camp pressure when native combat credits this bot with a kill in its camp.
+     */
+    internal fun creditedKill(npc: Npc) {
+        val area = zone?.area ?: return
+        if (npc.basePosition !in area && npc.position !in area) return
+        lastKill = now
+        poorSince = -1L
+        recentLosses.clear()
+        irritation = (irritation - 0.8).coerceAtLeast(0.0)
     }
 
     /** Polite bots share occupied monsters even in multi; mean bots use legal attack opportunities immediately. */
@@ -152,7 +163,18 @@ class CombatCampBehavior(private val script: NpcCombatScript, private val accept
     }
 
     fun shouldLeave(): Boolean {
-        if (!crowded || poorSince < 0 || holdingConversation || bot.combat.inCombat()) return false
+        if (holdingConversation || bot.combat.inCombat()) return false
+        if (recentLosses.size == LOSSES_TO_LEAVE && now - recentLosses.first() <= LOSS_WINDOW_TICKS &&
+            now - lastKill >= KILL_GRACE_TICKS && zone?.area?.contains(bot) == true) {
+            sampleIfDue()
+            if (crowded) {
+                bot.log("Leaving crowded camp after losing ${recentLosses.size} recent targets.")
+                return true
+            }
+        }
+
+        // A bot just back has not looked at the camp yet; what it saw before it went away is out of date.
+        if (!crowded || poorSince < 0 || lastTick < 0 || now - lastTick > AWAY_TICKS) return false
         val intelligence = bot.personality.intelligence
         val seconds = when {
             mean -> 150 + 150 * bot.personality.confidence
@@ -301,11 +323,19 @@ class CombatCampBehavior(private val script: NpcCombatScript, private val accept
 
     fun close() {
         BotConversations.cancel(bot)
+        recentLosses.clear()
         partner = null
         talkedUntil = 0L
     }
 
     companion object : BotChatHandler {
+        private const val LOSSES_TO_LEAVE = 3
+        private const val LOSS_WINDOW_TICKS = 150L
+        private const val KILL_GRACE_TICKS = 30L
+
+        /** A gap between camp ticks longer than this, 30 seconds, means the bot was away from the camp. */
+        private const val AWAY_TICKS = 50L
+
         // Only deadlines are shared. Participants and conversations remain owned by their normal script/speech state.
         private val nextCampConversation = EnumMap<SubZone, Long>(SubZone::class.java)
         private val hello = Regex("\\b(hi|hey|hello|sup|yo)\\b")

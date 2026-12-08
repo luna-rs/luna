@@ -5,6 +5,8 @@ import game.bot.scripts.trading.NativeProductionSaleScript
 import game.bot.scripts.BarrowsBotScript.BarrowsData
 import game.bot.scripts.trading.BuyStoreBargainBotScript
 import game.bot.scripts.trading.BuyStoreBargainBotScript.Companion.BargainData
+import game.bot.scripts.trading.BuyHerbloreSecondaryBotScript
+import game.bot.scripts.trading.BuyHerbloreSecondaryBotScript.SecondaryPurchaseData
 
 import game.bot.scripts.skills.FarmingBotScript
 import game.bot.scripts.skills.FarmingBotScript.Companion.FarmingData
@@ -74,6 +76,10 @@ import game.bot.scripts.skills.BuryBoneBotScript
 import game.bot.scripts.skills.BuryBoneBotScript.Companion.BoneData
 import game.bot.scripts.skills.EctofuntusBotScript
 import game.bot.scripts.skills.EctofuntusBotScript.EctofuntusData
+import game.bot.scripts.skills.MorttonPrayerBotScript
+import game.bot.scripts.skills.MorttonPrayerBotScript.MorttonData
+import game.bot.scripts.skills.PrayerPurchaseBotScript
+import game.bot.scripts.skills.PrayerPurchaseBotScript.PurchaseData
 import game.bot.scripts.skills.SuperheatItemBotScript
 import game.bot.scripts.skills.SuperheatItemBotScript.Companion.SuperheatItemData
 import game.bot.scripts.skills.EnchantJewelleryBotScript
@@ -92,6 +98,8 @@ import game.bot.scripts.skills.CookFoodBotScript
 import game.bot.scripts.skills.CookFoodBotScript.Companion.CookFoodData
 import game.bot.scripts.skills.CraftArmorBotScript
 import game.bot.scripts.skills.CraftArmorBotScript.Companion.CraftArmorData
+import game.bot.scripts.skills.CommissionArmourBotScript
+import game.bot.scripts.skills.CommissionArmourBotScript.Companion.CommissionData
 import game.bot.scripts.skills.CraftRuneBotScript
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.CraftRuneData
 import game.bot.scripts.skills.MakePotteryBotScript
@@ -162,6 +170,7 @@ import game.bot.scripts.ToggleLightBotScript.Companion.LightData
 import game.bot.scripts.RepairGatheringToolBotScript.Companion.RepairData
 import game.bot.scripts.OpenCrystalChestBotScript.Companion.ChestData
 import game.bot.scripts.FillWaterBotScript.Companion.FillWaterData
+import game.bot.scripts.JoinDragonShieldBotScript.Companion.DragonShieldData
 import game.bot.scripts.MakeCrystalKeyBotScript.Companion.CrystalKeyData
 import game.bot.scripts.skills.StringJewelleryBotScript.Companion.JewelleryData
 import game.bot.scripts.skills.StringBowBotScript.Companion.StringBowData
@@ -187,6 +196,9 @@ on(ServerLaunchEvent::class) {
     BotScamSpeechPool.load()
     val scriptManager = world.botManager.scriptManager
     scriptManager.addScript<BargainData>(BuyStoreBargainBotScript::class) { bot, data -> BuyStoreBargainBotScript(bot, data) }
+    scriptManager.addScript<SecondaryPurchaseData>(BuyHerbloreSecondaryBotScript::class) {
+        bot, data -> BuyHerbloreSecondaryBotScript(bot, data)
+    }
     scriptManager.addScript<NativeProductionSaleScript.SaleData>(NativeProductionSaleScript::class) { bot, data ->
         NativeProductionSaleScript(bot, data)
     }
@@ -237,6 +249,9 @@ on(ServerLaunchEvent::class) {
     scriptManager.scriptMap["game.bot.scripts.skills.SpinFlaxBotScript"] =
         scriptManager.scriptMap.getValue(SpinTextileBotScript::class.qualifiedName!!)
     scriptManager.addScript<CraftArmorData>(CraftArmorBotScript::class) { bot, data -> CraftArmorBotScript(bot, data) }
+    scriptManager.addScript<CommissionData>(CommissionArmourBotScript::class) { bot, data ->
+        CommissionArmourBotScript(bot, data)
+    }
     scriptManager.addScript<StarterLeatherBotScript.BatchData>(StarterLeatherBotScript::class) { bot, data ->
         StarterLeatherBotScript(bot, data)
     }
@@ -253,6 +268,7 @@ on(ServerLaunchEvent::class) {
     scriptManager.addScript<UnfPotionData>(MakeUnfPotionBotScript::class) { bot, data -> MakeUnfPotionBotScript(bot, data) }
     scriptManager.addScript<JewelleryData>(StringJewelleryBotScript::class) { bot, data -> StringJewelleryBotScript(bot, data) }
     scriptManager.addScript<CrystalKeyData>(MakeCrystalKeyBotScript::class) { bot, data -> MakeCrystalKeyBotScript(bot, data) }
+    scriptManager.addScript<DragonShieldData>(JoinDragonShieldBotScript::class) { bot, data -> JoinDragonShieldBotScript(bot, data) }
     scriptManager.addScript<AssemblyData>(AssembleFoodBotScript::class) { bot, data -> AssembleFoodBotScript(bot, data) }
     scriptManager.addScript<CutFoodData>(CutFoodBotScript::class) { bot, data -> CutFoodBotScript(bot, data) }
     scriptManager.addScript<DoughData>(MakeDoughBotScript::class) { bot, data -> MakeDoughBotScript(bot, data) }
@@ -292,7 +308,9 @@ on(ServerLaunchEvent::class) {
     scriptManager.addScript<AmmunitionData>(FletchAmmunitionBotScript::class) { bot, data -> FletchAmmunitionBotScript(bot, data) }
     scriptManager.addScript<OgreFletchingData>(OgreFletchingBotScript::class) { bot, data -> OgreFletchingBotScript(bot, data) }
     scriptManager.addScript<BoneData>(BuryBoneBotScript::class) { bot, data -> BuryBoneBotScript(bot, data) }
+    scriptManager.addScript<PurchaseData>(PrayerPurchaseBotScript::class) { bot, data -> PrayerPurchaseBotScript(bot, data) }
     scriptManager.addScript<EctofuntusData>(EctofuntusBotScript::class) { bot, data -> EctofuntusBotScript(bot, data) }
+    scriptManager.addScript<MorttonData>(MorttonPrayerBotScript::class) { bot, data -> MorttonPrayerBotScript(bot, data) }
     scriptManager.addScript<FarmingData>(FarmingBotScript::class) { bot, data -> FarmingBotScript(bot, data) }
     scriptManager.addScript<ReturnData>(FarmingReturnBotScript::class) { bot, data -> FarmingReturnBotScript(bot, data) }
     scriptManager.addScript<SuperheatItemData>(SuperheatItemBotScript::class) { bot, data -> SuperheatItemBotScript(bot, data) }

@@ -58,6 +58,12 @@ abstract class BotScript(bot: Bot) : AbstractBotScript(bot) {
     var profitGathering: ProfitGatheringGoal? = null
 
     /**
+     * Whether [run] has committed to another work pass after startup.
+     */
+    internal var workContinued = false
+        private set
+
+    /**
      * Whether the web walker may spend coins while this script owns part of the stack.
      */
     open val allowsPaidTravel: Boolean = true
@@ -223,6 +229,13 @@ abstract class BotScript(bot: Bot) : AbstractBotScript(bot) {
     open suspend fun completed() {}
 
     /**
+     * Handles the funded output of a normally completed profit-gathering trip.
+     */
+    protected open fun completedProfitGathering(goal: ProfitGatheringGoal) {
+        goal.completed(bot)
+    }
+
+    /**
      * Called immediately before a running script is paused.
      *
      * This hook is invoked by [pause] before the active coroutine is cancelled. Subclasses can override it to save
@@ -291,6 +304,7 @@ abstract class BotScript(bot: Bot) : AbstractBotScript(bot) {
                             terminated = true
                             break
                         }
+                        workContinued = true
                     }
                 } catch (e: CancellationException) {
                     // An externally cancelled job may be paused, or already replaced by a resumed job.
@@ -313,7 +327,7 @@ abstract class BotScript(bot: Bot) : AbstractBotScript(bot) {
                     }
                     if (normalExit && !productionSaleQueued) {
                         val gathering = profitGathering
-                        if (gathering != null) gathering.completed(bot) else completed()
+                        if (gathering != null) completedProfitGathering(gathering) else completed()
                     }
                 }
             }

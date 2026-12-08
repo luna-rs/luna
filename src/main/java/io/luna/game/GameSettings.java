@@ -85,6 +85,11 @@ public final class GameSettings {
     private final LunaRuntime runtimeMode;
 
     /**
+     * Opt-in for generating Party Room test items.
+     */
+    private final boolean partyRoomTestAutofill;
+
+    /**
      * Account names that always receive developer rights at login.
      */
     private final List<String> developerUsernames;
@@ -263,6 +268,13 @@ public final class GameSettings {
     }
 
     /**
+     * Returns whether Party Room test autofill is enabled in development.
+     */
+    public boolean partyRoomTestAutofillEnabled() {
+        return runtimeMode == LunaRuntime.DEVELOPMENT && partyRoomTestAutofill;
+    }
+
+    /**
      * Returns how frequent the auto-save script should run. <= 0 means it will not run.
      */
     public int autosaveMinutes() {
@@ -277,6 +289,7 @@ public final class GameSettings {
                          boolean mergeStackableGroundItems, int autosaveMinutes) {
         // Will never be called directly.
         this.runtimeMode = runtimeMode;
+        this.partyRoomTestAutofill = false;
         this.developerUsernames = developerUsernames;
         this.bindAddress = null;
         this.port = port;

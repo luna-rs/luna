@@ -2,6 +2,8 @@ package io.luna.game.model.mob.combat.attack;
 
 import engine.combat.status.hooks.PoisonStatusEffect;
 import game.combat.BarrowsEquipmentSet;
+import game.content.duelArena.DuelController;
+import game.item.degradable.DegradableEquipmentHandler;
 import game.player.Sound;
 import io.luna.game.model.LocalProjectile;
 import io.luna.game.model.Position;
@@ -12,6 +14,7 @@ import io.luna.game.model.def.WeaponSoundDefinition;
 import io.luna.game.model.item.Equipment;
 import io.luna.game.model.item.Item;
 import io.luna.game.model.mob.Mob;
+import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.Skill;
 import io.luna.game.model.mob.block.Graphic;
@@ -20,11 +23,13 @@ import io.luna.game.model.mob.combat.CombatStance;
 import io.luna.game.model.mob.combat.AmmoType;
 import io.luna.game.model.mob.combat.RangedAmmoRecovery;
 import io.luna.game.model.mob.combat.damage.CombatDamage;
+import io.luna.game.model.mob.combat.damage.CombatDamageRequest;
 import io.luna.game.model.mob.combat.damage.CombatDamageType;
 import io.luna.game.model.mob.combat.state.PlayerCombatContext;
 import io.luna.util.RandomUtils;
 import io.luna.util.Rational;
 
+import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
@@ -37,6 +42,12 @@ import java.util.function.BiFunction;
  * @author lare96
  */
 public class PlayerRangedCombatAttack extends RangedCombatAttack<Player> {
+
+    /**
+     * Revision 377 NPC definitions with the Lost City demonbane flag.
+     */
+    private static final Set<Integer> DEMONBANE_TARGETS = Set.of(82, 83, 84, 667, 677, 752, 879, 934, 998, 999,
+            1000, 1615);
 
     /**
      * The stance captured at launch for allocating experience when damage is delivered.
@@ -151,6 +162,21 @@ public class PlayerRangedCombatAttack extends RangedCombatAttack<Player> {
         return ammo != null;
     }
 
+    @Override
+    public CombatDamage calculateDamage(Mob other) {
+        if (ammo == null || ammo.getType() != AmmoType.HOLY_WATER || !(other instanceof Npc npc)) {
+            return super.calculateDamage(other);
+        }
+        var request = CombatDamageRequest.builder(attacker, other, CombatDamageType.RANGED);
+        if (DEMONBANE_TARGETS.contains(npc.getId())) {
+            int maxHit = attacker.getCombat().getDefaultMaxHit(CombatDamageType.RANGED);
+            request.setBaseMaxHit(maxHit * 16 / 10 + (npc.getId() == 934 ? 5 : 0));
+        } else {
+            request.setBaseMaxHit(0);
+        }
+        return request.build().resolve();
+    }
+
     /**
      * Resolves the verified ordinary ranged sound from equipment and style before attack processing.
      * Special attack builders override this selection with their configured launch sound.
@@ -184,6 +210,8 @@ public class PlayerRangedCombatAttack extends RangedCombatAttack<Player> {
         }
         if (loadedItem != null && loadedAmmo.getType() != AmmoType.BOLT_RACK &&
                 loadedAmmo.getType() != AmmoType.CRYSTAL_ARROW &&
+                !(loadedAmmo.getType() == AmmoType.HOLY_WATER &&
+                        attacker.getControllers().getPrimary() instanceof DuelController) &&
                 (loadedAmmo.isNeedsWeapon() || loadedItem.getItemDef().isStackable())) {
             firedAmmunition = new Item(loadedItem.getId(), 1);
         }
@@ -194,6 +222,9 @@ public class PlayerRangedCombatAttack extends RangedCombatAttack<Player> {
     public void attack() {
         ammoRecovery = RangedAmmoRecovery.launch(attacker, firedAmmunition);
         super.attack();
+        if (launchedAmmo != null && launchedAmmo.getType() == AmmoType.CRYSTAL_ARROW) {
+            DegradableEquipmentHandler.consumeCrystalBowCharge(attacker);
+        }
     }
 
     @Override
@@ -236,6 +267,13 @@ public class PlayerRangedCombatAttack extends RangedCombatAttack<Player> {
     @Override
     public void onDamageApplied(CombatDamage damage) {
         super.onDamageApplied(damage);
+        if (launchedAmmo != null && launchedAmmo.getType() == AmmoType.HOLY_WATER &&
+                damage.isAccurate() && victim instanceof Npc npc && DEMONBANE_TARGETS.contains(npc.getId())) {
+            Skill defence = npc.skill(Skill.DEFENCE);
+            if (defence.getLevel() >= defence.getStaticLevel()) {
+                defence.setLevel(Math.max(0, defence.getLevel() - defence.getLevel() / 20));
+            }
+        }
         if (barrowsSet != null) {
             barrowsSet.onDamageApplied(damage);
         }

@@ -121,6 +121,16 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
     private int rsaBlockSize;
 
     /**
+     * Whether this request uses the client's reconnect login form.
+     */
+    private boolean reconnecting;
+
+    /**
+     * The challenge issued to this connection during its login handshake.
+     */
+    private long serverChallenge;
+
+    /**
      * If a complete request is waiting for authentication and protocol installation.
      */
     private boolean authenticating;
@@ -174,6 +184,8 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
     @Override
     protected void resetState() {
         rsaBlockSize = 0;
+        serverChallenge = 0;
+        reconnecting = false;
     }
 
     @Override
@@ -209,10 +221,11 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
             ctx.channel().attr(Client.KEY).set(new LoginClient(ctx.channel(), context, repository));
 
             ByteBuf msg = ByteMessage.pooledBuffer(17);
+            serverChallenge = RANDOM.nextLong();
             try {
                 msg.writeLong(0);
                 msg.writeByte(0);
-                msg.writeLong(RANDOM.nextLong());
+                msg.writeLong(serverChallenge);
             } finally {
                 ctx.writeAndFlush(msg);
             }
@@ -231,6 +244,7 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
         if (in.readableBytes() >= 2) {
             int loginType = in.readUnsignedByte();
             checkState(loginType == 16 || loginType == 18, "loginType != 16 or 18");
+            reconnecting = loginType == 18;
 
             rsaBlockSize = in.readUnsignedByte();
             checkState((rsaBlockSize - 40) > 0, "(rsaBlockSize - 40) <= 0");
@@ -277,6 +291,11 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
 
                 long clientHalf = rsaBuffer.readLong();
                 long serverHalf = rsaBuffer.readLong();
+                if (serverHalf != serverChallenge) {
+                    authenticating = true;
+                    ctx.close();
+                    return null;
+                }
 
                 int[] isaacSeed = {(int) (clientHalf >> 32), (int) clientHalf, (int) (serverHalf >> 32),
                         (int) serverHalf};
@@ -300,7 +319,7 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
                 }
 
                 return new LoginRequestMessage(username,
-                        password, encryptor, decryptor, ctx.channel().pipeline(), memoryVersion == 1);
+                        password, encryptor, decryptor, ctx.channel().pipeline(), memoryVersion == 1, reconnecting);
             } finally {
                 rsaBuffer.release();
             }

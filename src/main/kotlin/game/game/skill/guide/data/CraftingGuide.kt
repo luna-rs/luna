@@ -101,6 +101,7 @@ val craftingGuide = skillGuide("Crafting") {
         row(70, 1681, "Diamond amulet")
         row(72, 1664, "Dragon necklace")
         row(80, 1683, "Dragonstone amulet")
+        row(82, 6577, "Onyx necklace")
         row(90, 6579, "Onyx amulet")
     }
     category("Battlestaves") {
@@ -108,5 +109,8 @@ val craftingGuide = skillGuide("Crafting") {
         row(58, 1399, "Earth battlestaff")
         row(62, 1393, "Fire battlestaff")
         row(66, 1397, "Air battlestaff")
+    }
+    category("Snelms") {
+        row(15, 3327, "Snelm")
     }
 }

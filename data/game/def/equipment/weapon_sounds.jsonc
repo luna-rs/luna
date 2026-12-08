@@ -6,6 +6,10 @@
  */
 [
   {
+    "ids": [732],
+    "sounds": { "RANGED_ATTACK": "THROWN" }
+  },
+  {
     "ids": [
       806,
       807,
@@ -367,7 +371,8 @@
       853,
       857,
       861,
-      2883
+      2883,
+      4827
     ],
     "sounds": {
       "RANGED_ATTACK": "ARROWLAUNCH2"

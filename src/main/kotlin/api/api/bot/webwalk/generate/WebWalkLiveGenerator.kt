@@ -1,5 +1,7 @@
 package api.bot.webwalk.generate
 
+import game.content.plagueCity.PlagueCity
+
 import api.bot.webwalk.model.SpecialTeleport
 
 import api.bot.webwalk.data.WebWalkDataException
@@ -28,6 +30,7 @@ import api.bot.webwalk.walk.ship.ShipBoarding
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
 import api.predef.*
+import game.content.mosLeHarmless.BillTeach
 import game.content.sailing.ShipGangplanks
 import game.content.sailing.ShipRoute
 import game.item.degradable.jewellery.TeleportJewellery
@@ -35,6 +38,7 @@ import game.obj.entrances.Entrance
 import game.skill.magic.teleportSpells.TeleportAction
 import game.skill.magic.teleportSpells.TeleportSpell
 import engine.bank.Banking
+import engine.bank.QuestBank
 import engine.obj.Hatch
 import engine.obj.LadderDestination
 import engine.obj.LadderType
@@ -226,6 +230,7 @@ object WebWalkLiveGenerator {
         val report = GenerationReport()
         val climbs = ArrayList<GeneratedObstacle>()
         val leavingPlanks = ArrayList<GameObject>()
+        val billTeachPlanks = ArrayList<GameObject>()
         val trapdoors = HashMap<Int, Hatch>()
         for (trapdoor in Hatch.ALL) {
             trapdoor.closed?.let { trapdoors[it] = trapdoor }
@@ -234,6 +239,7 @@ object WebWalkLiveGenerator {
 
         for (obj in world.objects.staticIterator()) {
             val def = obj.def() ?: continue
+            val billTeachLadder = BillTeach.ladderDirection(obj)
             when {
                 // Entrances come first, because they are what the game does with their ids, whatever they are called.
                 Waterbirth.Gate.entries.any { it.id == obj.id && it.position == obj.position } ||
@@ -242,10 +248,21 @@ object WebWalkLiveGenerator {
                 obj.id == EssenceMine.PORTAL -> essencePortal(obj, climbs, report)
                 obj.id == WildernessLever.LAVA_MAZE_DUNGEON.id -> lever(obj, WildernessLever.LAVA_MAZE_DUNGEON, climbs, report)
                 obj.id == WildernessLever.KING_BLACK_DRAGON_LAIR.id -> lever(obj, WildernessLever.KING_BLACK_DRAGON_LAIR, climbs, report)
+                obj.id in 12816..12817 && obj.position.y == 3244 && obj.position.x in 3484..3485 ->
+                    nativeDoorPassage(obj, climbs)
+                obj.id in 4106..4107 && obj.position != Entrance.SHADE_CATACOMBS_OUT.position ->
+                    nativeDoorPassage(obj, climbs)
+                PlagueCity.publicPassages[obj.id]?.contains(obj.position) == true -> nativeDoorPassage(obj, climbs)
+                obj.id in 2427..2431 && obj.id != 2428 -> nativeDoorPassage(obj, climbs)
+                obj.id in 2050..2051 && obj.position.x == 3264 && obj.position.y in 3405..3406 &&
+                    obj.position.z == 0 -> nativeDoorPassage(obj, climbs)
                 obj.id in Entrance.BY_ID || obj.id in RopeEntranceCrossing.entrances -> entrance(obj, climbs, report)
-                def.name == "Ladder" || def.id() == PHASMATYS_BREWERY_LADDER -> ladder(obj, climbs, report)
+                billTeachLadder != null -> ladder(obj, climbs, report, setOf(billTeachLadder))
+                def.name == "Ladder" || def.id() == PHASMATYS_BREWERY_LADDER ||
+                    LadderType.isBamboo(def.id()) -> ladder(obj, climbs, report)
                 def.name in StairDestination.NAMES -> stairs(obj, climbs, report)
                 obj.id in trapdoors -> trapdoor(obj, trapdoors.getValue(obj.id), climbs, report)
+                obj.id in BillTeachRouteGenerator.plankIds -> billTeachPlanks += obj
                 obj.id in ShipGangplanks.LEAVING_PLANKS -> leavingPlanks += obj
             }
         }
@@ -264,6 +281,7 @@ object WebWalkLiveGenerator {
         climbs += MoleRouteGenerator.gather(report)
         climbs += MournerBasementRouteGenerator.gather(report)
         climbs += NativeVoyageRouteGenerator.gather(report, ::standableNear)
+        climbs += BillTeachRouteGenerator.gather(billTeachPlanks, report)
         jarvald(climbs, report)
         waterbirthParty(climbs, report)
         report.count("climbs", climbs.size)
@@ -271,6 +289,17 @@ object WebWalkLiveGenerator {
         val waypoints = waypoints(report)
         return Gathered(climbs, waypoints + scatter(waypoints + manualWaypoints(directory), report), teleports(report),
                         bankSeeds(report), ships(leavingPlanks, report), report)
+    }
+
+    /**
+     * Routes through native door actions that move the player across when clicked.
+     */
+    private fun nativeDoorPassage(gate: GameObject, climbs: MutableList<GeneratedObstacle>) {
+        val near = gate.position
+        val far = near.translate(1, gate.direction.toNormalDirection())
+        if (!LadderDestination.canLand(near) || !LadderDestination.canLand(far)) return
+        climbs += GeneratedObstacle(EdgeType.ENTRANCE, gate.id, near, near, far, "Open", cost = 4)
+        climbs += GeneratedObstacle(EdgeType.ENTRANCE, gate.id, near, far, near, "Open", cost = 4)
     }
 
     /**
@@ -332,18 +361,27 @@ object WebWalkLiveGenerator {
     private fun bankSeeds(report: GenerationReport): List<BankSeed> {
         val seeds = ArrayList<BankSeed>()
         val anchors = HashSet<Position>()
+        fun add(id: String, booth: Position, questBank: QuestBank? = null) {
+            if (!anchors.add(booth)) return
+            val bankObject = world.locator.findObjectsOnTile(booth) {
+                if (questBank == null) it.id in Banking.bankingObjects else it.id == questBank.objectId
+            }.firstOrNull()
+            bankSeed(id, booth, report, canStand = { tile ->
+                LadderDestination.canLand(tile) && (bankObject == null ||
+                    world.collisionManager.reached(tile, bankObject, InteractionPolicy.STANDARD_SIZE))
+            }, objectId = questBank?.objectId)?.let { seeds += it }
+        }
+
+        for (bank in QuestBank.entries) {
+            add(bank.flag, bank.anchor, bank)
+        }
         for (zone in Zone.entries) {
             zone.bankAnchors.forEachIndexed { index, booth ->
-                if (!anchors.add(booth)) {
-                    return@forEachIndexed
-                }
-                val id = "${zone.name.lowercase()}_$index"
-                val bankObject = world.locator.findObjectsOnTile(booth) { it.id in Banking.bankingObjects }.firstOrNull()
-                bankSeed(id, booth, report, canStand = { tile ->
-                    LadderDestination.canLand(tile) && (bankObject == null ||
-                        world.collisionManager.reached(tile, bankObject, InteractionPolicy.STANDARD_SIZE))
-                })?.let { seeds += it }
+                add("${zone.name.lowercase()}_$index", booth)
             }
+        }
+        for (y in 2981..2983) {
+            add("mos_le_harmless_${y - 2981}", Position(3681, y))
         }
         return seeds
     }
@@ -360,22 +398,29 @@ object WebWalkLiveGenerator {
      * @param canStand Whether a candidate has floor and can be walked onto.
      * @param bankerIds The registered native second-click banking NPC ids.
      * @param world The world to inspect.
+     * @param objectId The required object id for a scripted bank, if any.
      * @return An immutable seed, or `null` when this anchor cannot currently be used.
      */
     internal fun bankSeed(id: String, anchor: Position, report: GenerationReport,
                           canStand: (Position) -> Boolean = LadderDestination::canLand,
                           bankerIds: Set<Int> = Banking.bankingNpcs,
-                          world: World = api.predef.world): BankSeed? {
-        val bankObject = world.locator.findObjectsOnTile(anchor) { it.id in Banking.bankingObjects }.isNotEmpty()
-        val bankers = if (bankObject) emptyList() else world.npcs.filter {
+                          world: World = api.predef.world,
+                          objectId: Int? = null): BankSeed? {
+        val bankObject = world.locator.findObjectsOnTile(anchor) {
+            if (objectId == null) it.id in Banking.bankingObjects else it.id == objectId
+        }.isNotEmpty()
+        val bankers = if (bankObject || objectId != null) emptyList() else world.npcs.filter {
             it.basePosition == anchor && it.position == anchor && it.id in bankerIds &&
                     it.state == EntityState.ACTIVE && it.isAlive
         }
         val banker = bankers.firstOrNull { BankWithdrawal.isBanker(it, bankerIds) }
         val what = "bank $id at ${DoorObstacles.describe(anchor)}"
         if (!bankObject && banker == null) {
-            val reason = if (bankers.isEmpty()) "no bank object or active registered banker at this anchor" else
-                "registered banker has no direct Bank action"
+            val reason = when {
+                objectId != null -> "no bank object $objectId at this anchor"
+                bankers.isEmpty() -> "no bank object or active registered banker at this anchor"
+                else -> "registered banker has no direct Bank action"
+            }
             report.skipped += "$what: $reason"
             return null
         }
@@ -426,7 +471,8 @@ object WebWalkLiveGenerator {
     /**
      * Makes the obstacles of a ladder.
      */
-    private fun ladder(obj: GameObject, climbs: MutableList<GeneratedObstacle>, report: GenerationReport) {
+    private fun ladder(obj: GameObject, climbs: MutableList<GeneratedObstacle>, report: GenerationReport,
+                       directions: Set<Boolean> = StairDestination.directions(obj)) {
         if (obj.position in AGILITY_COURSE_LADDERS) {
             report.skipped += "ladder ${obj.id} at ${DoorObstacles.describe(obj.position)}: agility course ladder"
             return
@@ -439,7 +485,7 @@ object WebWalkLiveGenerator {
         // Explicit destinations can be used from the physical floor even when the ladder is stored above it.
         val tiles = if (SpecialLadder.forPosition(obj.position) == null) climbingTiles(obj) else
             EntranceStands.of(obj).sortedWith(LANDING_ORDER)
-        climb(EdgeType.LADDER, obj, StairDestination.directions(obj), climbs, report, tiles) { from, up ->
+        climb(EdgeType.LADDER, obj, directions, climbs, report, tiles) { from, up ->
             LadderDestination.destination(obj, from, up)
         }
     }

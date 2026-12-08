@@ -1,9 +1,28 @@
 package game.obj.doors
 
 import api.predef.*
+import game.content.biohazard.Biohazard
+import game.content.biohazard.BiohazardScenes
+import game.content.druidicRitual.CauldronArmour
+import game.content.fremennikTrials.PeerPuzzle
+import game.content.monkeyMadness.MmNarnode
+import game.content.plagueCity.PlagueCity
+import game.content.waterfallQuest.WaterfallQuest
+import game.content.witchsHouse.WitchsHouse
 
 for (id in QuestDoors.doors.keys) {
-    object1(id) { QuestDoors.cross(plr, gameObject) }
+    if (id == WaterfallQuest.PUZZLE_DOOR || id in PlagueCity.plagueDoorIds ||
+        id == PlagueCity.REHNISON_DOOR || id == PlagueCity.CELL_DOOR || id == WitchsHouse.FRONT_DOOR ||
+        id == WitchsHouse.EAST_GATE || id == WitchsHouse.WEST_GATE) continue
+    object1(id) {
+        if (id in QuestDoors.cauldronDoors) CauldronArmour.rattle(plr, gameObject)
+        if (id in Biohazard.crateGateIds) BiohazardScenes.crossCrateGate(plr, gameObject)
+        else if (id in Biohazard.varrockGateIds) BiohazardScenes.crossVarrockGate(plr, gameObject)
+        else if (id == Biohazard.GUIDOR_DOOR) BiohazardScenes.crossGuidorDoor(plr, gameObject)
+        else if (id == PeerPuzzle.FRONT_DOOR || id == PeerPuzzle.BACK_DOOR) PeerPuzzle.cross(plr, gameObject)
+        else if (id in QuestDoors.shipyardGateIds) MmNarnode.crossShipyardGate(plr, gameObject)
+        else QuestDoors.cross(plr, gameObject)
+    }
 }
 
 for (id in LockedDoors.messages.keys) {

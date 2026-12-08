@@ -38,6 +38,7 @@ public final class NavigationRequest {
         private Direction offsetDir;
         private boolean async;
         private boolean continuous;
+        private boolean playerFollow;
         private GamePathfinder<Position> pathfinder;
 
         private Builder(Mob mob) {
@@ -103,13 +104,31 @@ public final class NavigationRequest {
         }
 
         /**
+         * Uses the previous walking tile for the player Follow menu action.
+         */
+        Builder playerFollow() {
+            playerFollow = true;
+            return this;
+        }
+
+        /**
          * Sets the pathfinder type used to create the pathfinder for this request.
          *
          * @param pathfinder The pathfinder type.
          * @return This builder.
          */
         public Builder pathfinder(PathfinderType pathfinder) {
-            this.pathfinder = pathfinder.getPfFunction().apply(mob);
+            return pathfinder(pathfinder.getPfFunction().apply(mob));
+        }
+
+        /**
+         * Uses a pathfinder with the traversal rules for this request.
+         *
+         * @param pathfinder The pathfinder for the requested movement.
+         * @return This builder.
+         */
+        Builder pathfinder(GamePathfinder<Position> pathfinder) {
+            this.pathfinder = requireNonNull(pathfinder, "pathfinder");
             return this;
         }
 
@@ -177,6 +196,11 @@ public final class NavigationRequest {
     private final boolean continuous;
 
     /**
+     * Whether this request uses player following's previous-tile movement.
+     */
+    private final boolean playerFollow;
+
+    /**
      * The pathfinder used to resolve the route for this request.
      */
     private final GamePathfinder<Position> pathfinder;
@@ -200,6 +224,7 @@ public final class NavigationRequest {
         policy = builder.policy;
         async = builder.async;
         continuous = builder.continuous;
+        playerFollow = builder.playerFollow;
         pathfinder = requireNonNullElse(builder.pathfinder, mob.getNavigator().getDefaultPathfinder());
         offsetDir = Optional.ofNullable(builder.offsetDir);
     }
@@ -215,6 +240,7 @@ public final class NavigationRequest {
         NavigationRequest that = (NavigationRequest) o;
         return async == that.async &&
                 continuous == that.continuous &&
+                playerFollow == that.playerFollow &&
                 Objects.equals(target, that.target) &&
                 Objects.equals(policy, that.policy) &&
                 Objects.equals(offsetDir, that.offsetDir);
@@ -222,7 +248,7 @@ public final class NavigationRequest {
 
     @Override
     public int hashCode() {
-        return Objects.hash(target, policy, offsetDir, async, continuous);
+        return Objects.hash(target, policy, offsetDir, async, continuous, playerFollow);
     }
 
     /**
@@ -265,6 +291,13 @@ public final class NavigationRequest {
      */
     public boolean isContinuous() {
         return continuous;
+    }
+
+    /**
+     * @return Whether this request tracks a player's previous walking tile.
+     */
+    boolean isPlayerFollow() {
+        return playerFollow;
     }
 
     /**

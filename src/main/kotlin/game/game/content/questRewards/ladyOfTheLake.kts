@@ -1,9 +1,11 @@
 package game.content.questRewards
 
 import api.predef.*
+import game.content.merlinsCrystal.MerlinsCrystal
 import game.content.questRewards.QuestRewards.owns
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.dialogue.Expression
+import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 
 /**
  * The Lady of the Lake, south of Taverley.
@@ -21,19 +23,16 @@ val EXCALIBUR = 35
 val EXCALIBUR_PRICE = 500
 
 npc1(LADY_OF_THE_LAKE) {
-    // TODO Merlin's Crystal: before the quest reaches Morgan Le Faye she never offers Excalibur, and during it she sets
-    //  the jeweller's test instead of selling it. Until the quest exists every player has finished it.
     val dialogue = plr.newDialogue()
         .npc(LADY_OF_THE_LAKE, "Good day to you ${if (plr.appearance.isFemale) "madam" else "sir"}.")
-    if (owns(plr, EXCALIBUR)) {
-        dialogue.options("Who are you?", { whoAreYou(it) },
-                         "Good day.", { it.newDialogue().player("Good day.").open() })
-    } else {
-        dialogue.options("Who are you?", { whoAreYou(it) },
-                         "Good day.", { it.newDialogue().player("Good day.").open() },
-                         "I seek the sword Excalibur.", { seekExcalibur(it) })
-    }
-    dialogue.open()
+    dialogue.options(buildList {
+        add(DialogueOption("Who are you?") { whoAreYou(it) })
+        add(DialogueOption("Good day.") { it.newDialogue().player("Good day.").open() })
+        if (!owns(plr, EXCALIBUR)) add(DialogueOption("I seek the sword Excalibur.") { seekExcalibur(it) })
+        if (MerlinsCrystal.stage(plr) == MerlinsCrystal.SPOKE_MORGAN) {
+            add(DialogueOption(MerlinsCrystal.TAKE_TRIAL) { MerlinsCrystal.offerTrial(it) })
+        }
+    }).open()
 }
 
 /**
@@ -53,10 +52,10 @@ fun seekExcalibur(plr: Player) {
     plr.newDialogue()
         .player(Expression.CONFUSED, "I seek the sword Excalibur.")
         .npc(LADY_OF_THE_LAKE, "Aye, I have that artefact in my possession.")
-        .npc(LADY_OF_THE_LAKE, "'Tis very valuable, and not an artefact to be given away lightly.")
-        .npc(LADY_OF_THE_LAKE, "I would want to give it away only to one who is worthy and good.")
-        .npc(LADY_OF_THE_LAKE, "...But you have already proved thyself to be worthy of wielding it once already. I " +
-                               "shall return it to you if you can prove yourself to still be worthy.")
+        .npc(LADY_OF_THE_LAKE, "'Tis very valuable, and not an artefact to be given", "away lightly.")
+        .npc(LADY_OF_THE_LAKE, "I would want to give it away only to one who is worthy", "and good.")
+        .npc(LADY_OF_THE_LAKE, "...But you have already proved thyself to be worthy of",
+             "wielding it once already. I shall return it to you if you", "can prove yourself to still be worthy.")
         .player(Expression.QUIZZICAL, "...And how can I do that?")
         .npc(LADY_OF_THE_LAKE, "Why, by proving yourself to be above material goods.")
         .player(Expression.QUIZZICAL, "...And how can I do that?")
@@ -70,8 +69,8 @@ fun seekExcalibur(plr: Player) {
             } else if (!owns(it, EXCALIBUR) && QuestRewards.give(it, EXCALIBUR, EXCALIBUR_PRICE)) {
                 it.newDialogue()
                     .player(Expression.HAPPY, "Ok, here you go.")
-                    .npc(LADY_OF_THE_LAKE, Expression.HAPPY, "You are still worthy to wield Excalibur! And thanks " +
-                                                             "for the cash! I felt like getting a new haircut!")
+                    .npc(LADY_OF_THE_LAKE, Expression.HAPPY, "You are still worthy to wield Excalibur! And thanks for",
+                         "the cash! I felt like getting a new haircut!")
                     .open()
             }
         }

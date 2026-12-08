@@ -1,6 +1,6 @@
 package api.attr.json
 
-import api.attr.Attr.readJsonMember
+import com.google.gson.JsonParseException
 import com.google.gson.TypeAdapter
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonWriter
@@ -28,20 +28,38 @@ object ItemContainerTypeAdapter : TypeAdapter<ItemContainer>() {
     }
 
     override fun read(reader: JsonReader): ItemContainer {
+        var capacity: Int? = null
+        var stackPolicy: StackPolicy? = null
+        var widgetId: Int? = null
+        var entries: List<IndexedItem>? = null
         reader.beginObject()
-        val capacity = readJsonMember(reader, "capacity") { it.nextInt() }
-        val stackPolicy = readJsonMember(reader, "stack_policy") { StackPolicy.valueOf(it.nextString()) }
-        val widgetId = readJsonMember(reader, "widget_id") { it.nextInt() }
-        val items = ItemContainer(capacity, stackPolicy, widgetId)
-        reader.nextName()
-        reader.beginArray()
-        val gson = Attribute.getGsonInstance()
         while (reader.hasNext()) {
-            val item: IndexedItem = gson.fromJson(reader, IndexedItem::class.java)
-            items.set(item.index, item.toItem())
+            when (val name = reader.nextName()) {
+                "capacity" -> capacity = reader.nextInt()
+                "stack_policy" -> stackPolicy = StackPolicy.valueOf(reader.nextString())
+                "widget_id" -> widgetId = reader.nextInt()
+                "items" -> {
+                    val gson = Attribute.getGsonInstance()
+                    reader.beginArray()
+                    entries = buildList {
+                        while (reader.hasNext()) {
+                            add(gson.fromJson(reader, IndexedItem::class.java))
+                        }
+                    }
+                    reader.endArray()
+                }
+                else -> throw JsonParseException("Unexpected item container field [$name].")
+            }
         }
-        reader.endArray()
         reader.endObject()
-        return items
+        val container = ItemContainer(
+            requireNotNull(capacity) { "Missing container capacity." },
+            requireNotNull(stackPolicy) { "Missing container stack policy." },
+            requireNotNull(widgetId) { "Missing container widget id." }
+        )
+        for (item in requireNotNull(entries) { "Missing container items." }) {
+            container.set(item.index, item.toItem())
+        }
+        return container
     }
 }

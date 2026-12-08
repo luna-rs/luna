@@ -6,6 +6,7 @@
 package game.npc.spawn.apeAtoll
 
 import api.predef.*
+import game.content.monkeyMadness.MmVillage
 import api.shop.dsl.ShopHandler
 import game.npc.spawn.GeneralStore
 import io.luna.game.model.item.shop.BuyPolicy
@@ -33,4 +34,4 @@ ShopHandler.create("Hamab's Crafting Emporium") {
     }
 }
 
-npc1(1437) { GeneralStore.open(plr, "Hamab's Crafting Emporium") }
+npc1(1437) { if (!MmVillage.traderAlarm(plr, targetNpc)) GeneralStore.open(plr, "Hamab's Crafting Emporium") }

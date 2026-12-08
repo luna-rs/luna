@@ -134,14 +134,10 @@ enum class Entrance(val id: Int,
                      message = "You walk back out of the darkness of the cave into daylight."),
 
     // The goblin cave north of Hemenster (Dwarf Cannon).
-    // TODO Once Dwarf Cannon is added, entering while looking for the goblin cave moves the quest on.
     DWARF_CANNON_CAVE_IN(id = 2, landing = tile(2620, 9797), delay = 2, arrival = "You cautiously enter the cave."),
     DWARF_CANNON_CAVE_OUT(id = 13, landing = tile(2623, 3391), delay = 1, animation = 828),
 
-    // The Underground Pass, west of West Ardougne.
-    // TODO Once Biohazard and Underground Pass are added, only players who have finished Biohazard ("You must
-    //  complete the Biohazard quest before you can enter.") and talked to King Lathas ("You must talk to King Lathas
-    //  before you can enter.") may go in, and the first time Koftik talks to them instead.
+    // The public Underground Pass entrance, west of West Ardougne.
     UNDERGROUND_PASS_IN(id = 3213, landing = tile(2494, 9716), message = "You cautiously enter the cave...", delay = 4),
     UNDERGROUND_PASS_OUT(id = 3214, landing = tile(2436, 3315), message = "You leave the underground pass.",
                          delay = 4),
@@ -265,8 +261,7 @@ enum class Entrance(val id: Int,
     REGICIDE_CAVE_OUT(id = 4007, landing = tile(2312, 3216)),
 
     // The skull doors between the staff-recharging well and the raised main Underground Pass cavern.
-    // TODO Restore the unicorn horn/paladin badges admission once Underground Pass quest state exists.
-    // The reverse trip is always available; neither direction creates quest progress or rewards.
+    // Story offerings are recorded by the crossing handler. Both directions are public travel.
     UNDERGROUND_PASS_SKULL_DOOR_LEFT(id = 3220, landing = EntranceLanding { from ->
         if (from.y < 6400) Position(2370, 9719) else Position(2173, 4725, 1)
     }),
@@ -274,10 +269,13 @@ enum class Entrance(val id: Int,
 
     // Repeat visits use Regicide's separate temple copy. Its native door models match the main cavern temple
     // at offset (+128, -64); reconstruct the door transition without spawning Iban or advancing either quest.
-    // TODO Restore the quest-stage choice of temple copy when Underground Pass and Regicide are implemented.
+    // The quest handler selects the original encounter when the doll and disguise are ready.
     UNDERGROUND_PASS_TEMPLE_RIGHT(id = 3333, landing = EntranceLanding { from ->
         if (from.x < 2050) Position(2145, 4648, 1) else Position(2013, 4712, 1)
     }, useFrom = listOf(Position(2014, 4712, 1), Position(2145, 4648, 1))),
+    UNDERGROUND_PASS_TEMPLE_LEFT(id = 3334, landing = EntranceLanding { from ->
+        if (from.x < 2050) Position(2145, 4647, 1) else Position(2013, 4711, 1)
+    }, useFrom = listOf(Position(2014, 4711, 1), Position(2145, 4647, 1))),
 
     // Baxtorian Falls, out of the Waterfall Dungeon.
     WATERFALL_DUNGEON_OUT(id = 2000, landing = tile(2511, 3463), message = "You exit the dungeon."),
@@ -289,6 +287,8 @@ enum class Entrance(val id: Int,
     // West Ardougne, the mud pile out of the sewer (Plague City).
     PLAGUE_CITY_MUD_PILE(id = 2533, landing = tile(2566, 3331), delay = 1, arrival = "You climb up the mud pile.",
                          animation = 828),
+    PLAGUE_CITY_PIPE(id = 2542, landing = tile(2529, 3304), delay = 1, message = "You climb through the sewer pipe.",
+                     position = Position(2514, 9737)),
 
     // Enakhra's temple: the secret entrances down from the desert, the sand piles back up, and the stone ladders
     // between its floors.
@@ -378,7 +378,6 @@ enum class Entrance(val id: Int,
     STUFFED_SNAKE_CAVE_OUT(id = 12657, landing = tile(2804, 9199)),
 
     // Ape Atoll: the bamboo ladder into the dungeon under it, and the ropes back up to the trapdoors (Monkey Madness).
-    // TODO Once Monkey Madness is added, Ape Atoll can only be reached during or after the quest.
     APE_ATOLL_DUNGEON_DOWN(id = 4780, landing = shift(0, 6400), delay = 3, arrival = "You climb down the ladder.",
                            animation = 827),
     APE_ATOLL_DUNGEON_UP(id = 4781, landing = shift(0, -6400), delay = 3, arrival = "You climb up the ladder.",

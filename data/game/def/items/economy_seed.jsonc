@@ -2,7 +2,7 @@
   This definition file is used for resolving initial economy prices and popularity.
 
   initial_price is an optional positive whole-GP starting price, clamped to economy minimums.
-  Existing saved prices win, except untouched legacy wine seeds migrated at startup.
+  Existing saved prices win, except untouched legacy seeds refreshed at startup.
   Omit it to use the item's normal definition value.
 
   initial_popularity is an optional nonnegative integer in effective-sample units (default 0).
@@ -11,13 +11,8 @@
 */
 [
   {
-    "id": 0, // Dwarf remains
-    "initial_price": 25,
-    "initial_popularity": 60
-  },
-  {
     "id": 2, // Cannonball
-    "initial_price": 5,
+    "initial_price": 233,
     "initial_popularity": 150
   },
   {
@@ -661,11 +656,6 @@
     "initial_popularity": 120
   },
   {
-    "id": 277, // Oil can
-    "initial_price": 25,
-    "initial_popularity": 20
-  },
-  {
     "id": 278, // Cattleprod
     "initial_price": 25,
     "initial_popularity": 5
@@ -718,11 +708,6 @@
   {
     "id": 288, // Goblin mail
     "initial_price": 40,
-    "initial_popularity": 5
-  },
-  {
-    "id": 290, // Research package
-    "initial_price": 25,
     "initial_popularity": 5
   },
   {
@@ -1006,29 +991,9 @@
     "initial_popularity": 5
   },
   {
-    "id": 417, // Sulphuric broline
-    "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
     "id": 421, // Lathas' amulet
     "initial_price": 25,
     "initial_popularity": 10
-  },
-  {
-    "id": 422, // Bird feed
-    "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
-    "id": 424, // Pigeon cage
-    "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
-    "id": 425, // Pigeon cage
-    "initial_price": 25,
-    "initial_popularity": 5
   },
   {
     "id": 426, // Priest gown
@@ -1038,11 +1003,6 @@
   {
     "id": 428, // Priest gown
     "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
-    "id": 430, // Doctors' gown
-    "initial_price": 40,
     "initial_popularity": 5
   },
   {
@@ -1731,31 +1691,6 @@
     "initial_popularity": 10
   },
   {
-    "id": 775, // Cooking gauntlets
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 776, // Goldsmith gauntlet
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 777, // Chaos gauntlets
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 778, // Steel gauntlets
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 783, // Bark sample
-    "initial_price": 25,
-    "initial_popularity": 20
-  },
-  {
     "id": 796, // Exploding vial
     "initial_price": 25,
     "initial_popularity": 40
@@ -2352,37 +2287,37 @@
   },
   {
     "id": 1038, // Red partyhat
-    "initial_price": 300000000,
+    "initial_price": 30000000,
     "initial_popularity": 1
   },
   {
     "id": 1040, // Yellow partyhat
-    "initial_price": 150000000,
+    "initial_price": 15000000,
     "initial_popularity": 1
   },
   {
     "id": 1042, // Blue partyhat
-    "initial_price": 500000000,
+    "initial_price": 50000000,
     "initial_popularity": 1
   },
   {
     "id": 1044, // Green partyhat
-    "initial_price": 200000000,
+    "initial_price": 20000000,
     "initial_popularity": 1
   },
   {
     "id": 1046, // Purple partyhat
-    "initial_price": 175000000,
+    "initial_price": 60000000,
     "initial_popularity": 1
   },
   {
     "id": 1048, // White partyhat
-    "initial_price": 400000000,
+    "initial_price": 40000000,
     "initial_popularity": 1
   },
   {
     "id": 1050, // Santa hat
-    "initial_price": 100000000,
+    "initial_price": 10000000,
     "initial_popularity": 1
   },
   {
@@ -3496,16 +3431,6 @@
     "initial_popularity": 5
   },
   {
-    "id": 1506, // Gas mask
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1510, // Picture
-    "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
     "id": 1511, // Logs
     "initial_price": 25,
     "initial_popularity": 100
@@ -3564,11 +3489,6 @@
     "id": 1533, // Herb
     "initial_price": 25,
     "initial_popularity": 60
-  },
-  {
-    "id": 1535, // Map part
-    "initial_price": 25,
-    "initial_popularity": 5
   },
   {
     "id": 1539, // Steel nails
@@ -4144,56 +4064,6 @@
     "id": 1791, // Unfired bowl
     "initial_price": 25,
     "initial_popularity": 40
-  },
-  {
-    "id": 1796, // Silver necklace
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1797, // Silver necklace
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1804, // Silver needle
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1805, // Silver needle
-    "initial_price": 25,
-    "initial_popularity": 10
-  },
-  {
-    "id": 1806, // Silver pot
-    "initial_price": 25,
-    "initial_popularity": 20
-  },
-  {
-    "id": 1807, // Silver pot
-    "initial_price": 25,
-    "initial_popularity": 20
-  },
-  {
-    "id": 1808, // Criminal's thread
-    "initial_price": 25,
-    "initial_popularity": 40
-  },
-  {
-    "id": 1809, // Criminal's thread
-    "initial_price": 25,
-    "initial_popularity": 40
-  },
-  {
-    "id": 1810, // Criminal's thread
-    "initial_price": 25,
-    "initial_popularity": 40
-  },
-  {
-    "id": 1812, // Pungent pot
-    "initial_price": 25,
-    "initial_popularity": 20
   },
   {
     "id": 1823, // Waterskin(4)
@@ -5427,7 +5297,7 @@
   },
   {
     "id": 2422, // Blue partyhat
-    "initial_price": 500000000,
+    "initial_price": 50000000,
     "initial_popularity": 1
   },
   {
@@ -7339,11 +7209,6 @@
     "id": 3702, // Custom bow string
     "initial_price": 25,
     "initial_popularity": 40
-  },
-  {
-    "id": 3711, // Keg of beer
-    "initial_price": 25,
-    "initial_popularity": 80
   },
   {
     "id": 3719, // Blue thread

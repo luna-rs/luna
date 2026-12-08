@@ -2,6 +2,7 @@ package game.skill.crafting.jewelleryMaking
 
 import api.predef.*
 import api.predef.ext.*
+import game.content.familyCrest.FamilyCrestQuest
 import game.skill.smithing.BarType
 import game.skill.smithing.Smithing
 import io.luna.game.event.impl.WidgetItemClickEvent
@@ -44,9 +45,10 @@ val STRING = mapOf(
  */
 fun makeGoldJewellery(plr: Player, itemId: Int, times: Int) {
     val jewelleryItem = GoldJewelleryTable.ID_TO_JEWELLERY[itemId]
-    if (jewelleryItem != null) {
+    val menu = plr.overlays.getOverlay(GoldJewelleryInterface::class.java)
+    if (menu != null && jewelleryItem != null) {
         plr.overlays.closeWindows()
-        plr.submitAction(CraftJewelleryAction(plr, BarType.GOLD, jewelleryItem, times))
+        plr.submitAction(CraftJewelleryAction(plr, BarType.GOLD, jewelleryItem, times, menu.perfectGold))
     }
 }
 
@@ -66,10 +68,10 @@ fun makeSilverJewellery(plr: Player, itemId: Int, times: Int) {
 /**
  * Opens the gold jewellery interface.
  */
-fun openGold(plr: Player): Boolean {
+fun openGold(plr: Player, perfectGold: Boolean = false): Boolean {
     val hasMould = plr.inventory.any { it != null && GoldJewelleryTable.MOULDS.contains(it.id) }
     if (hasMould) {
-        plr.overlays.open(GoldJewelleryInterface())
+        plr.overlays.open(GoldJewelleryInterface(perfectGold))
         return true
     }
     return false
@@ -119,6 +121,10 @@ for (furnaceId in Smithing.FURNACE_OBJECTS) {
 
     // Use bar item on furnace.
     useItem(2357).onObject(furnaceId) { openGold(plr) }
+    useItem(FamilyCrestQuest.PERFECT_BAR).onObject(furnaceId) {
+        if (FamilyCrestQuest.canWorkPerfectGold(plr)) openGold(plr, perfectGold = true)
+        else plr.sendMessage("You only need perfect gold jewellery while working for Avan.")
+    }
     useItem(2355).onObject(furnaceId) { openSilver(plr) }
 
     // Click furnace directly.

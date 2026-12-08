@@ -51,13 +51,18 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
         bot.position.computeLongestDistance(npc.position).toLong()
     }
 
-    suspend fun open(shop: Shop, canContinue: () -> Boolean): ShopInterface? {
+    /**
+     * Finds the live sellers available for an individual route estimate.
+     */
+    fun sellers(shop: Shop): List<Npc> = findSellers(shop).map { it.first }.distinct()
+
+    suspend fun open(shop: Shop, canContinue: () -> Boolean, onlySeller: Npc? = null): ShopInterface? {
         fun eligible() = bot.state == EntityState.ACTIVE && ActionSafety.NON_COMBAT.allows(bot) && canContinue()
         if (!eligible()) return null
-        if (canTradeWith(shop)) return visit?.overlay
+        if (canTradeWith(shop) && (onlySeller == null || visit?.npc === onlySeller)) return visit?.overlay
 
         visit = null
-        val candidates = findSellers(shop)
+        val candidates = findSellers(shop).filter { onlySeller == null || it.first === onlySeller }
         if (candidates.isEmpty()) return null
 
         bot.overlays.closeWindows()
@@ -141,7 +146,7 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
                         val accepted = when (page) {
                             is NpcDialogue -> page.npcId == npc.id && reply != null && bot.output.sendContinueDialogue()
                             is OptionDialogue -> !selectedReply && reply != null && handler.widgets.clickDialogueOption(reply)
-                            is PlayerDialogue -> selectedReply && page.lines == listOf(reply) && bot.output.sendContinueDialogue()
+                            is PlayerDialogue -> selectedReply && page.lines.joinToString(" ") == reply && bot.output.sendContinueDialogue()
                             else -> false
                         }
                         handledPage = page

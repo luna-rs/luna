@@ -4,13 +4,11 @@ import api.attr.Attr
 import api.attr.getValue
 import api.predef.*
 import api.predef.ext.*
-import com.google.common.base.Stopwatch
 import com.google.common.collect.ImmutableList
-import com.google.common.math.LongMath
-import com.google.common.primitives.Ints
 import game.content.partyRoom.PartyRoom
 import game.content.partyRoom.PartyRoomOption
 import engine.bot.coordinator.MinigameCoordinator
+import engine.bot.event.BotEventLobby
 import game.skill.cooking.cookFood.Food
 import io.luna.Luna
 import io.luna.game.model.EntityState
@@ -37,28 +35,65 @@ import kotlin.math.roundToInt
  *
  * @author lare96
  */
-object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
+object DropPartyOption : PartyRoomOption(1_000, "Drop Party") {
+    internal val eventLobby = BotEventLobby(reset = ::resetForEvent)
+    private var phase: Task? = null
+
+    private fun resetForEvent() {
+        if (PartyRoom.option != null && PartyRoom.option !== this) return
+        val current = phase
+        val items = when (current) {
+            is DropPartyCountdown -> current.balloonItems
+            is DropPartyTask -> current.balloonItems
+            else -> mutableListOf()
+        }
+        availableBalloons(currentPartyId).forEach {
+            if (world.removeObject(it)) items += it.item
+        }
+        if (items.isEmpty()) return
+        current?.cancel()
+        PartyRoom.option = this
+        scheduleCountdown(items, countdownTime(), waitForRoster = true)
+    }
+
+    private fun scheduleCountdown(items: MutableList<Item>, countdown: Duration, waitForRoster: Boolean = false) {
+        currentPartyDeadline = System.currentTimeMillis() + countdown.toMillis() +
+            PATIENCE_THRESHOLD.plusMinutes(10).toMillis()
+        secondsLeft = countdown.seconds.toInt()
+        val task = DropPartyCountdown(items, countdown, waitForRoster)
+        phase = task
+        world.schedule(task)
+    }
 
     /**
      * Handles the countdown.
      *
      * @property balloonItems The funded items and generated junk to drop after the countdown.
-     * @property countdown The duration calculated from the funded value before the chest is cleared.
+     * @param countdown The delay before the first balloon drop.
+     * @param waitForRoster Whether this countdown was scheduled by the temporary bot event.
      *
      * @author lare96
      */
-    class DropPartyCountdown(val balloonItems: MutableList<Item>, val countdown: Duration) : Task(false, 1) {
-        /**
-         * The countdown rounded up to whole 600-millisecond game ticks.
-         */
-        private val ticksNeeded = Ints.saturatedCast((countdown.toMillis() + 599) / 600)
+    private class DropPartyCountdown(
+        val balloonItems: MutableList<Item>,
+        countdown: Duration,
+        waitForRoster: Boolean
+    ) : Task(false, 1) {
+        private var ticksLeft = ((countdown.toMillis() + 599) / 600).toInt()
+        private var rosterWaitTicks = if (waitForRoster) ROSTER_WAIT_LIMIT.toTicks() else 0
 
         override fun execute() {
-            val ticksLeft = (ticksNeeded - executionCounter - 1).coerceAtLeast(0)
+            if (rosterWaitTicks > 0 && eventLobby.waitingForRoster) {
+                rosterWaitTicks--
+                return
+            }
+            ticksLeft = (ticksLeft - 1).coerceAtLeast(0)
             secondsLeft = (ticksLeft * 600 + 999) / 1000
             if (ticksLeft == 0) {
-                secondsLeft = 0
-                world.schedule(DropPartyTask(balloonItems))
+                val task = DropPartyTask(balloonItems)
+                phase = task
+                currentPartyDeadline = System.currentTimeMillis() + PATIENCE_THRESHOLD.plusMinutes(10).toMillis()
+                world.schedule(task)
                 cancel()
             }
         }
@@ -71,70 +106,29 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
      *
      * @author lare96
      */
-    class DropPartyTask(val balloonItems: MutableList<Item>) : Task(true, BALLOON_DROP_FREQUENCY.toTicks()) {
-
-        /**
-         * Computes all the items that need to be dropped before the party can end. Unless we're in impatient mode.
-         */
-        private val spawnPositions = arrayListOf<Position>().apply {
-            buildSpawnPositions(this)
-        }
-
-        /**
-         * The timer for event patience.
-         */
-        private val patienceTimer = Stopwatch.createUnstarted()
-
-        override fun onSchedule(): Boolean {
-            patienceTimer.start()
-            return true
-        }
+    private class DropPartyTask(val balloonItems: MutableList<Item>) : Task(true, BALLOON_DROP_FREQUENCY.toTicks()) {
+        private val spawnDeadline = world.currentTick + PATIENCE_THRESHOLD.toTicks()
 
         override fun execute() {
-            balloonItems.shuffle()
-            val impatient = patienceTimer.elapsed() >= PATIENCE_THRESHOLD
-            val items = balloonItems.iterator()
-            var spawned = 0
-            while (items.hasNext()) {
-                val nextItem = items.next()
-                if (spawned >= MAX_BALLOON_SPAWNS) { // Don't spawn too many balloons at once.
-                    break
-                }
-                val totalSpawns = spawnPositions.size
-                if (totalSpawns == 0) {
-                    break
-                }
-                val randomIndex = if (totalSpawns == 1) 0 else rand().nextInt(0, totalSpawns)
-                val randomPos: Position =
-                    spawnPositions[randomIndex] // Get a random position and verify nothing is already on it.
-                val nextPos = if (world.objects.isOccupied(randomPos)) null else randomPos
-                if (nextPos == null) {
-                    if (impatient) {
-                        // We've been waiting too long to drop more balloons, start discarding items.
-                        items.remove()
+            if (world.currentTick < spawnDeadline) {
+                var spawned = 0
+                for (position in balloonPositions.shuffled()) {
+                    if (balloonItems.isEmpty() || spawned == MAX_BALLOON_SPAWNS) break
+                    if (!world.objects.isOccupied(position) &&
+                        world.addObject(BalloonObject(position, balloonItems.last()))) {
+                        balloonItems.removeAt(balloonItems.lastIndex)
+                        spawned++
                     }
-                    continue
                 }
-                world.addObject(BalloonObject(nextPos, nextItem))
-                spawnPositions.removeAt(randomIndex)
-                items.remove()
-                spawned++
             }
-            if (spawnPositions.isEmpty()) {
-                buildSpawnPositions(spawnPositions)
-            }
-            if (balloonItems.isEmpty()) {
+            if (balloonItems.isEmpty() || world.currentTick >= spawnDeadline) {
                 cancel()
-                PartyRoom.resetLeverOption()
+                if (phase === this) {
+                    phase = null
+                    secondsLeft = null
+                    if (PartyRoom.option === DropPartyOption) PartyRoom.resetLeverOption()
+                }
             }
-        }
-
-        /**
-         * Builds a list of all the possible positions to spawn balloons on.
-         */
-        private fun buildSpawnPositions(list: ArrayList<Position>) {
-            BALLOON_LOCS.forEach { list.addAll(it.positions) }
-            list.shuffle()
         }
     }
 
@@ -246,6 +240,8 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
         Area.of(2731, 3469, 2744, 3476)
     )
 
+    private val balloonPositions = BALLOON_LOCS.flatMap { it.positions }
+
     /**
      * Balloon object IDs mapped to their animation IDs.
      */
@@ -277,9 +273,11 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
     val BALLOON_DROP_FREQUENCY = Duration.ofSeconds(5)
 
     /**
-     * If the drop party hasn't ended after this time, balloons are skipped.
+     * Maximum time to finish spawning balloons when the floor remains occupied.
      */
     val PATIENCE_THRESHOLD = Duration.ofMinutes(30)
+
+    private val ROSTER_WAIT_LIMIT = Duration.ofMinutes(2)
 
     /**
      * Items that a player has selected, but not yet confirmed to be deposited.
@@ -301,11 +299,6 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
      * Identifies the current runtime party; restored attendance cannot accidentally join a different party.
      */
     var currentPartyId = 0L
-        private set
-    /**
-     * Funded value captured before the chest is cleared, used to determine the native countdown.
-     */
-    var currentPartyValue = 0L
         private set
     /**
      * Maximum runtime lifetime including countdown, balloon spawning patience and final balloon expiry.
@@ -368,39 +361,36 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
      * How many seconds are left in the countdown.
      */
     var secondsLeft: Int? = null
+        private set
 
     override fun canExecute(plr: Player): Boolean {
-        val isBetaMode = Luna.settings().game().betaMode()
+        val settings = Luna.settings().game()
         if (chest.items.size() < 8) {
-            if (isBetaMode) {
+            if (settings.partyRoomTestAutofillEnabled()) {
                 ItemDefinition.ALL.filterNotNull().filter { (it.value > 20_000 || it.isStackable) && it.isTradeable }
                     .map { if (it.isStackable) Item(it.id(), rand(1..Int.MAX_VALUE)) else Item(it.id()) }
                     .shuffled().forEach { chest.items.add(it) }
-                plr.sendMessage("[BETA] Filling chest with random items above 20,000 gold value.")
+                plr.sendMessage("[TEST] Filled the chest with test items.")
                 return true
             }
             plr.sendMessage("There must be at least 8 items in the chest to start a drop party.")
             return false
         }
-        if (isBetaMode) {
-            plr.sendMessage("[BETA] Drop party will fast-forward to start in 10 seconds.")
-        }
         return true
     }
 
     override fun execute(plr: Player) {
-        startParty()
+        val countdown = countdownTime()
+        startParty(countdown)
+        val time = if (countdown.seconds == 60L) "1 minute" else "${countdown.seconds} seconds"
+        plr.sendMessage("The drop party starts in $time.")
     }
 
     /**
-     * Starts the same party lifecycle for a player lever pull or an automatic server start.
+     * Starts the party after a successful lever pull.
      */
-    fun startParty() {
-        currentPartyValue = computeTotalCost()
-        val countdown = computeCountdownTime(currentPartyValue)
+    private fun startParty(countdown: Duration) {
         currentPartyId = maxOf(System.currentTimeMillis(), currentPartyId + 1)
-        currentPartyDeadline = System.currentTimeMillis() + countdown.toMillis() +
-            PATIENCE_THRESHOLD.plusMinutes(10).toMillis()
         // Add all user-placed items.
         val balloonItems = mutableListOf<Item>()
         balloonItems.addAll(chest.items.filterNotNull())
@@ -408,11 +398,11 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
         // Add junk items.
         val junkCount = floor(chest.items.size() * JUNK_MULTIPLIER).roundToInt()
         repeat(junkCount) { balloonItems += Item(JUNK_ITEMS.random()) }
+        balloonItems.shuffle()
 
         // Start countdown, clear chest.
         chest.items.clear()
-        secondsLeft = Ints.saturatedCast(countdown.seconds)
-        world.schedule(DropPartyCountdown(balloonItems, countdown))
+        scheduleCountdown(balloonItems, countdown)
         val attendingParty = currentPartyId
         world.schedule(object : Task(true, 5) {
             override fun execute() {
@@ -438,34 +428,6 @@ object DropPartyOption : PartyRoomOption(200_000, "Drop Party") {
         }
     }
 
-    /**
-     * Compute the total cost of all items in the chest.
-     */
-    internal fun computeTotalCost(): Long {
-        var totalCost = 0L
-        for (item in chest.items) {
-            if (item == null) {
-                continue
-            }
-            totalCost = LongMath.saturatedAdd(totalCost, item.itemDef.value.toLong().coerceAtLeast(0) * item.amount)
-        }
-        return totalCost
-    }
-
-    /**
-     * Computes the total countdown time based on the cost.
-     */
-    internal fun computeCountdownTime(totalCost: Long): Duration {
-        val isBetaMode = Luna.settings().game().betaMode()
-        if (isBetaMode) {
-            return Duration.ofSeconds(10)
-        }
-        return when {
-            totalCost > 1_000_000_000 -> Duration.ofMinutes(60)
-            totalCost > 500_000_000 -> Duration.ofMinutes(30)
-            totalCost > 100_000_000 -> Duration.ofMinutes(15)
-            totalCost > 10_000_000 -> Duration.ofMinutes(5)
-            else -> Duration.ofMinutes(1)
-        }
-    }
+    private fun countdownTime(): Duration =
+        if (Luna.settings().game().betaMode()) Duration.ofSeconds(10) else Duration.ofMinutes(1)
 }

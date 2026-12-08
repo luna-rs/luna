@@ -9,6 +9,8 @@ import io.luna.game.model.mob.PlayerCredentials;
 import io.luna.game.persistence.PlayerData;
 import io.luna.game.LoginService;
 import io.luna.game.LoginService.LoginRequest;
+import io.luna.game.LogoutService.ReconnectTarget;
+import io.luna.net.LunaChannelInitializer;
 import io.luna.net.codec.game.GameMessageDecoder;
 import io.luna.net.codec.game.GameMessageEncoder;
 import io.luna.net.msg.login.LoginRequestMessage;
@@ -135,7 +137,7 @@ public class LoginClient extends Client<LoginRequestMessage> {
             try {
                 player.loadData(data);
                 var response = new LoginResponseMessage(LoginResponse.NORMAL, player.getRights(), false);
-                channel.eventLoop().execute(() -> finishLoginTransition(gameClient, response, message));
+                channel.eventLoop().execute(() -> finishLoginTransition(gameClient, response, message, false));
             } catch (RejectedExecutionException e) {
                 gameClient.releasePendingMessages();
                 channel.close();
@@ -153,15 +155,61 @@ public class LoginClient extends Client<LoginRequestMessage> {
     }
 
     /**
+     * Attaches an authenticated reconnect to the existing player on the game thread.
+     *
+     * @param target The detached session whose current credentials were verified.
+     * @param message The new connection's login message and ciphers.
+     * @return Whether the existing player was attached and the response queued.
+     */
+    public boolean sendReconnectResponse(ReconnectTarget target, LoginRequestMessage message) {
+        if (!message.isReconnecting() || !channel.isActive()) {
+            return false;
+        }
+
+        Player player = target.player();
+        GameClient gameClient = new GameClient(channel, messageRepository, player);
+        gameClient.holdOutgoingMessages();
+        boolean attached = false;
+        try {
+            attached = world.getLogoutService().attachReconnect(target, gameClient);
+            if (!attached) {
+                gameClient.releasePendingMessages();
+                sendLoginResponse(player, LoginResponse.ACCOUNT_ONLINE);
+                return false;
+            }
+
+            var response = new LoginResponseMessage(LoginResponse.NORMAL, player.getRights(), false);
+            channel.eventLoop().execute(() -> finishLoginTransition(gameClient, response, message, true));
+            gameClient.releaseHeldMessages();
+            return true;
+        } catch (RejectedExecutionException e) {
+            failReconnect(gameClient, attached);
+            return false;
+        } catch (RuntimeException | Error failure) {
+            failReconnect(gameClient, attached);
+            throw failure;
+        }
+    }
+
+    private void failReconnect(GameClient gameClient, boolean attached) {
+        gameClient.releasePendingMessages();
+        var closed = channel.close();
+        if (attached) {
+            closed.addListener(ignored -> gameClient.sendLogoutRequest());
+        }
+    }
+
+    /**
      * Installs the game protocol before flushing success, so immediate input uses the new decoder.
      * Failures request logout because the game thread may already have registered the player.
      *
      * @param gameClient The prepared game client.
      * @param response The successful login response.
      * @param message The authenticated login request.
+     * @param reconnecting Whether this attaches to an existing player.
      */
     private void finishLoginTransition(GameClient gameClient, LoginResponseMessage response,
-                                      LoginRequestMessage message) {
+                                      LoginRequestMessage message, boolean reconnecting) {
         if (!channel.isActive()) {
             gameClient.releasePendingMessages();
             gameClient.sendLogoutRequest();
@@ -172,9 +220,13 @@ public class LoginClient extends Client<LoginRequestMessage> {
             var responseFuture = channel.write(response);
             responseFuture.addListener(future -> {
                 if (!future.isSuccess()) {
-                    gameClient.releasePendingMessages();
-                    gameClient.sendLogoutRequest();
-                    channel.close();
+                    if (reconnecting) {
+                        failReconnect(gameClient, true);
+                    } else {
+                        gameClient.releasePendingMessages();
+                        gameClient.sendLogoutRequest();
+                        channel.close();
+                    }
                 }
             });
             if (!channel.isActive()) {
@@ -185,12 +237,26 @@ public class LoginClient extends Client<LoginRequestMessage> {
             pipeline.replace("login-encoder", "game-encoder", new GameMessageEncoder(message.getEncryptor()));
             pipeline.replace("login-decoder", "game-decoder",
                     new GameMessageDecoder(message.getDecryptor(), messageRepository));
+            LunaChannelInitializer.useGameReadTimeout(pipeline);
+            if (reconnecting) {
+                responseFuture.addListener(future -> {
+                    if (future.isSuccess() && channel.isActive()) {
+                        gameClient.completeReconnectHandshake();
+                    }
+                });
+            }
             channel.flush();
         } catch (RuntimeException e) {
-            gameClient.releasePendingMessages();
-            gameClient.sendLogoutRequest();
+            if (reconnecting) {
+                failReconnect(gameClient, true);
+            } else {
+                gameClient.releasePendingMessages();
+                gameClient.sendLogoutRequest();
+            }
             channel.pipeline().fireExceptionCaught(e);
-            channel.close();
+            if (!reconnecting) {
+                channel.close();
+            }
         }
     }
 }

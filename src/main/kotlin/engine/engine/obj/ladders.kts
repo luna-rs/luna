@@ -2,6 +2,11 @@ package engine.obj
 
 import api.predef.*
 import game.content.brimhavenArena.BrimhavenArena
+import game.content.dragonSlayer.DragonSlayerShip
+import game.content.ernestTheChicken.DraynorManor
+import game.content.ernestTheChicken.ManorLeverPuzzle
+import game.content.fremennikTrials.SwensenMaze
+import game.content.fremennikTrials.WarriorTrial
 import game.content.miningGuild.MiningGuild
 import io.luna.game.action.impl.ClimbAction
 import io.luna.game.event.impl.ObjectClickEvent
@@ -21,11 +26,6 @@ val LADDER_ACTIONS = listOf("Climb", "Climb-up", "Climb-down", "Climb-Down")
  * The Mining Guild ladder, which needs 60 Mining.
  */
 val MINING_GUILD_LADDER = 2113
-
-/**
- * The ladder out of the Port Phasmatys brewery's cellar, whose name isn't capitalised.
- */
-val PHASMATYS_BREWERY_LADDER = 7433
 
 /**
  * The Barbarian Outpost agility course ladders, which barbarian_outpost.kts climbs instead.
@@ -54,6 +54,16 @@ fun climb(plr: Player, ladder: GameObject, up: Boolean) {
     if (ladder.position == SpecialLadder.AGILITY_ARENA_DOWN.ladder && !BrimhavenArena.checkAccess(plr)) {
         return
     }
+    if (ladder.position == DragonSlayerShip.deckLadder && DragonSlayerShip.needsRepairs(plr)) {
+        fun enter(player: Player, position: Position) {
+            if (player.z != ladder.position.z || !player.position.isWithinDistance(ladder.position, 2)) return
+            player.submitAction(ClimbAction(player, position, Direction.between(player.position, ladder.position),
+                "You climb down the ladder."))
+        }
+        plr.newDialogue().options(DragonSlayerShip.REPAIR_HOLD_OPTION, { enter(it, DragonSlayerShip.repairHold) },
+            DragonSlayerShip.NED_HOLD_OPTION, { enter(it, DragonSlayerShip.nedHold) }).open()
+        return
+    }
     val destination = LadderDestination.destination(ladder, plr.position, up)
     if (destination == null) {
         plr.sendMessage("Nothing interesting happens.")
@@ -61,7 +71,18 @@ fun climb(plr: Player, ladder: GameObject, up: Boolean) {
     }
     val dir = Direction.between(plr.position, ladder.position)
     val message = if (up) "You climb up the ladder." else "You climb down the ladder."
-    plr.submitAction(ClimbAction(plr, destination, dir, message))
+    if (ladder.id == DraynorManor.LADDER_UP || ladder.id == DraynorManor.LADDER_DOWN) {
+        ManorLeverPuzzle.reset(plr)
+    }
+    when {
+        ladder.id == SwensenMaze.EXIT && up ->
+            plr.submitAction(ClimbAction(plr, destination, dir, message, SwensenMaze::climbedOut))
+        ladder.id == WarriorTrial.DOWN && !up && destination == WarriorTrial.arena ->
+            plr.submitAction(ClimbAction(plr, destination, dir, message, WarriorTrial::entered))
+        ladder.id == WarriorTrial.UP && up ->
+            plr.submitAction(ClimbAction(plr, destination, dir, message, WarriorTrial::exited))
+        else -> plr.submitAction(ClimbAction(plr, destination, dir, message))
+    }
 }
 
 /**
@@ -109,7 +130,8 @@ on(ServerLaunchEvent::class) {
     for (def in GameObjectDefinition.ALL) {
         // The cave monk, Castle Wars and Rogues' Den plugins own their ladder admission and travel.
         if (def.id() in setOf(2408, 4911, 4912, 6280, 6281, 7221)) continue
-        if (def.name == "Ladder" || def.id() == PHASMATYS_BREWERY_LADDER) {
+        // The Port Phasmatys brewery and Lletya ladders are named "ladder".
+        if (def.name.equals("Ladder", ignoreCase = true) || LadderType.isBamboo(def.id())) {
             def.actions.forEachIndexed { index, name -> handleIndex(def.id(), index, name) }
         }
     }

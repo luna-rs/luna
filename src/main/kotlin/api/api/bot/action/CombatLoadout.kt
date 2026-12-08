@@ -70,6 +70,49 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
         fun carried(bot: Bot, id: Int): Int = bot.inventory.computeAmountForId(id) + bot.equipment.computeAmountForId(id)
 
         /**
+         * Checks the weapon's native experience styles against the account's remaining build.
+         */
+        fun hasAllowedStyle(bot: Bot, weapon: WeaponDefinition, trainingSkill: Int? = null): Boolean =
+            weapon.typeDef.styles.any { style ->
+                style.exp.isNotEmpty() && (trainingSkill == null || trainingSkill in style.exp) &&
+                    style.exp.all { BotCombatActionHandler.mayGainExperience(bot, it) }
+            }
+
+        /**
+         * Checks whether owned staff and runes can cast a damaging spell without recording gear demand.
+         */
+        fun hasOwnedSpell(bot: Bot, spellbook: Spellbook): Boolean {
+            if (!BotCombatActionHandler.canUseSpellbook(bot, spellbook)) return false
+            return bot.itemTracker.entrySet().any { item ->
+                val id = item.element
+                WeaponDefinition.ALL.get(id).orElse(null)?.type == Weapon.STAFF &&
+                    EquipmentDefinition.ALL.get(id).orElse(null)?.meetsAllRequirements(bot) == true &&
+                    bestSpell(bot, id, spellbook, null, Int.MAX_VALUE, 1) { bot.itemTracker.count(it) } != null
+            }
+        }
+
+        private fun bestSpell(bot: Bot, weapon: Int, spellbook: Spellbook, requested: CombatSpell?,
+                              maximumHit: Int, minimumCasts: Int, available: ((Int) -> Int)?): CombatSpellDefinition? =
+            CombatSpellDefinition.getSpells().values.filter { definition ->
+                definition.spellbook == spellbook && definition.level <= bot.magic.level && definition.maxHit <= maximumHit &&
+                    ((definition.spell.name.substringAfterLast('_') in setOf("STRIKE", "BOLT", "BLAST", "WAVE") &&
+                        definition.spell.name.substringBefore('_') in setOf("WIND", "WATER", "EARTH", "FIRE")) ||
+                        (definition.spellbook == Spellbook.ANCIENT && definition.maxHit > 0 &&
+                            weapon in Staff.AUTOCAST_ANCIENTS) ||
+                        (requested == CombatSpell.MAGIC_DART && definition.spell == requested) ||
+                        definition.spell in setOf(CombatSpell.IBAN_BLAST, CombatSpell.SARADOMIN_STRIKE,
+                            CombatSpell.CLAWS_OF_GUTHIX, CombatSpell.FLAMES_OF_ZAMORAK) &&
+                            BotCombatMagic.supportedDamage(bot, definition.spell)) &&
+                    (requested == null || definition.spell == requested) &&
+                    definition.required.all { it is RuneRequirement ||
+                        (it is EquipmentRequirement && it.id == weapon &&
+                            equipDef(it.id).meetsAllRequirements(bot)) } &&
+                    (available == null || runeCosts(definition, weapon).all { (id, amount) ->
+                        available(id).toLong() >= amount.toLong() * minimumCasts
+                    })
+            }.maxByOrNull { it.maxHit }
+
+        /**
          * Selects usable owned gear without creating supplies or silently changing combat purpose.
          * Carried selection bypasses the locator's bank-oriented fill and free-ammunition fallback.
          * PK planning may exclude expensive preferred weapons or lower the damage-spell tier when a kit exceeds risk.
@@ -83,7 +126,7 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                  maximumSpellHit: Int = Int.MAX_VALUE, requiredEquipment: Map<Int, Int> = emptyMap(),
                  requiredAmmo: Int? = null, allowedWeapons: Set<Int> = emptySet(),
                  spellbook: Spellbook = bot.spellbook, minimumCasts: Int = 1,
-                 requireRunes: Boolean = true): CombatLoadout? {
+                 requireRunes: Boolean = true, trainingSkill: Int? = null): CombatLoadout? {
             if (minimumCasts < 1) return null
             if (purpose !in setOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC)) return null
             if (bot.preferences.isSkiller) return null
@@ -94,26 +137,12 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                         equipDef(id).index != slot || !equipDef(id).meetsAllRequirements(bot)
                 }) return null
             val spellChoices = HashMap<Int, CombatSpellDefinition?>()
-            fun spellFor(weapon: Int): CombatSpellDefinition? = spellChoices.getOrPut(weapon) { CombatSpellDefinition.getSpells().values
-                .filter { definition ->
-                    definition.spellbook == spellbook && definition.level <= bot.magic.level && definition.maxHit <= maximumSpellHit &&
-                        ((definition.spell.name.substringAfterLast('_') in setOf("STRIKE", "BOLT", "BLAST", "WAVE") &&
-                            definition.spell.name.substringBefore('_') in setOf("WIND", "WATER", "EARTH", "FIRE")) ||
-                            (definition.spellbook == Spellbook.ANCIENT && definition.maxHit > 0 &&
-                                weapon in Staff.AUTOCAST_ANCIENTS) ||
-                            (requested == CombatSpell.MAGIC_DART && definition.spell == requested) ||
-                            definition.spell in setOf(CombatSpell.IBAN_BLAST, CombatSpell.SARADOMIN_STRIKE,
-                                CombatSpell.CLAWS_OF_GUTHIX, CombatSpell.FLAMES_OF_ZAMORAK) &&
-                                BotCombatMagic.supportedDamage(bot, definition.spell)) &&
-                        (requested == null || definition.spell == requested) &&
-                        definition.required.all { it is RuneRequirement ||
-                            (it is EquipmentRequirement && it.id == weapon &&
-                                equipDef(it.id).meetsAllRequirements(bot)) } &&
-                        (!requireRunes || runeCosts(definition, weapon).all { (id, amount) ->
-                            (if (carriedOnly) bot.inventory.computeAmountForId(id) else bot.itemTracker.count(id)).toLong() >=
-                                amount.toLong() * minimumCasts
-                        })
-                }.maxByOrNull { it.maxHit } }
+            val availableRunes: ((Int) -> Int)? = if (!requireRunes) null else { id ->
+                if (carriedOnly) bot.inventory.computeAmountForId(id) else bot.itemTracker.count(id)
+            }
+            fun spellFor(weapon: Int): CombatSpellDefinition? = spellChoices.getOrPut(weapon) {
+                bestSpell(bot, weapon, spellbook, requested, maximumSpellHit, minimumCasts, availableRunes)
+            }
             val preferredStaff = if (purpose == BotGearPurpose.MAGIC) {
                 val stock = bot.inventory.filterNotNull() + bot.equipment.filterNotNull() +
                     if (carriedOnly) emptyList() else bot.bank.filterNotNull()
@@ -137,7 +166,7 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                     if (Equipment.SHIELD in requiredEquipment && equipDef(item.id).isTwoHanded) return@reject true
                     val definition = WeaponDefinition.ALL.get(item.id).orElse(null) ?: return@reject true
                     if (purpose != BotGearPurpose.MAGIC &&
-                        BotCombatActionHandler.allowedStyles(bot, definition.typeDef.styles).isEmpty()) return@reject true
+                        !hasAllowedStyle(bot, definition, trainingSkill)) return@reject true
                     val type = definition.type
                     when (purpose) {
                         BotGearPurpose.RANGED -> if (type in thrown) requiredAmmo != null || item.id !in AmmoDefinition.NO_AMMO_WEAPONS
@@ -153,7 +182,7 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
             if ((allowedWeapons.isNotEmpty() || Equipment.SHIELD in requiredEquipment) && weapon == null) return null
             if (purpose != BotGearPurpose.MELEE && weapon == null) return null
             if (purpose == BotGearPurpose.MELEE && weapon == null &&
-                BotCombatActionHandler.allowedStyles(bot, WeaponDefinition.getUnarmed().typeDef.styles).isEmpty()) return null
+                !hasAllowedStyle(bot, WeaponDefinition.getUnarmed(), trainingSkill)) return null
             if (purpose == BotGearPurpose.RANGED && weapon != null &&
                 WeaponDefinition.ALL.get(weapon).orElse(null)?.type in bows) {
                 selected.equipment[Equipment.AMMUNITION] = ammunition(bot, weapon, carriedOnly, requiredAmmo) ?: return null

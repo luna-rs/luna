@@ -49,6 +49,9 @@ public final class RangedAmmoRecovery {
      * @return Ground recovery ownership, or null when nothing should be placed on the ground.
      */
     public static RangedAmmoRecovery launch(Player owner, Item item) {
+        if (item != null && item.getId() == 732) {
+            return owner.isEventBot() ? null : new RangedAmmoRecovery(owner, new Item(733, 1));
+        }
         if (item == null || owner.isEventBot() || RandomUtils.inclusive(4) == 0 ||
                 owner.getControllers().getPrimary().recoverAmmo(item)) {
             return null;

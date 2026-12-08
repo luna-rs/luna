@@ -1,5 +1,7 @@
 package api.bot.action.trading
 
+import game.content.dwarfMulticannon.DwarfMulticannon.CANNONBALL
+
 import api.bot.action.BotPotionTrip
 import api.attr.Attr
 import api.predef.ext.canUseWantedItem
@@ -71,9 +73,11 @@ object BotTradeBuyingPolicy {
         val base = definition.unnotedId.orElse(id)
         if (base == 995 || !definition.isTradeable) return null
         val active = BotTradeIntentions.supplyDemand(bot, base)
+        if (base == CANNONBALL && active == null) return null
         if (BotTradeIntentions.hasLiteralSupplyDemand(bot, base))
             return active?.takeIf { bot.totalItemAmount(base) < it.target }
         if (base in Food.ID_TO_FOOD) return BotFoodDemand.demand(bot, base)
+        BotGearDemand.refreshEquipment(bot, base)
         val generated = BotGearDemand.forItem(bot, base)
         if (generated != null) {
             if (!BotGearDemand.usableNow(bot, base) || BotGearDemand.deficit(bot, base) < 1) return null
@@ -175,8 +179,7 @@ object BotTradeBuyingPolicy {
         val style = BotEquipmentPreferences.planningPurpose(bot)
         if (!BotEquipmentPreferences.supports(candidate, setOf(style))) return false
         return ownedSlots(bot)[candidate.index].orEmpty().any { owned ->
-            owned.def.value.highestRequirement >= candidate.def.value.highestRequirement ||
-                owned.calculateScore() >= candidate.calculateScore()
+            BotEquipmentPreferences.score(bot, owned, style) >= BotEquipmentPreferences.score(bot, candidate, style)
         }
     }
 
@@ -226,9 +229,9 @@ object BotTradeBuyingPolicy {
     private fun fulfilled(bot: Bot, goal: Goal, candidate: BotGearItem): Boolean {
         if (bot.totalItemAmount(candidate.id) > 0) return true
         if (goal.cosmetic) return false
+        val style = BotEquipmentPreferences.planningPurpose(bot)
         return ownedSlots(bot)[goal.slot].orEmpty().any { owned ->
-            owned.def.value.highestRequirement >= candidate.def.value.highestRequirement ||
-                owned.calculateScore() >= candidate.calculateScore()
+            BotEquipmentPreferences.score(bot, owned, style) >= BotEquipmentPreferences.score(bot, candidate, style)
         }
     }
 

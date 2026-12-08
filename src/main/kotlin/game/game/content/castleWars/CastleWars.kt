@@ -2,6 +2,7 @@ package game.content.castleWars
 
 import api.predef.*
 import api.predef.ext.*
+import engine.bot.event.BotEventLobby
 import game.content.castleWars.CastleWarsMatch.Team
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
@@ -19,6 +20,16 @@ import io.luna.game.task.Task
 object CastleWars {
     val game = CastleWarsGame()
     val siege = CastleWarsSiege(game)
+    internal val eventLobby = BotEventLobby(game.match::isWaiting) {
+        game.match.players().keys.forEach {
+            game.exit(it)
+            it.sendMessage("The match was reset for the upcoming bot event.")
+        }
+        game.match.resetForEvent()
+        siege.reset()
+        renderFlags()
+        renderPlayers()
+    }
     private var running = false
     private val dropped = mutableMapOf<Team, GameObject>()
     private var ticks = 0
@@ -32,7 +43,7 @@ object CastleWars {
                 ticks++
                 val members = game.match.players() + game.match.waitingPlayers()
                 members.keys.filter { it.state != EntityState.ACTIVE }.forEach(game::detach)
-                val update = game.tick()
+                val update = game.tick(!eventLobby.waitingForRoster)
                 if (update.started.isNotEmpty() || update.ended) siege.reset()
                 siege.tick()
                 if (ticks % 100 == 0) game.match.waitingPlayers().keys.forEach { game.joinInProgress(it) }

@@ -4,29 +4,32 @@ import api.bot.script.BotScript
 import api.bot.script.ProfitGatheringGoal
 import api.bot.script.VoidBotScript
 import api.bot.action.trading.ProfitGatheringDemand
+import api.bot.action.trading.GatheringLiquidity
 import game.skill.Skills
 import game.skill.mining.Pickaxe
 import game.skill.mining.Mining
+import api.bot.script.findsPacked
+import io.luna.game.model.mob.bot.memory.BotPlacesMemory.Resource
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
 import api.predef.*
 import game.bot.scripts.skills.MineBotScript
 import game.bot.scripts.skills.MiningBehavior
 import game.bot.scripts.skills.MiningBehavior.Style
-import game.bot.scripts.skills.recentlyFull
 import game.content.miningGuild.MiningGuild
 import game.content.craftingGuild.CraftingGuild
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.skill.mining.Ore
 import game.skill.mining.Ore.*
 import io.luna.game.model.mob.bot.Bot
+import kotlin.time.Duration
 
 /**
  * Mining methods keep each mine's rocks together with its access and personality preferences.
- * Training retains iron-focused efficient personalities and broader casual routes. Profit progresses
- * from essence/basic ores to gold, coal, gems, and high-tier metals. Shilo gem rocks are available to
- * casual trainers and profit miners at level 40. Crafting Guild rocks also require current Crafting 40 and
- * an owned brown apron. The Mining Guild retains its existing preference once accessible.
+ * Training offers essence below level 40 alongside the usual ores. Profit progresses from essence and basic
+ * ores to gold, coal, gems, and high-tier metals. Shilo gem rocks are available to casual trainers and profit
+ * miners at level 40. Crafting Guild rocks also require current Crafting 40 and an owned brown apron.
+ * The Mining Guild retains its existing preference once accessible.
  * Power-mining training selects iron outside the guild; collecting sessions continue to bank their ores.
  * The selected method stays first, with other eligible mines that contain a preferred ore retained for reactive
  * retries. A bot discovers competition after arrival; no occupancy or live-rock estimate changes its first choice.
@@ -34,6 +37,8 @@ import io.luna.game.model.mob.bot.Bot
  * @author lare96
  */
 object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
+    private const val ESSENCE_TRAINING_LEVEL_LIMIT = 40
+
     /**
      * Supported rock types from the subzone definitions; essence is a separate mining method.
      */
@@ -70,11 +75,18 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
     override fun getTrainingScript(bot: Bot, level: Int, zones: MutableList<SubZone>): BotScript =
         createScript(bot, level, zones, true)
 
+    /**
+     * Mines and banks essence as a starter activity without a profit gathering goal.
+     */
+    internal fun starterEssence(bot: Bot, duration: Duration): MineBotScript =
+        MineBotScript(bot, setOf(RUNE_ESSENCE), duration, mutableListOf(SubZone.ESSENCE_MINE))
+
     override fun getProfitScript(bot: Bot, level: Int, zones: MutableList<SubZone>): BotScript =
         profitCandidate(bot, level)?.start(zones) ?: VoidBotScript(bot)
 
     internal fun profitCandidate(bot: Bot, level: Int, marketOnly: Boolean = false,
-                                 items: Set<Int>? = null, mine: SubZone? = null): GatheringOpportunity? {
+                                 items: Set<Int>? = null, mine: SubZone? = null,
+                                 personal: Boolean = false): GatheringOpportunity? {
         val pickaxe = Pickaxe.entries.filter { it.level <= bot.mining.level &&
             ProfitGatheringGoal.physical(bot, it.id) > 0L }.minByOrNull { it.speed }
             ?: return null
@@ -82,7 +94,9 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
             bot.recentEscape?.avoids(zone) != true
         val available = activities(bot, minOf(level, bot.mining.level), false).filter {
             it.zones.any(::reachable)
-        }.let { all -> all.filterNot { method -> method.zones.all { bot.recentlyFull(it) } }.ifEmpty { all } }
+        }.let { all ->
+            all.filterNot { method -> method.zones.all { bot.findsPacked(it, Resource.ROCKS) } }.ifEmpty { all }
+        }
         val quotes = linkedMapOf<Ore, ProfitGatheringDemand.Quote>()
         for (ore in available.flatMap { it.tokens }.distinct()) {
             if (ore == GEM_ROCK || ore.sizes.isNotEmpty() || mine != null && ore !in rocks[mine].orEmpty()) continue
@@ -94,12 +108,20 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
                 Skills.successRate(ore.chance.first, ore.chance.second, bot.mining.level)
                     .coerceIn(0.0, 1.0) * (1.0 - gemChance)
             if (probability <= 0.0) continue
-            ProfitGatheringDemand.quote(bot, output.item, pickaxe.speed.toDouble() / probability,
-                marketOnly = marketOnly)?.let {
+            if (output == PURE_ESSENCE && !personal && GatheringLiquidity.available(bot)) {
+                val fundedEssence = ProfitGatheringDemand.fireEssenceQuote(bot, pickaxe.speed.toDouble())
+                if (fundedEssence != null) {
+                    quotes[ore] = fundedEssence
+                    continue
+                }
+            }
+            GatheringLiquidity.ordinaryOrShortage(bot, output.item, pickaxe.speed.toDouble() / probability,
+                marketOnly = marketOnly, personal = personal, allowShortage = mine == null && ore != RUNE)?.let {
                 quotes[ore] = it
             }
         }
-        val ore = ProfitGatheringDemand.select(bot, quotes) ?: return null
+        val ore = quotes.entries.firstOrNull { it.value.nativeFireEssence }?.key
+            ?: ProfitGatheringDemand.select(bot, quotes) ?: return null
         val locations = available.filter { ore in it.tokens }.flatMap { it.zones }.distinct().filter(::reachable)
         val quote = quotes.getValue(ore)
         return GatheringOpportunity(quote, locations, bot, getDuration(bot, skillId),
@@ -115,9 +137,9 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
      */
     private fun createScript(bot: Bot, level: Int, zones: MutableList<SubZone>, training: Boolean): MineBotScript {
         val powerMining = training && level >= IRON.level && MiningBehavior.styleOf(bot.personality) == Style.POWER_MINER
-        // A mine the bot just left for lack of free rocks is skipped while another option remains.
+        // A mine the bot recently left for lack of free rocks is skipped while another option remains.
         val options = activities(bot, level, training).let { all ->
-            all.filterNot { method -> method.zones.all { bot.recentlyFull(it) } }.ifEmpty { all }
+            all.filterNot { method -> method.zones.all { bot.findsPacked(it, Resource.ROCKS) } }.ifEmpty { all }
         }
         val guild = options.firstOrNull { SubZone.MINING_GUILD in it.zones && prefersGuild(bot, training) }
         val powerMethod = if (powerMining) options
@@ -186,8 +208,12 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
                 continue
             }
             val tokens = linkedSetOf<Ore>()
-            val mineOres = if (zone == SubZone.MINING_GUILD && training && efficient && !powerTraining)
-                setOf(COAL, MITHRIL) else desired
+            val mineOres = when {
+                zone == SubZone.ESSENCE_MINE && training && !powerTraining && level < ESSENCE_TRAINING_LEVEL_LIMIT ->
+                    setOf(RUNE_ESSENCE)
+                zone == SubZone.MINING_GUILD && training && efficient && !powerTraining -> setOf(COAL, MITHRIL)
+                else -> desired
+            }
             for (ore in mineOres) {
                 if (ore in supported && ore.level <= level) {
                     tokens.add(ore)

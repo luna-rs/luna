@@ -1,6 +1,45 @@
 [
   {
     "ids": [
+      3612, // Giant snail
+      3613, // Giant snail
+      3614 // Giant snail
+    ],
+    "rare": null,
+    "drops": [
+      {
+        "id": 7800, // Snail shell
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 1
+      }
+    ]
+  },
+  {
+    "ids": [
+      3622 // Zombie
+    ],
+    "rare": null,
+    "drops": [
+      {
+        "id": 526, // Bones
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 1
+      },
+      {
+        "id": 1351, // Bronze axe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 1
+      }
+    ]
+  },
+  {
+    "ids": [
       1604, // Aberrant specter
       1605, // Aberrant specter
       1606, // Aberrant specter
@@ -396,8 +435,7 @@
       75, // Zombie
       751, // Zombie
       76, // Zombie
-      2058, // Zombie
-      3622 // Zombie
+      2058 // Zombie
     ],
     "rare": "RARE",
     "drops": [
@@ -821,6 +859,69 @@
         "noted": false,
         "rarity": 0.03125,
         "table": 2
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 886, // Steel arrow
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.140625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "12",
+        "noted": false,
+        "rarity": 0.1171875,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.0546875,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "16",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "25",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "33",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "48",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
       },
       {
         "id": 884, // Iron arrow
@@ -1366,8 +1467,7 @@
   {
     "ids": [
       3583, // Hobgoblin
-      122, // Hobgoblin
-      123 // Hobgoblin
+      122 // Hobgoblin
     ],
     "rare": "RARE",
     "drops": [
@@ -1379,255 +1479,10 @@
         "table": 1
       },
       {
-        "id": 554, // Fire rune
-        "quantity": "7",
-        "noted": false,
-        "rarity": 0.015625,
-        "table": 1
-      },
-      {
-        "id": 5282, // Mushroom spore
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0025940337224383916,
-        "table": 1
-      },
-      {
-        "id": 5296, // Toadflax seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0024154589371980675,
-        "table": 1
-      },
-      {
-        "id": 5281, // Belladonna seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.001610305958132045,
-        "table": 1
-      },
-      {
-        "id": 5297, // Irit seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.001610305958132045,
-        "table": 1
-      },
-      {
-        "id": 5106, // Poison ivy seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.001162925921618793,
-        "table": 1
-      },
-      {
-        "id": 5298, // Avantoe seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.00107342206955775,
-        "table": 1
-      },
-      {
-        "id": 5280, // Cactus seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.00107342206955775,
-        "table": 1
-      },
-      {
-        "id": 5299, // Kwuarm seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0008050881571532082,
-        "table": 1
-      },
-      {
-        "id": 5300, // Snapdragon seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0004472872031131189,
-        "table": 1
-      },
-      {
-        "id": 559, // Body rune
-        "quantity": "6",
-        "noted": false,
-        "rarity": 0.015625,
-        "table": 1
-      },
-      {
-        "id": 5301, // Cadantine seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0003578201595877912,
-        "table": 1
-      },
-      {
-        "id": 5302, // Lantadyme seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0002683699210992432,
-        "table": 1
-      },
-      {
-        "id": 5303, // Dwarf weed seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0001789132807328288,
-        "table": 1
-      },
-      {
-        "id": 5304, // Torstol seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 8.945584012452252e-05,
-        "table": 1
-      },
-      {
-        "id": 562, // Chaos rune
-        "quantity": "3",
-        "noted": false,
-        "rarity": 0.015625,
-        "table": 1
-      },
-      {
-        "id": 225, // Limpwurt root
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.1640625,
-        "table": 1
-      },
-      {
-        "id": 288, // Goblin mail
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0390625,
-        "table": 1
-      },
-      {
-        "id": 6802, // Champion scroll
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0002,
-        "table": 1
-      },
-      {
-        "id": 564, // Cosmic rune
-        "quantity": "2",
-        "noted": false,
-        "rarity": 0.0078125,
-        "table": 1
-      },
-      {
-        "id": 199, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.013679890560875513,
-        "table": 1
-      },
-      {
-        "id": 201, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.010256410256410256,
-        "table": 1
-      },
-      {
-        "id": 203, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.007692307692307693,
-        "table": 1
-      },
-      {
-        "id": 205, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.005980861244019139,
-        "table": 1
-      },
-      {
-        "id": 207, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.004699248120300752,
-        "table": 1
-      },
-      {
         "id": 1237, // Bronze spear
         "quantity": "1",
         "noted": false,
         "rarity": 0.0234375,
-        "table": 1
-      },
-      {
-        "id": 209, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.003417634996582365,
-        "table": 1
-      },
-      {
-        "id": 211, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.002563445270443476,
-        "table": 1
-      },
-      {
-        "id": 213, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0021362956633198035,
-        "table": 1
-      },
-      {
-        "id": 215, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0017091095539224065,
-        "table": 1
-      },
-      {
-        "id": 2485, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.001281722635221738,
-        "table": 1
-      },
-      {
-        "id": 217, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.001281722635221738,
-        "table": 1
-      },
-      {
-        "id": 5318, // Potato seed
-        "quantity": "4",
-        "noted": false,
-        "rarity": 0.05263157894736842,
-        "table": 1
-      },
-      {
-        "id": 5319, // Onion seed
-        "quantity": "4",
-        "noted": false,
-        "rarity": 0.04,
-        "table": 1
-      },
-      {
-        "id": 5324, // Cabbage seed
-        "quantity": "4",
-        "noted": false,
-        "rarity": 0.02631578947368421,
-        "table": 1
-      },
-      {
-        "id": 5322, // Tomato seed
-        "quantity": "3",
-        "noted": false,
-        "rarity": 0.012987012987012988,
         "table": 1
       },
       {
@@ -1638,31 +1493,220 @@
         "table": 1
       },
       {
-        "id": 5320, // Sweetcorn seed
-        "quantity": "3",
-        "noted": false,
-        "rarity": 0.0064516129032258064,
-        "table": 1
-      },
-      {
-        "id": 5323, // Strawberry seed
-        "quantity": "2",
-        "noted": false,
-        "rarity": 0.003215434083601286,
-        "table": 1
-      },
-      {
-        "id": 5321, // Watermelon seed
-        "quantity": "2",
-        "noted": false,
-        "rarity": 0.0015360983102918587,
-        "table": 1
-      },
-      {
         "id": 1207, // Steel dagger
         "quantity": "1",
         "noted": false,
         "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 1239, // Iron spear
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 1241, // Steel spear
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 1295, // Steel longsword
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 555, // Water rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 554, // Fire rune
+        "quantity": "7",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 559, // Body rune
+        "quantity": "6",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 562, // Chaos rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 564, // Cosmic rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 199, // Grimy guam leaf
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.013679890560875513,
+        "table": 1
+      },
+      {
+        "id": 201, // Grimy marrentill
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.010256410256410256,
+        "table": 1
+      },
+      {
+        "id": 203, // Grimy tarromin
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.007692307692307693,
+        "table": 1
+      },
+      {
+        "id": 205, // Grimy harralander
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.005980861244019139,
+        "table": 1
+      },
+      {
+        "id": 207, // Grimy ranarr weed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.004699248120300752,
+        "table": 1
+      },
+      {
+        "id": 209, // Grimy irit leaf
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.003417634996582365,
+        "table": 1
+      },
+      {
+        "id": 211, // Grimy avantoe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.002563445270443476,
+        "table": 1
+      },
+      {
+        "id": 213, // Grimy kwuarm
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0021362956633198035,
+        "table": 1
+      },
+      {
+        "id": 215, // Grimy cadantine
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0017091095539224065,
+        "table": 1
+      },
+      {
+        "id": 2485, // Grimy lantadyme
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001281722635221738,
+        "table": 1
+      },
+      {
+        "id": 217, // Grimy dwarf weed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001281722635221738,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "15",
+        "noted": false,
+        "rarity": 0.125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "28",
+        "noted": false,
+        "rarity": 0.09375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "5",
+        "noted": false,
+        "rarity": 0.09375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "62",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "42",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 225, // Limpwurt root
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.171875,
+        "table": 1
+      },
+      {
+        "id": 288, // Goblin mail
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 6802, // Champion scroll
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0002,
         "table": 1
       },
       {
@@ -1708,17 +1752,242 @@
         "table": 6
       },
       {
-        "id": 1239, // Iron spear
+        "id": 5323, // Strawberry seed
         "quantity": "1",
         "noted": false,
-        "rarity": 0.015625,
+        "rarity": 0.011723329425556858,
+        "table": 2
+      },
+      {
+        "id": 5321, // Watermelon seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.005636978579481398,
+        "table": 2
+      },
+      {
+        "id": 5282, // Mushroom spore
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0025940337224383916,
+        "table": 7
+      },
+      {
+        "id": 5296, // Toadflax seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0024154589371980675,
+        "table": 7
+      },
+      {
+        "id": 5281, // Belladonna seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001610305958132045,
+        "table": 7
+      },
+      {
+        "id": 5297, // Irit seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001610305958132045,
+        "table": 7
+      },
+      {
+        "id": 5106, // Poison ivy seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001162925921618793,
+        "table": 7
+      },
+      {
+        "id": 5298, // Avantoe seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00107342206955775,
+        "table": 7
+      },
+      {
+        "id": 5280, // Cactus seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00107342206955775,
+        "table": 7
+      },
+      {
+        "id": 5299, // Kwuarm seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0008050881571532082,
+        "table": 7
+      },
+      {
+        "id": 5300, // Snapdragon seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0004472872031131189,
+        "table": 7
+      },
+      {
+        "id": 5301, // Cadantine seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0003578201595877912,
+        "table": 7
+      },
+      {
+        "id": 5302, // Lantadyme seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0002683699210992432,
+        "table": 7
+      },
+      {
+        "id": 5303, // Dwarf weed seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0001789132807328288,
+        "table": 7
+      },
+      {
+        "id": 5304, // Torstol seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 8.945584012452252e-05,
+        "table": 7
+      },
+      {
+        "id": 5318, // Potato seed
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.05263157894736842,
+        "table": 7
+      },
+      {
+        "id": 5319, // Onion seed
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.04,
+        "table": 7
+      },
+      {
+        "id": 5324, // Cabbage seed
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.02631578947368421,
+        "table": 7
+      },
+      {
+        "id": 5322, // Tomato seed
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.012987012987012988,
+        "table": 7
+      },
+      {
+        "id": 5320, // Sweetcorn seed
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0064516129032258064,
+        "table": 7
+      },
+      {
+        "id": 5323, // Strawberry seed
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.003215434083601286,
+        "table": 7
+      },
+      {
+        "id": 5321, // Watermelon seed
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0015360983102918587,
+        "table": 7
+      },
+      {
+        "id": 5100, // Limpwurt seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.012254901960784314,
+        "table": 7
+      },
+      {
+        "id": 5292, // Marrentill seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.011185682326621925,
+        "table": 7
+      },
+      {
+        "id": 5104, // Jangerberry seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00823045267489712,
+        "table": 7
+      },
+      {
+        "id": 5293, // Tarromin seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0076045627376425855,
+        "table": 7
+      },
+      {
+        "id": 5311, // Wildblood seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.007423904974016332,
+        "table": 7
+      },
+      {
+        "id": 5294, // Harralander seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00501002004008016,
+        "table": 7
+      },
+      {
+        "id": 5295, // Ranarr seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0034891835310537334,
+        "table": 7
+      },
+      {
+        "id": 5105, // Whiteberry seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0030413625304136255,
+        "table": 7
+      }
+    ]
+  },
+  {
+    "ids": [
+      123 // Hobgoblin
+    ],
+    "rare": "RARE",
+    "drops": [
+      {
+        "id": 526, // Bones
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
         "table": 1
       },
       {
-        "id": 1241, // Steel spear
+        "id": 1279, // Iron sword
         "quantity": "1",
         "noted": false,
-        "rarity": 0.015625,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 1207, // Steel dagger
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0234375,
         "table": 1
       },
       {
@@ -1729,10 +1998,52 @@
         "table": 1
       },
       {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
         "id": 555, // Water rune
         "quantity": "2",
         "noted": false,
         "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 554, // Fire rune
+        "quantity": "7",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 559, // Body rune
+        "quantity": "6",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 562, // Chaos rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 564, // Cosmic rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0078125,
         "table": 1
       },
       {
@@ -1743,11 +2054,186 @@
         "table": 1
       },
       {
-        "id": 5100, // Limpwurt seed
+        "id": 199, // Grimy guam leaf
         "quantity": "1",
         "noted": false,
-        "rarity": 0.012254901960784314,
+        "rarity": 0.013679890560875513,
         "table": 1
+      },
+      {
+        "id": 201, // Grimy marrentill
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.010256410256410256,
+        "table": 1
+      },
+      {
+        "id": 203, // Grimy tarromin
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.007692307692307693,
+        "table": 1
+      },
+      {
+        "id": 205, // Grimy harralander
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.005980861244019139,
+        "table": 1
+      },
+      {
+        "id": 207, // Grimy ranarr weed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.004699248120300752,
+        "table": 1
+      },
+      {
+        "id": 209, // Grimy irit leaf
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.003417634996582365,
+        "table": 1
+      },
+      {
+        "id": 211, // Grimy avantoe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.002563445270443476,
+        "table": 1
+      },
+      {
+        "id": 213, // Grimy kwuarm
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0021362956633198035,
+        "table": 1
+      },
+      {
+        "id": 215, // Grimy cadantine
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0017091095539224065,
+        "table": 1
+      },
+      {
+        "id": 2485, // Grimy lantadyme
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001281722635221738,
+        "table": 1
+      },
+      {
+        "id": 217, // Grimy dwarf weed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001281722635221738,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "15",
+        "noted": false,
+        "rarity": 0.265625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "5",
+        "noted": false,
+        "rarity": 0.09375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "28",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "62",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "42",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 225, // Limpwurt root
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.1640625,
+        "table": 1
+      },
+      {
+        "id": 288, // Goblin mail
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 6802, // Champion scroll
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0002,
+        "table": 1
+      },
+      {
+        "id": 6306, // Trading sticks
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 6306, // Trading sticks
+        "quantity": "5",
+        "noted": false,
+        "rarity": 0.09375,
+        "table": 2
+      },
+      {
+        "id": 6306, // Trading sticks
+        "quantity": "15",
+        "noted": false,
+        "rarity": 0.125,
+        "table": 3
+      },
+      {
+        "id": 6306, // Trading sticks
+        "quantity": "28",
+        "noted": false,
+        "rarity": 0.125,
+        "table": 4
+      },
+      {
+        "id": 6306, // Trading sticks
+        "quantity": "42",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 5
+      },
+      {
+        "id": 6306, // Trading sticks
+        "quantity": "62",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 6
       },
       {
         "id": 5323, // Strawberry seed
@@ -1757,34 +2243,6 @@
         "table": 2
       },
       {
-        "id": 5292, // Marrentill seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.011185682326621925,
-        "table": 1
-      },
-      {
-        "id": 5104, // Jangerberry seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.00823045267489712,
-        "table": 1
-      },
-      {
-        "id": 5293, // Tarromin seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0076045627376425855,
-        "table": 1
-      },
-      {
-        "id": 5311, // Wildblood seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.007423904974016332,
-        "table": 1
-      },
-      {
         "id": 5321, // Watermelon seed
         "quantity": "1",
         "noted": false,
@@ -1792,25 +2250,200 @@
         "table": 2
       },
       {
+        "id": 5282, // Mushroom spore
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0025940337224383916,
+        "table": 7
+      },
+      {
+        "id": 5296, // Toadflax seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0024154589371980675,
+        "table": 7
+      },
+      {
+        "id": 5281, // Belladonna seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001610305958132045,
+        "table": 7
+      },
+      {
+        "id": 5297, // Irit seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001610305958132045,
+        "table": 7
+      },
+      {
+        "id": 5106, // Poison ivy seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001162925921618793,
+        "table": 7
+      },
+      {
+        "id": 5298, // Avantoe seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00107342206955775,
+        "table": 7
+      },
+      {
+        "id": 5280, // Cactus seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00107342206955775,
+        "table": 7
+      },
+      {
+        "id": 5299, // Kwuarm seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0008050881571532082,
+        "table": 7
+      },
+      {
+        "id": 5300, // Snapdragon seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0004472872031131189,
+        "table": 7
+      },
+      {
+        "id": 5301, // Cadantine seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0003578201595877912,
+        "table": 7
+      },
+      {
+        "id": 5302, // Lantadyme seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0002683699210992432,
+        "table": 7
+      },
+      {
+        "id": 5303, // Dwarf weed seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0001789132807328288,
+        "table": 7
+      },
+      {
+        "id": 5304, // Torstol seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 8.945584012452252e-05,
+        "table": 7
+      },
+      {
+        "id": 5318, // Potato seed
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.05263157894736842,
+        "table": 7
+      },
+      {
+        "id": 5319, // Onion seed
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.04,
+        "table": 7
+      },
+      {
+        "id": 5324, // Cabbage seed
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.02631578947368421,
+        "table": 7
+      },
+      {
+        "id": 5322, // Tomato seed
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.012987012987012988,
+        "table": 7
+      },
+      {
+        "id": 5320, // Sweetcorn seed
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0064516129032258064,
+        "table": 7
+      },
+      {
+        "id": 5323, // Strawberry seed
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.003215434083601286,
+        "table": 7
+      },
+      {
+        "id": 5321, // Watermelon seed
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0015360983102918587,
+        "table": 7
+      },
+      {
+        "id": 5100, // Limpwurt seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.012254901960784314,
+        "table": 7
+      },
+      {
+        "id": 5292, // Marrentill seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.011185682326621925,
+        "table": 7
+      },
+      {
+        "id": 5104, // Jangerberry seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00823045267489712,
+        "table": 7
+      },
+      {
+        "id": 5293, // Tarromin seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0076045627376425855,
+        "table": 7
+      },
+      {
+        "id": 5311, // Wildblood seed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.007423904974016332,
+        "table": 7
+      },
+      {
         "id": 5294, // Harralander seed
         "quantity": "1",
         "noted": false,
         "rarity": 0.00501002004008016,
-        "table": 1
+        "table": 7
       },
       {
         "id": 5295, // Ranarr seed
         "quantity": "1",
         "noted": false,
         "rarity": 0.0034891835310537334,
-        "table": 1
+        "table": 7
       },
       {
         "id": 5105, // Whiteberry seed
         "quantity": "1",
         "noted": false,
         "rarity": 0.0030413625304136255,
-        "table": 1
+        "table": 7
       }
     ]
   },
@@ -2163,6 +2796,55 @@
         "noted": false,
         "rarity": 0.0625,
         "table": 2
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "1-4",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "120",
+        "noted": false,
+        "rarity": 0.3125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "40",
+        "noted": false,
+        "rarity": 0.2265625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "200",
+        "noted": false,
+        "rarity": 0.078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "10",
+        "noted": false,
+        "rarity": 0.0546875,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "450",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
       },
       {
         "id": 562, // Chaos rune
@@ -3139,6 +3821,55 @@
         "table": 1
       },
       {
+        "id": 892, // Rune arrow
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.0625,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "5",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "196",
+        "noted": false,
+        "rarity": 0.3125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "66",
+        "noted": false,
+        "rarity": 0.2265625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "330",
+        "noted": false,
+        "rarity": 0.078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "690",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
         "id": 1123, // Adamant platebody
         "quantity": "1",
         "noted": false,
@@ -3688,6 +4419,55 @@
         "table": 1
       },
       {
+        "id": 561, // Nature rune
+        "quantity": "15",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "44",
+        "noted": false,
+        "rarity": 0.2265625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "132",
+        "noted": false,
+        "rarity": 0.1953125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "200",
+        "noted": false,
+        "rarity": 0.078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "11",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "440",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
         "id": 1213, // Rune dagger
         "quantity": "1",
         "noted": false,
@@ -3819,6 +4599,48 @@
         "quantity": "1",
         "noted": false,
         "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 829, // Adamant javelin
+        "quantity": "30",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "10",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "25",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "196",
+        "noted": false,
+        "rarity": 0.3203125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "330",
+        "noted": false,
+        "rarity": 0.078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "690",
+        "noted": false,
+        "rarity": 0.0078125,
         "table": 1
       },
       {
@@ -4262,6 +5084,69 @@
         "quantity": "10",
         "noted": false,
         "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "9",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "92",
+        "noted": false,
+        "rarity": 0.3125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "47",
+        "noted": false,
+        "rarity": 0.140625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "25",
+        "noted": false,
+        "rarity": 0.0859375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "150",
+        "noted": false,
+        "rarity": 0.078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "350",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "15",
+        "noted": false,
+        "rarity": 0.015625,
         "table": 1
       },
       {
@@ -4730,6 +5615,41 @@
         "quantity": "1",
         "noted": false,
         "rarity": 0.05714285714285714,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "24",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "10",
+        "noted": false,
+        "rarity": 0.0234375,
         "table": 1
       },
       {
@@ -6221,6 +7141,76 @@
         "quantity": "1",
         "noted": false,
         "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "15",
+        "noted": false,
+        "rarity": 0.125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "28",
+        "noted": false,
+        "rarity": 0.09375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "5",
+        "noted": false,
+        "rarity": 0.09375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "62",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "42",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.046875,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "6",
+        "noted": false,
+        "rarity": 0.015625,
         "table": 1
       },
       {
@@ -10191,6 +11181,62 @@
         "table": 1
       },
       {
+        "id": 560, // Death rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "35",
+        "noted": false,
+        "rarity": 0.1640625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.109375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "6",
+        "noted": false,
+        "rarity": 0.0859375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "58",
+        "noted": false,
+        "rarity": 0.078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "12",
+        "noted": false,
+        "rarity": 0.0703125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "80",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
         "id": 557, // Earth rune
         "quantity": "10",
         "noted": false,
@@ -10364,6 +11410,48 @@
         "quantity": "12",
         "noted": false,
         "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0546875,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "8",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "29",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "35",
+        "noted": false,
+        "rarity": 0.0078125,
         "table": 1
       },
       {
@@ -11525,6 +12613,41 @@
         "quantity": "1-2",
         "noted": false,
         "rarity": 0.08620689655172414,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.1171875,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "29",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "10",
+        "noted": false,
+        "rarity": 0.0078125,
         "table": 1
       },
       {
@@ -16243,7 +17366,7 @@
     "rare": null,
     "drops": [
       {
-        "id": 1535, // Map part
+        "id": 1536, // Crandor map piece from Wormbrain
         "quantity": "1",
         "noted": false,
         "rarity": 1.0,
@@ -17019,7 +18142,10 @@
   },
   {
     "ids": [
-      1053 // Ghast
+      1053, // Ghast
+      3609, // Ghast
+      3610, // Ghast
+      3611 // Ghast
     ],
     "rare": "GEM",
     "drops": [
@@ -17380,6 +18506,62 @@
         "quantity": "3",
         "noted": false,
         "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "15",
+        "noted": false,
+        "rarity": 0.265625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "5",
+        "noted": false,
+        "rarity": 0.09375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "28",
+        "noted": false,
+        "rarity": 0.09375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "62",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "42",
+        "noted": false,
+        "rarity": 0.0234375,
         "table": 1
       },
       {
@@ -18435,6 +19617,62 @@
         "table": 1
       },
       {
+        "id": 560, // Death rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "35",
+        "noted": false,
+        "rarity": 0.203125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "12",
+        "noted": false,
+        "rarity": 0.1015625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "53",
+        "noted": false,
+        "rarity": 0.078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0546875,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "80",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
         "id": 556, // Air rune
         "quantity": "10",
         "noted": false,
@@ -19182,392 +20420,6 @@
   },
   {
     "ids": [
-      3601 // Swamp snake
-    ],
-    "rare": "GEM",
-    "drops": [
-      {
-        "id": 532, // Big bones
-        "quantity": "1",
-        "noted": false,
-        "rarity": 1.0,
-        "table": 1
-      },
-      {
-        "id": 209, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.00244140625,
-        "table": 1
-      },
-      {
-        "id": 211, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0018311664530305805,
-        "table": 1
-      },
-      {
-        "id": 213, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0015257857796765334,
-        "table": 1
-      },
-      {
-        "id": 215, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.001220703125,
-        "table": 1
-      },
-      {
-        "id": 2485, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0009154994049253868,
-        "table": 1
-      },
-      {
-        "id": 217, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0009154994049253868,
-        "table": 1
-      },
-      {
-        "id": 5100, // Limpwurt seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.01430615164520744,
-        "table": 1
-      },
-      {
-        "id": 5323, // Strawberry seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.013679890560875513,
-        "table": 1
-      },
-      {
-        "id": 5292, // Marrentill seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.01303780964797914,
-        "table": 1
-      },
-      {
-        "id": 5104, // Jangerberry seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.009606147934678195,
-        "table": 1
-      },
-      {
-        "id": 555, // Water rune
-        "quantity": "15",
-        "noted": false,
-        "rarity": 0.015625,
-        "table": 1
-      },
-      {
-        "id": 5293, // Tarromin seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.008873114463176575,
-        "table": 1
-      },
-      {
-        "id": 5311, // Wildblood seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.008665511265164644,
-        "table": 1
-      },
-      {
-        "id": 5321, // Watermelon seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.006574621959237344,
-        "table": 1
-      },
-      {
-        "id": 5294, // Harralander seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0058445353594389245,
-        "table": 1
-      },
-      {
-        "id": 5295, // Ranarr seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.00407000407000407,
-        "table": 1
-      },
-      {
-        "id": 5105, // Whiteberry seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0035486160397444995,
-        "table": 1
-      },
-      {
-        "id": 5282, // Mushroom spore
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.003026634382566586,
-        "table": 1
-      },
-      {
-        "id": 5296, // Toadflax seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.002817695125387433,
-        "table": 1
-      },
-      {
-        "id": 5281, // Belladonna seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0018786398647379298,
-        "table": 1
-      },
-      {
-        "id": 4695, // Mist rune
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.015625,
-        "table": 1
-      },
-      {
-        "id": 5297, // Irit seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0018786398647379298,
-        "table": 1
-      },
-      {
-        "id": 5106, // Poison ivy seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.00135666802333469,
-        "table": 1
-      },
-      {
-        "id": 5298, // Avantoe seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0012523481527864746,
-        "table": 1
-      },
-      {
-        "id": 5280, // Cactus seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0012523481527864746,
-        "table": 1
-      },
-      {
-        "id": 5299, // Kwuarm seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0009393199323689649,
-        "table": 1
-      },
-      {
-        "id": 5300, // Snapdragon seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0005218389604967907,
-        "table": 1
-      },
-      {
-        "id": 5301, // Cadantine seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0004174668113884946,
-        "table": 1
-      },
-      {
-        "id": 5302, // Lantadyme seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0003130968408528758,
-        "table": 1
-      },
-      {
-        "id": 5303, // Dwarf weed seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.00020872904882172452,
-        "table": 1
-      },
-      {
-        "id": 4160, // Broad arrows
-        "quantity": "4",
-        "noted": false,
-        "rarity": 0.015625,
-        "table": 1
-      },
-      {
-        "id": 5304, // Torstol seed
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.00010436561361762527,
-        "table": 1
-      },
-      {
-        "id": 995, // Coins
-        "quantity": "44",
-        "noted": false,
-        "rarity": 0.3203125,
-        "table": 1
-      },
-      {
-        "id": 995, // Coins
-        "quantity": "32",
-        "noted": false,
-        "rarity": 0.0859375,
-        "table": 2
-      },
-      {
-        "id": 995, // Coins
-        "quantity": "24",
-        "noted": false,
-        "rarity": 0.0703125,
-        "table": 3
-      },
-      {
-        "id": 995, // Coins
-        "quantity": "23",
-        "noted": false,
-        "rarity": 0.0546875,
-        "table": 4
-      },
-      {
-        "id": 823, // Adamant dart tip
-        "quantity": "2",
-        "noted": false,
-        "rarity": 0.078125,
-        "table": 1
-      },
-      {
-        "id": 313, // Fishing bait
-        "quantity": "50",
-        "noted": false,
-        "rarity": 0.03125,
-        "table": 1
-      },
-      {
-        "id": 46, // Pearl bolttips
-        "quantity": "3",
-        "noted": false,
-        "rarity": 0.03125,
-        "table": 1
-      },
-      {
-        "id": 571, // Water orb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0234375,
-        "table": 1
-      },
-      {
-        "id": 363, // Raw bass
-        "quantity": "2",
-        "noted": false,
-        "rarity": 0.03125,
-        "table": 1
-      },
-      {
-        "id": 199, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.009765625,
-        "table": 1
-      },
-      {
-        "id": 377, // Raw lobster
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.015625,
-        "table": 1
-      },
-      {
-        "id": 401, // Seaweed
-        "quantity": "5",
-        "noted": false,
-        "rarity": 0.015625,
-        "table": 1
-      },
-      {
-        "id": 403, // Edible seaweed
-        "quantity": "5",
-        "noted": false,
-        "rarity": 0.015625,
-        "table": 1
-      },
-      {
-        "id": 405, // Casket
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.015625,
-        "table": 1
-      },
-      {
-        "id": 411, // Oyster pearl
-        "quantity": "2",
-        "noted": false,
-        "rarity": 0.0078125,
-        "table": 1
-      },
-      {
-        "id": 413, // Oyster pearls
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0078125,
-        "table": 1
-      },
-      {
-        "id": 201, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.007326007326007326,
-        "table": 1
-      },
-      {
-        "id": 2801, // Clue scroll
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.0078125,
-        "table": 1
-      },
-      {
-        "id": 203, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.005494505494505495,
-        "table": 1
-      },
-      {
-        "id": 205, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.004271678769756515,
-        "table": 1
-      },
-      {
-        "id": 207, // Herb
-        "quantity": "1",
-        "noted": false,
-        "rarity": 0.003356831151393085,
-        "table": 1
-      }
-    ]
-  },
-  {
-    "ids": [
       365 // Paladin
     ],
     "rare": "GEM",
@@ -20161,7 +21013,8 @@
   {
     "ids": [
       1245, // Riyl Shadow
-      1246 // Riyl Shade
+      1246, // Riyl Shade
+      3615 // Riyl shadow
     ],
     "rare": null,
     "drops": [
@@ -20176,7 +21029,8 @@
   },
   {
     "ids": [
-      1248 // Asyn Shade
+      1248, // Asyn Shade
+      3616 // Asyn shadow
     ],
     "rare": null,
     "drops": [
@@ -20192,7 +21046,8 @@
   {
     "ids": [
       1249, // Fiyr Shadow
-      1250 // Fiyr Shade
+      1250, // Fiyr Shade
+      3617 // Shade
     ],
     "rare": null,
     "drops": [
@@ -20383,6 +21238,41 @@
         "table": 1
       },
       {
+        "id": 561, // Nature rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0703125,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.046875,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "12",
+        "noted": false,
+        "rarity": 0.28125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "42",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
         "id": 199, // Herb
         "quantity": "1",
         "noted": false,
@@ -20531,6 +21421,41 @@
         "table": 1
       },
       {
+        "id": 561, // Nature rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0703125,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.046875,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "12",
+        "noted": false,
+        "rarity": 0.28125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "42",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
         "id": 199, // Herb
         "quantity": "1",
         "noted": false,
@@ -20648,6 +21573,41 @@
         "quantity": "1",
         "noted": false,
         "rarity": 0.0273224043715847,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0703125,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.046875,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "12",
+        "noted": false,
+        "rarity": 0.28125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "42",
+        "noted": false,
+        "rarity": 0.0234375,
         "table": 1
       },
       {
@@ -20775,6 +21735,41 @@
         "quantity": "1",
         "noted": false,
         "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0703125,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.046875,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "12",
+        "noted": false,
+        "rarity": 0.28125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "42",
+        "noted": false,
+        "rarity": 0.0234375,
         "table": 1
       },
       {
@@ -21712,6 +22707,69 @@
         "noted": false,
         "rarity": 0.0234375,
         "table": 4
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "48",
+        "noted": false,
+        "rarity": 0.1171875,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "15",
+        "noted": false,
+        "rarity": 0.1171875,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "45-53",
+        "noted": false,
+        "rarity": 0.078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "120",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "8",
+        "noted": false,
+        "rarity": 0.078125,
+        "table": 1
       },
       {
         "id": 555, // Water rune
@@ -23345,6 +24403,62 @@
         "table": 1
       },
       {
+        "id": 563, // Law rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "6",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 886, // Steel arrow
+        "quantity": "30",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "37",
+        "noted": false,
+        "rarity": 0.1484375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "119",
+        "noted": false,
+        "rarity": 0.078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "300",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
         "id": 556, // Air rune
         "quantity": "18",
         "noted": false,
@@ -24241,6 +25355,69 @@
         "quantity": "15",
         "noted": false,
         "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 886, // Steel arrow
+        "quantity": "10",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "6",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "38",
+        "noted": false,
+        "rarity": 0.109375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "15",
+        "noted": false,
+        "rarity": 0.0625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "52",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "8",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "88",
+        "noted": false,
+        "rarity": 0.015625,
         "table": 1
       },
       {
@@ -28394,6 +29571,34 @@
         "table": 2
       },
       {
+        "id": 561, // Nature rune
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.0703125,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.046875,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "12",
+        "noted": false,
+        "rarity": 0.140625,
+        "table": 1
+      },
+      {
         "id": 565, // Blood rune
         "quantity": "2",
         "noted": false,
@@ -28822,6 +30027,34 @@
         "quantity": "1",
         "noted": false,
         "rarity": 0.014641288433382138,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "5",
+        "noted": false,
+        "rarity": 0.0703125,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0546875,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "15",
+        "noted": false,
+        "rarity": 0.4609375,
         "table": 1
       },
       {

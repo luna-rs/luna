@@ -29,6 +29,7 @@ object GodSpells {
 
     const val CHARGE_LEVEL = 80
     const val CHARGE_BUTTON = 1193
+    private const val CHARGE_RECAST_DELAY_TICKS = 100
 
     /**
      * Charge costs three fire, blood, and air runes, with the normal staff and combination-rune substitutions.
@@ -37,7 +38,7 @@ object GodSpells {
                                    RuneRequirement(Rune.AIR, 3))
 
     /**
-     * Casts or refreshes Charge after checking the regular spellbook, level 80, and rune supplies.
+     * Casts or refreshes Charge after checking the regular spellbook, level 80, rune supplies, and recast delay.
      * Successful casts grant 180 Magic experience and seven minutes of online charge time.
      */
     fun charge(player: Player): Boolean {
@@ -45,6 +46,11 @@ object GodSpells {
             player.spellbook != Spellbook.REGULAR) return false
         if (MageArena.stage(player) < MageArena.STAFF_GIVEN) {
             player.sendMessage("This spell can only be learnt in the Mage Arena.")
+            return false
+        }
+        if (player.status.remainingTicks(StatusEffectType.CHARGED) >
+            ChargeStatusEffect.DURATION_TICKS - CHARGE_RECAST_DELAY_TICKS) {
+            player.sendMessage("You can't recast that yet, your current Charge is too strong.")
             return false
         }
         val runes = Magic.checkRequirements(player, CHARGE_LEVEL, CHARGE_RUNES) ?: return false
