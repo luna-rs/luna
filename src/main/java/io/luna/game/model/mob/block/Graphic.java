@@ -11,6 +11,17 @@ package io.luna.game.model.mob.block;
 public final class Graphic {
 
     /**
+     * Controls which graphic can replace the graphic already queued for the current tick.
+     *
+     * @author lare96
+     */
+    public enum GraphicPriority {
+        NORMAL,
+        HIGH,
+        IMMUTABLE
+    }
+
+    /**
      * A constant graphic representing the absence of any effect.
      */
     public static final Graphic NULL = new Graphic(-1);
@@ -30,6 +41,8 @@ public final class Graphic {
      */
     private final int height;
 
+    private final GraphicPriority priority;
+
     /**
      * Creates a new graphic.
      *
@@ -38,9 +51,32 @@ public final class Graphic {
      * @param delay Delay before display.
      */
     public Graphic(int id, int height, int delay) {
+        this(id, height, delay, GraphicPriority.NORMAL);
+    }
+
+    /**
+     * Creates a graphic with the given priority, height, and delay.
+     *
+     * @param id The graphic ID.
+     * @param height The graphic height/layer.
+     * @param delay Delay before display.
+     * @param priority The graphic priority.
+     */
+    public Graphic(int id, int height, int delay, GraphicPriority priority) {
         this.id = id;
         this.height = height;
         this.delay = delay;
+        this.priority = priority;
+    }
+
+    /**
+     * Creates a graphic with the given priority and zero height and delay.
+     *
+     * @param id The graphic ID.
+     * @param priority The graphic priority.
+     */
+    public Graphic(int id, GraphicPriority priority) {
+        this(id, 0, 0, priority);
     }
 
     /**
@@ -60,6 +96,17 @@ public final class Graphic {
      */
     public Graphic(int id) {
         this(id, 0);
+    }
+
+    /**
+     * Checks whether this graphic can replace the graphic queued in the current update.
+     *
+     * @param other The currently queued graphic.
+     * @return Whether this graphic can replace the current one.
+     */
+    public boolean overrides(Graphic other) {
+        return other == null ||
+                (other.priority != GraphicPriority.IMMUTABLE && priority.compareTo(other.priority) >= 0);
     }
 
     /**

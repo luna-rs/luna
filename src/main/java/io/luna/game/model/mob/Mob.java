@@ -672,7 +672,10 @@ public abstract class Mob extends Entity {
      * @param graphic The graphic to display.
      */
     public final void graphic(Graphic graphic) {
-        pendingBlockData.graphic(graphic);
+        Graphic current = pendingBlockData.getGraphic();
+        if (current == null || graphic.overrides(current)) {
+            pendingBlockData.graphic(graphic);
+        }
     }
 
     /**

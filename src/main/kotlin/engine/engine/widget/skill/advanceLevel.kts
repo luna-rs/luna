@@ -11,13 +11,14 @@ import io.luna.game.event.impl.SkillChangeEvent
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.block.Graphic
+import io.luna.game.model.mob.block.Graphic.GraphicPriority
 import io.luna.net.msg.out.JingleMessageWriter
 import io.luna.net.msg.out.SkillUpdateMessageWriter
 
 /**
  * Graphic played when a player advances a level.
  */
-val fireworksGraphic = Graphic(199)
+val fireworksGraphic = Graphic(199, GraphicPriority.IMMUTABLE)
 
 /**
  * A table holding data for the [LevelUpInterface].
