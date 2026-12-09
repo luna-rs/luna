@@ -63,7 +63,8 @@ object ProductionCoordinator : BotCoordinator {
     internal fun selectSkill(bot: Bot, skill: Int, mode: ProductionMode, duration: Duration,
                              deficits: Map<Int, Int>): BotScript? {
         val production = when (skill) {
-            SKILL_RUNECRAFTING -> RunecraftingScriptFactory.getProductionScript(bot, mode, duration, deficits)
+            SKILL_RUNECRAFTING -> RunecraftingScriptFactory.getBindTiaraScript(bot, mode, duration, deficits)
+                ?: RunecraftingScriptFactory.getProductionScript(bot, mode, duration, deficits)
             SKILL_FARMING -> FarmingScriptFactory.getProductionScript(bot, mode, duration, deficits)
             else -> {
                 if (skill == SKILL_COOKING)
