@@ -60,6 +60,7 @@ import game.bot.scripts.RepairGatheringToolBotScript
 import game.skill.firemaking.lightSource.LightSource
 import game.bot.scripts.SearchNestBotScript
 import game.bot.scripts.TradeMolePartsBotScript
+import game.bot.scripts.skills.DecantPotionBotScript
 import game.bot.scripts.skills.ShearSheepBotScript
 import game.skill.woodcutting.searchNest.Nest
 import io.luna.game.model.Position
@@ -203,6 +204,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         BuyCannonBotScript.select(bot)?.let { return it }
         BuyInitiateArmourBotScript.select(bot)?.let { return it }
         return WorldSpawnActivities.select(bot, duration) ?: HerbloreSecondaryActivities.general(bot, duration)
+            ?: DecantPotionBotScript.select(bot, duration, forProfit = false)
             ?: starterScript(bot, duration)
     }
 

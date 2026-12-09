@@ -964,8 +964,10 @@ object BotProductionPlanner {
      * Resolves at most one output's native candidates, rejecting stale gameplay inputs and optimistic old yields.
      */
     private fun nativeEntry(bot: Bot, recipe: ProductionRecipe): ProductionCatalogue.Entry? {
-        val candidates = recipe.products.keys.firstOrNull()?.let { ProductionCatalogue.byOutput[it] }
-            ?: ProductionCatalogue.bySkill[recipe.skill].orEmpty()
+        val output = recipe.products.keys.firstOrNull()
+        val indexed = output?.let { ProductionCatalogue.byOutput[it] } ?: ProductionCatalogue.bySkill[recipe.skill].orEmpty()
+        val decant = output?.let { ProductionCatalogue.standaloneDecantByOutput[it] }
+        val candidates = if (decant == null) indexed else indexed + decant
         return candidates.firstOrNull { candidate ->
             candidate.skill == recipe.skill && candidate.describe(bot)?.let {
                 (it.key == recipe.key || recipe.skill == SKILL_RUNECRAFTING &&

@@ -64,6 +64,16 @@ internal object ProductionCatalogue {
                      val create: (Bot, Duration) -> InventoryBotScript, val outputs: Set<Int>, val inputs: Set<Int>,
                      val profitOnly: Boolean = false, val minimumLevel: Int? = null)
 
+    /**
+     * Recipes started directly by the general activity coordinators.
+     */
+    val standaloneDecantByOutput: Map<Int, Entry> by lazy {
+        PotionFamily.ALL.associate { family ->
+            val recipe = DecantPotionBotScript.recipe(family, marketSale = false)
+            family.fourDose to fixed(recipe) { bot, duration -> DecantPotionBotScript(bot, family, duration) }
+        }
+    }
+
     private fun materials(items: List<Item>): Map<Int, Int> = items.groupBy { it.id }
         .mapValues { (_, values) -> values.sumOf { it.amount } }
 

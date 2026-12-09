@@ -1,7 +1,6 @@
 package engine.bot.coordinator
 
 import api.bot.action.trading.BotMarketplace
-import api.bot.action.trading.BotMerchantCapital
 import api.bot.action.trading.MerchantStoreBargains
 import api.bot.script.BotScript
 import api.bot.script.DynamicBotScript
@@ -13,13 +12,10 @@ import api.bot.script.BotScript.ActionSafety
 import api.bot.zone.ProductionZones
 import api.bot.zone.SubZone
 import api.predef.rand
-import api.predef.SKILL_HERBLORE
 import api.predef.world
 import com.google.common.collect.ImmutableMultiset
 import engine.bot.coordinator.skill.ProductionCoordinator
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
-import engine.bot.coordinator.skill.BotProductionPlanner
-import engine.bot.coordinator.skill.NativeProductionOpportunities
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.HarvestBotScript
 import game.bot.scripts.BucketSandProfitBotScript
@@ -37,8 +33,6 @@ import game.bot.scripts.WildernessScavengeBotScript
 import game.bot.scripts.skills.DecantPotionBotScript
 import game.bot.scripts.trading.BuyStoreBargainBotScript
 import game.bot.scripts.trading.SellToStoreBotScript
-import game.player.item.consume.potion.Potion
-import game.player.item.consume.potion.PotionFamily
 import game.skill.smithing.Smithing.DRAGON_SQUARE_SHIELD
 import game.skill.woodcutting.searchNest.Nest
 import io.luna.game.model.mob.bot.Bot
@@ -59,10 +53,6 @@ import kotlin.time.Duration
  * @author lare96
  */
 object GeneralProfitCoordinator : BotCoordinator {
-    private val starterMeleePotionFamilies by lazy {
-        listOf(Potion.ATTACK_POTION, Potion.STRENGTH_POTION, Potion.DEFENCE_POTION)
-            .map { PotionFamily.forPotion(it) }.toSet()
-    }
     private const val FLAX = 1779
     private const val EGG = 1944
     private const val MAX_RAW_FLAX_STOCK = 112
@@ -120,13 +110,13 @@ object GeneralProfitCoordinator : BotCoordinator {
                         BotMarketplace.entries.none { it.hasAvailableTradingSpot(bot) }))
                     SellToStoreBotScript(bot).takeIf { it.saleCandidates().isNotEmpty() }
                 else null
-            }
+            },
+            { DecantPotionBotScript.select(bot, duration, forProfit = true) }
         )
         if (!needsCoins) candidates += sell
         if (bot.isEarlyGame()) {
             candidates += listOf(
                 { RuneRunningCoordinator.profitScript(bot) },
-                { decantStarterPotions(bot, duration) },
                 { if (starter == null) starterVials(bot) else null },
                 { if (BucketSandProfitBotScript.eligible(bot)) BucketSandProfitBotScript(bot) else null },
                 { fillOwnedContainers(bot) },
@@ -204,19 +194,6 @@ object GeneralProfitCoordinator : BotCoordinator {
 
             private fun accountExperience(): Double = bot.skills.sumOf { it.experience }
         }
-    }
-
-    private fun decantStarterPotions(bot: Bot, duration: Duration): BotScript? {
-        if (bot.preferences.isMerchant) return NativeProductionOpportunities.starterDecanting(bot, duration)
-        val capital = BotMerchantCapital.snapshot(bot)
-        if (capital.cashRecovery || capital.electiveCoins <= 0L) return null
-        val plan = starterMeleePotionFamilies.shuffled().firstNotNullOfOrNull { family ->
-            BotProductionPlanner.select(bot, SKILL_HERBLORE, bot.skill(SKILL_HERBLORE).staticLevel,
-                training = false, duration = minOf(duration, 10.minutes), keyPrefix = DecantPotionBotScript.recipe(family).key,
-                merchantOutput = family.fourDose, maximumCoinsLimit = capital.electiveCoins,
-                singlePurchaseBatch = true)
-        }
-        return plan ?: NativeProductionOpportunities.starterDecanting(bot, duration, starterMeleePotionFamilies)
     }
 
     private fun rawFlax(bot: Bot): BotScript? {
