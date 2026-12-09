@@ -10776,8 +10776,8 @@
   {
     "id": 1662,
     // Diamond necklace
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -10788,8 +10788,8 @@
   {
     "id": 1692,
     // Gold amulet
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -10800,8 +10800,8 @@
   {
     "id": 1654,
     // Gold necklace
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -10860,8 +10860,8 @@
   {
     "id": 1664,
     // Dragon necklace
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "URGENT",
@@ -10872,8 +10872,8 @@
   {
     "id": 6577,
     // Onyx necklace
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15117,8 +15117,8 @@
   {
     // Gold ring
     "id": 1635,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15129,8 +15129,8 @@
   {
     // Sapphire ring
     "id": 1637,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15141,8 +15141,8 @@
   {
     // Emerald ring
     "id": 1639,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15153,8 +15153,8 @@
   {
     // Ruby ring
     "id": 1641,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15165,8 +15165,8 @@
   {
     // Diamond ring
     "id": 1643,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15177,8 +15177,8 @@
   {
     // Dragonstone ring
     "id": 1645,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15189,8 +15189,8 @@
   {
     // Sapphire necklace
     "id": 1656,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15201,8 +15201,8 @@
   {
     // Emerald necklace
     "id": 1658,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15213,8 +15213,8 @@
   {
     // Ruby necklace
     "id": 1660,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15225,8 +15225,8 @@
   {
     // Sapphire amulet
     "id": 1694,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15237,8 +15237,8 @@
   {
     // Emerald amulet
     "id": 1696,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15249,8 +15249,8 @@
   {
     // Ruby amulet
     "id": 1698,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15261,8 +15261,8 @@
   {
     // Diamond amulet
     "id": 1700,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -15273,8 +15273,8 @@
   {
     // Dragonstone ammy
     "id": 1702,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -19053,8 +19053,8 @@
   {
     // Emerald amulet
     "id": 6041,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -19569,8 +19569,8 @@
   {
     // Onyx ring
     "id": 6575,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
@@ -19581,8 +19581,8 @@
   {
     // Onyx amulet
     "id": 6581,
-    "min": 1,
-    "target": 2,
+    "min": 40,
+    "target": 250,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
