@@ -92,7 +92,7 @@ object BotTradeBuyingPolicy {
             !BotTradeIntentions.hasExactSupplyDemand(bot, base)) {
             return BotPotionDemand.demand(bot, base)
         }
-        if (potion != null && BotPotionTrip.manages(bot, potion)) return null
+        if (potion != null && (BotPotionDemand.isEnergy(potion) || BotPotionTrip.manages(bot, potion))) return null
         if (BotReusableItems.isReusable(base) && active == null &&
             BotTradeIntentions.explicitWantedTarget(bot, base) < 1) return null
         val wanted = bot.preferences.getWantedItem(base)?.takeIf { it.target > 0 && eligible(bot, it) }
@@ -161,7 +161,7 @@ object BotTradeBuyingPolicy {
         }
         val potion = PotionFamily.forId(base)
         if (potion != null && BotPotionDemand.reserveDoses(bot, potion) > 0 &&
-            !BotTradeIntentions.hasExactSupplyDemand(bot, base)) return -potion.fourDose - 1
+            !BotTradeIntentions.hasExactSupplyDemand(bot, base)) return -BotPotionDemand.reserveKey(potion).fourDose - 1
         if (!groupedEquipment(bot, base)) return null
         return goals(bot).firstOrNull { base in it.alternatives }?.slot
     }

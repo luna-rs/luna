@@ -4,6 +4,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.script.ZonedBotScript
 import api.bot.action.BotPotionSupport
 import api.bot.action.BotPotionTrip
+import api.bot.action.trading.BotPotionDemand
 import api.bot.webwalk.plan.BankAccess
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.predef.*
@@ -188,6 +189,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
      * Optional support food never replaces the native course's required admission or emergency supplies.
      */
     private val summerPies = AgilitySummerPies(bot, course)
+    private val runEnergy = AgilityRunEnergy(bot)
 
     /**
      * Restores a saved course without retaining live object references or a navigation request.
@@ -227,6 +229,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
         // A saved movement index is not proof of successful native obstacles, especially after a fall.
         // Retain live native progress on pause; a fresh login earns its next bonus on a complete lap.
         summerPies.requestSupplies()
+        BotPotionDemand.requestEnergy(bot)
         return true
     }
 
@@ -241,10 +244,10 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
     override suspend fun onBankRequested(initial: Boolean): Boolean {
         if (course.isYanille) {
             return !recovering && landing == null && (!handler.inventory.hasAnyFood() ||
-                YANILLE_ANTIPOISONS.none { bot.inventory.contains(it) } || initial && summerPies.canStock())
+                YANILLE_ANTIPOISONS.none { bot.inventory.contains(it) } || initial && (summerPies.canStock() || runEnergy.canStock()))
         }
         if (!initial || recovering || landing != null || rewardPending || bot.position.z != 0) return false
-        val requested = summerPies.canStock() || when (course) {
+        val requested = summerPies.canStock() || runEnergy.canStock() || when (course) {
             AgilityBotCourse.GNOME_STRONGHOLD -> false
             AgilityBotCourse.APE_ATOLL -> !NINJA_GREEGREES.any {
                 bot.inventory.contains(it) || bot.equipment.contains(it)
@@ -292,17 +295,13 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
                 return
             }
         }
-        if (bot.inventory.computeRemainingSize() < 4) return
-        val budget = BotPotionSupport.skillingBudget(bot)
-        val needs = buildList {
-            if (course.steps.any { it.obstacle?.failure != null } && bot.skill(SKILL_AGILITY).staticLevel < 99) {
-                add(BotPotionSupport.skillingNeed(Potion.AGILITY_POTION, 1, budget))
-            }
-            if (bot.runEnergy < 40 && bot.position.computeLongestDistance(course.zone.inside) >= 64) {
-                add(BotPotionTrip.Need(listOf(Potion.ENERGY_POTION, Potion.SUPER_ENERGY), 1, budget))
-            }
+        runEnergy.prepare { !isPaused() && !isTerminated() }
+        if (bot.inventory.computeRemainingSize() >= 4 && course.steps.any { it.obstacle?.failure != null } &&
+            bot.skill(SKILL_AGILITY).staticLevel < 99) {
+            val budget = BotPotionSupport.skillingBudget(bot)
+            BotPotionTrip.prepare(bot, listOf(BotPotionSupport.skillingNeed(Potion.AGILITY_POTION, 1, budget)),
+                budget, 2, allowed = { !isPaused() && !isTerminated() })
         }
-        if (needs.isNotEmpty()) BotPotionTrip.prepare(bot, needs, budget, 2, allowed = { !isPaused() && !isTerminated() })
     }
 
     override suspend fun beforeZoneWork(): Boolean {
@@ -378,6 +377,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
             }
             return true
         }
+        if (handler.potions.drinkAgilityEnergy()) return true
         if (course == AgilityBotCourse.APE_ATOLL && bot.equipment.weapon?.id !in NINJA_GREEGREES) {
             val greegree = NINJA_GREEGREES.firstOrNull { bot.inventory.contains(it) } ?: return false
             if (!Greegree.worksAt(bot.position) || !handler.equipment.equip(greegree)) return false

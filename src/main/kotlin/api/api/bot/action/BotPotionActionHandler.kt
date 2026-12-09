@@ -1,5 +1,6 @@
 package api.bot.action
 
+import api.bot.action.trading.BotPotionDemand
 import api.predef.*
 import api.bot.script.BotScript.ActionSafety
 import game.player.item.consume.potion.Potion
@@ -233,8 +234,17 @@ class BotPotionActionHandler(private val bot: Bot, private val handler: BotActio
     fun drinkTravelEnergy(distance: Int): Boolean = distance >= 32 && ActionSafety.NON_COMBAT.allows(bot) &&
         bot.actions.size() == 0 && canDrink() && energyDose()
 
+    /**
+     * Uses carried run-energy doses between settled course obstacles, including when run toggled itself off.
+     */
+    fun drinkAgilityEnergy(): Boolean = bot.runEnergy <= 40.0 && ActionSafety.NON_COMBAT.allows(bot) &&
+        bot.walking.isEmpty && bot.actions.size() == 0 && canDrink() && drinkFor(Need.ENERGY, energyPotions())
+
+    private fun energyPotions(): List<Potion> =
+        BotPotionDemand.energyFamilies(bot).asReversed().map { checkNotNull(it.potion) }
+
     private fun energyDose(): Boolean = bot.runEnergy <= 10 + bot.personality.intelligence * 30 &&
-        drinkFor(Need.ENERGY, listOf(Potion.SUPER_ENERGY, Potion.ENERGY_POTION))
+        drinkFor(Need.ENERGY, energyPotions())
 
     /**
      * Respects death, strong actions, interface ownership and the native shared three-tick drink throttle.

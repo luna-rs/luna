@@ -16,16 +16,16 @@ internal object TripPotionSupply {
             BotPotionTrip.Quote(it.id, it.quantity, it.unitPrice, false)
         }
 
-    suspend fun buy(bot: Bot, quote: BotPotionTrip.Quote, deadline: Long, allowed: () -> Boolean) {
+    suspend fun buy(bot: Bot, quote: BotPotionTrip.Quote, deadline: Long, stillNeeded: () -> Boolean = { true }, allowed: () -> Boolean) {
         val owner = bot.scriptStack.current() ?: return
-        if (!allowed()) return
+        if (!allowed() || !stillNeeded()) return
         val family = PotionFamily.forId(quote.id) ?: return
         val others = family.ids.filterNot { it == quote.id }
         val otherStock = others.sumOf { bot.totalItemAmount(it).toLong() * family.doses(it) }
         val trade = TradeBotScript.buySpecific(bot, quote.id,
             Math.addExact(bot.totalItemAmount(quote.id), quote.quantity), deadline,
             quotedUnitPrice = quote.unitPrice, tripPurchase = {
-                !owner.isTerminated() && !owner.isFinished() &&
+                !owner.isTerminated() && !owner.isFinished() && stillNeeded() &&
                     others.sumOf { bot.totalItemAmount(it).toLong() * family.doses(it) } <= otherStock
             }) ?: return
         if (allowed()) bot.scriptStack.pushHead(trade)

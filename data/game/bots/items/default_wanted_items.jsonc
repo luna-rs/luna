@@ -21298,10 +21298,10 @@
   {
     "id": 3008,
     // Energy potion(4)
-    "min": 10,
-    "target": 60,
+    "min": 100,
+    "target": 500,
     "skill": -1,
-    "max_level": -1,
+    "max_level": 60,
     "priority": "HIGH",
     "tags": [
       "SKILLING_CONSUMABLE"
@@ -21310,10 +21310,10 @@
   {
     "id": 3010,
     // Energy potion(3)
-    "min": 10,
-    "target": 60,
+    "min": 100,
+    "target": 500,
     "skill": -1,
-    "max_level": -1,
+    "max_level": 60,
     "priority": "HIGH",
     "tags": [
       "SKILLING_CONSUMABLE"
@@ -21322,10 +21322,10 @@
   {
     "id": 3012,
     // Energy potion(2)
-    "min": 10,
-    "target": 60,
+    "min": 100,
+    "target": 500,
     "skill": -1,
-    "max_level": -1,
+    "max_level": 60,
     "priority": "HIGH",
     "tags": [
       "SKILLING_CONSUMABLE"
@@ -21334,10 +21334,10 @@
   {
     "id": 3014,
     // Energy potion(1)
-    "min": 10,
-    "target": 60,
+    "min": 100,
+    "target": 500,
     "skill": -1,
-    "max_level": -1,
+    "max_level": 60,
     "priority": "HIGH",
     "tags": [
       "SKILLING_CONSUMABLE"
@@ -21346,8 +21346,8 @@
   {
     "id": 3016,
     // Super energy(4)
-    "min": 10,
-    "target": 60,
+    "min": 100,
+    "target": 500,
     "skill": -1,
     "max_level": -1,
     "priority": "HIGH",
@@ -21358,8 +21358,8 @@
   {
     "id": 3018,
     // Super energy(3)
-    "min": 10,
-    "target": 60,
+    "min": 100,
+    "target": 500,
     "skill": -1,
     "max_level": -1,
     "priority": "HIGH",
@@ -21370,8 +21370,8 @@
   {
     "id": 3020,
     // Super energy(2)
-    "min": 10,
-    "target": 60,
+    "min": 100,
+    "target": 500,
     "skill": -1,
     "max_level": -1,
     "priority": "HIGH",
@@ -21382,8 +21382,8 @@
   {
     "id": 3022,
     // Super energy(1)
-    "min": 10,
-    "target": 60,
+    "min": 100,
+    "target": 500,
     "skill": -1,
     "max_level": -1,
     "priority": "HIGH",

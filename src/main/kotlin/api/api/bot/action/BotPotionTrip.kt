@@ -128,7 +128,7 @@ object BotPotionTrip {
                         val before = coins(bot)
                         withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(1L)) {
                             if (supply.shop) buyFromShop(bot, supply, ::shopping)
-                            else TripPotionSupply.buy(bot, supply, deadline, ::shopping)
+                            else TripPotionSupply.buy(bot, supply, deadline, allowed = ::shopping)
                         }
                         if (!safe()) return false
                         cash = (cash - (before - coins(bot)).coerceAtLeast(0L)).coerceAtLeast(0L)

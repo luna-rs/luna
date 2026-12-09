@@ -628,13 +628,14 @@ object BotTradeManager {
         if (!BotFoodDemand.outgoingAllowed(bot, foodOffered)) return false
         val reserves = BotTradeIntentions.retainedStock(bot)
         val potionFamilies = offered.asSequence().filter { !it.isDynamic && it.amount > 0 }
-            .mapNotNull { PotionFamily.forId(it.id) }.distinct().toList()
+            .mapNotNull { PotionFamily.forId(it.id) }.filter { BotPotionDemand.energyEligible(bot, it) }
+            .map(BotPotionDemand::reserveKey).distinct().toList()
         for (family in potionFamilies) {
             val reserve = BotPotionDemand.reserveDoses(bot, family).toLong()
             if (reserve < 1L) continue
-            val remaining = BotPotionDemand.physicalDoses(bot, family)
-            val onOffer = offered.asSequence().filter { !it.isDynamic && PotionFamily.forId(it.id) === family }
-                .sumOf { it.amount.toLong() * family.doses(it.id) }
+            val remaining = BotPotionDemand.stockDoses(bot, family)
+            val onOffer = offered.asSequence().filter { !it.isDynamic && BotPotionDemand.sharesReserve(bot, family, it.id) }
+                .sumOf { it.amount.toLong() * PotionFamily.forId(it.id)!!.doses(it.id) }
             if (remaining < minOf(reserve, remaining + onOffer)) return false
         }
         return quantities.all { (id, items) ->
@@ -663,9 +664,9 @@ object BotTradeManager {
         val potionLimit = PotionFamily.forId(base)?.let { family ->
             val wanted = BotPotionDemand.reserveDoses(bot, family).toLong()
             if (wanted <= 0L) Long.MAX_VALUE else {
-                val offeredDoses = offered.filter { !it.isDynamic && PotionFamily.forId(it.id) === family }
-                    .sumOf { it.amount.toLong() * family.doses(it.id) }
-                val before = BotPotionDemand.physicalDoses(bot, family) + offeredDoses
+                val offeredDoses = offered.filter { !it.isDynamic && BotPotionDemand.sharesReserve(bot, family, it.id) }
+                    .sumOf { it.amount.toLong() * PotionFamily.forId(it.id)!!.doses(it.id) }
+                val before = BotPotionDemand.stockDoses(bot, family) + offeredDoses
                 (before - minOf(before, wanted)).coerceAtLeast(0L) / family.doses(base)
             }
         } ?: Long.MAX_VALUE
