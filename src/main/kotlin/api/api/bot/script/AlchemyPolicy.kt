@@ -23,7 +23,7 @@ import kotlin.math.ceil
 
 /**
  * Restricts destructive alchemy to real surplus and values the target and native spell costs together.
- * Callers retain their own target whitelist and refresh this policy after suspended preparation.
+ * Callers refresh this policy after suspended preparation.
  *
  * @author lare96
  */
@@ -81,7 +81,7 @@ object AlchemyPolicy {
 
     /**
      * Applies ownership and price policy without requiring runes to be present yet, allowing bounded supply recovery.
-     * The script remains responsible for its whitelist, spellbook, level, build cap and native cast requirements.
+     * The script remains responsible for target selection, spellbook, level, build cap and native cast requirements.
      * A dynamic carried copy of the exact target id blocks id-based native selection from consuming it first.
      */
     fun eligible(bot: Bot, id: Int, type: AlchemyType, profit: Boolean, fireStaffId: Int? = null,
@@ -90,10 +90,27 @@ object AlchemyPolicy {
         val definition = itemDef(baseId(id))
         if (!definition.isTradeable || definition.value <= 0 ||
             bot.inventory.any { it != null && it.id == id && it.isDynamic }) return false
+        val payout = type.coinPayout(if (id == definition.id()) definition else itemDef(id)).toLong()
+        if (payout <= 0L) return false
         val available = if (retained == null) surplus(bot, id) else surplus(bot, id, retained)
         if (available < 1L) return false
+        if (type == AlchemyType.HIGH) {
+            val spellCost = runeCosts(bot, type, fireStaffId).fold(0L) { total, rune ->
+                val unit = price(rune.id, minimumPrices, acquiredPrices)
+                ProductionEconomics.saturatingAdd(total,
+                    ProductionEconomics.saturatingMultiply(unit, rune.amount.toLong()))
+            }
+            if (!coversHighAlchemyCost(bot, payout, spellCost)) return false
+            if (acquiredPrices.isEmpty()) return true
+        }
         return !profit || margin(bot, id, type, fireStaffId, minimumPrices, acquiredPrices) > 0L
     }
+
+    /**
+     * Most bots need more coins than the spell costs. Dumb bots accept recovery of at least half the rune cost.
+     */
+    internal fun coversHighAlchemyCost(bot: Bot, payout: Long, spellCost: Long): Boolean =
+        if (bot.personality.isDumb) payout >= spellCost / 2 + spellCost % 2 else payout > spellCost
 
     /**
      * Prices the native alchemy proceeds after the target's guide opportunity cost and all consumed rune stacks.
@@ -104,15 +121,10 @@ object AlchemyPolicy {
     fun margin(bot: Bot, id: Int, type: AlchemyType, fireStaffId: Int? = null,
                minimumPrices: Map<Int, Long> = emptyMap(), acquiredPrices: Map<Int, Long> = emptyMap()): Long {
         val base = baseId(id)
-        fun price(itemId: Int): Long {
-            val canonical = baseId(itemId)
-            val acquired = acquiredPrices[canonical]?.takeIf { it > 0L }
-            return maxOf(acquired ?: guidePrice(canonical), minimumPrices[canonical] ?: 0L, 1L)
-        }
-        val target = price(base)
-        var remaining = proceeds(base, type) - target
+        val target = price(base, minimumPrices, acquiredPrices)
+        var remaining = type.coinPayout(itemDef(base)).toLong() - target
         for (rune in runeCosts(bot, type, fireStaffId)) {
-            val unit = price(rune.id)
+            val unit = price(rune.id, minimumPrices, acquiredPrices)
             if (unit > Long.MAX_VALUE / rune.amount || remaining < Long.MIN_VALUE + unit * rune.amount) {
                 return Long.MIN_VALUE
             }
@@ -167,6 +179,9 @@ object AlchemyPolicy {
             ?: itemDef(base).value.toLong()).coerceAtLeast(1L)
     }
 
-    private fun proceeds(id: Int, type: AlchemyType): Long =
-        (itemDef(id).value * type.valueMultiplier).toInt().coerceAtLeast(1).toLong()
+    private fun price(id: Int, minimumPrices: Map<Int, Long>, acquiredPrices: Map<Int, Long>): Long {
+        val canonical = baseId(id)
+        val acquired = acquiredPrices[canonical]?.takeIf { it > 0L }
+        return maxOf(acquired ?: guidePrice(canonical), minimumPrices[canonical] ?: 0L, 1L)
+    }
 }

@@ -34,7 +34,7 @@ import kotlin.time.Duration
  * Missing alchemy and wine runes are prepared after selection; protected supplies are never alchemy targets.
  * Unavailable methods are removed before another choice, so a missing recipe cannot starve the remaining methods.
  * Training gives splashing a direct weighted opportunity and retains city teleports and TeleOther alternatives.
- * Profit selection excludes those rune-spending fallbacks and requires alchemy's positive net margin.
+ * Profit selection excludes those rune-spending fallbacks and checks alchemy's owned stock or purchase costs.
  *
  * @author lare96
  */
@@ -67,7 +67,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
         selectScript(bot, level, profit = true)
 
     /**
-     * Runes are acquired by the inventory lifecycle after selection; profit alone requires a positive guide margin.
+     * Runes are acquired by the inventory lifecycle after selection.
      */
     internal fun getRegularProfitScript(bot: Bot, level: Int): BotScript =
         selectScript(bot, level, profit = true, includeProduction = false)

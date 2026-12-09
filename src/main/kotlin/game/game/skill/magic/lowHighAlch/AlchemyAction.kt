@@ -36,14 +36,14 @@ class AlchemyAction(plr: Player, private val type: AlchemyType, private val inve
                 return
             }
             val lowAlch = type == AlchemyType.LOW
-            val itemValue = item.itemDef.value
-            val goldAmount = (itemValue * type.valueMultiplier).toInt()
-            if (!item.itemDef.isTradeable || itemValue == 0) {
+            val goldAmount = type.coinPayout(item.itemDef)
+            if (goldAmount == 0) {
                 mob.sendMessage("You cannot use alchemy on that item.")
                 return
             }
-            val owner = if (mob is Bot && (mob.isRealBot() || mob.isAutomationActive)) {
-                val script = mob.scriptStack.current() as? AlchemyBotScript
+            val bot = mob as? Bot
+            val owner = if (bot != null && (bot.isRealBot() || bot.isAutomationActive)) {
+                val script = bot.scriptStack.current() as? AlchemyBotScript
                 if (script?.canCastNative(item.id, type) != true) return
                 script
             } else null
@@ -56,7 +56,7 @@ class AlchemyAction(plr: Player, private val type: AlchemyType, private val inve
             mob.graphic(if (lowAlch) Graphic(112, 75) else Graphic(113, 75))
             mob.playSound(if (lowAlch) Sound.LOW_ALCHEMY else Sound.HIGH_ALCHEMY)
 
-            mob.inventory.add(Item(995, if (goldAmount == 0) 1 else goldAmount))
+            mob.inventory.add(Item(995, goldAmount))
             mob.tabs.show(TabIndex.MAGIC)
             RandomEvents.offerGeneral(mob)
         }

@@ -54,12 +54,15 @@ internal object AlchemyShopOpportunities {
                 val guide = bot.world.economy.getPrice(id).coerceAtLeast(1L)
                 prices[id] = if (stock > 0L) maxOf(guide, price ?: 0L) else price ?: return@mapNotNull null
             }
-            val payout = (itemDef(target).value * type.valueMultiplier).toInt().coerceAtLeast(1)
+            val payout = type.coinPayout(itemDef(target))
+            if (payout == 0) return@mapNotNull null
             val recipe = ProductionRecipe("alchemy:${type.name}:$target", SKILL_MAGIC, type.level, materials,
                 emptySet(), mapOf(995 to payout), type.xp)
             val quote = ProductionEconomics.quote(recipe, false, operations, Double.MAX_VALUE,
                 materials.keys.associateWith(::owned), budget, prices, mapOf(995 to 1L), allowLoss = !profit)
                 ?: return@mapNotNull null
+            if (type == AlchemyType.HIGH && !AlchemyPolicy.coversHighAlchemyCost(
+                    bot, quote.outputValue, quote.inputValue - prices.getValue(target))) return@mapNotNull null
             ProductionPlan(recipe, false, quote.operations, quote.maximumCoins, quote.maximumUnitPrices,
                 now + RETRY_MILLIS)
         }.toList()

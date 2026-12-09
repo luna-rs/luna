@@ -166,7 +166,7 @@ object ProductionEconomics {
             input, output, permittedLoss)
     }
 
-    private fun value(amounts: Map<Int, Int>, prices: Map<Int, Long>, allowMissing: Boolean = false): Long? {
+    internal fun value(amounts: Map<Int, Int>, prices: Map<Int, Long>, allowMissing: Boolean = false): Long? {
         var total = 0L
         for ((id, amount) in amounts) {
             val price = prices[id] ?: if (allowMissing) 0L else return null

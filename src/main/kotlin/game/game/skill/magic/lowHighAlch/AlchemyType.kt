@@ -3,6 +3,7 @@ package game.skill.magic.lowHighAlch
 import game.skill.magic.Rune
 import game.skill.magic.RuneRequirement
 import game.skill.magic.SpellRequirement
+import io.luna.game.model.def.ItemDefinition
 
 /**
  * Represents the two different alchemy types.
@@ -36,5 +37,13 @@ enum class AlchemyType(
             RuneRequirement(Rune.NATURE, 1),
             RuneRequirement(Rune.FIRE, 5)
         )
-    )
+    );
+
+    /**
+     * Returns the coin payout for one item, or zero if the spell cannot convert it.
+     */
+    fun coinPayout(definition: ItemDefinition): Int {
+        if (definition.id() == 995 || !definition.isTradeable || definition.value == 0) return 0
+        return (definition.value * valueMultiplier).toInt().coerceAtLeast(1)
+    }
 }

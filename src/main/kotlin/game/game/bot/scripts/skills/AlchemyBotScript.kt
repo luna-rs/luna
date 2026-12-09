@@ -56,15 +56,14 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Trains Magic by casting low or high alchemy on sensible banked items.
  *
- * Alchable items are deliberately whitelisted so bots never decide to destroy arbitrary valuables. Bows may be alched
- * in either noted or unnoted form. Other targets are withdrawn and alched as notes.
- * The whitelist covers ordinary production items, including unenchanted gold jewellery and basic gear.
+ * High alchemy considers any owned surplus item that covers the bot's rune-cost threshold. Low alchemy and
+ * target purchases use the ordinary production item list. Bank withdrawals prefer notes when available.
  *
  * Intelligent bots usually select the item with the best current alchemy margin using Luna's economy guide price.
  * Less intelligent bots are increasingly likely to pick a random valid item instead.
  *
  * The script consumes only surplus targets and immediately acquires affordable rune batches when supplies run out.
- * Magic profit sessions require a positive margin after target and native rune costs. All sessions protect reserves.
+ * Profit-mode purchases require a positive margin after target and rune costs. All sessions protect reserves.
  * Noted target withdrawals always restore normal bank mode, including failed or cancelled withdrawals.
  * Missing runes request total stock targets of at least 1,000, scaled to all owned eligible materials,
  * preserving higher wanted targets and their metadata. Stock and rune arithmetic use Long before clamping
@@ -120,10 +119,17 @@ class AlchemyBotScript(
             }
         }
 
-        private fun ownedTargets(bot: Bot): Set<Int> =
-            (bot.inventory.filterNotNull() + bot.bank.filterNotNull()).mapNotNullTo(linkedSetOf()) {
-                it.itemDef.unnotedId.orElse(it.id).takeIf(ALCHABLE_IDS::contains)
+        private fun supportsOwnedTarget(id: Int, type: AlchemyType): Boolean =
+            if (type == AlchemyType.HIGH) {
+                ItemDefinition.ALL.get(id).filter { it.value > 0 && type.coinPayout(it) > 0 }.isPresent
+            } else {
+                id in ALCHABLE_IDS
             }
+
+        private fun ownedTargets(bot: Bot, type: AlchemyType): Set<Int> =
+            (bot.inventory.asSequence() + bot.bank.asSequence()).filterNotNull().filterNot { it.isDynamic }
+                .map { it.itemDef.unnotedId.orElse(it.id) }.distinct()
+                .filter { supportsOwnedTarget(it, type) }.toSet()
 
         /**
          * Exposes the native disposal whitelist to production valuation without creating an alchemy session.
@@ -262,15 +268,15 @@ class AlchemyBotScript(
          * @return `true` if at least one valid alchemy target is available.
          */
         fun hasAlchableItems(bot: Bot): Boolean {
-            val retained = BotBankSpace.retainedStock(bot)
-            return ownedTargets(bot).any { AlchemyPolicy.surplus(bot, it, retained) > 0 }
+            val type = AlchemyType.entries.lastOrNull { bot.magic.staticLevel >= it.level } ?: return false
+            return hasAlchableItems(bot, type, profit = false)
         }
 
         /**
          * Checks usable surplus against the selected activity's economic policy before supplying it.
          */
         fun hasAlchableItems(bot: Bot, type: AlchemyType, profit: Boolean): Boolean {
-            val targets = ownedTargets(bot)
+            val targets = ownedTargets(bot, type)
             if (targets.isEmpty()) return false
             val staff = AlchemyPolicy.resolveFireStaff(bot)
             val retained = BotBankSpace.retainedStock(bot).toMutableMap()
@@ -279,7 +285,7 @@ class AlchemyBotScript(
         }
 
         /**
-         * Applies the same target policy to every whitelisted item.
+         * Applies the same target policy to owned and purchased items.
          * The native surplus policy still preserves equipped, dynamic, explicit and active production stock.
          */
         private fun eligibleTarget(bot: Bot, id: Int, type: AlchemyType, profit: Boolean,
@@ -299,7 +305,7 @@ class AlchemyBotScript(
                 plan.recipes.size != 1 || plan.training || recipe.skill != SKILL_MAGIC || recipe.level != type.level ||
                 recipe.experience != type.xp || recipe.coinCost != 0L || recipe.productProbability != 1.0 ||
                 recipe.tools.isNotEmpty() || recipe.materials[id] != 1 ||
-                recipe.products != mapOf(995 to (itemDef(id).value * type.valueMultiplier).toInt().coerceAtLeast(1)) ||
+                recipe.products != mapOf(995 to type.coinPayout(itemDef(id))) ||
                 plan.maximumUnitPrices.keys != recipe.materials.keys) return false
             val runes = recipe.materials.filterKeys { it != id }
             val nature = type.requirements.filterIsInstance<RuneRequirement>().first { it.rune == Rune.NATURE }.amount
@@ -327,7 +333,7 @@ class AlchemyBotScript(
         pendingRuneCount = data.pendingRuneCount
         pendingCoins = data.pendingCoins
         castsRemaining = data.castsRemaining
-        batchItem = data.batchItem.takeIf { it in ALCHABLE_IDS } ?: -1
+        batchItem = data.batchItem.takeIf { ItemDefinition.isIdValid(it) && supportsOwnedTarget(it, type) } ?: -1
         batchRemaining = data.batchRemaining.takeIf { batchItem >= 0 } ?: 0
         marketPlan = data.marketPlan
     }
@@ -450,17 +456,29 @@ class AlchemyBotScript(
     /**
      * Revalidates queued native conversion at execution time, after all packet and cooldown delays.
      */
-    fun canCastNative(id: Int, nativeType: AlchemyType): Boolean = type == nativeType && isRunning() &&
-        bot.scriptStack.current() === this && supplySafe() && bot.spellbook == Spellbook.REGULAR &&
-        batchItem == baseId(id) && batchRemaining > 0 &&
-        id in bot.inventory && baseId(id) in ALCHABLE_IDS && isValidInventoryTarget(id) && eligible(id) &&
-        Magic.spellCost(bot, type.level, type.requirements) is SpellCost.Castable
+    fun canCastNative(id: Int, nativeType: AlchemyType): Boolean {
+        if (type != nativeType || !isRunning() || bot.scriptStack.current() !== this || !supplySafe() ||
+            bot.spellbook != Spellbook.REGULAR || batchItem != baseId(id) || batchRemaining <= 0 ||
+            id !in bot.inventory || !isValidInventoryTarget(id) || !eligible(id)) return false
+
+        return Magic.spellCost(bot, type.level, type.requirements) is SpellCost.Castable
+    }
 
     override suspend fun onInit(resumed: Boolean): Boolean {
         if (startupDeadline > 0L) chargeStartupTime()
         startupDeadline = System.currentTimeMillis() + duration.inWholeMilliseconds.coerceAtLeast(0)
         if (duration <= Duration.ZERO || castsRemaining == 0) return false
-        if (marketPlan?.let { !validMarketPlan(it, type) } == true) return false
+        marketPlan?.let { plan ->
+            if (!validMarketPlan(plan, type)) return false
+            if (type == AlchemyType.HIGH) {
+                val target = plan.recipe.key.substringAfterLast(':').toInt()
+                val runeCost = ProductionEconomics.value(plan.recipe.materials.filterKeys { it != target },
+                    plan.maximumUnitPrices) ?: return false
+                if (!AlchemyPolicy.coversHighAlchemyCost(bot, plan.recipe.products.getValue(995).toLong(), runeCost)) {
+                    return false
+                }
+            }
+        }
         if (pendingRune >= 0) {
             recordPurchase(pendingRune, pendingRuneCount, pendingCoins)
             pendingRune = -1
@@ -679,7 +697,7 @@ class AlchemyBotScript(
     /**
      * Returns the current inventory alchemy target.
      *
-     * Bows may be alched noted or unnoted. Armour must be noted.
+     * High alchemy can cast directly on ordinary carried items in either form.
      */
     private fun currentInventoryTarget(): Int? {
         val staff = resolveFireStaff()
@@ -1049,8 +1067,13 @@ class AlchemyBotScript(
     private fun isValidInventoryTarget(id: Int): Boolean {
         val baseId = baseId(id)
 
-        return eligible(id, resolveFireStaff()) && (baseId in BOW_IDS ||
-            baseId in ALCHABLE_IDS && (itemDef(id).isNoted || notedId(baseId) == null))
+        if (!supportsOwnedTarget(baseId, type)) return false
+        if (type == AlchemyType.LOW) return baseId in BOW_IDS || itemDef(id).isNoted || notedId(baseId) == null
+        if (id != Rune.NATURE.id && id !in FIRE_RUNE_IDS) return true
+
+        // Converting a rune still requires a separate copy for the spell.
+        val cost = Magic.spellCost(bot, type.level, type.requirements) as? SpellCost.Castable ?: return false
+        return bot.inventory.computeAmountForId(id) > cost.items.sumOf { if (it.id == id) it.amount else 0 }
     }
 
     private fun baseId(id: Int): Int {
@@ -1100,7 +1123,7 @@ class AlchemyBotScript(
 
     private fun eligibleTargets(staffId: Int? = null, prices: Map<Int, Long> = emptyMap(),
                                 retained: Map<Int, Int> = retainedStock()): List<Int> =
-        ownedTargets(bot).filter { marketTargetAllowed(it) &&
+        ownedTargets(bot, type).filter { marketTargetAllowed(it) &&
             eligibleTarget(bot, it, type, profit, staffId, priceFloors(prices), retained, acquisitionPrices()) }
 
     /**
