@@ -5,6 +5,8 @@ import api.predef.*
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.player.item.consume.food.Food
 import game.skill.mining.Pickaxe
+import game.skill.runecrafting.craftRune.CraftableRune
+import game.skill.runecrafting.enterAltar.Altar
 import game.skill.woodcutting.cutTree.Axe
 import io.luna.game.model.def.EquipmentDefinition
 import io.luna.game.model.def.WantedItemDefinition
@@ -140,11 +142,16 @@ fun BotPreference.wantedItemsToAcquire(): List<WantedItemDefinition> {
 /**
  * Checks known tool and equipment requirements without attempting to equip or use the item.
  * Axes and pickaxes can be used from inventory without meeting their wielding requirements.
+ * Runecrafting tiaras are only useful once the bot can craft their altar's rune.
  * Items without known requirements remain eligible as supplies or merchant stock.
  */
 fun Bot.canUseWantedItem(id: Int): Boolean {
     Pickaxe.ID_TO_PICKAXE[id]?.let { return mining.staticLevel >= it.level }
     Axe.values().firstOrNull { it.id == id }?.let { return woodcutting.staticLevel >= it.level }
+    Altar.TIARA_TO_ALTAR[id]?.let { altar ->
+        val rune = CraftableRune.ALTAR_TO_RUNE[altar] ?: return false
+        return runecrafting.staticLevel >= rune.level
+    }
     return EquipmentDefinition.ALL.get(id).map { it.meetsAllRequirements(this) }.orElse(true)
 }
 

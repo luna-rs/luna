@@ -137,7 +137,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
                 val needsAbyss = rune.altar == Altar.DEATH
                 if (needsAbyss && !abyssAvailable) continue
                 val talisman = rune.altar.talisman
-                val hasAccess = needsAbyss || owned(talisman)
+                val hasAccess = needsAbyss || owned(talisman) || owned(rune.altar.tiara)
                 if (aimStock == BotProductionPlanner.AimStock.OWNED && !hasAccess) continue
                 if (!hasAccess && source(talisman) == null) continue
                 for (essence in listOf(RUNE_ESSENCE, PURE_ESSENCE)) {
