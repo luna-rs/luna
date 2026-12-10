@@ -27,7 +27,7 @@ internal object BotDirectedNotices {
 
     fun white(bot: Bot, player: Player, text: String): Boolean {
         val prefix = "${bot.username}: "
-        val lines = BotNoticeLines.wrap(text, firstPrefix = prefix.length)
+        val lines = BotNoticeLines.wrap(text, firstPrefix = prefix)
         return lines.isNotEmpty() && lines.withIndex().all { (index, line) ->
             val label = if (index == 0) prefix else ""
             send(bot, player, "@whi@$label$line@bla@", "$label$line")

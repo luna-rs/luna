@@ -37,6 +37,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
         val GREETINGS = listOf("Yo", "Hey", "Sup", "Hi", "Howdy", "Yoooo", "Lol", "Hiii", "Heyyy")
         val TAGS = listOf("no", "nah", "nahh", "not", "nott", "nope", "naa", "na")
         const val REPLY_PROMPT = "Please respond yes or no. I'll wait 30 seconds."
+        const val EXPIRED = "My offer expired. Ask at the marketplace again for another runner."
         const val REMOVED = "You removed me as a friend, so I'll assume you don't need my services anymore."
     }
 
@@ -45,6 +46,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
     private val accessItem = supplies.ownedAccessItem()
     private val inside = accessItem != null
     private val fee = bot.personality.let { PlayerRuneRunningTerms.quote(altar, it.kindness, it.intelligence, inside) }
+    private var waitingForFriend = false
     private var waitingForReply = false
     private var answer: Boolean? = null
     private var arrived = false
@@ -65,21 +67,17 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
                 " Set Private chat to Friends or On."
             } else ""
             if (!BotDirectedNotices.white(bot, player, "$message$privacy I'll wait 30 seconds.")) return true
-            if (!waitFor(30.seconds) { shouldEnd() || canQuote() }) {
-                PlayerRuneRunning.penalize(this)
+            waitingForFriend = true
+            if (!waitFor(30.seconds) { shouldEnd() || waitingForReply || canQuote() }) {
+                expireOffer()
                 return true
             }
         }
-        if (shouldEnd() || !canQuote()) return true
-
-        val question = "${GREETINGS.random()}, you need a runner at $altarName altar or ${TAGS.random()}?"
-        if (!privateMessage(question) || !privateMessage("I charge ${fee}gp per run.")) return true
-        waitingForReply = true
-        BotDirectedNotices.white(bot, player, REPLY_PROMPT)
+        if (shouldEnd() || (!waitingForReply && !sendQuote())) return true
         waitFor(30.seconds) { shouldEnd() || answer != null }
         if (shouldEnd()) return true
         if (answer != true) {
-            PlayerRuneRunning.penalize(this)
+            expireOffer()
             return true
         }
 
@@ -125,6 +123,26 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
         return shouldEnd() || !supplies.nextLoad()
     }
 
+    fun friendAdded() {
+        if (waitingForFriend && !shouldEnd()) sendQuote()
+    }
+
+    private fun sendQuote(): Boolean {
+        if (!canQuote()) return false
+        val question = "${GREETINGS.random()}, you need a runner at $altarName altar or ${TAGS.random()}?"
+        if (!privateMessage("$question I charge ${fee}gp per run.")) return false
+        waitingForFriend = false
+        waitingForReply = true
+        BotDirectedNotices.white(bot, player, REPLY_PROMPT)
+        return true
+    }
+
+    private fun expireOffer() {
+        waitingForFriend = false
+        PlayerRuneRunning.penalize(this)
+        BotDirectedNotices.white(bot, player, EXPIRED)
+    }
+
     private fun canQuote(): Boolean = bot.usernameHash in player.friends &&
             player.privacyOptions.privateChat != PrivacyMode.OFF
 
@@ -160,8 +178,9 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
 
     private fun privateMessage(text: String): Boolean {
         if (!BotDirectedNotices.canContact(bot, player)) return false
-        val prefix = "From ${bot.username}: ".length
-        val lines = BotNoticeLines.wrap(text, firstPrefix = prefix, nextPrefix = prefix)
+        // The native client adds a sender label, and the PM codec accepts at most 80 characters.
+        val prefix = "From ${bot.username}:  "
+        val lines = BotNoticeLines.wrap(text, firstPrefix = prefix, nextPrefix = prefix, maxCharacters = 80)
         return lines.isNotEmpty() && lines.all { line ->
             val buffer = ByteMessage.raw()
             try {
