@@ -737,6 +737,14 @@ enum class SubZone(
         parent = { DRAYNOR }),
 
     /**
+     * The caged lesser demon on the top floor of the Wizards' Tower, with a casting tile west of the cage.
+     */
+    WIZARDS_TOWER_SPLASHING(
+        inside = Position(3107, 3157, 2),
+        area = SimpleBoxArea.of(3107, 3154, 3113, 3159, 2),
+        parent = { DRAYNOR }),
+
+    /**
      * The home area, currently Varrock west bank. Intended for smithers, pickpockets, dumb cookers, and low -> average
      * intelligence firemakers.
      */
@@ -1471,6 +1479,14 @@ enum class SubZone(
         area = SimpleBoxArea.of(3215, 3205, 3230, 3229),
         parent =
             { LUMBRIDGE }),
+
+    /**
+     * The level-1 rat spawns in and around Lumbridge courtyard.
+     */
+    LUMBRIDGE_COURTYARD_RATS(
+        inside = LUMBRIDGE.anchor,
+        area = SimpleBoxArea.of(3217, 3210, 3241, 3234),
+        parent = { LUMBRIDGE }),
 
     /**
      * A four-story tower south of Seers' Village.

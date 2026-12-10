@@ -116808,6 +116808,31 @@
       "frequency": "NORMAL"
     }
   },
+  // Rat (id 47) x2
+  {
+    "id": 47,
+    "position": {
+      "x": 3225,
+      "y": 3216,
+      "z": 0
+    },
+    "wander": {
+      "radius": 3,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 47,
+    "position": {
+      "x": 3225,
+      "y": 3222,
+      "z": 0
+    },
+    "wander": {
+      "radius": 3,
+      "frequency": "NORMAL"
+    }
+  },
   // Rat (id 47)
   {
     "id": 47,
@@ -116874,7 +116899,19 @@
       "frequency": "NORMAL"
     }
   },
-  // Rat (id 47)
+  // Rat (id 47) x2
+  {
+    "id": 47,
+    "position": {
+      "x": 3232,
+      "y": 3221,
+      "z": 0
+    },
+    "wander": {
+      "radius": 3,
+      "frequency": "NORMAL"
+    }
+  },
   {
     "id": 47,
     "position": {

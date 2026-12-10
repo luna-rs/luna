@@ -10,6 +10,7 @@ import api.attr.setValue
 import api.bot.Suspendable.naturalDelay
 import api.bot.script.ZonedBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
+import api.bot.webwalk.plan.BankAccess
 import api.bot.zone.SubZone
 import api.predef.*
 import api.predef.ext.*
@@ -62,8 +63,10 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
     companion object {
         const val RUNE_BATCH_CASTS = 100
         const val MAX_SPLASH_MAGIC_BONUS = -64
-        val SPLASH_ZONES = listOf(SubZone.LUMBRIDGE_COURT_YARD, SubZone.VARROCK_SEWERS, SubZone.DRAYNOR_SEWERS)
-        val ALWAYS_ALLOWED = setOf("Rat")
+        private const val RAT = 47
+        private const val LESSER_DEMON = 82
+        private const val CAST_RANGE = 10
+        private val SPLASH_ZONES = listOf(SubZone.LUMBRIDGE_COURTYARD_RATS, SubZone.WIZARDS_TOWER_SPLASHING)
         private val STARTER_ARMOUR = setOf(1155, 1117, 1075, 1189)
         private var Bot.splashSessions by Attr.long().persist("splash_sessions")
         private var Bot.splashCasts by Attr.long().persist("splash_casts")
@@ -114,6 +117,9 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
             var started = false
             override fun load(data: JsonObject) {
                 super.load(data)
+                if (zones.isEmpty() || zones.any { it !in SPLASH_ZONES }) {
+                    zones = SPLASH_ZONES.toMutableList()
+                }
                 supplyDeadline = data.get("supply_deadline")?.asLong ?: 0L
                 supplyInterruptedAt = data.get("supply_interrupted_at")?.asLong ?: 0L
                 started = data.get("started")?.asBoolean ?: false
@@ -156,6 +162,9 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
     override suspend fun equipment(): BotGearLocator? = splashEquipment?.let { BotGearLocator(bot, it.copyOf(), clearUnselected = true) }
     override suspend fun onEquipmentFailed(equipmentLocator: BotGearLocator) { stop() }
 
+    override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean =
+        handler.webWalkTo(zone.inside, bank = bank)
+
     override suspend fun onBankOpen(initial: Boolean) {
         clearCombat()
         if (!validEquipment() || !prepareRunes()) {
@@ -197,19 +206,17 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         if (usingStaff != null && (!bot.combat.magic.isAutocasting || bot.combat.magic.autocastSpell != available)) {
             if (!handler.combat.setAutocastSpell(available)) { stop(); return true }
         }
-        val current = bot.combat.target
-        if (usingStaff != null && current is Npc && current.isAlive && bot.combat.inCombat()) return true
-        val area = activeZone?.area ?: return false
-        if (searchingZone != activeZone) {
-            searchingZone = activeZone
+        val zone = activeZone ?: return false
+        if (searchingZone != zone) {
+            searchingZone = zone
             searchStartedAt = null
         }
-        val target = world.locator.findNpcs(area.centerPosition, area.tileRadius) {
-            it.position in area && isValidTarget(it)
-        }.asSequence().filter { bot.isWithinDistance(it, 10) }
-            .filter { world.collisionManager.raycast(bot.position, it.position) }
+        val current = bot.combat.target
+        if (usingStaff != null && current is Npc && canSplash(current, zone) && bot.combat.inCombat()) return true
+        val target = world.locator.findNpcs(bot, CAST_RANGE) { canSplash(it, zone) }
             .minByOrNull { bot.position.computeLongestDistance(it.position) }
         if (target == null) {
+            bot.combat.target = null
             val now = System.nanoTime()
             val started = searchStartedAt ?: now.also { searchStartedAt = it }
             return now - started < 180.seconds.inWholeNanoseconds
@@ -273,6 +280,14 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
             (if (inventoryOnly) bot.inventory.computeAmountForId(id) else bot.itemTracker.count(id)) >= amount
         } }.maxByOrNull { it.level }
 
-    private fun isValidTarget(npc: Npc): Boolean = npc.isAlive && npc.combat.isAttackable &&
-        bot.combat.checkMultiCombat(npc) && (npc.def().name in ALWAYS_ALLOWED || npc.combatLevel < bot.combatLevel / 2)
+    private fun canSplash(npc: Npc, zone: SubZone): Boolean {
+        val matches = when (zone) {
+            SubZone.LUMBRIDGE_COURTYARD_RATS -> npc.id == RAT && npc.combatLevel == 1
+            SubZone.WIZARDS_TOWER_SPLASHING -> npc.id == LESSER_DEMON
+            else -> false
+        }
+        return matches && npc.position in zone.area && npc.isAlive && npc.combat.isAttackable &&
+            bot.isWithinDistance(npc, CAST_RANGE) && world.collisionManager.raycast(bot.position, npc.position) &&
+            bot.combat.checkMultiCombat(npc)
+    }
 }
