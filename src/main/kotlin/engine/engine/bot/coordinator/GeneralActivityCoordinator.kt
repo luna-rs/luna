@@ -11,6 +11,7 @@ import game.bot.scripts.BlackKnightsFortressBotScript
 import game.bot.scripts.DemonSlayerBotScript
 import game.bot.scripts.DoricsQuestBotScript
 import game.bot.scripts.PiratesTreasureBotScript
+import game.bot.scripts.KnightsSwordBotScript
 import game.bot.scripts.LegendsQuestBotScript
 import game.bot.scripts.DragonSlayerBotScript
 import game.bot.scripts.DwarfCannonBotScript
@@ -151,6 +152,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (CooksAssistantBotScript.eligible(bot)) return CooksAssistantBotScript(bot)
         if (DoricsQuestBotScript.eligible(bot)) return DoricsQuestBotScript(bot)
         if (PiratesTreasureBotScript.eligible(bot)) return PiratesTreasureBotScript(bot)
+        if (KnightsSwordBotScript.eligible(bot)) return KnightsSwordBotScript(bot)
         if (UndergroundPassBotScript.eligible(bot)) return UndergroundPassBotScript(bot)
         if (PlagueCityBotScript.eligible(bot)) return PlagueCityBotScript(bot)
         if (BiohazardBotScript.eligible(bot)) return BiohazardBotScript(bot)

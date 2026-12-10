@@ -1011,12 +1011,12 @@
   {
     "id": 666, // Portrait
     "weight": 1.3,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 667, // Blurite sword
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
   },
   {
     "id": 668, // Blurite ore

@@ -6,6 +6,8 @@ import game.content.grandTree.GrandTreeDialogue
 import game.content.clockTower.ClockTower
 import game.content.doricsQuest.DoricsQuest
 import game.content.doricsQuest.DoricsQuestDialogue
+import game.content.knightsSword.KnightsSword
+import game.content.knightsSword.KnightsSwordDialogue
 import io.luna.game.event.impl.NpcClickEvent.NpcFirstClickEvent
 import io.luna.game.event.impl.ObjectClickEvent.ObjectFirstClickEvent
 import io.luna.game.event.impl.ObjectClickEvent.ObjectSecondClickEvent
@@ -47,7 +49,7 @@ playerStopAttack { attack ->
 
 // Run after ordinary dialogue so a clue's result remains visible, without replacing NPC services.
 val npcPolicy = InteractionPolicySupplier { player, target ->
-    if (target is Npc && (target.id == DoricsQuest.DORIC || target.id in TrailNavigation.suppliers ||
+    if (target is Npc && (target.id == DoricsQuest.DORIC || target.id == KnightsSword.SQUIRE || target.id in TrailNavigation.suppliers ||
             TrailClues.all.any { it.npcId == target.id && player.inventory.contains(it.id) }))
         InteractionPolicy.STANDARD_SIZE else InteractionPolicy.UNSPECIFIED
 }
@@ -62,6 +64,7 @@ on(NpcFirstClickEvent::class, interaction = npcPolicy) {
         when (targetNpc.id) {
             ClockTower.KOJO -> ClockTower.talk(plr, targetNpc)
             DoricsQuest.DORIC -> DoricsQuestDialogue.talk(plr)
+            KnightsSword.SQUIRE -> KnightsSwordDialogue.squire(plr)
             GrandTree.HAZELMERE_NPC -> GrandTreeDialogue.hazelmere(plr)
         }
     }

@@ -1546,16 +1546,6 @@
     "initial_popularity": 10
   },
   {
-    "id": 666, // Portrait
-    "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
-    "id": 667, // Blurite sword
-    "initial_price": 200,
-    "initial_popularity": 10
-  },
-  {
     "id": 668, // Blurite ore
     "initial_price": 25,
     "initial_popularity": 60

@@ -2,7 +2,10 @@
 package game.content.shieldOfArrav
 
 import api.predef.ext.playJingle
+import game.content.knightsSword.KnightsSword
+import game.content.knightsSword.KnightsSwordDialogue
 import game.content.questRewards.QuestRewards.owns
+import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 import api.quest.QuestProgress
 import game.obj.entrances.Entrances
 import game.player.Jingles
@@ -93,19 +96,45 @@ object ShieldOfArrav {
 
     fun reldo(player: Player, npc: Npc) {
         val dialogue = player.newDialogue()
+        val seekingImcando = KnightsSword.stage(player) == KnightsSword.STARTED
+        val options = mutableListOf<DialogueOption>()
+        val askAboutImcando = DialogueOption(KnightsSwordDialogue.ASK_IMCANDO) {
+            if (nearby(it, npc)) KnightsSwordDialogue.imcando(it, RELDO_PORTRAIT)
+        }
+        val askAboutGang = DialogueOption(ASK_GANG) {
+            it.newDialogue().npc(RELDO_PORTRAIT, "I don't know where the thieves went.",
+                "Ask Baraek, the fur trader in the market.")
+                .then { reader -> if (nearby(reader, npc)) advance(reader, phoenix, READ_BOOK, ASKED_RELDO) }
+                .open()
+        }
         when (phoenixStage(player)) {
-            0 -> dialogue.npc(RELDO_PORTRAIT, "Can I help you find something?")
-                .options(ASK_QUEST, {
+            0 -> {
+                dialogue.npc(RELDO_PORTRAIT, "Can I help you find something?")
+                options += DialogueOption(ASK_QUEST) {
                     it.newDialogue().npc(RELDO_PORTRAIT, "Try the book about the Shield of Arrav.",
                         "One of the cases along the west wall should hold it.")
                         .then { reader -> if (nearby(reader, npc)) advance(reader, phoenix, 0, 1) }.open()
-                }, "Just looking.", {})
+                }
+                options += DialogueOption("Just looking.") {}
+            }
             1 -> dialogue.npc(RELDO_PORTRAIT, "Look in the bookcase along the west wall.")
-            READ_BOOK -> dialogue.npc(RELDO_PORTRAIT, "I don't know where the thieves went.",
-                "Ask Baraek, the fur trader in the market.")
-                .then { if (nearby(it, npc)) advance(it, phoenix, READ_BOOK, ASKED_RELDO) }
+            READ_BOOK -> {
+                if (seekingImcando) {
+                    dialogue.npc(RELDO_PORTRAIT, "Can I help you find something?")
+                    options += askAboutGang
+                } else {
+                    dialogue.npc(RELDO_PORTRAIT, "I don't know where the thieves went.",
+                        "Ask Baraek, the fur trader in the market.")
+                        .then { if (nearby(it, npc)) advance(it, phoenix, READ_BOOK, ASKED_RELDO) }
+                }
+            }
             else -> dialogue.npc(RELDO_PORTRAIT, "Baraek may know more about the Phoenix Gang.")
         }
+        if (seekingImcando) {
+            if (options.isEmpty()) options += DialogueOption("That's all, thanks.") {}
+            options.add(0, askAboutImcando)
+        }
+        if (options.isNotEmpty()) dialogue.options(options)
         dialogue.open()
     }
 

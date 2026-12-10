@@ -3245,18 +3245,6 @@
     ]
   },
   {
-    "id": 667,
-    // Blurite sword
-    "min": 1,
-    "target": 2,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "STANDARD",
-    "tags": [
-      "WEAPON"
-    ]
-  },
-  {
     "id": 746,
     // Dark dagger
     "min": 1,
