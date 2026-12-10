@@ -101,10 +101,15 @@ abstract class SkillingScriptFactory(val skillId: Int) {
         if (!training && skillId == SKILL_SMITHING) {
             SmithingScriptFactory.ownedCannonballProfit(bot, level, getDuration(bot, skillId))?.let { return it }
         }
-        if (skillId in setOf(SKILL_SMITHING, SKILL_AGILITY, SKILL_FIREMAKING, SKILL_CRAFTING)) {
+        if (skillId == SKILL_SMITHING) {
+            val duration = getDuration(bot, skillId)
+            return BotProductionPlanner.selectSmithing(bot, level, training, duration, allowBlastFurnace = true)
+                ?: VoidBotScript(bot)
+        }
+        if (skillId in setOf(SKILL_AGILITY, SKILL_FIREMAKING, SKILL_CRAFTING)) {
             BlastFurnaceBotScript.select(bot, skillId, getDuration(bot, skillId).inWholeMilliseconds)?.let { return it }
         }
-        if (skillId in setOf(SKILL_CRAFTING, SKILL_FLETCHING, SKILL_HERBLORE, SKILL_SMITHING, SKILL_COOKING)) {
+        if (skillId in setOf(SKILL_CRAFTING, SKILL_FLETCHING, SKILL_HERBLORE, SKILL_COOKING)) {
             if (skillId == SKILL_CRAFTING && training)
                 StarterLeatherBotScript.select(bot, level, getDuration(bot, skillId))?.let { return it }
             if (skillId == SKILL_COOKING && !training)

@@ -19,6 +19,7 @@ import api.predef.prayer
 import game.player.item.consume.food.Food
 import game.player.item.consume.potion.Potion
 import game.player.item.consume.potion.PotionFamily
+import game.skill.smithing.BarType
 import game.skill.smithing.Smithing.DRAGON_SQUARE_SHIELD
 import com.google.common.collect.ImmutableSet
 import engine.bot.gear.BotEquipmentPreferences
@@ -333,7 +334,9 @@ object BotTradeIntentions {
         for ((id, plan) in supplyPlans(bot, now)) {
             val owned = bot.totalItemAmount(id)
             if (owned >= plan.target || !bot.canUseWantedItem(id)) continue
-            val priority = if (owned < plan.minimum) WantedItemPriority.URGENT else WantedItemPriority.STANDARD
+            val urgentSmithing = bot.preferences.getWantedItem(id)?.priority == WantedItemPriority.URGENT &&
+                (id in BarType.ID_TO_BAR || id in BarType.ORE_TO_BAR.keySet())
+            val priority = if (owned < plan.minimum || urgentSmithing) WantedItemPriority.URGENT else WantedItemPriority.STANDARD
             result[id] = definition(id, plan.minimum, plan.target, priority)
         }
         val foodOnly = HashSet<Int>()

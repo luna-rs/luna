@@ -149,6 +149,9 @@ object BlastFurnace {
     fun present(player: Player): Boolean = player.state == EntityState.ACTIVE && player.isAlive && inside(player.position)
     fun hasAccess(player: Player, now: Long = System.currentTimeMillis()): Boolean =
         player.smithing.staticLevel >= 60 || stock(player).paidUntil > now
+    internal fun accessRemainingMillis(player: Player, now: Long): Long =
+        (stock(player).paidUntil - now).coerceAtLeast(0L)
+
     fun oreCount(player: Player, id: Int): Int = oreIds.indexOf(id).takeIf { it >= 0 }?.let { stock(player).ores[it] } ?: 0
     fun barCount(player: Player, bar: BarType): Int = stock(player).bars[bar.ordinal]
     fun beltCount(player: Player): Int = stock(player).belt.sum()

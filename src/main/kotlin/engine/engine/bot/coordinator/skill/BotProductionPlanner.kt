@@ -14,6 +14,7 @@ import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.*
 import api.predef.*
 import api.predef.ext.totalItemAmount
+import game.bot.scripts.BlastFurnaceBotScript
 import game.bot.scripts.skills.HerbloreVialRefill
 import game.bot.scripts.skills.CutTreeBotScript
 import game.bot.scripts.skills.CraftRuneBotScript
@@ -265,6 +266,33 @@ object BotProductionPlanner {
     }
 
     /**
+     * Compares native furnace/anvil plans with an owned-ore Blast Furnace visit.
+     * Only the chosen method reserves work or publishes market demand.
+     */
+    internal fun selectSmithing(bot: Bot, level: Int, training: Boolean, duration: Duration,
+                               allowBlastFurnace: Boolean): BotScript? {
+        val visit = if (allowBlastFurnace)
+            BlastFurnaceBotScript.quoteVisit(bot, level, duration.inWholeMilliseconds, training) else null
+        var furnace: BlastFurnaceBotScript? = null
+        val acceptVisit: ((Double) -> Boolean)? = visit?.let { proposal ->
+            val score = BlastFurnaceBotScript.visitScore(bot, proposal, training)
+            val choose: (Double) -> Boolean = { alternative ->
+                if (score <= alternative) false
+                else {
+                    furnace = BlastFurnaceBotScript.startVisit(bot, proposal, duration.inWholeMilliseconds)
+                    if (furnace != null) BotProductionMetrics.recordDecision(bot, Source.PLANNER, Reason.SELECTED,
+                        "blast_furnace:" + proposal.bar.name.lowercase(), SKILL_SMITHING)
+                    furnace != null
+                }
+            }
+            choose
+        }
+        val ordinary = select(bot, SKILL_SMITHING, level, training, duration,
+            smithingAlternative = acceptVisit)
+        return furnace ?: ordinary
+    }
+
+    /**
      * Chooses a bounded, affordable native batch or a fully funded short native production chain.
      * Native preparation may support a later training recipe only when the complete chain's
      * external materials and tools fit its shared budget. Experience remains with each native action.
@@ -278,7 +306,8 @@ object BotProductionPlanner {
                mode: ProductionMode? = null,
                outputDeficits: Map<Int, Int> = emptyMap(),
                completedPlan: ProductionPlan? = null,
-               aimStock: AimStock? = null): InventoryBotScript? {
+               aimStock: AimStock? = null,
+               smithingAlternative: ((Double) -> Boolean)? = null): InventoryBotScript? {
         val production = mode == ProductionMode.PRODUCTION
         fun rejected(reason: Reason): InventoryBotScript? {
             val previous = BotProductionMetrics.latestDecision(bot)
@@ -339,7 +368,13 @@ object BotProductionPlanner {
             else if (deferred && !ready) null
             else entry to native
         }
-        if (candidates.isEmpty()) return rejected(lastRejection)
+        if (candidates.isEmpty()) {
+            if (smithingAlternative?.invoke(0.0) == true) {
+                history.remove(key)
+                return null
+            }
+            return rejected(lastRejection)
+        }
         val trainingSupplies = ProductionTrainingSupplies(bot)
         val logIds = if (training) candidates.mapNotNull { (_, recipe) -> trainingLogId(recipe) }.toSet()
             else emptySet()
@@ -736,6 +771,27 @@ object BotProductionPlanner {
                     suppliedPaths[candidate.path.stages.last().recipe.key].orEmpty().map { it.path.stages })
             }.sortedWith(compareByDescending<Candidate> { it.useful }.thenByDescending { it.stocked }.thenByDescending { it.score }
                 .thenByDescending { it.path.stages.last().recipe.level })
+        }
+        if (smithingAlternative != null) {
+            val inventorySize = bot.inventory.capacity()
+            val nativeScore = preferred.asSequence().filter { it.stocked || it.barPurchase != null }.maxOfOrNull { candidate ->
+                val recipe = candidate.path.economy
+                val operations = candidate.quote.operations
+                val loads = candidate.path.stages.sumOf {
+                    val capacity = batchCapacity(it.recipe, inventorySize).coerceAtLeast(1)
+                    (operations * it.operations + capacity - 1) / capacity
+                }
+                val ticks = candidate.path.stages.sumOf { processingTicks(it.recipe) * operations * it.operations } +
+                    90.0 + loads * 25.0
+                val net = (candidate.quote.outputValue - candidate.quote.inputValue).toDouble() * operations
+                val xp = recipe.experience * operations
+                if (training && xp > 0.0) xp / ticks / (1.0 + (-net).coerceAtLeast(0.0) / xp)
+                else net / ticks
+            } ?: 0.0
+            if (smithingAlternative(nativeScore)) {
+                history.remove(key)
+                return null
+            }
         }
         val chosen = when {
             preferred.isEmpty() -> return rejected(lastRejection)

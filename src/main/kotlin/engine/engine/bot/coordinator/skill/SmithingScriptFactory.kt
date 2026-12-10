@@ -18,10 +18,8 @@ import kotlin.time.Duration
 /**
  * Creates smithing scripts for bots.
  *
- * At a Smithing activity boundary, eligible ore owners join the shared manual Blast Furnace crew.
- * Otherwise, bots with owned steel bars and an ammo mould produce cannonballs through a furnace.
- * Other training sessions prefer level-appropriate equipment, then smelting. Other profit sessions prefer
- * higher-value smithable items, then smelting. Cannonball selection requires permanent level 35 and owned
+ * The production planner compares manual furnace visits with ordinary smelting and anvil work.
+ * Cannonball selection requires permanent level 35 and owned
  * supplies; the script rechecks current level and inventory requirements before each player interaction.
  * Nails, steel studs, and lantern frames join fresh training and profit choices through the same native anvil script.
  *
@@ -30,12 +28,14 @@ import kotlin.time.Duration
 object SmithingScriptFactory : SkillingScriptFactory(SKILL_SMITHING) {
 
     /**
-     * Selects repeated owned-ore Blast Furnace batches for a normal Smithing session.
-     * Saved furnace stock is recoverable even when no new ore is owned.
+     * Continues the remaining Smithing session after the Blast Furnace releases its claim.
      */
-    fun getBlastFurnaceScript(bot: Bot, level: Int): BlastFurnaceBotScript? =
-        if (level < BarType.BRONZE.level) null
-        else BlastFurnaceBotScript.select(bot, SKILL_SMITHING, getDuration(bot, skillId).inWholeMilliseconds)
+    internal fun alternative(bot: Bot, duration: Duration, training: Boolean): BotScript? {
+        val level = minOf(bot.smithing.level, bot.smithing.staticLevel)
+        return (BotProductionPlanner.selectSmithing(bot, level, training, duration, allowBlastFurnace = false)
+            ?: ProductionGathering.forSkill(bot, skillId, level, duration))
+            ?.also { it.trainingGoal = if (training) skillId else null }
+    }
 
     /**
      * Smithable item types prioritized for profit-oriented smithing.
