@@ -11265,11 +11265,11 @@
   {
     "id": 235,
     // Unicorn horn dust
-    "min": 100,
-    "target": 1000,
+    "min": 200,
+    "target": 2000,
     "skill": -1,
     "max_level": -1,
-    "priority": "HIGH",
+    "priority": "URGENT",
     "tags": [
       "SKILLING_CONSUMABLE"
     ]
@@ -11301,11 +11301,11 @@
   {
     "id": 241,
     // Dragon scale dust
-    "min": 100,
-    "target": 1000,
+    "min": 200,
+    "target": 2000,
     "skill": -1,
     "max_level": -1,
-    "priority": "HIGH",
+    "priority": "URGENT",
     "tags": [
       "SKILLING_CONSUMABLE"
     ]
@@ -11469,8 +11469,8 @@
   {
     "id": 269,
     // Torstol
-    "min": 40,
-    "target": 250,
+    "min": 80,
+    "target": 500,
     "skill": -1,
     "max_level": -1,
     "priority": "URGENT",
@@ -12820,11 +12820,11 @@
   {
     "id": 1975,
     // Chocolate dust
-    "min": 300,
-    "target": 3000,
+    "min": 600,
+    "target": 6000,
     "skill": -1,
     "max_level": -1,
-    "priority": "HIGH",
+    "priority": "URGENT",
     "tags": [
       "SKILLING_CONSUMABLE"
     ]
@@ -14104,11 +14104,11 @@
   {
     "id": 6693,
     // Crushed nest
-    "min": 100,
-    "target": 1000,
+    "min": 200,
+    "target": 2000,
     "skill": -1,
     "max_level": -1,
-    "priority": "HIGH",
+    "priority": "URGENT",
     "tags": [
       "SKILLING_CONSUMABLE"
     ]
@@ -20606,7 +20606,7 @@
     "target": 250,
     "skill": -1,
     "max_level": -1,
-    "priority": "STANDARD",
+    "priority": "HIGH",
     "tags": [
       "SKILLING_CONSUMABLE"
     ]
