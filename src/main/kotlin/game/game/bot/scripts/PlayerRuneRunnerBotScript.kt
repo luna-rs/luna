@@ -14,8 +14,10 @@ import engine.bot.coordinator.RuneRunningCoordinator.COINS
 import engine.player.chat.sendPrivateChat
 import engine.trade.ConfirmTradeInterface
 import engine.trade.OfferTradeInterface
+import engine.trade.canStartTrade
 import engine.trade.tradingWith
 import game.skill.runecrafting.enterAltar.Altar
+import io.luna.game.model.Direction
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
@@ -88,6 +90,10 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
             return true
         }
 
+        val meetingSpot = if (inside) "inside" else "outside"
+        val confirmation = "I'll get my supplies and meet you $meetingSpot the $altarName altar."
+        if (!privateMessage(confirmation)) BotDirectedNotices.white(bot, player, confirmation)
+
         return !supplies.prepare(accessItem, acquire = true, canContinue = { !shouldEnd() })
     }
 
@@ -101,17 +107,22 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
             met = true
         }
 
-        while (!shouldEnd() && !canTradeHere()) delay(2.seconds)
+        while (!shouldEnd() && !canTradeHere()) delay(1.seconds)
         if (shouldEnd()) return true
         trading = true
         try {
             val stage = withTimeoutOrNull(10.minutes) {
                 while (!shouldEnd()) {
                     if (canTradeHere()) {
-                        val trade = BotTradeRequestStage(bot, player).sendAndAwait { !shouldEnd() && canTradeHere() }
-                        if (trade != null) return@withTimeoutOrNull trade
+                        val opened = bot.overlays[OfferTradeInterface::class]?.other === player
+                        if (opened || bot.canStartTrade() && player.canStartTrade() && standApart()) {
+                            val trade = BotTradeRequestStage(bot, player).sendAndAwaitPlayer {
+                                !shouldEnd() && canTradeHere() && bot.position != player.position
+                            }
+                            if (trade != null) return@withTimeoutOrNull trade
+                        }
                     }
-                    delay(2.seconds)
+                    delay(1.seconds)
                 }
                 null
             } ?: return true
@@ -173,6 +184,20 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
     private fun canTradeHere(): Boolean =
         if (inside) PlayerRuneRunningTerms.inside(altar, player.position)
         else PlayerRuneRunningTerms.outside(altar, player.position)
+
+    private fun standApart(): Boolean {
+        val tile = bot.position
+        if (tile != player.position) return true
+        if (bot.walking.isEmpty && !bot.navigator.isActive) {
+            Direction.NESW.any { direction ->
+                val next = tile.translate(1, direction)
+                val staysAtMeeting = if (inside) PlayerRuneRunningTerms.inside(altar, next)
+                    else PlayerRuneRunningTerms.outside(altar, next)
+                staysAtMeeting && bot.navigator.step(direction, false)
+            }
+        }
+        return false
+    }
 
     fun shouldEnd(): Boolean {
         if (!BotDirectedNotices.canContact(bot, player) || !BotDirectedNotices.acceptsTradingRequests(player) ||

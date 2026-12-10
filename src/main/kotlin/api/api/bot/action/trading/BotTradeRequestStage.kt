@@ -4,8 +4,10 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.trading.BotTradeManager.REQUEST_WAIT_SECONDS
 import api.predef.ext.*
 import engine.trade.OfferTradeInterface
+import engine.trade.tradingWith
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -45,10 +47,19 @@ class BotTradeRequestStage(
     suspend fun sendAndAwait(beforeRequest: () -> Boolean, canContinue: () -> Boolean): BotTradeOfferStage? =
         awaitRequest(canContinue, beforeRequest)
 
+    internal suspend fun sendAndAwaitPlayer(canContinue: () -> Boolean): BotTradeOfferStage? {
+        val alreadyRequested = other.tradingWith == bot.index
+        return awaitRequest(canContinue, null, 8.seconds) {
+            !alreadyRequested && other.tradingWith == bot.index
+        }
+    }
+
     /**
      * Keeps legacy requests on their existing action path while supporting a one-time submission prerequisite.
      */
-    private suspend fun awaitRequest(canContinue: () -> Boolean, beforeRequest: (() -> Boolean)?): BotTradeOfferStage? {
+    private suspend fun awaitRequest(canContinue: () -> Boolean, beforeRequest: (() -> Boolean)?,
+                                     responseWindow: Duration = REQUEST_WAIT_SECONDS.seconds,
+                                     retry: () -> Boolean = { false }): BotTradeOfferStage? {
         fun opened() = bot.overlays[OfferTradeInterface::class]?.other === other
         if (opened()) return BotTradeOfferStage(bot, other, this)
         if (!canContinue()) return null
@@ -58,8 +69,8 @@ class BotTradeRequestStage(
             beforeRequest = { opened() || beforeRequest() }, canContinue = { opened() || canContinue() })
         if (opened()) return BotTradeOfferStage(bot, other, this)
         if (!sent || !canContinue()) return null
-        waitFor(REQUEST_WAIT_SECONDS.seconds) {
-            opened() || !canContinue()
+        waitFor(responseWindow) {
+            opened() || !canContinue() || retry()
         }
         return if (opened()) BotTradeOfferStage(bot, other, this) else null
     }
