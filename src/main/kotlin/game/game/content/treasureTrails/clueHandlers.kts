@@ -1,5 +1,8 @@
 package game.content.treasureTrails
 
+import game.content.gertrudesCat.GertrudesCat
+import game.content.gertrudesCat.GertrudeDialogue
+
 import api.predef.*
 import game.content.grandTree.GrandTree
 import game.content.grandTree.GrandTreeDialogue
@@ -66,11 +69,14 @@ on(NpcFirstClickEvent::class, interaction = npcPolicy) {
             DoricsQuest.DORIC -> DoricsQuestDialogue.talk(plr)
             KnightsSword.SQUIRE -> KnightsSwordDialogue.squire(plr)
             GrandTree.HAZELMERE_NPC -> GrandTreeDialogue.hazelmere(plr)
+            GertrudesCat.WILOUGH -> GertrudeDialogue.child(plr, targetNpc)
         }
     }
 }
 on(ObjectFirstClickEvent::class, interaction = objectPolicy) {
-    TreasureTrails.search(plr, gameObject, 1)
+    if (!TreasureTrails.search(plr, gameObject, 1) && gameObject.id == GertrudesCat.EMPTY_CRATE) {
+        plr.sendMessage("You search the crate and find nothing.")
+    }
 }
 on(ObjectSecondClickEvent::class, interaction = objectPolicy) {
     TreasureTrails.search(plr, gameObject, 2)

@@ -1,5 +1,7 @@
 package api.bot.webwalk.generate
 
+import game.skill.agility.LumberYardFence
+
 import api.bot.webwalk.model.EdgeType
 import game.content.gnomeBall.GnomeBall
 import game.content.hardwoodGrove.HardwoodGrove
@@ -299,6 +301,10 @@ object SpecialCrossings {
         placements = listOf(CrossingPlacement(GrandTree.ROOT_DOOR, GrandTree.rootDoor,
             GrandTree.rootDoor.translate(1, -1), GrandTree.rootDoor.translate(1, 1))))
 
+    private val LUMBER_YARD_FENCE = CrossingSpec(AgilityShortcutCrossing.ID, setOf(LumberYardFence.ID), cost = 3,
+        placements = listOf(CrossingPlacement(LumberYardFence.ID, LumberYardFence.tile,
+            LumberYardFence.south, LumberYardFence.north)))
+
     /**
      * Every spec.
      */
@@ -306,7 +312,7 @@ object SpecialCrossings {
         BORDER_GATE, HARDWOOD_GROVE, HAM_TRAPDOOR, MINING_GUILD, YANILLE_DOOR, CHAOS_DRUID_TOWER_DOOR, CRAFTING_GUILD,
                      JEWELLERS_DOOR, BRASS_KEY_DOOR, WEBS, DUSTY_KEY_GATE, TAVERLEY_PIPE, TAVERLEY_STRANGE_FLOOR,
         GNOME_BALL_GATE, GNOME_STRONGHOLD_GATE, GRAND_TREE_DOORS, WILDERNESS_RIDGE_IN, WILDERNESS_RIDGE_OUT, FISHING_GUILD, BARBARIAN_PIPE,
-        ARDOUGNE_STILES, MORT_MYRE_BRIDGE, ZanarisCrossingSpec.ENTRY, ZanarisCrossingSpec.EXIT, ShiloVillageCrossingSpec.TRAVEL,
+        ARDOUGNE_STILES, LUMBER_YARD_FENCE, MORT_MYRE_BRIDGE, ZanarisCrossingSpec.ENTRY, ZanarisCrossingSpec.EXIT, ShiloVillageCrossingSpec.TRAVEL,
         PiscatorisHoleCrossingSpec.SPEC, ShantayPassCrossingSpec.SPEC, ArandarCrossingSpec.GATE, ArandarCrossingSpec.FOREST,
         ArandarCrossingSpec.LOGS, ArandarCrossingSpec.TRIPWIRES) +
         ProductionAccessCrossingSpec.ALL + SubzoneEntranceSpec.ALL + LighthouseBridgeSpec.ALL +

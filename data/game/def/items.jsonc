@@ -2631,6 +2631,11 @@
     "tradeable": false
   },
   {
+    "id": 1554, // Fluffs' kitten
+    "weight": 0.75,
+    "tradeable": false
+  },
+  {
     "id": 1577, // Pete's candlestick
     "weight": 0.5,
     "tradeable": true

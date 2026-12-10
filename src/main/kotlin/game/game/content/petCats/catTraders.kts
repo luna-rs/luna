@@ -1,6 +1,7 @@
 package game.content.petCats
 
 import api.predef.*
+import game.content.gertrudesCat.GertrudeDialogue
 import game.content.petCats.PetCat.Stage
 import game.content.petCats.PetCats.catRats
 import io.luna.game.model.item.Item
@@ -20,7 +21,6 @@ val CAVE_WITCH_CAT = 1491
  * Gertrude sells kittens to anyone without one, and gives a medal to an owner whose cat has caught 100 rats.
  */
 fun talkToGertrude(plr: Player) {
-    // TODO Gertrude's Cat: until the quest is complete, Gertrude asks for help finding Fluffs and sells no kittens.
     val hasMedal = plr.inventory.contains(CAT_TRAINING_MEDAL) || plr.bank.contains(CAT_TRAINING_MEDAL) ||
             plr.equipment.contains(CAT_TRAINING_MEDAL)
     if (plr.catRats >= PetCats.RATS_FOR_MEDAL && !hasMedal) {
@@ -74,10 +74,12 @@ fun talkToGertrude(plr: Player) {
  * Takes Gertrude's price and hands over a kitten that starts following the buyer.
  */
 fun buyKitten(plr: Player) {
-    if (PetCats.hasKittenOrCat(plr) || !plr.inventory.remove(Item(COINS, KITTEN_PRICE))) {
+    val price = Item(COINS, KITTEN_PRICE)
+    if (PetCats.hasKittenOrCat(plr) || !plr.inventory.contains(price)) {
         plr.overlays.closeWindows()
         return
     }
+    plr.inventory.remove(price)
     PetCats.giveKitten(plr)
     plr.newDialogue().text("Gertrude gives you another kitten.").open()
 }
@@ -171,7 +173,7 @@ fun sellCat(plr: Player, id: Int, index: Int) {
         .open()
 }
 
-npc1(GERTRUDE) { talkToGertrude(plr) }
+npc1(GERTRUDE) { GertrudeDialogue.talk(plr, ::talkToGertrude) }
 
 for (civilian in CIVILIANS) {
     npc1(civilian) { talkToCivilian(plr, civilian) }

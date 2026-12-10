@@ -3,6 +3,7 @@ package engine.widget
 import api.predef.*
 import engine.item.developerItem.DeveloperItemHandler
 import game.content.chompyHunting.ChompyHunting
+import game.content.gertrudesCat.GertrudesCat
 import game.content.mageArena.MageArena
 import game.content.witchsHouse.WitchsGarden
 import game.content.witchsHouse.WitchsHouse
@@ -49,6 +50,7 @@ on(DropItemEvent::class, EventPriority.HIGH) {
         WitchsGarden.lureMouse(plr, index)) return@on
     if (ChompyHunting.releaseToad(plr, index)) return@on
     if (PetCats.release(plr, index)) return@on
+    if (GertrudesCat.releaseKitten(plr, index)) return@on
     if (MmPalace.release(plr, index)) return@on
     if (item.id == MerlinsCrystal.BAT_BONES && MerlinsCrystal.dropBones(plr, index)) return@on
     val clueScroll = TreasureTrails.isScroll(item.id)

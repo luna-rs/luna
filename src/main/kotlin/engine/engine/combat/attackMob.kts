@@ -1,6 +1,7 @@
 package engine.combat
 
 import api.predef.*
+import game.content.gertrudesCat.GertrudesCat
 import io.luna.game.event.*
 import io.luna.game.event.impl.NpcClickEvent.AttackNpcEvent
 import io.luna.game.event.impl.PlayerClickEvent.PlayerFirstClickEvent
@@ -67,9 +68,14 @@ on(MagicOnPlayerEvent::class, EventPriority.HIGH, InteractionPolicy.STANDARD_LIN
     }
 }
 
-// "Attack" context menu option on npcs.
-on(AttackNpcEvent::class, EventPriority.HIGH, interaction = { plr, target -> getInteraction(plr, target) }) {
-    if (targetNpc.combat.isAttackable) {
+// The 377 client sends the attack slot's packet for Fluffs' "Stroke" action.
+on(AttackNpcEvent::class, EventPriority.HIGH, interaction = { plr, target ->
+    if (target is Npc && target.id == GertrudesCat.FLUFFS) InteractionPolicy.STANDARD_SIZE
+    else getInteraction(plr, target)
+}) {
+    if (targetNpc.id == GertrudesCat.FLUFFS) {
+        GertrudesCat.approach(plr, targetNpc, pickUp = false)
+    } else if (targetNpc.combat.isAttackable) {
         plr.combat.attack(targetNpc)
     }
 }
