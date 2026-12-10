@@ -3,6 +3,9 @@ package api.bot.script
 import api.bot.action.trading.BotTradeManager
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import engine.bot.coordinator.skill.RunecraftingScriptFactory
+import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
+import game.skill.runecrafting.craftRune.CraftableRune
 import io.luna.game.persistence.PlayerData
 import io.luna.game.model.mob.Skill
 
@@ -47,7 +50,7 @@ class ProductionPlan(
     val stockGoal: ProductionStockGoal? = null,
     val sessionMaximumCoins: Long = maximumCoins,
     val priorSessionSpent: Long = 0L,
-    val demandAwareFire: Boolean = false
+    val fundedRune: Boolean = false
 ) {
     val recipes = (listOf(recipe) + continuationRecipes).map { native -> native.copy(
         materials = native.materials.toMap(), tools = native.tools.toSet(), products = native.products.toMap(),
@@ -94,8 +97,14 @@ class ProductionPlan(
             recipes.first().key.startsWith("unfinished:") && recipes.last().key.startsWith("potion:"))
         require(!fixedTrainingBatch || training && !refillVials)
         require(!singlePurchaseBatch || operations == 1 && !training && recipes.size == 1 && saleGuard != null)
-        require(!demandAwareFire || !training && allowAcquisition && recipes.size == 1 &&
-            recipes.single().key == "runecraft:pure:FIRE" && saleGuard?.itemId == 554)
+        if (fundedRune) {
+            val rune = CraftableRune.entries.firstOrNull { it.id == saleGuard?.itemId }
+            require(rune != null && RunecraftingScriptFactory.supportsFundedRune(rune) &&
+                !training && allowAcquisition && recipes.size == 1 &&
+                recipe.key == RunecraftingScriptFactory.recipeKey(rune, PURE_ESSENCE) &&
+                recipe.materials == mapOf(PURE_ESSENCE to 1) && recipe.products.keys == setOf(rune.id) &&
+                recipe.tools == RunecraftingScriptFactory.altarTools(rune))
+        }
         require(maximumCoins >= 0L && spentCoins >= 0L)
         require(priorSessionSpent in 0..sessionMaximumCoins && maximumCoins <= sessionMaximumCoins - priorSessionSpent)
         require(deadline > 0L && maximumUnitPrices.size <= 64)
@@ -158,7 +167,7 @@ class ProductionPlan(
      * Keeps a useful complete partial batch after the normal purchase routes have been exhausted.
      */
     internal fun useOwnedProductionBatch(owned: (Int) -> Long, coins: Long): Boolean {
-        if (mode != ProductionMode.PRODUCTION && !demandAwareFire || currentStageIndex != 0 || completedOperations != 0)
+        if (mode != ProductionMode.PRODUCTION && !fundedRune || currentStageIndex != 0 || completedOperations != 0)
             return false
         val unit = ProductionChainEconomics.aggregate(recipes.mapIndexed { index, native ->
             ProductionStage(native, ratios[index], mode)
@@ -206,7 +215,7 @@ class ProductionPlan(
      * Projects the exact guarded debit into the native trade journal without mutating the live plan.
      */
     internal fun projectNativePurchase(data: PlayerData, coins: Long) {
-        val guard = saleGuard?.takeIf { demandAwareFire } ?: return
+        val guard = saleGuard?.takeIf { fundedRune } ?: return
         val saved = data.scripts.asSequence().mapNotNull { it.data.takeIf { payload -> payload.isJsonObject }?.asJsonObject }
             .mapNotNull { it.getAsJsonObject("production_plan") }
             .single { it.getAsJsonObject("sale_guard")?.get("identity")?.asString == guard.identity }
@@ -251,7 +260,10 @@ class ProductionPlan(
             ratios.forEach { array.add(it) }
         })
         saleGuard?.let { data.add("sale_guard", it.save()) }
-        if (demandAwareFire) data.addProperty("demand_aware_fire", true)
+        if (fundedRune) {
+            val key = if (saleGuard?.itemId == CraftableRune.FIRE.id) "demand_aware_fire" else "funded_rune"
+            data.addProperty(key, true)
+        }
         if (singlePurchaseBatch) data.addProperty("single_purchase_batch", true)
         if (refillVials) data.addProperty("refill_vials", true)
         if (fixedTrainingBatch) data.addProperty("fixed_training_batch", true)
@@ -321,7 +333,7 @@ class ProductionPlan(
                 data.get("stock_item")?.let { ProductionStockGoal(it.asInt, data.get("stock_target").asInt) },
                 data.get("session_maximum_coins")?.asLong ?: data.get("maximum_coins").asLong,
                 data.get("prior_session_spent")?.asLong ?: 0L,
-                data.get("demand_aware_fire")?.asBoolean ?: false).also {
+                (data.get("funded_rune") ?: data.get("demand_aware_fire"))?.asBoolean ?: false).also {
                 it.supplyDeadline = data.get("supply_deadline")?.asLong ?: 0L
                 it.shopAttempted = data.get("shop_attempted")?.asBoolean ?: false
                 it.guardedOutputProduced = data.get("guarded_output")?.asInt ?: 0

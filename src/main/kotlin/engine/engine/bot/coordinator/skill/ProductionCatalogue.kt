@@ -38,6 +38,7 @@ import game.skill.magic.enchantJewellery.EnchantJewelleryType
 import game.skill.magic.superheatItem.SuperheatItemAction
 import game.skill.prayer.Bone
 import game.skill.runecrafting.craftRune.CraftableRune
+import game.skill.runecrafting.enterAltar.Altar
 import game.skill.smithing.BarType
 import game.skill.smithing.Smithing
 import game.skill.smithing.smithBar.SmithingTable
@@ -330,11 +331,14 @@ internal object ProductionCatalogue {
                 else listOf(CraftRuneBotScript.PURE_ESSENCE)
                 for (essence in essenceIds) {
                     val key = RunecraftingScriptFactory.recipeKey(rune, essence)
+                    val viaAbyss = rune.altar == Altar.DEATH
+                    val native = recipe(key, SKILL_RUNECRAFTING, rune.level, listOf(Item(essence)), rune.id,
+                        rune.exp, RunecraftingScriptFactory.altarTools(rune))
                     add(Entry(SKILL_RUNECRAFTING, { bot ->
-                        recipe(key, SKILL_RUNECRAFTING, rune.level,
-                            listOf(Item(essence)), rune.id, rune.exp, setOf(rune.altar.talisman),
-                            rune.outputMultiplier(bot.runecrafting.level))
-                    }, { bot, duration -> CraftRuneBotScript(bot, rune.altar, duration) }, setOf(rune.id),
+                        if (bot.recentEscape?.avoids(rune.altar.zone) == true ||
+                            viaAbyss && !RunecraftingScriptFactory.canUseAbyss(bot)) null
+                        else native.copy(products = mapOf(rune.id to rune.outputMultiplier(bot.runecrafting.level)))
+                    }, { bot, duration -> CraftRuneBotScript(bot, rune.altar, duration, viaAbyss) }, setOf(rune.id),
                         setOf(essence)))
                 }
             }

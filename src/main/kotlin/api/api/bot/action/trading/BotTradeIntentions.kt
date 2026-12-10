@@ -97,8 +97,8 @@ object BotTradeIntentions {
             plan.deadline, bot.productionOwner ?: plan)
     }
 
-    internal fun demandAwareFirePlan(bot: Bot): ProductionPlan? =
-        activeProductionPlan(bot, System.currentTimeMillis())?.takeIf { it.demandAwareFire }
+    internal fun fundedRunePlan(bot: Bot): ProductionPlan? =
+        activeProductionPlan(bot, System.currentTimeMillis())?.takeIf { it.fundedRune }
 
     /**
      * Debits an actual confirmed GP payment once, keeping all inputs on the same finite allowance.

@@ -202,7 +202,16 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
      */
     private var ownsDialogue = false
 
+    private var checkedRuneRunning = false
+
     override suspend fun beforeInventoryInit(): Boolean {
+        if (!checkedRuneRunning && (productionPlan?.training ?: !profit)) {
+            checkedRuneRunning = true
+            RuneRunningCoordinator.beforeTraining(bot)?.let { request ->
+                bot.scriptStack.pushHead(request)
+                return false
+            }
+        }
         if (viaAbyss) {
             if (!guardsInstalled) {
                 previousCombatDisabled = bot.combat.isDisabled
@@ -466,10 +475,10 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
     /**
      * Narrows the native altar interaction to the guarded recipe and its outstanding operation count.
      */
-    internal fun fundedFireCraftLimit(rune: CraftableRune): Int? {
-        val plan = productionPlan?.takeIf { it.demandAwareFire } ?: return null
+    internal fun fundedRuneCraftLimit(rune: CraftableRune): Int? {
+        val plan = productionPlan?.takeIf { it.fundedRune } ?: return null
         // The altar listener runs inside the deferred strong action scheduled by its own click.
-        if (rune != CraftableRune.FIRE || bot.scriptStack.current() !== this || isPaused() || isFinished() ||
+        if (rune.id != plan.saleGuard?.itemId || bot.scriptStack.current() !== this || isPaused() || isFinished() ||
             isTerminated() || bot.state != EntityState.ACTIVE || !bot.isAlive || bot.isLocked || bot.combat.inCombat()) return 0
         return if (BotProductionPlanner.remainsUseful(bot, plan)) plan.remainingOperations else 0
     }
@@ -531,13 +540,13 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
             runnerOffer = offer
             RuneRunningCoordinator.advertise(this, offer, training = !profit)
         }
-        if (fundedFireCraftLimit(craftingRune) == 0) {
+        if (fundedRuneCraftLimit(craftingRune) == 0) {
             stop()
             return true
         }
         attemptProduction(input, dexterityDelay = false) {
             handler.interactions.interactLocally(1, altarObj) {
-                isActionSafe() && fundedFireCraftLimit(craftingRune) != 0
+                isActionSafe() && fundedRuneCraftLimit(craftingRune) != 0
             }
         }
         if (plan != null && !craftRecorded && bot.inventory.computeAmountForId(input) < before) {

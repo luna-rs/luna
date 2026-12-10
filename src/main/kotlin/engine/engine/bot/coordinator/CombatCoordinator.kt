@@ -12,6 +12,7 @@ import api.bot.zone.SubZone
 import api.predef.*
 import api.predef.ext.totalItemAmount
 import com.google.common.collect.HashMultimap
+import engine.bot.coordinator.skill.SkillingCoordinator
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import api.bot.action.CombatLoadout
@@ -59,6 +60,7 @@ import kotlin.time.Duration
  */
 class CombatCoordinator(private val training: Boolean) : BotCoordinator {
     companion object {
+        private val skillerProfit = SkillingCoordinator(false)
         private const val FEATHERS = 314
         private const val BIG_BONES = 532
         private const val DRAGON_BONES = 536
@@ -434,7 +436,8 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
 
     override fun accept(bot: Bot) {
         if (bot.personality.type == PersonalityTemplateType.SKILLER) {
-            (if (training) BotActivity.TRAINING_SKILLS else BotActivity.PROFIT_SKILLS).coordinator.accept(bot)
+            if (training) BotActivity.TRAINING_SKILLS.coordinator.accept(bot)
+            else skillerProfit.getScript(bot, allowRunecrafting = false)?.let { bot.scriptStack.push(it) }
             return
         }
         if (training && BotCombatActionHandler.wantedCombatSkills(bot).isEmpty()) return

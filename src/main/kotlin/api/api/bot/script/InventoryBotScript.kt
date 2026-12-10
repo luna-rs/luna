@@ -772,7 +772,7 @@ abstract class InventoryBotScript(
             return true
         }
         if (plan.refillVials) return prepareVialRefillSupplies(plan)
-        if (plan.demandAwareFire) return prepareFireEssence(plan)
+        if (plan.fundedRune) return prepareFundedRuneEssence(plan)
         if (!plannedGoalAvailable() || !BotProductionPlanner.remainsUseful(bot, plan)) {
             stopPlannedProduction()
             return false
@@ -855,7 +855,7 @@ abstract class InventoryBotScript(
     /**
      * Resumes one absolute supply window, including when the native buyer has to advertise again after a restart.
      */
-    private suspend fun prepareFireEssence(plan: ProductionPlan): Boolean {
+    private suspend fun prepareFundedRuneEssence(plan: ProductionPlan): Boolean {
         if (!plannedGoalAvailable() || !awaitActionSafety()) return false
         val essence = plan.recipe.materials.keys.single()
         fun owned(id: Int): Long {
@@ -876,7 +876,7 @@ abstract class InventoryBotScript(
         }
         if (!isActionSafe()) return false
         if (owned(essence) >= plan.target(essence) && ready()) return normalizeCarriedNotes()
-        if (BotProductionPlanner.fireInputPurchaseAllowed(bot, plan) && plan.remainingCoins > 0L) {
+        if (BotProductionPlanner.runeInputPurchaseAllowed(bot, plan) && plan.remainingCoins > 0L) {
             // A visit can end early if its market fills or its route becomes unavailable.
             if (essence in plan.attemptedMarketItems && owned(essence) == 0L) waitFor(10.seconds) {
                 !isActionSafe() || System.currentTimeMillis() >= plan.supplyDeadline

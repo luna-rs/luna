@@ -1,14 +1,18 @@
 package engine.bot.coordinator.skill
 
+import api.bot.action.BotCombatActionHandler
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotScript
+import api.bot.script.BotScript.ActionSafety
 import api.bot.script.ProductionMode
 import api.bot.script.ProductionPlan
 import api.bot.script.VoidBotScript
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
 import api.predef.*
+import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.skills.CraftRuneBotScript
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.RUNE_ESSENCE
@@ -25,6 +29,8 @@ import kotlin.time.Duration.Companion.minutes
  * @author lare96
  */
 object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
+
+    internal val highProfitRunes = setOf(CraftableRune.NATURE, CraftableRune.LAW, CraftableRune.CHAOS, CraftableRune.DEATH)
 
     private const val MAX_PLANS = 4
     private const val SESSION_DURATION_MULTIPLIER = 2
@@ -53,19 +59,47 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
         val sampledDuration = getDuration(bot, skillId)
         val baseDuration = if (training) (sampledDuration + 20.minutes).coerceAtMost(120.minutes) else sampledDuration
         val duration = baseDuration * SESSION_DURATION_MULTIPLIER
-        val funded = if (training) null else BotProductionPlanner.demandAwareFire(bot, level, duration)
+        val funded = if (training) null else BotProductionPlanner.fundedRune(bot, level, duration, CraftableRune.FIRE)
         return (funded ?: choose(bot, level, training, duration))?.also {
             zones.clear()
             zones.add(it.altar.zone)
         } ?: VoidBotScript(bot)
     }
 
+    /**
+     * Offers high-level rune work as a stand-alone profit activity.
+     */
+    internal fun highRuneProfitScript(bot: Bot, duration: Duration): CraftRuneBotScript? {
+        if (bot.runecrafting.level < CraftableRune.CHAOS.level || bot.inWilderness() ||
+            !ActionSafety.NON_COMBAT.allows(bot) ||
+            !BotCombatActionHandler.mayGainExperience(bot, skillId)) return null
+        val level = bot.runecrafting.staticLevel
+        val sessionDuration = duration * SESSION_DURATION_MULTIPLIER
+        return (fundedHighRune(bot, level, sessionDuration) ?: choose(bot, level, false, sessionDuration,
+            mode = ProductionMode.PROFIT, highRunesOnly = true))?.also { bot.profitMode = true }
+    }
+
+    private fun fundedHighRune(bot: Bot, level: Int, duration: Duration): CraftRuneBotScript? =
+        highProfitRunes.shuffled().firstNotNullOfOrNull { BotProductionPlanner.fundedRune(bot, level, duration, it) }
+
+    internal fun supportsFundedRune(rune: CraftableRune): Boolean =
+        rune == CraftableRune.FIRE || rune in highProfitRunes
+
+    internal fun altarTools(rune: CraftableRune): Set<Int> =
+        if (rune.altar == Altar.DEATH) emptySet() else setOf(rune.altar.talisman)
+
+    internal fun canUseAbyss(bot: Bot): Boolean =
+        bot.recentEscape?.avoids(SubZone.ABYSS_ENTRY_MAGE) != true && bot.health >= 30 &&
+            Food.values().any { it.heal >= 8 && bot.itemTracker.count(it.id) >= 4 }
+
     internal fun getProductionScript(bot: Bot, mode: ProductionMode, duration: Duration,
                                      deficits: Map<Int, Int>): CraftRuneBotScript? {
         val sessionDuration = duration * SESSION_DURATION_MULTIPLIER
         val level = bot.runecrafting.staticLevel
-        if (mode == ProductionMode.PROFIT)
-            BotProductionPlanner.demandAwareFire(bot, level, sessionDuration)?.let { return it }
+        if (mode == ProductionMode.PROFIT) {
+            fundedHighRune(bot, level, sessionDuration)?.let { return it }
+            BotProductionPlanner.fundedRune(bot, level, sessionDuration, CraftableRune.FIRE)?.let { return it }
+        }
         return choose(bot, level, false, sessionDuration, mode = mode, deficits = deficits)
     }
 
@@ -81,7 +115,8 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
     private fun choose(bot: Bot, level: Int, training: Boolean, duration: Duration,
                        previous: ProductionPlan? = null, altarUnavailable: Boolean = false,
                        mode: ProductionMode? = null, deficits: Map<Int, Int> = emptyMap(),
-                       aimStock: BotProductionPlanner.AimStock? = null): CraftRuneBotScript? {
+                       aimStock: BotProductionPlanner.AimStock? = null,
+                       highRunesOnly: Boolean = false): CraftRuneBotScript? {
         val production = mode == ProductionMode.PRODUCTION
         val currentLevel = minOf(level, bot.runecrafting.level)
         val supply = HashMap<Int, BotProductionPlanner.RuneSupply?>()
@@ -93,18 +128,18 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
         }
         fun owned(id: Int): Boolean =
             bot.itemTracker.contains(id) || itemDef(id).notedId.orElse(-1).let { it >= 0 && bot.itemTracker.contains(it) }
-        val canUseAbyss = previous == null && bot.recentEscape?.avoids(SubZone.ABYSS_ENTRY_MAGE) != true &&
-            bot.health >= 30 && Food.values().any { it.heal >= 8 && bot.itemTracker.count(it.id) >= 4 }
+        val abyssAvailable by lazy { previous == null && canUseAbyss(bot) }
         val candidates = buildList {
             for (rune in CraftableRune.entries) {
                 if (production && rune.id !in deficits) continue
                 if (rune.level > currentLevel || bot.recentEscape?.avoids(rune.altar.zone) == true) continue
+                if (highRunesOnly && rune !in highProfitRunes) continue
+                val needsAbyss = rune.altar == Altar.DEATH
+                if (needsAbyss && !abyssAvailable) continue
                 val talisman = rune.altar.talisman
-                val hasAccess = owned(talisman)
+                val hasAccess = needsAbyss || owned(talisman)
                 if (aimStock == BotProductionPlanner.AimStock.OWNED && !hasAccess) continue
                 if (!hasAccess && source(talisman) == null) continue
-                val needsAbyss = rune.altar == Altar.DEATH
-                if (needsAbyss && !canUseAbyss) continue
                 for (essence in listOf(RUNE_ESSENCE, PURE_ESSENCE)) {
                     if (essence == RUNE_ESSENCE && rune.level > 20) continue
                     if (rune.id in previous?.recipe?.products.orEmpty() &&
@@ -114,10 +149,11 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
                     val offered = if (onHand) null else source(essence) ?: continue
                     val yield = rune.outputMultiplier(currentLevel)
                     val cost = offered?.unitPrice ?: if (training) 0L else bot.world.economy.getPrice(essence)
+                    val margin = bot.world.economy.getPrice(rune.id).toDouble() * yield - cost
                     val score = when (mode) {
                         ProductionMode.PRODUCTION -> deficits.getValue(rune.id).toDouble()
-                        ProductionMode.PROFIT -> maxOf(1.0, bot.world.economy.getPrice(rune.id).toDouble() * yield - cost)
-                        null -> if (training) rune.exp else bot.world.economy.getPrice(rune.id).toDouble() * yield - cost
+                        ProductionMode.PROFIT -> if (rune in highProfitRunes) margin else maxOf(1.0, margin)
+                        null -> if (training) rune.exp else margin
                     }
                     val fundedScore = if (canSell) {
                         val marketCost = offered?.unitPrice ?: source(essence)?.unitPrice ?: cost
@@ -133,7 +169,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
             .thenByDescending { it.score }.thenBy { it.purchasePrice }.thenByDescending { it.rune.level })
         fun script(candidate: Candidate, plan: ProductionPlan): CraftRuneBotScript {
             val rune = candidate.rune
-            val viaAbyss = canUseAbyss && (rune.altar == Altar.DEATH ||
+            val viaAbyss = abyssAvailable && (rune.altar == Altar.DEATH ||
                 rand(0.25 + bot.personality.confidence.coerceIn(0.0, 1.0) * 0.5))
             return CraftRuneBotScript(bot, rune.altar, duration, viaAbyss, profit = !training && !production).also {
                 it.planProduction(plan)

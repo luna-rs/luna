@@ -39,11 +39,11 @@ object ProductionCoordinator : BotCoordinator {
     }
 
     internal fun select(bot: Bot, mode: ProductionMode, duration: Duration,
-                        skillWeights: Map<Int, Double>? = null): BotScript? {
+                        skillWeights: Map<Int, Double>? = null, allowRunecrafting: Boolean = true): BotScript? {
         if (!BotScript.ActionSafety.NON_COMBAT.allows(bot) || bot.inWilderness()) return null
         val deficits = if (mode == ProductionMode.PRODUCTION) outputDeficits(bot) else emptyMap()
         val weights = productionSkills.asSequence()
-            .filter { BotCombatActionHandler.mayGainExperience(bot, it) }
+            .filter { (allowRunecrafting || it != SKILL_RUNECRAFTING) && BotCombatActionHandler.mayGainExperience(bot, it) }
             .associateWith { skillWeights?.get(it) ?: (if (it in bot.preferences.skills) 1.5 else 1.0) }
             .toMutableMap()
         BotGoals.pullSkillWeights(bot, weights, profit = mode == ProductionMode.PROFIT)

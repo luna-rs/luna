@@ -31,7 +31,7 @@ internal object ProfitGatheringDemand {
         val traders = NativeOutputDemand.traders(bot).toList()
         val promised = NativeOutputDemand.promised(bot.world, PURE_ESSENCE, System.currentTimeMillis(), excluding)
         val sellers = traders.mapNotNull { it.profitGatheringSupply(PURE_ESSENCE) }
-        return traders.mapNotNull { it.fundedFireEssencePurchase() }.mapNotNull { buyer ->
+        return traders.mapNotNull { it.fundedEssencePurchase() }.mapNotNull { buyer ->
             val supply = sellers.filter { it.price <= buyer.price }.sumOf { it.item.amount.toLong() }
             val quantity = capacity(buyer.item.amount.toLong(), supply, gathered.toLong(), promised)
             if (quantity == 0 || buyer.price < minimum ||

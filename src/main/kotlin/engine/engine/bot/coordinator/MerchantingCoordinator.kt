@@ -214,7 +214,7 @@ object MerchantingCoordinator : BotCoordinator {
         val attributes = bot.attributes()
         if (attributes.has(nextFundingCheck.attr) && now < attributes[nextFundingCheck.attr]) return
         attributes[nextFundingCheck.attr] = now + 300_000L
-        GeneralProfitCoordinator.getScript(bot)?.let { bot.scriptStack.push(it) }
+        GeneralProfitCoordinator.getScript(bot, allowRunecrafting = false)?.let { bot.scriptStack.push(it) }
     }
 
     /**

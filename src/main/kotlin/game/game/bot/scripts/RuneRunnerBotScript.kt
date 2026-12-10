@@ -71,8 +71,9 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
         return false
     }
 
-    private fun ending(): Boolean = System.currentTimeMillis() >= deadline || bot.combatLevel >= 50 ||
-        introductory && !bot.preferences.runeRunning.isIntroductory
+    private fun ending(): Boolean = System.currentTimeMillis() >= deadline ||
+        !RuneRunningCoordinator.runnerLevelEligible(bot) ||
+        introductory && (bot.combatLevel >= 50 || !bot.preferences.runeRunning.isIntroductory)
 
     override suspend fun run(): Boolean {
         bot.combat.target = null

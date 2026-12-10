@@ -38,7 +38,7 @@ fun craft(plr: Player, rune: CraftableRune) {
         return
     }
     val owner = (plr as? Bot)?.scriptStack?.current() as? CraftRuneBotScript
-    val fundedLimit = owner?.fundedFireCraftLimit(rune)
+    val fundedLimit = owner?.fundedRuneCraftLimit(rune)
     if (fundedLimit == 0) return
     val inv = plr.inventory
 

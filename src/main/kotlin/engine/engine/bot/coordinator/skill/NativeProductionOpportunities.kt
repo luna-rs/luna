@@ -7,6 +7,7 @@ import api.bot.script.InventoryBotScript
 import api.bot.script.ProductionRecipe
 import api.bot.zone.ProductionZones
 import api.predef.SKILL_COOKING
+import api.predef.SKILL_RUNECRAFTING
 import api.predef.SKILL_SMITHING
 import engine.bot.economy.BotProductionMetrics
 import io.luna.game.model.World
@@ -32,7 +33,8 @@ internal object NativeProductionOpportunities {
         if (saved?.tick == tick) return saved.hints
         val hints = NativeOutputDemand.candidateIds(world).take(16).flatMap { output ->
             val price = NativeOutputDemand.peakPrice(world, output)
-            ProductionCatalogue.byOutput[output].orEmpty().take(4).map { Hint(output, price, it) }
+            ProductionCatalogue.byOutput[output].orEmpty().asSequence().filter { it.skill != SKILL_RUNECRAFTING }
+                .take(4).map { Hint(output, price, it) }.toList()
         }.sortedByDescending { it.price }.take(24)
         snapshots[world] = Snapshot(tick, hints)
         return hints

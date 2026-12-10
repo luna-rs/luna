@@ -170,8 +170,10 @@ object RuneRunningCoordinator : BotCoordinator {
     private fun availableBot(bot: Bot): Boolean = bot.isRealBot() && !bot.isConnectedPlayer && !bot.isTemporary &&
         bot.state == EntityState.ACTIVE && bot.isAlive && ActionSafety.NON_COMBAT.allows(bot)
 
+    internal fun runnerLevelEligible(bot: Bot): Boolean = bot.combatLevel < 50 || bot.personality.isDextrous
+
     internal fun runnerEligible(bot: Bot, altar: Altar? = null): Boolean = availableBot(bot) &&
-        bot.combatLevel < 50 && (!bot.inWilderness() || altar == Altar.CHAOS)
+        runnerLevelEligible(bot) && (!bot.inWilderness() || altar == Altar.CHAOS)
 
     internal fun crafterEligible(bot: Bot, route: Route): Boolean = availableBot(bot) &&
         validEssence(route.altar, route.essenceId) && bot.runecrafting.level >= route.rune.level &&
@@ -186,7 +188,7 @@ object RuneRunningCoordinator : BotCoordinator {
 
     fun canDispatch(bot: Bot): Boolean = bot.preferences.runeRunning.isIntroductory &&
         bot.preferences.runeRunning.canStartSession(System.currentTimeMillis()) && bot.scriptStack.size() == 0 &&
-        runnerEligible(bot) && hasFirstLoad(bot)
+        bot.combatLevel < 50 && runnerEligible(bot) && hasFirstLoad(bot)
 
     override fun accept(bot: Bot) {
         if (canDispatch(bot)) bot.scriptStack.push(RuneRunningWaitBotScript(bot, introductory = true))
@@ -198,11 +200,20 @@ object RuneRunningCoordinator : BotCoordinator {
         return RuneRunningWaitBotScript(bot, introductory = false)
     }
 
+    /**
+     * Checks for a paid delivery before a dextrous bot sets out to train alone.
+     */
+    internal fun beforeTraining(bot: Bot): RuneRunningWaitBotScript? {
+        if (!bot.personality.isDextrous || !runnerEligible(bot) || !hasFirstLoad(bot) ||
+            !bot.preferences.runeRunning.canStartSession(System.currentTimeMillis())) return null
+        return RuneRunningWaitBotScript(bot, introductory = false)
+    }
+
     internal fun submit(owner: RuneRunningWaitBotScript): Boolean {
         val bot = owner.bot
         val now = System.currentTimeMillis()
         if (requests.containsKey(bot) || partnerships.containsKey(bot) || hosts.containsKey(bot) ||
-            owner.introductory && !bot.preferences.runeRunning.isIntroductory ||
+            owner.introductory && (bot.combatLevel >= 50 || !bot.preferences.runeRunning.isIntroductory) ||
             !bot.preferences.runeRunning.trySession(now, 45.minutes.inWholeMilliseconds)) return false
 
         val candidates = ArrayList<Triple<Route, Int, Double>>()

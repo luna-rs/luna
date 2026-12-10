@@ -103,7 +103,7 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
                 val cost = guard.costForOperations(plan.completedOperations, plan.currentStageOperations, essencePrice)
                 guard.copy(batchCost = cost)
             } else guard
-            return create(bot, prepared, plan.guardedOutputProduced, deadline, waitForBuyer = plan.demandAwareFire)
+            return create(bot, prepared, plan.guardedOutputProduced, deadline, waitForBuyer = plan.fundedRune)
         }
 
         /**
@@ -159,7 +159,7 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
         val guard = data.guard
         if (time < 1 || data.remaining < 1 || data.attempts >= 2 || !awaitActionSafety()) return true
         fun findBuyer() = NativeOutputDemand.traders(bot).mapNotNull { trader ->
-            val quote = if (data.minedFireEssence) trader.fundedFireEssencePurchase()
+            val quote = if (data.minedFireEssence) trader.fundedEssencePurchase()
                 else trader.profitGatheringPurchase(guard.itemId)
             quote?.takeIf { it.price >= guard.minimumPrice &&
                 it.price * minOf(data.remaining, it.item.amount) >= BotTradeManager.MINIMUM_OFFER_VALUE }

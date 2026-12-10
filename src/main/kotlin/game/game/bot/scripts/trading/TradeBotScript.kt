@@ -103,7 +103,7 @@ class TradeBotScript(bot: Bot,
                      private val reactivePrevious: BotScript? = null,
                      private val saleTarget: Int? = null,
                      private val fundedSale: NativeProductionSaleScript.SaleData? = null,
-                     private val demandAwareFire: ProductionPlan? = null,
+                     private val fundedRune: ProductionPlan? = null,
                      private val suppliesOnly: Boolean = false) :
     ZonedBotScript(bot, duration, zone), SocialBotScript {
 
@@ -289,16 +289,16 @@ class TradeBotScript(bot: Bot,
          * An optional absolute deadline also bounds suspending negotiations for a temporary supply visit.
          */
         fun buySpecific(bot: Bot, id: Int, target: Int, deadlineMillis: Long = 0L,
-                        quotedUnitPrice: Long? = null, demandAwareFire: ProductionPlan? = null,
+                        quotedUnitPrice: Long? = null, fundedRune: ProductionPlan? = null,
                         nearby: BotMarketplace? = null, tripPurchase: (() -> Boolean)? = null): TradeBotScript? {
             require(target > 0 && id != COINS)
             if (deadlineMillis > 0L && System.currentTimeMillis() >= deadlineMillis) return null
             if (BotReusableItems.isReusable(id))
                 BotTradeIntentions.recordSupplies(bot, listOf(Item(id, target)), stockTarget = target)
             val limit = BotTradeIntentions.productionLimit(bot, id)
-            if (demandAwareFire != null && (id != PURE_ESSENCE ||
-                    BotTradeIntentions.demandAwareFirePlan(bot) !== demandAwareFire ||
-                    !BotProductionPlanner.fireInputPurchaseAllowed(bot, demandAwareFire))) return null
+            if (fundedRune != null && (id != PURE_ESSENCE ||
+                    BotTradeIntentions.fundedRunePlan(bot) !== fundedRune ||
+                    !BotProductionPlanner.runeInputPurchaseAllowed(bot, fundedRune))) return null
             if (tripPurchase != null && (deadlineMillis <= 0L || !tripPurchase() ||
                     quotedUnitPrice == null || quotedUnitPrice < 1L || limit != null)) return null
             val quoted = quotedUnitPrice?.takeIf { tripPurchase != null || limit != null && it in 1L..limit.maximumUnitPrice }
@@ -313,7 +313,7 @@ class TradeBotScript(bot: Bot,
             }
             fun create(market: BotMarketplace) = TradeBotScript(bot, BotTradePurpose.BUY, market, 10.minutes,
                 purchaseTarget = Item(id, target), purchasePrice = price, purchaseDeadline = deadlineMillis,
-                tripPurchase = tripPurchase, demandAwareFire = demandAwareFire)
+                tripPurchase = tripPurchase, fundedRune = fundedRune)
             for (market in if (nearby == null) BotMarketplace.entries else listOf(nearby)) {
                 val traders = market.tradingSessions()
                 if (traders.isEmpty()) continue
@@ -327,8 +327,8 @@ class TradeBotScript(bot: Bot,
                     it is TradeBotScript && script.availableAtMarket(it) && it.hasAffordableStock(wantedId, maximumAsk)
                 }) return script
             }
-            if (demandAwareFire != null && budget >= BotTradeManager.MINIMUM_OFFER_VALUE) {
-                val guard = requireNotNull(demandAwareFire.saleGuard)
+            if (fundedRune != null && budget >= BotTradeManager.MINIMUM_OFFER_VALUE) {
+                val guard = requireNotNull(fundedRune.saleGuard)
                 val market = NativeOutputDemand.traders(bot).firstOrNull {
                     it.profitGatheringPurchase(guard.itemId)?.price?.let { price -> price >= guard.minimumPrice } == true
                 }?.profitMarketplace() ?: BotMarketplace.select(bot)
@@ -418,11 +418,11 @@ class TradeBotScript(bot: Bot,
         return null
     }
 
-    internal fun fundedFireEssencePurchase(): BotTradeItem? {
-        val plan = demandAwareFire ?: return null
-        if (BotTradeIntentions.demandAwareFirePlan(bot) !== plan) return null
+    internal fun fundedEssencePurchase(): BotTradeItem? {
+        val plan = fundedRune ?: return null
+        if (BotTradeIntentions.fundedRunePlan(bot) !== plan) return null
         val quote = profitGatheringPurchase(PURE_ESSENCE) ?: return null
-        return quote.takeIf { BotProductionPlanner.fireInputPurchaseAllowed(bot, plan) }
+        return quote.takeIf { BotProductionPlanner.runeInputPurchaseAllowed(bot, plan) }
     }
 
     /**
@@ -2514,7 +2514,7 @@ class TradeBotScript(bot: Bot,
         val buyer = if (buying) this else other
         val seller = if (buying) other else this
         if (seller.fundedSale != null && buyer.purpose != BotTradePurpose.BUY) return null
-        if (seller.fundedSale?.minedFireEssence == true && buyer.demandAwareFire == null) return null
+        if (seller.fundedSale?.minedFireEssence == true && buyer.fundedRune == null) return null
         val asks = seller.prices(seller.offering)
         val saleStock = if (seller === this) ownStock else otherStock
         val payingStock = if (buyer === this) ownStock else otherStock
@@ -2977,7 +2977,7 @@ class TradeBotScript(bot: Bot,
                 supplyTradeAllowed(own, receiving) &&
                 BotMerchantCapital.allows(bot, mine, theirs) && meetsFundedSaleTerms(own, receiving) && validate()
         fun project(data: PlayerData) {
-            demandAwareFire?.projectNativePurchase(data, (own[COINS] ?: 0).toLong())
+            fundedRune?.projectNativePurchase(data, (own[COINS] ?: 0).toLong())
             fundedSale?.takeIf { it.waitForBuyer }?.let {
                 it.projectNativeSale(data, quantities(mine, true).getValue(it.guard.itemId))
             }
@@ -3142,9 +3142,9 @@ class TradeBotScript(bot: Bot,
      */
     private fun supplyTradeAllowed(own: Map<Int, Int>, receiving: Map<Int, Int>): Boolean {
         val normalized = quantities(receiving.toItems(), true)
-        if (demandAwareFire != null && (normalized.keys != setOf(PURE_ESSENCE) ||
-                BotTradeIntentions.demandAwareFirePlan(bot) !== demandAwareFire ||
-                !BotProductionPlanner.fireInputPurchaseAllowed(bot, demandAwareFire))) return false
+        if (fundedRune != null && (normalized.keys != setOf(PURE_ESSENCE) ||
+                BotTradeIntentions.fundedRunePlan(bot) !== fundedRune ||
+                !BotProductionPlanner.runeInputPurchaseAllowed(bot, fundedRune))) return false
         if (!BotPotionDemand.allows(bot, normalized) || !potionTradeAllowed(own, normalized) ||
             !BotFoodDemand.allows(bot, normalized) || !foodTradeAllowed(own, normalized) ||
             !utilityTradeAllowed(own, normalized)) return false

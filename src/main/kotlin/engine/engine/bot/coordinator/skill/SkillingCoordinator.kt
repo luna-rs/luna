@@ -190,8 +190,8 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
     /**
      * Selects a concrete activity without changing script-stack ownership, so another activity can queue a follow-up.
      */
-    internal fun getScript(bot: Bot): BotScript? {
-        val skills = skillWeights(bot)
+    internal fun getScript(bot: Bot, allowRunecrafting: Boolean = true): BotScript? {
+        val skills = skillWeights(bot).filterKeys { allowRunecrafting || it != SKILL_RUNECRAFTING }
         val remaining = skills.toMutableMap()
         val productionDuration = if (training) kotlin.time.Duration.ZERO else SkillingScriptFactory.getDuration(bot)
         if (!training) {
@@ -208,7 +208,8 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
             val selectedSkill = RandomUtils.weightedRoll(remaining) ?: return null
             if (selectedSkill == PRODUCTION) {
                 remaining.remove(selectedSkill)
-                ProductionCoordinator.select(bot, ProductionMode.PROFIT, productionDuration, skills)?.let { return it }
+                ProductionCoordinator.select(bot, ProductionMode.PROFIT, productionDuration, skills,
+                    allowRunecrafting)?.let { return it }
                 continue
             }
             BotProductionMetrics.recordRunecrafting(RunecraftingStage.SKILL_ROLL)

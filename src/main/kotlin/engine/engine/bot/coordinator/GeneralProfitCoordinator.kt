@@ -15,6 +15,7 @@ import api.predef.rand
 import api.predef.world
 import com.google.common.collect.ImmutableMultiset
 import engine.bot.coordinator.skill.ProductionCoordinator
+import engine.bot.coordinator.skill.RunecraftingScriptFactory
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.HarvestBotScript
@@ -75,24 +76,26 @@ object GeneralProfitCoordinator : BotCoordinator {
     /**
      * Queues existing jobs in their normal order, with production available after every failed start.
      */
-    internal fun getScript(bot: Bot): BotScript? = getOuting(bot)
+    internal fun getScript(bot: Bot, allowRunecrafting: Boolean = true): BotScript? =
+        getOuting(bot, allowRunecrafting = allowRunecrafting)
 
     /**
      * Gives the early-account vial visit its usual priority while retaining the rest of the outing.
      */
     fun starterOuting(bot: Bot): BotScript? = starterVials(bot)?.let { getOuting(bot, it) }
 
-    private fun getOuting(bot: Bot, starter: BotScript? = null): BotScript? {
+    private fun getOuting(bot: Bot, starter: BotScript? = null, allowRunecrafting: Boolean = true): BotScript? {
         if (!canWork(bot)) return null
         val duration = rand(30, 90).minutes
-        return outing(bot, regularJobs(bot, duration, starter)) {
-            ProductionCoordinator.select(bot, ProductionMode.PROFIT, duration)
+        return outing(bot, regularJobs(bot, duration, starter, allowRunecrafting)) {
+            ProductionCoordinator.select(bot, ProductionMode.PROFIT, duration, allowRunecrafting = allowRunecrafting)
         }
     }
 
     private fun canWork(bot: Bot): Boolean = ActionSafety.NON_COMBAT.allows(bot) && !bot.inWilderness()
 
-    private fun regularJobs(bot: Bot, duration: Duration, starter: BotScript?): List<() -> BotScript?> {
+    private fun regularJobs(bot: Bot, duration: Duration, starter: BotScript?,
+                            allowRunecrafting: Boolean): List<() -> BotScript?> {
         val first = mutableListOf<() -> BotScript?>()
         starter?.let { first += { it } }
         val dragonShieldReady = JoinDragonShieldBotScript.eligible(bot)
@@ -113,6 +116,7 @@ object GeneralProfitCoordinator : BotCoordinator {
             },
             { DecantPotionBotScript.select(bot, duration, forProfit = true) }
         )
+        if (allowRunecrafting) candidates += { RunecraftingScriptFactory.highRuneProfitScript(bot, duration) }
         if (!needsCoins) candidates += sell
         if (bot.isEarlyGame()) {
             candidates += listOf(
