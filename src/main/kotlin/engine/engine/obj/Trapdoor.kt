@@ -21,8 +21,9 @@ import io.luna.game.model.Position
  */
 enum class Trapdoor(override val closed: Int?, override val open: Int, override val landing: TrapdoorLanding) : Hatch {
 
-    // Trapdoors into the cellar below, such as Edgeville dungeon's.
-    CELLAR(closed = 1568, open = 1570, landing = BELOW),
+    // Cellar trapdoors. Edgeville's exit ladder is one tile south of the trapdoor's underground projection.
+    CELLAR(closed = 1568, open = 1570,
+           landing = byTrapdoor(BELOW, Position(3097, 3468) to tile(3097, 9868))),
 
     // Paterdomus, into the temple's basement (Priest in Peril).
     PATERDOMUS(closed = 3432, open = 3433, landing = tile(3440, 9887)),

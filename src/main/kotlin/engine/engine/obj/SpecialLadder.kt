@@ -17,6 +17,11 @@ enum class SpecialLadder(val ladder: Position, val destination: Position) {
     // Temple of Ikov trap pit.
     IKOV_TRAP(ladder = Position(2682, 9849), destination = Position(2665, 9849)),
 
+    // Edgeville Dungeon, out to the trapdoor or through the Brass Key hut's ladder.
+    EDGEVILLE_DUNGEON_UP(ladder = Position(3097, 9867), destination = Position(3096, 3468)),
+    EDGEVILLE_BRASS_KEY_DOWN(ladder = Position(3116, 3452), destination = Position(3115, 9852)),
+    EDGEVILLE_BRASS_KEY_UP(ladder = Position(3116, 9852), destination = Position(3115, 3452)),
+
     // Draynor Manor basement (Ernest the Chicken).
     DRAYNOR_MANOR_DOWN(ladder = Position(3092, 3362), destination = Position(3116, 9754)),
     DRAYNOR_MANOR_UP(ladder = Position(3117, 9754), destination = Position(3092, 3361)),
