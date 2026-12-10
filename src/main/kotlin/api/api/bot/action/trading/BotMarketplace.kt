@@ -7,6 +7,8 @@ import api.predef.*
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.area.SimpleBoxArea
+import io.luna.game.model.collision.CollisionFlag
+import io.luna.game.model.collision.CollisionView
 import io.luna.game.model.mob.bot.Bot
 
 /**
@@ -135,7 +137,14 @@ enum class BotMarketplace(val parent: Zone, val activityZone: SubZone, val skill
     /**
      * Currently unblocked work/trade tiles, with no duplicate weighting from overlapping rectangles.
      */
-    val positions: List<Position> get() = tiles.filter { !world.collisionManager.isBlocked(it, false) }
+    val positions: List<Position>
+        get() {
+            val collision = world.collisionManager.view(false)
+            return tiles.filter { canStandAt(collision, it) }
+        }
+
+    private fun canStandAt(collision: CollisionView, tile: Position): Boolean =
+        collision.get(tile.x, tile.y, tile.z) and (CollisionFlag.LOC or CollisionFlag.FLOOR_BLOCKED) == 0
 
     /**
      * Checks capacity without consuming a spot before a trading script starts.
@@ -175,7 +184,8 @@ enum class BotMarketplace(val parent: Zone, val activityZone: SubZone, val skill
      * Keeps portable production and social activity away from reserved trading positions.
      */
     fun canWorkAt(bot: Bot, position: Position): Boolean =
-        !tradingSpots.reserved(position) && unoccupied(position, bot)
+        canStandAt(world.collisionManager.view(false), position) &&
+                !tradingSpots.reserved(position) && unoccupied(position, bot)
 
     /**
      * Supplies currently free work positions for marketplace activities that do not own a trading lease.

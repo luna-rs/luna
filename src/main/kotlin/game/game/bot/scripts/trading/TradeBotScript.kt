@@ -918,7 +918,7 @@ class TradeBotScript(bot: Bot,
             return
         }
         prepared = handler.webWalkTo(marketplace.parent) &&
-                handler.webWalkTo(tile) && bot.position == tile
+                handler.webWalkTo(tile, fallback = false) && bot.position == tile
         if (!prepared) endSession("Could not return to an available marketplace tile.")
     }
 
@@ -1096,7 +1096,8 @@ class TradeBotScript(bot: Bot,
             }
             browsingMarket = partner.marketplace
             val tile = approachTile(partner, Position.VIEWING_DISTANCE)
-            if (tile == null || !handler.webWalkTo(partner.marketplace.parent) || !handler.webWalkTo(tile)) {
+            if (tile == null || !handler.webWalkTo(partner.marketplace.parent) ||
+                !handler.webWalkTo(tile, fallback = false)) {
                 addBlacklisted(partner.bot.username, 5.minutes)
                 return@withinVisitDeadline
             }
@@ -1169,7 +1170,7 @@ class TradeBotScript(bot: Bot,
             } ?: return@withinVisitDeadline
             browseAttempts++
             bot.log("Approaching marketplace trader ${partner.bot.username} at ${partner.bot.position}.")
-            if (!handler.webWalkTo(tile) || !availableAtMarket(partner) ||
+            if (!handler.webWalkTo(tile, fallback = false) || !availableAtMarket(partner) ||
                 !bot.isViewableFrom(partner.bot) || !canTradeWith(partner.bot)) return@withinVisitDeadline
             if (!tryPlayerTrade()) attemptTrade(partner.bot)
         }
@@ -1264,7 +1265,7 @@ class TradeBotScript(bot: Bot,
             bot.log("Marketplace trading spots are full.")
             return false
         }
-        return bot.position == tile || handler.webWalkTo(tile) && bot.position == tile
+        return bot.position == tile || handler.webWalkTo(tile, fallback = false) && bot.position == tile
     }
 
     override fun snapshot(): BotScriptData? = null
