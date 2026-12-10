@@ -36,6 +36,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
     private companion object {
         val GREETINGS = listOf("Yo", "Hey", "Sup", "Hi", "Howdy", "Yoooo", "Lol", "Hiii", "Heyyy")
         val TAGS = listOf("no", "nah", "nahh", "not", "nott", "nope", "naa", "na")
+        const val ADD_AND_REPLY = "Please add me as a friend and respond yes or no. I'll wait 30 seconds."
         const val REPLY_PROMPT = "Please respond yes or no. I'll wait 30 seconds."
         const val EXPIRED = "My offer expired. Ask at the marketplace again for another runner."
         const val REMOVED = "You removed me as a friend, so I'll assume you don't need my services anymore."
@@ -48,6 +49,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
     private val fee = bot.personality.let { PlayerRuneRunningTerms.quote(altar, it.kindness, it.intelligence, inside) }
     private var waitingForFriend = false
     private var waitingForReply = false
+    private var addedAsFriend = false
     private var answer: Boolean? = null
     private var arrived = false
     private var met = false
@@ -61,19 +63,24 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
 
     override suspend fun init(resumed: Boolean): Boolean {
         if (resumed || shouldEnd()) return true
-        if (!canQuote()) {
+        addedAsFriend = isFriend()
+        if (canQuote() && !sendQuote()) return true
+        if (!waitingForReply) {
             val message = "If you would like me to be a rune runner for you at $altarName altar, please add me as a friend."
             val privacy = if (player.privacyOptions.privateChat == PrivacyMode.OFF) {
                 " Set Private chat to Friends or On."
             } else ""
             if (!BotDirectedNotices.white(bot, player, "$message$privacy I'll wait 30 seconds.")) return true
+        }
+        if (!addedAsFriend || !waitingForReply) {
             waitingForFriend = true
-            if (!waitFor(30.seconds) { shouldEnd() || waitingForReply || canQuote() }) {
+            if (!waitFor(30.seconds) { shouldEnd() || readyForReply() }) {
                 expireOffer()
                 return true
             }
+            waitingForFriend = false
         }
-        if (shouldEnd() || (!waitingForReply && !sendQuote())) return true
+        if (shouldEnd()) return true
         waitFor(30.seconds) { shouldEnd() || answer != null }
         if (shouldEnd()) return true
         if (answer != true) {
@@ -124,27 +131,42 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
     }
 
     fun friendAdded() {
-        if (waitingForFriend && !shouldEnd()) sendQuote()
+        if (!waitingForFriend || shouldEnd()) return
+        addedAsFriend = true
+        if (!waitingForReply) {
+            if (canQuote()) sendQuote()
+        } else if (answer == null) {
+            BotDirectedNotices.white(bot, player, REPLY_PROMPT)
+        }
+    }
+
+    private fun readyForReply(): Boolean {
+        if (!waitingForReply && canQuote()) sendQuote()
+        return addedAsFriend && waitingForReply
     }
 
     private fun sendQuote(): Boolean {
-        if (!canQuote()) return false
         val question = "${GREETINGS.random()}, you need a runner at $altarName altar or ${TAGS.random()}?"
         if (!privateMessage("$question I charge ${fee}gp per run.")) return false
-        waitingForFriend = false
         waitingForReply = true
-        BotDirectedNotices.white(bot, player, REPLY_PROMPT)
+        BotDirectedNotices.white(bot, player, if (addedAsFriend) REPLY_PROMPT else ADD_AND_REPLY)
         return true
     }
 
     private fun expireOffer() {
         waitingForFriend = false
+        waitingForReply = false
         PlayerRuneRunning.penalize(this)
         BotDirectedNotices.white(bot, player, EXPIRED)
     }
 
-    private fun canQuote(): Boolean = bot.usernameHash in player.friends &&
-            player.privacyOptions.privateChat != PrivacyMode.OFF
+    private fun isFriend(): Boolean = bot.usernameHash in player.friends
+
+    private fun canQuote(): Boolean = when (player.privacyOptions.privateChat) {
+        PrivacyMode.ON -> true
+        PrivacyMode.FRIENDS -> isFriend()
+        else -> false
+    }
 
     private fun playerAtAltar(): Boolean = PlayerRuneRunningTerms.atAltar(altar, player.position)
 
@@ -155,7 +177,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
     fun shouldEnd(): Boolean {
         if (!BotDirectedNotices.canContact(bot, player) || !BotDirectedNotices.acceptsTradingRequests(player) ||
             !player.isAlive || bot.combatLevel >= PlayerRuneRunning.COMBAT_LIMIT || !bot.isAlive || bot.combat.inCombat()) return true
-        if (waitingForReply && bot.usernameHash !in player.friends) {
+        if (addedAsFriend && !isFriend()) {
             if (!removalNotified) {
                 removalNotified = true
                 BotDirectedNotices.white(bot, player, REMOVED)
