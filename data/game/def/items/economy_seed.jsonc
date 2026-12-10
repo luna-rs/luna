@@ -1006,11 +1006,6 @@
     "initial_popularity": 5
   },
   {
-    "id": 433, // Pirate message
-    "initial_price": 25,
-    "initial_popularity": 5
-  },
-  {
     "id": 434, // Clay
     "initial_price": 25,
     "initial_popularity": 60

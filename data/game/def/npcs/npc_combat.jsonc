@@ -1024,6 +1024,25 @@
     ]
   },
   {
+    "id": 36, // Wyson the gardener
+    "respawn_ticks": 50,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 7,
+    "maximum_hit": 1,
+    "attack_speed": 4,
+    "attack_animation": 433,
+    "defence_animation": 434,
+    "death_animation": 836,
+    "attack_sound": 395,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [2, 1, 5, 1, 1],
+    "bonuses": [0, 0, 0, 0, 0, 0]
+  },
+  {
     "id": 38, // Shipyard worker
     "respawn_ticks": 9,
     "aggression": null,

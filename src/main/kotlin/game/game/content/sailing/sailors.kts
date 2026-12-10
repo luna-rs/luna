@@ -1,6 +1,7 @@
 package game.content.sailing
 
 import api.predef.*
+import game.content.piratesTreasure.PiratesTreasure
 import game.content.sailing.Sailing.CAN_I_JOURNEY
 import game.content.sailing.Sailing.CAPTAIN_BARNABY
 import game.content.sailing.Sailing.CUSTOMS_OFFICER
@@ -108,11 +109,21 @@ fun refuseSearch(plr: Player, npc: Int) {
  * Asks to board the customs officer's ship, which sails along [route].
  */
 fun askToBoard(plr: Player, npc: Int, route: ShipRoute) {
-    // TODO After Pirate's Treasure starts the plantation job: if the player has rum, the officer says "Spot
-    //  inspection. You don't mind do you?" and "Aha, trying to smuggle rum eh?", the player says "Umm... it's for
-    //  personal use?", and the rum is confiscated. Otherwise the officer says "Hey, I know you, you work at the
-    //  plantation." and "I don't think you'll try smuggling anything, you just need to pay a boarding charge of 30
-    //  coins.", then asks for the boarding charge without a search.
+    if (PiratesTreasure.stage(plr) >= PiratesTreasure.RECEIVED_KEY) {
+        val dialogue = plr.newDialogue().player(CAN_I_JOURNEY)
+        if (route.search.turnsAway(plr)) {
+            dialogue.npc(npc, "Spot inspection. You don't mind, do you?")
+                .npc(npc, "Aha, trying to smuggle rum eh?")
+                .player("Umm... it's for personal use?")
+                .then { confiscateRum(it) }
+        } else {
+            dialogue.npc(npc, "Hey, I remember you from the banana plantation.")
+                .npc(npc, "You just need to pay the boarding charge of ${route.fare} coins.")
+                .then { boardingCharge(it, route) }
+        }
+        dialogue.open()
+        return
+    }
     plr.newDialogue()
         .player(CAN_I_JOURNEY)
         .npc(npc, "You need to be searched before you can board.")

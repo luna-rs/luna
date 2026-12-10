@@ -99,7 +99,7 @@ object QuestDoors {
         2060 to 2061,
         // Plague City passages are public. Quest interactions record the book, warrant and key separately.
         2054 to 2055, 2526 to 2527, 2528 to 2529, 2534 to 2536, 2535 to 2536, 2537 to 2538,
-        // TODO Pirate's Treasure: Wydin's white apron.
+        // Wydin's storeroom is public. The quest checks the apron when collecting the shipment.
         2069 to 2070,
         // TODO Tree Gnome Village: Khazard's stronghold.
         2184 to 1532,

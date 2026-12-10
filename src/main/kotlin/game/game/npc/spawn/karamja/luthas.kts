@@ -1,9 +1,8 @@
 package game.npc.spawn.karamja
 
-import api.attr.Attr
-import api.attr.getValue
-import api.attr.setValue
+
 import api.predef.*
+import game.content.piratesTreasure.PiratesTreasure as Quest
 import game.player.Sound
 import io.luna.game.event.impl.LoginEvent
 import io.luna.game.model.item.Item
@@ -31,15 +30,6 @@ val KARAMJA_RUM = 431
 val CRATE_SIZE = 10
 val PAYMENT = 30
 
-/**
- * Whether Luthas has given the player the job of filling the crate.
- */
-var Player.bananaCrateJob by Attr.boolean().persist("banana_crate_job")
-
-/**
- * How many bananas the player has packed into the crate.
- */
-var Player.bananaCrateBananas by Attr.int().persist("banana_crate_bananas")
 
 // Saved attributes are only kept if they're read during the session (luna-rs/luna#610).
 on(LoginEvent::class) {
@@ -92,7 +82,9 @@ npc1(LUTHAS) {
             .player(Expression.HAPPY, "I've filled a crate with bananas.")
             .npc(LUTHAS, Expression.HAPPY, "Well done, here's your payment.")
             .then {
+                if (!it.bananaCrateJob || it.bananaCrateBananas < CRATE_SIZE) return@then
                 it.bananaCrateJob = false
+                Quest.dispatchRum(it)
                 it.bananaCrateBananas = 0
                 it.giveItem(Item(995, PAYMENT))
                 it.sendMessage("Luthas hands you $PAYMENT coins.")
@@ -129,6 +121,9 @@ npc1(LUTHAS) {
 }
 
 object1(BANANA_CRATE) {
+    if (gameObject.position == Quest.exportCrateTile && Quest.shipment(plr) == Quest.PACKED) {
+        plr.sendMessage("Your rum is hidden in this crate.")
+    }
     val bananas = plr.bananaCrateBananas
     when (bananas) {
         0 -> plr.sendMessage("The crate is completely empty.")
@@ -150,11 +145,7 @@ useItem(BANANA).onObject(BANANA_CRATE) {
     }
 }
 
-// TODO Pirate's Treasure: during the quest the player stashes a bottle of Karamja rum under the bananas.
 useItem(KARAMJA_RUM).onObject(BANANA_CRATE) {
-    if (!plr.bananaCrateJob) {
-        plr.sendMessage("Why would I want to do that?")
-    } else {
-        plr.sendMessage("I see no reason to do that.")
-    }
+    if (plr.bananaCrateJob && gameObject.position == Quest.exportCrateTile) Quest.packRum(plr)
+    else plr.sendMessage("Why would I want to do that?")
 }

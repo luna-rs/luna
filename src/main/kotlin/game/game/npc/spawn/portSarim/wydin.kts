@@ -7,6 +7,7 @@ package game.npc.spawn.portSarim
 
 import api.predef.*
 import api.shop.dsl.ShopHandler
+import game.content.piratesTreasure.PiratesTreasure as Quest
 import game.npc.spawn.GeneralStore
 import io.luna.game.model.item.shop.BuyPolicy
 import io.luna.game.model.item.shop.Currency
@@ -39,4 +40,25 @@ ShopHandler.create("Food Store") {
     }
 }
 
-npc1(557) { GeneralStore.open(plr, "Food Store") }
+npc1(Quest.WYDIN) {
+    if (Quest.stage(plr) != Quest.FETCH_RUM || Quest.employed(plr)) {
+        GeneralStore.open(plr, "Food Store")
+    } else {
+        plr.newDialogue().npc(Quest.WYDIN, "Welcome to my food store! Would you like to buy anything?")
+            .options("Yes please.", { GeneralStore.open(it, "Food Store") },
+                     "No, thank you.", {},
+                     "Can I get a job here?", {
+                         val offer = it.newDialogue().npc(Quest.WYDIN, "Have you got your own white apron?")
+                         if (Quest.APRON in it.inventory || Quest.APRON in it.equipment) {
+                             offer.player("Yes, I have one right here.").then { applicant ->
+                                 if (Quest.hire(applicant)) {
+                                     applicant.newDialogue().npc(Quest.WYDIN, "You're hired! Go through to the back and tidy up.").open()
+                                 }
+                             }
+                         } else {
+                             offer.npc(Quest.WYDIN, "You need a white apron to work here.")
+                         }
+                         offer.open()
+                     }).open()
+    }
+}

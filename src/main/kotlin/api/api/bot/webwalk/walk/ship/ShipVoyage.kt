@@ -4,6 +4,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.webwalk.plan.PlanLeg
 import api.bot.webwalk.walk.LegContext
 import api.predef.ext.*
+import game.content.sailing.Sailing
 import game.content.sailing.ShipRoute
 import io.luna.game.model.mob.dialogue.OptionDialogue
 import kotlin.time.Duration.Companion.milliseconds
@@ -125,6 +126,8 @@ object ShipVoyage {
             if (!waitFor(LegContext.ACTION_TIMEOUT) { OptionDialogue::class in bot.overlays }) {
                 return "the crew did not offer '$option'"
             }
+            val offered = bot.overlays[OptionDialogue::class]?.options.orEmpty()
+            if (option == Sailing.SEARCH_AWAY && option !in offered && Sailing.OK in offered) continue
             if (!context.handler.widgets.clickDialogueOption(option)) {
                 return "could not choose '$option'"
             }
