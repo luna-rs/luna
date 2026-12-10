@@ -1,33 +1,14 @@
 package game.skill.slayer
 
 import api.predef.*
+import game.skill.slayer.EnchantedGem.FAREWELL
+import game.skill.slayer.EnchantedGem.Question
+import game.skill.slayer.EnchantedGem.contactedMaster
 import game.skill.slayer.Slayer.activeSlayerTask
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.dialogue.DialogueQueueBuilder
 import io.luna.game.model.mob.dialogue.Expression
 import java.util.function.Consumer
-
-/**
- * The enchanted gem.
- */
-val ENCHANTED_GEM = 4155
-
-/**
- * The questions the gem can put to a Slayer Master.
- */
-enum class Question(val text: String) {
-    PROGRESS("How am I doing so far?"),
-    WHO("Who are you?"),
-    WHERE("Where are you?"),
-    TIPS("Got any tips for me?")
-}
-
-/**
- * The master who gave the current task, or with no task the highest master the player can take one from.
- */
-fun contactedMaster(plr: Player) =
-    plr.activeSlayerTask?.assignee
-        ?: SlayerMaster.entries.last { plr.combatLevel >= it.combatLevel && plr.slayer.level >= it.slayerLevel }
 
 /**
  * Where [master] can be found.
@@ -71,7 +52,7 @@ fun ask(plr: Player, master: SlayerMaster, question: Question) {
             dialogue.player(Expression.HAPPY, "Great, thanks!")
         }
     }
-    offer(dialogue, master, Question.entries - question, "That's all thanks.").open()
+    offer(dialogue, master, Question.entries - question, FAREWELL).open()
 }
 
 /**
@@ -96,7 +77,7 @@ fun offer(dialogue: DialogueQueueBuilder, master: SlayerMaster, questions: List<
 }
 
 // Activate the gem to contact a Slayer Master.
-item1(ENCHANTED_GEM) {
+item1(EnchantedGem.ID) {
     val master = contactedMaster(plr)
     val dialogue = plr.newDialogue()
         .npc(master.id, Expression.HAPPY, "Hello there ${plr.username}, what can I help you with?")
