@@ -10,8 +10,12 @@ import io.luna.game.model.Position;
 import io.luna.game.model.StationaryEntity;
 import io.luna.game.model.World;
 import io.luna.game.model.collision.CollisionMatrix;
+import io.luna.game.model.item.GroundItem;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.object.GameObject;
+import io.luna.net.msg.out.AddGroundItemMessageWriter;
+import io.luna.net.msg.out.RemoveGroundItemMessageWriter;
+import io.luna.net.msg.out.UpdateGroundItemMessageWriter;
 import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
@@ -21,6 +25,7 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -248,12 +253,15 @@ public final class ChunkRepository implements Iterable<Entity> {
     }
 
     /**
-     * Removes a cached persistent update for {@code entity}, if present.
+     * Removes a cached persistent update if present. Ground item removals are applied at the end of the tick.
      *
      * @param entity The stationary entity whose persistent request should be removed.
      */
     public void removeUpdate(StationaryEntity entity) {
-        persistentUpdates.remove(entity);
+        // Ground item synchronization needs the previous display until all viewers receive this tick's updates.
+        if (!(entity instanceof GroundItem)) {
+            persistentUpdates.remove(entity);
+        }
     }
 
     /**
@@ -272,6 +280,15 @@ public final class ChunkRepository implements Iterable<Entity> {
         var it = temporaryUpdates.iterator();
         while (it.hasNext()) {
             var request = it.next();
+
+            if (request.getUpdatable() instanceof GroundItem item) {
+                if (request.getMessage() instanceof RemoveGroundItemMessageWriter) {
+                    persistentUpdates.remove(item);
+                } else if (request.getMessage() instanceof UpdateGroundItemMessageWriter quantity) {
+                    persistentUpdates.computeIfPresent(item, (key, cached) ->
+                            new ChunkUpdatableRequest(key, quantity.displayMessage(), true));
+                }
+            }
 
             if (request.isPersistent()) {
                 StationaryEntity entity = (StationaryEntity) request.getUpdatable();
@@ -305,20 +322,97 @@ public final class ChunkRepository implements Iterable<Entity> {
      * <p>
      * Visibility is determined by {@link #isViewableFor(ChunkUpdatableRequest, Player)}.
      * <p>
-     * This method only reads {@link #temporaryUpdates}. Persistent requests are exposed via
-     * {@link #getPersistentUpdates()} for the chunk system to re-apply when appropriate.
+     * Cached ground item displays provide the starting state when legacy updates need to rebuild a pile group.
      *
      * @param player The player to collect updates for.
      * @return A list of visible update messages.
      */
     public List<ChunkUpdatableMessage> getUpdates(Player player) {
-        List<ChunkUpdatableMessage> messages = new ArrayList<>();
+        List<ChunkUpdatableRequest> visible = new ArrayList<>();
+        Set<GroundPile> changedPiles = new LinkedHashSet<>();
         for (ChunkUpdatableRequest request : temporaryUpdates) {
             if (isViewableFor(request, player)) {
+                visible.add(request);
+                if (request.getUpdatable() instanceof GroundItem item
+                        && (request.getMessage() instanceof RemoveGroundItemMessageWriter
+                        || request.getMessage() instanceof UpdateGroundItemMessageWriter)) {
+                    changedPiles.add(new GroundPile(item));
+                }
+            }
+        }
+        if (changedPiles.isEmpty()) {
+            return visible.stream().map(ChunkUpdatableRequest::getMessage).toList();
+        }
+
+        List<ChunkUpdatableMessage> messages = new ArrayList<>();
+        for (ChunkUpdatableRequest request : visible) {
+            if (!(request.getUpdatable() instanceof GroundItem item) || !changedPiles.contains(new GroundPile(item))) {
                 messages.add(request.getMessage());
             }
         }
+        for (GroundPile pile : changedPiles) {
+            appendGroundUpdates(player, pile, visible, messages);
+        }
         return messages;
+    }
+
+    /**
+     * Rebuilds a pile group when a legacy packet could select a different copy of the same item on the tile.
+     */
+    private void appendGroundUpdates(Player player, GroundPile pile, List<ChunkUpdatableRequest> visible,
+                                     List<ChunkUpdatableMessage> messages) {
+        Map<GroundItem, AddGroundItemMessageWriter> displayed = new LinkedHashMap<>();
+        persistentUpdates.forEach((entity, request) -> {
+            if (entity instanceof GroundItem item && pile.matches(item) && isViewableFor(request, player)
+                    && request.getMessage() instanceof AddGroundItemMessageWriter display) {
+                displayed.put(item, display);
+            }
+        });
+        int previousCount = displayed.size();
+        boolean overlaps = previousCount > 1;
+        List<ChunkUpdatableMessage> changes = new ArrayList<>();
+        for (ChunkUpdatableRequest request : visible) {
+            if (!(request.getUpdatable() instanceof GroundItem item) || !pile.matches(item)) {
+                continue;
+            }
+
+            ChunkUpdatableMessage message = request.getMessage();
+            changes.add(message);
+            if (message instanceof AddGroundItemMessageWriter display) {
+                displayed.put(item, display);
+                overlaps |= displayed.size() > 1;
+            } else if (message instanceof RemoveGroundItemMessageWriter) {
+                displayed.remove(item);
+            } else if (message instanceof UpdateGroundItemMessageWriter quantity) {
+                displayed.computeIfPresent(item, (key, oldDisplay) -> quantity.displayMessage());
+            }
+        }
+
+        if (overlaps) {
+            int offset = chunk.offset(pile.position());
+            for (int i = 0; i < previousCount; i++) {
+                messages.add(new RemoveGroundItemMessageWriter(pile.id(), offset));
+            }
+            messages.addAll(displayed.values());
+        } else {
+            messages.addAll(changes);
+        }
+    }
+
+    /**
+     * Identifies client ground items that share the same tile and item ID.
+     *
+     * @author lare96
+     */
+    private record GroundPile(Position position, int id) {
+
+        private GroundPile(GroundItem item) {
+            this(item.getPosition(), item.getId());
+        }
+
+        private boolean matches(GroundItem item) {
+            return id == item.getId() && position.equals(item.getPosition());
+        }
     }
 
     /**

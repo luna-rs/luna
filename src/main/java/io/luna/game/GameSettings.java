@@ -2,8 +2,6 @@ package io.luna.game;
 
 import io.luna.LunaRuntime;
 import io.luna.game.model.Position;
-import io.luna.game.model.chunk.ChunkUpdatableView;
-import io.luna.game.model.item.GroundItem;
 import io.luna.net.websocket.WebSocketSettings;
 import io.netty.util.ResourceLeakDetector.Level;
 
@@ -135,11 +133,6 @@ public final class GameSettings {
     private final PasswordStrength passwordStrength;
 
     /**
-     * Whether stackable ground items merge into a single stack.
-     */
-    private final boolean mergeStackableGroundItems;
-
-    /**
      * How frequent the auto-save script should run. <= 0 means it will not run.
      */
     private final int autosaveMinutes;
@@ -219,18 +212,6 @@ public final class GameSettings {
     }
 
     /**
-     * Returns whether stackable ground items are merged into a single stack on the same tile/view.
-     * <p>
-     * If enabled, stackable items with the same {@code id} and {@link ChunkUpdatableView} on the same {@link Position}
-     * will be merged into one {@link GroundItem} stack. This reduces entity count and improves convenience.
-     * <p>
-     * If disabled, each stack is represented as its own {@link GroundItem} entity.
-     */
-    public boolean mergeStackableGroundItems() {
-        return mergeStackableGroundItems;
-    }
-
-    /**
      * Returns {@code true} when the server is running in a "beta-like" mode.
      */
     public boolean betaMode() {
@@ -286,7 +267,7 @@ public final class GameSettings {
      */
     private GameSettings(LunaRuntime runtimeMode, List<String> developerUsernames, int port, int connectionLimit,
                          Position startingPosition, double experienceMultiplier, String serializer, PasswordStrength passwordStrength,
-                         boolean mergeStackableGroundItems, int autosaveMinutes) {
+                         int autosaveMinutes) {
         // Will never be called directly.
         this.runtimeMode = runtimeMode;
         this.partyRoomTestAutofill = false;
@@ -299,7 +280,6 @@ public final class GameSettings {
         this.experienceMultiplier = experienceMultiplier;
         this.serializer = serializer;
         this.passwordStrength = passwordStrength;
-        this.mergeStackableGroundItems = mergeStackableGroundItems;
         this.autosaveMinutes = autosaveMinutes;
     }
 }

@@ -48,7 +48,7 @@ public final class AddGroundItemMessageWriter extends GameMessageWriter implemen
         ByteMessage msg = ByteMessage.message(107, buffer);
         msg.putShort(id);
         msg.put(offset, ValueType.NEGATE);
-        msg.putShort(amount, ValueType.ADD);
+        msg.putShort(Math.min(amount, 0xffff), ValueType.ADD);
         return msg;
     }
 }

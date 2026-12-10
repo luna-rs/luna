@@ -254,9 +254,7 @@ public final class ChunkManager implements Iterable<ChunkRepository> {
         // Send grouped updates for chunks that remain in view.
         for (ChunkRepository chunk : viewableOldChunks) {
             List<ChunkUpdatableMessage> updates = chunk.getUpdates(player);
-            if (!updates.isEmpty()) {
-                player.queue(new GroupedEntityMessageWriter(player.getLastRegion(), chunk, updates));
-            }
+            GroupedEntityMessageWriter.batches(lastRegion, chunk, updates).forEach(player::queue);
         }
 
         // Send grouped updates + persistent replays for newly viewable chunks.
@@ -275,7 +273,7 @@ public final class ChunkManager implements Iterable<ChunkRepository> {
 
             if (!updates.isEmpty()) {
                 player.queue(new ClearChunkMessageWriter(player.getLastRegion(), chunk));
-                player.queue(new GroupedEntityMessageWriter(player.getLastRegion(), chunk, updates));
+                GroupedEntityMessageWriter.batches(lastRegion, chunk, updates).forEach(player::queue);
             }
         }
     }

@@ -66,6 +66,11 @@ public class GroundItem extends StationaryEntity {
     private int expireTicks;
 
     /**
+     * Ticks added to the public lifetime when a merge refreshes despawn before the pile reveals.
+     */
+    private int publicLifetimeExtension;
+
+    /**
      * The original visibility view, whose bots track this drop until it leaves the world, including after
      * public promotion. Retaining it allows removal to clear their tracking even when the current view is global.
      */
@@ -263,6 +268,25 @@ public class GroundItem extends StationaryEntity {
     }
 
     /**
+     * Refreshes despawn while keeping the original reveal countdown for a private tradeable pile.
+     */
+    final void refreshMergedLifetime() {
+        if (isLocal() && def().isTradeable()) {
+            publicLifetimeExtension = expireTicks;
+        } else {
+            expireTicks = 0;
+            publicLifetimeExtension = 0;
+        }
+    }
+
+    /**
+     * Returns the additional public lifetime earned by merging before reveal.
+     */
+    final int publicLifetimeExtension() {
+        return publicLifetimeExtension;
+    }
+
+    /**
      * Enables or disables expiration for this ground item.
      * <p>
      * When enabling expiration:
@@ -282,6 +306,7 @@ public class GroundItem extends StationaryEntity {
             expireTicks = 0;
         } else if (!expire && expireTicks >= 0) {
             expireTicks = -1;
+            publicLifetimeExtension = 0;
         }
     }
 

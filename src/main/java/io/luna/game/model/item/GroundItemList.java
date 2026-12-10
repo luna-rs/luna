@@ -3,13 +3,13 @@ package io.luna.game.model.item;
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Iterators;
 import com.google.common.collect.ListMultimap;
-import io.luna.Luna;
 import io.luna.game.model.EntityState;
 import io.luna.game.model.EntityType;
 import io.luna.game.model.Position;
 import io.luna.game.model.StationaryEntityList;
 import io.luna.game.model.World;
 import io.luna.game.model.chunk.ChunkUpdatableView;
+import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
 import io.luna.game.task.Task;
 
@@ -29,7 +29,7 @@ import static com.google.common.base.Preconditions.checkState;
  *     <li><b>Tile-indexed storage</b> via a {@link ListMultimap} keyed by {@link Position} for fast per-tile lookups.</li>
  *     <li><b>Visibility lifecycle</b> by calling {@link GroundItem#show()} on registration and {@link GroundItem#hide()}
  *     on removal, using the item's {@link ChunkUpdatableView} for local/global visibility rules.</li>
- *     <li><b>Optional stack merging</b> for stackable items on the same tile and same view (configurable).</li>
+ *     <li><b>Stack merging</b> for compatible temporary items on the same tile with the same viewers.</li>
  *     <li><b>Expiration processing</b> driven by a tick task that converts local tradeable items to global after a delay,
  *     and removes items after their lifetime expires.</li>
  * </ul>
@@ -71,7 +71,7 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
      * Shares expiration policy with developer inspection without duplicating lifetime constants.
      */
     static int expirationTransitionTicks(GroundItem item) {
-        return item.isGlobal() ? item.globalLifetimeTicks() :
+        return item.isGlobal() ? item.globalLifetimeTicks() + item.publicLifetimeExtension() :
                 item.def().isTradeable() ? TRADEABLE_LOCAL_TICKS : UNTRADEABLE_LOCAL_TICKS;
     }
 
@@ -125,7 +125,7 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
                             item.setState(EntityState.INACTIVE);
                         }
                     }
-                } else if (item.isGlobal() && expireTicks >= item.globalLifetimeTicks()) {
+                } else if (item.isGlobal() && expireTicks >= expirationTransitionTicks(item)) {
                     /*
                      * Global: remove after global lifetime.
                      */
@@ -159,6 +159,10 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
                 while (it.hasNext()) {
                     GroundItem pendingItem = it.next();
                     if (!pendingItem.canPromoteFromQueue()) {
+                        continue;
+                    }
+                    if (pendingItem.def().isStackable() && tryMerge(pendingItem)) {
+                        it.remove();
                         continue;
                     }
                     pendingItem.setState(EntityState.ACTIVE);
@@ -215,10 +219,7 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
 
     @Override
     protected boolean onRegister(GroundItem item) {
-        if (item.def().isStackable() && Luna.settings().game().mergeStackableGroundItems()) {
-            return addOrMerge(item);
-        }
-        return add(item);
+        return (item.def().isStackable() && tryMerge(item)) || add(item);
     }
 
     @Override
@@ -274,41 +275,41 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
     }
 
     /**
-     * Adds a stackable ground item, merging it into an existing stack if one exists.
-     * <p>
-     * Matching is by:
-     * <ul>
-     *     <li>same {@link Position}</li>
-     *     <li>same item id</li>
-     *     <li>same {@link ChunkUpdatableView}</li>
-     * </ul>
+     * Merges into a compatible active pile on the same tile and updates its quantity in place.
      *
-     * @param item The item to add.
-     * @return {@code true} if the add/merge succeeded.
+     * @param item The incoming pile.
+     * @return Whether the incoming quantity was absorbed.
      */
-    private boolean addOrMerge(GroundItem item) {
-        Position position = item.getPosition();
-        GroundItem existing = findExisting(item);
+    private boolean tryMerge(GroundItem item) {
+        if (!item.isExpiring() || item.hasAttributes() || !isOrdinaryDrop(item)) {
+            return false;
+        }
 
-        if (existing != null) {
-            int newAmount = item.getAmount() + existing.getAmount();
-            if (newAmount < 0) {
-                /*
-                 * Overflow: refuse to merge.
-                 */
+        for (GroundItem existing : active.get(item.getPosition())) {
+            if (existing.getId() != item.getId() || existing.isHidden() || !existing.isExpiring()
+                    || existing.hasAttributes() || !existing.getView().equals(item.getView())
+                    || !isOrdinaryDrop(existing)) {
+                continue;
+            }
+
+            long amount = (long) existing.getAmount() + item.getAmount();
+            if (amount > Integer.MAX_VALUE) {
                 return false;
             }
-            if (removeFromSet(existing)) {
-                GroundItem replace = new GroundItem(item.getContext(), item.getId(), newAmount, position, item.getView());
-                replace.setExpireTicks(existing.getExpireTicks());
-                addToSet(replace);
-                return true;
-            }
-        } else {
-            addToSet(item);
+            existing.updateAmount((int) amount);
+            existing.refreshMergedLifetime();
+            item.setState(EntityState.INACTIVE);
             return true;
         }
         return false;
+    }
+
+    /**
+     * Keeps drops with custom lifecycle hooks or independent recovery references in separate piles.
+     */
+    private boolean isOrdinaryDrop(GroundItem item) {
+        return item.getClass() == GroundItem.class ||
+                (item instanceof DeathGroundItem deathDrop && deathDrop.getOrigin() instanceof Npc);
     }
 
     /**
@@ -375,24 +376,5 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
             return true;
         }
         return false;
-    }
-
-    /**
-     * Finds the first active ground item on the same tile that matches {@code item}'s id and view. Used for stack
-     * merging.
-     *
-     * @param item The item to find a match for.
-     * @return The matching ground item, or {@code null} if not found.
-     */
-    private GroundItem findExisting(GroundItem item) {
-        Position position = item.getPosition();
-        List<GroundItem> existingList = active.get(position);
-        for (GroundItem existing : existingList) {
-            if (existing.getId() == item.getId()
-                    && existing.getView().equals(item.getView())) {
-                return existing;
-            }
-        }
-        return null;
     }
 }

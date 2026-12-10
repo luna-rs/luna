@@ -48,13 +48,20 @@ public final class UpdateGroundItemMessageWriter extends GameMessageWriter imple
         this.newAmount = newAmount;
     }
 
+    /**
+     * Returns the updated display packet for players who load the chunk later.
+     */
+    public AddGroundItemMessageWriter displayMessage() {
+        return new AddGroundItemMessageWriter(id, newAmount, offset);
+    }
+
     @Override
     public ByteMessage write(Player player, ByteBuf buffer) {
         ByteMessage msg = ByteMessage.message(121, buffer);
         msg.put(offset);
         msg.putShort(id);
-        msg.putShort(previousAmount);
-        msg.putShort(newAmount);
+        msg.putShort(Math.min(previousAmount, 0xffff));
+        msg.putShort(Math.min(newAmount, 0xffff));
         return msg;
     }
 }
