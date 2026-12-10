@@ -194,9 +194,18 @@ object RuneRunningCoordinator : BotCoordinator {
         if (canDispatch(bot)) bot.scriptStack.push(RuneRunningWaitBotScript(bot, introductory = true))
     }
 
-    fun profitScript(bot: Bot): BotScript? {
-        if (!runnerEligible(bot) || !bot.preferences.runeRunning.canStartSession(System.currentTimeMillis()) ||
-            !rand(0.25) || !hasFirstLoad(bot)) return null
+    fun profitScript(bot: Bot, prioritize: Boolean = false): BotScript? {
+        val now = System.currentTimeMillis()
+        if (!runnerEligible(bot) || !bot.preferences.runeRunning.canStartSession(now) || !hasFirstLoad(bot))
+            return null
+        val paidRoute = prioritize && routes.any { route ->
+            if (!canRun(bot, route)) return@any false
+            val minimum = RuneRunningEconomics.minimumFee(bot, route.altar, false)
+            chooseHost(bot, route, minimum, now) != null || usableOffers(route, now).values.any {
+                it.terms.fee >= minimum && compatiblePartners(bot, it.owner.bot)
+            }
+        }
+        if (!paidRoute && !rand(0.25)) return null
         return RuneRunningWaitBotScript(bot, introductory = false)
     }
 

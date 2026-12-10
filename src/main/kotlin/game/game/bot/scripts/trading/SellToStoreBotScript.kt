@@ -33,9 +33,10 @@ import io.luna.game.model.mob.bot.Bot
  * @param targetId Optional single commodity from a targeted marketplace sale.
  * @author lare96
  */
-class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null) : DynamicBotScript(bot) {
+class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private val cashRecovery: Boolean = false) : DynamicBotScript(bot) {
 
     private val sales = BotStoreSales(bot, handler)
+    private val minimumGuidePercent = 75
     private var startedTrip = false
 
     override suspend fun run(): Boolean {
@@ -43,13 +44,13 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null) : Dynami
         if (surplus.isEmpty()) return true
         startedTrip = true
         sales.refreshRetention()
-        for (item in surplus) {
+        for (item in if (cashRecovery) surplus.take(1) else surplus) {
             val id = item.id
-            var remaining = item.amount
+            var remaining = if (cashRecovery) minOf(item.amount, 100) else item.amount
             val failedShops = HashSet<Shop>()
 
             while (remaining > 0 && canUseStore()) {
-                if (shopsFor(sales.saleId(id)).none { it !in failedShops }) {
+                if (sales.rankedShops(sales.saleId(id), remaining, minimumGuidePercent).none { it !in failedShops }) {
                     break
                 }
                 val available = minOf(remaining, sellableAmount(id))
@@ -76,7 +77,8 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null) : Dynami
                 if (!canUseStore()) return true
 
                 val before = bot.inventory.computeAmountForId(saleId)
-                for (shop in shopsFor(saleId).filterNot { it in failedShops }.shuffled()) {
+                for (shop in sales.rankedShops(saleId, minOf(remaining, before), minimumGuidePercent)
+                    .filterNot { it in failedShops }) {
                     if (!sales.openShop(shop, ::canUseStore)) {
                         failedShops += shop
                         continue
@@ -103,7 +105,7 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null) : Dynami
         if (!canUseStore()) return emptyList()
         return BotTradeManager.computeOfferItems(bot, BotTradePrice.EXACT, BotTradePurpose.SELL)
             .filter { (targetId == null || it.item.id == targetId) &&
-                shopsFor(sales.saleId(it.item.id)).isNotEmpty() }
+                sales.hasValuableShop(sales.saleId(it.item.id), it.item.amount, minimumGuidePercent) }
             .sortedByDescending { it.totalPrice() }.map { it.item }
     }
 
@@ -111,7 +113,7 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null) : Dynami
      * Rechecks trading space before preparing a shop trip and after travel or banking may have freed a market spot.
      */
     private fun canUseStore(): Boolean = !bot.preferences.isMerchant &&
-        (bot.personality.isDumb || BotMarketplace.entries.none { it.hasAvailableTradingSpot(bot) })
+        (cashRecovery || bot.personality.isDumb || BotMarketplace.entries.none { it.hasAvailableTradingSpot(bot) })
 
     /**
      * Computes the quantity of an item that can be sold without violating its retention target.
@@ -142,19 +144,8 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null) : Dynami
      * @return The total quantity successfully sold during this invocation.
      */
     private suspend fun sellItem(shop: Shop, id: Int, maxAmount: Int): Int {
-        return sales.sellItem(shop, id, maxAmount, canContinue = { canUseStore() })
-    }
-
-    /**
-     * Finds registered shops that currently accept an item from this bot.
-     *
-     * Only GP shops with an NPC seller and an applicable selling policy are considered.
-     *
-     * @param id The item id the bot wants to sell.
-     * @return The currently eligible shops, or an empty list if none are available.
-     */
-    private fun shopsFor(id: Int): List<Shop> {
-        return sales.shopsFor(id)
+        return sales.sellItem(shop, id, maxAmount, canContinue = { canUseStore() },
+            minimumGuidePercent = minimumGuidePercent)
     }
 
     override suspend fun finish() {

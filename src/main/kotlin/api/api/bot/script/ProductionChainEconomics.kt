@@ -9,7 +9,7 @@ data class ProductionStage(val recipe: ProductionRecipe, val operations: Int,
                            private val mode: ProductionMode? = null) {
     init {
         val limit = if (mode == ProductionMode.PRODUCTION) ProductionEconomics.MAX_PRODUCTION_OPERATIONS
-            else ProductionEconomics.operationLimit(recipe.skill, training = true)
+            else ProductionEconomics.operationLimit(recipe, training = true)
         require(operations in 1..limit)
     }
 }

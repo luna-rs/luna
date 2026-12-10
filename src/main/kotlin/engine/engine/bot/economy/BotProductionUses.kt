@@ -1,6 +1,7 @@
 package engine.bot.economy
 
 import api.bot.action.BotCombatActionHandler
+import api.bot.action.trading.BotStoreSales
 import api.bot.script.AlchemyPolicy
 import api.bot.script.ProductionEconomics
 import api.predef.SKILL_MAGIC
@@ -9,7 +10,6 @@ import game.bot.scripts.skills.AlchemyBotScript
 import game.skill.magic.lowHighAlch.AlchemyType
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.def.ItemEconomyDefinition
-import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.BuyPolicy
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.mob.Spellbook
@@ -75,17 +75,16 @@ object BotProductionUses {
                 val noted = definition.notedId.orElse(id)
                 val saleId = if (noted != id && shop.computeCanSell(noted)) noted else id
                 if (shop.buyPolicy == BuyPolicy.ALL && !definition.isStackable && noted != id && saleId == id) continue
-                if (!shop.computeCanSell(saleId) || !shop.items.hasSpaceFor(Item(saleId, amounts.getValue(id)))) continue
-                val unit = shop.computeSellValue(saleId, amounts.getValue(id)).toLong()
-                    .coerceAtLeast(0L) / amounts.getValue(id)
-                values[id] = maxOf(values.getValue(id), unit)
+                val quantity = amounts.getValue(id)
+                val payout = shop.quoteSale(saleId, quantity)
+                if (!BotStoreSales.meetsGuideFloor(payout, guide(bot, id), quantity, 75)) continue
+                values[id] = maxOf(values.getValue(id), payout.toLong() / quantity)
             }
         }
 
         val type = when {
             bot.spellbook != Spellbook.REGULAR || !BotCombatActionHandler.mayGainExperience(bot, SKILL_MAGIC) -> null
             bot.magic.staticLevel >= AlchemyType.HIGH.level -> AlchemyType.HIGH
-            bot.magic.staticLevel >= AlchemyType.LOW.level -> AlchemyType.LOW
             else -> null
         }
         if (type != null) {

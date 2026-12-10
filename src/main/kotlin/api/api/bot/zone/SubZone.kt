@@ -754,6 +754,14 @@ enum class SubZone(
         parent = { VARROCK }),
 
     /**
+     * The west-bank basement around the public ruby ring spawn.
+     */
+    VARROCK_BANK_BASEMENT(
+        inside = Position(3193, 9823),
+        area = SimpleBoxArea.of(3184, 9818, 3201, 9829),
+        parent = { VARROCK }),
+
+    /**
      * The main varrock square containing the fountain water source.
      */
     VARROCK_SQUARE(
@@ -2993,6 +3001,14 @@ enum class SubZone(
     DEEP_WILDERNESS_GREATER_DEMONS(
         inside = Position(3293, 3883),
         area = SimpleBoxArea.of(3274, 3864, 3312, 3902),
+        parent = { WILDERNESS }, bankZone = { EDGEVILLE }),
+
+    /**
+     * Walkable shore and the two isolated nature rune spawns south of the greater demon ruins.
+     */
+    WILDERNESS_NATURE_RUNE_ISLAND(
+        inside = Position(3302, 3862),
+        area = SimpleBoxArea.of(3300, 3846, 3312, 3863),
         parent = { WILDERNESS }, bankZone = { EDGEVILLE }),
 
     /**

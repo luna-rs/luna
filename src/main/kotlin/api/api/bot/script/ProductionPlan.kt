@@ -90,8 +90,12 @@ class ProductionPlan(
     init {
         require(mode == null || !training)
         require(stockGoal == null || mode == ProductionMode.PRODUCTION)
-        val operationLimit = if (mode == ProductionMode.PRODUCTION) ProductionEconomics.MAX_PRODUCTION_OPERATIONS
-            else ProductionEconomics.operationLimit(goalSkill, training)
+        val operationLimit = when {
+            mode == ProductionMode.PRODUCTION -> ProductionEconomics.MAX_PRODUCTION_OPERATIONS
+            recipes.singleOrNull()?.let(ProductionEconomics::isHighAlchemy) == true ->
+                ProductionEconomics.MAX_HIGH_ALCHEMY_OPERATIONS
+            else -> ProductionEconomics.operationLimit(goalSkill, training)
+        }
         require(operations in 1..operationLimit)
         require(!refillVials || training && recipes.size == 2 && ratios.all { it == 1 } &&
             recipes.first().key.startsWith("unfinished:") && recipes.last().key.startsWith("potion:"))

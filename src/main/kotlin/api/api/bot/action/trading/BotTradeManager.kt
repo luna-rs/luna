@@ -282,15 +282,18 @@ object BotTradeManager {
     /**
      * Prepares cash payment using the normal spending fraction and merchant reserve.
      */
-    internal fun computeBudgetedCoinOffer(bot: Bot, purpose: BotTradePurpose): BotTradeItem? {
+    internal fun computeBudgetedCoinOffer(bot: Bot, purpose: BotTradePurpose, purchaseId: Int? = null): BotTradeItem? {
         val coins = transferableAmount(bot, 995)
         if (coins == 0) return null
         val fraction = BotTradeIntentions.budgetFraction(bot, purpose).coerceIn(0.0, 1.0)
-        return budgetCoinOffer(bot, coins, purpose, fraction)
+        val allowReserve = purchaseId != null && BotCashBudget.essentialQuantity(bot, purchaseId) > 0
+        return budgetCoinOffer(bot, coins, purpose, fraction, allowReserve)
     }
 
-    private fun budgetCoinOffer(bot: Bot, coins: Int, purpose: BotTradePurpose, fraction: Double): BotTradeItem? {
-        val amount = BotMerchantCapital.purse(bot, (coins.toDouble() * fraction).toInt())
+    private fun budgetCoinOffer(bot: Bot, coins: Int, purpose: BotTradePurpose, fraction: Double,
+                                allowReserve: Boolean = false): BotTradeItem? {
+        val spending = BotMerchantCapital.purse(bot, (coins.toDouble() * fraction).toInt()).toLong()
+        val amount = if (allowReserve) spending.toInt() else minOf(spending, BotCashBudget.optionalCoins(bot)).toInt()
         return if (amount > 0) BotTradeItem(Item(995, amount), 1L, purpose, bot) else null
     }
 

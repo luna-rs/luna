@@ -7,6 +7,7 @@ import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.action.trading.*
 import game.player.item.consume.food.Food
+import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotTradeManager.tradeRequests
 import api.bot.action.trading.PlayerTradeAdvertisementMarket.Opportunity
 import api.bot.action.trading.PlayerTradeAdvertisementMarket.Pricing
@@ -309,7 +310,7 @@ class TradeBotScript(bot: Bot,
                     limit?.maximumUnitPrice ?: Long.MAX_VALUE)
             }
             val budget by lazy(LazyThreadSafetyMode.NONE) {
-                BotTradeManager.computeBudgetedCoinOffer(bot, BotTradePurpose.BUY)?.item?.amount?.toLong() ?: 0L
+                BotTradeManager.computeBudgetedCoinOffer(bot, BotTradePurpose.BUY, id)?.item?.amount?.toLong() ?: 0L
             }
             fun create(market: BotMarketplace) = TradeBotScript(bot, BotTradePurpose.BUY, market, 10.minutes,
                 purchaseTarget = Item(id, target), purchasePrice = price, purchaseDeadline = deadlineMillis,
@@ -1401,7 +1402,7 @@ class TradeBotScript(bot: Bot,
                 ?.takeIf { BotTradeManager.hasNativeSaleStock(bot, saleTarget, it.item.amount) })
             !buying -> BotTradeManager.computeOfferItems(bot, strategy, purpose, nativeTrade = true,
                 routineSale = ordinaryVisit, suppliesOnly = suppliesOnly)
-            purchaseTarget != null -> listOfNotNull(BotTradeManager.computeBudgetedCoinOffer(bot, purpose))
+            purchaseTarget != null -> listOfNotNull(BotTradeManager.computeBudgetedCoinOffer(bot, purpose, purchaseTarget.id))
             else -> BotTradeManager.computeBudgetedOfferItems(bot, strategy, purpose)
         }
         val wants = if (purchaseTarget == null) BotTradeManager.computeExpected(bot, strategy, purpose, offers)
@@ -3046,7 +3047,7 @@ class TradeBotScript(bot: Bot,
         if (!meetsFundedSaleTerms(own, receiving))
             return TradeBlocker("I can only sell this batch for coins at the agreed price.",
                 "Please offer coins for this sale.")
-        if (!validate()) return TradeBlocker("My stock or funds for this offer have changed.",
+        if (!purchaseAllowed(own, receiving) || !validate()) return TradeBlocker("My stock or funds for this offer have changed.",
             "Please adjust the offer or trade me again.")
         return null
     }
@@ -3140,7 +3141,21 @@ class TradeBotScript(bot: Bot,
     /**
      * Rechecks a finite goal's live target, maximum unit value and shared cash allowance on both trade screens.
      */
+    private fun purchaseAllowed(own: Map<Int, Int>, receiving: Map<Int, Int>): Boolean {
+        if (!buying) return true
+        val items = quantities(receiving.toItems(), true)
+        if (items.any { (id, amount) -> !BotTradeBuyingPolicy.allowsEquipmentPurchase(bot, id, amount) }) return false
+        val groups = items.keys.mapNotNull { id ->
+            BotTradeBuyingPolicy.groupKey(bot, id)?.takeIf {
+                BotGearDemand.forItem(bot, id)?.key?.startsWith("gear:") == true ||
+                    BotTradeBuyingPolicy.isGroupedEquipment(bot, id)
+            }
+        }
+        return groups.size == groups.toSet().size && BotCashBudget.allowsTrade(bot, items, (own[COINS] ?: 0).toLong())
+    }
+
     private fun supplyTradeAllowed(own: Map<Int, Int>, receiving: Map<Int, Int>): Boolean {
+        if (!purchaseAllowed(own, receiving)) return false
         val normalized = quantities(receiving.toItems(), true)
         if (fundedRune != null && (normalized.keys != setOf(PURE_ESSENCE) ||
                 BotTradeIntentions.fundedRunePlan(bot) !== fundedRune ||

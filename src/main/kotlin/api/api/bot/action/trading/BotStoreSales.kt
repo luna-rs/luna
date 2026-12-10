@@ -15,6 +15,8 @@ import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.item.shop.Shop
 import io.luna.game.model.item.shop.ShopInterface
 import io.luna.game.model.mob.bot.Bot
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Shares shop-sale retention, NPC visits and verified transactions between ordinary sales and bank maintenance.
@@ -25,6 +27,9 @@ import io.luna.game.model.mob.bot.Bot
 class BotStoreSales(private val bot: Bot, private val handler: BotActionHandler) {
 
     companion object {
+        internal fun meetsGuideFloor(proceeds: Int, guide: Long, quantity: Int, percent: Int): Boolean =
+            proceeds > 0 && proceeds.toLong() * 100 >= guide * quantity * percent
+
         /**
          * Preserves custom wanted quantities without treating the shared default catalogue as a bank reservation.
          * Wanted-item equality compares ids only, so every persisted setting is compared explicitly.
@@ -93,7 +98,35 @@ class BotStoreSales(private val bot: Bot, private val handler: BotActionHandler)
         it.currency == Currency.COINS && it.npcSellers.isNotEmpty() && it.computeCanSell(id) &&
             (it.buyPolicy != BuyPolicy.ALL || ItemDefinition.ALL.retrieve(id).isStackable ||
                 ItemDefinition.ALL.retrieve(id).notedId.isEmpty) &&
-            it.items.hasSpaceFor(Item(id))
+            it.quoteSale(id, 1) > 0
+    }
+
+    /**
+     * Ranks specialists by current batch payout per estimated travel time. General stores come last.
+     */
+    fun rankedShops(id: Int, amount: Int, minimumGuidePercent: Int): List<Shop> {
+        return shopsFor(id).mapNotNull { shop ->
+            val payout = quotedPayout(shop, id, amount, minimumGuidePercent)
+            if (payout == 0) return@mapNotNull null
+            val distance = handler.shop.shopDistance(shop) ?: return@mapNotNull null
+            shop to payout.toDouble() / (25 + distance)
+        }.sortedWith(compareBy<Pair<Shop, Double>> { it.first.isGeneralStore }
+            .thenByDescending { it.second }.thenBy { it.first.name }).map { it.first }
+    }
+
+    internal fun hasValuableShop(id: Int, amount: Int, minimumGuidePercent: Int): Boolean =
+        shopsFor(id).any { quotedPayout(it, id, amount, minimumGuidePercent) > 0 }
+
+    private fun quotedPayout(shop: Shop, id: Int, amount: Int, minimumGuidePercent: Int): Int {
+        if (amount < 1) return 0
+        val base = ItemDefinition.ALL.retrieve(id).unnotedId.orElse(id)
+        val guide = bot.world.economy.getPrice(base)
+        val batch = minOf(amount, 100)
+        for (quantity in listOf(batch, minOf(batch, 10), minOf(batch, 5), 1).distinct()) {
+            val payout = shop.quoteSale(id, quantity)
+            if (meetsGuideFloor(payout, guide, quantity, minimumGuidePercent)) return payout
+        }
+        return 0
     }
 
     /**
@@ -107,12 +140,13 @@ class BotStoreSales(private val bot: Bot, private val handler: BotActionHandler)
      * The caller may impose stricter retention or session bounds through [canContinue].
      */
     suspend fun sellItem(shop: Shop, id: Int, maxAmount: Int, maximumActions: Int = Int.MAX_VALUE,
-                         canContinue: () -> Boolean = { true }, beforeAction: () -> Unit = {}): Int {
+                         canContinue: () -> Boolean = { true }, beforeAction: () -> Unit = {},
+                         minimumGuidePercent: Int = 0): Int {
         var sold = 0
         var actions = 0
         while (safe() && canContinue() && actions < maximumActions &&
             bot.overlays[ShopInterface::class]?.shop === shop &&
-            shop.computeCanSell(id) && shop.items.hasSpaceFor(Item(id))) {
+            shop.quoteSale(id, 1) > 0) {
             if (bot.inventory.any { it != null && it.id == id && it.isDynamic }) break
             val baseId = ItemDefinition.ALL.retrieve(id).unnotedId.orElse(id)
             val held = bot.inventory.computeAmountForId(id)
@@ -121,16 +155,23 @@ class BotStoreSales(private val bot: Bot, private val handler: BotActionHandler)
             val before = bot.inventory.computeAmountForId(id)
             actions++
             beforeAction()
-            val success = when {
-                available >= minOf(100, held) -> handler.shop.sell100(id)
-                available >= 10 -> handler.shop.sell10(id)
-                available >= 5 -> handler.shop.sell5(id)
-                else -> handler.shop.sell1(id)
-            }.await()
+            val success = if (minimumGuidePercent > 0) {
+                val guide = bot.world.economy.getPrice(baseId)
+                val quantity = listOf(minOf(100, held), 10, 5, 1).firstOrNull {
+                    it <= available && meetsGuideFloor(shop.quoteSale(id, it), guide, it, minimumGuidePercent)
+                } ?: break
+                shop.sell(bot, bot.inventory.computeIndexForId(id), quantity)
+            } else when {
+                available >= minOf(100, held) -> handler.shop.sell100(id).await()
+                available >= 10 -> handler.shop.sell10(id).await()
+                available >= 5 -> handler.shop.sell5(id).await()
+                else -> handler.shop.sell1(id).await()
+            }
             if (!safe()) break
             val decrease = before - bot.inventory.computeAmountForId(id)
             if (!success || decrease < 1) break
             sold += decrease
+            if (minimumGuidePercent > 0) delay(600.milliseconds)
         }
         return sold
     }

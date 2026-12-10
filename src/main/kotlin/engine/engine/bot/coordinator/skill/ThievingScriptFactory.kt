@@ -91,7 +91,8 @@ object ThievingScriptFactory : SkillingScriptFactory(SKILL_THIEVING) {
         level: Int,
         zones: MutableList<SubZone>,
         training: Boolean,
-        coinsOnly: Boolean = false
+        coinsOnly: Boolean = false,
+        duration: kotlin.time.Duration = getDuration(bot, skillId)
     ): PickpocketBotScript {
         val options = if (coinsOnly) coinPickpockets(level) else pickpockets(bot, level, training) + listOfNotNull(
             npc(setOf(ROGUE), SubZone.WILDERNESS_ROGUE_CAMP).takeIf { bot.personality.confidence >= 0.5 },
@@ -113,16 +114,25 @@ object ThievingScriptFactory : SkillingScriptFactory(SKILL_THIEVING) {
         val expanded = zones.distinct()
         zones.clear()
         zones.addAll(expanded)
-        return PickpocketBotScript(bot, activity.tokens, getDuration(bot, skillId), zones,
+        return PickpocketBotScript(bot, activity.tokens, duration, zones,
             sellOnCompletion = !training)
     }
 
     /**
      * Uses level-appropriate coin-bearing NPCs when the bot needs immediately spendable gold.
      */
+    internal fun goldScript(bot: Bot, duration: kotlin.time.Duration): PickpocketBotScript? {
+        if (!SkillingCoordinator.hasThievingFood(bot) ||
+            !api.bot.action.BotCombatActionHandler.mayGainExperience(bot, skillId)) return null
+        return createPickpocketScript(bot, bot.skill(skillId).staticLevel, mutableListOf(),
+            training = false, coinsOnly = true, duration = duration)
+    }
+
     private fun coinPickpockets(level: Int): List<BotSkillingActivity<ThievingNpcType>> {
         val target = when {
+            level >= HERO.level -> HERO
             level >= PALADIN.level -> PALADIN
+            level >= WATCHMAN.level -> WATCHMAN
             level >= KNIGHT_OF_ARDOUGNE.level -> KNIGHT_OF_ARDOUGNE
             level >= GUARD.level -> GUARD
             level >= WARRIOR.level -> WARRIOR
@@ -130,7 +140,8 @@ object ThievingScriptFactory : SkillingScriptFactory(SKILL_THIEVING) {
             else -> MAN_AND_WOMAN
         }
         val zone = when (target) {
-            PALADIN, KNIGHT_OF_ARDOUGNE, GUARD -> SubZone.ARDOUGNE_SQUARE_THIEVING
+            HERO, PALADIN, KNIGHT_OF_ARDOUGNE, GUARD -> SubZone.ARDOUGNE_SQUARE_THIEVING
+            WATCHMAN -> SubZone.YANILLE_WATCHMEN
             WARRIOR -> SubZone.ARDOUGNE_WARRIOR_THIEVING
             FARMER -> SubZone.NORTH_LUMBRIDGE_FARMING
             else -> SubZone.LUMBRIDGE_COURT_YARD

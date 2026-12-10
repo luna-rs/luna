@@ -68,7 +68,7 @@ public final class BotActivityWeights {
             double weight = switch (activity) {
                 case TRAINING_SKILLS -> interest * (1.0 - 0.05 * skillProgress);
                 case TRAINING_COMBAT -> (interest + (young ? 0.35 : 0.0)) * (1.0 - 0.05 * combatProgress);
-                case PROFIT_SKILLS -> interest * (needsCoins ? STARTER_PROFIT_SKILLS_MULTIPLIER : 1.0);
+                case PROFIT_SKILLS, GENERAL_PROFIT -> interest * (needsCoins ? STARTER_PROFIT_SKILLS_MULTIPLIER : 1.0);
                 case PROFIT_COMBAT -> interest + (young ? 0.25 : 0.0);
                 case PKING -> PkingCoordinator.INSTANCE.activityWeight(bot) * (1.0 + 0.10 * combatProgress);
                 case MINIGAMES -> interest * (1.0 + 0.10 * minigameProgress);

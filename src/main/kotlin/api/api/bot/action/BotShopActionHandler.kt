@@ -129,6 +129,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         while (quantity > 0) {
             val quote = shop.computeBuyValue(stockId, quantity).orElse(-1)
             if (quote in 1..wallet && bot.inventory.hasSpaceFor(Item(stockId, quantity)) &&
+                (shop.currency != Currency.COINS || api.bot.action.trading.BotCashBudget.allowsPurchase(bot, id, quantity, quote.toLong())) &&
                 (production == null || (quote.toLong() + quantity - 1L) / quantity <= production.maximumUnitPrice) &&
                 (expectedFoodIdentity == null || (quote.toLong() + quantity - 1L) / quantity <=
                     BotFoodDemand.priceCeiling(bot, id, quantity))) {

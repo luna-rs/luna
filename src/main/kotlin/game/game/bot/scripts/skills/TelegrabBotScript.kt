@@ -28,6 +28,7 @@ import game.skill.magic.telekineticGrab.TelekineticGrabAction.Companion.SPELL_ID
 import game.obj.resource.ZamorakWineSources
 import io.luna.Luna
 import io.luna.game.model.EntityState
+import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.bot.Bot
@@ -41,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Collects a selected world-spawned item through native Telekinetic Grab packets.
- * Wine sessions support ordinary Magic training, Herblore ingredient gathering and profitable collection.
+ * Profit trips collect wine or isolated spawns. Saved Herblore ingredient trips can still finish.
  * Rune plans respect staffs and combination runes, reserve output space and carry one inventory's casts.
  * Native spell actions own costs, XP and collection; only a received item counts as progress.
  *
@@ -72,6 +73,13 @@ class TelegrabBotScript(bot: Bot, val itemId: Int, val profit: Boolean, duration
          */
         const val STOCK_TARGET = 500
         const val WINE = 245
+        internal const val RUBY_RING = 1641
+        internal const val NATURE_RUNE = 561
+
+        private val natureCastingTiles = mapOf(
+            Position(3307, 3859) to Position(3302, 3862),
+            Position(3311, 3853) to Position(3305, 3847)
+        )
 
         /**
          * All configured wine sources share one registry. Confident collectors may accept Wilderness risk;
@@ -174,7 +182,12 @@ class TelegrabBotScript(bot: Bot, val itemId: Int, val profit: Boolean, duration
      * Current guide margin after staff and combination-rune substitutions in the supplied plan.
      */
     fun margin(costs: List<Item> = bot.productionRuneCosts(REQUIREMENTS)): Long =
-        world.economy.getPrice(itemId) - costs.sumOf { world.economy.getTotalPrice(it) }
+        world.economy.getPrice(itemId) * minimumYield() - costs.sumOf { world.economy.getTotalPrice(it) }
+
+    internal fun minimumYield(): Int = if (itemId == NATURE_RUNE) 3 else 1
+
+    private fun remainingDemand(): Int =
+        profitGathering?.let { it.maximumProduced - it.produced } ?: Int.MAX_VALUE
 
     /**
      * Checks spellbook, permanent Magic, build caps and the output target. Missing runes remain eligible so
@@ -284,7 +297,7 @@ class TelegrabBotScript(bot: Bot, val itemId: Int, val profit: Boolean, duration
 
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean {
         if (!ActionSafety.NON_COMBAT.allows(bot)) return false
-        if (ZamorakWineSources.isWilderness(zone)) {
+        if (ZamorakWineSources.isWilderness(zone) || zone == SubZone.WILDERNESS_NATURE_RUNE_ISLAND) {
             if (!withinWineRiskBudget() || bot.healthPercent < 50) return false
             installWildernessGuard()
         }
@@ -349,12 +362,17 @@ class TelegrabBotScript(bot: Bot, val itemId: Int, val profit: Boolean, duration
         val zone = activeZone ?: return null
         return world.locator.findItems(zone.area.centerPosition, zone.area.tileRadius, true) {
             it is PersistentGroundItem && it.id == itemId && it.state == EntityState.ACTIVE &&
-                it.position in zone.area && it.isVisibleTo(bot)
+                it.position in zone.area && it.isVisibleTo(bot) && it.amount <= remainingDemand() &&
+                (zone != SubZone.WILDERNESS_NATURE_RUNE_ISLAND ||
+                    it.amount >= minimumYield() && it.position in natureCastingTiles)
         }.firstOrNull() as? PersistentGroundItem
     }
 
     override suspend fun onExecuteInZone(): Boolean {
-        if (!purposeAllowed()) { stop(); return true }
+        if (!purposeAllowed() || !profitGatheringReady() || remainingDemand() < minimumYield()) {
+            stop()
+            return true
+        }
         if (outputStock() >= collectionGoal()) {
             if (herbloreContinuation) forceBanking = true else stop()
             return true
@@ -394,10 +412,19 @@ class TelegrabBotScript(bot: Bot, val itemId: Int, val profit: Boolean, duration
             val item = selected ?: return@attemptProduction false
             if (confirmRace()) return@attemptProduction true
             if (!bot.position.isViewable(item.position) || !world.collisionManager.raycast(bot.position, item.position)) {
-                if (!handler.webWalkTo(item.position, radius = 1, bank = BankAccess.NONE)) return@attemptProduction confirmRace()
+                val stand = when (zone) {
+                    SubZone.VARROCK_BANK_BASEMENT -> zone.inside
+                    SubZone.WILDERNESS_NATURE_RUNE_ISLAND -> natureCastingTiles.getValue(item.position)
+                    else -> null
+                }
+                if (!handler.webWalkTo(stand ?: item.position, radius = if (stand == null) 1 else 0,
+                        bank = BankAccess.NONE)) return@attemptProduction confirmRace()
+                if (!bot.position.isViewable(item.position) || !world.collisionManager.raycast(bot.position, item.position))
+                    return@attemptProduction false
             }
             if (confirmRace()) return@attemptProduction true
             if (!ActionSafety.NON_COMBAT.allows(bot) || bot.inWilderness() && !wildernessSafe()) return@attemptProduction false
+            if (!profitGatheringReady() || item.amount > remainingDemand()) return@attemptProduction false
             output.useSpellOnGroundItem(SPELL_ID, item) || confirmRace()
         }
         return failures < 2 && (competitionLosses[zone] ?: 0) < competitionLimit

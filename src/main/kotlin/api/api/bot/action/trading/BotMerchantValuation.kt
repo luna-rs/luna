@@ -114,15 +114,9 @@ object BotMerchantValuation {
      */
     internal fun liquidationReference(guide: Long, shop: Long, baseValue: Int, magic: Int,
                                       naturePrice: Long, firePrice: Long): Long {
-        val type = when {
-            magic >= AlchemyType.HIGH.level -> AlchemyType.HIGH
-            magic >= AlchemyType.LOW.level -> AlchemyType.LOW
-            else -> null
-        }
-        val alchemy = if (type == null) 0L else {
-            val fire = if (type == AlchemyType.HIGH) 5 else 3
-            val runes = naturePrice.coerceAtLeast(0).toDouble() + firePrice.coerceAtLeast(0).toDouble() * fire
-            (baseValue * type.valueMultiplier - runes).coerceAtLeast(0.0).toLong()
+        val alchemy = if (magic < AlchemyType.HIGH.level) 0L else {
+            val runes = naturePrice.coerceAtLeast(0).toDouble() + firePrice.coerceAtLeast(0).toDouble() * 5
+            (baseValue * AlchemyType.HIGH.valueMultiplier - runes).coerceAtLeast(0.0).toLong()
         }
         return maxOf(guide, shop, alchemy, 1L)
     }

@@ -5,6 +5,7 @@ import api.bot.script.VoidBotScript
 import api.bot.zone.SubZone
 import api.predef.*
 import engine.bot.coordinator.CombatCoordinator
+import engine.bot.coordinator.TelegrabProfit
 import game.bot.scripts.skills.AlchemyBotScript
 import game.bot.scripts.RechargeIbanBotScript
 import game.combat.spells.IbanStaff
@@ -16,7 +17,7 @@ import game.bot.scripts.skills.BonesToFoodBotScript
 import game.bot.scripts.skills.TeleportTrainingBotScript
 import game.bot.scripts.skills.TeleOtherBotScript
 import game.skill.magic.teleOther.TeleOtherType
-import game.bot.scripts.skills.TelegrabBotScript
+import game.skill.magic.telekineticGrab.TelekineticGrabAction
 import game.skill.magic.bonesToItems.BonesToItemsType
 import game.skill.magic.chargeOrb.ChargeOrbType
 import game.skill.magic.lowHighAlch.AlchemyType
@@ -29,9 +30,9 @@ import kotlin.time.Duration
 /**
  * Creates bot scripts used to train Magic.
  *
- * Weighted method selection gives alchemy and wine collection regular opportunities alongside supplied production.
+ * Weighted method selection gives alchemy and supplied production regular opportunities, with Telegrab in profit mode.
  * Non-skillers can also use the shared NPC camp preparation with an enforced Magic-only combat discipline.
- * Missing alchemy and wine runes are prepared after selection; protected supplies are never alchemy targets.
+ * Alchemy can prepare High Alchemy runes after selection; protected supplies are never alchemy targets.
  * Unavailable methods are removed before another choice, so a missing recipe cannot starve the remaining methods.
  * Training gives splashing a direct weighted opportunity and retains city teleports and TeleOther alternatives.
  * Profit selection excludes those rune-spending fallbacks and checks alchemy's owned stock or purchase costs.
@@ -46,7 +47,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
      * @author lare96
      */
     internal enum class Method {
-        COMBAT, SPLASH, ALCHEMY, WINE, ORBS, ENCHANTING, SUPERHEAT, BONES, TELEPORT, TELEOTHER
+        COMBAT, SPLASH, ALCHEMY, TELEGRAB, ORBS, ENCHANTING, SUPERHEAT, BONES, TELEPORT, TELEOTHER
     }
 
     override fun getTrainingScript(bot: Bot, level: Int, zones: MutableList<SubZone>): BotScript =
@@ -72,18 +73,16 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
     internal fun getRegularProfitScript(bot: Bot, level: Int): BotScript =
         selectScript(bot, level, profit = true, includeProduction = false)
 
-    internal fun getTelegrabScript(bot: Bot, profit: Boolean): TelegrabBotScript? =
-        TelegrabBotScript(bot, TelegrabBotScript.WINE, profit, getDuration(bot, skillId), TelegrabBotScript.wineZones(bot, profit))
-            .takeIf { it.isEligible() }
-
     /**
      * Weights unlocked methods before input preparation and travel. Owned splash gear raises its training weight.
      * Alchemy receives the highest weight in both modes once the lowest spell is unlocked.
      */
     internal fun methodWeights(bot: Bot, level: Int, profit: Boolean): Map<Method, Double> = buildMap {
         if (!bot.preferences.isSkiller) put(Method.COMBAT, if (profit) 2.0 else 4.0)
-        if (level >= AlchemyType.LOW.level) put(Method.ALCHEMY, if (profit) 10.0 else 12.0)
-        if (level >= 33) put(Method.WINE, if (profit) 4.0 else 3.0)
+        if (level >= AlchemyType.HIGH.level ||
+            !profit && level >= AlchemyType.LOW.level && AlchemyBotScript.lowTrainingAllowed(bot))
+            put(Method.ALCHEMY, if (profit) 10.0 else 12.0)
+        if (profit && level >= TelekineticGrabAction.LEVEL) put(Method.TELEGRAB, 4.0)
         if (level >= 56) put(Method.ORBS, 2.0)
         if (level >= 7) put(Method.ENCHANTING, 1.0)
         if (level >= SuperheatItemAction.LEVEL) put(Method.SUPERHEAT, 1.0)
@@ -112,7 +111,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
                 Method.COMBAT -> CombatCoordinator.magicTrainingScript(bot, !profit, getDuration(bot, skillId))
                 Method.SPLASH -> SplashBotScript(bot)
                 Method.ALCHEMY -> getAlchemyScript(bot, level, profit)
-                Method.WINE -> getTelegrabScript(bot, profit)
+                Method.TELEGRAB -> TelegrabProfit.select(bot, getDuration(bot, skillId))
                 Method.ORBS -> BotProductionPlanner.select(bot, SKILL_MAGIC, level, !profit,
                     getDuration(bot, skillId), "charge-orb:")
                 Method.ENCHANTING -> BotProductionPlanner.select(bot, SKILL_MAGIC, level, !profit,
@@ -215,7 +214,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
                                   duration: Duration = getDuration(bot, skillId)): AlchemyBotScript? {
         val type = when {
             level >= AlchemyType.HIGH.level -> AlchemyType.HIGH
-            level >= AlchemyType.LOW.level -> AlchemyType.LOW
+            !profit && level >= AlchemyType.LOW.level -> AlchemyType.LOW
             else -> return null
         }
 

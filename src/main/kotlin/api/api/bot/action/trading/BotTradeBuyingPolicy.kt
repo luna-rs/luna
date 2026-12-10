@@ -12,6 +12,8 @@ import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
 import engine.bot.gear.BotItemTracker.Companion.itemOwnershipRevision
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.skill.mining.Pickaxe
+import game.skill.woodcutting.cutTree.Axe
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.def.WantedItemDefinition
 import io.luna.game.model.def.WantedItemDefinition.WantedItemTag
@@ -71,7 +73,7 @@ object BotTradeBuyingPolicy {
     fun demand(bot: Bot, id: Int): WantedItemDefinition? {
         val definition = ItemDefinition.ALL.get(id).orElse(null) ?: return null
         val base = definition.unnotedId.orElse(id)
-        if (base == 995 || !definition.isTradeable) return null
+        if (base == 995 || !definition.isTradeable || satisfiedEquipment(bot, base)) return null
         val active = BotTradeIntentions.supplyDemand(bot, base)
         if (base == CANNONBALL && active == null) return null
         if (BotTradeIntentions.hasLiteralSupplyDemand(bot, base))
@@ -174,13 +176,55 @@ object BotTradeBuyingPolicy {
         val base = ItemDefinition.ALL.get(id).map { it.unnotedId.orElse(id) }.orElse(id)
         if (BotTradeIntentions.hasLiteralSupplyDemand(bot, base)) return false
         val candidate = BotGearSelector.ALL_GEAR_IDS.value[base] ?: return false
-        if (candidate.index == Equipment.AMMUNITION || family(base) == null ||
-            BotEquipmentPreferences.isCosmetic(base) || !candidate.def.value.meetsAllRequirements(bot)) return false
+        if (!groupedEquipment(bot, base) || !candidate.def.value.meetsAllRequirements(bot) ||
+            definitionIsStackable(base)) return false
+        if (bot.totalItemAmount(base) > 0) return true
+        if (BotEquipmentPreferences.isCosmetic(base)) return false
         val style = BotEquipmentPreferences.planningPurpose(bot)
         if (!BotEquipmentPreferences.supports(candidate, setOf(style))) return false
-        return ownedSlots(bot)[candidate.index].orEmpty().any { owned ->
-            BotEquipmentPreferences.score(bot, owned, style) >= BotEquipmentPreferences.score(bot, candidate, style)
+        val score = BotEquipmentPreferences.score(bot, candidate, style)
+        fun satisfies(gear: BotGearItem) = gear.index == candidate.index &&
+            !definitionIsStackable(gear.id) && !BotEquipmentPreferences.isCosmetic(gear.id) &&
+            BotEquipmentPreferences.supports(gear, setOf(style)) && gear.def.value.meetsAllRequirements(bot) &&
+            BotEquipmentPreferences.score(bot, gear, style) >= score
+        return ownedSlots(bot)[candidate.index].orEmpty().any(::satisfies)
+    }
+
+    /**
+     * Blocks duplicate optional equipment at the transaction boundary, including alternate forms.
+     */
+    fun allowsEquipmentPurchase(bot: Bot, id: Int, quantity: Int): Boolean {
+        val base = ItemDefinition.ALL.get(id).map { it.unnotedId.orElse(id) }.orElse(id)
+        if (!groupedEquipment(bot, base) || definitionIsStackable(base) ||
+            BotTradeIntentions.hasLiteralSupplyDemand(bot, base)) return true
+        return quantity == 1 && !satisfiedEquipment(bot, base)
+    }
+
+    private fun definitionIsStackable(id: Int): Boolean =
+        ItemDefinition.ALL.get(id).map { it.isStackable }.orElse(false)
+
+    /**
+     * Identifies cosmetic purchases and upgrades the bot can defer while it has working equipment.
+     */
+    internal fun hasWorkingEquipmentAlternative(bot: Bot, id: Int): Boolean {
+        val base = ItemDefinition.ALL.get(id).map { it.unnotedId.orElse(id) }.orElse(id)
+        val definition = ItemDefinition.ALL.get(base).orElse(null) ?: return false
+        if (definition.isStackable) return false
+        if (Axe.entries.any { it.id == base }) {
+            return Axe.entries.any { bot.itemTracker.count(it.id) > 0 && BotGearDemand.usableNow(bot, it.id) }
         }
+        if (base in Pickaxe.ID_TO_PICKAXE) {
+            return Pickaxe.ID_TO_PICKAXE.keys.any { bot.itemTracker.count(it) > 0 && BotGearDemand.usableNow(bot, it) }
+        }
+        if (!groupedEquipment(bot, base)) return false
+        if (BotEquipmentPreferences.isCosmetic(base)) return true
+        val candidate = BotGearSelector.ALL_GEAR_IDS.value[base] ?: return false
+        val style = BotEquipmentPreferences.planningPurpose(bot)
+        if (candidate.index == Equipment.WEAPON && style != BotGearPurpose.MELEE) return false
+        return BotEquipmentPreferences.supports(candidate, setOf(style)) &&
+            ownedSlots(bot)[candidate.index].orEmpty().any {
+                bot.itemTracker.count(it.id) > 0 && !ItemDefinition.ALL.retrieve(it.id).isStackable
+            }
     }
 
     /**
@@ -259,6 +303,8 @@ object BotTradeBuyingPolicy {
         val name = ItemDefinition.ALL.get(id).map { it.name.lowercase(Locale.ROOT) }.orElse("")
         return metalNames.firstOrNull { name.startsWith("$it ") }.also { equipmentFamilies[id] = it }
     }
+
+    internal fun isGroupedEquipment(bot: Bot, id: Int): Boolean = groupedEquipment(bot, id)
 
     private fun groupedEquipment(bot: Bot, id: Int): Boolean =
         BotGearSelector.ALL_GEAR_IDS.value[id]?.index?.let { it != Equipment.AMMUNITION } == true &&

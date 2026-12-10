@@ -3,7 +3,6 @@ package engine.bot.coordinator
 import api.bot.script.ZonedBotScript
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
-import api.predef.magic
 import api.predef.mining
 import api.predef.thieving
 import api.predef.rand
@@ -16,8 +15,6 @@ import game.bot.scripts.combat.PkBotScript
 import game.bot.scripts.skills.HerbGatheringScript
 import game.bot.scripts.skills.MineBotScript
 import game.bot.scripts.skills.PickpocketBotScript
-import game.bot.scripts.skills.TelegrabBotScript
-import game.skill.magic.telekineticGrab.TelekineticGrabAction
 import game.skill.thieving.pickpocketNpc.ThievingNpcType.ROGUE
 import game.skill.mining.Ore
 import io.luna.game.model.mob.bot.Bot
@@ -42,26 +39,23 @@ internal object WildernessProfitCoverage {
         EDGEVILLE_HERBS(SubZone.EDGEVILLE_DUNGEON_CHAOS_DRUIDS, 10, 25),
         LOWER_TEMPLE(SubZone.LVL_12_WILDERNESS_CHAOS_TEMPLE, 12, 35),
         DEEP_TEMPLE(SubZone.LVL_40_WILDERNESS_CHAOS_TEMPLE, 10, 55),
-        WINE(SubZone.LVL_12_WILDERNESS_CHAOS_TEMPLE, 6, TelekineticGrabAction.LEVEL),
         ROGUE_CAMP(SubZone.WILDERNESS_ROGUE_CAMP, 4, ROGUE.level),
         GREEN_DRAGONS(SubZone.GREEN_DRAGONS, 12, 75),
         RUNITE(SubZone.DEEP_WILDERNESS_RUNITE_ROCKS, 2, Ore.RUNE.level);
 
         fun accepts(script: ZonedBotScript): Boolean = when (this) {
             GREEN_DRAGONS -> script is NpcDropGatheringScript && script.sellOnCompletion
-            WINE -> script is TelegrabBotScript && script.profit && script.itemId == TelegrabBotScript.WINE
             ROGUE_CAMP -> script is PickpocketBotScript && script.sellOnCompletion && ROGUE in script.npcs
             RUNITE -> script is MineBotScript && script.profitMining && Ore.RUNE in script.ores
             else -> script is HerbGatheringScript
         }
 
         fun eligible(bot: Bot): Boolean {
-            val skilling = this == RUNITE || this == WINE || this == ROGUE_CAMP
+            val skilling = this == RUNITE || this == ROGUE_CAMP
             val activity = if (skilling) BotActivity.PROFIT_SKILLS else BotActivity.PROFIT_COMBAT
             if (!bot.preferences.canChooseActivity(activity)) return false
             return when (this) {
                 RUNITE -> bot.mining.level >= level
-                WINE -> bot.magic.level >= level
                 ROGUE_CAMP -> bot.thieving.level >= level && bot.personality.confidence >= 0.5
                 else -> CombatCoordinator.combatReadiness(bot, BotGearPurpose.MELEE) >= level
             }
@@ -69,10 +63,6 @@ internal object WildernessProfitCoverage {
 
         fun create(bot: Bot, duration: Duration): ZonedBotScript? = when (this) {
             GREEN_DRAGONS -> CombatCoordinator.profitDropGatheringScript(bot, duration, zone)
-            WINE -> if (zone in TelegrabBotScript.wineZones(bot, profit = true)) {
-                TelegrabBotScript(bot, TelegrabBotScript.WINE, true, duration, mutableListOf(zone), ownedRunesOnly = true)
-                    .takeIf { it.isEligible() }
-            } else null
             ROGUE_CAMP -> if (SkillingCoordinator.hasThievingFood(bot) && zone.entryBlocker(bot) == null) {
                 PickpocketBotScript(bot, setOf(ROGUE), duration, mutableListOf(zone), sellOnCompletion = true)
             } else null

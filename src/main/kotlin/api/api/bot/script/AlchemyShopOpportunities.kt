@@ -2,6 +2,7 @@ package api.bot.script
 
 import api.attr.Attr
 import api.bot.action.BotSupplySources
+import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTradePurpose
 import api.predef.SKILL_MAGIC
@@ -17,19 +18,23 @@ import io.luna.game.model.mob.bot.Bot
  * @author lare96
  */
 internal object AlchemyShopOpportunities {
-    private const val BATCH_SIZE = 28
+    private const val MIN_CASTS = 100
     private const val RETRY_MILLIS = 10 * 60_000L
+    private const val PLAN_MILLIS = 40 * 60_000L
     private val nextAttempt = Attr.long()
 
     fun attempted(bot: Bot, now: Long) {
         bot.attributes()[nextAttempt.attr] = now + RETRY_MILLIS
     }
 
-    fun select(bot: Bot, type: AlchemyType, allowed: Set<Int>, profit: Boolean): ProductionPlan? {
+    fun select(bot: Bot, type: AlchemyType, allowed: Set<Int>, profit: Boolean, maximumCasts: Int): ProductionPlan? {
+        if (type != AlchemyType.HIGH || maximumCasts < MIN_CASTS) return null
+        val batch = minOf(maximumCasts, ProductionEconomics.MAX_HIGH_ALCHEMY_OPERATIONS)
         val now = System.currentTimeMillis()
         if (now < bot.attributes()[nextAttempt.attr]) return null
         fun owned(id: Int) = bot.totalItemAmount(id).toLong()
-        val budget = (owned(995) * BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)).toLong()
+        val budget = minOf((owned(995) * BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)).toLong(),
+            BotCashBudget.optionalCoins(bot))
         if (budget < 1L) return null
         val runes = AlchemyPolicy.runeCosts(bot, type, AlchemyPolicy.resolveFireStaff(bot))
         val direct = TradeBotScript.preparedSaleQuotes(bot, allowed + runes.map { it.id })
@@ -41,16 +46,16 @@ internal object AlchemyShopOpportunities {
             val materials = linkedMapOf(target to 1)
             for (rune in runes) materials.merge(rune.id, rune.amount, Int::plus)
             val prices = HashMap<Int, Long>()
-            var operations = BATCH_SIZE
+            var operations = batch
             for ((id, amount) in materials) {
                 val stock = owned(id)
                 val offer = direct[id]
-                val shop = BotSupplySources.quote(bot, id, BATCH_SIZE * amount)
+                val shop = BotSupplySources.quote(bot, id, batch * amount)
                 val price = listOfNotNull(offer?.price, shop?.maximumUnitPrice).minOrNull()
                 val availableUnits = (offer?.takeIf { it.price == price }?.item?.amount ?: 0).toLong() +
                     (shop?.takeIf { it.maximumUnitPrice == price }?.quantity ?: 0)
-                operations = minOf(operations, ((stock + availableUnits) / amount).coerceAtMost(BATCH_SIZE.toLong()).toInt())
-                if (operations == 0) return@mapNotNull null
+                operations = minOf(operations, ((stock + availableUnits) / amount).coerceAtMost(batch.toLong()).toInt())
+                if (operations < MIN_CASTS) return@mapNotNull null
                 val guide = bot.world.economy.getPrice(id).coerceAtLeast(1L)
                 prices[id] = if (stock > 0L) maxOf(guide, price ?: 0L) else price ?: return@mapNotNull null
             }
@@ -60,11 +65,11 @@ internal object AlchemyShopOpportunities {
                 emptySet(), mapOf(995 to payout), type.xp)
             val quote = ProductionEconomics.quote(recipe, false, operations, Double.MAX_VALUE,
                 materials.keys.associateWith(::owned), budget, prices, mapOf(995 to 1L), allowLoss = !profit)
-                ?: return@mapNotNull null
+                ?.takeIf { it.operations >= MIN_CASTS } ?: return@mapNotNull null
             if (type == AlchemyType.HIGH && !AlchemyPolicy.coversHighAlchemyCost(
                     bot, quote.outputValue, quote.inputValue - prices.getValue(target))) return@mapNotNull null
             ProductionPlan(recipe, false, quote.operations, quote.maximumCoins, quote.maximumUnitPrices,
-                now + RETRY_MILLIS)
+                now + PLAN_MILLIS)
         }.toList()
         return plans.randomOrNull()
     }

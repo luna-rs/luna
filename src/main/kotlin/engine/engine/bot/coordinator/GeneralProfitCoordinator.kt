@@ -103,7 +103,10 @@ object GeneralProfitCoordinator : BotCoordinator {
         if (prioritizeShield) first += { JoinDragonShieldBotScript(bot, 20.minutes).takeIf { JoinDragonShieldBotScript.eligible(bot) } }
         val needsCoins = BotActivityWeights.needsStarterCoins(bot)
         val sell = { MerchantingCoordinator.getSellingScript(bot) }
-        if (needsCoins) first += sell
+        if (needsCoins) {
+            first += GoldAcquisitionCoordinator.jobs(bot, allowRunecrafting)
+            first += sell
+        }
 
         val candidates = mutableListOf<() -> BotScript?>(
             { MerchantStoreBargains.poll(bot)?.let { BuyStoreBargainBotScript(bot, it) } },
@@ -114,7 +117,8 @@ object GeneralProfitCoordinator : BotCoordinator {
                     SellToStoreBotScript(bot).takeIf { it.saleCandidates().isNotEmpty() }
                 else null
             },
-            { DecantPotionBotScript.select(bot, duration, forProfit = true) }
+            { DecantPotionBotScript.select(bot, duration, forProfit = true) },
+            { TelegrabProfit.select(bot, duration) }
         )
         if (allowRunecrafting) candidates += { RunecraftingScriptFactory.highRuneProfitScript(bot, duration) }
         if (!needsCoins) candidates += sell

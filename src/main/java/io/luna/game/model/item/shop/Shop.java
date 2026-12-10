@@ -382,6 +382,11 @@ public final class Shop {
             }
         }
 
+        if (api.bot.BotTypes.isRealBot(player) && player instanceof io.luna.game.model.mob.bot.Bot bot && !bot.isTemporary()) {
+            if (!api.bot.action.trading.BotTradeBuyingPolicy.INSTANCE.allowsEquipmentPurchase(bot, shopItem.getId(), buyAmount) ||
+                    currency == Currency.COINS && !api.bot.action.trading.BotCashBudget.INSTANCE
+                            .allowsPurchase(bot, shopItem.getId(), buyAmount, totalValue, 0L)) return false;
+        }
         Item buyItem = shopItem.withAmount(buyAmount);
         Item currencyItem = new Item(currency.getId(), totalValue);
 
@@ -457,6 +462,15 @@ public final class Shop {
             return items.add(stockItem);
         }
         return false;
+    }
+
+    /**
+     * Quotes the same item form, capacity and payout as a native sale, including notes at specialist shops.
+     */
+    public int quoteSale(int id, int amount) {
+        if (amount < 1 || !computeCanSell(id)) return 0;
+        int stockId = computeStockId(id);
+        return items.hasSpaceFor(new Item(stockId, amount)) ? Math.max(1, computeSellValue(stockId, amount)) : 0;
     }
 
     private boolean canTradeWith(Player player) {
