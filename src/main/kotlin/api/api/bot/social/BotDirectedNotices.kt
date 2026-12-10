@@ -25,8 +25,14 @@ internal object BotDirectedNotices {
     private fun live(player: Player): Boolean = player.state == EntityState.ACTIVE &&
             player.world.getPlayer(player.usernameHash).orElse(null) === player
 
-    fun white(bot: Bot, player: Player, text: String): Boolean =
-        send(bot, player, "@whi@${bot.username}: $text@bla@")
+    fun white(bot: Bot, player: Player, text: String): Boolean {
+        val prefix = "${bot.username}: "
+        val lines = BotNoticeLines.wrap(text, firstPrefix = prefix.length)
+        return lines.isNotEmpty() && lines.withIndex().all { (index, line) ->
+            val label = if (index == 0) prefix else ""
+            send(bot, player, "@whi@$label$line@bla@", "$label$line")
+        }
+    }
 
     fun send(bot: Bot, player: Player, packetText: String, logText: String = packetText,
              allowed: () -> Boolean = { true }): Boolean {

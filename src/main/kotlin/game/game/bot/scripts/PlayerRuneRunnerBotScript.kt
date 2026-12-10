@@ -6,6 +6,7 @@ import api.bot.action.trading.BotTradeRequestStage
 import api.bot.action.trading.RuneRunningTrade
 import api.bot.script.BotScript
 import api.bot.social.BotDirectedNotices
+import api.bot.social.BotNoticeLines
 import api.predef.ext.*
 import engine.bot.coordinator.RuneRunningCoordinator
 import engine.bot.coordinator.RuneRunningCoordinator.BATCH
@@ -71,8 +72,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
         }
         if (shouldEnd() || !canQuote()) return true
 
-        val quote = "${GREETINGS.random()}, you need a runner at $altarName altar or ${TAGS.random()}? I charge ${fee}gp per run."
-        if (!privateMessage(quote)) return true
+        val question = "${GREETINGS.random()}, you need a runner at $altarName altar or ${TAGS.random()}?"
+        if (!privateMessage(question) || !privateMessage("I charge ${fee}gp per run.")) return true
         waitingForReply = true
         BotDirectedNotices.white(bot, player, REPLY_PROMPT)
         waitFor(30.seconds) { shouldEnd() || answer != null }
@@ -158,13 +159,17 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
     fun allowsTradeWith(other: Player): Boolean = trading && player === other && !shouldEnd() && canTradeHere()
 
     private fun privateMessage(text: String): Boolean {
-        if (text.length > 80 || !BotDirectedNotices.canContact(bot, player)) return false
-        val buffer = ByteMessage.raw()
-        return try {
-            StringUtils.packText(text, buffer)
-            sendPrivateChat(bot, player, buffer.getBytes(buffer.content().readableBytes()), text)
-        } finally {
-            buffer.releaseAll()
+        if (!BotDirectedNotices.canContact(bot, player)) return false
+        val prefix = "From ${bot.username}: ".length
+        val lines = BotNoticeLines.wrap(text, firstPrefix = prefix, nextPrefix = prefix)
+        return lines.isNotEmpty() && lines.all { line ->
+            val buffer = ByteMessage.raw()
+            try {
+                StringUtils.packText(line, buffer)
+                sendPrivateChat(bot, player, buffer.getBytes(buffer.content().readableBytes()), line)
+            } finally {
+                buffer.releaseAll()
+            }
         }
     }
 
