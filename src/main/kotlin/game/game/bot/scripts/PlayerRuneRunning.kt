@@ -1,0 +1,89 @@
+package game.bot.scripts
+
+import api.bot.action.trading.BotMarketplace
+import api.bot.social.BotDirectedNotices
+import com.google.common.cache.CacheBuilder
+import engine.bot.coordinator.RuneRunningCoordinator
+import engine.bot.speech.BotChatHandler
+import engine.bot.speech.BotChatMessage
+import game.bot.scripts.trading.TradeBotScript
+import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
+import io.luna.game.model.mob.bot.Bot
+import io.luna.game.task.Task
+import java.util.concurrent.TimeUnit
+
+/**
+ * Reserves player-hired runners and routes replies to their individual offers on the game thread.
+ *
+ * @author lare96
+ */
+internal object PlayerRuneRunning : BotChatHandler {
+    private const val MAX_RUNNERS = 3
+    const val COMBAT_LIMIT = 40
+
+    private val byBot = HashMap<Long, PlayerRuneRunnerBotScript>()
+    private val cooldowns = CacheBuilder.newBuilder().expireAfterWrite(15, TimeUnit.MINUTES)
+        .build<Pair<Long, Long>, Unit>()
+
+    override fun handle(message: BotChatMessage): Boolean {
+        val player = message.speaker
+        if (player.isBot || !BotDirectedNotices.acceptsTradingRequests(player)) return false
+        val altar = PlayerRuneRunningTerms.parse(message.text) ?: return false
+        val market = BotMarketplace.entries.firstOrNull { it.contains(player.position) } ?: return false
+        if (byBot.values.count { it.player.usernameHash == player.usernameHash } >= MAX_RUNNERS) return true
+        val runner = message.hearers.firstOrNull { bot ->
+            bot.combatLevel < COMBAT_LIMIT && RuneRunningCoordinator.runnerEligible(bot, altar) &&
+                    market.contains(bot.position) && bot.usernameHash !in byBot && !bot.isMuted &&
+                    cooldowns.getIfPresent(bot.usernameHash to player.usernameHash) == null &&
+                    tradeResponder(bot, player) && canExchangeMessages(bot, player)
+        } ?: return true
+
+        val script = PlayerRuneRunnerBotScript(runner, player, altar)
+        byBot[runner.usernameHash] = script
+        runner.scriptStack.pushHead(script)
+        runner.world.schedule(object : Task(1) {
+            override fun execute() {
+                if (byBot[runner.usernameHash] !== script) {
+                    cancel()
+                } else if (script.shouldEnd()) {
+                    release(script)
+                    runner.scriptStack.discard(script)
+                    cancel()
+                }
+            }
+        })
+        return true
+    }
+
+    private fun tradeResponder(bot: Bot, player: Player): Boolean =
+        TradeBotScript.reactiveReady(bot, player) &&
+                !bot.scriptStack.containsActive(RuneRunnerBotScript::class.java) &&
+                !bot.scriptStack.containsActive(RuneCrafterBotScript::class.java) &&
+                !bot.scriptStack.containsActive(RuneRunningWaitBotScript::class.java)
+
+    private fun canExchangeMessages(bot: Bot, player: Player): Boolean =
+        BotDirectedNotices.canContact(bot, player) && when (bot.privacyOptions.privateChat) {
+            PrivacyMode.OFF -> false
+            PrivacyMode.FRIENDS -> player.usernameHash in bot.friends
+            else -> true
+        }
+
+    fun reply(player: Player, recipient: Player, text: String) {
+        val script = byBot[recipient.usernameHash] ?: return
+        if (script.bot === recipient && script.player === player) script.reply(text)
+    }
+
+    fun allowsTrade(bot: Player, other: Player): Boolean {
+        val script = byBot[bot.usernameHash] ?: return true
+        return script.bot !== bot || script.allowsTradeWith(other)
+    }
+
+    fun penalize(script: PlayerRuneRunnerBotScript) {
+        cooldowns.put(script.bot.usernameHash to script.player.usernameHash, Unit)
+    }
+
+    fun release(script: PlayerRuneRunnerBotScript) {
+        byBot.remove(script.bot.usernameHash, script)
+    }
+}

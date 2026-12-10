@@ -6,6 +6,7 @@ import api.bot.social.CombatCampBehavior
 import api.bot.boss.BossRecruitment
 import api.bot.boss.BossOutingSpeechPool
 import api.bot.action.trading.PlayerTradeAdvertisementMarket
+import game.bot.scripts.PlayerRuneRunning
 import io.luna.game.event.impl.ChatEvent
 import io.luna.game.event.impl.CombatDamageReceivedEvent
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerLaunchEvent
@@ -32,6 +33,7 @@ BotReactions.reactToOtherLevelUp()
 // Bots answer price checks in public chat, and ask them at the markets. Questions about monsters come first, as
 // "how much do hill giants hit" starts like a price check. Questions about a bot's past come before them too, as
 // "whats ur best drop" starts like one as well.
+BotChatRouter.add(PlayerRuneRunning)
 BotChatRouter.add(PlayerTradeAdvertisementMarket.live)
 BotChatRouter.add(BotMonsterQuestions)
 BotChatRouter.add(BotSelfQuestions)

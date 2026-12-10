@@ -36,6 +36,8 @@ ShopHandler.create("Karamja General Store") {
     }
 }
 
+world.shops.get("Karamja General Store").setUnnotesStock(setOf(1436, 7936))
+
 listOf(532, 533).forEach { id ->
     npc1(id) { GeneralStore.greet(plr, id, "Karamja General Store") }
 }

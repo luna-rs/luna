@@ -1,6 +1,7 @@
 package engine.player.chat
 
 import api.predef.*
+import game.bot.scripts.PlayerRuneRunning
 import io.luna.game.event.EventPriority
 import io.luna.game.event.impl.PrivateChatEvent
 
@@ -9,6 +10,8 @@ import io.luna.game.event.impl.PrivateChatEvent
  */
 on(PrivateChatEvent::class, EventPriority.HIGH) {
     world.getPlayer(name).ifPresent {
-        sendPrivateChat(plr, it, message, unpackedMessage)
+        if (sendPrivateChat(plr, it, message, unpackedMessage)) {
+            PlayerRuneRunning.reply(plr, it, unpackedMessage)
+        }
     }
 }

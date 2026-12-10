@@ -252,7 +252,7 @@ class TradeBotScript(bot: Bot,
         /**
          * Rejects busy listeners before resolving ownership goals, item valuations or trade-screen plans.
          */
-        private fun reactiveReady(bot: Bot, seller: Player): Boolean =
+        internal fun reactiveReady(bot: Bot, seller: Player): Boolean =
             bot.isRealBot() && !seller.isRealBot() && bot.state == EntityState.ACTIVE &&
                 seller.state == EntityState.ACTIVE && ActionSafety.NON_COMBAT.allows(bot) &&
                 bot.combat.target == null && bot.reflex.activeReflex == null && !bot.inWilderness() &&

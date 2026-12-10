@@ -2,6 +2,7 @@ package engine.trade
 
 import api.bot.action.trading.BotTradeManager.tradeRequests
 import api.predef.*
+import game.bot.scripts.PlayerRuneRunning
 import game.bot.scripts.trading.TradeBotScript
 import game.player.Messages
 import io.luna.game.event.impl.PlayerClickEvent.PlayerFourthClickEvent
@@ -17,6 +18,8 @@ on(PlayerFourthClickEvent::class, InteractionPolicy.STANDARD_SIZE_BIF)
     .then {
         when {
             plr.isEventBot || targetPlr.isEventBot -> plr.sendMessage("Event bots cannot trade.")
+            !PlayerRuneRunning.allowsTrade(plr, targetPlr) || !PlayerRuneRunning.allowsTrade(targetPlr, plr) ->
+                plr.sendMessage(Messages.busy(targetPlr))
             !targetPlr.canStartTrade() -> plr.sendMessage(Messages.busy(targetPlr))
             !plr.canStartTrade() -> plr.sendMessage(Messages.busy())
             // The target can move between reaching them and running this listener.

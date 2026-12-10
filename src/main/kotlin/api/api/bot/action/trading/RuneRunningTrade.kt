@@ -8,6 +8,7 @@ import engine.trade.OfferTradeInterface
 import engine.trade.tradingWith
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
+import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
@@ -22,7 +23,11 @@ object RuneRunningTrade {
 
     suspend fun exchange(bot: Bot, other: Bot, give: List<Item>, receive: List<Item>,
                          onPaid: () -> Unit = {}, canContinue: () -> Boolean): Boolean =
-        give.isNotEmpty() && receive.isNotEmpty() && ExactBotTrade.exchange(bot, other, give, receive, onPaid, canContinue)
+        give.isNotEmpty() && receive.isNotEmpty() && ExactBotTrade.exchange(bot, other, give, receive, onPaid, canContinue = canContinue)
+
+    internal suspend fun deliver(bot: Bot, player: Player, stage: BotTradeOfferStage, essence: Item,
+                                 fee: Item, canContinue: () -> Boolean): Boolean =
+        ExactBotTrade.exchange(bot, player, listOf(essence), listOf(fee), canContinue = canContinue, opened = stage)
 }
 
 /**
@@ -56,8 +61,9 @@ internal object ExactBotTrade {
      * Checks the current partnership, exact baskets and both inventory capacities at native settlement.
      * The two participating scripts send their own request, offer and acceptance actions.
      */
-    suspend fun exchange(bot: Bot, other: Bot, give: List<Item>, receive: List<Item>,
-                         onPaid: () -> Unit = {}, canContinue: () -> Boolean): Boolean {
+    suspend fun exchange(bot: Bot, other: Player, give: List<Item>, receive: List<Item>,
+                         onPaid: () -> Unit = {}, opened: BotTradeOfferStage? = null,
+                         canContinue: () -> Boolean): Boolean {
         if (bot === other || (give.isEmpty() && receive.isEmpty())) return false
         val outgoing = quantities(give) ?: return false
         if (quantities(receive) == null || outgoing.any { (id, amount) ->
@@ -65,13 +71,14 @@ internal object ExactBotTrade {
             }) return false
 
         fun ready() = bot.state == EntityState.ACTIVE && other.state == EntityState.ACTIVE &&
-            ActionSafety.NON_COMBAT.allows(bot) && ActionSafety.NON_COMBAT.allows(other) && canContinue()
+            ActionSafety.NON_COMBAT.allows(bot) &&
+            (if (other is Bot) ActionSafety.NON_COMBAT.allows(other) else other.isAlive) && canContinue()
         var offer: OfferTradeInterface? = null
         var success = false
         try {
             success = withTimeoutOrNull(75.seconds) {
                 if (!ready()) return@withTimeoutOrNull false
-                val stage = BotTradeRequestStage(bot, other).sendAndAwait(::ready)
+                val stage = opened ?: BotTradeRequestStage(bot, other).sendAndAwait(::ready)
                     ?: return@withTimeoutOrNull false
                 val screen = bot.overlays[OfferTradeInterface::class]
                     ?: return@withTimeoutOrNull false

@@ -39,7 +39,6 @@ object RuneRunningCoordinator : BotCoordinator {
     const val COINS = 995
     const val NATURE_FARE = 60
     internal const val MAX_RUNNERS = 3
-    internal const val MAX_TRIPS_PER_RUNNER = 3
     private const val PURE_ESSENCE = 7936
     private const val MAX_HOSTS = 4
     private const val MAX_REQUESTS = 8
@@ -500,7 +499,7 @@ object RuneRunningCoordinator : BotCoordinator {
 
     private fun reserve(runner: RuneRunnerBotScript, host: Host, now: Long) {
         val share = (host.terms.loads / host.terms.capacity).coerceAtLeast(1)
-        val loads = minOf(freeLoads(host), share, MAX_TRIPS_PER_RUNNER - runner.paidTrips)
+        val loads = minOf(freeLoads(host), share)
         val partnership = Partnership(runner, host, tripDeadline(host.route, now), loads)
         host.partnerships[runner.bot] = partnership
         partnerships[runner.bot] = partnership
@@ -520,7 +519,7 @@ object RuneRunningCoordinator : BotCoordinator {
         val bot = runner.bot
         val route = Route(runner.altar, runner.essenceId)
         val now = System.currentTimeMillis()
-        if (!canRun(bot, route) || runner.paidTrips >= MAX_TRIPS_PER_RUNNER) return false
+        if (!canRun(bot, route)) return false
         val existing = partnerships[bot]
         if (existing != null) return existing.runner === runner && existing.expires > now && existing.loads > 0
         val host = chooseHost(bot, route, runner.minimumFee, now) ?: return false
@@ -530,10 +529,20 @@ object RuneRunningCoordinator : BotCoordinator {
 
     internal fun hasWork(runner: RuneRunnerBotScript): Boolean {
         val lease = partnerships[runner.bot]?.takeIf { it.runner === runner } ?: return false
-        return lease.loads > 0 && System.currentTimeMillis() < lease.expires &&
-            lease.host.script.bot.scriptStack.current() === lease.host.script &&
-            lease.host.script.bot.state == EntityState.ACTIVE && lease.host.script.bot.isAlive
+        val host = lease.host
+        if (System.currentTimeMillis() >= lease.expires || host.script.bot.scriptStack.current() !== host.script ||
+            host.script.bot.state != EntityState.ACTIVE || !host.script.bot.isAlive) return false
+        if (lease.loads == 0) lease.loads = freeLoads(host).coerceIn(0, 1)
+        return lease.loads > 0
     }
+
+    internal fun partnerWithinLimit(runner: RuneRunnerBotScript): Boolean =
+        partnerships[runner.bot]?.takeIf { it.runner === runner }?.host?.script?.limitReached() == false
+
+    internal fun partnerWithinLimit(crafter: RuneCrafterBotScript): Boolean =
+        hosts[crafter.bot]?.takeIf { it.script === crafter }?.partnerships?.values?.any {
+            System.currentTimeMillis() < it.expires && !it.runner.limitReached()
+        } == true
 
     internal fun serving(script: RuneCrafterBotScript): Boolean {
         val host = hosts[script.bot]?.takeIf { it.script === script } ?: return false

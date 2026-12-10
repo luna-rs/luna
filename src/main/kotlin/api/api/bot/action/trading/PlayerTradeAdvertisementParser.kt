@@ -4,7 +4,7 @@ import api.bot.action.trading.PlayerTradeAdvertisement.Price
 import api.bot.action.trading.PlayerTradeAdvertisement.PriceBasis
 import api.bot.action.trading.PlayerTradeAdvertisement.Direction
 import java.math.BigDecimal
-import java.util.Locale
+import api.bot.social.BotRequestWords
 
 /**
  * Reads public buying and selling advertisements once, leaving live trade validation to the marketplace.
@@ -27,16 +27,15 @@ class PlayerTradeAdvertisementParser(private val resolveItems: (String) -> IntAr
      */
     companion object {
 
-        private const val MAX_MESSAGE_LENGTH = 256
         private const val MAX_ADVERTISEMENT_OFFERS = 64
         private const val MAX_EQUIPMENT_REQUEST_ITEMS = 32
         private const val NUMBER_TOKEN = "[+-]?(?:\\d[\\d,.]*|\\.\\d+)[km]?"
         private const val CURRENCY = "(?:gp|g|coins?)"
         private const val EACH = "(?:ea\\.?|each|per\\s+(?:item|unit|piece)|/\\s*(?:ea|each|item))"
         private const val TOTAL = "(?:total|for\\s+(?:the\\s+)?(?:lot|stack|bundle|all)|for\\s+all)"
-        private val SELLING = Regex("""^(?:selling|sell|wts|s)(?:\s*[:>]\s*|\s*-(?=\s*[a-z])\s*|\s+)""")
-        private val BUYING = Regex("""^(?:buying|buy|wtb|b)(?:\s*[:>]\s*|\s*-(?=\s*[a-z])\s*|\s+)""")
-        private val SPACES = Regex("""\s+""")
+        private const val PREFIX_SEPARATOR = """(?:\s*[:>]\s*|\s*-(?=\s*[a-z])\s*|\s+)"""
+        private val SELLING = BotRequestWords.prefix(PREFIX_SEPARATOR, "selling", "sell", "wts", "s")
+        private val BUYING = BotRequestWords.prefix(PREFIX_SEPARATOR, "buying", "buy", "wtb", "b")
         private val SEPARATORS = Regex("""(?<!\d),|,(?!\d)|\s*;\s*""")
         private val CONJUNCTIONS = Regex("""\s+and\s+|\s*&\s*""")
         private val NUMBER = Regex("""(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[km]?""")
@@ -62,8 +61,7 @@ class PlayerTradeAdvertisementParser(private val resolveItems: (String) -> IntAr
      * A recognized but empty sale returns an empty list; unrelated chat returns `null`.
      */
     fun parseAdvertisement(text: String, allowed: () -> Boolean = { true }): List<PlayerTradeAdvertisement>? {
-        if (text.length > MAX_MESSAGE_LENGTH || text.any { it == '\n' || it == '\r' }) return null
-        val normalized = text.lowercase(Locale.ROOT).trim().replace(SPACES, " ")
+        val normalized = BotRequestWords.normalize(text) ?: return null
         val direction = if (SELLING.containsMatchIn(normalized)) Direction.SELL else Direction.BUY
         val prefix = (if (direction == Direction.SELL) SELLING else BUYING).find(normalized) ?: return null
         if (!allowed()) return null
@@ -87,7 +85,7 @@ class PlayerTradeAdvertisementParser(private val resolveItems: (String) -> IntAr
         if (offer.direction != Direction.BUY || offer.itemIds.isNotEmpty()) return listOf(offer)
         val members = resolveEquipmentRequests(offer.itemName) ?: return listOf(offer)
         if (members.size > MAX_EQUIPMENT_REQUEST_ITEMS) return emptyList()
-        if (offer.price != null && offer.price.basis != PriceBasis.EACH) return emptyList()
+        if (offer.price?.let { it.basis != PriceBasis.EACH } == true) return emptyList()
         return members.map { (id, name) ->
             offer.copy(itemName = name, itemIds = setOf(id), quantity = offer.quantity ?: 1)
         }

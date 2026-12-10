@@ -1,0 +1,191 @@
+package game.bot.scripts
+
+import api.bot.Suspendable.delay
+import api.bot.Suspendable.waitFor
+import api.bot.action.trading.BotTradeRequestStage
+import api.bot.action.trading.RuneRunningTrade
+import api.bot.script.BotScript
+import api.bot.social.BotDirectedNotices
+import api.predef.ext.*
+import engine.bot.coordinator.RuneRunningCoordinator
+import engine.bot.coordinator.RuneRunningCoordinator.BATCH
+import engine.bot.coordinator.RuneRunningCoordinator.COINS
+import engine.player.chat.sendPrivateChat
+import engine.trade.ConfirmTradeInterface
+import engine.trade.OfferTradeInterface
+import engine.trade.tradingWith
+import game.skill.runecrafting.enterAltar.Altar
+import io.luna.game.model.item.GroundItem
+import io.luna.game.model.item.Item
+import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
+import io.luna.game.model.mob.bot.Bot
+import io.luna.net.codec.ByteMessage
+import io.luna.util.StringUtils
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Runs a single, session-local paid arrangement with one real player.
+ *
+ * @author lare96
+ */
+internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private val altar: Altar) : BotScript(bot) {
+    private companion object {
+        val GREETINGS = listOf("Yo", "Hey", "Sup", "Hi", "Howdy", "Yoooo", "Lol", "Hiii", "Heyyy")
+        val TAGS = listOf("no", "nah", "nahh", "not", "nott", "nope", "naa", "na")
+        const val REPLY_PROMPT = "Please respond yes or no. I'll wait 30 seconds."
+        const val REMOVED = "You removed me as a friend, so I'll assume you don't need my services anymore."
+    }
+
+    private val altarName = altar.name.lowercase().replaceFirstChar { it.uppercaseChar() }
+    private val supplies = RuneRunningSupplies(bot, altar, RuneRunningCoordinator.essence(altar))
+    private val accessItem = supplies.ownedAccessItem()
+    private val inside = accessItem != null
+    private val fee = bot.personality.let { PlayerRuneRunningTerms.quote(altar, it.kindness, it.intelligence, inside) }
+    private var waitingForReply = false
+    private var answer: Boolean? = null
+    private var arrived = false
+    private var met = false
+    private var trading = false
+    private var removalNotified = false
+
+    override val actionSafety = ActionSafety.NONE
+    override val allowsCombatResponse = false
+
+    override fun allowsLoot(item: GroundItem): Boolean = false
+
+    override suspend fun init(resumed: Boolean): Boolean {
+        if (resumed || shouldEnd()) return true
+        if (!canQuote()) {
+            val message = "If you would like me to be a rune runner for you at $altarName altar, please add me as a friend."
+            val privacy = if (player.privacyOptions.privateChat == PrivacyMode.OFF) {
+                " Set Private chat to Friends or On."
+            } else ""
+            if (!BotDirectedNotices.white(bot, player, "$message$privacy I'll wait 30 seconds.")) return true
+            if (!waitFor(30.seconds) { shouldEnd() || canQuote() }) {
+                PlayerRuneRunning.penalize(this)
+                return true
+            }
+        }
+        if (shouldEnd() || !canQuote()) return true
+
+        val quote = "${GREETINGS.random()}, you need a runner at $altarName altar or ${TAGS.random()}? I charge ${fee}gp per run."
+        if (!privateMessage(quote)) return true
+        waitingForReply = true
+        BotDirectedNotices.white(bot, player, REPLY_PROMPT)
+        waitFor(30.seconds) { shouldEnd() || answer != null }
+        if (shouldEnd()) return true
+        if (answer != true) {
+            PlayerRuneRunning.penalize(this)
+            return true
+        }
+
+        return !supplies.prepare(accessItem, acquire = true, canContinue = { !shouldEnd() })
+    }
+
+    override suspend fun run(): Boolean {
+        if (shouldEnd() || !supplies.walkToAltar(inside) || shouldEnd()) return true
+        if (!arrived) {
+            arrived = true
+            val message = "I'm here at the $altarName altar."
+            if (!privateMessage(message)) BotDirectedNotices.white(bot, player, message)
+            if (!waitFor(10.minutes) { shouldEnd() || playerAtAltar() } || shouldEnd()) return true
+            met = true
+        }
+
+        while (!shouldEnd() && !canTradeHere()) delay(2.seconds)
+        if (shouldEnd()) return true
+        trading = true
+        try {
+            val stage = withTimeoutOrNull(10.minutes) {
+                while (!shouldEnd()) {
+                    if (canTradeHere()) {
+                        val trade = BotTradeRequestStage(bot, player).sendAndAwait { !shouldEnd() && canTradeHere() }
+                        if (trade != null) return@withTimeoutOrNull trade
+                    }
+                    delay(2.seconds)
+                }
+                null
+            } ?: return true
+
+            val paid = RuneRunningTrade.deliver(bot, player, stage, Item(supplies.essenceId, BATCH), Item(COINS, fee)) {
+                !shouldEnd() && canTradeHere()
+            }
+            if (!paid) {
+                delay(5.seconds)
+                return shouldEnd()
+            }
+        } finally {
+            trading = false
+            closeTrade()
+        }
+        return shouldEnd() || !supplies.nextLoad()
+    }
+
+    private fun canQuote(): Boolean = bot.usernameHash in player.friends &&
+            player.privacyOptions.privateChat != PrivacyMode.OFF
+
+    private fun playerAtAltar(): Boolean = PlayerRuneRunningTerms.atAltar(altar, player.position)
+
+    private fun canTradeHere(): Boolean =
+        if (inside) PlayerRuneRunningTerms.inside(altar, player.position)
+        else PlayerRuneRunningTerms.outside(altar, player.position)
+
+    fun shouldEnd(): Boolean {
+        if (!BotDirectedNotices.canContact(bot, player) || !BotDirectedNotices.acceptsTradingRequests(player) ||
+            !player.isAlive || bot.combatLevel >= PlayerRuneRunning.COMBAT_LIMIT || !bot.isAlive || bot.combat.inCombat()) return true
+        if (waitingForReply && bot.usernameHash !in player.friends) {
+            if (!removalNotified) {
+                removalNotified = true
+                BotDirectedNotices.white(bot, player, REMOVED)
+            }
+            return true
+        }
+        if (answer == false) {
+            PlayerRuneRunning.penalize(this)
+            return true
+        }
+        if (arrived && playerAtAltar()) met = true
+        return met && !playerAtAltar()
+    }
+
+    fun reply(text: String) {
+        if (waitingForReply && answer == null && !shouldEnd()) answer = PlayerRuneRunningTerms.answer(text)
+    }
+
+    fun allowsTradeWith(other: Player): Boolean = trading && player === other && !shouldEnd() && canTradeHere()
+
+    private fun privateMessage(text: String): Boolean {
+        if (text.length > 80 || !BotDirectedNotices.canContact(bot, player)) return false
+        val buffer = ByteMessage.raw()
+        return try {
+            StringUtils.packText(text, buffer)
+            sendPrivateChat(bot, player, buffer.getBytes(buffer.content().readableBytes()), text)
+        } finally {
+            buffer.releaseAll()
+        }
+    }
+
+    private fun closeTrade() {
+        if (bot.overlays[OfferTradeInterface::class]?.other === player ||
+            bot.overlays[ConfirmTradeInterface::class]?.offer?.other === player) bot.overlays.closeWindows()
+        if (bot.tradingWith == player.index) bot.tradingWith = -1
+        if (player.tradingWith == bot.index) player.tradingWith = -1
+    }
+
+    override fun paused() {
+        bot.navigator.cancel()
+        bot.walking.clear()
+    }
+
+    override suspend fun finish() {
+        PlayerRuneRunning.release(this)
+        closeTrade()
+        bot.navigator.cancel()
+        bot.walking.clear()
+    }
+
+    override fun snapshot() = null
+}

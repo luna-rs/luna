@@ -3,6 +3,7 @@ package api.bot.action.trading
 import api.bot.GameCoroutineScope
 import api.bot.script.BotScript.ActionSafety
 import api.bot.isRealBot
+import api.bot.social.BotDirectedNotices
 import api.bot.action.trading.PlayerTradeAdvertisementPayment.Plan
 import api.bot.action.trading.PlayerTradeAdvertisementPolicy.Quote
 import api.bot.script.BotScript
@@ -164,7 +165,7 @@ internal class PlayerTradeAdvertisementMarket(
 
     override fun handle(message: BotChatMessage): Boolean {
         val player = message.speaker
-        if (player.isRealBot() || player.state != EntityState.ACTIVE ||
+        if (!BotDirectedNotices.acceptsTradingRequests(player) || player.isRealBot() || player.state != EntityState.ACTIVE ||
             player.world.getPlayer(player.usernameHash).orElse(null) !== player) return false
         val offers = parser.parseAdvertisement(message.text) { allowsTradeAt(player) } ?: return false
         prune()

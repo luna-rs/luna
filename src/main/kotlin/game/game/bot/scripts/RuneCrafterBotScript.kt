@@ -57,8 +57,10 @@ class RuneCrafterBotScript(bot: Bot, data: CrafterData) : BotScript(bot), Social
 
     override fun canSocialize(): Boolean = delivery?.dialogue?.canSocialize(bot) == true
 
-    private fun ending(): Boolean = System.currentTimeMillis() >= deadline ||
-        !RuneRunningCoordinator.crafterEligible(bot, route)
+    internal fun limitReached(): Boolean = System.currentTimeMillis() >= deadline
+
+    private fun ending(): Boolean = !RuneRunningCoordinator.crafterEligible(bot, route) ||
+            limitReached() && !RuneRunningCoordinator.partnerWithinLimit(this)
 
     override suspend fun init(resumed: Boolean): Boolean {
         if (resumed || ending()) return true

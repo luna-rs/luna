@@ -1,24 +1,17 @@
 package game.bot.scripts
 
 import api.bot.Suspendable.delay
-import api.bot.action.BotActionHandler.Companion.WEB_WALK_ATTEMPTS
 import api.bot.action.trading.RuneRunningTrade
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.social.SocialBotScript
-import api.bot.webwalk.plan.BankAccess
-import api.bot.zone.Zone
-import api.predef.*
 import com.google.gson.JsonObject
 import engine.bot.coordinator.RuneRunningCoordinator
 import engine.bot.coordinator.RuneRunningCoordinator.BATCH
-import engine.bot.coordinator.RuneRunningCoordinator.COINS
 import engine.bot.coordinator.RuneRunningCoordinator.Route
 import game.skill.runecrafting.enterAltar.Altar
 import io.luna.game.model.item.GroundItem
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.varp.PersistentVarp
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -38,6 +31,7 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
     internal val minimumFee = maxOf(data.minimumFee, RuneRunningCoordinator.fare(altar) + 1)
     internal var paidTrips = data.paidTrips
     private val route = Route(altar, essenceId)
+    private val supplies = RuneRunningSupplies(bot, altar, essenceId)
     private val deadline = data.deadline
     private var introducedHost = data.introducedHost
     private var prepared = false
@@ -71,9 +65,12 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
         return false
     }
 
-    private fun ending(): Boolean = System.currentTimeMillis() >= deadline ||
-        !RuneRunningCoordinator.runnerLevelEligible(bot) ||
-        introductory && (bot.combatLevel >= 50 || !bot.preferences.runeRunning.isIntroductory)
+    internal fun limitReached(): Boolean = System.currentTimeMillis() >= deadline ||
+            introductory && !bot.preferences.runeRunning.isIntroductory
+
+    private fun ending(): Boolean = !RuneRunningCoordinator.runnerLevelEligible(bot) ||
+            introductory && bot.combatLevel >= 50 ||
+            limitReached() && !RuneRunningCoordinator.partnerWithinLimit(this)
 
     override suspend fun run(): Boolean {
         bot.combat.target = null
@@ -93,13 +90,10 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
             return true
         }
         if (!prepared) {
-            if (!pack()) return failedAttempt()
+            if (!supplies.prepare(null, acquire = false) { !ending() }) return failedAttempt()
             prepared = true
         }
-        val reached = withTimeoutOrNull(RuneRunningCoordinator.tripTimeout(altar)) {
-            handler.webWalkTo(altar.exit, radius = 2, attempts = WEB_WALK_ATTEMPTS,
-                bank = BankAccess.NONE, fallback = false)
-        } == true
+        val reached = supplies.walkToAltar(inside = false)
         if (!reached || !isActionSafe(ActionSafety.NON_COMBAT)) return failedAttempt()
 
         val agreement = withTimeoutOrNull(2.minutes) {
@@ -125,27 +119,12 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
         }
         if (!agreement.paid) return failedAttempt()
         failures = 0
-        prepared = false
+        if (ending() || !RuneRunningCoordinator.hasWork(this) || !supplies.nextLoad()) {
+            bankEarnings()
+            return true
+        }
         return false
     }
-
-    private suspend fun pack(): Boolean = withTimeoutOrNull(RuneRunningCoordinator.tripTimeout(altar)) {
-        val previous = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-        try {
-            if (!isActionSafe(ActionSafety.NON_COMBAT) || !openBank() ||
-                !handler.banking.depositInventory() || !handler.equipment.unequipAll() ||
-                !handler.banking.depositInventory()) return@withTimeoutOrNull false
-            handler.banking.clickBankingMode(false)
-            val fare = RuneRunningCoordinator.fare(altar)
-            if (fare > 0 && !handler.banking.withdraw(Item(COINS, fare))) return@withTimeoutOrNull false
-            if (!handler.banking.withdraw(Item(essenceId, BATCH)) ||
-                bot.inventory.computeAmountForId(essenceId) != BATCH) return@withTimeoutOrNull false
-        } finally {
-            if (bot.bank.isOpen) handler.banking.clickBankingMode(previous != 0)
-            bot.overlays.closeWindows()
-        }
-        isActionSafe(ActionSafety.NON_COMBAT)
-    } == true
 
     private suspend fun failedAttempt(): Boolean {
         prepared = prepared && bot.inventory.computeAmountForId(essenceId) == BATCH
@@ -161,19 +140,11 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
         if (!isActionSafe(ActionSafety.NON_COMBAT)) return
         withTimeoutOrNull(2.minutes) {
             try {
-                if (openBank()) handler.banking.depositInventory()
+                if (supplies.openBank()) handler.banking.depositInventory()
             } finally {
                 bot.overlays.closeWindows()
             }
         }
-    }
-
-    private suspend fun openBank(): Boolean {
-        if (bot.bank.isOpen) return true
-        if (altar == Altar.NATURE && !handler.webWalkTo(Zone.DRAYNOR, bank = BankAccess.NONE, fallback = false))
-            return false
-        val bank = handler.webWalkToNearestBank(attempts = WEB_WALK_ATTEMPTS, fallback = false) ?: return false
-        return handler.banking.open(bank)
     }
 
     override fun paused() {
@@ -218,7 +189,7 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
             introductory = data.get("introductory")?.asBoolean ?: false
             deadline = data.get("deadline")?.asLong ?: 0L
             minimumFee = data.get("minimumFee")?.asInt ?: 1
-            paidTrips = (data.get("paidTrips")?.asInt ?: 0).coerceIn(0, RuneRunningCoordinator.MAX_TRIPS_PER_RUNNER)
+            paidTrips = (data.get("paidTrips")?.asInt ?: 0).coerceAtLeast(0)
             introducedHost = data.get("introducedHost")?.takeUnless { it.isJsonNull }?.asString
         }
 

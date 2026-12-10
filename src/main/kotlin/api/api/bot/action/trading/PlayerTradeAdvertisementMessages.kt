@@ -1,14 +1,9 @@
 package api.bot.action.trading
 
-import api.bot.isRealBot
-import io.luna.game.model.EntityState
+import api.bot.social.BotDirectedNotices
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
 import io.luna.game.model.mob.bot.Bot
-import io.luna.net.msg.out.GameChatboxMessageWriter
-import io.luna.util.StringUtils
-import io.luna.util.logging.LoggingSettings.FileOutputType
-import java.nio.charset.StandardCharsets
 
 /**
  * Delivers directed bot trade notices through the game-message packet on the game thread.
@@ -47,24 +42,9 @@ object PlayerTradeAdvertisementMessages {
      * @return Whether the notice was queued without truncation to the current human recipient.
      */
     fun notice(bot: Bot, recipient: Player, text: String): Boolean {
-        if (text.isBlank() || !bot.isRealBot() || recipient.isRealBot()) return false
-        val senderHash = bot.usernameHash
-        val recipientHash = recipient.usernameHash
-        if (bot === recipient || senderHash == recipientHash || bot.state != EntityState.ACTIVE ||
-            recipient.state != EntityState.ACTIVE) return false
-        val world = bot.world
-        if (world.getPlayer(senderHash).orElse(null) !== bot ||
-            world.getPlayer(recipientHash).orElse(null) !== recipient ||
-            !allowsTrade(bot, recipient) || recipientHash in bot.ignores ||
-            senderHash in recipient.ignores) return false
-
-        val message = "${bot.username}:$text:tradeinfo:"
-        if (message.toByteArray(StandardCharsets.ISO_8859_1).size + 1 > 255 || '\n' in message) return false
-        recipient.queue(GameChatboxMessageWriter(message))
-        FileOutputType.CHAT.level?.let { level ->
-            FileOutputType.CHAT.logger.log(level, "{} --> {}: {}", bot.username,
-                StringUtils.decodeFromBase37(recipientHash), text)
-        }
-        return true
+        return text.isNotBlank() &&
+                BotDirectedNotices.send(bot, recipient, "${bot.username}:$text:tradeinfo:", text) {
+                    allowsTrade(bot, recipient)
+                }
     }
 }

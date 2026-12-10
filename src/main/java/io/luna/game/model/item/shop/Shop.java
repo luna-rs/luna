@@ -312,6 +312,18 @@ public final class Shop {
     private boolean generalStore;
 
     /**
+     * Base item IDs stocked loose when sold in noted form.
+     */
+    private Set<Integer> unnotesStock = Set.of();
+
+    /**
+     * Configures which sold notes this shop adds to its loose stock.
+     */
+    public void setUnnotesStock(Set<Integer> ids) {
+        unnotesStock = Set.copyOf(ids);
+    }
+
+    /**
      * Whether this shop supports supplemental bot shopping.
      */
     public boolean isGeneralStore() {
@@ -382,11 +394,7 @@ public final class Shop {
             }
         }
 
-        if (api.bot.BotTypes.isRealBot(player) && player instanceof io.luna.game.model.mob.bot.Bot bot && !bot.isTemporary()) {
-            if (!api.bot.action.trading.BotTradeBuyingPolicy.INSTANCE.allowsEquipmentPurchase(bot, shopItem.getId(), buyAmount) ||
-                    currency == Currency.COINS && !api.bot.action.trading.BotCashBudget.INSTANCE
-                            .allowsPurchase(bot, shopItem.getId(), buyAmount, totalValue, 0L)) return false;
-        }
+        if (!allowsPurchase(player, shopItem.getId(), buyAmount, totalValue, 0L)) return false;
         Item buyItem = shopItem.withAmount(buyAmount);
         Item currencyItem = new Item(currency.getId(), totalValue);
 
@@ -473,6 +481,56 @@ public final class Shop {
         return items.hasSpaceFor(new Item(stockId, amount)) ? Math.max(1, computeSellValue(stockId, amount)) : 0;
     }
 
+    /**
+     * Uses the native sale and purchase at their current prices as one game-thread action.
+     * Checks both legs up front so another shopper cannot buy the released stock in between.
+     */
+    public boolean unnote(Player player, int notedId, int amount) {
+        Inventory inventory = player.getInventory();
+        int noteIndex = inventory.computeIndexForId(notedId);
+        if (amount <= 0 || noteIndex < 0 || !canTradeWith(player) || !computeCanSell(inventory.get(noteIndex)) ||
+                inventory.get(noteIndex).getAmount() < amount || inventory.get(noteIndex).isDynamic()) {
+            return false;
+        }
+
+        int id = computeStockId(notedId);
+        Item load = new Item(id, amount);
+        if (id == notedId || !unnotesStock.contains(id) || !items.hasSpaceFor(load)) {
+            return false;
+        }
+        int stockIndex = items.computeIndexForId(id);
+        int stock = stockIndex < 0 ? 0 : items.computeAmountForIndex(stockIndex);
+        if (stockIndex < 0) {
+            stockIndex = items.getNextFreeIndex();
+        }
+        int funds = inventory.computeAmountForId(currency.getId());
+        int proceeds = Math.max(1, computeSellValue(id, amount));
+        int spacesAfterSale = inventory.computeRemainingSize();
+        if (inventory.get(noteIndex).getAmount() == amount) {
+            spacesAfterSale++;
+        }
+        if (funds == 0) {
+            spacesAfterSale--;
+        }
+        if (stockIndex < 0 || inventory.computeSpaceFor(load) > spacesAfterSale ||
+                !inventory.hasSpaceFor(new Item(currency.getId(), proceeds)) ||
+                (long) funds + proceeds > Integer.MAX_VALUE || (long) stock + amount > Integer.MAX_VALUE) {
+            return false;
+        }
+        int cost = computeBuyValue(load, stockIndex, amount, stock + amount);
+        if (funds + proceeds < cost || !allowsPurchase(player, id, amount, cost, proceeds)) {
+            return false;
+        }
+        return sell(player, noteIndex, amount) && buy(player, items.computeIndexForId(id), amount);
+    }
+
+    private boolean allowsPurchase(Player player, int id, int quantity, int cost, long stagedCoins) {
+        if (!(player instanceof Bot bot) || !api.bot.BotTypes.isRealBot(bot) || bot.isTemporary()) return true;
+        return api.bot.action.trading.BotTradeBuyingPolicy.INSTANCE.allowsEquipmentPurchase(bot, id, quantity) &&
+                (currency != Currency.COINS ||
+                        api.bot.action.trading.BotCashBudget.INSTANCE.allowsPurchase(bot, id, quantity, cost, stagedCoins));
+    }
+
     private boolean canTradeWith(Player player) {
         if (player.isEventBot()) {
             return false;
@@ -498,10 +556,12 @@ public final class Shop {
      */
     private int computeBuyValue(Item item, int index, int amountBought) {
         Preconditions.checkArgument(amountBought >= 0);
+        return computeBuyValue(item, index, amountBought, items.computeAmountForIndex(index));
+    }
 
+    private int computeBuyValue(Item item, int index, int amountBought, int amountStocked) {
         int totalMoney = 0;
         double value = item.getItemDef().getValue();
-        int amountStocked = items.computeAmountForIndex(index);
 
         int itemsToReachMaxPrice;
         int itemsToReachMinPrice;
@@ -717,19 +777,18 @@ public final class Shop {
     }
 
     /**
-     * Returns the id a sold item is stocked under: the unnoted id when an {@link BuyPolicy#EXISTING} shop is sold a
-     * note of an item it stocks, otherwise {@code id}.
+     * Returns the stock ID for a sale, honoring both explicit unnoting rules and specialty-shop stock.
      *
      * @param id The item id being sold.
      * @return The id the shop stocks it under.
      */
     private int computeStockId(int id) {
-        if (buyPolicy == BuyPolicy.EXISTING) {
-            ItemDefinition def = ItemDefinition.ALL.retrieve(id);
-            if (def.isNoted()) {
-                int unnotedId = def.getUnnotedId().getAsInt();
-                if (items.contains(unnotedId)) {
-                    return unnotedId;
+        if (buyPolicy == BuyPolicy.EXISTING || !unnotesStock.isEmpty()) {
+            ItemDefinition definition = ItemDefinition.ALL.retrieve(id);
+            if (definition.isNoted()) {
+                int baseId = definition.getUnnotedId().getAsInt();
+                if (unnotesStock.contains(baseId) || (buyPolicy == BuyPolicy.EXISTING && items.contains(baseId))) {
+                    return baseId;
                 }
             }
         }
