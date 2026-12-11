@@ -2,6 +2,7 @@ package api.bot.action.trading
 
 import api.bot.Suspendable.waitFor
 import api.bot.isRealBot
+import api.bot.social.BotDirectedNotices
 import api.predef.ext.*
 import com.google.common.base.Stopwatch
 import engine.trade.ConfirmTradeInterface
@@ -33,11 +34,22 @@ class BotTradeFeedback(private val bot: Bot, private val other: Player) {
      *
      * @return Whether the notice was queued to the current human participant.
      */
-    fun send(text: String, revision: Long): Boolean {
+    fun send(text: String, revision: Long): Boolean = send(text, revision) {
+        PlayerTradeAdvertisementMessages.notice(bot, other, "@blu@${bot.username}: $text@bla@")
+    }
+
+    /**
+     * Sends the notice through ordinary white game chat for clients that lack the trade-notice suffix.
+     */
+    internal fun sendWhite(text: String, revision: Long): Boolean = send(text, revision) {
+        PlayerTradeAdvertisementMessages.allowsTrade(bot, other) && BotDirectedNotices.white(bot, other, text)
+    }
+
+    private fun send(text: String, revision: Long, deliver: () -> Boolean): Boolean {
         if (text.isBlank() || sentRevision == revision && text in sent) return false
         val now = System.nanoTime()
         if (lastSentAt?.let { now - it < cooldownNanos } == true) return false
-        if (!PlayerTradeAdvertisementMessages.notice(bot, other, "@blu@${bot.username}: $text@bla@")) return false
+        if (!deliver()) return false
         if (sentRevision != revision) {
             sent.clear()
             sentRevision = revision

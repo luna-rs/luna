@@ -91,7 +91,7 @@ internal object ExactBotTrade {
                 screen.samplesMarketPrices = false
                 val partner = screen.otherOffer
                 if (fee != null) {
-                    feedback?.send("The agreed fee is ${fee.amount} gp for ${give.single().amount} essence.", partner.revision)
+                    feedback?.sendWhite("The agreed fee is ${fee.amount} gp for ${give.single().amount} essence.", partner.revision)
                 }
                 if (!stage.offerAll(give)) return@withTimeoutOrNull false
                 fun paymentValid(): Boolean {
@@ -112,7 +112,7 @@ internal object ExactBotTrade {
                         !other.inventory.hasSpaceForAll(screen.items) -> "You need space for ${give.single().amount} essence."
                         else -> return
                     }
-                    feedback?.send(message, partner.revision)
+                    feedback?.sendWhite(message, partner.revision)
                 }
 
                 screen.guardNativeTrade(validate = ::valid, settle = onPaid, keepOpenOnRejection = fee != null)
