@@ -27,16 +27,19 @@ import kotlin.time.Duration.Companion.minutes
  */
 internal object GoldAcquisitionCoordinator {
     fun jobs(bot: Bot, allowRunecrafting: Boolean): List<() -> BotScript?> {
-        val duration = 12.minutes
+        val duration = 48.minutes
         fun job(select: () -> BotScript?): () -> BotScript? = {
             if (BotActivityWeights.needsStarterCoins(bot)) select() else null
         }
         val pickpocket = job { ThievingScriptFactory.goldScript(bot, duration) }
         val favorPickpocket = bot.skill(SKILL_THIEVING).staticLevel >= 55 && rand(0.7)
-        return listOf(job { RuneRunningCoordinator.profitScript(bot, prioritize = true) }, job { sellSurplus(bot) }) +
+        return listOf(
+            job { RuneRunningCoordinator.profitScript(bot, prioritize = true, runnerDuration = 120.minutes) },
+            job { sellSurplus(bot) }
+        ) +
             listOfNotNull(
                 pickpocket.takeIf { favorPickpocket },
-                job { MagicScriptFactory.getAlchemyScript(bot, bot.magic.staticLevel, profit = true, duration = 36.minutes) },
+                job { MagicScriptFactory.getAlchemyScript(bot, bot.magic.staticLevel, profit = true, duration = 144.minutes) },
                 job { if (allowRunecrafting) craftForBuyer(bot, duration) else null },
                 job { SellToStoreBotScript(bot, cashRecovery = true).takeIf { it.saleCandidates().isNotEmpty() } },
                 pickpocket.takeUnless { favorPickpocket }
@@ -54,7 +57,7 @@ internal object GoldAcquisitionCoordinator {
             if (!BotTradeManager.hasNativeSaleStock(bot, id, amount) ||
                 bid.unitPrice * amount < BotTradeManager.MINIMUM_OFFER_VALUE) continue
             NativeProductionSaleScript.createForOutput(bot, UUID.randomUUID().toString(), id, amount, bid.unitPrice,
-                System.currentTimeMillis() + 300_000L)?.let { return it }
+                System.currentTimeMillis() + 20.minutes.inWholeMilliseconds)?.let { return it }
         }
         return null
     }

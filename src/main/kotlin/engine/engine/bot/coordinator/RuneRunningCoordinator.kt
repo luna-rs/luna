@@ -48,6 +48,8 @@ object RuneRunningCoordinator : BotCoordinator {
     private const val HOST_RETRY_MILLIS = 90_000L
     private const val FAMILIAR_PARTNER_MILLIS = 4 * 60 * 60_000L
 
+    internal val defaultRunnerDuration = 30.minutes
+
     private val logger = LogManager.getLogger(RuneRunningCoordinator::class.java)
     private var nextDeliveryId = 0L
     private var Bot.nextHostConsideration by Attr.long()
@@ -193,7 +195,7 @@ object RuneRunningCoordinator : BotCoordinator {
         if (canDispatch(bot)) bot.scriptStack.push(RuneRunningWaitBotScript(bot, introductory = true))
     }
 
-    fun profitScript(bot: Bot, prioritize: Boolean = false): BotScript? {
+    fun profitScript(bot: Bot, prioritize: Boolean = false, runnerDuration: Duration = defaultRunnerDuration): BotScript? {
         val now = System.currentTimeMillis()
         if (!runnerEligible(bot) || !bot.preferences.runeRunning.canStartSession(now) || !hasFirstLoad(bot))
             return null
@@ -205,7 +207,7 @@ object RuneRunningCoordinator : BotCoordinator {
             }
         }
         if (!paidRoute && !rand(0.25)) return null
-        return RuneRunningWaitBotScript(bot, introductory = false)
+        return RuneRunningWaitBotScript(bot, introductory = false, runnerDuration = runnerDuration)
     }
 
     /**
@@ -266,7 +268,7 @@ object RuneRunningCoordinator : BotCoordinator {
         }
         val host = chooseHost(request.bot, request.route, request.minimumFee, now) ?: return null
         val runner = RuneRunnerBotScript(request.bot, request.route.altar, owner.introductory,
-            30.minutes, request.route.essenceId, request.minimumFee)
+            owner.runnerDuration, request.route.essenceId, request.minimumFee)
         reserve(runner, host, now)
         remove(request)
         return runner

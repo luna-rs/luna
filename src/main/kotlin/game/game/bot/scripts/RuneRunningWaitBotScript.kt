@@ -3,8 +3,9 @@ package game.bot.scripts
 import api.bot.Suspendable.delay
 import api.bot.script.BotScript
 import engine.bot.coordinator.RuneRunningCoordinator
-import kotlin.time.Duration.Companion.seconds
 import io.luna.game.model.mob.bot.Bot
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Publishes a runner's decision while a prospective host volunteers or finishes preparing.
@@ -12,7 +13,11 @@ import io.luna.game.model.mob.bot.Bot
  *
  * @author lare96
  */
-class RuneRunningWaitBotScript(bot: Bot, internal val introductory: Boolean) : BotScript(bot) {
+class RuneRunningWaitBotScript(
+    bot: Bot,
+    internal val introductory: Boolean,
+    internal val runnerDuration: Duration = RuneRunningCoordinator.defaultRunnerDuration
+) : BotScript(bot) {
 
     override val actionSafety = ActionSafety.COMBAT
 
