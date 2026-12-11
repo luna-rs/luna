@@ -163,9 +163,40 @@ public final class RouteFinder {
      */
     Route find(CollisionView view, int level, int startX, int startY, int destX, int destY, int size,
                int extraFlag, RouteStrategy strategy, boolean moveNear, int maxWaypoints, Destination destination) {
+        return find(view, level, startX, startY, destX, destY, size, extraFlag, strategy, moveNear, maxWaypoints,
+                destination, startX - SEARCH_SIZE / 2, startY - SEARCH_SIZE / 2, SEARCH_SIZE);
+    }
+
+    /**
+     * Finds an exact route within a loaded scene. Both endpoints must be in the scene and on the same plane.
+     *
+     * @param view The live collision view.
+     * @param start The player's current tile.
+     * @param target The endpoint supplied by the client.
+     * @param baseX The scene's western edge.
+     * @param baseY The scene's southern edge.
+     * @param sceneSize The width and length of the scene in tiles.
+     * @param size The player's size in tiles.
+     * @param strategy The player's collision strategy.
+     * @return The exact route, or a failed result when the endpoint cannot be reached inside the scene.
+     */
+    public Route findInScene(CollisionView view, Position start, Position target, int baseX, int baseY,
+                             int sceneSize, int size, RouteStrategy strategy) {
+        if (sceneSize < size || sceneSize > SEARCH_SIZE || start.getZ() != target.getZ() ||
+                start.getX() < baseX || start.getX() > baseX + sceneSize - size ||
+                start.getY() < baseY || start.getY() > baseY + sceneSize - size ||
+                target.getX() < baseX || target.getX() > baseX + sceneSize - size ||
+                target.getY() < baseY || target.getY() > baseY + sceneSize - size) {
+            return Route.FAILED;
+        }
+        return find(view, start.getZ(), start.getX(), start.getY(), target.getX(), target.getY(), size, 0, strategy,
+                false, sceneSize * sceneSize, null, baseX, baseY, sceneSize);
+    }
+
+    private Route find(CollisionView view, int level, int startX, int startY, int destX, int destY, int size,
+                       int extraFlag, RouteStrategy strategy, boolean moveNear, int maxWaypoints,
+                       Destination destination, int baseX, int baseY, int searchSize) {
         reset();
-        int baseX = startX - SEARCH_SIZE / 2;
-        int baseY = startY - SEARCH_SIZE / 2;
         int localStartX = startX - baseX;
         int localStartY = startY - baseY;
         int localDestX = destX - baseX;
@@ -173,7 +204,7 @@ public final class RouteFinder {
         add(localStartX, localStartY, START_DIRECTION, 0);
 
         boolean found = search(view, level, baseX, baseY, localDestX, localDestY, size, extraFlag, strategy,
-                destination);
+                destination, searchSize);
         if (!found) {
             if (!moveNear || !findClosestTile(localDestX, localDestY)) {
                 return Route.FAILED;
@@ -217,10 +248,10 @@ public final class RouteFinder {
      * the destination.
      */
     private boolean search(CollisionView view, int level, int baseX, int baseY, int destX, int destY, int size,
-                           int extraFlag, RouteStrategy strategy, Destination destination) {
+                           int extraFlag, RouteStrategy strategy, Destination destination, int searchSize) {
         StepValidator.Walker walker = new StepValidator.Walker(view, level, extraFlag, strategy);
         // A large mob must fit inside the search area, so it stops short of the far edges by its size.
-        int last = SEARCH_SIZE - size;
+        int last = searchSize - size;
         int minX = destination == null ? 0 : Math.max(0, destX - Position.VIEWING_DISTANCE);
         int minY = destination == null ? 0 : Math.max(0, destY - Position.VIEWING_DISTANCE);
         int maxX = destination == null ? last : Math.min(last, destX + Position.VIEWING_DISTANCE);

@@ -137,27 +137,50 @@ public abstract class GameMessageReader<E extends Event> {
                 return;
             }
 
-            // Validate the event with the decoder and the current controller if needed.
-            if (!validate(player, event) || isLocked(player, event) ||
-                    event instanceof ControllableEvent controllable && !player.getControllers().checkEvent(controllable)) {
-                return;
-            }
-            if (trackActivity && isPlayerActivity(event)) {
-                player.resetIdleTimer();
-            }
-
-            // Handle it and post to plugins.
-            handle(player, event);
-            if (event instanceof InteractableEvent) {
-                handleInteractableEvent(player, event);
-            } else {
-                player.getPlugins().post(event);
-            }
+            processEvent(player, event, trackActivity);
         } catch (Exception e) {
 
             // Disconnect on exception. Not forced, since the client sent this message.
             logger.error("{} failed in reading game message.", player, e);
             player.disconnect();
+        }
+    }
+
+    /**
+     * Validates and dispatches a decoded event.
+     *
+     * @param player The player who sent the event.
+     * @param event The decoded event.
+     * @param trackActivity Whether accepted input resets the player's idle timer.
+     */
+    protected void processEvent(Player player, E event, boolean trackActivity) {
+        if (validate(player, event)) {
+            dispatchValidatedEvent(player, event, trackActivity);
+        }
+    }
+
+    /**
+     * Checks dispatch-time restrictions and delivers an event whose reader has validated its payload.
+     *
+     * @param player The player who sent the event.
+     * @param event The validated event.
+     * @param trackActivity Whether accepted input resets the player's idle timer.
+     */
+    protected final void dispatchValidatedEvent(Player player, E event, boolean trackActivity) {
+        if (isLocked(player, event) ||
+                event instanceof ControllableEvent controllable && !player.getControllers().checkEvent(controllable)) {
+            return;
+        }
+        if (trackActivity && isPlayerActivity(event)) {
+            player.resetIdleTimer();
+        }
+
+        handle(player, event);
+        if (event instanceof InteractableEvent) {
+            player.getWalking().discardClickRoute();
+            handleInteractableEvent(player, event);
+        } else {
+            player.getPlugins().post(event);
         }
     }
 

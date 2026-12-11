@@ -129,6 +129,11 @@ public final class WalkingQueue {
     private long lastStepTick = -1;
 
     /**
+     * Pending click-to-move search, allocated only for a player who needs a detour.
+     */
+    private ClickRouteQueue clickRoutes;
+
+    /**
      * Creates a new {@link WalkingQueue} for the specified mob.
      *
      * @param mob The owning mob.
@@ -193,7 +198,7 @@ public final class WalkingQueue {
         // Process a single step.
         Direction firstStepDir = Direction.between(currentStep, nextStep);
         if (!allowsStep(currentStep.setZ(plane), firstStepDir)) {
-            clear();
+            clearSteps();
             mob.setWalkingDirection(Direction.NONE);
             mob.setRunningDirection(Direction.NONE);
             incrementRunEnergy();
@@ -228,7 +233,7 @@ public final class WalkingQueue {
                     !player.getDynamicMap().contains(destination);
             Direction nextStepDir = Direction.between(currentStep, nextStep);
             if (!leavingInstance && !allowsStep(currentStep.setZ(plane), nextStepDir)) {
-                clear();
+                clearSteps();
                 mob.setRunningDirection(Direction.NONE);
                 mob.setPosition(currentStep.setZ(plane));
                 incrementRunEnergy();
@@ -298,11 +303,29 @@ public final class WalkingQueue {
      */
     public Optional<PlannedPath> planPath(Deque<Position> path, boolean forced, int maxSteps,
                                           BiPredicate<Position, Position> accepts) {
+        return planPath(path, forced, !forced, maxSteps, accepts);
+    }
+
+    /**
+     * Prepares a route computed from the mob's current position without replaying earlier movement.
+     *
+     * @param path The compressed waypoints.
+     * @param maxSteps The maximum number of steps to retain.
+     * @param accepts The check for each directed edge of the route.
+     * @return The immutable route, or empty if its budget or an edge check failed.
+     */
+    public Optional<PlannedPath> planPathFromCurrent(Iterable<Position> path, int maxSteps,
+                                                    BiPredicate<Position, Position> accepts) {
+        return planPath(path, false, false, maxSteps, accepts);
+    }
+
+    private Optional<PlannedPath> planPath(Iterable<Position> path, boolean forced, boolean retrace, int maxSteps,
+                                          BiPredicate<Position, Position> accepts) {
         checkArgument(maxSteps >= 0, "maxSteps < 0");
         Position start = mob.getPosition();
         Position[] previous = {start};
         List<Position> steps = new ArrayList<>();
-        boolean accepted = visitPath(start, history, path, !forced, maxSteps, next -> {
+        boolean accepted = visitPath(start, history, path, retrace, maxSteps, next -> {
             Position step = next.setZ(start.getZ());
             if (steps.size() >= maxSteps || !accepts.test(previous[0], step)) {
                 return false;
@@ -428,6 +451,7 @@ public final class WalkingQueue {
      * @param forced Whether the scripted path deliberately crosses collision.
      */
     private void replacePath(Deque<Position> path, boolean forced) {
+        discardClickRoute();
         if (path == null || path.isEmpty()) {
             clear();
             return;
@@ -454,6 +478,7 @@ public final class WalkingQueue {
      * @param direction The direction to step from the mob's current position.
      */
     public void addStep(Direction direction) {
+        discardClickRoute();
         forced = false;
         addFirst(mob.getPosition().translate(1, direction));
     }
@@ -507,11 +532,65 @@ public final class WalkingQueue {
     }
 
     /**
+     * Returns the pending click route queue, creating it on the first deferred click.
+     *
+     * @return The player's click route queue.
+     */
+    public ClickRouteQueue clickRoutes() {
+        if (clickRoutes == null) {
+            clickRoutes = new ClickRouteQueue();
+        }
+        return clickRoutes;
+    }
+
+    /**
+     * Polls the deferred click after processing the current tick's client input.
+     */
+    public void processClickRoute() {
+        if (clickRoutes != null) {
+            clickRoutes.process();
+        }
+    }
+
+    /**
+     * Discards a deferred click superseded by newer input or an explicit movement reset.
+     */
+    public void discardClickRoute() {
+        if (clickRoutes != null) {
+            clickRoutes.clear();
+        }
+    }
+
+    /**
+     * Detects a step that would send a moving player backward while their destination is ahead or to the side.
+     *
+     * @param step The proposed first tile.
+     * @param target The requested endpoint.
+     * @return Whether to avoid using this join for the click.
+     */
+    public boolean isBackwardJoin(Position step, Position target) {
+        Position position = mob.getPosition();
+        if (!position.equals(lastStepTo) || mob.getWorld().getCurrentTick() - lastStepTick > 1) {
+            return false;
+        }
+        int dx = position.getX() - lastStepFrom.getX();
+        int dy = position.getY() - lastStepFrom.getY();
+        int stepProgress = dx * (step.getX() - position.getX()) + dy * (step.getY() - position.getY());
+        int targetProgress = dx * (target.getX() - position.getX()) + dy * (target.getY() - position.getY());
+        return stepProgress < 0 && targetProgress >= 0;
+    }
+
+    /**
      * Clears both the current and previous steps for this walking queue.
      * <p>
      * After calling this, the mob will remain stationary until new steps are queued.
      */
     public void clear() {
+        discardClickRoute();
+        clearSteps();
+    }
+
+    private void clearSteps() {
         current.clear();
         history.clear();
         historyStart = null;

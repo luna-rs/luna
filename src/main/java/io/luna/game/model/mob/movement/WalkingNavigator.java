@@ -28,9 +28,12 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 
 import static java.util.concurrent.ForkJoinPool.defaultForkJoinWorkerThreadFactory;
 
@@ -59,6 +62,11 @@ public class WalkingNavigator {
      * This pool is intentionally small to avoid letting pathfinding consume too much CPU time under load.
      */
     private static final ForkJoinPool pool = new ForkJoinPool(2, defaultForkJoinWorkerThreadFactory, null, true);
+
+    /**
+     * Bounds the work that click-to-move can submit to the shared navigation pool.
+     */
+    private static final Semaphore clickSearchSlots = new Semaphore(4);
 
     /**
      * The farthest, in tiles, that a mob may have moved from where a path was computed for the path to still be
@@ -434,6 +442,30 @@ public class WalkingNavigator {
             return active.getPending();
         }
         return null;
+    }
+
+    /**
+     * Tries to submit an ordinary movement click to the shared pathfinding pool.
+     *
+     * @param find The scene search, using snapshot collision and immutable inputs.
+     * @return The pending result, or {@code null} if the click search slots are occupied.
+     */
+    public static <T> CompletableFuture<T> tryFindClickRoute(Supplier<T> find) {
+        if (!clickSearchSlots.tryAcquire()) {
+            return null;
+        }
+        try {
+            return CompletableFuture.supplyAsync(() -> {
+                try {
+                    return find.get();
+                } finally {
+                    clickSearchSlots.release();
+                }
+            }, pool);
+        } catch (RejectedExecutionException e) {
+            clickSearchSlots.release();
+            return null;
+        }
     }
 
     /**

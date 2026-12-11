@@ -193,6 +193,12 @@ public class GameClient extends Client<GameMessage> {
                 msg.getPayload().releaseAll();
             }
         }
+        try {
+            player.getWalking().processClickRoute();
+        } catch (Exception e) {
+            logger.error("{} failed in applying a deferred walking click.", player, e);
+            player.disconnect();
+        }
     }
 
     /**
