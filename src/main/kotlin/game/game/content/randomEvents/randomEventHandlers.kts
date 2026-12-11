@@ -24,6 +24,7 @@ import game.content.randomEvents.RandomEvents.Kind
 import game.player.Sound
 import game.content.duelArena.DuelArena
 import game.content.duelArena.DuelRules
+import game.skill.slayer.Slayer
 import io.luna.game.model.item.Equipment.EquipmentBonus
 import io.luna.game.event.impl.LoginEvent
 import io.luna.game.event.impl.LogoutEvent
@@ -129,7 +130,9 @@ for (id in SkillGuardianRandomEvent.NPC_IDS) {
         death {
             val encounter = randomEvents.ownerOf(victim) as? SkillGuardianRandomEvent
             if (encounter?.claimDeath(source) == true) {
-                if (source.isRealBot()) BotReactions.reactToKill(source, victim)
+                val owner = encounter.player
+                Slayer.record(owner, victim.id)
+                if (owner.isRealBot()) BotReactions.reactToKill(owner, victim)
                 drop()
             }
             victim.move(Position(1, 1))

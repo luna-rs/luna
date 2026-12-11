@@ -5,6 +5,7 @@ import api.bot.action.BotActionHandler
 import api.bot.webwalk.plan.PlanLeg
 import api.bot.webwalk.plan.WebWalkPlanner
 import api.predef.*
+import game.combat.npcHooks.wallBeast.WallBeasts
 import io.luna.game.model.Position
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
@@ -100,6 +101,19 @@ class LegContext(val bot: Bot, val handler: BotActionHandler) {
      * @return `null` if the bot got there, or why it didn't.
      */
     suspend fun walk(target: Position, slack: Int, stopWhen: () -> Boolean = { false }): String? {
+        var repelledAt: MutableSet<Position>? = null
+        while (true) {
+            val failure = walkOnce(target, slack, stopWhen)
+            if (failure == null || !interrupted || !WallBeasts.repelling(bot)) return failure
+            val front = bot.position
+            val attempts = repelledAt ?: mutableSetOf<Position>().also { repelledAt = it }
+            if (!attempts.add(front) || !waitFor(ACTION_TIMEOUT) { !WallBeasts.repelling(bot) } ||
+                !bot.isAlive || bot.position != front || bot.navigator.currentPending != null) return failure
+            interrupted = false
+        }
+    }
+
+    private suspend fun walkOnce(target: Position, slack: Int, stopWhen: () -> Boolean): String? {
         val future: CompletableFuture<NavigationResult> = bot.navigator.navigate(target, true)
         val finished = try {
             val timeout = if (target in WebWalkPlanner.TAVERLEY_DUNGEON) TAVERLEY_WALK_TIMEOUT else WALK_TIMEOUT

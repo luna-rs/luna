@@ -494,6 +494,43 @@ enum class SubZone(
         area = SimpleBoxArea.of(3223, 9909, 3227, 9911, 0),
         parent = { VARROCK }),
 
+    /**
+     * Slayer rooms with walkable arrivals and separately verified spawn groups.
+     */
+    EVIL_CHICKEN_ADULT_DRAGONS(
+        inside = Position(2455, 4366), area = SimpleBoxArea.of(2444, 4356, 2464, 4379),
+        parent = { ZANARIS }),
+    TAVERLEY_CHAOS_DWARVES(
+        inside = Position(2927, 9770), area = SimpleBoxArea.of(2908, 9748, 2942, 9792),
+        parent = { TAVERLY }),
+    TAVERLEY_POISON_SPIDERS(
+        inside = Position(2861, 9810), area = SimpleBoxArea.of(2847, 9797, 2878, 9826),
+        parent = { TAVERLY }),
+    LUMBRIDGE_SWAMP_CAVE_GOBLINS(
+        inside = Position(3251, 9568), area = SimpleBoxArea.of(3241, 9554, 3259, 9585),
+        parent = { LUMBRIDGE }),
+    LUMBRIDGE_SWAMP_CAVE_ROCKSLUGS(
+        inside = Position(3224, 9577), area = SimpleBoxArea.of(3218, 9568, 3230, 9587),
+        parent = { LUMBRIDGE }),
+    EDGEVILLE_DUNGEON_RATS(
+        inside = Position(3115, 9883), area = SimpleBoxArea.of(3099, 9877, 3126, 9901),
+        parent = { EDGEVILLE }),
+    EDGEVILLE_DUNGEON_SKELETONS(
+        inside = Position(3096, 9901), area = SimpleBoxArea.of(3089, 9884, 3104, 9917),
+        parent = { EDGEVILLE }),
+    EDGEVILLE_DUNGEON_ZOMBIES(
+        inside = Position(3147, 9914), area = SimpleBoxArea.of(3136, 9880, 3154, 9915),
+        parent = { EDGEVILLE }),
+    LEGENDS_PIT_SCORPIONS(
+        inside = Position(2713, 9748), area = SimpleBoxArea.of(2706, 9742, 2719, 9759),
+        parent = { ARDOUGNE }),
+    KARAMJA_DUNGEON_SKELETONS(
+        inside = Position(2842, 9635), area = SimpleBoxArea.of(2837, 9625, 2848, 9648),
+        parent = { KARAMJA }, bankZone = { DRAYNOR }),
+    VARROCK_SEWERS_SPIDERS(
+        inside = Position(3213, 9888), area = SimpleBoxArea.of(3203, 9879, 3224, 9896),
+        parent = { VARROCK }),
+
     //todo SKELETAL_WYVERNS(inside = Position())3060, 9553 |3022, 9537, 3071, 9558
     KARAMJA_DUNGEON(
         inside = Position(2856, 9570),
@@ -3529,7 +3566,8 @@ enum class SubZone(
     val entryItem: Int?
         get() = when (this) {
             TAVERLEY_DUNGEON_ZAMORAK_MONKS, TAVERLY_BLACK_DEMONS, TAVERLY_HELLHOUND,
-            TAVERLY_DUNGEON_BLUE_DRAGONS -> TaverleyJailDoor.DUSTY_KEY_GATE.key
+            TAVERLY_DUNGEON_BLUE_DRAGONS, TAVERLEY_POISON_SPIDERS ->
+                TaverleyJailDoor.DUSTY_KEY_GATE.key
             KALPHITE_WORKERS, KALPHITE_SOLDIERS, KALPHITE_GUARDIANS ->
                 api.bot.webwalk.walk.crossing.RopeEntranceCrossing.ROPE
             EDGEVILLE_DUNGEON_MINE, EDGEVILLE_DUNGEON_HILL_GIANTS,

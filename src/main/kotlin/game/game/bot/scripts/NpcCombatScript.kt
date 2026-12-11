@@ -86,6 +86,9 @@ import game.skill.smithing.smithBar.SmithingTable
 import game.skill.woodcutting.cutTree.Tree
 import game.skill.woodcutting.cutTree.Axe
 import game.obj.entrances.SwampCaveEntrance.swampCavesRoped
+import game.obj.entrances.EvilChickenLair
+import game.obj.entrances.Zanaris
+import game.content.quests.QuestGates
 import io.luna.game.model.Position
 import io.luna.game.model.area.SimpleBoxArea
 import io.luna.game.model.def.CombatStyleDefinition
@@ -160,7 +163,8 @@ open class NpcCombatScript(bot: Bot,
                            private val slayerMaster: SlayerMaster? = null,
                            override val magicOnly: Boolean = false,
                            val monsterRequirement: SlayerTaskType? = null,
-                           val groupBoss: Boolean = false) :
+                           val groupBoss: Boolean = false,
+                           private val exactSlayerCamp: Boolean = false) :
     TargetingZonedBotScript<Npc>(bot, duration,
         zones.filterNot { it == SubZone.VARROCK_ZAMORAK_TEMPLE }.toMutableList()), SocialBotScript, MagicOnlyCombat {
 
@@ -255,9 +259,12 @@ open class NpcCombatScript(bot: Bot,
     /**
      * Restricts deliberate attacks in a crowded multicombat encounter to the assigned NPCs.
      */
-    protected open val exclusiveNpcIds: Set<Int>? get() = null
+    protected open val exclusiveNpcIds: Set<Int>? get() = slayerCamp?.ids
+
+    private val slayerCamp = if (exactSlayerCamp) SlayerTargetCamp.find(slayerTask, originalZones.singleOrNull()) else null
 
     private val encounterTask: SlayerTaskType? get() = monsterRequirement ?: slayerTask
+    private val nativeMonsterRules: Boolean get() = monsterRequirement != null && slayerTask == null
 
     // todo zone selection should happen BEFORE equipment/banking. so that we can prepare for the zone to travel to
     companion object {
@@ -309,9 +316,14 @@ open class NpcCombatScript(bot: Bot,
          */
         private val POISONOUS_TASKS = setOf(SlayerTaskType.CAVE_CRAWLER, SlayerTaskType.CAVE_SLIME)
 
-        private val POISONOUS_CAMPS = setOf(SubZone.KALPHITE_SOLDIERS, SubZone.KALPHITE_GUARDIANS)
-        private val KALPHITE_LAIR_CAMPS = POISONOUS_CAMPS + SubZone.KALPHITE_WORKERS
+        private val KALPHITE_LAIR_CAMPS = setOf(SubZone.KALPHITE_WORKERS, SubZone.KALPHITE_SOLDIERS,
+            SubZone.KALPHITE_GUARDIANS)
+        private val POISONOUS_CAMPS = (KALPHITE_LAIR_CAMPS - SubZone.KALPHITE_WORKERS) + SubZone.TAVERLEY_POISON_SPIDERS
         private val KALPHITE_UPPER_LAIR = SimpleBoxArea.of(3456, 9472, 3519, 9535, 2)
+        private val WALL_BEAST_APPROACH_CAMPS = setOf(SubZone.LUMBRIDGE_SWAMP_CAVE_GOBLINS,
+            SubZone.LUMBRIDGE_SWAMP_CAVE_ROCKSLUGS)
+        private val DARK_CAVE_ZONES = WALL_BEAST_APPROACH_CAMPS + SubZone.LUMBRIDGE_SWAMP_CAVES
+        private val ANTIFIRE_REQUIRED_CAMPS = setOf(SubZone.BRIMHAVEN_METAL, SubZone.EVIL_CHICKEN_ADULT_DRAGONS)
 
         /**
          * Source-native entry and high-damage supplies are checked without inspecting camp occupancy.
@@ -326,13 +338,19 @@ open class NpcCombatScript(bot: Bot,
                 (bot.woodcutting.level < BrimhavenDungeonAccess.Vine.FIRST.level ||
                     Axe.entries.none { bot.woodcutting.level >= it.level && bot.itemTracker.contains(it.id) })) return false
             if (zone == SubZone.TROLLHEIM_MOUNTAIN_TROLLS && !bot.itemTracker.contains(3105)) return false
-            if (zone == SubZone.BRIMHAVEN_METAL && !bot.status.isAntiFire() &&
+            if (zone in DARK_CAVE_ZONES && !GiantMoleTrip.lightOwned(bot)) return false
+            if (needsSpinyHelmet(zone) && (!bot.itemTracker.contains(WallBeasts.HELMET) ||
+                    !equipDef(WallBeasts.HELMET).meetsAllRequirements(bot))) return false
+            if (zone in ANTIFIRE_REQUIRED_CAMPS && !bot.status.isAntiFire() &&
                 Potion.ANTI_FIRE_POTION.doses.none { bot.itemTracker.contains(it) }) return false
             if (zone in POISONOUS_CAMPS && !bot.status.isAntiPoison() &&
                 SLAYER_ANTIPOISONS.none { bot.itemTracker.contains(it) }) return false
             return zone !in STRONG_FOOD_ZONES || Food.ID_TO_FOOD.filterValues { it.heal >= 16 }
                 .keys.sumOf { bot.itemTracker.count(it).toLong() } >= 20
         }
+
+        private fun needsSpinyHelmet(zone: SubZone): Boolean =
+            zone in WALL_BEAST_APPROACH_CAMPS && io.luna.Luna.settings().skills().slayerEquipmentNeeded()
 
         /**
          * Waterfall chambers share the same rope crossing.
@@ -355,7 +373,12 @@ open class NpcCombatScript(bot: Bot,
             val entering = zones.filter { it !in bot.subZones }
             val tools = mutableListOf<Item>()
             if (entering.any { it in WATERFALL_ZONES } && bot.subZones.none { it in WATERFALL_ZONES } ||
-                entering.any { it == SubZone.LUMBRIDGE_SWAMP_CAVES } && !bot.swampCavesRoped) tools += Item(954)
+                entering.any { it in DARK_CAVE_ZONES } && !bot.swampCavesRoped) tools += Item(954)
+            if (SubZone.EVIL_CHICKEN_ADULT_DRAGONS in entering) {
+                tools += Item(EvilChickenLair.RAW_CHICKEN)
+                if (QuestGates.enabled() && bot.position !in SubZone.ZANARIS_MAIN.area &&
+                    bot.equipment.weapon?.id != Zanaris.STAFF) tools += Item(Zanaris.STAFF)
+            }
             if (SubZone.ICE_QUEEN_LAIR in entering) {
                 // Carry a pickaxe even if the bot currently wields one. Its combat loadout may replace it.
                 val pickaxe = Pickaxe.entries.lastOrNull { bot.itemTracker.contains(it.id) } ?: Pickaxe.BRONZE
@@ -373,7 +396,7 @@ open class NpcCombatScript(bot: Bot,
          * These stronger ordinary assignments retain the existing boss-food withdrawal policy.
          */
         private val STRONG_FOOD_ZONES = setOf(SubZone.BRIMHAVEN_METAL, SubZone.ASGARNIAN_WYVERNS,
-            SubZone.DARK_BEAST_CAVE, SubZone.KALPHITE_GUARDIANS)
+            SubZone.DARK_BEAST_CAVE, SubZone.KALPHITE_GUARDIANS, SubZone.EVIL_CHICKEN_ADULT_DRAGONS)
 
         /**
          * Deliberate discovery belongs to the configured spawn footprint, even after a target wanders locally.
@@ -489,6 +512,12 @@ open class NpcCombatScript(bot: Bot,
                 if (bot.itemTracker.count(id) < 50) bot.preferences.addWantedItem(id,
                     if (id in setOf(4161, 6696, Mogres.EXPLOSIVE)) 500 else 3)
             }
+            return ownedSlayerLoadout(bot, purpose, task, requested, nativeRules, trainingSkill)
+        }
+
+        internal fun ownedSlayerLoadout(bot: Bot, purpose: BotGearPurpose, task: SlayerTaskType?,
+                                       requested: CombatSpell? = null, nativeRules: Boolean = false,
+                                       trainingSkill: Int? = null): CombatLoadout? {
             val restricted = task in setOf(SlayerTaskType.TUROTH, SlayerTaskType.KURASK) &&
                 (!nativeRules || io.luna.Luna.settings().skills().slayerEquipmentNeeded())
             val dart = restricted && purpose == BotGearPurpose.MAGIC
@@ -536,6 +565,7 @@ open class NpcCombatScript(bot: Bot,
         val DRAGON_ZONES = setOf(
             SubZone.GREEN_DRAGONS,
             SubZone.TAVERLY_DUNGEON_BLUE_DRAGONS,
+            SubZone.EVIL_CHICKEN_ADULT_DRAGONS,
             SubZone.BRIMHAVEN_RED,
             SubZone.BRIMHAVEN_METAL,
             SubZone.KBD_LAIR
@@ -570,6 +600,7 @@ open class NpcCombatScript(bot: Bot,
              * Independent native monster capability never creates or binds a Slayer assignment.
              */
             var monsterRequirement: SlayerTaskType? = null
+            var exactSlayerCamp = false
 
             override fun load(data: JsonObject) {
                 super.load(data)
@@ -580,6 +611,7 @@ open class NpcCombatScript(bot: Bot,
                 spell = data.get("spell")?.takeUnless { it.isJsonNull }?.asString?.let(CombatSpell::valueOf)
                 magicOnly = data.get("magicOnly")?.asBoolean ?: false
                 groupBoss = data.get("groupBoss")?.asBoolean ?: false
+                exactSlayerCamp = data.get("exactSlayerCamp")?.asBoolean ?: false
                 val builder = ImmutableSetMultimap.builder<SubZone, String>()
                 val savedNames = data.get("names")?.takeUnless { it.isJsonNull }?.asJsonObject
                 savedNames?.entrySet()?.forEach { (zoneName, npcs) ->
@@ -605,6 +637,7 @@ open class NpcCombatScript(bot: Bot,
                 spell?.let { data.addProperty("spell", it.name) }
                 if (magicOnly) data.addProperty("magicOnly", true)
                 if (groupBoss) data.addProperty("groupBoss", true)
+                if (exactSlayerCamp) data.addProperty("exactSlayerCamp", true)
                 val savedNames = JsonObject()
                 names.asMap().forEach { (zone, npcs) ->
                     savedNames.add(zone.name, GsonUtils.toJsonTree(npcs))
@@ -643,7 +676,8 @@ open class NpcCombatScript(bot: Bot,
                                                            (data as? NpcCombatData)?.slayerMaster,
                                                            (data as? NpcCombatData)?.magicOnly ?: false,
                                                            (data as? NpcCombatData)?.monsterRequirement,
-                                                           (data as? NpcCombatData)?.groupBoss ?: false)
+                                                            (data as? NpcCombatData)?.groupBoss ?: false,
+                                                            (data as? NpcCombatData)?.exactSlayerCamp ?: false)
 
     /**
      * Runtime identity rejects a replaced task even when its type and master happen to match.
@@ -701,12 +735,12 @@ open class NpcCombatScript(bot: Bot,
     /**
      * Saved assignment metadata selects the same protection after restoration; equipped items are checked live.
      */
-    private val requiredSlayerGear get() = monsterEquipment(encounterTask, monsterRequirement != null)
+    private val requiredSlayerGear get() = monsterEquipment(encounterTask, nativeMonsterRules)
 
     /**
      * Native finishing tools must remain carried, including after inventory deposits or saved-session restoration.
      */
-    private val requiredSlayerItems get() = monsterInventory(encounterTask, monsterRequirement != null)
+    private val requiredSlayerItems get() = monsterInventory(encounterTask, nativeMonsterRules)
 
     private val needsAntipoison: Boolean
         get() = slayerTask in POISONOUS_TASKS || originalZones.any { it in POISONOUS_CAMPS }
@@ -714,8 +748,10 @@ open class NpcCombatScript(bot: Bot,
     /**
      * Access equipment is retained through initial gearing, bank deposits and saved-session restoration.
      */
-    private val requiredCampGear =
-        if (SubZone.TROLLHEIM_MOUNTAIN_TROLLS in originalZones) mapOf(Equipment.BOOTS to 3105) else emptyMap()
+    private val requiredCampGear = buildMap {
+        if (SubZone.TROLLHEIM_MOUNTAIN_TROLLS in originalZones) put(Equipment.BOOTS, 3105)
+        if (originalZones.any(::needsSpinyHelmet)) put(Equipment.HEAD, WallBeasts.HELMET)
+    }
 
     private val queenTrip: Boolean get() = SubZone.KALPHITE_QUEEN in originalZones
 
@@ -732,7 +768,8 @@ open class NpcCombatScript(bot: Bot,
     /**
      * Every swamp-cave assignment keeps an enclosed lit source through bank deposits and restoration.
      */
-    private val darkCaveTrip: Boolean get() = SubZone.LUMBRIDGE_SWAMP_CAVES in originalZones
+    private val darkCaveTrip: Boolean get() = originalZones.any { it in DARK_CAVE_ZONES }
+    private val needsAntifire: Boolean get() = originalZones.any { it in ANTIFIRE_REQUIRED_CAMPS }
 
     private val chaosTrip: Boolean get() = SubZone.CHAOS_ELEMENTAL_WILDERNESS in originalZones
 
@@ -808,6 +845,9 @@ open class NpcCombatScript(bot: Bot,
                 !BotCombatActionHandler.mayGainExperience(bot, SKILL_MAGIC)) return false
         }
         if (!assignmentActive()) return false
+        if (exactSlayerCamp && (slayerCamp == null || monsterRequirement != slayerCamp.encounter ||
+                CombatCoordinator.combatReadiness(bot, purpose) < slayerCamp.minimum ||
+                slayerCamp.projectileOnly && purpose == BotGearPurpose.MELEE)) return false
         if (monsterRequirement != null && bot.slayer.level < monsterRequirement.level) return false
         if (!cannonPrepared && !CannonBotSupport.recover(bot)) return false
         if(bot.personality.type == PersonalityTemplateType.SKILLER) {
@@ -832,7 +872,7 @@ open class NpcCombatScript(bot: Bot,
         }
         loadout = (boss?.let { BossReadiness.loadout(bot, it, groupBoss, purpose) }
             ?: if (boss == null) slayerLoadout(bot, purpose, encounterTask, spell,
-                monsterRequirement != null, trainingStyleSkill) else null) ?: return false
+                nativeMonsterRules, trainingStyleSkill) else null) ?: return false
         if (!resumed && boss != null && !BossReadiness.ready(bot, boss, groupBoss, purpose)) return false
         if (originalZones.any { zone -> boss?.zone != zone && !campSuppliesOwned(bot, zone) }) return false
         requiredCampGear.forEach { (slot, id) -> loadout!!.gear[slot] = id }
@@ -898,8 +938,8 @@ open class NpcCombatScript(bot: Bot,
                 (slayerTask == SlayerTaskType.ZYGOMITE && it.id in Zygomites.FORMS ||
                 slayerTask == SlayerTaskType.WALL_BEAST && it.id == WallBeasts.DORMANT || it.combat.isAttackable)
                     && bot.combat.checkMultiCombat(it)
-                    && (it.id == WallBeasts.DORMANT || !ctx.cache.mapIndexTable.getTile(it.position).isBlocked)
-            // todo incorporate checks for ranged/magic, this is for stuff like ducks that move on water
+                     && (slayerCamp?.projectileOnly == true || it.id == WallBeasts.DORMANT ||
+                         !ctx.cache.mapIndexTable.getTile(it.position).isBlocked)
         }
 
         return options
@@ -1050,8 +1090,7 @@ open class NpcCombatScript(bot: Bot,
                 if (missing > 0 && id in bot.bank) handler.banking.withdraw(Item(id, missing))
             }
         }
-        if (dragonTrip && !handler.potions.withdrawAntifire() &&
-            SubZone.BRIMHAVEN_METAL in originalZones && !bot.status.isAntiFire()) {
+        if (dragonTrip && !handler.potions.withdrawAntifire() && needsAntifire && !bot.status.isAntiFire()) {
             stop()
             return
         }
@@ -1258,6 +1297,9 @@ open class NpcCombatScript(bot: Bot,
             return false
         }
         if (missing.isNotEmpty() && !handler.retrieveAll(missing)) return false
+        if (slayerCamp?.zone == zone) {
+            return handler.webWalkTo(zone, radius = 0, attempts = 2, bank = bank, fallback = false)
+        }
         val boss = bossTarget
         if (boss != null) {
             val token = outingMembership
@@ -1368,7 +1410,7 @@ open class NpcCombatScript(bot: Bot,
             bot.combat.target = null
             return false
         }
-        if (slayerTask == SlayerTaskType.MOGRE && activeZone == SubZone.MUDSKIPPER_MOGRES &&
+        if (encounterTask == SlayerTaskType.MOGRE && activeZone == SubZone.MUDSKIPPER_MOGRES &&
             !bot.combat.inCombat()) summonMogre()
         return true
     }
@@ -1442,6 +1484,7 @@ open class NpcCombatScript(bot: Bot,
         if (needsFinishingReach(focus)) safespotCombat.release()
         if (safespotCombat.isHolding && !safespotCombat.maintain(focus, activeZone) {
                 isActionSafe() && !forceBanking && acceptsAssignment(focus!!) && prepareCombat() &&
+                    (slayerCamp == null || canAttack(focus!!)) &&
                     checkCombatAvailability(focus!!) && (!socialCamp || campBehavior.acceptsTarget(focus!!))
             }) return true
         if (bot.combat.target == focus && bot.actions.contains(CombatAction::class.java)) {
@@ -1462,7 +1505,7 @@ open class NpcCombatScript(bot: Bot,
     }
 
     override suspend fun onAssignFocus(newFocus: Npc): Boolean {
-        if ((queenTrip || moleTrip) && !canAttack(newFocus)) return false
+        if ((queenTrip || moleTrip || slayerCamp != null) && !canAttack(newFocus)) return false
         if (!acceptsAssignment(newFocus) || !checkCombatAvailability(newFocus)) {
             bot.log("Rejected combat target id=${newFocus.id} at ${newFocus.position}: multi-combat check failed.")
             return false
@@ -1481,7 +1524,7 @@ open class NpcCombatScript(bot: Bot,
 
     override suspend fun interactionOption(target: Npc): Int? {
         attend()
-        if (!prepareCombat() || !acceptsAssignment(target)) return null
+        if (!prepareCombat() || !acceptsAssignment(target) || slayerCamp != null && !canAttack(target)) return null
         if (target.id in Zygomites.FORMS) return 1
         if (purpose == BotGearPurpose.MAGIC && !needsFinishingReach(target)) {
             val selected = loadout?.spell ?: return null
@@ -1527,7 +1570,7 @@ open class NpcCombatScript(bot: Bot,
             expectedId in Zygomites.FORMS.values && target.health <= Zygomites.FINISH_HEALTH
         val allowed = {
             isActionSafe() && !forceBanking && acceptsAssignment(target) && prepareCombat() &&
-                (!moleTrip || canAttack(target)) &&
+                (!moleTrip && slayerCamp == null || canAttack(target)) &&
                 checkCombatAvailability(target) && (!socialCamp || campBehavior.acceptsTarget(target)) &&
                 (!nativeInteraction || target.spawnCount == life &&
                     (target.id == expectedId || active != null && target.id == active && target.combat.target === bot))
@@ -1564,6 +1607,9 @@ open class NpcCombatScript(bot: Bot,
             safespotCombat.engage(target, zone, allowed)?.let { return it }
         }
         if (slayerTask == null && !socialCamp && !moleTrip) return super.interactWithTarget(option, target)
+        if (slayerCamp?.projectileOnly == true) {
+            return handler.interactions.interact(option, target, targetApproachPolicy(target), allowed)
+        }
         return handler.interactions.interact(option, target, allowed)
     }
 
@@ -1579,6 +1625,7 @@ open class NpcCombatScript(bot: Bot,
         data.slayerTask = slayerTask
         data.slayerMaster = slayerMaster
         data.monsterRequirement = monsterRequirement
+        data.exactSlayerCamp = exactSlayerCamp
         return data
     }
 
@@ -1590,7 +1637,7 @@ open class NpcCombatScript(bot: Bot,
             (npc !== unsupportedFocus || npc.spawnCount != unsupportedSpawn)) return false
         if (!acceptsAssignment(npc)) return false
         if (chaosTrip) return npc.id == ChaosElementalAttack.CHAOS_ELEMENTAL
-        if (slayerTask == SlayerTaskType.MOGRE && Mogres.liveMogre(bot) !== npc) return false
+        if (encounterTask == SlayerTaskType.MOGRE && Mogres.liveMogre(bot) !== npc) return false
         if (npc.id in Zygomites.FORMS) return slayerTask == SlayerTaskType.ZYGOMITE
         if (queenTrip) return npc.id in setOf(1158, 1160) && KalphiteQueenTrip.canContinue(bot, groupBoss)
         if (moleTrip) return npc.id == GiantMole.ID && !npc.burrowing
@@ -1600,6 +1647,7 @@ open class NpcCombatScript(bot: Bot,
                 bot.equipment.shield?.id == 1540 && bot.equipment.weapon != null &&
                 BossFood.carriedHealing(bot, BossTarget.KBD, groupBoss) > 0
         }
+        slayerCamp?.let { return activeZone == it.zone && npc.basePosition in it.spawnArea }
         if (npc.combat.target == bot) {
             return true
         }
@@ -1804,7 +1852,7 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return false
         }
-        if (monsterRequirement != null && (bot.slayer.level < monsterRequirement.level || loadout?.let {
+        if (monsterRequirement != null && (bot.slayer.level < monsterRequirement.level || nativeMonsterRules && loadout?.let {
                 !acceptsSlayerLoadout(bot, purpose, monsterRequirement, it, nativeRules = true)
             } == true)) {
             bot.combat.target = null
@@ -1909,9 +1957,11 @@ open class NpcCombatScript(bot: Bot,
             (darkCaveTrip && !GiantMoleTrip.lightCarried(bot)) ||
             requiredSlayerGear.any { (slot, id) -> bot.equipment[slot]?.id != id } ||
             requiredCampGear.any { (slot, id) -> bot.equipment[slot]?.id != id } ||
-            (SubZone.BRIMHAVEN_METAL in originalZones && !bot.status.isAntiFire() &&
+            (needsAntifire && !bot.status.isAntiFire() &&
                 Potion.ANTI_FIRE_POTION.doses.none { bot.inventory.contains(it) }) ||
-            requiredSlayerItems.any { (id, amount) -> bot.inventory.computeAmountForId(id) < amount } ||
+            requiredSlayerItems.any { (id, amount) -> bot.inventory.computeAmountForId(id) < amount &&
+                !(id == Mogres.EXPLOSIVE && encounterTask == SlayerTaskType.MOGRE &&
+                    (Mogres.liveMogre(bot) != null || Mogres.pendingThrow(bot) != null)) } ||
             (slayerTask == SlayerTaskType.ZYGOMITE && Zygomites.carriedSpray(bot) == null) ||
             (needsAntipoison && !bot.status.isAntiPoison() &&
                 SLAYER_ANTIPOISONS.none { bot.inventory.contains(it) })) {

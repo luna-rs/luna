@@ -43,6 +43,7 @@ object CrossingHandlers {
                                                                WaterbirthPartyCrossing.ID to WaterbirthPartyCrossing,
                                                                EssenceMineCrossing.ID to EssenceMineCrossing,
                                                                RopeEntranceCrossing.ID to RopeEntranceCrossing,
+                                                               EvilChickenShrineCrossing.ID to EvilChickenShrineCrossing,
                                                                BorderGateCrossing.ID to BorderGateCrossing,
                                                                HamTrapdoorCrossing.ID to HamTrapdoorCrossing,
                                                                ConditionalDoorCrossing.ID to ConditionalDoorCrossing,

@@ -32,24 +32,28 @@ import kotlin.time.Duration.Companion.seconds
  * @property deadline Absolute session expiry, including queued combat and time offline.
  * @property previousTask Last task/master checkpoint used to detect a combat session with no progress.
  * @property previousRemaining Remaining kills before the preceding combat session.
+ * @property readyOnly Whether the outing needs a camp that can run with the bot's current supplies.
  * @author lare96
  */
 class SlayerBotScript private constructor(
     bot: Bot,
     private val deadline: Long,
     private var previousTask: String?,
-    private val previousRemaining: Int
+    private val previousRemaining: Int,
+    private val readyOnly: Boolean
 ) : BotScript(bot) {
     /**
      * Creates a new bounded Slayer session; native assignments are reused whenever present.
      */
-    constructor(bot: Bot, duration: Duration) : this(bot,
-        System.currentTimeMillis() + duration.inWholeMilliseconds, null, -1)
+    constructor(bot: Bot, duration: Duration) : this(bot, duration, readyOnly = false)
+
+    internal constructor(bot: Bot, duration: Duration, readyOnly: Boolean) : this(bot,
+        System.currentTimeMillis() + duration.inWholeMilliseconds, null, -1, readyOnly)
 
     /**
      * Restores only dispatch state, leaving native assignment persistence authoritative.
      */
-    constructor(bot: Bot, data: SlayerData) : this(bot, data.deadline, data.previousTask, data.previousRemaining) {
+    constructor(bot: Bot, data: SlayerData) : this(bot, data.deadline, data.previousTask, data.previousRemaining, data.readyOnly) {
         dispatched = data.dispatched
     }
 
@@ -86,6 +90,7 @@ class SlayerBotScript private constructor(
 
     override suspend fun run(): Boolean {
         if (dispatched || System.currentTimeMillis() >= deadline || !SlayerScriptFactory.canTrain(bot)) return true
+        if (readyOnly && !SlayerScriptFactory.canStartGeneral(bot)) return true
         if (bot.activeSlayerTask == null) {
             previousTask = null
             if (!SlayerScriptFactory.hasLoadout(bot) || !requestAssignment()) return true
@@ -97,21 +102,22 @@ class SlayerBotScript private constructor(
         }
         val remaining = (deadline - System.currentTimeMillis()).milliseconds
         if (remaining <= Duration.ZERO) return true
-        val preparation = when (task.task) {
-            SlayerTaskType.SHADE -> if (SlayerScriptFactory.hasLoadout(bot)) {
+        val preparation = when {
+            readyOnly -> null
+            task.task == SlayerTaskType.SHADE && SlayerScriptFactory.hasLoadout(bot) -> {
                 DruidPouchBotScript.select(bot, remaining)
-            } else null
-            SlayerTaskType.SKELETAL_WYVERN -> ElementalWorkshopBotScript.forShield(bot)
+            }
+            task.task == SlayerTaskType.SKELETAL_WYVERN -> ElementalWorkshopBotScript.forShield(bot)
             else -> null
         }
-        val next = preparation ?: SlayerScriptFactory.combatScript(bot, remaining)
+        val next = preparation ?: SlayerScriptFactory.combatScript(bot, remaining, readyOnly)
         if (next == null) {
             bot.log("No supported, supply-ready camp for ${task.task}; preserving assignment and streak.")
             return true
         }
         // A supply errand does not count as a combat attempt.
-        val continuation = if (preparation == null) SlayerBotScript(bot, deadline, key(task), task.remaining)
-                           else SlayerBotScript(bot, deadline, previousTask, previousRemaining)
+        val continuation = if (preparation == null) SlayerBotScript(bot, deadline, key(task), task.remaining, readyOnly)
+                           else SlayerBotScript(bot, deadline, previousTask, previousRemaining, readyOnly)
         dispatched = true
         bot.scriptStack.softPushHead(continuation.also { it.trainingGoal = trainingGoal })
         bot.scriptStack.softPushHead(next.also { it.trainingGoal = trainingGoal })
@@ -171,6 +177,7 @@ class SlayerBotScript private constructor(
         it.previousTask = previousTask
         it.previousRemaining = previousRemaining
         it.dispatched = dispatched
+        it.readyOnly = readyOnly
     }
 
     /**
@@ -196,11 +203,17 @@ class SlayerBotScript private constructor(
          */
         var dispatched = false
 
+        /**
+         * General outings keep their supply-ready policy after a pause or logout.
+         */
+        var readyOnly = false
+
         override fun load(data: JsonObject) {
             deadline = data.get("deadline").asLong
             previousTask = data.get("previousTask")?.takeUnless { it.isJsonNull }?.asString
             previousRemaining = data.get("previousRemaining")?.asInt ?: -1
             dispatched = data.get("dispatched")?.asBoolean ?: false
+            readyOnly = data.get("readyOnly")?.asBoolean ?: false
         }
 
         override fun save(data: JsonObject) {
@@ -208,6 +221,7 @@ class SlayerBotScript private constructor(
             previousTask?.let { data.addProperty("previousTask", it) }
             data.addProperty("previousRemaining", previousRemaining)
             data.addProperty("dispatched", dispatched)
+            if (readyOnly) data.addProperty("readyOnly", true)
         }
     }
 

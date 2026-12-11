@@ -16,6 +16,7 @@ import api.predef.world
 import com.google.common.collect.ImmutableMultiset
 import engine.bot.coordinator.skill.ProductionCoordinator
 import engine.bot.coordinator.skill.RunecraftingScriptFactory
+import engine.bot.coordinator.skill.SlayerScriptFactory
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.HarvestBotScript
@@ -43,7 +44,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration
 
 /**
- * Selects general money-making tasks outside combat.
+ * Selects general money-making tasks, including supply-ready Slayer assignments.
  *
  * Existing paid rune deliveries and population-limited scavenging retain their own admission rules. Store bargains,
  * owned reward containers, key processing, dragon shield assembly and mole exchanges use their native scripts.
@@ -64,7 +65,7 @@ object GeneralProfitCoordinator : BotCoordinator {
     }
 
     override fun accept(bot: Bot) {
-        getScript(bot)?.let { bot.scriptStack.push(it) }
+        getOuting(bot, includeSlayer = true)?.let { bot.scriptStack.push(it) }
     }
 
     /**
@@ -84,18 +85,19 @@ object GeneralProfitCoordinator : BotCoordinator {
      */
     fun starterOuting(bot: Bot): BotScript? = starterVials(bot)?.let { getOuting(bot, it) }
 
-    private fun getOuting(bot: Bot, starter: BotScript? = null, allowRunecrafting: Boolean = true): BotScript? {
+    private fun getOuting(bot: Bot, starter: BotScript? = null, allowRunecrafting: Boolean = true,
+                          includeSlayer: Boolean = false): BotScript? {
         if (!canWork(bot)) return null
         val duration = rand(30, 90).minutes
-        return outing(bot, regularJobs(bot, duration, starter, allowRunecrafting)) {
+        return outing(bot, regularJobs(bot, duration, starter, allowRunecrafting, includeSlayer)) {
             ProductionCoordinator.select(bot, ProductionMode.PROFIT, duration, allowRunecrafting = allowRunecrafting)
         }
     }
 
     private fun canWork(bot: Bot): Boolean = ActionSafety.NON_COMBAT.allows(bot) && !bot.inWilderness()
 
-    private fun regularJobs(bot: Bot, duration: Duration, starter: BotScript?,
-                            allowRunecrafting: Boolean): List<() -> BotScript?> {
+    private fun regularJobs(bot: Bot, duration: Duration, starter: BotScript?, allowRunecrafting: Boolean,
+                            includeSlayer: Boolean): List<() -> BotScript?> {
         val first = mutableListOf<() -> BotScript?>()
         starter?.let { first += { it } }
         val dragonShieldReady = JoinDragonShieldBotScript.eligible(bot)
@@ -122,6 +124,7 @@ object GeneralProfitCoordinator : BotCoordinator {
         )
         if (allowRunecrafting) candidates += { RunecraftingScriptFactory.highRuneProfitScript(bot, duration) }
         if (!needsCoins) candidates += sell
+        if (includeSlayer) candidates += { SlayerScriptFactory.generalOuting(bot, duration) }
         if (bot.isEarlyGame()) {
             candidates += listOf(
                 { RuneRunningCoordinator.profitScript(bot) },

@@ -87,6 +87,9 @@ object WallBeasts {
     private var Player.failedWallContact by Attr.nullableObj(FailedContact::class)
     private var Player.wallContact by Attr.nullableObj(ContactAction::class)
 
+    internal fun repelling(player: Player): Boolean =
+        player.wallContact?.let { it.repelled && !it.isFinished } == true
+
     /**
      * Runs after this player's complete walking turn, so a two-step run that skips the front tile does not trigger.
      * Darkness restricts the player's attacks, not the environmental grab; no Slayer level is needed to suffer it.
@@ -280,7 +283,7 @@ object WallBeasts {
      * @author lare96
      */
     private class ContactAction(player: Player, private val npc: Npc, private val state: Life,
-                                private val repelled: Boolean) : LockedAction(player, false, 1) {
+                                val repelled: Boolean) : LockedAction(player, false, 1) {
         private val startedAt = world.currentTick
         private var walkingLocked = false
         private var previousDisabled = false

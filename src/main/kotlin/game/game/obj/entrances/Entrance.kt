@@ -77,6 +77,8 @@ enum class Entrance(val id: Int,
     TEARS_OF_GUTHIX_ROCKS(id = 6673, landing = across(3239, 3241, 2), delay = 3),
     TEARS_OF_GUTHIX_FAR_ROCKS(id = 6672, landing = tile(3240, 9498, 2), delay = 3),
 
+    EVIL_CHICKEN_LAIR_EXIT(id = EvilChickenLair.PORTAL, landing = EvilChickenLair.exitLanding),
+
     // The Lost Tribe's tunnel into the Lumbridge Swamp Caves.
     // TODO Once The Lost Tribe is added, the tunnel is blocked with rocks until the quest has been started.
     LOST_TRIBE_TUNNEL(id = 6912, landing = acrossNorth(9600, 9604), delay = 3),
@@ -156,9 +158,10 @@ enum class Entrance(val id: Int,
 
     // The Troll Stronghold.
     STRONGHOLD_IN(id = 3771, landing = tile(2837, 10090, 2)),
-    STRONGHOLD_OUT(id = 3772, landing = tile(2840, 3690)),
-    STRONGHOLD_OUT_2(id = 3773, landing = tile(2840, 3690)),
-    STRONGHOLD_OUT_3(id = 3774, landing = tile(2840, 3690)),
+    // The exit doors are on blocked wall tiles. They can be used from the corridor immediately west of each door.
+    STRONGHOLD_OUT(id = 3772, landing = tile(2840, 3690), useFrom = listOf(Position(2837, 10091, 2))),
+    STRONGHOLD_OUT_2(id = 3773, landing = tile(2840, 3690), useFrom = listOf(Position(2837, 10089, 2))),
+    STRONGHOLD_OUT_3(id = 3774, landing = tile(2840, 3690), useFrom = listOf(Position(2837, 10090, 2))),
 
     // The ice troll cave on the Ice Path (Desert Treasure).
     // TODO Once Desert Treasure is added, it stays blocked by ice ("The entrance to the cave is covered in too much

@@ -7,6 +7,7 @@ import api.bot.webwalk.model.SpecialTeleport
 import api.bot.webwalk.data.WebWalkDataException
 import api.bot.webwalk.data.WebWalkLoader
 import api.bot.webwalk.model.EdgeType
+import api.bot.webwalk.model.ItemRequirement
 import api.bot.webwalk.model.NodeKind
 import api.bot.webwalk.model.Requirements
 import api.bot.webwalk.model.TeleportKind
@@ -22,6 +23,7 @@ import game.content.waterbirth.Jarvald
 import game.content.waterbirth.Waterbirth
 import api.bot.webwalk.walk.crossing.RopeEntranceCrossing
 import api.bot.webwalk.walk.crossing.EssenceMineCrossing
+import api.bot.webwalk.walk.crossing.EvilChickenShrineCrossing
 import game.skill.runecrafting.essenceMine.EssenceMine
 import game.skill.runecrafting.essenceMine.EssenceMineWizard
 import game.obj.wildernessLevers.WildernessLever
@@ -35,6 +37,8 @@ import game.content.sailing.ShipGangplanks
 import game.content.sailing.ShipRoute
 import game.item.degradable.jewellery.TeleportJewellery
 import game.obj.entrances.Entrance
+import game.obj.doors.QuestDoors
+import game.obj.entrances.EvilChickenLair
 import game.skill.magic.teleportSpells.TeleportAction
 import game.skill.magic.teleportSpells.TeleportSpell
 import engine.bank.Banking
@@ -252,10 +256,14 @@ object WebWalkLiveGenerator {
                     nativeDoorPassage(obj, climbs)
                 obj.id in 4106..4107 && obj.position != Entrance.SHADE_CATACOMBS_OUT.position ->
                     nativeDoorPassage(obj, climbs)
+                obj.id == QuestDoors.CRANDOR_SECRET_WALL && obj.position == QuestDoors.crandorSecretWall ->
+                    nativeDoorPassage(obj, climbs)
                 PlagueCity.publicPassages[obj.id]?.contains(obj.position) == true -> nativeDoorPassage(obj, climbs)
                 obj.id in 2427..2431 && obj.id != 2428 -> nativeDoorPassage(obj, climbs)
                 obj.id in 2050..2051 && obj.position.x == 3264 && obj.position.y in 3405..3406 &&
                     obj.position.z == 0 -> nativeDoorPassage(obj, climbs)
+                obj.id == EvilChickenLair.SHRINE && obj.position == Position(2453, 4477) ->
+                    chickenShrine(obj, climbs, report)
                 obj.id in Entrance.BY_ID || obj.id in RopeEntranceCrossing.entrances -> entrance(obj, climbs, report)
                 billTeachLadder != null -> ladder(obj, climbs, report, setOf(billTeachLadder))
                 def.name == "Ladder" || def.id() == PHASMATYS_BREWERY_LADDER ||
@@ -289,6 +297,20 @@ object WebWalkLiveGenerator {
         val waypoints = waypoints(report)
         return Gathered(climbs, waypoints + scatter(waypoints + manualWaypoints(directory), report), teleports(report),
                         bankSeeds(report), ships(leavingPlanks, report), report)
+    }
+
+    private fun chickenShrine(shrine: GameObject, climbs: MutableList<GeneratedObstacle>, report: GenerationReport) {
+        val stands = EntranceStands.of(shrine).sortedWith(LANDING_ORDER)
+        val arrival = EvilChickenLair.entryLanding.from(shrine.position)
+        if (stands.isEmpty() || !LadderDestination.canLand(arrival)) {
+            report.skipped += "Chicken Shrine at ${shrine.position}: no usable stand or landing"
+            return
+        }
+        for (stand in stands) {
+            climbs += GeneratedObstacle(EdgeType.CROSSING, shrine.id, shrine.position, stand, arrival,
+                handler = EvilChickenShrineCrossing.ID, cost = ENTRANCE_TICKS, bidirectional = false,
+                requirements = Requirements(items = listOf(ItemRequirement(EvilChickenLair.RAW_CHICKEN))))
+        }
     }
 
     /**

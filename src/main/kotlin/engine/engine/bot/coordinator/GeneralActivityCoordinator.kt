@@ -3,6 +3,7 @@ package engine.bot.coordinator
 import api.bot.script.BotScript
 import api.predef.*
 import engine.bot.coordinator.skill.MiningScriptFactory
+import engine.bot.coordinator.skill.SlayerScriptFactory
 import game.bot.scripts.BuyCannonBotScript
 import game.bot.scripts.BuyInitiateArmourBotScript
 import game.bot.scripts.ChampionsChallengeBotScript
@@ -90,6 +91,7 @@ import kotlin.time.Duration.Companion.minutes
  * These tasks do not depend on a Crafting or combat preference.
  * Owned clue scrolls and caskets across all three tiers enable bounded Treasure Trails with an owned spade.
  * Low-combat accounts can occasionally deliver essence to a funded skiller Runecrafter for rune payments.
+ * Supply-ready Slayer is available after the existing general activities.
  * Minigames retain their separate category. No work is queued when supplies or applicable content are absent.
  *
  * @author lare96
@@ -214,6 +216,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         return WorldSpawnActivities.select(bot, duration) ?: HerbloreSecondaryActivities.general(bot, duration)
             ?: DecantPotionBotScript.select(bot, duration, forProfit = false)
             ?: starterScript(bot, duration)
+            ?: SlayerScriptFactory.generalOuting(bot, duration)
     }
 
     internal fun starterScript(bot: Bot, duration: Duration): BotScript? {

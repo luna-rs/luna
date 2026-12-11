@@ -4,6 +4,8 @@ import api.bot.Suspendable.waitFor
 import api.bot.webwalk.plan.PlanLeg
 import api.bot.webwalk.walk.LegContext
 import game.obj.entrances.Zanaris
+import io.luna.game.model.item.Equipment
+import io.luna.game.model.mob.bot.Bot
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -20,13 +22,25 @@ object ZanarisCrossing : CrossingHandler {
      */
     const val ENTRY_READY = "zanaris_entry_ready"
 
+    fun canEnter(bot: Bot): Boolean = Zanaris.canEnter(bot) || bot.inventory.contains(Zanaris.STAFF)
+
     override suspend fun cross(context: LegContext, leg: PlanLeg): String? {
         if (context.arrived(leg, 0)) return null
         val action = leg.action ?: return "the Zanaris crossing has no object"
         val id = action.objectId ?: return "the Zanaris crossing has no object id"
         if (id != Zanaris.DOOR && id != Zanaris.RETURN_RING) return "unsupported Zanaris crossing $id"
         context.walk(leg.from, 0)?.let { return it }
-        return use(context, leg)
+        val bot = context.bot
+        if (id != Zanaris.DOOR || Zanaris.canEnter(bot)) return use(context, leg)
+        val weapon = bot.equipment[Equipment.WEAPON]?.id
+        if (!canEnter(bot) || !context.closeLeftoverWindows() || !context.handler.equipment.equip(Zanaris.STAFF)) {
+            return "could not wield the carried Dramen staff"
+        }
+        val failure = use(context, leg)
+        if (weapon != null && !context.handler.equipment.equip(weapon)) {
+            return failure ?: "could not restore the weapon after entering Zanaris"
+        }
+        return failure
     }
 
     /**

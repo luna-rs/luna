@@ -115,11 +115,6 @@ for (wall in listOf(3209, 3211)) {
 }
 
 /**
- * A raw chicken, offered at the Chicken Shrine in Zanaris.
- */
-val RAW_CHICKEN = 2138
-
-/**
  * The tunnel down to the baby dragons' nest in the Evil Chicken's lair, and the same tunnel with a rope tied to it.
  */
 val NEST_TUNNEL = 12253
@@ -129,9 +124,9 @@ val NEST_TUNNEL_ROPED = 12254
 // Disaster).
 // TODO Once Recipe for Disaster is added, the shrine only takes the chicken once the Wise Old Man has told the player
 //  about the Evil Chicken.
-useItem(RAW_CHICKEN).onObject(12093) {
-    if (plr.inventory.remove(usedItemIndex, Item(RAW_CHICKEN))) {
-        plr.move(EntranceLanding.near(2461, 4357).from(plr.position))
+useItem(EvilChickenLair.RAW_CHICKEN).onObject(EvilChickenLair.SHRINE) {
+    if (plr.inventory.remove(usedItemIndex, Item(EvilChickenLair.RAW_CHICKEN))) {
+        plr.move(EvilChickenLair.entryLanding.from(plr.position))
     }
 }
 
@@ -147,9 +142,6 @@ object1(NEST_TUNNEL_ROPED) {
 object1(12255) {
     Entrances.travel(plr, EntranceLanding.near(2457, 4380).from(plr.position), delay = 1, animation = 828)
 }
-
-// The portal out of the Evil Chicken's lair, back to the shrine.
-object1(12260) { plr.move(EntranceLanding.near(2453, 4476).from(plr.position)) }
 
 // Saved attributes are only kept if they're read during the session (luna-rs/luna#610).
 on(LoginEvent::class) {

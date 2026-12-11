@@ -2,6 +2,8 @@ package engine.bot.coordinator.skill
 
 import api.bot.action.CombatLoadout
 import api.bot.script.BotScript
+import api.bot.script.BotScript.ActionSafety
+import api.bot.script.findsDangerous
 import api.bot.zone.SubZone
 import api.predef.*
 import com.google.common.collect.HashMultimap
@@ -9,9 +11,12 @@ import engine.bot.coordinator.CombatCoordinator
 import engine.bot.coordinator.CombatCoordinator.Companion.Camp
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import engine.controllers.Controllers.inWilderness
+import game.bot.scripts.CannonBotSupport
 import game.bot.scripts.KalphiteQueenTrip
 import game.bot.scripts.MorttonSlayerSupplies
 import game.bot.scripts.NpcCombatScript
+import game.bot.scripts.SlayerTargetCamp
 import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.skills.SlayerBotScript
 import game.skill.slayer.Slayer.activeSlayerTask
@@ -24,7 +29,7 @@ import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplat
 import kotlin.time.Duration
 
 /**
- * Dispatches native Slayer assignments through the ordinary skilling coordinator in both modes.
+ * Dispatches native Slayer assignments through skilling and general outings.
  * Assignment rolls, streaks and experience remain owned by native Slayer. Existing combat camps
  * supply readiness thresholds and names; exact task NPC IDs remain authoritative during attacks.
  * Boss alternatives reuse ordinary combat preparation: black-dragon tasks may use KBD with an owned one-handed
@@ -187,6 +192,24 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         disciplines.any { CombatLoadout.find(bot, it) != null }
 
     /**
+     * Preflights an outing without requesting supplies or changing the active assignment.
+     */
+    internal fun generalOuting(bot: Bot, duration: Duration): SlayerBotScript? {
+        if (duration <= Duration.ZERO || !canStartGeneral(bot)) return null
+        val task = bot.activeSlayerTask
+        val ready = if (task == null) {
+            eligibleMasters(bot.combatLevel, bot.slayer.level).any { it in masterZones } && hasLoadout(bot)
+        } else {
+            task.remaining > 0 && bot.slayer.level >= task.task.level &&
+                disciplines.any { campOptions(bot, task.task, it, readyOnly = true).available }
+        }
+        return if (ready) SlayerBotScript(bot, duration, readyOnly = true) else null
+    }
+
+    internal fun canStartGeneral(bot: Bot): Boolean = canTrain(bot) && ActionSafety.NON_COMBAT.allows(bot) &&
+        !bot.inWilderness() && !CannonBotSupport.hasCannonOut(bot)
+
+    /**
      * Matches native task IDs to configured ordinary camps without inheriting the combat coordinator's
      * preference for high tiers: a strong bot must still be able to finish an assigned chicken task.
      * Specialist readiness uses the selected owned loadout, rather than rejecting all dragon assignments or
@@ -199,8 +222,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         if (!NpcCombatScript.acceptsSlayerLoadout(bot, purpose, task.task, loadout)) return emptyMap()
         val taskNames = task.task.npcs.mapNotNull { NpcDefinition.ALL.get(it).orElse(null)?.name }.toSet()
         val readiness = CombatCoordinator.combatReadiness(bot, purpose)
-        val hasDragonShield = bot.itemTracker.contains(1540) &&
-            loadout.gear[Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true
+        val hasDragonShield = hasDragonShield(bot, loadout)
         val queenReady = purpose == BotGearPurpose.MELEE && KalphiteQueenTrip.ready(bot, loadout)
         return (CombatCoordinator.camps + assignmentCamps).filter {
             (it.tasks.isEmpty() || task.task in it.tasks) && it.minimum <= readiness &&
@@ -211,17 +233,76 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         }.groupBy({ it.first }, { it.second }).mapValues { (_, names) -> names.flatten().toSet() }
     }
 
+    private fun hasDragonShield(bot: Bot, loadout: CombatLoadout): Boolean =
+        bot.itemTracker.contains(1540) && loadout.gear[Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true
+
+    private fun exactCamps(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose, loadout: CombatLoadout?, readyOnly: Boolean)
+        : List<Pair<SlayerTargetCamp, CombatLoadout>> {
+        val readiness = CombatCoordinator.combatReadiness(bot, purpose)
+        return SlayerTargetCamp.byTask[task].orEmpty().mapNotNull { camp ->
+            if (camp.minimum > readiness || camp.projectileOnly && purpose == BotGearPurpose.MELEE ||
+                camp.zone.entryBlocker(bot) != null || !NpcCombatScript.campSuppliesOwned(bot, camp.zone) ||
+                NpcCombatScript.travelTools(bot, listOf(camp.zone)).any { !bot.itemTracker.contains(it.id) }) {
+                return@mapNotNull null
+            }
+            val kit = if (camp.encounter == null) loadout else {
+                if (bot.slayer.level < camp.encounter.level) return@mapNotNull null
+                if (readyOnly) NpcCombatScript.ownedSlayerLoadout(bot, purpose, camp.encounter)
+                else NpcCombatScript.slayerLoadout(bot, purpose, camp.encounter)
+            } ?: return@mapNotNull null
+            (camp to kit).takeIf { CombatCoordinator.canUseCamp(camp.zone, purpose, hasDragonShield(bot, kit)) }
+        }
+    }
+
+    /**
+     * A discipline's candidates, shared by the side-effect-free preflight and actual dispatch.
+     *
+     * @author lare96
+     */
+    private data class CampOptions(
+        val loadout: CombatLoadout?,
+        val ordinary: Map<SubZone, Set<String>>,
+        val exact: List<Pair<SlayerTargetCamp, CombatLoadout>>
+    ) {
+        val available get() = ordinary.isNotEmpty() || exact.isNotEmpty()
+    }
+
+    private fun campOptions(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose, readyOnly: Boolean): CampOptions {
+        val loadout = if (readyOnly) NpcCombatScript.ownedSlayerLoadout(bot, purpose, task)
+                      else NpcCombatScript.slayerLoadout(bot, purpose, task)
+        val ordinary = loadout?.let { camps(bot, purpose, it) }.orEmpty()
+            .let { choices -> if (readyOnly) choices.filterKeys { travelReady(bot, it) } else choices }
+        val exact = if (SubZone.KALPHITE_QUEEN in ordinary) emptyList()
+                    else exactCamps(bot, task, purpose, loadout, readyOnly)
+        return CampOptions(loadout, ordinary,
+            if (readyOnly) exact.filter { (camp, _) -> travelReady(bot, camp.zone) } else exact)
+    }
+
+    private fun travelReady(bot: Bot, zone: SubZone): Boolean =
+        !bot.findsDangerous(zone) &&
+            (zone in bot.subZones || zone.entryItem?.let { bot.itemTracker.contains(it) } != false) &&
+            NpcCombatScript.travelTools(bot, listOf(zone)).all { bot.itemTracker.contains(it.id) }
+
     /**
      * Builds one assignment-bound session using the shared gear, food, ammunition and rune lifecycle.
      * No task is cancelled or rerolled when equipment, readiness or camp support is missing.
      */
-    internal suspend fun combatScript(bot: Bot, duration: Duration): NpcCombatScript? {
-        if (!canTrain(bot)) return null
+    internal suspend fun combatScript(bot: Bot, duration: Duration, readyOnly: Boolean = false): NpcCombatScript? {
+        if (!canTrain(bot) || readyOnly && !canStartGeneral(bot)) return null
         val task = bot.activeSlayerTask ?: return null
-        if (!NpcCombatScript.prepareSlayerSupplies(bot, task.task)) return null
+        if (task.remaining <= 0 || bot.slayer.level < task.task.level) return null
+        if (!readyOnly && !NpcCombatScript.prepareSlayerSupplies(bot, task.task)) return null
         for (purpose in disciplines.shuffled()) {
-            val loadout = NpcCombatScript.slayerLoadout(bot, purpose, task.task) ?: continue
-            val camps = camps(bot, purpose, loadout)
+            val (loadout, camps, exact) = campOptions(bot, task.task, purpose, readyOnly)
+            if (exact.isNotEmpty()) {
+                val choice = rand(exact.size + camps.size - 1)
+                if (choice < exact.size) {
+                    val (camp, kit) = exact[choice]
+                    return NpcCombatScript(bot, duration, mutableListOf(camp.zone), purpose = purpose,
+                        spell = kit.spell?.spell, slayerTask = task.task, slayerMaster = task.assignee,
+                        monsterRequirement = camp.encounter, exactSlayerCamp = true)
+                }
+            }
             if (camps.isEmpty()) continue
             // The Queen's native entrance, supplies and form transition are one dedicated outing.
             var selected = if (SubZone.KALPHITE_QUEEN in camps) {
@@ -234,7 +315,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
             }
             if (crabCamps.isNotEmpty()) {
                 if (rand(selected.size - 1) < crabCamps.size) {
-                    return RockCrabBotScript(bot, duration, purpose, loadout.spell?.spell, task.task, task.assignee,
+                    return RockCrabBotScript(bot, duration, purpose, loadout?.spell?.spell, task.task, task.assignee,
                         crabCamps.keys.toMutableList())
                 }
                 selected = selected - crabCamps.keys
@@ -242,9 +323,9 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
             val names = HashMultimap.create<SubZone, String>()
             selected.forEach { (zone, targets) -> names.putAll(zone, targets) }
             return NpcCombatScript(bot, duration, selected.keys.toMutableList(), names, purpose,
-                loadout.spell?.spell, task.task, task.assignee)
+                loadout?.spell?.spell, task.task, task.assignee)
         }
-        if (task.task == SlayerTaskType.SHADE && !MorttonSlayerSupplies.ownedReady(bot)) {
+        if (!readyOnly && task.task == SlayerTaskType.SHADE && !MorttonSlayerSupplies.ownedReady(bot)) {
             MorttonSlayerSupplies.requestFood(bot)
         }
         return null
