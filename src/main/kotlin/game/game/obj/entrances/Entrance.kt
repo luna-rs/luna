@@ -181,8 +181,6 @@ enum class Entrance(val id: Int,
     KENDAL_CAVE_OUT(id = 5858, landing = tile(2808, 3703), message = "You welcome the fresh air."),
 
     // Mort Myre, the druids' grotto (Nature Spirit).
-    // TODO Once Nature Spirit is added, Filliman's spirit appears instead until the ritual has been done, and players
-    //  who haven't finished the quest go to the ground-floor copy.
     GROTTO_IN(id = 3516, landing = tile(3442, 9734, 1), message = "You prepare to enter the Druid's grotto.",
               arrival = "You see a beautifully tended small grotto area."),
     GROTTO_OUT(id = 3525, landing = tile(3440, 3337), message = "You prepare to exit the Druid's grotto.", delay = 1,

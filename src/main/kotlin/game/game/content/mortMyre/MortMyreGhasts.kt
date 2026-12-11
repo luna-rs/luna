@@ -7,6 +7,7 @@ import api.predef.*
 import api.predef.ext.*
 import game.content.mortMyre.MortMyre.DRUID_POUCH
 import game.content.mortMyre.MortMyre.EMPTY_POUCH
+import game.content.natureSpirit.NatureSpirit
 import game.player.Sound
 import game.skill.cooking.cookFood.Food
 import io.luna.game.model.EntityState
@@ -58,7 +59,7 @@ object MortMyreGhasts {
     private const val KILL_XP = 30.0
     private const val KILL_RANGE = 3
 
-    private const val ROTTEN_FOOD = 2959
+    const val ROTTEN_FOOD = 2959
     private const val INVISIBLE_ATTACK_ANIMATION = 1093
     private const val POUCH_PROJECTILE = 268
     private const val POUCH_IMPACT = 269
@@ -82,6 +83,7 @@ object MortMyreGhasts {
      * The revealed ghasts.
      */
     private val revealed = HashMap<Npc, Reveal>()
+    private val pendingReveal = HashSet<Npc>()
 
     /**
      * Moves every ghast on by a tick. Called once per tick.
@@ -92,7 +94,7 @@ object MortMyreGhasts {
         for (ghast in world.npcs.byBaseNpcIds(setOf(INVISIBLE))) {
             if (ghast.state != EntityState.ACTIVE || !ghast.isAlive) continue
             when (ghast.id) {
-                INVISIBLE -> hunt(ghast)
+                INVISIBLE -> if (ghast !in pendingReveal) hunt(ghast)
                 VISIBLE -> fadeIfIdle(ghast)
             }
         }
@@ -177,7 +179,11 @@ object MortMyreGhasts {
     /**
      * Spends a charge of [plr]'s druid pouch to make [ghast] visible, and sets it on them.
      */
-    private fun reveal(ghast: Npc, plr: Player) {
+    fun reveal(ghast: Npc, plr: Player) {
+        if (ghast.state != EntityState.ACTIVE || ghast.id != INVISIBLE || !ghast.isAlive ||
+            !plr.inventory.contains(DRUID_POUCH) || !pendingReveal.add(ghast)) return
+        hunting.remove(ghast)
+        ghast.navigator.cancel()
         plr.sendMessage("The druid pouch makes the Ghast visible.")
         plr.inventory.remove(Item(DRUID_POUCH))
         if (!plr.inventory.contains(DRUID_POUCH)) {
@@ -189,6 +195,7 @@ object MortMyreGhasts {
             .build().display()
         ghast.graphic(Graphic(POUCH_IMPACT, 124, 90))
         world.scheduleOnce(1) {
+            pendingReveal.remove(ghast)
             if (ghast.state != EntityState.ACTIVE || ghast.id != INVISIBLE) return@scheduleOnce
             ghast.transform(VISIBLE)
             revealed[ghast] = Reveal(world.currentTick, world.currentTick)
@@ -225,6 +232,7 @@ object MortMyreGhasts {
         if (killer == null || killer.state != EntityState.ACTIVE) return
         if (killer.position.computeLongestDistance(ghast.position) <= KILL_RANGE) {
             killer.prayer.addExperience(KILL_XP)
+            NatureSpirit.killedGhast(killer)
         }
     }
 }

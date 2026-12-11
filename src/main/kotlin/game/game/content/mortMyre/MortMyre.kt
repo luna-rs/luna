@@ -2,6 +2,7 @@ package game.content.mortMyre
 
 import api.predef.*
 import api.predef.ext.*
+import game.content.natureSpirit.NatureSpirit as Quest
 import game.obj.entrances.Entrances
 import game.player.Animations
 import game.player.Sound
@@ -25,7 +26,7 @@ import io.luna.game.model.mob.block.Graphic
 import io.luna.game.model.`object`.GameObject
 
 /**
- * Mort Myre swamp after Nature Spirit: the blessed silver sickle makes the rotting logs, branches and bushes around the
+ * Mort Myre's blessed silver sickle makes the rotting logs, branches and bushes around the
  * player bloom, what blooms can be picked, three blossomed items at a time fill a druid pouch, and the Nature Grotto
  * blesses sickles and boosts Prayer.
  *
@@ -89,7 +90,6 @@ object MortMyre {
      * on the eight tiles around [plr].
      */
     fun castBloom(plr: Player) {
-        // TODO Nature Spirit: only after the Nature Spirit has blessed the player's sickle.
         val prayer = plr.prayer
         if (prayer.level == 0) {
             plr.sendMessage("You need some prayer points to activate the power of the sickle.")
@@ -101,20 +101,49 @@ object MortMyre {
         }
         plr.animation(Animation(BLOOM_ANIMATION))
         plr.graphic(Graphic(BLOOM_PLAYER_GRAPHIC, 0, 30))
+        if (bloomAround(plr, scroll = false)) Quest.advance(plr, Quest.BLESSED_SICKLE, Quest.CAST_SICKLE)
+    }
+
+    /**
+     * Casts Filliman's one-use spell. Only a successful bloom converts it to a used scroll.
+     */
+    fun castScroll(plr: Player, slot: Int) {
+        val stage = Quest.stage(plr)
+        if (stage !in Quest.BLESSED..Quest.IDENTIFIED_FUNGUS || plr.inventory[slot]?.id != Quest.SCROLL) {
+            plr.sendMessage("You need Drezel's blessing to cast this spell for Filliman.")
+            return
+        }
+        if (plr.z != 0 || plr.x !in 3392..3519 || plr.y !in 3328..3455) {
+            plr.sendMessage("This spell has no effect outside Mort Myre.")
+            return
+        }
+        plr.animation(Animation(811))
+        if (bloomAround(plr, scroll = true)) {
+            plr.inventory[slot] = Item(Quest.USED_SCROLL)
+            Quest.advance(plr, Quest.BLESSED, Quest.CAST_SCROLL)
+        } else plr.sendMessage("There is no suitable material to be affected here.")
+    }
+
+    private fun bloomAround(plr: Player, scroll: Boolean): Boolean {
         plr.playSound(Sound.CAST_BLOOM)
+        var changed = false
         for (dx in -1..1) {
             for (dy in -1..1) {
                 if (dx == 0 && dy == 0) continue
                 val tile = plr.position.translate(dx, dy)
                 LocalGraphic(plr.context, BLOOM_TILE_GRAPHIC, 0, 15, tile, ChunkUpdatableView.globalView()).display()
-                val rotting = world.objects.findAll(tile).filter { it.id in Blossom.ROTTING }.findFirst().orElse(null)
+                val rotting = world.objects.findAll(tile).filter {
+                    if (scroll) it.id == Blossom.LOG.rotting else it.id in Blossom.ROTTING
+                }.findFirst().orElse(null)
                     ?: continue
                 val blossom = Blossom.ROTTING.getValue(rotting.id)
                 if (Entrances.replace(rotting, blossom.bloomed, BLOOM_TICKS)) {
                     plr.playSound(blossom.sound)
+                    changed = true
                 }
             }
         }
+        return changed
     }
 
     /**
@@ -132,6 +161,8 @@ object MortMyre {
         plr.playSound(Sound.PICK)
         plr.inventory.add(Item(blossom.item))
         plr.sendMessage(blossom.message)
+        if (blossom == Blossom.LOG) Quest.advance(plr, Quest.CAST_SCROLL, Quest.PICKED_FUNGUS)
+        Quest.advance(plr, Quest.CAST_SICKLE, Quest.PICKED_BLOOM)
     }
 
     /**
@@ -161,13 +192,13 @@ object MortMyre {
         val charges = taken.entries.sumOf { (blossom, count) -> blossom.charges * count }
         if (filled) inv.add(Item(DRUID_POUCH, charges)) else inv[emptyIndex] = Item(DRUID_POUCH, charges)
         plr.sendMessage("You add $charges natures harvests to your druid pouch.")
+        Quest.advance(plr, Quest.PICKED_BLOOM, Quest.FILLED_POUCH)
     }
 
     /**
      * Blesses the silver sickle at [index] in the grotto's waters.
      */
     fun blessSickle(plr: Player, index: Int) {
-        // TODO Nature Spirit: only after the Nature Spirit has blessed the player's first sickle.
         if (plr.inventory.contains(BLESSED_SICKLE) || plr.equipment.contains(BLESSED_SICKLE) ||
             plr.bank.contains(BLESSED_SICKLE)) {
             plr.sendMessage("You already have a blessed sickle.")

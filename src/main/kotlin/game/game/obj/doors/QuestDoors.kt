@@ -139,7 +139,7 @@ object QuestDoors {
         // TODO Underground Pass: Kardia's cat.
         3270 to 1531,
         3463 to 3464,
-        // TODO Nature Spirit: Drezel's warning.
+        // Mort Myre gate. Crossing is available at every story stage.
         3506 to 1562, 3507 to 1563,
         // TODO Death Plateau: the combination lock and Harold.
         3743 to 3744, 3747 to 1535,

@@ -12,6 +12,7 @@ import game.content.mageArena.MageArena
 import game.content.heroesQuest.HeroesProofs
 import game.content.heroesQuest.HeroesQuest
 import game.content.murderMystery.MurderEvidence
+import game.content.natureSpirit.NatureSpirit
 import game.content.restlessGhost.RestlessGhost
 import game.content.treasureTrails.TreasureTrails
 import game.player.Messages
@@ -79,6 +80,7 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
             plr.playSound(Sound.PICKUP_ITEM)
             plr.inventory.add(pickupItem)
             if (RestlessGhost.isTowerSkull(groundItem)) RestlessGhost.tookSkull(plr)
+            if (pickupItem.id == NatureSpirit.BOWL) NatureSpirit.liftedBowl(plr, groundItem)
             TreasureTrails.acquired(plr, groundItem)
             logger.log(itemPickup, "{}: {}(x{})", plr.username, groundItem.def().name, box(groundItem.amount))
         }

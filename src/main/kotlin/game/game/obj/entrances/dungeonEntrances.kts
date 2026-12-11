@@ -3,6 +3,7 @@ package game.obj.entrances
 import api.predef.*
 import api.predef.ext.*
 import game.content.dwarfCannon.DwarfCannon
+import game.content.natureSpirit.NatureSpiritScene
 import game.content.undergroundPass.PassQuestScenes
 import game.obj.doors.QuestDoors
 
@@ -51,6 +52,8 @@ for (id in Entrance.BY_ID.keys) {
             PassQuestScenes.useTempleDoor(plr, gameObject, entrance)
         } else if (entrance == Entrance.DWARF_CANNON_CAVE_IN) {
             Entrances.use(plr, entrance, DwarfCannon::enterCave)
+        } else if (entrance == Entrance.GROTTO_IN) {
+            NatureSpiritScene.enter(plr)
         } else {
             Entrances.use(plr, entrance)
         }

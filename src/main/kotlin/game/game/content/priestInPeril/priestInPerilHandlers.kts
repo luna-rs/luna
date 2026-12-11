@@ -2,6 +2,7 @@ package game.content.priestInPeril
 
 import api.combat.death.DeathHookHandler
 import api.predef.*
+import game.content.natureSpirit.NatureSpiritDialogue
 import game.content.priestInPeril.PriestInPeril as Quest
 import game.obj.doors.Doors
 import game.obj.doors.QuestDoors
@@ -26,7 +27,9 @@ for (id in Quest.TEMPLE_DOORS) {
 
 object2(Quest.CELL) { PriestInPerilDialogue.cell(plr) }
 npc1(Quest.TRAPPED_DREZEL) { PriestInPerilDialogue.cell(plr) }
-npc1(Quest.DREZEL) { PriestInPerilDialogue.mausoleum(plr) }
+npc1(Quest.DREZEL) {
+    if (!NatureSpiritDialogue.drezel(plr, targetNpc)) PriestInPerilDialogue.mausoleum(plr)
+}
 
 useItem(Quest.GOLD_KEY).onObject(Quest.CELL) { plr.sendMessage("The golden key does not fit the lock.") }
 useItem(Quest.IRON_KEY).onObject(Quest.CELL) {
