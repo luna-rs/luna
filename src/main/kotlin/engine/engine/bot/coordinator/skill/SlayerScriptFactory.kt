@@ -188,8 +188,13 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
      * Requires an owned, usable discipline before asking a master for an assignment.
      * The loadout selector also enforces permanent PK build experience restrictions.
      */
-    internal fun hasLoadout(bot: Bot): Boolean = canTrain(bot) &&
-        disciplines.any { CombatLoadout.find(bot, it) != null }
+    internal fun hasLoadout(bot: Bot): Boolean = hasLoadout(bot, readyOnly = false)
+
+    internal fun hasLoadout(bot: Bot, readyOnly: Boolean): Boolean = canTrain(bot) &&
+        disciplines.any { purpose ->
+            val loadout = CombatLoadout.find(bot, purpose)
+            loadout != null && (!readyOnly || loadout.gear[Equipment.WEAPON] != null)
+        }
 
     /**
      * Preflights an outing without requesting supplies or changing the active assignment.
@@ -198,7 +203,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         if (duration <= Duration.ZERO || !canStartGeneral(bot)) return null
         val task = bot.activeSlayerTask
         val ready = if (task == null) {
-            eligibleMasters(bot.combatLevel, bot.slayer.level).any { it in masterZones } && hasLoadout(bot)
+            eligibleMasters(bot.combatLevel, bot.slayer.level).any { it in masterZones } && hasLoadout(bot, readyOnly = true)
         } else {
             task.remaining > 0 && bot.slayer.level >= task.task.level &&
                 disciplines.any { campOptions(bot, task.task, it, readyOnly = true).available }
@@ -247,8 +252,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
             }
             val kit = if (camp.encounter == null) loadout else {
                 if (bot.slayer.level < camp.encounter.level) return@mapNotNull null
-                if (readyOnly) NpcCombatScript.ownedSlayerLoadout(bot, purpose, camp.encounter)
-                else NpcCombatScript.slayerLoadout(bot, purpose, camp.encounter)
+                campLoadout(bot, purpose, camp.encounter, readyOnly)
             } ?: return@mapNotNull null
             (camp to kit).takeIf { CombatCoordinator.canUseCamp(camp.zone, purpose, hasDragonShield(bot, kit)) }
         }
@@ -268,8 +272,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
     }
 
     private fun campOptions(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose, readyOnly: Boolean): CampOptions {
-        val loadout = if (readyOnly) NpcCombatScript.ownedSlayerLoadout(bot, purpose, task)
-                      else NpcCombatScript.slayerLoadout(bot, purpose, task)
+        val loadout = campLoadout(bot, purpose, task, readyOnly)
         val ordinary = loadout?.let { camps(bot, purpose, it) }.orEmpty()
             .let { choices -> if (readyOnly) choices.filterKeys { travelReady(bot, it) } else choices }
         val exact = if (SubZone.KALPHITE_QUEEN in ordinary) emptyList()
@@ -277,6 +280,11 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         return CampOptions(loadout, ordinary,
             if (readyOnly) exact.filter { (camp, _) -> travelReady(bot, camp.zone) } else exact)
     }
+
+    private fun campLoadout(bot: Bot, purpose: BotGearPurpose, task: SlayerTaskType, readyOnly: Boolean): CombatLoadout? =
+        if (readyOnly) NpcCombatScript.ownedSlayerLoadout(bot, purpose, task)
+            ?.takeIf { it.gear[Equipment.WEAPON] != null }
+        else NpcCombatScript.slayerLoadout(bot, purpose, task)
 
     private fun travelReady(bot: Bot, zone: SubZone): Boolean =
         !bot.findsDangerous(zone) &&

@@ -93,7 +93,7 @@ class SlayerBotScript private constructor(
         if (readyOnly && !SlayerScriptFactory.canStartGeneral(bot)) return true
         if (bot.activeSlayerTask == null) {
             previousTask = null
-            if (!SlayerScriptFactory.hasLoadout(bot) || !requestAssignment()) return true
+            if (!SlayerScriptFactory.hasLoadout(bot, readyOnly) || !requestAssignment()) return true
         }
         val task = bot.activeSlayerTask ?: return true
         if (noProgress(task)) {
