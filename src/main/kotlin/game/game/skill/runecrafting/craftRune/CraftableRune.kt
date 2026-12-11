@@ -155,5 +155,8 @@ enum class CraftableRune(
      * Returns native rune output per essence at [currentLevel]. Crafting and bot margin estimates share this exact
      * calculation, so a selection estimate cannot assume a multiplier that the actual altar does not award.
      */
-    fun outputMultiplier(currentLevel: Int): Int = (currentLevel / multiplier).coerceAtLeast(1)
+    fun outputMultiplier(currentLevel: Int): Int {
+        if (this == NATURE && currentLevel >= multiplier) return 2
+        return (currentLevel / multiplier).coerceAtLeast(1)
+    }
 }
