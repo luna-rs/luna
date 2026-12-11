@@ -28,6 +28,7 @@ object SeasonalEventScheduler {
      * The maximum number of table rolls and world placement attempts combined in each minute of a wave.
      */
     private const val WAVE_STEPS_PER_BATCH = 8
+    private const val NEARBY_RARE_WAVE_ODDS = 10
 
     private val logger = LogManager.getLogger()
     private val settings = Luna.settings().events()
@@ -109,6 +110,7 @@ object SeasonalEventScheduler {
 
         val targets = SeasonalDropPlacement.targets(world.players, event, seasonYear)
         val drops = computeDropItems(event)
+        var placeRareNearby = rand().nextInt(NEARBY_RARE_WAVE_ODDS) == 0
         val rolled = drops.size
         var placed = 0
         var queued = 0
@@ -124,7 +126,15 @@ object SeasonalEventScheduler {
                 if (!collision.isBlocked(randomPosition, false)) {
                     Collections.swap(drops, rand().nextInt(drops.size), drops.lastIndex)
                     val next = drops.removeLast()
-                    val nearby = SeasonalDropPlacement.nearbyPosition(targets, event, seasonYear, collision)
+                    val nearby = when {
+                        next.id in event.consumables ->
+                            SeasonalDropPlacement.nearbyPosition(targets, event, seasonYear, collision)
+                        placeRareNearby -> {
+                            placeRareNearby = false
+                            SeasonalDropPlacement.rareNearbyPosition(world.players, event, seasonYear, collision)
+                        }
+                        else -> null
+                    }
                     val drop = SeasonalEventGroundItem(next.id, next.amount, nearby ?: randomPosition, event, seasonYear)
                     if (drop.spawn()) {
                         if (drop.state == EntityState.ACTIVE) {
