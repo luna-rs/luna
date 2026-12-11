@@ -195,8 +195,7 @@ enum class AgilityShortcut(val level: Int,
                           listOf(Position(2773, 10003), Position(2775, 10003)), freeFrom = setOf(Position(2773, 10003)),
                           crossing = { plr, _, to, _ -> ShortcutMoves.jumpSpikedBlades(plr, to) }),
 
-    // TODO Once Priest in Peril is added, only players who have finished it can use the Paterdomus shortcut's three
-    //  parts.
+    // The Paterdomus shortcut uses the ordinary Agility requirement.
     PATERDOMUS_CLIFF_RAILING(65, 0.0, listOf(9337 to Position(3425, 3484)),
                              listOf(Position(3425, 3484), Position(3425, 3483)), freeFrom = setOf(Position(3425, 3483)),
                              crossing = { plr, _, to, _ -> ShortcutMoves.squeezeThroughFence(plr, to) }),

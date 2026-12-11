@@ -1,6 +1,7 @@
 package game.obj.resource.fillable
 
 import api.predef.*
+import game.content.priestInPeril.PriestInPeril
 import game.skill.farming.Farming
 import game.player.Sound
 import com.google.common.collect.HashBiMap
@@ -54,7 +55,13 @@ object WaterResource : FillableResource() {
 
     override fun registerResource(obj: GameObjectDefinition) {
         for (emptyId in REFILLABLE_IDS) {
-            useItem(emptyId).onObject(obj.id()) { fill(plr, emptyId, gameObject) }
+            useItem(emptyId).onObject(obj.id()) {
+                val source = gameObject
+                if (emptyId == PriestInPeril.BUCKET && source.id == PriestInPeril.WELL &&
+                    PriestInPeril.stage(plr) == PriestInPeril.UNLOCKED) {
+                    PriestInPeril.offerWater(plr, usedItemIndex, source.position) { fill(it, emptyId, source) }
+                } else fill(plr, emptyId, source)
+            }
         }
     }
 

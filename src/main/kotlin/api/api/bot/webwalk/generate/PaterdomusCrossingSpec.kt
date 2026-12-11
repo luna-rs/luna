@@ -1,14 +1,16 @@
 package api.bot.webwalk.generate
 
 import api.bot.webwalk.walk.crossing.PaterdomusGateCrossing
+import api.bot.webwalk.walk.crossing.ConditionalDoorCrossing
+import game.content.priestInPeril.PriestInPeril
 import game.obj.entrances.PaterdomusGates
 
 /**
- * The two real basement metal gates on the mainland-to-Morytania path.
- * Their quest checks follow the same deferred-quest policy as the native Paterdomus entrance scripts.
+ * The native basement gates and upstairs cell door at Paterdomus.
  *
  * @author lare96
  */
 object PaterdomusCrossingSpec {
     val GATES = CrossingSpec(PaterdomusGateCrossing.ID, PaterdomusGates.IDS, cost = 4)
+    val CELL = CrossingSpec(ConditionalDoorCrossing.ID, setOf(PriestInPeril.CELL), cost = 4)
 }

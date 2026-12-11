@@ -130,7 +130,6 @@ object QuestDoors {
         2912 to 2914, 2913 to 2915, 2922 to 2924, 2923 to 2925,
         // TODO Underground Pass: Kardia's cat.
         3270 to 1531,
-        // TODO Priest in Peril: Drezel's cell key.
         3463 to 3464,
         // TODO Nature Spirit: Drezel's warning.
         3506 to 1562, 3507 to 1563,

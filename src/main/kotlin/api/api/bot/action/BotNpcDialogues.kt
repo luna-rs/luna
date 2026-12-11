@@ -55,7 +55,7 @@ object BotNpcDialogues {
                         textPages: Set<String>,
                         start: suspend () -> Boolean): Boolean =
         respond(bot, npc, responses, timeout, allowed, completed, playerSpeech, advanceSpeech, speakerId, textPages,
-            emptySet(), start)
+            emptySet(), start = start)
 
     /**
      * Recognizes additional NPC heads in the same conversation after the targeted NPC opens it.
@@ -66,7 +66,7 @@ object BotNpcDialogues {
                         textPages: Set<String>, additionalSpeakers: Set<Int>,
                         start: suspend () -> Boolean): Boolean =
         respondToSpeaker(bot, speakerId, responses, timeout, { npc.state == EntityState.ACTIVE && allowed() },
-            completed, playerSpeech, advanceSpeech, textPages, additionalSpeakers, start)
+            completed, playerSpeech, advanceSpeech, textPages, additionalSpeakers, start = start)
 
     /**
      * Answers a native remote speaker, such as Brian speaking through the Mystic jewel, without inventing an NPC.
@@ -82,15 +82,25 @@ object BotNpcDialogues {
                                textPages: Set<String> = emptySet(),
                                start: suspend () -> Boolean): Boolean =
         respondToSpeaker(bot, speakerId, responses, timeout, allowed, completed, playerSpeech, advanceSpeech, textPages,
-            emptySet(), start)
+            emptySet(), start = start)
+
+    /**
+     * Answers a headless conversation opened by an object interaction.
+     */
+    suspend fun respondToText(bot: Bot, openingText: String, responses: List<String>, textPages: Set<String>,
+                              completed: () -> Boolean, allowed: () -> Boolean,
+                              start: suspend () -> Boolean): Boolean =
+        respondToSpeaker(bot, null, responses, 30.seconds, allowed, completed, emptySet(),
+            true, textPages, emptySet(), openingText, start)
 
     /**
      * Shares exact queue, speaker and page ownership between physical and remote native conversations.
      */
-    private suspend fun respondToSpeaker(bot: Bot, speakerId: Int, responses: List<String>, timeout: Duration,
+    private suspend fun respondToSpeaker(bot: Bot, speakerId: Int?, responses: List<String>, timeout: Duration,
                                          allowed: () -> Boolean, completed: () -> Boolean,
                                          playerSpeech: Set<String>, advanceSpeech: Boolean,
                                          textPages: Set<String>, additionalSpeakers: Set<Int>,
+                                         openingText: String? = null,
                                          start: suspend () -> Boolean): Boolean {
         val previous = bot.dialogues
         var queue: DialogueQueue? = null
@@ -104,7 +114,9 @@ object BotNpcDialogues {
         fun speech(current: DialogueInterface, continuing: Boolean = false): Boolean = when (current) {
             is NpcDialogue -> current.npcId == speakerId || continuing && current.npcId in additionalSpeakers
             is PlayerDialogue -> current.lines.joinToString(" ").let { it == lastResponse || it in playerSpeech }
-            is TextDialogue -> queue != null && current.text.joinToString(" ") in textPages
+            is TextDialogue -> current.text.joinToString(" ").let {
+                it == openingText || (queue != null && it in textPages)
+            }
             else -> false
         }
         fun recognized(current: DialogueInterface): Boolean = when (current) {

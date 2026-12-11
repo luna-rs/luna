@@ -9,8 +9,7 @@ import io.luna.game.model.`object`.GameObject
 /**
  * The two metal gates on the basement path beneath Paterdomus, using Lost City's next-stage model and
  * open-and-close passage. The western ladder, eastern trapdoor and Holy barrier retain their native routes.
- * TODO Restore the separate Priest in Peril progress checks once that quest is implemented, in keeping with
- * the entrance catalogue's existing deferred-quest policy.
+ * The gates are ordinary crossings under Luna's quest policy.
  *
  * @author lare96
  */

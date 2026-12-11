@@ -115,7 +115,6 @@ enum class Entrance(val id: Int,
     KELDAGRIM_CAVE_OUT(id = 5998, landing = tile(2778, 10161), useFrom = listOf(Position(2838, 10124))),
 
     // Priest in Peril's Holy barrier. Its eastern trapdoor is the way back into the basement.
-    // TODO Restore Drezel's post-quest admission state once Priest in Peril is implemented.
     PATERDOMUS_HOLY_BARRIER(id = 3443, landing = tile(3423, 3485), message = "You pass through the holy barrier.",
                            useFrom = listOf(Position(3440, 9887))),
 

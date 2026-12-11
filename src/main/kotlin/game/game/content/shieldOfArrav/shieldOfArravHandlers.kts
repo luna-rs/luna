@@ -2,6 +2,7 @@ package game.content.shieldOfArrav
 
 import api.predef.*
 import game.content.heroesQuest.HeroesGang
+import game.content.priestInPeril.PriestInPerilDialogue
 import game.content.shieldOfArrav.ShieldOfArrav as Quest
 import game.obj.doors.QuestDoors
 import game.obj.entrances.Entrances
@@ -21,7 +22,10 @@ npc1(Quest.KATRINE) {
     if (!HeroesGang.speakToGangLeader(plr, targetNpc, forPhoenix = false)) Quest.katrine(plr, targetNpc)
 }
 npc1(Quest.CURATOR) { Quest.curator(plr, targetNpc) }
-npc1(Quest.ROALD) { Quest.roald(plr, targetNpc) }
+npc1(Quest.ROALD) {
+    if (Quest.CERTIFICATE in plr.inventory) Quest.roald(plr, targetNpc)
+    else PriestInPerilDialogue.roald(plr)
+}
 useItem(Quest.REPORT).onNpc(Quest.STRAVEN) { Quest.straven(plr, targetNpc) }
 useItem(Quest.CERTIFICATE).onNpc(Quest.ROALD) { Quest.roald(plr, targetNpc) }
 useItem(Quest.STORE_KEY).onObject(Quest.WEAPONS_STORE_DOOR) {

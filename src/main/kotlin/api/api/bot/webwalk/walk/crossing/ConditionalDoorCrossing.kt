@@ -5,6 +5,7 @@ import api.bot.webwalk.plan.PlanLeg
 import api.bot.webwalk.walk.LegContext
 import api.predef.*
 import game.content.miningGuild.MiningGuild
+import game.content.priestInPeril.PriestInPeril
 import game.content.fishingGuild.FishingGuild
 import game.content.craftingGuild.CraftingGuild
 import game.content.gnomeBall.GnomeBall
@@ -45,7 +46,8 @@ object ConditionalDoorCrossing : CrossingHandler {
             TrollArenaGates.GATES.none { it.id == id } && id !in TenzingDoors.IDS &&
             id !in QuestDoors.fortressDoors && id !in QuestDoors.cauldronDoors &&
             id !in QuestDoors.heroesDoors && id !in QuestDoors.workshopWalls && id !in QuestDoors.legendsDoors &&
-            id !in QuestDoors.shipyardGateIds && id != GrandTree.ROOT_DOOR && treeDoor == null) {
+            id !in QuestDoors.shipyardGateIds && id != GrandTree.ROOT_DOOR && treeDoor == null &&
+            id != PriestInPeril.CELL) {
             return "unsupported conditional door $id"
         }
         if (treeDoor != null && (position != treeDoor.position ||

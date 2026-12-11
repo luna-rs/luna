@@ -12,6 +12,7 @@ import game.bot.scripts.DemonSlayerBotScript
 import game.bot.scripts.DoricsQuestBotScript
 import game.bot.scripts.PiratesTreasureBotScript
 import game.bot.scripts.GertrudesCatBotScript
+import game.bot.scripts.quests.PriestInPerilBotScript
 import game.bot.scripts.KnightsSwordBotScript
 import game.bot.scripts.LegendsQuestBotScript
 import game.bot.scripts.DragonSlayerBotScript
@@ -148,6 +149,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (ImpCatcherBotScript.eligible(bot)) return ImpCatcherBotScript(bot)
         if (GoblinDiplomacyBotScript.eligible(bot)) return GoblinDiplomacyBotScript(bot)
         if (MurderMysteryBotScript.eligible(bot)) return MurderMysteryBotScript(bot)
+        if (PriestInPerilBotScript.eligible(bot)) return PriestInPerilBotScript(bot)
         if (GertrudesCatBotScript.eligible(bot)) return GertrudesCatBotScript(bot)
         if (RomeoJulietBotScript.eligible(bot)) return RomeoJulietBotScript(bot)
         if (SheepShearerBotScript.eligible(bot)) return SheepShearerBotScript(bot)
