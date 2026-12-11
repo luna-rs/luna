@@ -119,17 +119,20 @@ object CannonBotSupport {
      * Prepares only owned hardware and ammunition at an already-open bank. Failure leaves ordinary combat available.
      * The outing carries no more balls than its budget, since the native loading menu fills the magazine at once.
      */
-    suspend fun prepare(bot: Bot, zones: List<SubZone>, purpose: BotGearPurpose): Boolean {
+    suspend fun prepare(bot: Bot, zones: List<SubZone>, purpose: BotGearPurpose,
+                        rangedTraining: Boolean = false): Boolean {
         if (!canPrepare(bot, zones, purpose)) return false
         val price = world.economy.getRealPrice(DwarfMulticannon.CANNONBALL)
         val wealth = bot.itemTracker.entrySet().sumOf {
             val value = if (it.element == 995) 1.0 else world.economy.getRealPrice(it.element)
             if (value.isFinite() && value > 0) value * it.count else 0.0
         }
-        val count = allowance(wealth, price, bot.totalItemAmount(DwarfMulticannon.CANNONBALL),
+        val owned = bot.totalItemAmount(DwarfMulticannon.CANNONBALL)
+        val allowance = allowance(wealth, price, owned,
             bot.personality.confidence, bot.personality.intelligence,
             bot.preferences.likesActivity(BotActivity.TRAINING_COMBAT) ||
                 bot.preferences.likesActivity(BotActivity.PROFIT_COMBAT))
+        val count = if (rangedTraining) maxOf(allowance, minOf(owned, DwarfMulticannon.MAX_AMMO)) else allowance
         if (count < DwarfMulticannon.MAX_AMMO) return false
         val handler = bot.actionHandler
         val ammo = DwarfMulticannon.CANNONBALL

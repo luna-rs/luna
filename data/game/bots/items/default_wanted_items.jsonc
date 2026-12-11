@@ -11145,8 +11145,8 @@
   {
     "id": 2,
     // Cannonball
-    "min": 60,
-    "target": 400,
+    "min": 120,
+    "target": 800,
     "skill": -1,
     "max_level": -1,
     "priority": "HIGH",

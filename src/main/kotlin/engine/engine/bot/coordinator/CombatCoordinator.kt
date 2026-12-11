@@ -20,6 +20,9 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.food.BotFood
 import api.bot.script.BotScript
 import game.bot.scripts.NpcCombatScript
+import game.bot.scripts.BuyCannonBotScript
+import game.bot.scripts.CannonAmmoSupply
+import game.bot.scripts.CannonBotSupport
 import game.bot.scripts.NpcDropGatheringScript
 import game.bot.scripts.HerbloreSecondaryGathering
 import game.bot.scripts.KalphiteQueenTrip
@@ -411,12 +414,21 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                             else -> BossReadiness.ready(bot, boss, false, purpose)
                         }
                 }
-            val groups = bot.byRememberedPlaces(campGroups(candidates)) { it.first().zone }
+            val remembered = bot.byRememberedPlaces(campGroups(candidates)) { it.first().zone }
+            val cannonFirst = training && purpose == BotGearPurpose.RANGED &&
+                (aimSkill == null || aimSkill == SKILL_RANGED) &&
+                BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED) &&
+                candidates.any { it.zone in CannonBotSupport.camps } &&
+                BuyCannonBotScript.trainingHardwareCost(bot)?.let { CannonAmmoSupply.canSupplyTraining(bot, it) } == true
+            val groups = if (cannonFirst) remembered.sortedBy { group ->
+                group.none { it.zone in CannonBotSupport.camps }
+            } else remembered
             val first = groups.firstOrNull()?.first()?.zone
             val (crabGroups, otherGroups) = groups.partition { it.first().zone in RockCrabBotScript.CAMPS }
             val prefersCrabs = training && (bot.personality.isDextrous || bot.personality.isIntelligent)
             val trainingGoal = aimSkill ?: if (magicOnly) SKILL_MAGIC else -1
-            if (crabGroups.isNotEmpty() && (first in RockCrabBotScript.CAMPS || prefersCrabs && rand(1.0 / 3.0))) {
+            if (crabGroups.isNotEmpty() && (first in RockCrabBotScript.CAMPS ||
+                    !cannonFirst && prefersCrabs && rand(1.0 / 3.0))) {
                 return RockCrabBotScript(bot, duration, purpose, loadout.spell?.spell,
                     zones = crabGroups.flatten().map { it.zone }.toMutableList(),
                     magicOnly = magicOnly).also { if (training) it.trainingGoal = trainingGoal }

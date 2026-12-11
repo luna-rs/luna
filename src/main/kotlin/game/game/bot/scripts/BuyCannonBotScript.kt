@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.action.trading.BotCashBudget
 import api.bot.isRealBot
 import api.bot.script.DynamicBotScript
 import api.bot.webwalk.plan.BankAccess
@@ -55,6 +56,28 @@ internal class BuyCannonBotScript private constructor(bot: Bot) : DynamicBotScri
 
         internal fun selectionChance(intelligence: Double, dexterity: Double): Double =
             0.05 + 0.70 * intelligence.coerceIn(0.0, 1.0) * dexterity.coerceIn(0.0, 1.0)
+
+        internal fun trainingHardwareCost(bot: Bot): Int? {
+            if (!CannonBotSupport.compatibleBuild(bot)) return null
+            val missing = missingParts(bot)
+            if (missing.isEmpty()) return 0
+            if (System.currentTimeMillis() < bot.nextCannonShopAt) return null
+            val shop = shop(bot) ?: return null
+            val cost = if (canBuySet(bot)) DwarfMulticannon.SET_PRICE else {
+                val parts = affordableParts(bot, shop)
+                if (parts.keys != missing.toSet()) return null
+                parts.values.sum()
+            }
+            return cost.takeIf { it <= BotCashBudget.optionalCoins(bot) &&
+                bot.actionHandler.shop.shopDistance(shop) != null }
+        }
+
+        internal suspend fun buyForTraining(bot: Bot) {
+            val cost = trainingHardwareCost(bot) ?: return
+            if (cost == 0 || !canShop(bot)) return
+            bot.nextCannonShopAt = System.currentTimeMillis() + 10.minutes.inWholeMilliseconds
+            withTimeoutOrNull(6.minutes) { BuyCannonBotScript(bot).buyHardware() }
+        }
 
         private fun canShop(bot: Bot): Boolean =
             bot.isRealBot() && !bot.isTemporary && bot.state == EntityState.ACTIVE &&

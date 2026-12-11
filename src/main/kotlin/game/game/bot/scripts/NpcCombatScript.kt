@@ -789,7 +789,12 @@ open class NpcCombatScript(bot: Bot,
         }
 
     private val allowsCannon: Boolean
-        get() = !queenTrip && !ownedCombatSuppliesOnly && !magicOnly && slayerTask == null && trainingStyleSkill == null
+        get() = !queenTrip && !ownedCombatSuppliesOnly && !magicOnly && slayerTask == null &&
+            (trainingStyleSkill == null || cannonRangedTraining)
+
+    private val cannonRangedTraining: Boolean
+        get() = purpose == BotGearPurpose.RANGED && (trainingGoal == -1 || trainingGoal == SKILL_RANGED) &&
+            BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)
 
     private val socialCamp: Boolean get() = !queenTrip && !chaosTrip && activeZone != null && activeZone !in DRAGON_ZONES
 
@@ -805,6 +810,9 @@ open class NpcCombatScript(bot: Bot,
     override fun shouldLeaveTargetZone(): Boolean = socialCamp && campBehavior.shouldLeave()
 
     override fun selectWorkZone(): SubZone? {
+        if (cannonRangedTraining && cannonPrepared) {
+            zones.firstOrNull { it in CannonBotSupport.camps && it.entryBlocker(bot) == null }?.let { return it }
+        }
         val preferred = super.selectWorkZone() ?: return null
         if (preferred !in CombatCoordinator.hillGiantCamps) return preferred
         // The session's shuffled order spreads arrivals even when several camps are empty.
@@ -977,7 +985,16 @@ open class NpcCombatScript(bot: Bot,
             }
             loadout = BossReadiness.loadout(bot, boss, groupBoss, purpose)
         }
-        if (allowsCannon && CannonBotSupport.canPrepare(bot, originalZones, purpose) &&
+        if (allowsCannon && cannonRangedTraining && originalZones.any { it in CannonBotSupport.camps }) {
+            val cost = BuyCannonBotScript.trainingHardwareCost(bot)
+            if (cost != null && (initial || cost == 0) && CannonAmmoSupply.supplyTraining(bot, cost) && cost > 0) {
+                BuyCannonBotScript.buyForTraining(bot)
+            }
+            if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) {
+                stop()
+                return
+            }
+        } else if (allowsCannon && CannonBotSupport.canPrepare(bot, originalZones, purpose) &&
             bot.totalItemAmount(DwarfMulticannon.CANNONBALL) < DwarfMulticannon.MAX_AMMO) {
             CannonAmmoSupply.restock(bot, CannonBotSupport.ammoTarget(bot))
         }
@@ -1147,7 +1164,7 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
-        cannonPrepared = allowsCannon && CannonBotSupport.prepare(bot, originalZones, purpose)
+        cannonPrepared = allowsCannon && CannonBotSupport.prepare(bot, originalZones, purpose, cannonRangedTraining)
         if (!wieldAtBank(weapon, ammo, thrown) ||
             (slayerTask == SlayerTaskType.ZYGOMITE && !refillFungicide()) || !configureCombat()) {
             stop()
@@ -1462,7 +1479,7 @@ open class NpcCombatScript(bot: Bot,
             safespotCombat.release()
             return false
         }
-        if (cannonPrepared && !forceBanking && !safespotCombat.isHolding) {
+        if (cannonPrepared && !forceBanking && (cannonRangedTraining || !safespotCombat.isHolding)) {
             val zone = activeZone
             if (zone != null && !CannonBotSupport.maintain(bot, zone)) {
                 forceBanking = true
