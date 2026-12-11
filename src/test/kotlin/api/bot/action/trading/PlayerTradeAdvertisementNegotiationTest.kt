@@ -183,6 +183,8 @@ class PlayerTradeAdvertisementNegotiationTest {
 
     @Test fun limitedCashCompletesANativePurchaseWithoutAddingBarterStock(): Unit = runTradeTest {
         prepareNativeTrader(coins = 10)
+        // Keep the required reserve in the bank so the trade still has only ten carried coins.
+        check(buyer.bot.bank.add(Item(995, 2)))
         InventoryProductionFixtures.inventory(buyer.bot, Item(556, 3))
         fixture.set(buyer, "carriedOffer", mapOf(995 to 10, 556 to 3))
         fixture.set(buyer, "offering", listOf(
@@ -278,7 +280,7 @@ class PlayerTradeAdvertisementNegotiationTest {
         assertEquals(listOf(3420, 3546), acceptedScreens)
     }
 
-    @Test fun aMerchantCompletesAWantedAndSurplusStrengthAmuletPurchaseBeyondItsTradingBudget(): Unit = runTradeTest {
+    @Test fun aMerchantDeclinesAWantedAndSurplusStrengthAmuletPurchaseBeyondItsTradingBudget(): Unit = runTradeTest {
         val amulet = 1725
         val previous = world.economy.getPrice(amulet)
         val previousPrices = world.economy.prices
@@ -289,6 +291,9 @@ class PlayerTradeAdvertisementNegotiationTest {
             prepareNativeTrader(id = amulet, target = 1, coins = 2_360, purpose = BotTradePurpose.MERCHANT_BUY,
                 maxUnit = 1_180L)
             `when`(buyer.bot.preferences.isMerchant).thenReturn(true)
+            // The personal amulet cap is five percent of cash; surplus stock constrains the merchant budget.
+            check(buyer.bot.bank.add(Item(995, 21_240)))
+            check(buyer.bot.bank.add(Item(1779, 100_000)))
             fixture.set(buyer, "carriedOffer", mapOf(995 to 50))
             humanOffer = Item(amulet, 2)
             check(seller.inventory.add(humanOffer))
@@ -299,11 +304,12 @@ class PlayerTradeAdvertisementNegotiationTest {
 
             directAttempt()
 
-            assertEquals(2, buyer.bot.inventory.computeAmountForId(amulet))
-            assertEquals(0, seller.inventory.computeAmountForId(amulet))
-            assertEquals(2_360 - cost, buyer.bot.inventory.computeAmountForId(995))
-            assertEquals(cost, seller.inventory.computeAmountForId(995))
-            assertEquals(listOf(3420, 3546), acceptedScreens)
+            verify(buyer.bot.output).enterAmount(cost)
+            assertEquals(0, buyer.bot.inventory.computeAmountForId(amulet))
+            assertEquals(2, seller.inventory.computeAmountForId(amulet))
+            assertEquals(2_360, buyer.bot.inventory.computeAmountForId(995))
+            assertEquals(0, seller.inventory.computeAmountForId(995))
+            assertTrue(acceptedScreens.isEmpty())
         } finally {
             `when`(world.economy.getPrice(amulet)).thenReturn(previous)
             `when`(world.economy.prices).thenReturn(previousPrices)
@@ -316,6 +322,7 @@ class PlayerTradeAdvertisementNegotiationTest {
         `when`(world.economy.getPrice(flax)).thenReturn(100L)
         try {
             prepareNativeTrader(coins = 60)
+            check(buyer.bot.bank.add(Item(995, 7)))
             `when`(buyer.bot.personality.confidence).thenReturn(1.0)
             `when`(buyer.bot.personality.kindness).thenReturn(0.0)
             `when`(buyer.bot.preferences.activities).thenReturn(mapOf(BotActivity.MERCHANTING to 1.0))

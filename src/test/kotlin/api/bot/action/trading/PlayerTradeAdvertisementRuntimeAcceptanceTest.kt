@@ -226,6 +226,7 @@ class PlayerTradeAdvertisementRuntimeAcceptanceTest {
     @Test fun autonomousBotAdvertisementsAreSkippedBeforeAnyNameResolution() {
         val speaker = mock(Bot::class.java)
         `when`(speaker.isBot).thenReturn(true)
+        `when`(speaker.privacyOptions).thenReturn(PlayerPrivacy())
 
         assertFalse(fixture.market.handle(BotChatMessage(speaker, "selling feathers 1 gp ea")))
 
