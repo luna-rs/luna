@@ -15,6 +15,7 @@ import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.skills.MillFlourBotScript
 import game.content.flourMill.FlourMill
+import game.skill.crafting.textileCrafting.Textile
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.def.WantedItemDefinition.WantedItemTag
 import io.luna.game.model.mob.bot.brain.BotActivity
@@ -115,9 +116,16 @@ object ProductionCoordinator : BotCoordinator {
         val now = System.currentTimeMillis()
         val commitments = BotTradeIntentions.committedSupplyMinimums(bot, now)
         val desired = HashMap<Int, Long>()
-        val wants = bot.preferences.wantedItemsToAcquire() +
-            commitments.keys.mapNotNull(bot.preferences::getWantedItem)
-        for (wanted in wants.distinctBy { it.id }) {
+        val preferences = bot.preferences
+        val wants = preferences.wantedItemsToAcquire() + commitments.keys.mapNotNull(preferences::getWantedItem)
+        // Fletchers buy bow strings. Crafting-oriented bots can also make them for stock.
+        val bowStrings = Textile.BOWSTRING
+        val spinningWant = if (!preferences.isPker && SKILL_CRAFTING in preferences.skills &&
+            bot.crafting.staticLevel >= bowStrings.level && bot.crafting.level >= bowStrings.level &&
+            BotCombatActionHandler.mayGainExperience(bot, SKILL_CRAFTING)) {
+            preferences.getWantedItem(bowStrings.processedItem.id)?.takeIf { it.skill == SKILL_FLETCHING }
+        } else null
+        for (wanted in (wants + listOfNotNull(spinningWant)).distinctBy { it.id }) {
             val level = if (wanted.skill == -1) bot.combatLevel else bot.skill(wanted.skill).staticLevel
             if (!bot.canUseWantedItem(wanted.id) || wanted.target < 1 ||
                 wanted.maxLevel != -1 && level > wanted.maxLevel) continue

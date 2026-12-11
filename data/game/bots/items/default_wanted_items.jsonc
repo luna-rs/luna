@@ -12604,7 +12604,7 @@
     "id": 1779,
     // Flax
     "min": 150,
-    "target": 900,
+    "target": 2700,
     "skill": -1,
     "max_level": -1,
     "priority": "STANDARD",
