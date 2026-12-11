@@ -55,12 +55,6 @@ object BossRecruitment : BotChatHandler {
         return null
     }
 
-    private fun join(bot: Bot, target: BossTarget, bank: SubZone, purpose: BotGearPurpose,
-                     duration: Duration): NpcCombatScript? {
-        val membership = BossOutings.joinOrCreate(bot, target, bank) ?: return null
-        return script(bot, target, purpose, duration, group = true).also { it.outingMembership = membership }
-    }
-
     private fun script(bot: Bot, target: BossTarget, purpose: BotGearPurpose, duration: Duration,
                        group: Boolean): NpcCombatScript {
         val names = ImmutableSetMultimap.builder<SubZone, String>()
@@ -84,14 +78,16 @@ object BossRecruitment : BotChatHandler {
         if (session.host !== host || session.phase != BossOutings.Phase.RECRUITING ||
             !session.bank.area.contains(host.position)) return false
         for (listener in message.hearers) {
-            if (session.phase != BossOutings.Phase.RECRUITING) break
+            if (session.phase != BossOutings.Phase.RECRUITING || session.openSlots == 0) break
             if (BossOutings.member(listener) != null || BotSocialInteractions.engaged(listener) ||
                 listener.preferences.dislikesPlayer(host.username) ||
                 !BotScript.ActionSafety.NON_COMBAT.allows(listener) || listener.overlays.hasWindow() ||
                 listener.scriptStack.current() is CombatBotScript ||
                 listener.scriptStack.current()?.allowsCombatResponse == false) continue
             val purpose = listenerPurpose(listener, membership.target) ?: continue
-            val script = join(listener, membership.target, session.bank, purpose, 90.minutes) ?: continue
+            val recruit = BossOutings.joinAdvertised(listener, membership) ?: continue
+            val script = script(listener, membership.target, purpose, 90.minutes, group = true)
+            script.outingMembership = recruit
             listener.scriptStack.softPushHead(script)
         }
         return false

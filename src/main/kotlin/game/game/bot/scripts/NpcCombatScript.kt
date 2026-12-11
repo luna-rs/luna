@@ -1319,17 +1319,27 @@ open class NpcCombatScript(bot: Bot,
         }
         val boss = bossTarget
         if (boss != null) {
-            val token = outingMembership
-            if (token != null && BossOutings.member(bot) === token) {
+            val previousOuting = outingMembership
+            var token = previousOuting?.takeIf { BossOutings.member(bot) === it }
+            if (token == null) {
+                if (previousOuting != null && !bossCompanyEstablished && bossArrivalUntil == 0L) return false
+                if (groupBoss && !BossReadiness.levelsReady(bot, boss, false, purpose) &&
+                    !BossAttendance.enough(bot, boss)) {
+                    if (!bossCompanyEstablished) return false
+                    val meetingBank = previousOuting?.session?.bank ?: BossRecruitment.meetingBank(bot, boss)
+                    token = BossOutings.joinOrCreate(bot, boss, meetingBank) ?: return false
+                    outingMembership = token
+                    bossCompanyEstablished = false
+                    bossArrivalUntil = 0L
+                }
+            }
+            if (token != null) {
                 val arrived = BossOutingTravel.travel(bot, token, { !isTerminated() && !leavingUnsupportedBoss }) {
                     handler.webWalkTo(zone, radius = 0, bank = BankAccess.NONE, fallback = false)
                 }
                 if (arrived) bossArrivalUntil = System.currentTimeMillis() + 60_000
                 return arrived
             }
-            if (token != null && !bossCompanyEstablished && bossArrivalUntil == 0L) return false
-            if (groupBoss && !BossReadiness.levelsReady(bot, boss, false, purpose) &&
-                !BossAttendance.enough(bot, boss)) return false
         }
         if (zone in KALPHITE_LAIR_CAMPS && bot.position !in KALPHITE_UPPER_LAIR &&
             !handler.shop.obtainWantedItem(RopeEntranceCrossing.ROPE)) return false
@@ -1765,27 +1775,27 @@ open class NpcCombatScript(bot: Bot,
 
     override suspend fun beforeZoneWork(): Boolean {
         val boss = bossTarget
-        if (boss != null && groupBoss && !BossReadiness.levelsReady(bot, boss, false, purpose) &&
-            outingMembership?.let { BossOutings.member(bot) === it } != true) {
-            if (!supportedBossFight(boss)) {
-                val waiting = !leavingUnsupportedBoss && !bossCompanyEstablished &&
-                    System.currentTimeMillis() < bossArrivalUntil && !bot.combat.inCombat()
-                if (waiting) {
-                    bot.combat.target = null
-                    return true
-                }
-                leavingUnsupportedBoss = true
-            }
-            if (leavingUnsupportedBoss) {
-                bot.combat.target = null
-                bot.combat.autoRetaliateTarget = null
-                bot.reflex.isDisableCombatReflex = true
-                handler.combat.fleeCombat()
-                handler.webWalkTo(api.bot.boss.BossRecruitment.meetingBank(bot, boss),
-                    bank = BankAccess.NONE, fallback = false)
-                stop()
+        if (boss != null && groupBoss && !forceBanking && !BossReadiness.levelsReady(bot, boss, false, purpose) &&
+            outingMembership?.let { BossOutings.member(bot) === it } != true &&
+            (leavingUnsupportedBoss || !supportedBossFight(boss))) {
+            bot.combat.target = null
+            bot.combat.autoRetaliateTarget = null
+            val waiting = !leavingUnsupportedBoss && !bossCompanyEstablished &&
+                System.currentTimeMillis() < bossArrivalUntil && !bot.combat.inCombat()
+            if (waiting) return true
+
+            bot.reflex.isDisableCombatReflex = true
+            if (!leavingUnsupportedBoss && bossCompanyEstablished && activeZone == boss.zone) {
+                forceBanking = true
+                bot.log("Boss group fell below its fight quorum. Restocking to regroup.")
+                if (bot.combat.inCombat()) handler.combat.fleeCombat()
                 return true
             }
+            leavingUnsupportedBoss = true
+            handler.combat.fleeCombat()
+            handler.webWalkTo(BossRecruitment.meetingBank(bot, boss), bank = BankAccess.NONE, fallback = false)
+            stop()
+            return true
         }
         if (forceBanking || !bot.isAlive || !isRunning()) safespotCombat.release()
         if (!assignmentActive()) {
@@ -1878,7 +1888,7 @@ open class NpcCombatScript(bot: Bot,
         }
         val boss = bossTarget
         if (leavingUnsupportedBoss || boss != null && groupBoss &&
-            !BossReadiness.levelsReady(bot, boss, false, purpose) && !supportedBossFight(boss)) {
+            (forceBanking || !BossReadiness.levelsReady(bot, boss, false, purpose) && !supportedBossFight(boss))) {
             bot.combat.target = null
             bot.combat.autoRetaliateTarget = null
             return false

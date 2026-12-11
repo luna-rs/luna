@@ -18,7 +18,7 @@ import io.luna.game.model.mob.movement.NavigationResult
  */
 internal object BossOutingTravel {
     /**
-     * A prepared member waits for the host's real bot quorum; reaching the encounter ends its membership.
+     * A prepared member waits for the group's quorum; reaching the encounter ends its membership.
      */
     suspend fun travel(bot: Bot, token: BossOutings.Member, permitted: () -> Boolean,
                        nativeTravel: suspend () -> Boolean): Boolean = coroutineScope {
@@ -46,7 +46,7 @@ internal object BossOutingTravel {
                 }
                 if (token.phase == BossOutings.Phase.RECRUITING) {
                     if (bot === token.session.host) BossOutingSpeechPool.advertise(bot, target,
-                        (token.session.requiredCompanions + 1 - token.session.members.size).coerceAtLeast(0))
+                        token.session.openSlots)
                     BossOutings.markPrepared(bot)
                     bot.naturalMicroDelay()
                     continue

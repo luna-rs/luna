@@ -49,7 +49,7 @@ object BossOutings {
      * @author lare96
      */
     class Session internal constructor(val host: Bot, val target: BossTarget, val bank: SubZone,
-                                       val requiredCompanions: Int, val deadline: Long) {
+                                       val deadline: Long) {
         internal val roster = ArrayList<Member>()
         internal var closed = false
         internal var hostArrived = false
@@ -61,6 +61,14 @@ object BossOutings {
         var phase = Phase.RECRUITING
             internal set
         val members: List<Member> get() = roster.toList()
+
+        /**
+         * The roster must cover each member's fight quorum, including the most cautious recruit.
+         */
+        val requiredCompanions: Int get() = roster.maxOfOrNull { BossReadiness.requiredCompanions(it.bot) }
+            ?: BossReadiness.requiredCompanions(host)
+
+        internal val openSlots: Int get() = (requiredCompanions + 1 - roster.size).coerceAtLeast(0)
 
         /**
          * The first remaining member leads after the host has already reached the boss.
@@ -78,16 +86,29 @@ object BossOutings {
         val key = target to bank
         val candidates = recruitment[key]?.toList().orEmpty()
         candidates.forEach(::refresh)
-        val available = candidates.firstOrNull {
-            !it.closed && it.phase == Phase.RECRUITING && it.roster.size <= it.requiredCompanions &&
-                !bot.preferences.dislikesPlayer(it.host.username)
-        }
-        val session = available ?: Session(bot, target, bank, BossReadiness.requiredCompanions(bot),
-                                           clock() + RECRUITMENT_MILLIS).also {
-            recruitment.getOrPut(key) { ArrayList() } += it
-        }
-        return Member(bot, session).also { session.roster += it; memberships[bot] = it }
+        val session = candidates.firstOrNull { canRecruit(it, bot) }
+            ?: Session(bot, target, bank, clock() + RECRUITMENT_MILLIS).also {
+                recruitment.getOrPut(key) { ArrayList() } += it
+            }
+        return add(bot, session)
     }
+
+    /**
+     * Joins the group whose host actually advertised, provided it still has room.
+     */
+    internal fun joinAdvertised(bot: Bot, host: Member): Member? {
+        val session = host.session
+        if (session.host !== host.bot || member(host.bot) !== host || !active(bot) ||
+            member(bot) != null || !canRecruit(session, bot)) return null
+        return add(bot, session)
+    }
+
+    private fun canRecruit(session: Session, bot: Bot): Boolean =
+        !session.closed && session.phase == Phase.RECRUITING && session.openSlots > 0 &&
+            !bot.preferences.dislikesPlayer(session.host.username)
+
+    private fun add(bot: Bot, session: Session): Member =
+        Member(bot, session).also { session.roster += it; memberships[bot] = it }
 
     /**
      * Revalidates only this member's finite group rather than polling the world population.
@@ -197,7 +218,7 @@ object BossOutings {
         session.roster.toList().filter { !active(it.bot) }.forEach(::remove)
         if (session.roster.isEmpty()) { close(session); return }
         if (session.phase == Phase.RECRUITING) {
-            if (session.roster.size < session.requiredCompanions + 1 || session.roster.any {
+            if (session.openSlots > 0 || session.roster.any {
                     !it.prepared || !session.bank.area.contains(it.bot.position) ||
                         !it.bot.isWithinDistance(session.host, MEETING_DISTANCE)
                 }) return
