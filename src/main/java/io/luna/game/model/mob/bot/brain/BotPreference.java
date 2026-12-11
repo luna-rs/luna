@@ -643,6 +643,37 @@ public final class BotPreference {
     }
 
     /**
+     * Identifies former catalogue defaults saved by profiles that serialized the entire wanted list.
+     */
+    private static boolean isRetiredWantedDefault(WantedItemDefinition item) {
+        if (item.skill() != -1 || item.maxLevel() != -1) {
+            return false;
+        }
+        return switch (item.id()) {
+            case 592 -> matchesRetiredWantedDefault(item, 300, 3000, WantedItemPriority.HIGH,
+                    WantedItemTag.SKILLING_CONSUMABLE);
+            case 1980, 5376, 5418, 5350 -> matchesRetiredWantedDefault(item, 500, 1000, WantedItemPriority.HIGH,
+                    WantedItemTag.MISCELLANEOUS);
+            case 3057, 3058, 3059, 3060 -> matchesRetiredWantedDefault(item, 1, 2, WantedItemPriority.URGENT,
+                    WantedItemTag.COSMETIC_EQUIPMENT);
+            case 3061 -> matchesRetiredWantedDefault(item, 1, 2, WantedItemPriority.URGENT,
+                    WantedItemTag.COMBAT_EQUIPMENT, WantedItemTag.COSMETIC_EQUIPMENT);
+            case 6748, 4201, 7620 -> matchesRetiredWantedDefault(item, 40, 250, WantedItemPriority.HIGH,
+                    WantedItemTag.SKILLING_CONSUMABLE);
+            default -> false;
+        };
+    }
+
+    /**
+     * Checks the stock and classification fields against a former catalogue default.
+     */
+    private static boolean matchesRetiredWantedDefault(WantedItemDefinition item, int min, int target,
+                                                       WantedItemPriority priority, WantedItemTag... tags) {
+        return item.min() == min && item.target() == target && item.priority() == priority &&
+                item.tags().equals(ImmutableSet.copyOf(tags));
+    }
+
+    /**
      * Loads saved preferences into the existing collections.
      * <p>
      * Saved preferred skills and gear replace the current ones. Other saved entries are merged without
@@ -693,6 +724,9 @@ public final class BotPreference {
                 ImmutableSet<WantedItemTag> tags = !itemJson.has("tags") ? DEFAULT_TAGS :
                         ImmutableSet.copyOf(GsonUtils.getAsType(itemJson.get("tags"), WantedItemTag[].class));
                 WantedItemDefinition item = new WantedItemDefinition(id, min, target, skill, maxLevel, priority, tags);
+                if (!object.has("explicit_wanted_item_targets") && isRetiredWantedDefault(item)) {
+                    return;
+                }
                 WantedItemDefinition defaultItem = WantedItemDefinition.DEFAULT.get(id).orElse(null);
                 wantedItems.put(id, defaultItem != null && hasSameWantedItemSettings(item, defaultItem) ? defaultItem : item);
             }

@@ -7421,67 +7421,6 @@
     ]
   },
   {
-    "id": 3057,
-    // Mime mask
-    "min": 1,
-    "target": 2,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "URGENT",
-    "tags": [
-      "COSMETIC_EQUIPMENT"
-    ]
-  },
-  {
-    "id": 3058,
-    // Mime top
-    "min": 1,
-    "target": 2,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "URGENT",
-    "tags": [
-      "COSMETIC_EQUIPMENT"
-    ]
-  },
-  {
-    "id": 3059,
-    // Mime legs
-    "min": 1,
-    "target": 2,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "URGENT",
-    "tags": [
-      "COSMETIC_EQUIPMENT"
-    ]
-  },
-  {
-    "id": 3060,
-    // Mime gloves
-    "min": 1,
-    "target": 2,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "URGENT",
-    "tags": [
-      "COSMETIC_EQUIPMENT"
-    ]
-  },
-  {
-    "id": 3061,
-    // Mime boots
-    "min": 1,
-    "target": 2,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "URGENT",
-    "tags": [
-      "COMBAT_EQUIPMENT",
-      "COSMETIC_EQUIPMENT"
-    ]
-  },
-  {
     "id": 6182,
     // Lederhosen hat
     "min": 1,
@@ -11085,11 +11024,11 @@
   {
     "id": 1980,
     // Empty cup
-    "min": 500,
-    "target": 1000,
+    "min": 25,
+    "target": 50,
     "skill": -1,
     "max_level": -1,
-    "priority": "HIGH",
+    "priority": "STANDARD",
     "tags": [
       "MISCELLANEOUS"
     ]
@@ -11097,11 +11036,11 @@
   {
     "id": 5376,
     // Basket
-    "min": 500,
-    "target": 1000,
+    "min": 25,
+    "target": 50,
     "skill": -1,
     "max_level": -1,
-    "priority": "HIGH",
+    "priority": "STANDARD",
     "tags": [
       "MISCELLANEOUS"
     ]
@@ -11109,11 +11048,11 @@
   {
     "id": 5418,
     // Empty sack
-    "min": 500,
-    "target": 1000,
+    "min": 25,
+    "target": 50,
     "skill": -1,
     "max_level": -1,
-    "priority": "HIGH",
+    "priority": "STANDARD",
     "tags": [
       "MISCELLANEOUS"
     ]
@@ -11121,11 +11060,11 @@
   {
     "id": 5350,
     // Plant pot
-    "min": 500,
-    "target": 1000,
+    "min": 25,
+    "target": 50,
     "skill": -1,
     "max_level": -1,
-    "priority": "HIGH",
+    "priority": "STANDARD",
     "tags": [
       "MISCELLANEOUS"
     ]
@@ -11732,7 +11671,7 @@
     "target": 3000,
     "skill": -1,
     "max_level": -1,
-    "priority": "HIGH",
+    "priority": "STANDARD",
     "tags": [
       "SKILLING_CONSUMABLE"
     ]
@@ -22508,44 +22447,8 @@
     ]
   },
   {
-    "id": 6748,
-    // Demonic sigil
-    "min": 40,
-    "target": 250,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "HIGH",
-    "tags": [
-      "SKILLING_CONSUMABLE"
-    ]
-  },
-  {
     "id": 1720,
     // Unstrung emblem
-    "min": 40,
-    "target": 250,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "HIGH",
-    "tags": [
-      "SKILLING_CONSUMABLE"
-    ]
-  },
-  {
-    "id": 4201,
-    // Conductor
-    "min": 40,
-    "target": 250,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "HIGH",
-    "tags": [
-      "SKILLING_CONSUMABLE"
-    ]
-  },
-  {
-    "id": 7620,
-    // Silvthrill rod
     "min": 40,
     "target": 250,
     "skill": -1,

@@ -33,6 +33,7 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
 
     companion object {
         const val VALUABLE_LOOT_VALUE = 5000L
+        private const val MINIMUM_COIN_PILE = 1000
     }
 
     /**
@@ -91,12 +92,17 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
     }
 
     /**
-     * Checks the value of the whole ground stack before wanted-item priority. Personal recovery and seasonal
-     * collectibles retain their dedicated pickup rules.
+     * Applies the normal ground-loot value threshold, including the separate coin-pile minimum.
      */
-    fun meetsStackLootMinimum(item: GroundItem, minimum: () -> Int): Boolean =
-        !item.def().isStackable || item in bot.deathItems ||
-            BotSeasonalItems.isCollectible(item.def().unnotedId.orElse(item.id)) || value(item) >= minimum()
+    fun meetsLootMinimum(item: GroundItem, minimum: Int): Boolean =
+        if (item.id == Currency.COINS.id) item.amount >= minimum && item.amount > MINIMUM_COIN_PILE
+        else value(item) >= minimum
+
+    /**
+     * Identifies drops with dedicated recovery and collection rules.
+     */
+    fun isRecoveryOrSeasonalLoot(item: GroundItem): Boolean =
+        item in bot.deathItems || BotSeasonalItems.isCollectible(item.def().unnotedId.orElse(item.id))
 
     /**
      * Keeps personal recovery first. After player fights, a bot without healing food seeks food before other supplies
@@ -105,13 +111,15 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
      */
     @JvmOverloads
     fun ordered(items: Iterable<GroundItem>, purpose: Purpose = Purpose.GENERAL,
-                targetedCollection: Boolean = false): List<GroundItem> {
+                targetedCollection: Boolean = false, lootMinimum: Int? = null): List<GroundItem> {
         val needsFood = purpose == Purpose.PLAYER_COMBAT && CarriedFood.of(bot).none { it.food.heal > 0 }
         val recovery = bot.deathItems
         val position = bot.position
-        val minimum by lazy { minimumLootValue() }
+        val minimum by lazy { lootMinimum ?: minimumLootValue() }
         return items.distinct().mapNotNull { item ->
-            if (purpose != Purpose.GENERAL && !targetedCollection && !meetsStackLootMinimum(item) { minimum }) {
+            if (purpose != Purpose.GENERAL && !targetedCollection &&
+                (item.def().isStackable || item.id == Currency.COINS.id) &&
+                !isRecoveryOrSeasonalLoot(item) && !meetsLootMinimum(item, minimum)) {
                 return@mapNotNull null
             }
             val guideValue = value(item)
@@ -132,11 +140,10 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
     }
 
     /**
-     * Keeps these drops eligible even when they fall below a combat script's ordinary item or value filter.
+     * Allows wanted drops outside a monster's usual loot list once they meet the ordinary loot minimum.
      */
-    fun isRecoveryOrWanted(item: GroundItem): Boolean =
-        item in bot.deathItems || BotSeasonalItems.isCollectible(item.def().unnotedId.orElse(item.id)) ||
-                bot.preferences.needsWantedItem(item.id)
+    fun isWantedLoot(item: GroundItem, minimum: Int = minimumLootValue()): Boolean =
+        meetsLootMinimum(item, minimum) && bot.preferences.needsWantedItem(item.id)
 
     /**
      * Rechecks native capacity, visibility and the owning activity's loot restrictions without changing any items.

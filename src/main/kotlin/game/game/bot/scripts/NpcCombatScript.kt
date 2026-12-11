@@ -1691,14 +1691,17 @@ open class NpcCombatScript(bot: Bot,
         return npc.combatLevel < 15 || npc.combatLevel / 2 < bot.combatLevel
     }
 
+    private var lootMinimum: Int? = null
+
     /**
      * Determines if the bot should pick up [item] after a kill.
      */
     protected open fun isLoot(item: GroundItem): Boolean {
-        return item.id == Currency.COINS.id || item is DeathGroundItem || handler.loot.isRecoveryOrWanted(item) ||
+        return item.id == Currency.COINS.id || item is DeathGroundItem || handler.loot.isRecoveryOrSeasonalLoot(item) ||
             (slayerTask == SlayerTaskType.SHADE && item.id in ShadeRewards.remains) ||
             TreasureTrailBotScript.wantsClue(bot, item.id) || ChampionsChallengeBotScript.wantsScroll(bot, item.id) ||
-            item.id in ALL_LOOT_ITEMS.value
+            item.id in ALL_LOOT_ITEMS.value ||
+            handler.loot.isWantedLoot(item, lootMinimum ?: handler.loot.minimumLootValue())
     }
 
     /**
@@ -1720,9 +1723,11 @@ open class NpcCombatScript(bot: Bot,
         } else if (!tactics.watch(2.seconds, 4.seconds)) {
             forceBanking = true
         }
-        val groundItems = world.locator.findViewableItems(bot) { isLoot(it) && it.isVisibleTo(bot) }
+        val minimum = handler.loot.minimumLootValue()
+        lootMinimum = minimum
+        val groundItems = world.locator.findViewableItems(bot) { it.isVisibleTo(bot) && isLoot(it) }
         val targetedCollection = this is NpcDropGatheringScript
-        for (item in handler.loot.ordered(groundItems, BotLootActionHandler.Purpose.NPC_COMBAT, targetedCollection)) {
+        for (item in handler.loot.ordered(groundItems, BotLootActionHandler.Purpose.NPC_COMBAT, targetedCollection, minimum)) {
             if (!isActionSafe() || forceBanking || !assignmentActive()) return
             if (!isLoot(item)) continue
             if (!handler.loot.canPickup(item)) continue

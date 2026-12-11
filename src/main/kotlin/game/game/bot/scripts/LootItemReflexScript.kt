@@ -41,11 +41,6 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
     companion object {
 
         /**
-         * The minimum coin pile considered worthwhile unless it is wanted or belongs to the bot's death pile.
-         */
-        const val MINIMUM_LOOT_GP_VALUE = 1000.0
-
-        /**
          * How long, in ticks, the bot leaves an item alone after failing to pick it up.
          */
         const val FAILED_PICKUP_TICKS = 100
@@ -285,18 +280,11 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
 
         val item = groundItem.toItem()
         if (!bot.inventory.hasSpaceFor(item) && (isJunk(item) || droppedJunk)) return
-        if (!handler.loot.meetsStackLootMinimum(groundItem, ::minimumLootValue)) return
-
-        val valuable = when {
-            TreasureTrailBotScript.wantsClue(bot, item.id) -> true
-            ChampionsChallengeBotScript.wantsScroll(bot, item.id) -> true
-            groundItem in bot.deathItems -> true
-            BotSeasonalItems.isCollectible(item.itemDef.unnotedId.orElse(item.id)) -> true
-            bot.preferences.needsWantedItem(item.id) -> true
-            item.id == 995 -> item.amount > (minimumLootValue() * 0.25).coerceAtLeast(MINIMUM_LOOT_GP_VALUE)
-            else -> handler.loot.value(groundItem) >= minimumLootValue()
+        if (TreasureTrailBotScript.wantsClue(bot, item.id) || ChampionsChallengeBotScript.wantsScroll(bot, item.id) ||
+            handler.loot.isRecoveryOrSeasonalLoot(groundItem) ||
+            handler.loot.meetsLootMinimum(groundItem, minimumLootValue())) {
+            valuableItems += groundItem
         }
-        if (valuable) valuableItems += groundItem
     }
 
     /**

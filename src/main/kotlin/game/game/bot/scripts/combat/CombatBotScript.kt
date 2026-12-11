@@ -1215,7 +1215,7 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
         if (bot.isEventBot) return
         val local = world.locator.findViewableItems(bot) {
             it.isWithinDistance(bot, 10) &&
-                    (handler.loot.isRecoveryOrWanted(it) ||
+                    (handler.loot.isRecoveryOrSeasonalLoot(it) ||
                             Food.ID_TO_FOOD[it.id]?.let { food -> !afterVictory || food.heal > 0 } == true ||
                             it.id == Currency.COINS.id ||
                             Potion.DOSE_TO_POTION.containsKey(it.id) ||
