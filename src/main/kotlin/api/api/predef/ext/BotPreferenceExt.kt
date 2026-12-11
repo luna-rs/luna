@@ -47,12 +47,11 @@ fun Bot.totalItemAmount(id: Int): Int {
  * Items with invalid targets or exceeded skill-level restrictions are marked for removal. Temporary wanted
  * items, identified by `min == -1`, are also removed once their ownership targets are satisfied.
  *
- * Persistent wanted items remain available for future replenishment. Removal is performed
- * through [BotPreference.removeWantedItem], which may protect default wanted items.
+ * Catalogue and explicit stock targets remain available after an activity's requirement ends.
  */
 fun BotPreference.rebalanceWantedItems() {
     val remove = ArrayList<Int>()
-    for (wanted in wantedItems) {
+    for (wanted in temporaryWantedItems) {
         // A non-positive target cannot represent a useful ownership goal.
         val invalidTarget = wanted.target <= 0
 
@@ -71,7 +70,7 @@ fun BotPreference.rebalanceWantedItems() {
     }
 
     // Remove after iteration so we never structurally modify the map while its iterator is active.
-    remove.forEach { removeWantedItem(it) }
+    remove.forEach { removeTemporaryWantedItem(it) }
 }
 
 /**
@@ -220,7 +219,7 @@ fun BotPreference.requireItem(id: Int, amount: Int): Boolean {
         addWantedItem(id, amount)
     } else if (amount > existing.target) {
         // Do not replace persistent min/skill/max-level metadata just because another script needs more of the item.
-        raiseWantedItemTarget(id, amount)
+        addWantedItem(id, amount, existing.skill(), existing.maxLevel())
     }
 
     return false

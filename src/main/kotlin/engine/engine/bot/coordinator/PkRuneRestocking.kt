@@ -37,9 +37,6 @@ internal object PkRuneRestocking {
         if (bot.state != EntityState.ACTIVE || bot.inWilderness() || !BotScript.ActionSafety.NON_COMBAT.allows(bot)) return null
         if (required.isEmpty()) return profitScript(bot)
         BotTradeIntentions.recordSupplies(bot, required.map { (id, amount) -> Item(id, amount) })
-        required.forEach { (id, amount) ->
-            bot.preferences.raiseWantedItemTarget(id, amount)
-        }
         val missing = missingTargets(bot, required)
         if (missing.isEmpty() || fundingNeeded(bot, required)) return profitScript(bot)
         return ObtainSupplies(bot, required.filterKeys { it in missing })

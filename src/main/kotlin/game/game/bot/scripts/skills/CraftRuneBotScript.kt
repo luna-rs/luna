@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.sourcesForStock
 import api.bot.action.stockIdFor
 import api.bot.Suspendable.naturalDecisionDelay
@@ -318,7 +319,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
                 if (profit && !profitable(bot, craftingRune, id)) continue
                 val target = minOf(capacity, bot.preferences.getWantedItem(id)?.target()?.coerceAtLeast(1) ?: 1_000)
                 if (owned(id) < target) {
-                    bot.preferences.raiseWantedItemTarget(id, target)
+                    BotTradeIntentions.recordStockTarget(bot, id, target)
                     handler.shop.obtainWantedItem(id, target)
                 }
                 if (compatibleEssence(bot, craftingRune) != null) break

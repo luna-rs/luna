@@ -95,7 +95,7 @@ object BotGearProgression {
         for (id in pending - useful) {
             val current = bot.preferences.getWantedItem(id)
             if (id in bot.createdGearWants && current?.min == -1 && current.target == 1) {
-                bot.preferences.removeWantedItem(id)
+                bot.preferences.removeTemporaryWantedItem(id)
             }
             bot.createdGearWants.remove(id)
         }

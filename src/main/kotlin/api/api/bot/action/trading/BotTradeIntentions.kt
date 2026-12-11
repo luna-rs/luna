@@ -77,6 +77,19 @@ object BotTradeIntentions {
     }
 
     /**
+     * Reinstates an interrupted acquisition from the restored head script. Other scripts register their own
+     * requests when they initialize, so a queued activity cannot replace the active plan.
+     */
+    fun restoreActiveAcquisition(bot: Bot) {
+        val owner = bot.scriptStack.current() ?: return
+        val plan = owner.savedSupplyPlan() ?: return
+        val now = System.currentTimeMillis()
+        if (owner.trainingComplete() || !plan.allowAcquisition || plan.remainingOperations < 1 ||
+            plan.deadline <= now || plan.supplyDeadline <= now) return
+        recordProductionPlan(bot, plan, owner)
+    }
+
+    /**
      * Releases only the exact owner, so finishing an older paused script cannot clear a newer goal.
      */
     fun clearProductionPlan(bot: Bot, plan: ProductionPlan, owner: Any = plan) {
@@ -181,7 +194,6 @@ object BotTradeIntentions {
     fun recordSupplies(bot: Bot, materials: List<Item>, tools: Set<Int> = emptySet(),
                        stockTarget: Int = 112, now: Long = System.currentTimeMillis()) {
         val stockpiler = bot.personality.isDextrous || bot.personality.isIntelligent
-        val horizon = if (stockpiler) 2 * 60 * 60_000L else 30 * 60_000L
         val current = livePlans(bot, now)
         for (item in materials + tools.map { Item(it) }) {
             val definition = ItemDefinition.ALL.get(item.id).orElse(null) ?: continue
@@ -191,10 +203,35 @@ object BotTradeIntentions {
             val reserve = if (id in tools) 1 else if (stockpiler) stockTarget.coerceAtMost(2_000)
                 else stockTarget.coerceAtMost(112)
             val target = BotReusableItems.personalTarget(id, minimum, reserve)
-            val previous = current[id]
-            current[id] = SupplyPlan(maxOf(minimum, previous?.minimum ?: 0),
-                maxOf(target, previous?.target ?: 0), now + horizon)
+            mergeSupplyTarget(current, id, minimum, target, now + supplyHorizon(stockpiler))
         }
+        trimSupplyTargets(current)
+    }
+
+    /**
+     * Records a precise activity stock target with the same expiry as other temporary supplies.
+     */
+    fun recordStockTarget(bot: Bot, itemId: Int, target: Int, now: Long = System.currentTimeMillis()) {
+        val definition = ItemDefinition.ALL.get(itemId).orElse(null) ?: return
+        val id = definition.unnotedId.orElse(itemId)
+        if (id == 995 || target <= 0 || !definition.isTradeable) return
+        val catalogueMinimum = WantedItemDefinition.DEFAULT.get(id).orElse(null)?.min() ?: 1
+        val current = livePlans(bot, now)
+        val stockpiler = bot.personality.isDextrous || bot.personality.isIntelligent
+        mergeSupplyTarget(current, id, minOf(target, catalogueMinimum.coerceAtLeast(1)), target,
+            now + supplyHorizon(stockpiler))
+        trimSupplyTargets(current)
+    }
+
+    private fun supplyHorizon(stockpiler: Boolean): Long = if (stockpiler) 2 * 60 * 60_000L else 30 * 60_000L
+
+    private fun mergeSupplyTarget(current: MutableMap<Int, SupplyPlan>, id: Int, minimum: Int, target: Int, expires: Long) {
+        val previous = current[id]
+        current[id] = SupplyPlan(maxOf(minimum, previous?.minimum ?: 0), maxOf(target, previous?.target ?: 0),
+            maxOf(expires, previous?.expires ?: 0))
+    }
+
+    private fun trimSupplyTargets(current: MutableMap<Int, SupplyPlan>) {
         // Keep runtime plans bounded even if an account samples many unrelated activities.
         if (current.size > 64) current.entries.sortedBy { it.value.expires }
             .take(current.size - 64).forEach { current.remove(it.key) }
@@ -522,32 +559,19 @@ object BotTradeIntentions {
      */
     fun explicitWantedTarget(bot: Bot, id: Int): Int {
         val base = ItemDefinition.ALL.get(id).map { it.unnotedId.orElse(id) }.orElse(id)
-        val wanted = bot.preferences.getWantedItem(base) ?: return 0
-        val requested = bot.preferences.explicitWantedItemTargets[base] ?: return 0
-        return minOf(requested, wanted.target()).coerceAtLeast(0)
-    }
-
-    /**
-     * Keeps older personal stock without turning an unproven historical catalogue override into a new purchase.
-     */
-    private fun legacyUtilityReserve(bot: Bot, id: Int): Int {
-        val wanted = bot.preferences.getWantedItem(id) ?: return 0
-        val default = WantedItemDefinition.DEFAULT.get(id).orElse(null)
-        if (default != null && wanted.min() == default.min() && wanted.target() == default.target() &&
-            wanted.skill() == default.skill() && wanted.maxLevel() == default.maxLevel() &&
-            wanted.priority() == default.priority() && wanted.tags() == default.tags()) return 0
-        return maxOf(wanted.min(), wanted.target(), 0)
+        return bot.preferences.explicitWantedItemTargets[base] ?: 0
     }
 
     /**
      * Keeps an owned reusable copy and any larger explicit personal quantity, independently of temporary plans.
      */
-    fun reusableReserve(bot: Bot, id: Int): Int =
-        if (!BotReusableItems.isReusable(id)) 0 else {
-            val base = ItemDefinition.ALL.get(id).map { it.unnotedId.orElse(id) }.orElse(id)
-            maxOf(1, if (base in bot.preferences.explicitWantedItemTargets) explicitWantedTarget(bot, base)
-                else legacyUtilityReserve(bot, base))
-        }
+    fun reusableReserve(bot: Bot, id: Int): Int {
+        if (!BotReusableItems.isReusable(id)) return 0
+        val base = ItemDefinition.ALL.get(id).map { it.unnotedId.orElse(id) }.orElse(id)
+        val wanted = bot.preferences.getDynamicWantedItem(base)
+        val requested = maxOf(wanted?.min() ?: 0, wanted?.target() ?: 0)
+        return maxOf(1, requested)
+    }
 
     /**
      * Rechecks newly requested supplies during a suspended sale without rebuilding every equipment layout.
@@ -677,9 +701,8 @@ object BotTradeIntentions {
      * a larger default target. Currency and untradeable loot goals never become shopping requests.
      */
     private fun explicitSupplyPlan(bot: Bot, id: Int): SupplyPlan? {
-        val requested = bot.preferences.explicitWantedItemTargets[id] ?: return null
-        val wanted = bot.preferences.getWantedItem(id) ?: return null
-        val target = minOf(requested, wanted.target())
+        val wanted = bot.preferences.getExplicitWantedItem(id) ?: return null
+        val target = wanted.target()
         if (id == 995 || target <= 0 || !ItemDefinition.ALL.get(id).map { it.isTradeable }.orElse(false) ||
             !bot.canUseWantedItem(id)) return null
         val level = if (wanted.skill() == -1) bot.combatLevel else bot.skills.getSkill(wanted.skill()).staticLevel

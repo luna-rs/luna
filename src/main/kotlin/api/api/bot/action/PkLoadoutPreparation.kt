@@ -468,7 +468,7 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
                 when {
                     id in Rune.ID_TO_RUNE || EquipmentDefinition.ALL.get(id).map { it.index == Equipment.AMMUNITION }.orElse(false) ||
                         WeaponDefinition.ALL.get(id).map { it.type in CombatLoadout.thrown }.orElse(false) ->
-                        bot.preferences.raiseWantedItemTarget(id, maxOf(1000, amount * 2))
+                        BotTradeIntentions.recordStockTarget(bot, id, maxOf(1000, amount * 2))
                 }
             }
             val foodCount = (plan.inventory + plan.equipment).filter { it.id in Food.ID_TO_FOOD }.sumOf { it.amount }

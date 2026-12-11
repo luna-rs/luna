@@ -35,7 +35,6 @@ internal class MagicSupplyPreparation(private val bot: Bot) {
         val supplies = targets.map { (id, amount) -> Item(id, amount) }
         if (!bot.profitMode) BotTrainingSupplies.remember(bot, SKILL_MAGIC, supplies, gear)
         BotTradeIntentions.recordSupplies(bot, supplies, tools = gear)
-        targets.forEach { (id, amount) -> bot.preferences.raiseWantedItemTarget(id, amount) }
         if (ready()) {
             deadline = 0L
             interruptedAt = 0L

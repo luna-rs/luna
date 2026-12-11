@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.action.trading.BotTradeIntentions
 import com.google.gson.JsonObject
 import api.bot.Suspendable.waitFor
 import api.bot.script.InventoryBotScript
@@ -228,9 +229,11 @@ class TanHideBotScript(
     private fun requestMissingSupplies() {
         if (productionPlan != null) return
         val ownedHides = Hide.entries.filter { bot.itemTracker.count(it.hide) > 0 }
-        if (ownedHides.isEmpty()) Hide.HIDE_TO_HIDE.keys.forEach { bot.preferences.raiseWantedItemTarget(it, CollectHidesBotScript.hideTarget(bot)) }
+        if (ownedHides.isEmpty()) Hide.HIDE_TO_HIDE.keys.forEach {
+            BotTradeIntentions.recordStockTarget(bot, it, CollectHidesBotScript.hideTarget(bot))
+        }
         val minimumFee = ownedHides.minOfOrNull { it.cost } ?: Hide.SOFT_LEATHER.cost
-        if (bot.itemTracker.count(995) < minimumFee) bot.preferences.raiseWantedItemTarget(995, 100_000)
+        if (bot.itemTracker.count(995) < minimumFee) bot.preferences.addWantedItem(995, 100_000)
     }
 
     override suspend fun finish() {

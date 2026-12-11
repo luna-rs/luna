@@ -38,7 +38,7 @@ internal object HerbloreProduction {
         val quantity = minOf(owned(bot, primary), (bot.inventory.capacity() - 1).coerceAtLeast(1).toLong()).toInt()
         BotTradeIntentions.recordSupplies(bot, listOf(Item(consumable, minOf(quantity, 14))), stockTarget = 1_000)
         if (owned(bot, consumable) < 1) {
-            bot.preferences.raiseWantedItemTarget(consumable, 1_000)
+            BotTradeIntentions.recordStockTarget(bot, consumable, 1_000)
             withTimeoutOrNull(120.seconds) { bot.actionHandler.shop.obtainWantedItem(consumable, quantity) }
         }
         return BotScript.ActionSafety.NON_COMBAT.allows(bot) && owned(bot, primary) > 0 && owned(bot, consumable) > 0

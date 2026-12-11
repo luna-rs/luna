@@ -206,6 +206,8 @@ abstract class InventoryBotScript(
 
     override fun allowsLoot(item: GroundItem): Boolean = productionPlan == null && super.allowsLoot(item)
 
+    override fun savedSupplyPlan(): ProductionPlan? = productionPlan
+
     /**
      * Attaches the goal before startup so shared banking cannot enter unbudgeted acquisition.
      */
@@ -307,7 +309,7 @@ abstract class InventoryBotScript(
                 val target = if (it.id in tools) {
                     if (BotReusableItems.isReusable(it.id)) 1 else 3
                 } else maxOf(1_000, it.amount)
-                bot.preferences.raiseWantedItemTarget(it.id, target)
+                BotTradeIntentions.recordStockTarget(bot, it.id, target)
             }
         }
         startupSupplies = StartupSupplies(items, tools.toSet(), requestMissing && !ownedSuppliesOnly, prepareMissing)

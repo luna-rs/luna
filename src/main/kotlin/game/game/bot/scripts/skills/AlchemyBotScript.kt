@@ -475,6 +475,8 @@ class AlchemyBotScript(
         return Magic.spellCost(bot, type.level, type.requirements) is SpellCost.Castable
     }
 
+    override fun savedSupplyPlan(): ProductionPlan? = marketPlan
+
     override suspend fun onInit(resumed: Boolean): Boolean {
         if (startupDeadline > 0L) chargeStartupTime()
         startupDeadline = System.currentTimeMillis() + duration.inWholeMilliseconds.coerceAtLeast(0)

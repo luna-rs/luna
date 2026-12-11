@@ -1,5 +1,6 @@
 package io.luna.game.persistence;
 
+import api.bot.action.trading.BotTradeIntentions;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.annotations.SerializedName;
@@ -149,6 +150,7 @@ public class PlayerData {
             bot.getMemory().load(memory);
             bot.getPreferences().load(preferences);
             bot.getScriptStack().load(scripts);
+            BotTradeIntentions.INSTANCE.restoreActiveAcquisition(bot);
             isBot = true;
         } else {
             isBot = false;

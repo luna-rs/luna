@@ -94,7 +94,6 @@ internal class PkSupplyAcquisition(private val bot: Bot, private val handler: Bo
     suspend fun obtain(required: Map<Int, Int>, allowed: () -> Boolean = { true }): Boolean = withTimeoutOrNull(5.minutes) {
         if (!safe()) return@withTimeoutOrNull false
         BotTradeIntentions.recordSupplies(bot, required.map { (id, amount) -> Item(id, amount) })
-        for ((id, amount) in required) bot.preferences.raiseWantedItemTarget(id, amount)
         try {
             val cost = quoteAvailable(required)
             if (cost != null && coins() < cost && !fund(cost, required.keys)) return@withTimeoutOrNull false

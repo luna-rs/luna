@@ -1,6 +1,5 @@
 package io.luna.game.model.mob.bot.brain;
 
-import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Iterators;
 import com.google.common.collect.UnmodifiableIterator;
 import com.google.gson.JsonArray;
@@ -11,13 +10,11 @@ import engine.bot.gear.BotGearSet;
 import io.luna.game.model.def.ItemDefinition;
 import io.luna.game.model.def.WantedItemDefinition;
 import io.luna.game.model.def.WantedItemDefinition.WantedItemPriority;
-import io.luna.game.model.def.WantedItemDefinition.WantedItemTag;
 import io.luna.game.model.mob.Skill;
 import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplate;
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType;
 import io.luna.game.model.mob.bot.memory.BotPeopleMemory;
-import io.luna.util.GsonUtils;
 import io.luna.util.RandomUtils;
 
 import java.util.ArrayList;
@@ -40,8 +37,8 @@ import static io.luna.util.RandomUtils.roll;
 /**
  * Stores a bot's activity preferences, preferred skills and gear, wanted items, and player feelings.
  * <p>
- * Activities, skills, and gear may be generated from personality traits. Wanted items and
- * player feelings can change at runtime and are included in the saved preference profile.
+ * Activities, skills, and gear may be generated from personality traits. Explicit stock requests are saved separately
+ * from the shared catalogue and temporary activity requests.
  * <p>
  * The personality template defines the account's identity. Template queries such as {@link #isSkiller()},
  * {@link #isPker()}, and {@link #isMerchant()} use that identity exclusively. Activity weights describe interests:
@@ -510,12 +507,9 @@ public final class BotPreference {
     private final Set<Integer> skills;
 
     /**
-     * The mutable wanted-item definitions, keyed by item ID.
-     * <p>
-     * Missing default definitions are inserted during construction. Definitions can also be
-     * added, replaced, or have their targets increased at runtime.
+     * Activity requirements, keyed by item ID. The catalogue is read independently.
      */
-    private final Map<Integer, WantedItemDefinition> wantedItems;
+    private final Map<Integer, WantedItemDefinition> temporaryWantedItems;
 
     /**
      * Total ownership quantities explicitly requested at runtime, independent of larger catalogue defaults.
@@ -535,7 +529,7 @@ public final class BotPreference {
      *
      * @param activities The activity weights, keyed by activity.
      * @param skills The preferred skill IDs.
-     * @param wantedItems The wanted-item definitions, keyed by item ID.
+     * @param wantedItems The initial activity requirements, keyed by item ID.
      * @param gear The preferred gear sets.
      */
     public BotPreference(Map<BotActivity, Double> activities,
@@ -548,22 +542,16 @@ public final class BotPreference {
         activities.putIfAbsent(BotActivity.GENERAL_PROFIT, 0.30);
         activities.putIfAbsent(BotActivity.GENERAL_PRODUCTION, 0.65);
 
-        // Load default wanted items.
-        for (WantedItemDefinition def : WantedItemDefinition.DEFAULT) {
-            wantedItems.putIfAbsent(def.id(), def);
-        }
-
         this.activities = new HashMap<>(activities);
         this.skills = skills;
-        this.wantedItems = wantedItems;
+        this.temporaryWantedItems = wantedItems;
         this.gear = gear;
     }
 
     /**
      * Serializes this preference profile into JSON.
      * <p>
-     * Saves activity weights, preferred skills and gear, custom wanted-item definitions and explicit shopping
-     * requests. Unchanged wanted-item defaults are restored during construction.
+     * Saves activity weights, preferred skills and gear, and explicit shopping requests.
      * The associated bot is not serialized.
      *
      * @return The JSON representation of this preference profile.
@@ -585,25 +573,6 @@ public final class BotPreference {
         JsonArray skillsJson = new JsonArray();
         skills.forEach(skillsJson::add);
         preferences.add("skills", skillsJson);
-
-        // Serialize only custom wanted items and changes to the shared defaults.
-        JsonArray wantedItemsJson = new JsonArray();
-        wantedItems.values().forEach(it -> {
-            WantedItemDefinition defaultItem = WantedItemDefinition.DEFAULT.get(it.id()).orElse(null);
-            if (defaultItem != null && hasSameWantedItemSettings(it, defaultItem)) {
-                return;
-            }
-            JsonObject itemJson = new JsonObject();
-            itemJson.addProperty("id", it.id());
-            itemJson.addProperty("min", it.min());
-            itemJson.addProperty("target", it.target());
-            itemJson.addProperty("skill", it.skill());
-            itemJson.addProperty("max_level", it.maxLevel());
-            itemJson.addProperty("priority", it.priority().name());
-            itemJson.add("tags", GsonUtils.toJsonTree(it.tags().stream().map(WantedItemTag::name).toList()));
-            wantedItemsJson.add(itemJson);
-        });
-        preferences.add("wanted_items", wantedItemsJson);
 
         JsonArray explicitTargetsJson = new JsonArray();
         explicitWantedItemTargets.forEach((id, target) -> {
@@ -629,60 +598,9 @@ public final class BotPreference {
     }
 
     /**
-     * Compares all persisted wanted-item fields. Definition equality only compares item IDs.
+     * Restores explicit stock requests. Active scripts rebuild temporary requests during initialization.
      *
-     * @param first The first definition.
-     * @param second The second definition.
-     * @return Whether every persisted field matches.
-     */
-    private static boolean hasSameWantedItemSettings(WantedItemDefinition first, WantedItemDefinition second) {
-        return first == second || first.id() == second.id() &&
-                first.min() == second.min() && first.target() == second.target() &&
-                first.skill() == second.skill() && first.maxLevel() == second.maxLevel() &&
-                first.priority() == second.priority() && first.tags().equals(second.tags());
-    }
-
-    /**
-     * Identifies former catalogue defaults saved by profiles that serialized the entire wanted list.
-     */
-    private static boolean isRetiredWantedDefault(WantedItemDefinition item) {
-        if (item.skill() != -1 || item.maxLevel() != -1) {
-            return false;
-        }
-        return switch (item.id()) {
-            case 592 -> matchesRetiredWantedDefault(item, 300, 3000, WantedItemPriority.HIGH,
-                    WantedItemTag.SKILLING_CONSUMABLE);
-            case 1980, 5376, 5418, 5350 -> matchesRetiredWantedDefault(item, 500, 1000, WantedItemPriority.HIGH,
-                    WantedItemTag.MISCELLANEOUS);
-            case 3057, 3058, 3059, 3060 -> matchesRetiredWantedDefault(item, 1, 2, WantedItemPriority.URGENT,
-                    WantedItemTag.COSMETIC_EQUIPMENT);
-            case 3061 -> matchesRetiredWantedDefault(item, 1, 2, WantedItemPriority.URGENT,
-                    WantedItemTag.COMBAT_EQUIPMENT, WantedItemTag.COSMETIC_EQUIPMENT);
-            case 6748, 4201, 7620 -> matchesRetiredWantedDefault(item, 40, 250, WantedItemPriority.HIGH,
-                    WantedItemTag.SKILLING_CONSUMABLE);
-            default -> false;
-        };
-    }
-
-    /**
-     * Checks the stock and classification fields against a former catalogue default.
-     */
-    private static boolean matchesRetiredWantedDefault(WantedItemDefinition item, int min, int target,
-                                                       WantedItemPriority priority, WantedItemTag... tags) {
-        return item.min() == min && item.target() == target && item.priority() == priority &&
-                item.tags().equals(ImmutableSet.copyOf(tags));
-    }
-
-    /**
-     * Loads saved preferences into the existing collections.
-     * <p>
-     * Saved preferred skills and gear replace the current ones. Other saved entries are merged without
-     * clearing current values. Wanted items lacking a minimum field are skipped; missing priority or
-     * tags use their respective default values. Unchanged
-     * definitions in legacy saves reuse the shared defaults. Explicit shopping requests are restored separately;
-     * older saves without that field do not activate their catalogue entries.
-     *
-     * @param object The JSON object containing saved preferences.
+     * @param object The saved preference profile.
      */
     public void load(JsonObject object) {
         newAccountInitialized = true;
@@ -707,37 +625,18 @@ public final class BotPreference {
             activities.put(activity, weight);
         }
 
-        // Deserialize preferred skills and gear, and wanted items.
+        // Deserialize preferred skills, gear, and explicit stock requests.
         // A returning bot is built with a throwaway personality, whose rolled favourites would pile up on each login.
         skills.clear();
         object.getAsJsonArray("skills").forEach(it -> skills.add(it.getAsInt()));
-        object.getAsJsonArray("wanted_items").forEach(it -> {
-            JsonObject itemJson = it.getAsJsonObject();
-            if (itemJson.has("min")) {
-                int id = itemJson.get("id").getAsInt();
-                int min = itemJson.get("min").getAsInt();
-                int target = itemJson.get("target").getAsInt();
-                int skill = itemJson.get("skill").getAsInt();
-                int maxLevel = itemJson.get("max_level").getAsInt();
-                WantedItemPriority priority = !itemJson.has("priority") ? WantedItemPriority.STANDARD :
-                        WantedItemPriority.valueOf(itemJson.get("priority").getAsString());
-                ImmutableSet<WantedItemTag> tags = !itemJson.has("tags") ? DEFAULT_TAGS :
-                        ImmutableSet.copyOf(GsonUtils.getAsType(itemJson.get("tags"), WantedItemTag[].class));
-                WantedItemDefinition item = new WantedItemDefinition(id, min, target, skill, maxLevel, priority, tags);
-                if (!object.has("explicit_wanted_item_targets") && isRetiredWantedDefault(item)) {
-                    return;
-                }
-                WantedItemDefinition defaultItem = WantedItemDefinition.DEFAULT.get(id).orElse(null);
-                wantedItems.put(id, defaultItem != null && hasSameWantedItemSettings(item, defaultItem) ? defaultItem : item);
-            }
-        });
+        temporaryWantedItems.clear();
         explicitWantedItemTargets.clear();
         if (object.has("explicit_wanted_item_targets")) {
             object.getAsJsonArray("explicit_wanted_item_targets").forEach(it -> {
                 JsonObject request = it.getAsJsonObject();
                 int id = toUnnotedId(request.get("id").getAsInt());
                 int target = request.get("target").getAsInt();
-                if (target > 0 && wantedItems.containsKey(id)) {
+                if (target > 0 && ItemDefinition.isIdValid(id) && ItemDefinition.ALL.get(id).isPresent()) {
                     explicitWantedItemTargets.merge(id, target, Math::max);
                 }
             });
@@ -767,10 +666,10 @@ public final class BotPreference {
      */
     public void addWantedItem(int id, int target, int skill, int maxLevel) {
         int unnotedId = toUnnotedId(id);
-        WantedItemDefinition existing = wantedItems.get(unnotedId);
+        WantedItemDefinition existing = getWantedItem(unnotedId);
         var tags = existing != null ? existing.tags() :
                 WantedItemDefinition.DEFAULT.get(unnotedId).map(WantedItemDefinition::tags).orElse(DEFAULT_TAGS);
-        wantedItems.put(unnotedId, new WantedItemDefinition(unnotedId, -1, target, skill, maxLevel, existing != null ? existing.priority() : WantedItemPriority.HIGH, tags));
+        temporaryWantedItems.put(unnotedId, new WantedItemDefinition(unnotedId, -1, target, skill, maxLevel, existing != null ? existing.priority() : WantedItemPriority.HIGH, tags));
     }
 
     /**
@@ -790,7 +689,7 @@ public final class BotPreference {
      */
     public void addWantedItem(WantedItemDefinition item) {
         int unnotedId = toUnnotedId(item.id());
-        wantedItems.put(unnotedId, item.id() == unnotedId ? item : item.copy(unnotedId));
+        temporaryWantedItems.put(unnotedId, item.id() == unnotedId ? item : item.copy(unnotedId));
     }
 
     /**
@@ -800,7 +699,9 @@ public final class BotPreference {
      * @return The wanted-item definition, or {@code null} if it does not exist.
      */
     public WantedItemDefinition getWantedItem(int id) {
-        return wantedItems.get(toUnnotedId(id));
+        int unnotedId = toUnnotedId(id);
+        WantedItemDefinition dynamic = dynamicWantedItem(unnotedId);
+        return dynamic != null ? dynamic : DEFAULT.get(unnotedId).orElse(null);
     }
 
     /**
@@ -810,7 +711,9 @@ public final class BotPreference {
      * @return {@code true} if a definition is present.
      */
     public boolean hasWantedItem(int id) {
-        return wantedItems.containsKey(toUnnotedId(id));
+        int unnotedId = toUnnotedId(id);
+        return temporaryWantedItems.containsKey(unnotedId) || explicitWantedItemTargets.containsKey(unnotedId) ||
+                DEFAULT.get(unnotedId).isPresent();
     }
 
     /**
@@ -827,11 +730,7 @@ public final class BotPreference {
     }
 
     /**
-     * Raises a wanted-item target without decreasing an existing target.
-     * <p>
-     * Creates an unrestricted wanted item if none exists. Otherwise, preserves all existing
-     * definition metadata apart from the target quantity. Records the explicitly requested quantity
-     * for shopping even when the existing catalogue target is already larger.
+     * Raises the explicit ownership request independently of catalogue targets and temporary needs.
      *
      * @param id The item ID, normalized before lookup.
      * @param target The proposed total ownership target.
@@ -840,27 +739,45 @@ public final class BotPreference {
         if (target <= 0) {
             throw new IllegalArgumentException("Wanted-item target must be positive.");
         }
+        explicitWantedItemTargets.merge(toUnnotedId(id), target, Math::max);
+    }
+
+    /**
+     * Looks up the explicit request using current catalogue metadata where available.
+     *
+     * @param id The item ID.
+     * @return The explicit request, or null if no request was recorded.
+     */
+    public WantedItemDefinition getExplicitWantedItem(int id) {
         int unnotedId = toUnnotedId(id);
-        explicitWantedItemTargets.merge(unnotedId, target, Math::max);
-        WantedItemDefinition current = wantedItems.get(unnotedId);
+        Integer target = explicitWantedItemTargets.get(unnotedId);
+        return target == null ? null : explicitWantedItem(unnotedId, target);
+    }
 
-        if (current == null) {
-            // No existing definition means this is a new temporary wanted item.
-            addWantedItem(unnotedId, target);
-            return;
+    private WantedItemDefinition explicitWantedItem(int unnotedId, int target) {
+        WantedItemDefinition catalogue = DEFAULT.get(unnotedId).orElse(null);
+        if (catalogue == null) {
+            return new WantedItemDefinition(unnotedId, -1, target, -1, -1, WantedItemPriority.HIGH, DEFAULT_TAGS);
         }
+        return new WantedItemDefinition(unnotedId, Math.min(catalogue.min(), target), target, catalogue.skill(),
+                catalogue.maxLevel(), catalogue.priority(), catalogue.tags());
+    }
 
-        if (target > current.target()) {
-            // Preserve the persistent/temporary status and every other piece of wanted-item metadata.
-            wantedItems.put(unnotedId, new WantedItemDefinition(
-                    current.id(),
-                    current.min(),
-                    target,
-                    current.skill(),
-                    current.maxLevel(),
-                    current.priority(),
-                    current.tags()));
-        }
+    /**
+     * Looks up the effective dynamic requirement, preferring the larger of the two active stock requests.
+     *
+     * @param id The item ID.
+     * @return The dynamic requirement, or null if there is only a catalogue default.
+     */
+    public WantedItemDefinition getDynamicWantedItem(int id) {
+        return dynamicWantedItem(toUnnotedId(id));
+    }
+
+    private WantedItemDefinition dynamicWantedItem(int unnotedId) {
+        WantedItemDefinition temporary = temporaryWantedItems.get(unnotedId);
+        Integer explicit = explicitWantedItemTargets.get(unnotedId);
+        return explicit == null || temporary != null && temporary.target() >= explicit
+                ? temporary : explicitWantedItem(unnotedId, explicit);
     }
 
     /**
@@ -873,21 +790,24 @@ public final class BotPreference {
     }
 
     /**
-     * Removes a wanted-item definition unless its ID belongs to the default definitions.
-     * <p>
-     * A default item cannot be removed even if its definition has been replaced or modified.
-     * Its explicit shopping request is cleared even when the default definition is protected.
+     * Clears the dynamic requests for an item so callers see the current catalogue definition again.
      *
-     * @param id The item ID, normalized before lookup.
-     * @return {@code true} if a nondefault definition was removed.
+     * @param id The item ID.
+     * @return Whether a dynamic request was removed.
      */
     public boolean removeWantedItem(int id) {
         int unnotedId = toUnnotedId(id);
-        explicitWantedItemTargets.remove(unnotedId);
-        if (DEFAULT.get(unnotedId).isEmpty()) {
-            return wantedItems.remove(unnotedId) != null;
-        }
-        return false;
+        boolean removedExplicit = explicitWantedItemTargets.remove(unnotedId) != null;
+        return temporaryWantedItems.remove(unnotedId) != null || removedExplicit;
+    }
+
+    /**
+     * Clears a completed activity requirement while retaining any independent explicit request.
+     *
+     * @param id The activity's item ID.
+     */
+    public void removeTemporaryWantedItem(int id) {
+        temporaryWantedItems.remove(toUnnotedId(id));
     }
 
     /**
@@ -1156,8 +1076,32 @@ public final class BotPreference {
      * @return An unmodifiable iterator over wanted-item definitions.
      */
     public UnmodifiableIterator<WantedItemDefinition> getWantedItems() {
-        return Iterators.unmodifiableIterator(wantedItems.values().iterator());
+        return Iterators.unmodifiableIterator(Iterators.concat(getDynamicWantedItems(),
+                Iterators.filter(DEFAULT.iterator(), item -> !temporaryWantedItems.containsKey(item.id()) &&
+                        !explicitWantedItemTargets.containsKey(item.id()))));
     }
+
+    /**
+     * Lists dynamic definitions without copying or including untouched catalogue entries.
+     *
+     * @return An iterator over active per-bot requirements.
+     */
+    public UnmodifiableIterator<WantedItemDefinition> getDynamicWantedItems() {
+        return Iterators.unmodifiableIterator(Iterators.concat(
+                Iterators.transform(temporaryWantedItems.keySet().iterator(), this::dynamicWantedItem),
+                Iterators.transform(Iterators.filter(explicitWantedItemTargets.keySet().iterator(),
+                        id -> !temporaryWantedItems.containsKey(id)), this::getExplicitWantedItem)));
+    }
+
+    /**
+     * Lists temporary requests so account maintenance can retire them independently of explicit targets.
+     *
+     * @return An iterator over temporary activity requests.
+     */
+    public UnmodifiableIterator<WantedItemDefinition> getTemporaryWantedItems() {
+        return Iterators.unmodifiableIterator(temporaryWantedItems.values().iterator());
+    }
+
 
     /**
      * Gets the mutable set of preferred gear sets.

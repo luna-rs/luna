@@ -8,7 +8,6 @@ import api.predef.ext.totalItemAmount
 import api.predef.world
 import io.luna.game.model.EntityState
 import io.luna.game.model.def.ItemDefinition
-import io.luna.game.model.def.WantedItemDefinition
 import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.BuyPolicy
 import io.luna.game.model.item.shop.Currency
@@ -31,21 +30,14 @@ class BotStoreSales(private val bot: Bot, private val handler: BotActionHandler)
             proceeds > 0 && proceeds.toLong() * 100 >= guide * quantity * percent
 
         /**
-         * Preserves custom wanted quantities without treating the shared default catalogue as a bank reservation.
-         * Wanted-item equality compares ids only, so every persisted setting is compared explicitly.
+         * Preserves active per-bot requests without turning catalogue targets into bank reservations.
          */
         fun retainedStock(bot: Bot, consumingOwner: Any? = null, consumingPlan: ProductionPlan? = null): Map<Int, Int> {
             val retained = BotTradeIntentions.retainedStock(bot, consumingOwner, consumingPlan).toMutableMap()
-            for (wanted in bot.preferences.wantedItems) {
+            for (wanted in bot.preferences.dynamicWantedItems) {
                 if (BotReusableItems.isReusable(wanted.id())) continue
-                val default = WantedItemDefinition.DEFAULT.get(wanted.id()).orElse(null)
-                if (default == null || wanted.min() != default.min() || wanted.target() != default.target() ||
-                    wanted.skill() != default.skill() || wanted.maxLevel() != default.maxLevel() ||
-                    wanted.priority() != default.priority() || wanted.tags() != default.tags()) {
-                    val id = ItemDefinition.ALL.get(wanted.id()).map { it.unnotedId.orElse(wanted.id()) }
-                        .orElse(wanted.id())
-                    retained[id] = maxOf(retained[id] ?: 0, wanted.min().coerceAtLeast(0), wanted.target().coerceAtLeast(0))
-                }
+                val id = wanted.id()
+                retained[id] = maxOf(retained[id] ?: 0, wanted.min(), wanted.target())
             }
             return retained
         }
@@ -75,13 +67,9 @@ class BotStoreSales(private val bot: Bot, private val handler: BotActionHandler)
      */
     fun sellableAmount(id: Int): Int {
         if (bot.preferences.isMerchant) return 0
-        val wanted = bot.preferences.getWantedItem(id)
-        val default = WantedItemDefinition.DEFAULT.get(id).orElse(null)
+        val wanted = bot.preferences.getDynamicWantedItem(id)
         val explicit = if (BotReusableItems.isReusable(id)) BotTradeIntentions.reusableReserve(bot, id)
-            else if (wanted != null && (default == null || wanted.min() != default.min() ||
-                wanted.target() != default.target() || wanted.skill() != default.skill() ||
-                wanted.maxLevel() != default.maxLevel() || wanted.priority() != default.priority() ||
-                wanted.tags() != default.tags())) maxOf(wanted.min(), wanted.target(), 0) else 0
+            else if (wanted != null) maxOf(wanted.min(), wanted.target(), 0) else 0
         val reserve = maxOf(retained[id] ?: 0, BotTradeIntentions.saleSupplyTarget(bot, id), explicit)
         val transferable = (bot.inventory.filterNotNull() + bot.bank.filterNotNull()).asSequence()
             .filter { !it.isDynamic && it.itemDef.unnotedId.orElse(it.id) == id }

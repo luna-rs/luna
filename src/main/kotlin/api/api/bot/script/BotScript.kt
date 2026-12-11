@@ -160,6 +160,11 @@ abstract class BotScript(bot: Bot) : AbstractBotScript(bot) {
     open fun allowsLoot(item: io.luna.game.model.item.GroundItem): Boolean = true
 
     /**
+     * Returns the saved supply plan, if this activity uses one.
+     */
+    open fun savedSupplyPlan(): ProductionPlan? = null
+
+    /**
      * Whether automatic retaliation may replace this activity with a combat child. Hazardous non-combat activities
      * handle escape themselves; native attack suppression remains their responsibility.
      */
