@@ -48,7 +48,7 @@ object RuneRunningCoordinator : BotCoordinator {
     private const val HOST_RETRY_MILLIS = 90_000L
     private const val FAMILIAR_PARTNER_MILLIS = 4 * 60 * 60_000L
 
-    internal val defaultRunnerDuration = 30.minutes
+    internal fun standardSessionDuration(): Duration = rand(45, 120).minutes
 
     private val logger = LogManager.getLogger(RuneRunningCoordinator::class.java)
     private var nextDeliveryId = 0L
@@ -156,7 +156,7 @@ object RuneRunningCoordinator : BotCoordinator {
 
     private fun returnFare(altar: Altar): Int = fare(altar) / 2
 
-    fun tripTimeout(altar: Altar): Duration = if (altar == Altar.NATURE || altar == Altar.DEATH) 10.minutes else 5.minutes
+    fun tripTimeout(altar: Altar): Duration = if (altar == Altar.NATURE || altar == Altar.DEATH) 15.minutes else 10.minutes
 
     internal fun owned(bot: Bot, id: Int): Long =
         bot.bank.computeAmountForId(id).toLong() + bot.inventory.computeAmountForId(id)
@@ -195,7 +195,7 @@ object RuneRunningCoordinator : BotCoordinator {
         if (canDispatch(bot)) bot.scriptStack.push(RuneRunningWaitBotScript(bot, introductory = true))
     }
 
-    fun profitScript(bot: Bot, prioritize: Boolean = false, runnerDuration: Duration = defaultRunnerDuration): BotScript? {
+    fun profitScript(bot: Bot, prioritize: Boolean = false, runnerDuration: Duration = standardSessionDuration()): BotScript? {
         val now = System.currentTimeMillis()
         if (!runnerEligible(bot) || !bot.preferences.runeRunning.canStartSession(now) || !hasFirstLoad(bot))
             return null
@@ -405,7 +405,7 @@ object RuneRunningCoordinator : BotCoordinator {
     private fun prepare(request: Request, bot: Bot, terms: HostTerms, active: Boolean, now: Long): RuneCrafterBotScript? {
         val route = request.route
         if (hosts.containsKey(bot) || byRoute.getValue(route).size >= MAX_HOSTS) return null
-        val script = RuneCrafterBotScript(bot, route.altar, 35.minutes, route.essenceId).also {
+        val script = RuneCrafterBotScript(bot, route.altar, standardSessionDuration(), route.essenceId).also {
             if (BotCombatActionHandler.wantsToTrain(bot, SKILL_RUNECRAFTING)) it.trainingGoal = SKILL_RUNECRAFTING
         }
         val prepareUntil = now + (tripTimeout(route.altar) + 90.seconds).inWholeMilliseconds
@@ -566,7 +566,7 @@ object RuneRunningCoordinator : BotCoordinator {
         if (note < 0 || crafter.inventory.computeAmountForId(note) < BATCH ||
             crafter.inventory.computeAmountForId(COINS) < host.terms.fee + returnFare(host.route.altar) ||
             runner.bot.inventory.computeAmountForId(host.route.essenceId) != BATCH) return null
-        val expires = minOf(lease.expires, System.currentTimeMillis() + 2.minutes.inWholeMilliseconds)
+        val expires = minOf(lease.expires, System.currentTimeMillis() + 5.minutes.inWholeMilliseconds)
         return Delivery(++nextDeliveryId, runner.bot, crafter, host.route, host.terms.fee, expires)
             .also { host.delivery = it }
     }
