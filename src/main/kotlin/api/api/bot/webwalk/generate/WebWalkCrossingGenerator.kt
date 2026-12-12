@@ -292,6 +292,7 @@ object SpecialCrossings {
         })
 
     private val FORTRESS = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.fortressDoors.keys, cost = 4)
+    private val HEMENSTER = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.hemensterGates.keys, cost = 4)
     private val CAULDRON = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.cauldronDoors.keys, cost = 4)
     private val WORKSHOP = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.workshopWalls.keys, cost = 4)
     private val BRIMHAVEN_MANSION = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.heroesDoors.keys, cost = 4)
@@ -313,7 +314,7 @@ object SpecialCrossings {
     /**
      * Every spec.
      */
-    val ALL = listOf(FORTRESS, CAULDRON, WORKSHOP, BRIMHAVEN_MANSION, SHIPYARD_GATES, LEGENDS_GUILD_DOORS,
+    val ALL = listOf(FORTRESS, HEMENSTER, CAULDRON, WORKSHOP, BRIMHAVEN_MANSION, SHIPYARD_GATES, LEGENDS_GUILD_DOORS,
         IKOV_PASSAGES, GRAND_TREE_ROOT_DOOR,
         BORDER_GATE, HARDWOOD_GROVE, HAM_TRAPDOOR, MINING_GUILD, YANILLE_DOOR, CHAOS_DRUID_TOWER_DOOR, CRAFTING_GUILD,
                      JEWELLERS_DOOR, BRASS_KEY_DOOR, WEBS, DUSTY_KEY_GATE, TAVERLEY_PIPE, TAVERLEY_STRANGE_FLOOR,

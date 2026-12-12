@@ -45,6 +45,11 @@ object QuestDoors {
     val fortressDoors = mapOf(2337 to 1535, 2338 to 1532, 2339 to 1535, 2341 to 1588)
 
     /**
+     * The public Hemenster gates beside the fishing contest.
+     */
+    val hemensterGates = mapOf(47 to 49, 48 to 50)
+
+    /**
      * Public passages to the Cauldron of Thunder.
      */
     val cauldronDoors = mapOf(2143 to 1541, 2144 to 1546)
@@ -93,8 +98,6 @@ object QuestDoors {
         22 to 1535, 24 to 1535,
         // Both Clock Tower rat gates are public passages.
         ClockTowerDungeon.EAST_GATE to 1540, ClockTowerDungeon.WEST_GATE to 1541,
-        // TODO Fishing Contest: the fishing pass.
-        47 to 49, 48 to 50,
         // TODO Fight Arena: the Khazard armour and cell keys.
         81 to 1532,
         // Temple of Ikov's passages are public. Its levers and encounters record story progress separately.
@@ -183,7 +186,7 @@ object QuestDoors {
         // TODO Recipe for Disaster: the Lumbridge dining room and Evil Dave's pen.
         12348 to 7260, 12349 to 12349, 12350 to 12350, 12467 to 12469, 12468 to 12470,
         // TODO In Aid of the Myreque: the Burgh de Rott gate.
-        12816 to 12818, 12817 to 12819) + fortressDoors + cauldronDoors + heroesDoors + workshopWalls + legendsDoors
+        12816 to 12818, 12817 to 12819) + fortressDoors + cauldronDoors + heroesDoors + workshopWalls + legendsDoors + hemensterGates
 
     /**
      * Melzar's Maze and the Oracle's magic door. Dragon Slayer locks these itself and calls [cross] once a player may

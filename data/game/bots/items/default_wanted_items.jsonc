@@ -11538,18 +11538,6 @@
     ]
   },
   {
-    "id": 338,
-    // Raw giant carp
-    "min": 50,
-    "target": 300,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "STANDARD",
-    "tags": [
-      "SKILLING_CONSUMABLE"
-    ]
-  },
-  {
     "id": 341,
     // Raw cod
     "min": 150,

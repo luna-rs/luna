@@ -44,7 +44,7 @@ object ConditionalDoorCrossing : CrossingHandler {
             id != TaverleyJailDoor.DUSTY_KEY_GATE.closed && id != GnomeBall.GATE &&
             id != GnomeStrongholdGate.GATE && id != FishingGuild.DOOR && !hardwood &&
             TrollArenaGates.GATES.none { it.id == id } && id !in TenzingDoors.IDS &&
-            id !in QuestDoors.fortressDoors && id !in QuestDoors.cauldronDoors &&
+            id !in QuestDoors.fortressDoors && id !in QuestDoors.cauldronDoors && id !in QuestDoors.hemensterGates &&
             id !in QuestDoors.heroesDoors && id !in QuestDoors.workshopWalls && id !in QuestDoors.legendsDoors &&
             id !in QuestDoors.shipyardGateIds && QuestDoors.ikovPassages[id] != position &&
             id != GrandTree.ROOT_DOOR && treeDoor == null && id != PriestInPeril.CELL) {

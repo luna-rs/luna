@@ -175,6 +175,12 @@ class BotInventoryActionHandler(private val bot: Bot, private val handler: BotAc
         suspend fun onObject(target: GameObject, allowed: () -> Boolean) =
             useOnEntity(target, allowed) { bot.output.useItemOnObject(it, usedId, target) }
 
+        /**
+         * Uses an item on an object whose native handler defines its own approach policy.
+         */
+        suspend fun onObject(target: GameObject, policy: InteractionPolicy, allowed: () -> Boolean) =
+            useOnEntity(target, allowed, policy) { bot.output.useItemOnObject(it, usedId, target) }
+
         /** Uses an inventory item on ground loot with the same reach as its native pickup interaction. */
         suspend fun onGroundItem(target: GroundItem, allowed: () -> Boolean = { true }): Boolean =
             useOnEntity(target, allowed, InteractionPolicy.GROUND_ITEM_PICKUP_BIF.apply(bot, target)) {

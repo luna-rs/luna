@@ -177,15 +177,3 @@ useItem(Fish.KARAMBWANJI.id).onItem(Tool.EMPTY_KARAMBWAN_VESSEL) {
     plr.inventory.add(Item(Tool.KARAMBWAN_VESSEL.id))
     plr.sendMessage("You load the Karambwan vessel with the raw Karambwanji.")
 }
-
-// The Hemenster spots are only for the Fishing Contest.
-for (id in 233..236) {
-    npc1(id, false) {
-        // TODO Fishing Contest: competitors fish here, and Bonzo assigns them a spot.
-        if (world.locator.findNpcs(plr, 12) { it.id == 225 }.isNotEmpty()) {
-            plr.newDialogue().npc(225, Expression.HAPPY, "Hey, you need to pay to enter the competition first!",
-                                  "Only 5 gp entrance fee!").open()
-            plr.sendMessage("Talk to Bonzo to pay the entrance fee.")
-        }
-    }
-}

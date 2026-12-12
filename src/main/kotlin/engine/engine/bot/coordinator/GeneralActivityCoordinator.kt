@@ -11,6 +11,7 @@ import game.bot.scripts.CooksAssistantBotScript
 import game.bot.scripts.BlackKnightsFortressBotScript
 import game.bot.scripts.DemonSlayerBotScript
 import game.bot.scripts.DoricsQuestBotScript
+import game.bot.scripts.quests.FishingContestBotScript
 import game.bot.scripts.PiratesTreasureBotScript
 import game.bot.scripts.GertrudesCatBotScript
 import game.bot.scripts.quests.TempleOfIkovBotScript
@@ -164,6 +165,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (SheepShearerBotScript.eligible(bot)) return SheepShearerBotScript(bot)
         if (CooksAssistantBotScript.eligible(bot)) return CooksAssistantBotScript(bot)
         if (DoricsQuestBotScript.eligible(bot)) return DoricsQuestBotScript(bot)
+        if (FishingContestBotScript.eligible(bot)) return FishingContestBotScript(bot)
         if (PiratesTreasureBotScript.eligible(bot)) return PiratesTreasureBotScript(bot)
         if (KnightsSwordBotScript.eligible(bot)) return KnightsSwordBotScript(bot)
         if (UndergroundPassBotScript.eligible(bot)) return UndergroundPassBotScript(bot)
