@@ -21,6 +21,7 @@ import game.skill.crafting.hideTanning.Hide
 import game.skill.crafting.potteryCrafting.Unfired
 import game.skill.crafting.textileCrafting.Textile
 import game.skill.crafting.textileCrafting.TextileType
+import game.skill.firemaking.lightSource.LightAssembly
 import game.skill.fletching.attachArrow.Arrow
 import game.skill.fletching.bolts.Bolt
 import game.skill.fletching.bolts.BoltTip
@@ -139,6 +140,11 @@ internal object ProductionCatalogue {
                 add(fixed(recipe("glass:${glass.name}", SKILL_CRAFTING, glass.level,
                     listOf(Item(1775)), glass.id, glass.exp, setOf(1785)),
                     { bot, duration -> BlowGlassBotScript(bot, glass, duration) }))
+            }
+            LightAssembly.entries.forEach { assembly ->
+                add(fixed(recipe("light:${assembly.name}", SKILL_CRAFTING, 1,
+                    assembly.materials, assembly.output, 0.0),
+                    { bot, duration -> AssembleLightBotScript(bot, assembly, duration) }))
             }
             add(fixed(recipe("molten-glass", SKILL_CRAFTING, 1,
                 listOf(Item(1781), Item(1783)), 1775, 20.0),

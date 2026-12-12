@@ -22,6 +22,7 @@ import game.skill.fishing.catchFish.Tool.*
 import io.luna.game.model.mob.bot.Bot
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import api.bot.action.BotLightSources
 
 /**
  * Creates Fishing bot scripts.
@@ -236,8 +237,10 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
         val activities = BOT_TOOLS.filter { tool ->
             when (tool) {
                 LAVA_EEL_FISHING_ROD -> bot.itemTracker.contains(tool.id)
-                CAVE_EEL_FISHING_ROD -> GiantMoleTrip.lightOwned(bot) &&
-                    (bot.swampCavesRoped || bot.itemTracker.contains(954))
+                CAVE_EEL_FISHING_ROD -> {
+                    if (fishing >= tool.level) BotLightSources.want(bot)
+                    GiantMoleTrip.lightOwned(bot) && (bot.swampCavesRoped || bot.itemTracker.contains(954))
+                }
                 else -> true
             }
         }.map { tool ->

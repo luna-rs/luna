@@ -85,6 +85,7 @@ import game.skill.smithing.BarType
 import game.skill.smithing.smithBar.SmithingTable
 import game.skill.woodcutting.cutTree.Tree
 import game.skill.woodcutting.cutTree.Axe
+import api.bot.action.BotLightSources
 import game.obj.entrances.SwampCaveEntrance.swampCavesRoped
 import game.obj.entrances.EvilChickenLair
 import game.obj.entrances.Zanaris
@@ -316,6 +317,11 @@ open class NpcCombatScript(bot: Bot,
          */
         private val POISONOUS_TASKS = setOf(SlayerTaskType.CAVE_CRAWLER, SlayerTaskType.CAVE_SLIME)
 
+        /**
+         * Tasks in the Lumbridge Swamp Caves, which are too dark to fight in without a sealed light.
+         */
+        private val DARK_CAVE_TASKS = setOf(SlayerTaskType.CAVE_BUG, SlayerTaskType.CAVE_SLIME, SlayerTaskType.WALL_BEAST)
+
         private val KALPHITE_LAIR_CAMPS = setOf(SubZone.KALPHITE_WORKERS, SubZone.KALPHITE_SOLDIERS,
             SubZone.KALPHITE_GUARDIANS)
         private val POISONOUS_CAMPS = (KALPHITE_LAIR_CAMPS - SubZone.KALPHITE_WORKERS) + SubZone.TAVERLEY_POISON_SPIDERS
@@ -446,8 +452,7 @@ open class NpcCombatScript(bot: Bot,
             if (monsterInventory(task, nativeRules).any { (id, amount) -> bot.itemTracker.count(id) < amount }) return false
             if (task in POISONOUS_TASKS && !bot.status.isAntiPoison() &&
                 SLAYER_ANTIPOISONS.none { bot.itemTracker.contains(it) }) return false
-            if (task in setOf(SlayerTaskType.CAVE_BUG, SlayerTaskType.CAVE_SLIME, SlayerTaskType.WALL_BEAST) &&
-                !GiantMoleTrip.lightOwned(bot)) return false
+            if (task in DARK_CAVE_TASKS && !GiantMoleTrip.lightOwned(bot)) return false
             val weapon = loadout.gear[Equipment.WEAPON]
             if (task in FREMENNIK_TASKS && (weapon == null || !bot.itemTracker.contains(weapon) ||
                     !equipDef(weapon).meetsAllRequirements(bot))) return false
@@ -512,6 +517,7 @@ open class NpcCombatScript(bot: Bot,
                 if (bot.itemTracker.count(id) < 50) bot.preferences.addWantedItem(id,
                     if (id in setOf(4161, 6696, Mogres.EXPLOSIVE)) 500 else 3)
             }
+            if (!nativeRules && task in DARK_CAVE_TASKS) BotLightSources.want(bot)
             return ownedSlayerLoadout(bot, purpose, task, requested, nativeRules, trainingSkill)
         }
 
@@ -882,6 +888,10 @@ open class NpcCombatScript(bot: Bot,
             ?: if (boss == null) slayerLoadout(bot, purpose, encounterTask, spell,
                 nativeMonsterRules, trainingStyleSkill) else null) ?: return false
         if (!resumed && boss != null && !BossReadiness.ready(bot, boss, groupBoss, purpose)) return false
+        if (darkCaveTrip && !GiantMoleTrip.lightOwned(bot)) {
+            BotLightSources.want(bot)
+            return false
+        }
         if (originalZones.any { zone -> boss?.zone != zone && !campSuppliesOwned(bot, zone) }) return false
         requiredCampGear.forEach { (slot, id) -> loadout!!.gear[slot] = id }
         if (queenTrip && (originalZones.size != 1 || purpose != BotGearPurpose.MELEE ||
@@ -889,7 +899,6 @@ open class NpcCombatScript(bot: Bot,
                 (!resumed && !KalphiteQueenTrip.ready(bot, loadout!!, groupBoss)))) return false
         if (moleTrip && (originalZones.size != 1 || !GiantMoleTrip.suppliesOwned(bot) ||
                 (!resumed && !GiantMoleTrip.ready(bot, groupBoss)))) return false
-        if (darkCaveTrip && !GiantMoleTrip.lightOwned(bot)) return false
         if (chaosTrip && (originalZones.size != 1 || !resumed && !ChaosElementalTrip.ready(bot, groupBoss))) return false
         if (dragonTrip) {
             val weapon = loadout!!.gear[Equipment.WEAPON] ?: return false
