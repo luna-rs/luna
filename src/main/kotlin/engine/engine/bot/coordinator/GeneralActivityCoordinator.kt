@@ -13,6 +13,7 @@ import game.bot.scripts.DemonSlayerBotScript
 import game.bot.scripts.DoricsQuestBotScript
 import game.bot.scripts.PiratesTreasureBotScript
 import game.bot.scripts.GertrudesCatBotScript
+import game.bot.scripts.quests.TempleOfIkovBotScript
 import game.bot.scripts.quests.NatureSpiritBotScript
 import game.bot.scripts.quests.PriestInPerilBotScript
 import game.bot.scripts.KnightsSwordBotScript
@@ -155,6 +156,8 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (PriestInPerilBotScript.eligible(bot)) return PriestInPerilBotScript(bot)
         if (NatureSpiritBotScript.eligible(bot)) return NatureSpiritBotScript(bot)
         if (GertrudesCatBotScript.eligible(bot)) return GertrudesCatBotScript(bot)
+        if (TempleOfIkovBotScript.eligible(bot)) return TempleOfIkovBotScript(bot,
+            TempleOfIkovBotScript.Data(rand().nextBoolean()))
         if (RomeoJulietBotScript.eligible(bot)) return RomeoJulietBotScript(bot)
         if (SheepShearerBotScript.eligible(bot)) return SheepShearerBotScript(bot)
         if (CooksAssistantBotScript.eligible(bot)) return CooksAssistantBotScript(bot)

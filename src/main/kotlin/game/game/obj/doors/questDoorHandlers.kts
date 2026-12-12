@@ -8,6 +8,7 @@ import game.content.fremennikTrials.PeerPuzzle
 import game.content.monkeyMadness.MmNarnode
 import game.content.natureSpirit.NatureSpirit
 import game.content.plagueCity.PlagueCity
+import game.content.templeOfIkov.IkovDungeon
 import game.content.waterfallQuest.WaterfallQuest
 import game.content.witchsHouse.WitchsHouse
 
@@ -22,6 +23,7 @@ for (id in QuestDoors.doors.keys) {
         else if (id == Biohazard.GUIDOR_DOOR) BiohazardScenes.crossGuidorDoor(plr, gameObject)
         else if (id == PeerPuzzle.FRONT_DOOR || id == PeerPuzzle.BACK_DOOR) PeerPuzzle.cross(plr, gameObject)
         else if (id in QuestDoors.shipyardGateIds) MmNarnode.crossShipyardGate(plr, gameObject)
+        else if (id == IkovDungeon.WARRIOR_DOOR) IkovDungeon.crossWarriorDoor(plr, gameObject)
         else if (id in NatureSpirit.swampGates) {
             val enteringSwamp = Doors.isEntering(gameObject.position, gameObject.direction, plr.position)
             QuestDoors.cross(plr, gameObject) {

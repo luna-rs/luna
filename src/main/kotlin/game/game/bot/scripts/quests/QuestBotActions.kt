@@ -43,12 +43,14 @@ internal class QuestBotActions(private val bot: Bot) {
         live() && handler.webWalkTo(at, radius, attempts = 2, bank = BankAccess.NONE, fallback = false)
 
     suspend fun talk(id: Int, at: Position, vararg options: String, portrait: Int = id,
-                     playerSpeech: Set<String> = emptySet(), done: () -> Boolean): Boolean {
+                     playerSpeech: Set<String> = emptySet(), textPages: Set<String> = emptySet(),
+                     done: () -> Boolean): Boolean {
         repeat(2) {
             if (done()) return true
             val speaker = npc(id, at) ?: return false
             if (approach(speaker) && (BotNpcDialogues.respond(bot, speaker, options.toList(), timeout = 15.seconds,
-                    completed = done, allowed = ::live, advanceSpeech = true, speakerId = portrait, playerSpeech = playerSpeech) {
+                    completed = done, allowed = ::live, advanceSpeech = true, speakerId = portrait,
+                    playerSpeech = playerSpeech, textPages = textPages) {
                     bot.output.sendNpcInteraction(1, speaker)
                 } || await(4_000L, done))) return true
         }
@@ -66,6 +68,11 @@ internal class QuestBotActions(private val bot: Bot) {
     suspend fun fight(id: Int, at: Position, done: () -> Boolean): Boolean {
         if (done()) return true
         val target = npc(id, at) ?: return false
+        return fight(target, done)
+    }
+
+    suspend fun fight(target: Npc, done: () -> Boolean): Boolean {
+        if (done()) return true
         if (!approach(target) || !bot.output.sendNpcInteraction(3, target)) return false
         return withTimeoutOrNull(90_000) {
             while (live()) {

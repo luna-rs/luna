@@ -297,9 +297,10 @@ object SpecialCrossings {
     private val BRIMHAVEN_MANSION = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.heroesDoors.keys, cost = 4)
     private val SHIPYARD_GATES = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.shipyardGateIds, cost = 4)
     private val LEGENDS_GUILD_DOORS = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.legendsDoors.keys, cost = 4)
-    private val IKOV_SPIDER_GATE = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.ikovSpiderGate.keys, cost = 4,
-        placements = QuestDoors.ikovSpiderGate.map { (id, position) ->
-            CrossingPlacement(id, position, position, position.translate(0, -1))
+    private val IKOV_PASSAGES = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.ikovPassages.keys, cost = 4,
+        placements = QuestDoors.ikovPassages.map { (id, position) ->
+            val offset = if (id in setOf(89, 90, 94, 95, 102)) -1 else 1
+            CrossingPlacement(id, position, position, position.translate(0, offset))
         })
     private val GRAND_TREE_ROOT_DOOR = CrossingSpec(ConditionalDoorCrossing.ID, setOf(GrandTree.ROOT_DOOR), cost = 4,
         placements = listOf(CrossingPlacement(GrandTree.ROOT_DOOR, GrandTree.rootDoor,
@@ -313,7 +314,7 @@ object SpecialCrossings {
      * Every spec.
      */
     val ALL = listOf(FORTRESS, CAULDRON, WORKSHOP, BRIMHAVEN_MANSION, SHIPYARD_GATES, LEGENDS_GUILD_DOORS,
-        IKOV_SPIDER_GATE, GRAND_TREE_ROOT_DOOR,
+        IKOV_PASSAGES, GRAND_TREE_ROOT_DOOR,
         BORDER_GATE, HARDWOOD_GROVE, HAM_TRAPDOOR, MINING_GUILD, YANILLE_DOOR, CHAOS_DRUID_TOWER_DOOR, CRAFTING_GUILD,
                      JEWELLERS_DOOR, BRASS_KEY_DOOR, WEBS, DUSTY_KEY_GATE, TAVERLEY_PIPE, TAVERLEY_STRANGE_FLOOR,
         GNOME_BALL_GATE, GNOME_STRONGHOLD_GATE, GRAND_TREE_DOORS, WILDERNESS_RIDGE_IN, WILDERNESS_RIDGE_OUT, FISHING_GUILD, BARBARIAN_PIPE,

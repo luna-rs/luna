@@ -46,7 +46,7 @@ object ConditionalDoorCrossing : CrossingHandler {
             TrollArenaGates.GATES.none { it.id == id } && id !in TenzingDoors.IDS &&
             id !in QuestDoors.fortressDoors && id !in QuestDoors.cauldronDoors &&
             id !in QuestDoors.heroesDoors && id !in QuestDoors.workshopWalls && id !in QuestDoors.legendsDoors &&
-            id !in QuestDoors.shipyardGateIds && QuestDoors.ikovSpiderGate[id] != position &&
+            id !in QuestDoors.shipyardGateIds && QuestDoors.ikovPassages[id] != position &&
             id != GrandTree.ROOT_DOOR && treeDoor == null && id != PriestInPeril.CELL) {
             return "unsupported conditional door $id"
         }

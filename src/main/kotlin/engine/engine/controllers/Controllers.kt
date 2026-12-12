@@ -10,6 +10,7 @@ import game.content.darkness.DarknessAreaListener
 import game.content.barrows.BarrowsAreaListener
 import game.content.monkeyMadness.ApeAtollAreaListener
 import game.content.undergroundPass.PassAreaListener
+import game.content.templeOfIkov.IkovBridge
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Npc
 
@@ -30,6 +31,7 @@ object Controllers {
         DarknessAreaListener,
         BarrowsAreaListener,
         PassAreaListener,
+        IkovBridge,
         ApeAtollAreaListener
     )
 

@@ -3,6 +3,7 @@ package game.obj.doors
 import api.predef.*
 import api.predef.ext.*
 import game.content.clockTower.ClockTowerDungeon
+import game.content.templeOfIkov.IkovDungeon
 import game.player.Sound
 import io.luna.game.action.Action
 import io.luna.game.action.ActionType
@@ -70,9 +71,13 @@ object QuestDoors {
     val shipyardGateIds = setOf(2438, 2439)
 
     /**
-     * The two leaves of the gate between the Temple of Ikov's east ladder and ice spiders.
+     * The Temple of Ikov's public doors, including the surface doors and the secret wall.
      */
-    val ikovSpiderGate = mapOf(89 to Position(2662, 9803), 90 to Position(2661, 9803))
+    val ikovPassages = mapOf(89 to Position(2662, 9803), 90 to Position(2661, 9803),
+        92 to Position(2648, 9857), IkovDungeon.WARRIOR_DOOR to IkovDungeon.warriorDoor,
+        94 to Position(2662, 9815), 95 to Position(2661, 9815),
+        IkovDungeon.SHINY_KEY_DOOR to IkovDungeon.shinyKeyDoor, 102 to Position(3176, 3481),
+        IkovDungeon.SECRET_WALL to IkovDungeon.secretWall)
 
     const val CRANDOR_SECRET_WALL = 2606
     val crandorSecretWall = Position(2836, 9600)
@@ -92,7 +97,7 @@ object QuestDoors {
         47 to 49, 48 to 50,
         // TODO Fight Arena: the Khazard armour and cell keys.
         81 to 1532,
-        // TODO Temple of Ikov: the levers, shiny key and Lucien's stage.
+        // Temple of Ikov's passages are public. Its levers and encounters record story progress separately.
         89 to 1562, 90 to 1563, 92 to 1532, 93 to 1532, 94 to 1562, 95 to 1563, 99 to 1532, 102 to 1538,
         // TODO Draynor Manor: the front doors lock behind the player.
         134 to 1522, 135 to 1523,
@@ -216,7 +221,11 @@ object QuestDoors {
      */
     fun cross(plr: Player, door: GameObject, afterPassage: (() -> Unit)? = null) {
         val open = doors[door.id] ?: dragonSlayerDoors[door.id] ?:
-            if (door.id == ClockTowerDungeon.SECRET_WALL && door.position == ClockTowerDungeon.secretWall) 1587 else return
+            when {
+                door.id == ClockTowerDungeon.SECRET_WALL && door.position == ClockTowerDungeon.secretWall -> 1587
+                door.id == IkovDungeon.SECRET_WALL && door.position == IkovDungeon.secretWall -> 1588
+                else -> return
+            }
         cross(plr, door, open, afterPassage)
     }
 
@@ -255,7 +264,7 @@ object QuestDoors {
     private fun soundOf(id: Int): Sound? = when (id) {
         in grates -> Sound.GRATE_OPEN
         in gates -> Sound.GATE_OPEN
-        2341, in workshopWalls -> Sound.COFFIN_OPEN
+        2341, IkovDungeon.SECRET_WALL, in workshopWalls -> Sound.COFFIN_OPEN
         else -> null
     }
 
