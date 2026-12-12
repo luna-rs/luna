@@ -331,8 +331,8 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * @param random Where the variation of the waypoints comes from.
      * @param avoided The ground that the trip was planned around (see [CapabilitySnapshot.avoided]), so that a shortened
      * walk doesn't cut back across it.
-     * @param habits How the bot likes to get about. A bot with habits walks each stretch of walks in clicks instead (see
-     * [click]), and one without them has its walks shortened and scattered.
+     * @param habits How the bot likes to get about. A bot with habits has its walks shortened and then walked in clicks (see
+     * [click]), and one without them has them shortened and scattered.
      * @return The refined trip, with the cost of its new legs.
      */
     fun refine(plan: WebWalkPlan,
@@ -373,8 +373,8 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
     }
 
     /**
-     * Walks each stretch of walks of a trip in clicks, as a player would, see [clickStretch]. A stretch that can't be clicked
-     * along is shortened and scattered instead, like the walks of a bot without habits.
+     * Walks each stretch of walks of a trip in clicks, as a player would, see [clickStretch]. Each stretch is shortened first
+     * (see [shorten]), and one that can't be clicked along is scattered instead, like the walks of a bot without habits.
      *
      * @param legs The legs of the trip, as the search found them.
      * @param random Where the clicks come from.
@@ -394,29 +394,36 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             while (last + 1 < legs.size && isPlainWalk(legs[last + 1])) {
                 last++
             }
-            val stretch = legs.subList(index, last + 1)
-            clicked += clickStretch(stretch, random, avoided, habits) ?: scatter(shorten(stretch, avoided), random, avoided)
+            val shortened = shorten(legs.subList(index, last + 1), avoided)
+            clicked += clickStretch(shortened, random, avoided, habits) ?: scatter(shortened, random, avoided)
             index = last + 1
         }
         return clicked
     }
 
     /**
-     * Walks a stretch of walks in clicks. The nodes of the stretch are a line that the bot follows: every so often, as far as
+     * Walks a shortened stretch of walks in clicks. Its walks are a line that the bot follows: every so often, as far as
      * [RouteHabits.nextClick] says, it clicks a tile as far to the side of the line as [RouteHabits.nextWobble] says, and
      * walks there. The last click is the end of the stretch, which is never moved. Players can't click past the edge of the
-     * minimap, so this is also how far apart their clicks are, where the nodes of a trip that is shortened can be up to
-     * [PlannerCosts.shortcutRadius] apart.
+     * minimap, so this is also how far apart their clicks are, where a shortened walk can be up to
+     * [PlannerCosts.shortcutRadius] long.
+     *
+     * Bots step eight ways, so a click to the side costs nothing on a line along an axis and a little on a diagonal one.
+     * Clicks are only moved across the main axis of the line, which costs the least, and if they still take more than
+     * [RouteHabits.Prior.clickSlack] longer than the stretch, they are clicked again half as far to the side, and then on the
+     * line.
      *
      * A click that can't be walked to, or only the long way round (see [RouteHabits.Prior.clickDetour]), or that crosses
-     * avoided ground that the stretch doesn't, is moved back onto the line, and if that won't do either, to the next node.
+     * avoided ground that the stretch doesn't, is moved back onto the line, and if that won't do either, to the end of its
+     * walk.
      *
-     * @param stretch Walks in a row, with no requirements.
+     * @param stretch Shortened walks in a row, with no requirements.
      * @param random Where the clicks come from.
      * @param avoided The ground that the trip was planned around.
      * @param habits How the bot clicks.
      * @return The clicks, or `null` if the stretch can't be clicked along: it is in [TAVERLEY_DUNGEON], or a click can't be
-     * walked to from the one before, or the clicks take more than [RouteHabits.Prior.clickSlack] longer than the stretch.
+     * walked to from the one before, or the clicks take more than [RouteHabits.Prior.clickSlack] longer than the stretch even
+     * on the line.
      */
     private fun clickStretch(stretch: List<PlanLeg>,
                              random: Random,
@@ -448,46 +455,53 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             return if (ticks <= straight * habits.prior.clickDetour + 1) walkOf(from, tile, ticks.toDouble(), avoided) else null
         }
 
-        val clicks = ArrayList<PlanLeg>()
-        var from = points.first()
-        var travelled = 0.0
-        while (true) {
-            val ahead = habits.nextClick(random)
-            if (length - travelled <= ahead * 1.5) {
-                break
-            }
-            travelled += ahead
-            // Parts of no length are skipped, so partLength is above zero.
-            var part = 0
-            while (along[part + 1] <= travelled) {
-                part++
-            }
-            val a = points[part]
-            val b = points[part + 1]
-            val partLength = along[part + 1] - along[part]
-            val fraction = (travelled - along[part]) / partLength
-            val x = a.x + (b.x - a.x) * fraction
-            val y = a.y + (b.y - a.y) * fraction
-            val side = habits.nextWobble(random)
-            val sideX = -(b.y - a.y) / partLength * side
-            val sideY = (b.x - a.x) / partLength * side
+        fun clickAlong(scale: Double): List<PlanLeg>? {
+            val clicks = ArrayList<PlanLeg>()
+            var from = points.first()
+            var travelled = 0.0
+            while (true) {
+                val ahead = habits.nextClick(random)
+                if (length - travelled <= ahead * 1.5) {
+                    break
+                }
+                travelled += ahead
+                // Parts of no length are skipped, so partLength is above zero.
+                var part = 0
+                while (along[part + 1] <= travelled) {
+                    part++
+                }
+                val a = points[part]
+                val b = points[part + 1]
+                val partLength = along[part + 1] - along[part]
+                val fraction = (travelled - along[part]) / partLength
+                val x = a.x + (b.x - a.x) * fraction
+                val y = a.y + (b.y - a.y) * fraction
+                val side = habits.nextWobble(random) * scale
+                val aside = if (Math.abs(b.x - a.x) < Math.abs(b.y - a.y)) tileAt(x + side, y, z) else tileAt(x, y + side, z)
 
-            val aside = tileAt(x + sideX, y + sideY, z)
-            val online = tileAt(x, y, z)
-            val leg = clickTo(from, aside) ?: clickTo(from, online)
-                ?: clickTo(from, b)?.also { travelled = along[part + 1] }
-                ?: return null
-            clicks += leg
-            from = leg.to
+                val leg = clickTo(from, aside) ?: clickTo(from, tileAt(x, y, z))
+                    ?: clickTo(from, b)?.also { travelled = along[part + 1] }
+                    ?: return null
+                clicks += leg
+                from = leg.to
+            }
+            if (clicks.isEmpty() && stretch.size == 1) {
+                return stretch
+            }
+            if (from != end) {
+                clicks += walk(from, end, avoided) ?: return null
+            }
+            return clicks
         }
-        if (clicks.isEmpty() && stretch.size == 1) {
-            return stretch
+
+        val allowed = stretch.sumOf { it.cost } * (1 + habits.prior.clickSlack) + 1.0
+        for (scale in doubleArrayOf(1.0, 0.5, 0.0)) {
+            val clicks = clickAlong(scale) ?: return null
+            if (clicks.sumOf { it.cost } <= allowed) {
+                return clicks
+            }
         }
-        if (from != end) {
-            clicks += walk(from, end, avoided) ?: return null
-        }
-        val allowed = stretch.sumOf { it.cost } * (1 + habits.prior.clickSlack) + 2.0
-        return if (clicks.sumOf { it.cost } <= allowed) clicks else null
+        return null
     }
 
     /**

@@ -72,8 +72,8 @@ data class RouteHabits(val seed: Long,
      * a bot of dexterity `1.0`, and one and a half times this for one of `0.0`.
      * @property clickDetour How much longer than a straight run the walk to a click may be, as a multiple of it, before the
      * click is moved back onto the route.
-     * @property clickSlack How much longer, as a fraction, the clicks of a stretch of walks may take than the walks, before the
-     * walks are kept as they were.
+     * @property clickSlack How much longer, as a fraction, the clicks of a stretch of walks may take than the shortened walks,
+     * before they are clicked closer to the line, and in the end the walks are kept as they were.
      */
     data class Prior(val areaCell: Int = 48,
                      val areaSigma: Double = 0.6,
@@ -88,7 +88,7 @@ data class RouteHabits(val seed: Long,
                      val clickMaximum: Int = 18,
                      val wobbleTiles: Double = 1.5,
                      val clickDetour: Double = 1.5,
-                     val clickSlack: Double = 0.1)
+                     val clickSlack: Double = 0.05)
 
     companion object {
 
