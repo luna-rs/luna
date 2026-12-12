@@ -144,7 +144,7 @@ object WaterfallQuest {
     }
 
     fun searchCoffin(player: Player) {
-        if (stage(player) !in ENTERED_TOMB until COMPLETE) player.sendMessage("You find nothing of interest in the coffin.")
+        if (stage(player) == COMPLETE) player.sendMessage("You find nothing of interest in the coffin.")
         else find(player, ASHES, "You take the urn of ashes and close the coffin.")
     }
 
