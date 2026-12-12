@@ -47,7 +47,8 @@ object ConditionalDoorCrossing : CrossingHandler {
             id !in QuestDoors.fortressDoors && id !in QuestDoors.cauldronDoors && id !in QuestDoors.hemensterGates &&
             id !in QuestDoors.heroesDoors && id !in QuestDoors.workshopWalls && id !in QuestDoors.legendsDoors &&
             id !in QuestDoors.shipyardGateIds && QuestDoors.ikovPassages[id] != position &&
-            id != GrandTree.ROOT_DOOR && treeDoor == null && id != PriestInPeril.CELL) {
+            id != GrandTree.ROOT_DOOR && treeDoor == null && id != PriestInPeril.CELL &&
+            id != QuestDoors.MISCELLANIA_THRONE_DOOR) {
             return "unsupported conditional door $id"
         }
         if (treeDoor != null && (position != treeDoor.position ||

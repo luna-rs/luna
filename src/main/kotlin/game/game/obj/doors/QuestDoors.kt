@@ -24,6 +24,8 @@ import java.util.concurrent.CompletableFuture
  */
 object QuestDoors {
 
+    const val MISCELLANIA_THRONE_DOOR = 4672
+
     /**
      * The invisible wall that keeps other players out of an open doorway.
      */
@@ -157,8 +159,8 @@ object QuestDoors {
         4107 to 4107, 4108 to 4108, 4109 to 4109,
         // The longhall backstage and Peer's house are open to all players.
         4148 to 4248, 4165 to 4248, 4166 to 4248,
-        // TODO Throne of Miscellania: the throne room.
-        4672 to 1515,
+        // The throne room stays open independently of Throne of Miscellania.
+        MISCELLANIA_THRONE_DOOR to 1515,
         // TODO Monkey Madness: the Ape Atoll huts.
         4710 to 4711, 4807 to 4711,
         // TODO Haunted Mine: the crystal mine key.

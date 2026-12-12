@@ -44,6 +44,7 @@ import game.bot.scripts.RomeoJulietBotScript
 import game.bot.scripts.SheepShearerBotScript
 import game.bot.scripts.RuneMysteriesBotScript
 import game.bot.scripts.quests.HeroesQuestBotScript
+import game.bot.scripts.quests.ThroneOfMiscellaniaBotScript
 import game.bot.scripts.quests.MerlinsCrystalBotScript
 import game.bot.scripts.quests.ShieldOfArravBotScript
 import game.bot.scripts.ErnestTheChickenBotScript
@@ -176,6 +177,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (GrandTreeBotScript.eligible(bot)) return GrandTreeBotScript(bot)
         if (RuneMysteriesBotScript.eligible(bot)) return RuneMysteriesBotScript(bot)
         if (HeroesQuestBotScript.eligible(bot)) return HeroesQuestBotScript(bot)
+        if (ThroneOfMiscellaniaBotScript.eligible(bot)) return ThroneOfMiscellaniaBotScript(bot)
         if (ShieldOfArravBotScript.eligible(bot)) return ShieldOfArravBotScript(bot)
         if (MerlinsCrystalBotScript.eligible(bot)) return MerlinsCrystalBotScript(bot)
         if (ErnestTheChickenBotScript.eligible(bot)) return ErnestTheChickenBotScript(bot)

@@ -26,11 +26,11 @@ object BotIdleEmotes {
         Emote.WAVE, Emote.BECKON, Emote.CLAP, Emote.DANCE, Emote.YAWN, Emote.SHRUG)
 
     /**
-     * The idle activity that queued this native button, retained only until delivery or the next emote.
+     * The activity that queued this native button, retained only until delivery or the next emote.
      *
      * @author lare96
      */
-    private data class PendingEmote(val owner: BotScript, val button: Int)
+    private data class PendingEmote(val owner: BotScript, val button: Int, val allowed: () -> Boolean)
 
     private var Bot.pendingEmote: PendingEmote? by Attr.nullableObj(PendingEmote::class)
 
@@ -56,7 +56,8 @@ object BotIdleEmotes {
     fun accept(bot: Bot, button: Int): Boolean {
         val pending = bot.pendingEmote ?: return false
         bot.pendingEmote = null
-        return pending.button == button && bot.scriptStack.current() === pending.owner && canDeliver(bot)
+        return pending.button == button && bot.scriptStack.current() === pending.owner &&
+            pending.owner.isRunning() && ready(bot) && pending.allowed()
     }
 
     /**
@@ -65,9 +66,18 @@ object BotIdleEmotes {
     fun perform(bot: Bot, previousId: Int): Emote? {
         if (!canDeliver(bot) || !rand(CHANCE)) return null
         val emote = EMOTES.filter { it.id != previousId }.random()
-        bot.pendingEmote = PendingEmote(bot.scriptStack.current(), emote.button)
-        if (bot.output.clickButton(emote.button)) return emote
+        return emote.takeIf { request(bot, emote) { canDeliver(bot) } }
+    }
+
+    /**
+     * Queues a native emote for the current activity with permission rechecked when the button is delivered.
+     */
+    fun request(bot: Bot, emote: Emote, allowed: () -> Boolean): Boolean {
+        val owner = bot.scriptStack.current() ?: return false
+        if (!owner.isRunning() || !ready(bot) || !allowed()) return false
+        bot.pendingEmote = PendingEmote(owner, emote.button, allowed)
+        if (bot.output.clickButton(emote.button)) return true
         bot.pendingEmote = null
-        return null
+        return false
     }
 }
