@@ -4,6 +4,7 @@ import api.bot.webwalk.model.BankDefinition
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.plan.BotConditions
 import api.bot.webwalk.plan.CapabilitySnapshot
+import api.bot.webwalk.plan.RouteHabits
 import api.bot.webwalk.plan.Spend
 import api.bot.webwalk.plan.TripNeeds
 import api.bot.webwalk.plan.WebWalkPlanner
@@ -57,6 +58,7 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
      * @param random Where the variation of the route comes from.
      * @param expected The conditions that the bot should meet when it arrives, which the bank can give it (see
      * [api.bot.webwalk.walk.crossing.WebCrossing.expected]).
+     * @param habits How the bot likes to get about, or `null` for a bot without habits (see [WebWalkPlanner.plan]).
      * @return The trip.
      */
     fun plan(start: Position,
@@ -66,13 +68,14 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
              view: BankView,
              intelligence: Double = 1.0,
              random: Random = Random(),
-             expected: Set<String> = emptySet()): TripPlan {
+             expected: Set<String> = emptySet(),
+             habits: RouteHabits? = null): TripPlan {
         val route = "No trip from $start to $destination"
         val fitting = BankWithdrawal.highestFitting(view, tiers.keys.firstOrNull() ?: BankAccess.NONE)
         val usable = tiers.filterKeys { it <= fitting }
         val top = usable.values.firstOrNull()
         if (top == null) {
-            planner.plan(start, destination, carried, intelligence, random)?.let { return TripPlan.Direct(it) }
+            planner.plan(start, destination, carried, intelligence, random, habits = habits)?.let { return TripPlan.Direct(it) }
             // The bank was left out because nothing from it could fit, which is the reason enough. Planning with the bank
             // only to say what it would have given costs as much as the trip itself.
             return TripPlan.NoTrip(if (tiers.isEmpty()) "$route." else
@@ -80,18 +83,18 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
         }
 
         // The trips that are compared are only refined (shortened and scattered) if they are the one that is walked.
-        val first = planner.plan(start, destination, top, intelligence, random, refine = false)
+        val first = planner.plan(start, destination, top, intelligence, random, refine = false, habits = habits)
             ?: return TripPlan.NoTrip("$route.")
         // What the bot avoids depends only on what it carries, so every snapshot of the trip avoids the same ground.
         val avoided = carried.avoided
         if (TripNeeds.of(first, top, expected).withdrawal(carried) == null) {
-            return TripPlan.Direct(planner.refine(first, random, avoided))
+            return TripPlan.Direct(planner.refine(first, random, avoided, habits))
         }
 
-        val direct = planner.plan(start, destination, carried, intelligence, random, refine = false)
-        fun direct(why: String): TripPlan = direct?.let { TripPlan.Direct(planner.refine(it, random, avoided)) } ?: TripPlan.NoTrip("$route $why.")
+        val direct = planner.plan(start, destination, carried, intelligence, random, refine = false, habits = habits)
+        fun direct(why: String): TripPlan = direct?.let { TripPlan.Direct(planner.refine(it, random, avoided, habits)) } ?: TripPlan.NoTrip("$route $why.")
 
-        val toBank = planner.planToNearestBank(start, carried, intelligence, random, refine = false)
+        val toBank = planner.planToNearestBank(start, carried, intelligence, random, refine = false, habits = habits)
             ?: return direct("with what the bot carries, and no bank to reach")
         val stand = toBank.destination ?: start
         val bank = banks.firstOrNull { it.stand == stand && carried.canUseBank(it) }
@@ -101,7 +104,7 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
         var tooBig: Spend? = null
         for ((access, snapshot) in usable) {
             val fromBank = fromBank(stand, destination, snapshot, carried, view, intelligence, random, refine = false,
-                                    expected = expected) ?: continue
+                                    expected = expected, habits = habits) ?: continue
             val items = if (fromBank.withdrawal == null) emptyList() else fromBank.items
             if (items == null) {
                 if (tooBig == null) {
@@ -123,10 +126,10 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
         }
         val fetchesBlade = BotConditions.SLASH_WEB in expected && candidate.withdrawal.any { it.id == Web.KNIFE }
         if (direct != null && candidate.cost >= direct.cost && !fetchesBlade) {
-            return TripPlan.Direct(planner.refine(direct, random, avoided), candidate)
+            return TripPlan.Direct(planner.refine(direct, random, avoided, habits), candidate)
         }
         // The trip from the bank is planned again at the bank, and refined then.
-        return candidate.copy(toBank = planner.refine(candidate.toBank, random, avoided))
+        return candidate.copy(toBank = planner.refine(candidate.toBank, random, avoided, habits))
     }
 
     /**
@@ -142,6 +145,7 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
      * @param refine Whether to shorten and scatter the trip, which is only worth it for a trip that is walked: the one
      * planned at the bank, not the one planned before setting off to compare with the direct trip.
      * @param expected The conditions that the bot should meet when it arrives.
+     * @param habits How the bot likes to get about, or `null` for a bot without habits.
      * @return The trip and what it would withdraw, or `null` if there is no trip from the bank.
      */
     fun fromBank(stand: Position,
@@ -152,8 +156,9 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
                  intelligence: Double = 1.0,
                  random: Random = Random(),
                  refine: Boolean = true,
-                 expected: Set<String> = emptySet()): BankStandPlan? {
-        val plan = planner.plan(stand, destination, snapshot, intelligence, random, refine) ?: return null
+                 expected: Set<String> = emptySet(),
+                 habits: RouteHabits? = null): BankStandPlan? {
+        val plan = planner.plan(stand, destination, snapshot, intelligence, random, refine, habits) ?: return null
         val needs = TripNeeds.of(plan, snapshot, expected)
         val withdrawal = needs.withdrawal(carried) ?: return BankStandPlan(plan, needs, null, null)
         // Worn jewellery is taken off into the inventory to be rubbed, so a slot is kept for it.

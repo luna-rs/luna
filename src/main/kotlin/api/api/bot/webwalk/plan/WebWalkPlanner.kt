@@ -46,10 +46,15 @@ import java.util.SplittableRandom
  *   the bot can no longer pay for is not taken, so a bot with 40 coins is never sent on two fares of 30. Each node keeps
  *   the ways of arriving at it that are cheaper or leave more to spend than the others, up to [PlannerCosts.maxLabels].
  *   What a bot has plenty of isn't counted, see [PlannerCosts.abundantUses].
- * - Bots can vary their route. The best trip is found first. A bot that is less than fully intelligent then tries other
- *   trips with the cost of every edge changed a little, and picks at random between the best trip and those of them that
- *   cost no more than a tolerance more, which gets smaller the more intelligent the bot is.
- * - The trip that is chosen is then made to look less like a web. Walks in a row skip the nodes in between when the
+ * - Bots can vary their route. The best trip is found first. A bot that is given its [RouteHabits] then searches again with
+ *   the costs as it sees them, which its habits and the mood of the trip change, and takes that trip if it costs no more than
+ *   a tolerance more than the best, which gets smaller the more intelligent the bot is; else the trip of its habits alone,
+ *   on the same terms; else the best. Without habits, a bot that is less than fully intelligent tries other trips with the
+ *   cost of every edge changed a little, and picks at random between the best trip and those of them that cost no more than
+ *   the tolerance more.
+ * - The trip that is chosen is then made to look less like a web. A bot with habits walks each stretch of walks in clicks,
+ *   as a player would: a click every few tiles along the stretch, each a little to the side, as far apart and as far to the
+ *   side as its habits say (see [refine]). Without habits, walks in a row skip the nodes in between when the
  *   [WalkEstimator] can walk straight to a later one, within [PlannerCosts.shortcutRadius], for no more than the walks cost.
  *   Then every waypoint between two walks is moved to a random tile near it, within [PlannerCosts.scatterRadius], if both
  *   walks can still be walked, so that bots going the same way don't all step on the same tiles. Doors, ladders and the like,
@@ -230,6 +235,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * @param random Where the variation of the trips of other bots comes from.
      * @param refine Whether to shorten and scatter the trip (see [refine]). A trip that is only planned to be compared with
      * another, and may not be walked, is left as it is, and refined later if it is chosen.
+     * @param habits How the bot likes to get about, or `null` to vary the trip the way bots without habits do.
      * @return The trip, or `null` if the destination can't be reached. A trip from a position to itself has no legs.
      */
     fun plan(start: Position,
@@ -237,8 +243,9 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
              snapshot: CapabilitySnapshot,
              intelligence: Double = 1.0,
              random: Random = Random(),
-             refine: Boolean = true): WebWalkPlan? =
-        planToNearest(start, listOf(destination), snapshot, intelligence, random, refine)
+             refine: Boolean = true,
+             habits: RouteHabits? = null): WebWalkPlan? =
+        planToNearest(start, listOf(destination), snapshot, intelligence, random, refine, habits)
 
     /**
      * Plans a trip to the nearest bank, which is the one that the cheapest trip ends at. The last leg of the trip ends at the
@@ -250,14 +257,17 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * others may take a trip to another bank that is not much worse.
      * @param random Where the variation of the trips of other bots comes from.
      * @param refine Whether to shorten and scatter the trip, see [plan].
+     * @param habits How the bot likes to get about, see [plan].
      * @return The trip, or `null` if there are no banks or none can be reached. A trip from a bank to itself has no legs.
      */
     fun planToNearestBank(start: Position,
                           snapshot: CapabilitySnapshot,
                           intelligence: Double = 1.0,
                           random: Random = Random(),
-                          refine: Boolean = true): WebWalkPlan? =
-        planToNearest(start, graph.banks.filter(snapshot::canUseBank).map { it.stand }, snapshot, intelligence, random, refine)
+                          refine: Boolean = true,
+                          habits: RouteHabits? = null): WebWalkPlan? =
+        planToNearest(start, graph.banks.filter(snapshot::canUseBank).map { it.stand }, snapshot, intelligence, random, refine,
+                      habits)
 
     /**
      * Plans a trip to the nearest of some destinations, which is the one that the cheapest trip ends at.
@@ -268,6 +278,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * @param intelligence How intelligent the bot is, from `0.0` to `1.0`. A bot of `1.0` always takes the best trip.
      * @param random Where the variation of the trips of other bots comes from.
      * @param refine Whether to shorten and scatter the trip, see [plan].
+     * @param habits How the bot likes to get about, see [plan].
      * @return The trip, or `null` if none of the destinations can be reached. A trip from a destination to itself has no legs.
      */
     fun planToNearest(start: Position,
@@ -275,7 +286,8 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
                       snapshot: CapabilitySnapshot,
                       intelligence: Double = 1.0,
                       random: Random = Random(),
-                      refine: Boolean = true): WebWalkPlan? {
+                      refine: Boolean = true,
+                      habits: RouteHabits? = null): WebWalkPlan? {
         if (start in destinations) {
             return WebWalkPlan(emptyList(), 0.0)
         }
@@ -284,8 +296,17 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
 
         var chosen = best
         val unvaried = intelligence.coerceIn(0.0, 1.0)
-        if (unvaried < 1.0 && costs.alternatives > 0) {
-            val tolerance = maxOf(costs.toleranceMinimum, best.cost * costs.toleranceFraction) * (1.0 - unvaried)
+        val tolerance = maxOf(costs.toleranceMinimum, best.cost * costs.toleranceFraction) * (1.0 - unvaried)
+        if (habits != null) {
+            // A bot of intelligence 1.0 may take nothing more than the best, so its habits only choose between equal trips.
+            for (mood in listOf(habits.mood(random), habits.calm())) {
+                val own = search(request, null, mood) ?: continue
+                if (own.cost <= best.cost + tolerance + 1e-6) {
+                    chosen = own
+                    break
+                }
+            }
+        } else if (unvaried < 1.0 && costs.alternatives > 0) {
             val options = LinkedHashMap<String, Found>()
             options[best.key] = best
             repeat(costs.alternatives) {
@@ -297,7 +318,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             chosen = options.values.toList()[random.nextInt(options.size)]
         }
         val plan = WebWalkPlan(chosen.legs, chosen.legs.sumOf { it.cost })
-        return if (refine) refine(plan, random, snapshot.avoided) else plan
+        return if (refine) refine(plan, random, snapshot.avoided, habits) else plan
     }
 
     /**
@@ -310,10 +331,16 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * @param random Where the variation of the waypoints comes from.
      * @param avoided The ground that the trip was planned around (see [CapabilitySnapshot.avoided]), so that a shortened
      * walk doesn't cut back across it.
+     * @param habits How the bot likes to get about. A bot with habits walks each stretch of walks in clicks instead (see
+     * [click]), and one without them has its walks shortened and scattered.
      * @return The refined trip, with the cost of its new legs.
      */
-    fun refine(plan: WebWalkPlan, random: Random = Random(), avoided: AvoidedGround = AvoidedGround.NONE): WebWalkPlan {
-        val legs = scatter(shorten(plan.legs, avoided), random, avoided)
+    fun refine(plan: WebWalkPlan,
+               random: Random = Random(),
+               avoided: AvoidedGround = AvoidedGround.NONE,
+               habits: RouteHabits? = null): WebWalkPlan {
+        val legs = if (habits == null) scatter(shorten(plan.legs, avoided), random, avoided) else
+            click(plan.legs, random, avoided, habits)
         return WebWalkPlan(legs, legs.sumOf { it.cost })
     }
 
@@ -332,10 +359,135 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             return null
         }
         val ticks = estimator.ticks(from, to)?.toDouble() ?: return null
+        return walkOf(from, to, ticks, avoided)
+    }
+
+    /**
+     * Makes a walk between two positions on the same plane that takes a number of ticks, with its penalties.
+     */
+    private fun walkOf(from: Position, to: Position, ticks: Double, avoided: AvoidedGround): PlanLeg {
         val penalty = wildernessPenalty(WildernessLocatableController.levelAt(from),
                                         WildernessLocatableController.levelAt(to), ticks) +
                 avoidedPenalty(avoided, from, to, ticks)
         return PlanLeg(EdgeType.WALK, from, to, ticks + penalty)
+    }
+
+    /**
+     * Walks each stretch of walks of a trip in clicks, as a player would, see [clickStretch]. A stretch that can't be clicked
+     * along is shortened and scattered instead, like the walks of a bot without habits.
+     *
+     * @param legs The legs of the trip, as the search found them.
+     * @param random Where the clicks come from.
+     * @param avoided The ground that the trip was planned around.
+     * @param habits How the bot clicks.
+     * @return The legs, with each stretch of walks walked in clicks.
+     */
+    private fun click(legs: List<PlanLeg>, random: Random, avoided: AvoidedGround, habits: RouteHabits): List<PlanLeg> {
+        val clicked = ArrayList<PlanLeg>(legs.size * 2)
+        var index = 0
+        while (index < legs.size) {
+            if (!isPlainWalk(legs[index])) {
+                clicked += legs[index++]
+                continue
+            }
+            var last = index
+            while (last + 1 < legs.size && isPlainWalk(legs[last + 1])) {
+                last++
+            }
+            val stretch = legs.subList(index, last + 1)
+            clicked += clickStretch(stretch, random, avoided, habits) ?: scatter(shorten(stretch, avoided), random, avoided)
+            index = last + 1
+        }
+        return clicked
+    }
+
+    /**
+     * Walks a stretch of walks in clicks. The nodes of the stretch are a line that the bot follows: every so often, as far as
+     * [RouteHabits.nextClick] says, it clicks a tile as far to the side of the line as [RouteHabits.nextWobble] says, and
+     * walks there. The last click is the end of the stretch, which is never moved. Players can't click past the edge of the
+     * minimap, so this is also how far apart their clicks are, where the nodes of a trip that is shortened can be up to
+     * [PlannerCosts.shortcutRadius] apart.
+     *
+     * A click that can't be walked to, or only the long way round (see [RouteHabits.Prior.clickDetour]), or that crosses
+     * avoided ground that the stretch doesn't, is moved back onto the line, and if that won't do either, to the next node.
+     *
+     * @param stretch Walks in a row, with no requirements.
+     * @param random Where the clicks come from.
+     * @param avoided The ground that the trip was planned around.
+     * @param habits How the bot clicks.
+     * @return The clicks, or `null` if the stretch can't be clicked along: it is in [TAVERLEY_DUNGEON], or a click can't be
+     * walked to from the one before, or the clicks take more than [RouteHabits.Prior.clickSlack] longer than the stretch.
+     */
+    private fun clickStretch(stretch: List<PlanLeg>,
+                             random: Random,
+                             avoided: AvoidedGround,
+                             habits: RouteHabits): List<PlanLeg>? {
+        val z = stretch.first().from.z
+        val points = ArrayList<Position>(stretch.size + 1)
+        points += stretch.first().from
+        stretch.mapTo(points) { it.to }
+        if (points.any { it.z != z || it in TAVERLEY_DUNGEON }) {
+            return null
+        }
+
+        val along = DoubleArray(points.size)
+        for (index in 1 until points.size) {
+            along[index] = along[index - 1] + Math.hypot((points[index].x - points[index - 1].x).toDouble(),
+                                                         (points[index].y - points[index - 1].y).toDouble())
+        }
+        val length = along.last()
+        val end = points.last()
+        val crossesAvoided = !avoided.isEmpty && stretch.any { avoided.crosses(it.from, it.to) }
+
+        fun clickTo(from: Position, tile: Position): PlanLeg? {
+            if (tile == from || (!avoided.isEmpty && !crossesAvoided && avoided.crosses(from, tile))) {
+                return null
+            }
+            val ticks = estimator.ticks(from, tile) ?: return null
+            val straight = ticksForTiles(from.computeLongestDistance(tile))
+            return if (ticks <= straight * habits.prior.clickDetour + 1) walkOf(from, tile, ticks.toDouble(), avoided) else null
+        }
+
+        val clicks = ArrayList<PlanLeg>()
+        var from = points.first()
+        var travelled = 0.0
+        while (true) {
+            val ahead = habits.nextClick(random)
+            if (length - travelled <= ahead * 1.5) {
+                break
+            }
+            travelled += ahead
+            // Parts of no length are skipped, so partLength is above zero.
+            var part = 0
+            while (along[part + 1] <= travelled) {
+                part++
+            }
+            val a = points[part]
+            val b = points[part + 1]
+            val partLength = along[part + 1] - along[part]
+            val fraction = (travelled - along[part]) / partLength
+            val x = a.x + (b.x - a.x) * fraction
+            val y = a.y + (b.y - a.y) * fraction
+            val side = habits.nextWobble(random)
+            val sideX = -(b.y - a.y) / partLength * side
+            val sideY = (b.x - a.x) / partLength * side
+
+            val aside = tileAt(x + sideX, y + sideY, z)
+            val online = tileAt(x, y, z)
+            val leg = clickTo(from, aside) ?: clickTo(from, online)
+                ?: clickTo(from, b)?.also { travelled = along[part + 1] }
+                ?: return null
+            clicks += leg
+            from = leg.to
+        }
+        if (clicks.isEmpty() && stretch.size == 1) {
+            return stretch
+        }
+        if (from != end) {
+            clicks += walk(from, end, avoided) ?: return null
+        }
+        val allowed = stretch.sumOf { it.cost } * (1 + habits.prior.clickSlack) + 2.0
+        return if (clicks.sumOf { it.cost } <= allowed) clicks else null
     }
 
     /**
@@ -527,8 +679,13 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * Each way of arriving at a node is a [Label], with what is left to spend. A label is only kept if no other at its node
      * is as cheap with as much left, so that a cheap way that spends everything doesn't hide a dearer one that can still
      * pay for what comes after. Without anything to count, every node keeps only its cheapest label.
+     *
+     * With a mood, what each step takes and costs is changed by how much the bot likes it (see [RouteHabits.Mood]), but the
+     * penalties for the wilderness and for avoided ground are not, and the cost of the trip that is found is still its real one.
+     * How much a bot likes a teleport doesn't depend on where it is cast from, so teleports are still only tried from the
+     * cheapest places.
      */
-    private fun search(request: Request, seed: Long?): Found? {
+    private fun search(request: Request, seed: Long?, mood: RouteHabits.Mood? = null): Found? {
         val start = nodes.size
         val end = nodes.size + 1
         val budget = request.budget
@@ -541,7 +698,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
         fun level(index: Int) = if (index < nodes.size) nodes[index].wildernessLevel else
             WildernessLocatableController.levelAt(position(index))
 
-        fun relax(from: Label, to: Int, leg: PlanLeg, key: Int, spend: IntArray?, coins: Int) {
+        fun relax(from: Label, to: Int, leg: PlanLeg, key: Int, spend: IntArray?, coins: Int, seen: Double) {
             var left = from.left
             if (spend != null || (coins > 0 && budget.coinIndex >= 0)) {
                 left = left.copyOf()
@@ -555,7 +712,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             }
             val jitter = if (seed == null) 1.0 else
                 1.0 + costs.jitter * SplittableRandom(seed + key * -0x61c8864680b583ebL).nextDouble()
-            val total = from.cost + leg.cost * jitter + costs.legPenalty
+            val total = from.cost + seen * jitter + costs.legPenalty
             val here = labels[to]
             if (here.any { it.cost <= total && covers(it.left, left) }) {
                 return
@@ -586,9 +743,16 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             val avoided = if (type == EdgeType.WALK)
                 avoidedPenalty(request.snapshot.avoided, position(from.node), arrival, exposure) else 0.0
             val cost = ticks + extra + wildernessPenalty(level(from.node), arrivalLevel, exposure) + avoided
+            // Habits scale what a step takes and costs, never the penalties for danger.
+            val liking = when {
+                mood == null -> 1.0
+                type == EdgeType.WALK -> mood.walk(position(from.node), arrival)
+                else -> mood.step(type, teleport?.id ?: ring?.id)
+            }
+            val seen = cost + (ticks + extra) * (liking - 1.0)
             val key = (from.node * 31 + to) * 31 + type.ordinal + (teleport?.id?.hashCode() ?: 0) + (target?.hashCode() ?: 0)
             relax(from, to, PlanLeg(type, position(from.node), arrival, cost, action, teleport, ring, requirements), key,
-                  spend, fare)
+                  spend, fare, seen)
         }
 
         // A teleport doesn't cost the same from everywhere: one that lands in the wilderness costs the wilderness entry penalty
