@@ -110,7 +110,8 @@ object ChestGasRandomEvent {
         if (player.position.z == gas.position.z && player.position.y == gas.position.y &&
             player.position.isWithinDistance(gas.position, 1)) {
             player.playSound(Sound.GAS_HISS)
-            player.damage(Random.nextInt(2, 4), HitType.POISON)
+            val damage = RandomEventDamage.cap(player, Random.nextInt(2, 4))
+            player.damage(damage, if (damage > 0) HitType.POISON else HitType.BLOCKED)
         }
     }
 }

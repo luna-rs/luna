@@ -386,6 +386,13 @@ object RandomEvents {
         (encounters.values.asSequence() + lingering.values.asSequence().flatten()).firstOrNull { it.npc === npc }
 
     /**
+     * Checks exact NPC ownership when a random event attack launches.
+     */
+    @JvmStatic
+    fun isEncounterAttack(npc: Npc, player: Player): Boolean =
+        encounters[player]?.npc === npc || lingering[player]?.any { it.npc === npc } == true
+
+    /**
      * Confirms that an encounter still owns its NPC even after releasing its player's event slot.
      */
     internal fun owns(encounter: RandomEventEncounter): Boolean =

@@ -5,11 +5,11 @@ import api.predef.ext.*
 import com.google.gson.JsonObject
 import engine.combat.status.StatusEffect
 import engine.combat.status.StatusEffectType
+import game.content.randomEvents.RandomEventDamage
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Hit.HitType
-import kotlin.math.floor
 import kotlin.math.max
 
 /**
@@ -19,17 +19,21 @@ import kotlin.math.max
  * severity before calculating damage. This preserves the player's final one-damage tick and the separate NPC cadence.
  * The effect ends when poison severity reaches zero or when the mob has active antipoison.
  * NPC combat registrations can prevent lethal poison for creatures that require a finishing item, even before
- * an ordinary hit prepares them for execution. Capped zero-damage ticks do not emit a poison hitsplat.
+ * an ordinary hit prepares them for execution. Random event poison uses the same HP floor as the initial hit.
  *
  * @param mob The mob affected by poison.
  * @param severity The initial poison severity.
+ * @param randomEvent Whether the poison came from a random event.
  * @author lare96
  */
-class PoisonStatusEffect(mob: Mob, private var severity: Int) :
+class PoisonStatusEffect @JvmOverloads constructor(mob: Mob, severity: Int, randomEvent: Boolean = false) :
     StatusEffect<Mob>(mob,
                       duration = 30.ticks,
                       type = StatusEffectType.POISONED,
                       refreshable = true) {
+
+    private var ordinarySeverity = if (randomEvent) 0 else severity
+    private var randomEventSeverity = if (randomEvent) severity else 0
 
     /**
      * Creates a placeholder poison effect for loading saved status data.
@@ -41,26 +45,30 @@ class PoisonStatusEffect(mob: Mob, private var severity: Int) :
     /**
      * Raises this effect's remaining severity without restarting its damage countdown.
      *
-     * Equal or weaker poison is ignored so repeated hits cannot weaken poison or postpone its next damage tick.
+     * Ordinary and random event poison decay on the same cadence. Each retains its own severity so that
+     * event poison cannot increase the damage dealt by ordinary poison below the event HP floor.
      *
      * @param incoming The new poison effect whose severity is being considered.
      * @return Whether the existing severity was increased.
      */
     fun strengthenFrom(incoming: PoisonStatusEffect): Boolean {
-        if (incoming.severity <= severity) {
+        if (incoming.ordinarySeverity <= ordinarySeverity && incoming.randomEventSeverity <= randomEventSeverity) {
             return false
         }
-        severity = incoming.severity
+        ordinarySeverity = max(ordinarySeverity, incoming.ordinarySeverity)
+        randomEventSeverity = max(randomEventSeverity, incoming.randomEventSeverity)
         return true
     }
 
     /**
-     * @return The damage this poison still deals if nothing cures it, before any cap on an NPC's poison damage.
+     * @return The remaining poison damage before HP caps, assuming the poison runs to completion.
      */
     fun damageLeft(): Int {
-        val strongest = if (mob is Player) severity else severity - 1
-        return (1..strongest).sumOf { max(1, floor((it + 4.0) / 5.0).toInt()) }
+        val strongest = if (mob is Player) max(ordinarySeverity, randomEventSeverity) else ordinarySeverity - 1
+        return (1..strongest).sumOf(::damageAt)
     }
+
+    private fun damageAt(severity: Int): Int = if (severity > 0) 1 + (severity - 1) / 5 else 0
 
     override fun start(restored: Boolean) {
         if (!restored && mob is Player) {
@@ -69,30 +77,40 @@ class PoisonStatusEffect(mob: Mob, private var severity: Int) :
     }
 
     override fun run(): Boolean {
-        if (severity <= 0 || mob.status.isAntiPoison()) {
+        if ((ordinarySeverity <= 0 && randomEventSeverity <= 0) || mob.status.isAntiPoison()) {
             return true
         }
-        val damageSeverity = if (mob is Player) severity-- else --severity
-        if (damageSeverity > 0) {
-            val damage = max(1, floor((damageSeverity + 4.0) / 5.0).toInt())
-            val appliedDamage = if (mob is Npc) NpcCombatHandler.capPoisonDamage(mob, damage) else damage
-            if (appliedDamage > 0) {
-                mob.damage(appliedDamage, HitType.POISON)
-            }
+        val damage = damageAt(if (mob is Player) ordinarySeverity else ordinarySeverity - 1)
+        val eventTick = randomEventSeverity > 0
+        val eventDamage = if (eventTick) RandomEventDamage.cap(mob, damageAt(randomEventSeverity)) else 0
+        ordinarySeverity = (ordinarySeverity - 1).coerceAtLeast(0)
+        randomEventSeverity = (randomEventSeverity - 1).coerceAtLeast(0)
+
+        val appliedDamage = if (mob is Npc && damage > 0) {
+            NpcCombatHandler.capPoisonDamage(mob, damage)
+        } else {
+            max(damage, eventDamage)
         }
-        return severity <= 0
+        if (appliedDamage > 0) {
+            mob.damage(appliedDamage, HitType.POISON)
+        } else if (eventTick) {
+            mob.damage(0, HitType.BLOCKED)
+        }
+        return ordinarySeverity <= 0 && randomEventSeverity <= 0
     }
 
     override fun load(obj: JsonObject?) {
         if (obj != null && mob is Player) {
-            severity = obj.get("severity").asInt
+            ordinarySeverity = obj.get("severity").asInt
+            randomEventSeverity = obj.get("randomEventSeverity")?.asInt ?: 0
         }
     }
 
     override fun save(): JsonObject? {
-        if (severity > 0 && mob is Player) {
+        if ((ordinarySeverity > 0 || randomEventSeverity > 0) && mob is Player) {
             val obj = JsonObject()
-            obj.addProperty("severity", severity)
+            obj.addProperty("severity", ordinarySeverity)
+            if (randomEventSeverity > 0) obj.addProperty("randomEventSeverity", randomEventSeverity)
             return obj
         }
 

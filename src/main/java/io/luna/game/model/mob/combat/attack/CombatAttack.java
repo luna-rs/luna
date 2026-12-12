@@ -6,6 +6,7 @@ import api.combat.npc.NpcCombatHandler;
 import game.player.Sound;
 import engine.combat.prayer.CombatPrayer;
 import engine.combat.status.hooks.PoisonStatusEffect;
+import game.content.randomEvents.RandomEvents;
 import io.luna.game.model.mob.combat.CombatRestriction;
 import io.luna.game.model.mob.combat.CombatAttackHistory;
 import io.luna.game.model.mob.Mob;
@@ -100,6 +101,11 @@ public abstract class CombatAttack<T extends Mob> {
     private int npcPoisonSeverity;
 
     /**
+     * Random event ownership at launch, retained even if the NPC leaves before delivery.
+     */
+    private boolean randomEventAttack;
+
+    /**
      * Returns the launch-time Smite state. Secondary attack wrappers may delegate to their original source.
      */
     public boolean isSmiteActive() {
@@ -190,6 +196,8 @@ public abstract class CombatAttack<T extends Mob> {
         launchTick = attacker.getWorld().getCurrentTick();
         history = null;
         npcPoisonSeverity = attacker instanceof Npc npc ? npc.combatDef().getPoisonSeverity() : 0;
+        randomEventAttack = attacker instanceof Npc npc && victim instanceof Player player &&
+                RandomEvents.isEncounterAttack(npc, player);
         smiteActive = attacker instanceof Player player && player.skill(Skill.PRAYER).getLevel() > 0 &&
                 player.getCombat().getPrayers().isActive(CombatPrayer.SMITE);
         if (attackSound != null && attacker instanceof Player player) {
@@ -291,8 +299,15 @@ public abstract class CombatAttack<T extends Mob> {
     public final void applyNpcPoison(CombatDamage damage) {
         if (npcPoisonSeverity > 0 && damage.getAttacker() == attacker && damage.isAccurate() &&
                 damage.getRawAmount() > 0 && damage.getVictim() instanceof Player player && player.isAlive()) {
-            player.getStatus().add(new PoisonStatusEffect(player, npcPoisonSeverity), false);
+            player.getStatus().add(new PoisonStatusEffect(player, npcPoisonSeverity, isRandomEventHit(damage)), false);
         }
+    }
+
+    /**
+     * Checks whether a delivered hit came from the original random event NPC against its owner.
+     */
+    public final boolean isRandomEventHit(CombatDamage damage) {
+        return randomEventAttack && attacker == damage.getAttacker() && victim == damage.getVictim();
     }
 
     /**
