@@ -4,12 +4,23 @@ import api.predef.*
 import game.player.Messages
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.attr.Attribute
 
 /**
- * Adds feathers to dart tips. Each use makes one batch of up to [Dart.BATCH_AMOUNT] darts on the spot, with no menu
- * and no animation.
+ * Adds feathers to dart tips. Each use makes one immediate batch of up to [Dart.BATCH_AMOUNT] darts, with at most
+ * two batches per player per server tick.
  */
 object DartMaking {
+
+    private const val MAX_BATCHES_PER_TICK = 2
+    private val batchWindow = Attribute(BatchWindow::class.java, ::BatchWindow)
+
+    /**
+     * Counts successful batches in a player's current server tick.
+     *
+     * @author lare96
+     */
+    private class BatchWindow(var tick: Long = -1, var batches: Int = 0)
 
     /**
      * Makes one batch of [dart] for [plr] from the feathers and tips in their inventory.
@@ -17,6 +28,15 @@ object DartMaking {
      * @return `true` if any darts were made.
      */
     fun make(plr: Player, dart: Dart): Boolean {
+        val tick = plr.world.currentTick
+        val window = plr.attributes.get(batchWindow)
+        if (window.tick != tick) {
+            window.tick = tick
+            window.batches = 0
+        }
+        if (window.batches >= MAX_BATCHES_PER_TICK) {
+            return false
+        }
         if (plr.fletching.level < dart.level) {
             plr.sendMessage("You need a Fletching level of ${dart.level} to attach this.")
             return false
@@ -34,6 +54,7 @@ object DartMaking {
             plr.sendMessage(Messages.inventoryFull())
             return false
         }
+        window.batches++
         inventory.removeAll(listOf(Item(Dart.FEATHER, amount), Item(dart.tip, amount)))
         inventory.add(Item(dart.id, amount))
         plr.sendMessage("You finish making $amount darts.")
