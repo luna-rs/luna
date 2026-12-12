@@ -1,6 +1,7 @@
 package game.bot.scripts.skills
 
 import api.bot.Suspendable.delay
+import api.bot.action.BotEnchantedGem
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.zone.SubZone
@@ -28,6 +29,8 @@ import kotlin.time.Duration.Companion.seconds
  * A task that cannot be fought,
  * or a combat session making no progress, ends the visit without changing the assignment or streak.
  * The continuation and native task persist independently, so relogging never creates a fresh task.
+ * A bot without an enchanted gem buys one from the master who gives it a task, or else wants one for a later
+ * shopping trip.
  *
  * @property deadline Absolute session expiry, including queued combat and time offline.
  * @property previousTask Last task/master checkpoint used to detect a combat session with no progress.
@@ -96,6 +99,8 @@ class SlayerBotScript private constructor(
             if (!SlayerScriptFactory.hasLoadout(bot, readyOnly) || !requestAssignment()) return true
         }
         val task = bot.activeSlayerTask ?: return true
+        // A bot that kept its task from an earlier session has not been to a master's shop to buy a gem.
+        BotEnchantedGem.want(bot)
         if (noProgress(task)) {
             bot.log("Slayer combat made no progress; preserving ${task.task} and its streak.")
             return true
@@ -158,6 +163,8 @@ class SlayerBotScript private constructor(
                 // No task roll, cancellation or reward is performed by this script.
                 bot.overlays.closeWindows()
                 ownsDialogue = false
+                // The master who just gave the task also sells the gem players carry to check on it.
+                BotEnchantedGem.buy(bot, master) { isActionSafe() && System.currentTimeMillis() < deadline }
                 return true
             }
             delay(1.seconds)

@@ -18,6 +18,7 @@ import api.bot.boss.BossOutingTravel
 import api.bot.action.CombatLoadout
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotCombatMagic
+import api.bot.action.BotEnchantedGem
 import api.bot.action.BotLootActionHandler
 import api.bot.action.BotPyramidTravel
 import api.bot.action.MagicOnlyCombat
@@ -48,6 +49,7 @@ import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.controllers.WildernessLocatableController
 import game.player.item.consume.food.Food
 import game.player.item.consume.potion.Potion
+import game.skill.slayer.EnchantedGem
 import game.skill.slayer.Slayer.activeSlayerTask
 import game.skill.slayer.SlayerMaster
 import game.skill.slayer.SlayerTaskType
@@ -800,6 +802,16 @@ open class NpcCombatScript(bot: Bot,
 
     internal val campBehavior = CombatCampBehavior(this) { canAttack(it) }
 
+    /**
+     * Ordinary assignment trips carry an enchanted gem. Boss trips keep their inventory for the fight.
+     */
+    private val gemTrip: Boolean get() = slayerTask != null && bossTarget == null
+
+    /**
+     * The tick of this session's next enchanted gem check, or -1 until the bot has looted its first kill.
+     */
+    private var nextGemCheck = -1L
+
     override fun canSocialize(): Boolean = canTalkWhileWorking()
 
     override fun canTalkWhileWorking(): Boolean = socialCamp && isRunning() && !forceBanking && combatConfigured &&
@@ -1164,6 +1176,11 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
+        // Players carry the gem on assignments to check on the task. It takes a slot only after food and supplies,
+        // and a trip without one goes ahead regardless.
+        if (gemTrip && EnchantedGem.ID !in bot.inventory && EnchantedGem.ID in bot.bank) {
+            handler.banking.withdrawUnnoted(Item(EnchantedGem.ID))
+        }
         cannonPrepared = allowsCannon && CannonBotSupport.prepare(bot, originalZones, purpose, cannonRangedTraining)
         if (!wieldAtBank(weapon, ammo, thrown) ||
             (slayerTask == SlayerTaskType.ZYGOMITE && !refillFungicide()) || !configureCombat()) {
@@ -1390,7 +1407,21 @@ open class NpcCombatScript(bot: Bot,
             }
         } else if (focus?.isAlive != true) {
             lootItems()
+            checkEnchantedGem()
         }
+    }
+
+    /**
+     * Asks the assigning master how the task is going through a carried enchanted gem, every few minutes between
+     * kills. A fight, a bank trip or a finished assignment puts the check off until a later kill.
+     */
+    private suspend fun checkEnchantedGem() {
+        if (!gemTrip || forceBanking || EnchantedGem.ID !in bot.inventory) return
+        val now = bot.world.currentTick
+        if (nextGemCheck < 0) nextGemCheck = BotEnchantedGem.nextCheck(now)
+        if (now < nextGemCheck || bot.combat.inCombat() || !isActionSafe() || !assignmentActive()) return
+        nextGemCheck = BotEnchantedGem.nextCheck(now)
+        BotEnchantedGem.checkProgress(bot) { isActionSafe() && !forceBanking && assignmentActive() }
     }
 
     private fun prefersCurrentOpponent(opponent: Mob): Boolean =
