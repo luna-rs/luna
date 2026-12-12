@@ -13,6 +13,7 @@ import api.predef.*
 import api.predef.ext.totalItemAmount
 import com.google.common.collect.HashMultimap
 import engine.bot.coordinator.skill.SkillingCoordinator
+import engine.bot.coordinator.skill.SlayerScriptFactory
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import api.bot.action.CombatLoadout
@@ -528,6 +529,10 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 bot.scriptStack.push(it)
                 return
             }
+        }
+        SlayerScriptFactory.combatOuting(bot, duration, training)?.let {
+            bot.scriptStack.push(it)
+            return
         }
         val ready = listOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC)
             .filter { !training || BotCombatActionHandler.trainingPurposeEligible(bot, it) }

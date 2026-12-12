@@ -4,9 +4,11 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.predef.*
+import engine.bot.coordinator.skill.SlayerScriptFactory
 import io.luna.game.model.def.NpcCombatDefinition
 import io.luna.game.model.item.shop.ShopInterface
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.DialogueQueueBuilder
 import io.luna.game.model.mob.dialogue.Expression
 
@@ -16,6 +18,8 @@ import io.luna.game.model.mob.dialogue.Expression
  * @author lare96
  */
 object Slayer {
+
+    internal const val TURAEL_BOT_REPLACEMENT = "Yes, give me an easier assignment."
 
     /**
      * Drains the current combat levels when a player lacks required Slayer protection.
@@ -96,10 +100,13 @@ object Slayer {
     /**
      * Assigns an **eligible** task to [plr] from [master], possibly `null`.
      */
-    fun assignTask(plr: Player, master: SlayerMaster): ActiveSlayerTask? {
+    fun assignTask(plr: Player, master: SlayerMaster): ActiveSlayerTask? = assignTask(plr, master) { true }
+
+    private fun assignTask(plr: Player, master: SlayerMaster,
+                           accepts: (SlayerTaskType) -> Boolean): ActiveSlayerTask? {
         val taskList = master.tasks.filter {
             plr.slayer.level >= it.type.level && it.type.hasAccess(plr) &&
-                (!plr.difficultyChecking || it.type.difficulty(plr))
+                (!plr.difficultyChecking || it.type.difficulty(plr)) && accepts(it.type)
         }
         if (taskList.isEmpty()) {
             return null
@@ -113,6 +120,20 @@ object Slayer {
         val selected = rand().nextInt(totalWeight)
         val task = ranges.find { it.second.contains(selected) }?.first
         return if (task == null) null else ActiveSlayerTask(task.type, master, task.amount.random())
+    }
+
+    /**
+     * Applies Turael's replacement after dialogue confirmation. The old assignment and streak
+     * survive an unavailable replacement or a change to the task while the dialogue was open.
+     */
+    internal fun replaceBotAssignment(bot: Bot, task: ActiveSlayerTask, remaining: Int,
+                                       accepts: (SlayerTaskType) -> Boolean): ActiveSlayerTask? {
+        if (bot.activeSlayerTask !== task || task.remaining != remaining ||
+            !SlayerScriptFactory.shouldReplaceAtTurael(bot, task)) return null
+        val replacement = assignTask(bot, SlayerMaster.TURAEL, accepts) ?: return null
+        bot.activeSlayerTask = replacement
+        if (task.task.hasAccess(bot)) bot.completedSlayerTasks = 0
+        return replacement
     }
 
     /**
@@ -149,17 +170,11 @@ object Slayer {
             return
         }
 
-        fun assignTaskDialogue(lastDialogue: DialogueQueueBuilder?) {
-            var last = lastDialogue
-            if (last == null) {
-                last = plr.newDialogue()
-            }
-            val selectedTask = assignTask(plr, master)
+        fun showAssignment(last: DialogueQueueBuilder, selectedTask: ActiveSlayerTask?) {
             if (selectedTask == null) {
-                last!!.npc(master.id, Expression.DEFAULT, "Sorry, I can't find any task to assign...").open()
+                last.npc(master.id, Expression.DEFAULT, "Sorry, I can't find any task to assign...").open()
             } else {
-                plr.activeSlayerTask = selectedTask
-                last!!.npc(master.id,
+                last.npc(master.id,
                            Expression.DEFAULT,
                            "Excellent, you're doing great.",
                            "Your new task is to kill ${selectedTask.remaining} ${selectedTask.task.plural}.")
@@ -181,6 +196,14 @@ object Slayer {
             }
         }
 
+        fun assignTaskDialogue(last: DialogueQueueBuilder) {
+            val selectedTask = assignTask(plr, master) { type ->
+                plr !is Bot || !SlayerScriptFactory.assignmentBlocked(plr, type)
+            }
+            if (selectedTask != null) plr.activeSlayerTask = selectedTask
+            showAssignment(last, selectedTask)
+        }
+
         val assignment = plr.activeSlayerTask
         if (assignment == null) {
             val nextMaster = SlayerMaster.nextEligibleMaster(master, plr.combatLevel, plr.slayer.level)
@@ -193,7 +216,7 @@ object Slayer {
                     .options("No that's okay, I'll take a task from you.",
                              {
                                  it.newDialogue().player("No that's okay, I'll take a task from you.")
-                                     .then { assignTaskDialogue(null) }.open()
+                                     .then { assignTaskDialogue(plr.newDialogue()) }.open()
                              },
                              "Oh okay then, I'll go talk to $nextMasterName.",
                              {
@@ -208,7 +231,20 @@ object Slayer {
             val activeTask = assignment.task
             val remaining = assignment.remaining
             val hasAccess = activeTask.hasAccess(plr)
-            if (hasAccess && master == SlayerMaster.TURAEL && !master.types.contains(activeTask)) {
+            if (master == SlayerMaster.TURAEL && plr is Bot &&
+                SlayerScriptFactory.shouldReplaceAtTurael(plr, assignment)) {
+                val consequence = if (hasAccess) "Replacing it will reset your task streak."
+                                  else "You can keep your task streak."
+                dialogue.npc(master.id, Expression.DEFAULT,
+                    "I can give you an easier assignment.", consequence)
+                    .options(TURAEL_BOT_REPLACEMENT, {
+                        val replacement = replaceBotAssignment(plr, assignment, remaining) { type ->
+                            SlayerScriptFactory.hasReadyCamp(plr, type)
+                        }
+                        showAssignment(plr.newDialogue(), replacement)
+                    }, "No, thanks.", { it.overlays.closeWindows() })
+                    .open()
+            } else if (hasAccess && master == SlayerMaster.TURAEL && !master.types.contains(activeTask)) {
                 dialogue.npc(master.id,
                              Expression.DEFAULT,
                              "You're still hunting ${activeTask.plural}, with $remaining to go.")
