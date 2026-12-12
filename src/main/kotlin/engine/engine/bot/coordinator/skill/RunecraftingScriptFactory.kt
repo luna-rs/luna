@@ -4,6 +4,7 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotScript
 import api.bot.script.BotScript.ActionSafety
+import api.bot.script.InventoryBotScript
 import api.bot.script.ProductionMode
 import api.bot.script.ProductionPlan
 import api.bot.script.VoidBotScript
@@ -103,6 +104,21 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
         return choose(bot, level, false, sessionDuration, mode = mode, deficits = deficits)
     }
 
+    /**
+     * The recipe key prefix shared by every tiara binding recipe in [ProductionCatalogue].
+     */
+    internal const val BIND_TIARA_KEY = "bind-tiara:"
+
+    /**
+     * Plans a tiara binding session when production deficits include a tiara, such as one the bot wants.
+     */
+    internal fun getBindTiaraScript(bot: Bot, mode: ProductionMode, duration: Duration,
+                                    deficits: Map<Int, Int>): InventoryBotScript? {
+        if (mode != ProductionMode.PRODUCTION || Altar.entries.none { it.tiara in deficits }) return null
+        return BotProductionPlanner.select(bot, skillId, bot.runecrafting.staticLevel, training = false,
+            duration = duration, keyPrefix = BIND_TIARA_KEY, mode = mode, outputDeficits = deficits)
+    }
+
     internal fun getAimScript(bot: Bot, duration: Duration, stock: BotProductionPlanner.AimStock): CraftRuneBotScript? =
         choose(bot, bot.runecrafting.staticLevel, true, duration, aimStock = stock)
 
@@ -137,7 +153,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
                 val needsAbyss = rune.altar == Altar.DEATH
                 if (needsAbyss && !abyssAvailable) continue
                 val talisman = rune.altar.talisman
-                val hasAccess = needsAbyss || owned(talisman)
+                val hasAccess = needsAbyss || owned(talisman) || owned(rune.altar.tiara)
                 if (aimStock == BotProductionPlanner.AimStock.OWNED && !hasAccess) continue
                 if (!hasAccess && source(talisman) == null) continue
                 for (essence in listOf(RUNE_ESSENCE, PURE_ESSENCE)) {

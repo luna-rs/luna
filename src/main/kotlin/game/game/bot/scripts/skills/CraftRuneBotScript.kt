@@ -306,7 +306,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
                 (bot.attributes()[it.essence] == 0 || bot.attributes()[it.essenceId] == chosen) &&
                 (viaAbyss || it.capacity(bot.attributes()[it.wear]) > 0)
         }
-        val reserved = if (viaAbyss) abyssSupplies().sumOf { it.amount } else 1
+        val reserved = if (viaAbyss) abyssSupplies().sumOf { it.amount } else if (ownsTiara()) 0 else 1
         if (isTerminated()) return false
         val capacity = (bot.inventory.capacity() - 1 - reserved - pouchSlots).coerceAtLeast(1)
         fun owned(id: Int) = bot.bank.computeAmountForId(id).toLong() + bot.inventory.computeAmountForId(id)
@@ -332,11 +332,20 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
     }
 
     override suspend fun equipment(): BotGearLocator? {
-        if (!viaAbyss) return super.equipment()
-        if (!handler.banking.travelToBankOpen() || !handler.banking.depositInventory() ||
-            !handler.equipment.unequipAll() || !handler.banking.depositInventory()) stop()
-        return null
+        if (viaAbyss) {
+            if (!handler.banking.travelToBankOpen() || !handler.banking.depositInventory() ||
+                !handler.equipment.unequipAll() || !handler.banking.depositInventory()) stop()
+            return null
+        }
+        return super.equipment()?.also {
+            if (ownsTiara()) it.equipment[Equipment.HEAD] = altar.tiara
+        }
     }
+
+    /**
+     * Whether the bot owns this altar's tiara, worn or stored, and can enter without a talisman.
+     */
+    private fun ownsTiara(): Boolean = bot.itemTracker.contains(altar.tiara)
 
     /**
      * The cached inside altar object.
@@ -402,7 +411,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
                     (viaAbyss || pouch.capacity(bot.attributes()[pouch.wear]) > 0)
         }
         val access = buildList {
-            if (bot.equipment[Equipment.HEAD]?.id != altar.tiara || productionPlan?.recipe?.tools?.contains(altar.talisman) == true)
+            if (!ownsTiara() || productionPlan?.recipe?.tools?.contains(altar.talisman) == true)
                 add(Item(altar.talisman))
         }
         val tools = (if (viaAbyss) abyssSupplies() else access) + pouches.map { pouch ->

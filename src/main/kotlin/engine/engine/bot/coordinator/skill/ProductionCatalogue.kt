@@ -5,6 +5,7 @@ import api.bot.action.trading.BotTradeIntentions
 import api.bot.zone.ProductionZones
 import api.bot.zone.SubZone
 import api.predef.*
+import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.FillWaterBotScript
 import game.bot.scripts.skills.*
 import game.player.item.consume.potion.PotionFamily
@@ -39,6 +40,7 @@ import game.skill.magic.superheatItem.SuperheatItemAction
 import game.skill.prayer.Bone
 import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
+import game.skill.runecrafting.equipTiara.Tiara
 import game.skill.smithing.BarType
 import game.skill.smithing.Smithing
 import game.skill.smithing.smithBar.SmithingTable
@@ -337,10 +339,21 @@ internal object ProductionCatalogue {
                     add(Entry(SKILL_RUNECRAFTING, { bot ->
                         if (bot.recentEscape?.avoids(rune.altar.zone) == true ||
                             viaAbyss && !RunecraftingScriptFactory.canUseAbyss(bot)) null
-                        else native.copy(products = mapOf(rune.id to rune.outputMultiplier(bot.runecrafting.level)))
+                        // A worn tiara replaces the talisman, which frees an inventory slot for essence.
+                        else native.copy(
+                            tools = if (bot.itemTracker.contains(rune.altar.tiara)) emptySet() else native.tools,
+                            products = mapOf(rune.id to rune.outputMultiplier(bot.runecrafting.level)))
                     }, { bot, duration -> CraftRuneBotScript(bot, rune.altar, duration, viaAbyss) }, setOf(rune.id),
                         setOf(essence)))
                 }
+            }
+            CraftableRune.entries.forEach { rune ->
+                // Bots only craft Death runes through the Abyss, which banks worn gear, so its tiara is never used.
+                val altar = rune.altar.takeIf { it != Altar.DEATH } ?: return@forEach
+                add(fixed(recipe("${RunecraftingScriptFactory.BIND_TIARA_KEY}${altar.name}", SKILL_RUNECRAFTING,
+                    rune.level, listOf(Item(Tiara.PLAIN), Item(altar.talisman)), altar.tiara,
+                    Tiara.BIND_EXPERIENCE.getValue(altar)),
+                    { bot, duration -> BindTiaraBotScript(bot, altar, duration) }))
             }
 
             game.skill.firemaking.Log.entries.forEach { log ->
