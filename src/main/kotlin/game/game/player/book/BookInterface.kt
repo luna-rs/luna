@@ -26,6 +26,11 @@ open class BookInterface(private val title: String, private val spreads: List<Li
         render(player)
     }
 
+    /**
+     * Lets a book react when its reader reaches a particular spread.
+     */
+    protected open fun onPageRendered(player: Player, page: Int) = Unit
+
     private fun render(player: Player) {
         player.sendText(title, 903)
         for ((side, text) in spreads[page].withIndex()) {
@@ -36,5 +41,6 @@ open class BookInterface(private val title: String, private val spreads: List<Li
         player.sendText("", 14166)
         player.queue(WidgetVisibilityMessageWriter(840, page == 0))
         player.queue(WidgetVisibilityMessageWriter(842, page == spreads.lastIndex))
+        onPageRendered(player, page)
     }
 }

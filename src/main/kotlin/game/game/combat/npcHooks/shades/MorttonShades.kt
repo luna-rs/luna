@@ -2,6 +2,7 @@ package game.combat.npcHooks.shades
 
 import api.attr.Attr
 import api.predef.*
+import game.content.mortton.FlamtaerTemple
 import io.luna.game.model.EntityState
 import io.luna.game.model.def.NpcCombatDefinition
 import io.luna.game.model.def.NpcDefinition
@@ -113,13 +114,17 @@ object MorttonShades {
                 return
             }
             val owner = npc.world.locator.findPlayers(npc, HUNT_RADIUS) { mayAwaken(npc, it) }.firstOrNull()
-                ?: return
+            if (owner == null) {
+                FlamtaerTemple.attackWalls(npc)
+                return
+            }
             life.owner = WeakReference(owner)
             life.pullGroupOnAwaken = true
             npc.combat.attack(owner)
             return
         }
 
+        if (FlamtaerTemple.attackWalls(npc)) return
         life.activeTurns++
         (npc.combat.target as? Player)?.takeIf { liveOwner(npc, it) }?.let { life.owner = WeakReference(it) }
         // Poison immunity is configured natively. A forced or saved poison must not die as an uncredited shadow.

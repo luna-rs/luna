@@ -15,6 +15,7 @@ import game.bot.scripts.PiratesTreasureBotScript
 import game.bot.scripts.GertrudesCatBotScript
 import game.bot.scripts.quests.TempleOfIkovBotScript
 import game.bot.scripts.quests.NatureSpiritBotScript
+import game.bot.scripts.quests.ShadesOfMorttonBotScript
 import game.bot.scripts.quests.PriestInPerilBotScript
 import game.bot.scripts.KnightsSwordBotScript
 import game.bot.scripts.LegendsQuestBotScript
@@ -155,6 +156,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (MurderMysteryBotScript.eligible(bot)) return MurderMysteryBotScript(bot)
         if (PriestInPerilBotScript.eligible(bot)) return PriestInPerilBotScript(bot)
         if (NatureSpiritBotScript.eligible(bot)) return NatureSpiritBotScript(bot)
+        if (ShadesOfMorttonBotScript.eligible(bot)) return ShadesOfMorttonBotScript(bot)
         if (GertrudesCatBotScript.eligible(bot)) return GertrudesCatBotScript(bot)
         if (TempleOfIkovBotScript.eligible(bot)) return TempleOfIkovBotScript(bot,
             TempleOfIkovBotScript.Data(rand().nextBoolean()))

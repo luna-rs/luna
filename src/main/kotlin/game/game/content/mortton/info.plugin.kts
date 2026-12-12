@@ -3,8 +3,8 @@ package game.content.mortton
 import api.plugin.dsl.plugin
 
 plugin {
-    name = "Mort'ton Shade Cremation"
-    description = "Flamtaer repairs, sacred oil, funeral pyres and the bronze and steel shade chests."
+    name = "Shades of Mort'ton"
+    description = "The Mort'ton investigation, Flamtaer temple, funeral pyres and shade catacombs."
     version = "1.0"
     authors += "lare96"
 }

@@ -37,7 +37,7 @@ class MorttonPrayerBotScript private constructor(bot: Bot, private val deadline:
         private const val PHRIN_SHADOW = 1243
         private const val PHRIN_COMBAT_LEVEL = 45
         private const val OLIVE_OIL = 3424
-        private val TEMPLE_APPROACH = Position(3506, 3313)
+        private val trainingRemains = setOf(ShadeRewards.LOAR_REMAINS, ShadeRewards.PHRIN_REMAINS)
         private val PYRE_APPROACH = Position(3495, 3270)
         private val TOMB_DOOR = Position(3485, 3320)
         private val EXIT = Position(3493, 9726)
@@ -45,7 +45,7 @@ class MorttonPrayerBotScript private constructor(bot: Bot, private val deadline:
 
         fun select(bot: Bot, duration: Duration): MorttonPrayerBotScript? {
             if (System.currentTimeMillis() < bot.retryMorttonAfter ||
-                ShadeRewards.remains.none { bot.totalItemAmount(it) > 0 } || logsFor(bot) == null) return null
+                trainingRemains.none { bot.totalItemAmount(it) > 0 } || logsFor(bot) == null) return null
             return MorttonPrayerBotScript(bot,
                 System.currentTimeMillis() + duration.coerceIn(8.minutes, 12.minutes).inWholeMilliseconds)
         }
@@ -149,35 +149,25 @@ class MorttonPrayerBotScript private constructor(bot: Bot, private val deadline:
 
     private suspend fun blessOil(count: Int): Boolean {
         if (bot.crafting.level < FlamtaerTemple.CRAFTING_LEVEL) return false
-        val repairs = maxOf(FlamtaerTemple.repairsRemaining(world), 3)
+        val repairs = 3
         val supplies = mapOf(FlamtaerTemple.HAMMER to 1, Firemaking.TINDERBOX to 1,
             FlamtaerTemple.PLANK to repairs, FlamtaerTemple.LIMESTONE_BRICK to repairs,
             ShadeRewards.SWAMP_PASTE to FlamtaerTemple.PASTE_PER_REPAIR * repairs, OLIVE_OIL to count)
         if (!handler.shop.obtainWantedItems(supplies).containsAll(supplies.keys) ||
-            !handler.widgets.clickCloseInterface() || !walkNear(TEMPLE_APPROACH)) return false
-        val neededSanctity = 11 + 3 * (count - 1)
-        repeat(repairs) {
-            if (FlamtaerTemple.repairsRemaining(world) == 0 && FlamtaerTemple.sanctity(bot) >= neededSanctity) {
-                return@repeat
-            }
-            val wall = world.locator.findNearestObject(bot, 7) { it.id in FlamtaerTemple.walls } ?: return false
-            val before = carried(FlamtaerTemple.PLANK)
-            if (!handler.interactions.interact(1, wall) ||
-                !waitFor(5.seconds) { carried(FlamtaerTemple.PLANK) < before }) return false
-        }
-        val altar = findObject(FlamtaerTemple.ALTAR_POSITION, FlamtaerTemple.UNLIT_ALTAR)
-        if (altar != null && (!handler.interactions.interact(1, altar) ||
-                !waitFor(5.seconds) { findObject(FlamtaerTemple.ALTAR_POSITION, FlamtaerTemple.FLAME) != null })) {
-            return false
-        }
+            !handler.widgets.clickCloseInterface()) return false
+        val temple = MorttonTempleActions(bot)
+        val neededSanctity = 10 + 3 * (count - 1)
+        if (temple.prepareFlame(neededSanctity, ::working) == null) return false
         repeat(count) {
-            val flame = findObject(FlamtaerTemple.ALTAR_POSITION, FlamtaerTemple.FLAME) ?: return false
+            val flame = temple.flame() ?: return false
             val before = carried(OLIVE_OIL)
             if (!handler.inventory.useItem(OLIVE_OIL).onObject(flame) ||
                 !waitFor(5.seconds) { carried(OLIVE_OIL) < before }) return false
         }
         return true
     }
+
+    private fun working() = bot.state == EntityState.ACTIVE && bot.isAlive && System.currentTimeMillis() < deadline
 
     private suspend fun cremate(remains: Int, logs: PyreLogs): Boolean {
         val pyre = world.locator.findNearestObject(bot, 12) { it.id == ShadePyres.EMPTY } ?: return false
@@ -187,8 +177,13 @@ class MorttonPrayerBotScript private constructor(bot: Bot, private val deadline:
         if (!handler.inventory.useItem(remains).onObject(loaded) ||
             !waitFor(8.seconds) { findObject(pyre.position, logs.readyObject) != null }) return false
         val ready = findObject(pyre.position, logs.readyObject) ?: return false
-        val before = carried(remains)
-        return handler.interactions.interact(1, ready) && waitFor(8.seconds) { carried(remains) < before }
+        val stand = ShadePyres.rewardPosition(pyre)
+        if (!handler.interactions.interact(1, ready)) return false
+        fun offering() = world.locator.findItems(stand, 0) {
+            (it.id == ShadeRewards.COINS || it.id in ShadeRewards.keys) && handler.loot.canPickup(it)
+        }.firstOrNull()
+        if (!waitFor(18.seconds) { offering() != null }) return false
+        return offering()?.let { handler.loot.pickup(it) } == true
     }
 
     private suspend fun gatherPhrin(): Boolean {
