@@ -120,24 +120,34 @@ class StringBowBotScript(
     private suspend fun prepareStrings(): Boolean {
         if (supplyTime() <= Duration.ZERO || !bot.profitMode &&
             !BotCombatActionHandler.wantsToTrain(bot, SKILL_FLETCHING)) return false
-        if (FletchingProduction.owned(bot, Bow.BOW_STRING) > 0) return true
+        if (FletchingProduction.owned(bot, Bow.BOW_STRING) > 0 &&
+            !handler.shop.hasPendingSkillingRestock(Bow.BOW_STRING)) return true
         val bows = FletchingProduction.owned(bot, bow.unstrung)
         if (bows == 0L || supplyAttempts >= 1 || !isActionSafe() ||
             bot.fletching.staticLevel < requiredLevel) return false
         if (supplyDeadline == 0L) supplyDeadline = System.currentTimeMillis() + duration.inWholeMilliseconds
         if (purchaseDeadline == 0L) purchaseDeadline = minOf(supplyDeadline, System.currentTimeMillis() + 120_000L)
-        val target = minOf(28L, bows).toInt()
-        handler.shop.obtainWantedItems(mapOf(Bow.BOW_STRING to target), purchaseDeadline)
+        val ready = handler.shop.restockSkillingSupply(Bow.BOW_STRING, fallbackTarget = 28,
+            deadlineMillis = purchaseDeadline, activityDeadlineMillis = supplyDeadline,
+            maximumUseful = bows.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
         if (isPaused()) return false
         supplyAttempts++
-        if (supplyTime() <= Duration.ZERO || !isActionSafe()) return false
-        if (FletchingProduction.owned(bot, Bow.BOW_STRING) > 0) return true
-        if (FletchingProduction.owned(bot, SpinTextileBotScript.FLAX) == 0L ||
+        val remaining = supplyTime()
+        if (remaining <= Duration.ZERO || !isActionSafe()) return false
+        if (ready) return true
+        val flax = FletchingProduction.owned(bot, SpinTextileBotScript.FLAX)
+        if (bot.totalItemAmount(Bow.BOW_STRING) > 0 ||
+            flax == 0L ||
             !BotCombatActionHandler.mayGainExperience(bot, SKILL_CRAFTING) ||
             bot.crafting.staticLevel < Textile.BOWSTRING.level &&
             !BotCombatActionHandler.wantsToTrain(bot, SKILL_CRAFTING)) return false
-        bot.scriptStack.pushHead(SpinTextileBotScript(bot, duration,
-            supplyTarget = target, supplyDeadline = supplyDeadline))
+        val target = minOf(flax, FletchingProduction.owned(bot, bow.unstrung), Int.MAX_VALUE.toLong()).toInt()
+        if (target == 0) return false
+        // Both recipes take two ticks per item. Reserve part of the session to use the strings.
+        val spinningTime = remaining / 2
+        if (spinningTime <= Duration.ZERO) return false
+        bot.scriptStack.pushHead(SpinTextileBotScript(bot, spinningTime, supplyTarget = target,
+            supplyDeadline = System.currentTimeMillis() + spinningTime.inWholeMilliseconds))
         return false
     }
 
@@ -149,7 +159,8 @@ class StringBowBotScript(
     override fun bankWithdraw(): List<Item> = bankBatch().also { if (it.isEmpty()) stop() }
 
     override suspend fun onInventoryBankRequested(): Boolean {
-        if (productionPlan == null && FletchingProduction.owned(bot, Bow.BOW_STRING) == 0L &&
+        if (productionPlan == null && (FletchingProduction.owned(bot, Bow.BOW_STRING) == 0L ||
+            handler.shop.hasPendingSkillingRestock(Bow.BOW_STRING)) &&
             FletchingProduction.owned(bot, bow.unstrung) > 0 && !prepareStrings()) {
             if (!isPaused()) stop()
             return false
