@@ -1,5 +1,7 @@
 package game.skill.runecrafting.equipTiara
 
+import game.skill.runecrafting.enterAltar.Altar
+
 /**
  * An enum representing headgear that can be used to enter an [Altar].
  *
@@ -30,6 +32,28 @@ enum class Tiara(val id: Int, val config: Int) {
                 config = 1024);
 
     companion object {
+
+        /**
+         * The plain silver tiara that is bound into an altar's tiara.
+         */
+        const val PLAIN = 5525
+
+        /**
+         * The experience for binding each altar's tiara.
+         */
+        val BIND_EXPERIENCE = mapOf(
+            Altar.AIR to 25.0,
+            Altar.MIND to 27.5,
+            Altar.WATER to 30.0,
+            Altar.EARTH to 32.5,
+            Altar.FIRE to 35.0,
+            Altar.BODY to 37.5,
+            Altar.COSMIC to 40.0,
+            Altar.CHAOS to 42.5,
+            Altar.NATURE to 45.0,
+            Altar.LAW to 47.5,
+            Altar.DEATH to 50.0
+        )
 
         /**
          * Mappings of [Tiara.id] to [Tiara] instances.
