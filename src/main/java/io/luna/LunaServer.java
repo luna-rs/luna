@@ -45,6 +45,7 @@ import io.netty.channel.EventLoopGroup;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.util.ResourceLeakDetector;
+import io.luna.util.logging.LoggingConfigurationFactory;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -257,7 +258,7 @@ public final class LunaServer {
             } catch (IOException e) {
                 logger.warn("Could not close the IP migration lock.", e);
             }
-            LogManager.shutdown();
+            LoggingConfigurationFactory.shutdownLogging();
         }, "ShutdownHookThread"));
     }
 

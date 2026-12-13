@@ -183,7 +183,7 @@
   },
   // Logging settings for console and file output.
   "logging": {
-    "root_level": "TRACE",
+    "root_level": "INFO",
     "format_type": "VERBOSE",
     "output_type": "MIXED",
     "active_file_logs": [
