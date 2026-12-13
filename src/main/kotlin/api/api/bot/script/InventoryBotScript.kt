@@ -798,8 +798,10 @@ abstract class InventoryBotScript(
         }
         if (!normalizeNotes()) return false
         val bankedRunecrafting = plan.training && plan.recipe.skill == SKILL_RUNECRAFTING
+        val bankSupplies = bankedRunecrafting || plan.tiaraSale
         fun owned(id: Int) = bot.inventory.computeAmountForId(id).toLong() + bot.bank.computeAmountForId(id)
-        fun supplied() = if (plan.recipes.size > 1 || plan.fixedTrainingBatch || plan.mode == ProductionMode.PRODUCTION)
+        fun supplied() = if (plan.recipes.size > 1 || plan.fixedTrainingBatch ||
+            plan.mode == ProductionMode.PRODUCTION || plan.tiaraSale)
             plan.targets().all { (id, amount) -> owned(id) >= amount }
             else plan.recipe.materials.all { (id, amount) -> owned(id) >= amount } &&
                 plan.recipe.tools.all { owned(it) > 0L }
@@ -818,15 +820,17 @@ abstract class InventoryBotScript(
             if (!plan.fixedTrainingBatch) plan.shopAttempted = true
             withTimeoutOrNull((plan.supplyDeadline - System.currentTimeMillis()).coerceAtLeast(1L)) {
                 if (awaitActionSafety() && BotProductionPlanner.remainsUseful(bot, plan))
-                    handler.shop.obtainWantedItems(plan, bankSupplies = bankedRunecrafting)
+                    handler.shop.obtainWantedItems(plan, bankSupplies = bankSupplies)
             }
             plan.shopAttempted = true
-            return !bankedRunecrafting || normalizeNotes()
+            return !bankSupplies || normalizeNotes()
         }
         if (!needsRunecraftingSupplies() && ready()) return true
         onPlannedAcquisition(plan)
         if (!awaitActionSafety() || System.currentTimeMillis() >= plan.supplyDeadline) {
             if (bankedRunecrafting && isActionSafe() && ready()) return true
+            if (plan.tiaraSale && isActionSafe() && plan.useOwnedProductionBatch(::owned, owned(995)) && ready())
+                return true
             if (queueMissingPlannedPreparation(plan)) return false
             if (isActionSafe() && !supplied() && BotProductionPlanner.remainsUseful(bot, plan))
                 BotProductionPlanner.unavailable(bot, plan)
