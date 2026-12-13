@@ -3,6 +3,7 @@ package api.bot.action.trading
 import game.content.dwarfMulticannon.CannonStage
 import game.skill.firemaking.lightSource.LightSource
 import game.skill.runecrafting.equipTiara.Tiara
+import game.skill.slayer.EnchantedGem
 import io.luna.game.model.def.ItemDefinition
 import java.util.Collections
 
@@ -23,6 +24,7 @@ object BotReusableItems {
         addAll(CannonStage.PARTS)
         add(LightSource.CANDLE_LANTERN.unlit)
         add(LightSource.BLACK_CANDLE_LANTERN.unlit)
+        add(EnchantedGem.ID)
         Tiara.BOT_BINDABLE_ALTARS.mapTo(this) { it.tiara }
     })
 
