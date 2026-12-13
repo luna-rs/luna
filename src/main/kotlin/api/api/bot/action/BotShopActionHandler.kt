@@ -5,8 +5,10 @@ import api.bot.Suspendable.delay
 import api.bot.SuspendableFuture
 import api.bot.SuspendableFuture.SuspendableFutureFailed
 import api.bot.zone.SubZone
+import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotGearDemand
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotTradePurpose
 import api.bot.action.trading.BotFoodDemand
 import api.bot.action.trading.BotUtilityPurchases
@@ -20,6 +22,8 @@ import io.luna.game.model.mob.bot.Bot
 import api.predef.*
 import api.predef.ext.*
 import io.luna.game.model.def.ItemDefinition
+import io.luna.game.model.def.WantedItemDefinition
+import io.luna.game.model.def.WantedItemDefinition.WantedItemTag
 import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.BuyPolicy
 import io.luna.game.model.item.shop.Currency
@@ -49,6 +53,16 @@ internal val SUPPLY_TRIP_TIMEOUT = 5.minutes
 internal val TRADE_TRIP_TIMEOUT = 4.minutes
 
 /**
+ * Resolves the preferred owned stock for one input, bounded by its usefulness to this activity.
+ */
+internal fun skillingRestockTarget(bot: Bot, id: Int, fallbackTarget: Int, maximumUseful: Int): Int {
+    val wanted = bot.preferences.getDynamicWantedItem(id)?.target()?.takeIf { it > 0 }
+    val catalogue = WantedItemDefinition.DEFAULT.get(id).orElse(null)
+        ?.takeIf { WantedItemTag.SKILLING_CONSUMABLE in it.tags() && it.target() > 0 }
+    return minOf(wanted ?: catalogue?.target() ?: fallbackTarget, maximumUseful)
+}
+
+/**
  * A [BotActionHandler] implementation for shop related actions.
  */
 class BotShopActionHandler(private val bot: Bot, private val handler: BotActionHandler) {
@@ -73,6 +87,17 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
      * Tracks the last supply script queued for each item by the owning activity.
      */
     private val supplyAttempts = WeakHashMap<BotScript, MutableMap<Int, SupplyAttempt>>()
+    private val skillingRestocks = WeakHashMap<BotScript, MutableMap<Int, SkillingRestock>>()
+
+    /**
+     * Retains a restock's trade and spending when the owning script pauses.
+     *
+     * @author lare96
+     */
+    private class SkillingRestock(val deadline: Long, var remainingCoins: Int) {
+        var triedTrade = false
+        var trade: TradeBotScript? = null
+    }
 
     /**
      * Separates a completed trade attempt from the later visit to Velrak.
@@ -313,6 +338,82 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         require(amount > 0)
         BotTradeIntentions.recordSupplies(bot, listOf(Item(id, amount)), stockTarget = amount)
         return id in obtainWantedItems(mapOf(id to amount))
+    }
+
+    /**
+     * Checks whether this activity paused during a restock for this item.
+     */
+    internal fun hasPendingSkillingRestock(id: Int): Boolean =
+        skillingRestocks[bot.scriptStack.current()]?.containsKey(id) == true
+
+    /**
+     * Restocks an unnoted skilling input across inventory and bank with one allowance for trade and shops.
+     * Returns whether at least one unnoted item is available, or false while a trade is queued.
+     */
+    internal suspend fun restockSkillingSupply(id: Int, fallbackTarget: Int, deadlineMillis: Long,
+                                               activityDeadlineMillis: Long, maximumUseful: Int = Int.MAX_VALUE): Boolean {
+        require(fallbackTarget > 0 && maximumUseful > 0)
+        val owner = bot.scriptStack.current()?.takeUnless { it is TradeBotScript } ?: return false
+        val restocks = skillingRestocks.getOrPut(owner) { hashMapOf() }
+        val definition = itemDef(id)
+        val target = skillingRestockTarget(bot, id, fallbackTarget, maximumUseful)
+        val remaining = deadlineMillis - System.currentTimeMillis()
+        val shortfall = target - bot.totalItemAmount(id)
+        if (remaining > 0L && shortfall > 0 && ActionSafety.NON_COMBAT.allows(bot)) {
+            val restock = restocks[id]?.takeIf { it.deadline == deadlineMillis } ?: SkillingRestock(deadlineMillis,
+                BotTradeManager.computeBudgetedCoinOffer(bot, BotTradePurpose.BUY, id)?.item?.amount ?: 0)
+                .also {
+                    restocks[id] = it
+                    BotTradeIntentions.recordSupplies(bot, listOf(Item(id)), stockTarget = 1)
+                }
+            restock.trade?.let {
+                restock.remainingCoins = checkNotNull(it.remainingPurchaseCoins)
+                restock.trade = null
+            }
+            val coins = minOf(restock.remainingCoins.toLong(), BotCashBudget.optionalCoins(bot)).toInt()
+            if (coins > 0 && restockFromSources(id, target, shortfall, coins, restock)) return false
+        }
+        val ready = bankSkillingNotes(id, definition.notedId.orElse(-1), activityDeadlineMillis)
+        restocks.remove(id)
+        return ready
+    }
+
+    private suspend fun restockFromSources(id: Int, target: Int, shortfall: Int, coins: Int,
+                                           restock: SkillingRestock): Boolean {
+        val quote = BotSupplySources.quote(bot, id, shortfall)
+        if (!restock.triedTrade && itemDef(id).isTradeable) {
+            restock.triedTrade = true
+            // Leave time for a shop fallback when there is stock to buy.
+            val now = System.currentTimeMillis()
+            val tradeDeadline = if (quote == null) restock.deadline else now + (restock.deadline - now) / 2
+            val trade = TradeBotScript.buySpecific(bot, id, target, tradeDeadline, maximumCoins = coins)
+            if (trade != null && obtainWantedItem(trade, (tradeDeadline - System.currentTimeMillis()).milliseconds)) {
+                restock.trade = trade
+                return true
+            }
+        }
+        val shopTime = restock.deadline - System.currentTimeMillis()
+        if (quote != null && shopTime > 0L) {
+            withTimeoutOrNull(shopTime) {
+                obtainQuotedItems(mapOf(id to target), coins, mapOf(id to quote.maximumUnitPrice),
+                    { restock.remainingCoins -= it }, bankSupplies = true)
+            }
+        }
+        return false
+    }
+
+    private suspend fun bankSkillingNotes(id: Int, note: Int, activityDeadlineMillis: Long): Boolean {
+        val bankTime = minOf(120.seconds.inWholeMilliseconds, activityDeadlineMillis - System.currentTimeMillis())
+        if (note >= 0 && bot.inventory.contains(note) && bankTime > 0L) {
+            try {
+                withTimeoutOrNull(bankTime) {
+                    if (ActionSafety.NON_COMBAT.await(bot)) handler.banking.travelToBankDepositAll()
+                }
+            } finally {
+                if (bot.bank.isOpen) bot.overlays.closeWindows()
+            }
+        }
+        return bot.inventory.computeAmountForId(id) > 0 || bot.bank.computeAmountForId(id) > 0
     }
 
     /**

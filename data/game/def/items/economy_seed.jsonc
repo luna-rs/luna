@@ -816,11 +816,6 @@
     "initial_popularity": 80
   },
   {
-    "id": 338, // Raw giant carp
-    "initial_price": 50,
-    "initial_popularity": 80
-  },
-  {
     "id": 339, // Cod
     "initial_price": 25,
     "initial_popularity": 80

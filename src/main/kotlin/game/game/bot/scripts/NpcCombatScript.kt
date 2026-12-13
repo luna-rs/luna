@@ -415,6 +415,10 @@ open class NpcCombatScript(bot: Bot,
          * No item or experience is awarded; native tinderbox use performs the transformation.
          */
         internal suspend fun prepareSlayerSupplies(bot: Bot, task: SlayerTaskType): Boolean {
+            if (task in DARK_CAVE_TASKS && !GiantMoleTrip.lightOwned(bot)) {
+                BotLightSources.want(bot)
+                return false
+            }
             if (task != SlayerTaskType.HARPIE_BUG_SWARM ||
                 bot.itemTracker.contains(LightSource.BUG_LANTERN.lit)) return true
             val source = LightSource.BUG_LANTERN
@@ -517,7 +521,6 @@ open class NpcCombatScript(bot: Bot,
                 if (bot.itemTracker.count(id) < 50) bot.preferences.addWantedItem(id,
                     if (id in setOf(4161, 6696, Mogres.EXPLOSIVE)) 500 else 3)
             }
-            if (!nativeRules && task in DARK_CAVE_TASKS) BotLightSources.want(bot)
             return ownedSlayerLoadout(bot, purpose, task, requested, nativeRules, trainingSkill)
         }
 

@@ -58,8 +58,14 @@ object BotLightSources {
      */
     fun want(bot: Bot) {
         val lantern = LightSource.CANDLE_LANTERN
-        if (owned(bot, sealed = true) != null || bot.itemTracker.contains(lantern.unlit) ||
-            bot.firemaking.staticLevel < lantern.level) return
+        if (owned(bot, sealed = true) != null || bot.firemaking.staticLevel < lantern.level) return
+        val hasUnlit = LightSource.entries.any {
+            !it.naked && it.brightness > 0 && bot.firemaking.staticLevel >= it.level &&
+                bot.itemTracker.contains(it.unlit)
+        }
+        if (!bot.itemTracker.contains(Firemaking.TINDERBOX))
+            BotTradeIntentions.recordStockTarget(bot, Firemaking.TINDERBOX, 1)
+        if (hasUnlit) return
         val preferences = bot.preferences
         if (preferences.getWantedItem(lantern.unlit) == null) {
             preferences.addWantedItem(WantedItemDefinition(lantern.unlit, -1, 1, -1, -1,

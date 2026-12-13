@@ -50,7 +50,10 @@ enum class UnfPotion(val id: Int, val herb: Int, val level: Int) {
                level = 72),
     TORSTOL(id = 111,
             herb = 269,
-            level = 78);
+            level = 78),
+    ASHES_VIAL(id = 3406,
+               herb = 592,
+               level = 15);
 
     companion object {
 

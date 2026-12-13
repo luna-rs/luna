@@ -76,6 +76,21 @@
     "tradeable": false
   },
   {
+    "id": 25, // Red vine worm
+    "weight": 0.01,
+    "tradeable": false
+  },
+  {
+    "id": 26, // Fishing trophy
+    "weight": 0.085,
+    "tradeable": false
+  },
+  {
+    "id": 27, // Fishing pass
+    "weight": 0.006,
+    "tradeable": false
+  },
+  {
     "id": 30, // Bucket of wax
     "weight": 2.5,
     "tradeable": true
@@ -408,6 +423,16 @@
     "id": 335, // Raw trout
     "weight": 0.4,
     "tradeable": true
+  },
+  {
+    "id": 337, // Giant carp
+    "weight": 0.5,
+    "tradeable": false
+  },
+  {
+    "id": 338, // Raw giant carp
+    "weight": 0.55,
+    "tradeable": false
   },
   {
     "id": 339, // Cod

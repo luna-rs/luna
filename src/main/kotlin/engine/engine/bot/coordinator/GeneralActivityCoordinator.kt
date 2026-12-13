@@ -11,9 +11,12 @@ import game.bot.scripts.CooksAssistantBotScript
 import game.bot.scripts.BlackKnightsFortressBotScript
 import game.bot.scripts.DemonSlayerBotScript
 import game.bot.scripts.DoricsQuestBotScript
+import game.bot.scripts.quests.FishingContestBotScript
 import game.bot.scripts.PiratesTreasureBotScript
 import game.bot.scripts.GertrudesCatBotScript
+import game.bot.scripts.quests.TempleOfIkovBotScript
 import game.bot.scripts.quests.NatureSpiritBotScript
+import game.bot.scripts.quests.ShadesOfMorttonBotScript
 import game.bot.scripts.quests.PriestInPerilBotScript
 import game.bot.scripts.KnightsSwordBotScript
 import game.bot.scripts.LegendsQuestBotScript
@@ -41,6 +44,7 @@ import game.bot.scripts.RomeoJulietBotScript
 import game.bot.scripts.SheepShearerBotScript
 import game.bot.scripts.RuneMysteriesBotScript
 import game.bot.scripts.quests.HeroesQuestBotScript
+import game.bot.scripts.quests.ThroneOfMiscellaniaBotScript
 import game.bot.scripts.quests.MerlinsCrystalBotScript
 import game.bot.scripts.quests.ShieldOfArravBotScript
 import game.bot.scripts.ErnestTheChickenBotScript
@@ -154,11 +158,15 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (MurderMysteryBotScript.eligible(bot)) return MurderMysteryBotScript(bot)
         if (PriestInPerilBotScript.eligible(bot)) return PriestInPerilBotScript(bot)
         if (NatureSpiritBotScript.eligible(bot)) return NatureSpiritBotScript(bot)
+        if (ShadesOfMorttonBotScript.eligible(bot)) return ShadesOfMorttonBotScript(bot)
         if (GertrudesCatBotScript.eligible(bot)) return GertrudesCatBotScript(bot)
+        if (TempleOfIkovBotScript.eligible(bot)) return TempleOfIkovBotScript(bot,
+            TempleOfIkovBotScript.Data(rand().nextBoolean()))
         if (RomeoJulietBotScript.eligible(bot)) return RomeoJulietBotScript(bot)
         if (SheepShearerBotScript.eligible(bot)) return SheepShearerBotScript(bot)
         if (CooksAssistantBotScript.eligible(bot)) return CooksAssistantBotScript(bot)
         if (DoricsQuestBotScript.eligible(bot)) return DoricsQuestBotScript(bot)
+        if (FishingContestBotScript.eligible(bot)) return FishingContestBotScript(bot)
         if (PiratesTreasureBotScript.eligible(bot)) return PiratesTreasureBotScript(bot)
         if (KnightsSwordBotScript.eligible(bot)) return KnightsSwordBotScript(bot)
         if (UndergroundPassBotScript.eligible(bot)) return UndergroundPassBotScript(bot)
@@ -169,6 +177,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (GrandTreeBotScript.eligible(bot)) return GrandTreeBotScript(bot)
         if (RuneMysteriesBotScript.eligible(bot)) return RuneMysteriesBotScript(bot)
         if (HeroesQuestBotScript.eligible(bot)) return HeroesQuestBotScript(bot)
+        if (ThroneOfMiscellaniaBotScript.eligible(bot)) return ThroneOfMiscellaniaBotScript(bot)
         if (ShieldOfArravBotScript.eligible(bot)) return ShieldOfArravBotScript(bot)
         if (MerlinsCrystalBotScript.eligible(bot)) return MerlinsCrystalBotScript(bot)
         if (ErnestTheChickenBotScript.eligible(bot)) return ErnestTheChickenBotScript(bot)

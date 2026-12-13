@@ -1,12 +1,12 @@
 package game.npc.spawn.mortton
 
-import api.predef.*
+import api.bot.zone.SubZone
 import api.shop.dsl.ShopHandler
-import game.npc.spawn.GeneralStore
+import game.content.mortton.MorttonDialogue
+import game.content.mortton.ShadesOfMortton
 import io.luna.game.model.item.shop.BuyPolicy
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.item.shop.RestockPolicy
-import io.luna.game.model.mob.dialogue.Expression
 
 /**
  * Razmire Keelgan's general store in Mort'ton.
@@ -33,8 +33,12 @@ ShopHandler.create("Razmire General Store.") {
         230 x 10_000 // Vial (noted)
     }
 
+    botAccess {
+        npcSeller(1, ShadesOfMortton.RAZMIRE_AFFLICTED, SubZone.MORTTON_SURFACE, MorttonDialogue.GENERAL)
+    }
+
     open {
-        npc2 += 1254
+        npc2 += ShadesOfMortton.RAZMIRE
     }
 }
 
@@ -52,24 +56,11 @@ ShopHandler.create("Razmire Builders Merchants.") {
         "Swamp paste" x 1000 every 10
     }
 
-    open {
-        npc3 += 1254
+    botAccess {
+        npcSeller(1, ShadesOfMortton.RAZMIRE_AFFLICTED, SubZone.MORTTON_SURFACE, MorttonDialogue.BUILDERS)
     }
-}
 
-// TODO Once Shades of Mort'ton is added, keep both stores closed until the player has laid the shades to rest, and only
-//  let Razmire talk while he's been given serum.
-npc1(1254) {
-    plr.newDialogue()
-        .npc(1254, Expression.HAPPY, "Ah, it's you, how's it going?")
-        .player("Can you open a store for me?")
-        .npc(1254, Expression.HAPPY, "Sure, which store do you wanna see?")
-        .options("Can I see the general store please?", {
-            GeneralStore.open(it, "Razmire General Store.")
-        }, "Can I see the building store please?", {
-            GeneralStore.open(it, "Razmire Builders Merchants.")
-        }, "Ok, thanks.", {
-            it.newDialogue().player("Ok, thanks").open()
-        })
-        .open()
+    open {
+        npc3 += ShadesOfMortton.RAZMIRE
+    }
 }

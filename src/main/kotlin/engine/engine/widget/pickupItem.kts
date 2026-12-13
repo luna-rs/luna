@@ -1,6 +1,7 @@
 package engine.widget
 
 import api.predef.*
+import game.content.templeOfIkov.IkovDungeon
 import game.content.clockTower.ClockTower
 import game.content.legendsQuest.LegendsEncounters
 import game.content.witchsHouse.WitchsHouse
@@ -69,6 +70,7 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
         RestlessGhost.isTowerSkull(groundItem) && !RestlessGhost.canTakeSkull(plr) -> Unit
         Nazastarool.pickup(plr, groundItem) -> Unit
         LegendsEncounters.touchHat(plr, groundItem) -> Unit
+        IkovDungeon.guardStaff(plr, groundItem) -> Unit
         pickupItem.id in ClockTower.cogItems && !ClockTower.canTakeCog(plr, pickupItem.id) -> Unit
 
         !plr.inventory.hasSpaceFor(pickupItem) -> plr.sendMessage(Messages.inventoryFull())

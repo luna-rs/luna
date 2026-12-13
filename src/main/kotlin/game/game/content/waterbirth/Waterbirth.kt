@@ -84,7 +84,8 @@ object Waterbirth {
     private val runtimes = IdentityHashMap<World, Runtime>()
 
     fun gate(id: Int, position: Position): Gate? = Gate.entries.firstOrNull { it.id == id && it.position == position }
-    fun support(npc: Npc): Support? = Support.entries.firstOrNull { it.npc == npc.id && it.position == npc.position }
+    fun support(mob: Mob): Support? =
+        if (mob is Npc) Support.entries.firstOrNull { it.npc == mob.id && it.position == mob.position } else null
     fun support(position: Position): Support? = Support.entries.firstOrNull { it.position == position }
 
     /**
@@ -151,15 +152,14 @@ object Waterbirth {
 
     /**
      * Accepts a prop hit from inside the ladder room, from an adjacent corridor with ranged or magic, or a
-     * secondary ranged rebound whose original target was another support. Native combat owns ammunition,
-     * accuracy and energy; the original direct hit must still satisfy the corridor rules.
+     * secondary ranged rebound whose original target was another support. The original direct hit must
+     * still satisfy the corridor rules.
      */
     fun canStrike(support: Support, position: Position, type: CombatDamageType, primary: Mob?, victim: Npc): Boolean {
         if (position.z != 0 || !position.isWithinDistance(support.position, 10)) return false
         if (position.x in 2544..2546 && position.y in 10142..10144) return true
         if (type != CombatDamageType.MAGIC && type != CombatDamageType.RANGED) return false
-        if (type == CombatDamageType.RANGED && primary is Npc && primary !== victim &&
-            Support.entries.any { it.npc == primary.id }) return true
+        if (type == CombatDamageType.RANGED && primary != null && primary !== victim && support(primary) != null) return true
         return when (support) {
             Support.WEST -> position.x >= 2543 && (position.y <= 10140 || position.y >= 10146)
             Support.NORTH, Support.SOUTH -> position.x <= 2542 && position.y in 10142..10144

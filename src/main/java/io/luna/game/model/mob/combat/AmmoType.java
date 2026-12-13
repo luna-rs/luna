@@ -39,6 +39,11 @@ public enum AmmoType {
     STEEL_ARROW,
 
     /**
+     * Ice arrows.
+     */
+    ICE_ARROW,
+
+    /**
      * Mithril arrows.
      */
     MITHRIL_ARROW,

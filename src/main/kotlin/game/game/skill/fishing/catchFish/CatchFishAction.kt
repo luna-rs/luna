@@ -1,5 +1,7 @@
 package game.skill.fishing.catchFish
 
+import game.content.throneOfMiscellania.ThroneOfMiscellania
+
 import api.predef.*
 import api.predef.ext.*
 import game.bot.scripts.skills.FishBotScript
@@ -162,7 +164,7 @@ class CatchFishAction(plr: Player,
                 "You need to load your vessel with a karambwanji to fish here."
 
             tool.id !in mob.inventory -> tool.toolMessage
-            tool.bait != null && tool.bait !in mob.inventory -> tool.baitMessage
+            tool.bait?.let { it !in mob.inventory } == true -> tool.baitMessage
             (tool.checkSpaceOnCast || ticks - castTick >= 3) && isInventoryFull() -> tool.fullMessage
             else -> return true
         }
@@ -224,7 +226,7 @@ class CatchFishAction(plr: Player,
             mob.inventory.remove(Item(bait))
         }
         if (spot == FishingSpot.MISCELLANIA) {
-            // TODO Managing Miscellania: each catch here should also raise the kingdom's approval rating.
+            ThroneOfMiscellania.increaseApproval(mob)
             world.locator.findNpcs(FRODI_POSITION, 2) { it.id == FRODI }.firstOrNull()?.speak("Thanks!")
             mob.fishing.addExperience(0.1)
             mob.sendMessage("${fish.message.dropLast(1)} and give it to Fisherman Frodi.")
@@ -233,8 +235,8 @@ class CatchFishAction(plr: Player,
         if (!mob.inventory.add(Item(fish.id))) {
             // A big net can catch more than the inventory has room for.
             world.addItem(fish.id, 1, mob.position, mob)
-        } else if (tool == Tool.HARPOON && mob is Bot) {
-            (mob.scriptStack.current() as? FishBotScript)?.recordHarpoonBycatch(fish)
+        } else if (tool == Tool.HARPOON) {
+            ((mob as? Bot)?.scriptStack?.current() as? FishBotScript)?.recordHarpoonBycatch(fish)
         }
         mob.fishing.addExperience(fish.exp)
         mob.sendMessage(tool.catchMessages[fish] ?: fish.message)

@@ -105,7 +105,8 @@ class TradeBotScript(bot: Bot,
                      private val saleTarget: Int? = null,
                      private val fundedSale: NativeProductionSaleScript.SaleData? = null,
                      private val fundedRune: ProductionPlan? = null,
-                     private val suppliesOnly: Boolean = false) :
+                     private val suppliesOnly: Boolean = false,
+                     maximumPurchaseCoins: Int? = null) :
     ZonedBotScript(bot, duration, zone), SocialBotScript {
 
     init {
@@ -288,10 +289,12 @@ class TradeBotScript(bot: Bot,
          * The target is total owned stock, not an additional quantity. Normal negotiation revalidates
          * stock and payment after travel; no items or money are reserved by this scan.
          * An optional absolute deadline also bounds suspending negotiations for a temporary supply visit.
+         * An optional total coin limit is debited on each settled trade.
          */
         fun buySpecific(bot: Bot, id: Int, target: Int, deadlineMillis: Long = 0L,
                         quotedUnitPrice: Long? = null, fundedRune: ProductionPlan? = null,
-                        nearby: BotMarketplace? = null, tripPurchase: (() -> Boolean)? = null): TradeBotScript? {
+                        nearby: BotMarketplace? = null, maximumCoins: Int? = null,
+                        tripPurchase: (() -> Boolean)? = null): TradeBotScript? {
             require(target > 0 && id != COINS)
             if (deadlineMillis > 0L && System.currentTimeMillis() >= deadlineMillis) return null
             if (BotReusableItems.isReusable(id))
@@ -310,11 +313,12 @@ class TradeBotScript(bot: Bot,
                     limit?.maximumUnitPrice ?: Long.MAX_VALUE)
             }
             val budget by lazy(LazyThreadSafetyMode.NONE) {
-                BotTradeManager.computeBudgetedCoinOffer(bot, BotTradePurpose.BUY, id)?.item?.amount?.toLong() ?: 0L
+                BotTradeManager.computeBudgetedCoinOffer(bot, BotTradePurpose.BUY, id,
+                    maximumCoins ?: Int.MAX_VALUE)?.item?.amount?.toLong() ?: 0L
             }
             fun create(market: BotMarketplace) = TradeBotScript(bot, BotTradePurpose.BUY, market, 10.minutes,
                 purchaseTarget = Item(id, target), purchasePrice = price, purchaseDeadline = deadlineMillis,
-                tripPurchase = tripPurchase, fundedRune = fundedRune)
+                tripPurchase = tripPurchase, fundedRune = fundedRune, maximumPurchaseCoins = maximumCoins)
             for (market in if (nearby == null) BotMarketplace.entries else listOf(nearby)) {
                 val traders = market.tradingSessions()
                 if (traders.isEmpty()) continue
@@ -386,6 +390,9 @@ class TradeBotScript(bot: Bot,
 
     /** Actual carried ids and quantities available for this trip, including bank notes. */
     private var carriedOffer = emptyMap<Int, Int>()
+
+    internal var remainingPurchaseCoins = maximumPurchaseCoins
+        private set
 
     /** Whether banking and marketplace travel have finished and requests may be processed. */
     private var prepared = false
@@ -1402,7 +1409,8 @@ class TradeBotScript(bot: Bot,
                 ?.takeIf { BotTradeManager.hasNativeSaleStock(bot, saleTarget, it.item.amount) })
             !buying -> BotTradeManager.computeOfferItems(bot, strategy, purpose, nativeTrade = true,
                 routineSale = ordinaryVisit, suppliesOnly = suppliesOnly)
-            purchaseTarget != null -> listOfNotNull(BotTradeManager.computeBudgetedCoinOffer(bot, purpose, purchaseTarget.id))
+            purchaseTarget != null -> listOfNotNull(BotTradeManager.computeBudgetedCoinOffer(bot, purpose,
+                purchaseTarget.id, remainingPurchaseCoins ?: Int.MAX_VALUE))
             else -> BotTradeManager.computeBudgetedOfferItems(bot, strategy, purpose)
         }
         val wants = if (purchaseTarget == null) BotTradeManager.computeExpected(bot, strategy, purpose, offers)
@@ -3114,6 +3122,7 @@ class TradeBotScript(bot: Bot,
      * Debits and learns from the real native transfer before window cleanup can cancel a waiting coroutine.
      */
     private fun settleNativeTrade(own: Map<Int, Int>, receiving: Map<Int, Int>, autonomous: Boolean = true) {
+        remainingPurchaseCoins = remainingPurchaseCoins?.minus(own[COINS] ?: 0)
         fundedSale?.let { sale ->
             val amount = quantities(own.toItems(), true).getValue(sale.guard.itemId)
             sale.settle(bot, amount, receiving.getValue(COINS).toLong())
@@ -3144,6 +3153,12 @@ class TradeBotScript(bot: Bot,
     private fun purchaseAllowed(own: Map<Int, Int>, receiving: Map<Int, Int>): Boolean {
         if (!buying) return true
         val items = quantities(receiving.toItems(), true)
+        remainingPurchaseCoins?.let { coins ->
+            val target = purchaseTarget ?: return false
+            val quantity = items[target.id] ?: return false
+            if (items.size != 1 || own.keys != setOf(COINS) || own.getValue(COINS) > coins ||
+                bot.totalItemAmount(target.id).toLong() + quantity > target.amount) return false
+        }
         if (items.any { (id, amount) -> !BotTradeBuyingPolicy.allowsEquipmentPurchase(bot, id, amount) }) return false
         val groups = items.keys.mapNotNull { id ->
             BotTradeBuyingPolicy.groupKey(bot, id)?.takeIf {
