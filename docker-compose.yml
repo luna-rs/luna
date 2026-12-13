@@ -1,0 +1,20 @@
+services:
+  luna:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: luna-server
+
+    init: true
+
+    ports:
+      - "43594:43594/tcp"
+
+    volumes:
+      - ./data:/opt/luna/data
+
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms512m -Xmx2g"
+
+    stop_grace_period: 30s
