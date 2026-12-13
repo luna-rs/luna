@@ -22,6 +22,7 @@ import game.skill.fishing.catchFish.Tool.*
 import io.luna.game.model.mob.bot.Bot
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import api.bot.action.BotLightSources
 
 /**
  * Creates Fishing bot scripts.
@@ -236,17 +237,21 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
         val activities = BOT_TOOLS.filter { tool ->
             when (tool) {
                 LAVA_EEL_FISHING_ROD -> bot.itemTracker.contains(tool.id)
-                CAVE_EEL_FISHING_ROD -> GiantMoleTrip.lightOwned(bot) &&
-                    (bot.swampCavesRoped || bot.itemTracker.contains(954))
+                CAVE_EEL_FISHING_ROD -> bot.swampCavesRoped || bot.itemTracker.contains(954)
                 else -> true
             }
         }.map { tool ->
             BotSkillingActivity(tokens = setOf(tool), zones = getZones(bot, tool).toSet())
         }
-        val activity = getBestSkillingActivity(bot, fishing, { tool ->
+        fun choose(options: List<BotSkillingActivity<Tool>>) = getBestSkillingActivity(bot, fishing, { tool ->
             if (tool == HARPOON && fishing >= Fish.SWORDFISH.level) Fish.SWORDFISH.level else tool.level
-        }, activities)
-            ?: BotSkillingActivity(tokens = setOf(SMALL_NET), zones = getZones(bot, SMALL_NET).toSet())
+        }, options)
+        val choice = choose(activities)
+        val ready = if (choice?.tokens?.single() == CAVE_EEL_FISHING_ROD && !GiantMoleTrip.lightOwned(bot)) {
+            BotLightSources.want(bot)
+            choose(activities.filterNot { CAVE_EEL_FISHING_ROD in it.tokens })
+        } else choice
+        val activity = ready ?: BotSkillingActivity(tokens = setOf(SMALL_NET), zones = getZones(bot, SMALL_NET).toSet())
 
         return FishBotScript(
             bot,

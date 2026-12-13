@@ -1,6 +1,7 @@
 package api.bot.action.trading
 
 import game.content.dwarfMulticannon.CannonStage
+import game.skill.firemaking.lightSource.LightSource
 import game.skill.runecrafting.equipTiara.Tiara
 import io.luna.game.model.def.ItemDefinition
 import java.util.Collections
@@ -20,6 +21,8 @@ object BotReusableItems {
         952, 5341, 5343, 5325, 5329 // Durable farming hand tools.
     ).apply {
         addAll(CannonStage.PARTS)
+        add(LightSource.CANDLE_LANTERN.unlit)
+        add(LightSource.BLACK_CANDLE_LANTERN.unlit)
         Tiara.BOT_BINDABLE_ALTARS.mapTo(this) { it.tiara }
     })
 
