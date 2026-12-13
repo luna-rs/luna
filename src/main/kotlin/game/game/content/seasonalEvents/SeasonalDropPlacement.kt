@@ -8,6 +8,7 @@ import io.luna.game.model.World
 import io.luna.game.model.collision.CollisionManager
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerRights
+import io.luna.util.RandomUtils
 import java.util.random.RandomGenerator
 import kotlin.math.abs
 
@@ -36,7 +37,7 @@ internal object SeasonalDropPlacement {
     fun chanceForPickups(count: Int): Int = nearbyChances[count.coerceIn(0, nearbyChances.lastIndex)]
 
     /**
-     * Samples one player per item and checks current eligibility because wave batches span several ticks.
+     * Samples one player per consumable and checks current eligibility because wave batches span several ticks.
      * A missed roll or exhausted tile attempts lets the scheduler use its usual random placement.
      */
     fun nearbyPosition(
@@ -52,7 +53,27 @@ internal object SeasonalDropPlacement {
         val chance = chanceForPickups(SeasonalPlayerPickups.count(player, event, year))
         if (random.nextInt(100) >= chance) return null
 
-        val origin = player.position
+        return nearbyTile(player.position, collision, random)
+    }
+
+    /**
+     * Selects a currently eligible player after the wave's rare placement roll has succeeded.
+     * Pickup counts weight the choice of player.
+     */
+    fun rareNearbyPosition(
+        players: Iterable<Player>,
+        event: SeasonalEvent,
+        year: Int,
+        collision: CollisionManager
+    ): Position? {
+        val weights = players.filter(::canTarget).associateWith {
+            chanceForPickups(SeasonalPlayerPickups.count(it, event, year)).toDouble()
+        }
+        val player = RandomUtils.weightedRoll(weights) ?: return null
+        return nearbyTile(player.position, collision, rand())
+    }
+
+    private fun nearbyTile(origin: Position, collision: CollisionManager, random: RandomGenerator): Position? {
         repeat(MAX_TILE_ATTEMPTS) {
             val dx = random.nextInt(-MAX_DISTANCE, MAX_DISTANCE + 1)
             val dy = random.nextInt(-MAX_DISTANCE, MAX_DISTANCE + 1)

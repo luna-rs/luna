@@ -2,6 +2,7 @@ package game.combat.specialAttacks
 
 import api.combat.specialAttack.SpecialAttackHandler.attack
 import api.predef.*
+import game.content.waterbirth.Waterbirth
 import io.luna.game.model.LocalProjectile
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
@@ -138,16 +139,30 @@ fun isVisibleRebound(origin: Position, target: Mob): Boolean =
     origin.isWithinDistance(target.position, 3) && world.collisionManager.raycast(origin, target.position)
 
 /**
+ * The western door-support routes its rebounds to the other props through the room's barriers.
+ */
+fun canReboundTo(primary: Mob, origin: Position, target: Mob): Boolean =
+    if (Waterbirth.support(primary) == Waterbirth.Support.WEST) Waterbirth.support(target) != null
+    else isVisibleRebound(origin, target)
+
+/**
  * Resolves a Chainhit strike using its special ranged-level-plus-ten damage cap.
  * Both the initial throw and rebounds use ammunition strength without ordinary stance or ranged prayer bonuses
  * to max hit. The offensive roll and visible Ranged level are captured before launch; equipment, stance, prayer,
  * and level changes during flight cannot alter them. Each target's defence and protection prayers remain live.
  * Ammunition strength comes from the original attack's snapshot before consumption, so firing the last axe or
  * changing equipment during flight cannot substitute another ammunition definition for the launched axe.
- * The rounding offset is added before integer division, with a long intermediate product.
+ * Chainhit against the Waterbirth props deals the one point of damage required to knock them down.
  */
 fun calculateChainDamage(source: PlayerRangedCombatAttack, victim: Mob): CombatDamage {
     val attacker = source.attacker
+    if (Waterbirth.support(source.victim) == Waterbirth.Support.WEST && Waterbirth.support(victim) != null) {
+        return CombatDamageRequest.builder(attacker, victim, CombatDamageType.RANGED)
+            .setBaseAccuracy(1.0)
+            .setBaseMaxHit(0)
+            .setFlatBonusDamage(1)
+            .build().resolve()
+    }
     val combatStat = (source.launchedRangedLevel.toLong() + 10) * (source.launchedAmmo.strength.toLong() + 64)
     val maxHit = ((combatStat + 320) / 640).toInt()
     return CombatDamageRequest.builder(attacker, victim, CombatDamageType.RANGED)
@@ -172,7 +187,7 @@ fun calculateChainDamage(source: PlayerRangedCombatAttack, victim: Mob): CombatD
  * Each rebound uses its recipient's impact queue with a one-world-tick delay. Clearing incoming combat during
  * activity or life cleanup cancels delivery, recovers the axe, and releases the special bar immediately.
  * A skipped or cancelled delivery ends the chain; continuation uses the delivered hit after defence hooks.
- * Range and visibility are rechecked before paying energy because gathered targets can move between rebounds.
+ * Rebound eligibility is rechecked before paying energy because gathered targets can move between rebounds.
  * The search centre stays at the initial target's launch-time position, even if that target moves during flight.
  *
  * @param attacker The player performing the special attack.
@@ -191,7 +206,7 @@ fun handleChainHit(
     attacksLeft: Int) {
     while (attacker.isAlive && attacker.state == EntityState.ACTIVE && targets.hasNext() && attacksLeft > 0) {
         val nextVictim = targets.next()
-        if (!nextVictim.combat.isAttackable || !isVisibleRebound(origin, nextVictim) ||
+        if (!nextVictim.combat.isAttackable || !canReboundTo(source.victim, origin, nextVictim) ||
             !attacker.controllers.checkCombat(nextVictim) || !attacker.combat.checkMultiCombat(nextVictim)) {
             continue
         }
@@ -251,7 +266,7 @@ attack(type = RUNE_THROWN_AXE,
         val origin = rangedSource.launchedTargetPosition
         val filter: (Mob) -> Boolean =
             { it != attacker && it != victim && it.combat.isAttackable && attacker.controllers.checkCombat(it) &&
-                    isVisibleRebound(origin, it) && attacker.combat.checkMultiCombat(it) }
+                    canReboundTo(victim, origin, it) && attacker.combat.checkMultiCombat(it) }
         val targets = // Gather npc OR player targets.
             (if (victim is Npc) world.locator.findViewableNpcs(origin, filter)
             else world.locator.findViewablePlayers(origin, filter)).iterator()

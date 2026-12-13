@@ -4,11 +4,12 @@ import api.bot.action.trading.BotTradeIntentions
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.skill.slayer.EnchantedGem
 import game.skill.slayer.Slayer.activeSlayerTask
+import io.luna.game.model.item.shop.ShopInterface
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.DialogueInterface
-import io.luna.game.model.mob.dialogue.OptionDialogue
 import io.luna.game.model.mob.dialogue.PlayerDialogue
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 
@@ -68,11 +69,12 @@ object BotEnchantedGem {
         val shop = if (bot.inventory.computeAmountForId(COINS) > 0 && allowed())
             bot.world.shops.lookup(SHOP).orElse(null) else null
         val handler = bot.actionHandler
-        if (shop != null && handler.shop.travelToShop(shop, master, allowed) != null) {
+        val visit = shop?.let { withTimeoutOrNull(15.seconds) { handler.shop.travelToShop(it, master, allowed) } }
+        if (shop != null && visit != null) {
             try {
-                if (allowed()) handler.shop.buyQuoted(shop, EnchantedGem.ID, 1, PRICE_LIMIT)
+                if (allowed() && !owned(bot)) handler.shop.buyQuoted(shop, EnchantedGem.ID, 1, PRICE_LIMIT)
             } finally {
-                handler.widgets.clickCloseInterface()
+                if (bot.overlays.getOverlay(ShopInterface::class.java) === visit) bot.overlays.closeWindows()
             }
         }
         want(bot)
@@ -80,26 +82,24 @@ object BotEnchantedGem {
     }
 
     /**
-     * Activates a carried gem, asks the master who gave the task how it is going, then says farewell. The dialogue
-     * reflex continues the speech pages; this only picks the two replies. The conversation is over once the farewell
-     * has been offered and its page shows or the dialogue has closed.
+     * Runs the two replies in an owned native dialogue and waits for the farewell page to close.
      *
      * @return Whether the conversation reached its farewell.
      */
     suspend fun checkProgress(bot: Bot, allowed: () -> Boolean): Boolean {
         val task = bot.activeSlayerTask ?: return false
-        if (EnchantedGem.ID !in bot.inventory) return false
-        var answered = false
+        if (EnchantedGem.ID !in bot.inventory || !allowed() ||
+            bot.overlays.getOverlay(DialogueInterface::class.java) != null) return false
+        var farewellSeen = false
         val checked = BotNpcDialogues.respondVirtual(bot, EnchantedGem.contactedMaster(bot).id,
             listOf(EnchantedGem.Question.PROGRESS.text, EnchantedGem.FAREWELL), timeout = 30.seconds,
-            allowed = allowed, completed = {
+            allowed = allowed, advanceSpeech = true, completed = {
                 when (val page = bot.overlays.getOverlay(DialogueInterface::class.java)) {
-                    is OptionDialogue -> {
-                        if (EnchantedGem.FAREWELL in page.options) answered = true
+                    is PlayerDialogue -> {
+                        if (page.lines.joinToString(" ") == EnchantedGem.FAREWELL) farewellSeen = true
                         false
                     }
-                    is PlayerDialogue -> answered && page.lines.joinToString(" ") == EnchantedGem.FAREWELL
-                    null -> answered
+                    null -> farewellSeen
                     else -> false
                 }
             }) {

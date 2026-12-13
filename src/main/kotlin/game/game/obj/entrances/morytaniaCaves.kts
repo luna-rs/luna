@@ -177,9 +177,7 @@ fun enterCatacombs(plr: Player, leaf: GameObject) {
     }, { plr.move(Position(3493, 9725)) })
 }
 
-// The doors into the Shade catacombs under Mort'ton.
-// TODO Once Shades of Mort'ton is added, the doors only open once Razmire has told the player where the shades' lair
-//  is.
+// The shade key opens the catacomb entrance at any stage of the Mort'ton investigation.
 for (door in listOf(4132, 4133)) {
     object1(door) { enterCatacombs(plr, gameObject) }
     for (key in SHADE_KEYS) {

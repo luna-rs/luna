@@ -1,6 +1,7 @@
 package game.skill.herblore.makePotion
 
 import api.predef.*
+import game.content.mortton.ShadesOfMortton
 import game.player.Sound
 import io.luna.game.action.impl.ItemContainerAction.InventoryAction
 import io.luna.game.model.mob.Player
@@ -38,6 +39,9 @@ class MakePotionActionItem(plr: Player,
         mob.animation(ANIMATION)
         mob.playSound(Sound.GRIND)
         mob.herblore.addExperience(potion.exp)
+        if (potion.id == FinishedPotion.SERUM_207.id) {
+            ShadesOfMortton.advance(mob, ShadesOfMortton.READ_DIARY, ShadesOfMortton.MADE_SERUM)
+        }
     }
 
     override fun add() = listOf(potion.idItem)

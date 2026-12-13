@@ -46,7 +46,7 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private 
         sales.refreshRetention()
         for (item in if (cashRecovery) surplus.take(1) else surplus) {
             val id = item.id
-            var remaining = if (cashRecovery) minOf(item.amount, 100) else item.amount
+            var remaining = if (cashRecovery) minOf(item.amount, 500) else item.amount
             val failedShops = HashSet<Shop>()
 
             while (remaining > 0 && canUseStore()) {

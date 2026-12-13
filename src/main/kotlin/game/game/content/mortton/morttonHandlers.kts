@@ -5,9 +5,20 @@ import api.predef.ext.*
 import game.player.Animations
 import game.player.Sound
 import game.skill.firemaking.Firemaking
+import io.luna.game.event.impl.PlayerTickEvent
+import io.luna.game.event.impl.ServerStateChangedEvent.ServerLaunchEvent
 import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Player
 import io.luna.game.model.`object`.GameObject
+
+on(PlayerTickEvent::class) { FlamtaerTemple.pulse(plr) }
+on(ServerLaunchEvent::class) { world.schedule(4) { FlamtaerTemple.tick(world) } }
+
+for (serum in MorttonSerum.temporary) {
+    useItem(serum).onObject(FlamtaerTemple.FLAME) {
+        FlamtaerTemple.blessSerum(plr, gameObject, usedItemIndex, serum)
+    }
+}
 
 for (wall in FlamtaerTemple.walls) {
     object1(wall) { FlamtaerTemple.repair(plr, gameObject) }
@@ -54,7 +65,7 @@ fun openShadeChest(player: Player, chest: GameObject, usedKey: Int? = null) {
     player.animation(Animations.PICKPOCKET)
     player.playSound(Sound.CHEST_OPEN)
     player.sendMessage("You find some treasure. The key dissolves in the lock.")
-    ShadeRewards.chest(key, player.equipment.contains(2572)).forEach(player::giveItem)
+    ShadeRewards.chest(player, key).forEach(player::giveItem)
 }
 
 for (chest in ShadeRewards.chests) {

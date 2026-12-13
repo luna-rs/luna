@@ -99,6 +99,27 @@
     ]
   },
   {
+    "type": "ICE_ARROW",
+    "strength": 16,
+    "start_graphic": {
+      "id": 25,
+      "height": 96,
+      "delay": 0
+    },
+    "projectile": {
+      "id": 16,
+      "launch_delay": 41,
+      "flight_length": 5,
+      "flight_step": 5,
+      "launch_offset": 11,
+      "start_height": 40,
+      "end_height": 36,
+      "curve": 15
+    },
+    "weapons": [857, 855, 861, 859],
+    "ammo": [78]
+  },
+  {
     "type": "STEEL_ARROW",
     "strength": 16,
     "start_graphic": {
