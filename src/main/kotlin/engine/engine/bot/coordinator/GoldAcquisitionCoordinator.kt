@@ -34,7 +34,7 @@ internal object GoldAcquisitionCoordinator {
         val pickpocket = job { ThievingScriptFactory.goldScript(bot, duration) }
         val favorPickpocket = bot.skill(SKILL_THIEVING).staticLevel >= 55 && rand(0.7)
         return listOf(
-            job { RuneRunningCoordinator.profitScript(bot, prioritize = true, runnerDuration = 120.minutes) },
+            job { RuneRunningCoordinator.profitScript(bot, prioritize = true, runnerDuration = rand(60, 180).minutes) },
             job { sellSurplus(bot) }
         ) +
             listOfNotNull(

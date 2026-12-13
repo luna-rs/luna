@@ -450,15 +450,17 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             if (tile == from || (!avoided.isEmpty && !crossesAvoided && avoided.crosses(from, tile))) {
                 return null
             }
-            val ticks = estimator.ticks(from, tile) ?: return null
             val straight = ticksForTiles(from.computeLongestDistance(tile))
-            return if (ticks <= straight * habits.prior.clickDetour + 1) walkOf(from, tile, ticks.toDouble(), avoided) else null
+            val maxTicks = (straight * habits.prior.clickDetour + 1).toInt()
+            val ticks = estimator.ticksWithin(from, tile, maxTicks) ?: return null
+            return walkOf(from, tile, ticks.toDouble(), avoided)
         }
 
         fun clickAlong(scale: Double): List<PlanLeg>? {
             val clicks = ArrayList<PlanLeg>()
             var from = points.first()
             var travelled = 0.0
+            var part = 0
             while (true) {
                 val ahead = habits.nextClick(random)
                 if (length - travelled <= ahead * 1.5) {
@@ -466,7 +468,6 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
                 }
                 travelled += ahead
                 // Parts of no length are skipped, so partLength is above zero.
-                var part = 0
                 while (along[part + 1] <= travelled) {
                     part++
                 }
@@ -489,14 +490,14 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
                 return stretch
             }
             if (from != end) {
-                clicks += walk(from, end, avoided) ?: return null
+                clicks += clickTo(from, end) ?: return null
             }
             return clicks
         }
 
         val allowed = stretch.sumOf { it.cost } * (1 + habits.prior.clickSlack) + 1.0
         for (scale in doubleArrayOf(1.0, 0.5, 0.0)) {
-            val clicks = clickAlong(scale) ?: return null
+            val clicks = clickAlong(scale) ?: continue
             if (clicks.sumOf { it.cost } <= allowed) {
                 return clicks
             }

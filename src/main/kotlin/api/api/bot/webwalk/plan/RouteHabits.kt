@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
  *   lands ([wobble]), which is wider for a bot of low dexterity. See [WebWalkPlanner.refine].
  *
  * Habits only ever change what a step costs in the search, never what it is reported to cost, and they never change the
- * penalties for the wilderness or for ground that the bot avoids, so they can't send a bot somewhere dangerous.
+ * penalties for the wilderness or for ground that the bot avoids. The final choice still uses the normal cost tolerance.
  *
  * @property seed The seed of the bot, from which its liking for the map and its tastes are drawn.
  * @property spread How much habits change the choice of route, from [Prior.minimumSpread] to `1.0`.

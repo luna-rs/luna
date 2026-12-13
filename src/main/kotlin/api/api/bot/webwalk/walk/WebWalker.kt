@@ -149,22 +149,14 @@ object WebWalker {
     }
 
     /**
-     * Whether bots plan with their [RouteHabits], so that they don't all take the same route and walk it in clicks. Turned
-     * off, bots plan as they did before habits: the best trip, varied by the intelligence of the bot, shortened and
-     * scattered.
-     */
-    @Volatile
-    var routeHabits: Boolean = true
-
-    /**
      * Finds the route habits of a bot, which only depend on its name and personality, so that they are the same every
      * time it is asked and after every login. Must be called on the game thread, because it reads the bot.
      *
      * @param bot The bot.
-     * @return The habits, or `null` if [routeHabits] are turned off.
+     * @return The bot's route habits.
      */
-    fun habitsOf(bot: Bot): RouteHabits? =
-        if (routeHabits) RouteHabits.of(bot.username, bot.personality.intelligence, bot.personality.dexterity) else null
+    private fun habitsOf(bot: Bot): RouteHabits =
+        RouteHabits.of(bot.username, bot.personality.intelligence, bot.personality.dexterity)
 
     /**
      * Plans a trip for a bot, without taking it, on the thread that calls it. Must be called on the game thread, because it
@@ -218,7 +210,7 @@ object WebWalker {
         val snapshot = BotCapabilities.snapshot(bot, graph.teleports)
         val intelligence = bot.personality.intelligence
         val habits = habitsOf(bot)
-        return enqueuePlan(bot, directPlan, listOfNotNull(start, destination, snapshot, intelligence, habits), forWalk, random) {
+        return enqueuePlan(bot, directPlan, listOf(start, destination, snapshot, intelligence, habits), forWalk, random) {
             planner.plan(start, destination, snapshot, intelligence, random ?: Random(), habits = habits)
         }
     }
@@ -256,7 +248,7 @@ object WebWalker {
         val expected = expected(bot, destination, carried, tiers[BankAccess.ALL])
         val intelligence = bot.personality.intelligence
         val habits = habitsOf(bot)
-        val inputs = listOfNotNull(start, destination, bank, carried, tiers, view, intelligence, expected, habits)
+        val inputs = listOf(start, destination, bank, carried, tiers, view, intelligence, expected, habits)
         return enqueuePlan(bot, tripPlan, inputs, forWalk, random) {
             trips.plan(start, destination, carried, tiers, view, intelligence, random ?: Random(), expected, habits)
         }
@@ -310,7 +302,7 @@ object WebWalker {
         val expected = (WebCrossing.expected(destination) - carried.flags).filter { it in snapshot.flags }.toSet()
         val intelligence = bot.personality.intelligence
         val habits = habitsOf(bot)
-        val inputs = listOfNotNull(stand, destination, access, snapshot, carried, view, intelligence, expected, habits)
+        val inputs = listOf(stand, destination, access, snapshot, carried, view, intelligence, expected, habits)
         return enqueuePlan(bot, fromBankPlan, inputs) {
             trips.fromBank(stand, destination, snapshot, carried, view, intelligence, expected = expected, habits = habits)
         }
@@ -334,7 +326,7 @@ object WebWalker {
         val snapshot = BotCapabilities.snapshot(bot, graph.teleports)
         val intelligence = bot.personality.intelligence
         val habits = habitsOf(bot)
-        return enqueuePlan(bot, nearestBankPlan, listOfNotNull(start, snapshot, intelligence, habits), forWalk, random) {
+        return enqueuePlan(bot, nearestBankPlan, listOf(start, snapshot, intelligence, habits), forWalk, random) {
             planner.planToNearestBank(start, snapshot, intelligence, random ?: Random(), habits = habits)
         }
     }
@@ -412,7 +404,7 @@ object WebWalker {
             val intelligence = bot.personality.intelligence
             val habits = habitsOf(bot)
             val plan = try {
-                enqueuePlan(bot, interactionPlan, listOfNotNull(start, stands, snapshot, intelligence, habits)) {
+                enqueuePlan(bot, interactionPlan, listOf(start, stands, snapshot, intelligence, habits)) {
                     activePlanner.planToNearest(start, stands, snapshot, intelligence, habits = habits)
                 }.await().also { ensureCurrent() }
             } catch (e: CancellationException) {
