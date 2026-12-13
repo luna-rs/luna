@@ -36,6 +36,8 @@ class BindTiaraBotScript(bot: Bot, val altar: Altar, duration: Duration) :
 
         /**
          * Saved altar name alongside the inherited duration, zones, and retry counters.
+         *
+         * @author lare96
          */
         class BindTiaraData : InventoryScriptData() {
 
@@ -77,16 +79,9 @@ class BindTiaraBotScript(bot: Bot, val altar: Altar, duration: Duration) :
 
     private fun hasMaterials() = bot.inventory.containsAll(materials)
 
-    /**
-     * Uses owned supplies only. The production planner acquires missing inputs before this runs, and requesting them
-     * here would raise the talisman's wanted target to a bulk stock amount.
-     */
     override fun withdraw(): List<Item> =
         productionWithdraw(materials, levelEligible = levelEligible(), requestMissing = false)
 
-    /**
-     * Carries only as many pairs as the plan still needs, so spare talismans are not consumed.
-     */
     override fun bankWithdraw(): List<Item> {
         val pairs = minOf(productionPlan?.remainingOperations ?: 1,
             bot.productionBatch(materials).minOfOrNull { it.amount } ?: 0)

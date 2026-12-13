@@ -148,7 +148,7 @@ fun BotPreference.wantedItemsToAcquire(): List<WantedItemDefinition> {
 fun Bot.canUseWantedItem(id: Int): Boolean {
     Pickaxe.ID_TO_PICKAXE[id]?.let { return mining.staticLevel >= it.level }
     Axe.values().firstOrNull { it.id == id }?.let { return woodcutting.staticLevel >= it.level }
-    Altar.TIARA_TO_ALTAR[id]?.let { altar ->
+    Altar.TIARA_TO_ALTAR[id]?.takeUnless { it == Altar.DEATH }?.let { altar ->
         val rune = CraftableRune.ALTAR_TO_RUNE[altar] ?: return false
         return runecrafting.staticLevel >= rune.level
     }
