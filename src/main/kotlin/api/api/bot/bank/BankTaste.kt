@@ -14,12 +14,17 @@ import java.util.SplittableRandom
  * Some bots are loyal to a bank. They have a favourite among the banks near them and will walk a good way further to use
  * it, the way a player always banks at Varrock East although West is closer.
  *
+ * Some bots don't mind company. They go to their own spot even when someone is standing there, the way players crowd
+ * one booth in a busy bank.
+ *
  * @property seed The seed of the bot's tastes.
  * @property loyal Whether the bot is loyal to a bank.
+ * @property sharesBooths Whether the bot uses a booth that someone else is at.
  * @property bankTicks How much, in ticks, the bot's taste for a building can sway it.
  * @author TheLining
  */
-class BankTaste private constructor(private val seed: Long, val loyal: Boolean, val bankTicks: Double) {
+class BankTaste private constructor(private val seed: Long, val loyal: Boolean, val sharesBooths: Boolean,
+                                    val bankTicks: Double) {
 
     companion object {
 
@@ -27,6 +32,11 @@ class BankTaste private constructor(private val seed: Long, val loyal: Boolean, 
          * The share of bots that are loyal to a bank.
          */
         const val LOYAL_SHARE = 0.15
+
+        /**
+         * The share of bots that don't mind company at a booth.
+         */
+        const val SHARING_SHARE = 0.25
 
         /**
          * How much, in ticks, a loyal bot's taste for a building can sway it: about 24 seconds of running.
@@ -47,6 +57,8 @@ class BankTaste private constructor(private val seed: Long, val loyal: Boolean, 
 
         private const val LOYAL_KEY = 1L
 
+        private const val SHARING_KEY = 2L
+
         /**
          * Finds the taste of a bot.
          */
@@ -62,7 +74,7 @@ class BankTaste private constructor(private val seed: Long, val loyal: Boolean, 
             val seed = RouteHabits.mix(RouteHabits.mix(name.lowercase().hashCode().toLong() * -0x61c8864680b583ebL) xor SALT)
             val loyal = unit(seed, LOYAL_KEY) < LOYAL_SHARE
             val ticks = if (loyal) LOYAL_TICKS else TASTE_TICKS * (1.0 - 0.5 * intelligence.coerceIn(0.0, 1.0))
-            return BankTaste(seed, loyal, ticks)
+            return BankTaste(seed, loyal, unit(seed, SHARING_KEY) < SHARING_SHARE, ticks)
         }
 
         /**

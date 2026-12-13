@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
  * - **Which booth.** Its own spot, a little different from trip to trip, and the one it used last if it can.
  * - **Busy booths.** A booth that someone is standing at, as far as the bot can see, or that another bot is on its way to,
  *   is passed over for a free one. The bot looks again when it gets there, and moves to a free booth if its own was taken.
+ *   Bots that don't mind company (see [BankTaste.sharesBooths]) go to their spot anyway and stay there.
  *
  * What the bot likes only sways which bank it goes to, in ticks (see [api.bot.webwalk.plan.WebWalkPlanner.planToNearest]);
  * the web walker still finds the way there, and a trip is never counted as longer than it is.
@@ -125,7 +126,7 @@ object BankChoice {
             if (last[building.id] != null && last[building.id] != bank.id) {
                 cost += HABIT_TICKS
             }
-            cost += busyTicks(bot, bank.stand)
+            cost += busyTicks(bot, taste, bank.stand)
             ticks.merge(bank.stand, cost, ::minOf)
         }
         val least = ticks.values.min()
@@ -133,31 +134,34 @@ object BankChoice {
     }
 
     /**
-     * Finds the bank that a bot is already at, if its stand is free.
+     * Finds the bank that a bot is already at, if its stand is free or the bot doesn't mind company.
      *
      * @param bot The bot.
      * @param banks The banks it may use.
      * @param radius How close to a stand, in tiles on the same plane, is close enough.
      */
-    fun standingAt(bot: Bot, banks: List<BankDefinition>, radius: Int = 0): BankDefinition? =
-        banks.firstOrNull {
+    fun standingAt(bot: Bot, banks: List<BankDefinition>, radius: Int = 0): BankDefinition? {
+        val shares = BankTaste.of(bot).sharesBooths
+        return banks.firstOrNull {
             it.stand.z == bot.position.z && it.stand.computeLongestDistance(bot.position) <= radius &&
-                occupants(bot, it.stand) == 0
+                (shares || occupants(bot, it.stand) == 0)
         }
+    }
 
     /**
      * Looks again at a bank once the bot is there. If someone else is standing at its booth, it takes the free booth of the
-     * same building that it likes best, nearer ones first, passing over those that others are on their way to.
+     * same building that it likes best, nearer ones first, passing over those that others are on their way to. A bot
+     * that doesn't mind company stays.
      *
      * @param bot The bot, at or near the stand of [bank].
      * @param bank The bank it went to.
      * @return The bank to use, which is [bank] unless it was taken and another is free.
      */
     fun onArrival(bot: Bot, bank: BankDefinition): BankDefinition {
-        if (occupants(bot, bank.stand) == 0) {
+        val taste = BankTaste.of(bot)
+        if (taste.sharesBooths || occupants(bot, bank.stand) == 0) {
             return bank
         }
-        val taste = BankTaste.of(bot)
         val free = BankBuildings.of(bank).banks
             .filter { it.stand != bank.stand && it.questBank?.passes(bot) != false && occupants(bot, it.stand) == 0 }
         val better = (free.filter { coming(bot, it.stand) == 0 }.ifEmpty { free })
@@ -203,8 +207,8 @@ object BankChoice {
         val taste = BankTaste.of(bot)
         val random = Random()
         return banks.sortedBy {
-            BOOTH_TICKS * taste.spot(it.position) + MOOD_TICKS * random.nextDouble() + busyTicks(bot, it.position) +
-                walkTicks(bot.position, it.position)
+            BOOTH_TICKS * taste.spot(it.position) + MOOD_TICKS * random.nextDouble() +
+                busyTicks(bot, taste, it.position) + walkTicks(bot.position, it.position)
         }
     }
 
@@ -249,8 +253,8 @@ object BankChoice {
     fun log(bot: Bot, bank: BankDefinition, preferences: Map<Position, Double>?, scope: BankScope) {
         val taste = BankTaste.of(bot)
         val extra = preferences?.get(bank.stand)?.let { ", extra=%.1ft".format(it) }.orEmpty()
-        bot.log("Bank choice: building=${BankBuildings.of(bank).id}, booth=${bank.id}, loyal=${taste.loyal}$extra, " +
-                    "scope=$scope")
+        bot.log("Bank choice: building=${BankBuildings.of(bank).id}, booth=${bank.id}, loyal=${taste.loyal}, " +
+                    "shares=${taste.sharesBooths}$extra, scope=$scope")
     }
 
     /**
@@ -271,9 +275,13 @@ object BankChoice {
     }
 
     /**
-     * How much later, in ticks, a bot goes to a booth because others are at it or on their way to it.
+     * How much later, in ticks, a bot goes to a booth because others are at it or on their way to it, unless it doesn't
+     * mind company.
      */
-    private fun busyTicks(bot: Bot, stand: Position): Double {
+    private fun busyTicks(bot: Bot, taste: BankTaste, stand: Position): Double {
+        if (taste.sharesBooths) {
+            return 0.0
+        }
         val seen = if (stand.isWithinDistance(bot.position, Position.VIEWING_DISTANCE)) occupants(bot, stand) else 0
         return OCCUPIED_TICKS * seen + CLAIMED_TICKS * coming(bot, stand)
     }
