@@ -88,7 +88,8 @@ public final class LoggingConfigurationFactory extends ConfigurationFactory {
         }
 
         // Build console appenders.
-        var outputType = Luna.settings().logging().outputType();
+        var logging = Luna.settings().logging();
+        var outputType = logging.outputType();
         if (outputType == OutputType.OUT) {
             builder.add(builder.newAppender("console", "Console").addAttribute("target", Target.SYSTEM_OUT)
                     .addAttribute("direct", true).add(getPatternLayout(builder)).add(getLevelRangeFilter(builder, "FATAL", "TRACE")));
@@ -104,7 +105,8 @@ public final class LoggingConfigurationFactory extends ConfigurationFactory {
 
         // Build file appenders.
         var newFileLogs = EnumSet.noneOf(FileOutputType.class);
-        var activeFileLogs = Luna.settings().logging().activeFileLogs();
+        var activeFileLogs = logging.activeFileLogs();
+        boolean botCommunication = logging.botCommunicationEnabled(Luna.settings().game().betaMode());
         for (var type : FileOutputType.values()) {
             if (type == FileOutputType.CONSOLE_OUT && outputType == OutputType.ERR) {
                 continue;
@@ -112,11 +114,29 @@ public final class LoggingConfigurationFactory extends ConfigurationFactory {
             if (type == FileOutputType.CONSOLE_ERR && outputType == OutputType.OUT) {
                 continue;
             }
-            if (activeFileLogs.contains(type)) {
+            boolean enabled = type == FileOutputType.BOT_COMMUNICATION ? botCommunication : activeFileLogs.contains(type);
+            if (enabled) {
                 var fileName = type.getFileName();
-                var fileAppender = builder.newAppender(fileName, "RandomAccessFile")
-                        .addAttribute("fileName", "./data/logs/" + fileName + ".txt")
+                String filePath = "./data/logs/" + fileName;
+                boolean rolling = switch (type) {
+                    case CONSOLE_OUT, CONSOLE_ERR, CHAT, BOT_COMMUNICATION, PRIVATE_MESSAGE, ITEM_ACQUISITION -> true;
+                    default -> false;
+                };
+                var fileAppender = builder.newAppender(fileName, rolling ? "RollingRandomAccessFile" : "RandomAccessFile")
+                        .addAttribute("fileName", filePath + ".txt")
                         .addAttribute("ignoreExceptions", false);
+                if (rolling) {
+                    var strategy = builder.newComponent("DefaultRolloverStrategy");
+                    if (type == FileOutputType.CHAT || type == FileOutputType.PRIVATE_MESSAGE) {
+                        strategy.addAttribute("fileIndex", "nomax");
+                    } else {
+                        strategy.addAttribute("max", 8);
+                    }
+                    fileAppender.addAttribute("filePattern", filePath + ".%i.txt.gz")
+                            .addComponent(builder.newComponent("SizeBasedTriggeringPolicy")
+                                    .addAttribute("size", "64 MB"))
+                            .addComponent(strategy);
+                }
                 if (outputType == OutputType.MIXED) {
                     if (type == FileOutputType.CONSOLE_OUT) {
                         fileAppender.add(getLevelRangeFilter(builder, "INFO", "TRACE"));
@@ -163,9 +183,17 @@ public final class LoggingConfigurationFactory extends ConfigurationFactory {
         }
         builder.add(rootLogger);
 
+        if (!newFileLogs.contains(FileOutputType.BOT_COMMUNICATION)) {
+            builder.add(builder.newLogger(FileOutputType.BOT_COMMUNICATION.getLoggerName(), Level.OFF)
+                    .addAttribute("additivity", false));
+        }
+
         // Create and configure file loggers.
         for (var type : newFileLogs) {
             var logger = builder.newLogger(type.getLoggerName(), type.name());
+            if (type == FileOutputType.BOT_COMMUNICATION) {
+                logger.addAttribute("additivity", false);
+            }
             String queueName = type.getFileName() + "_queue";
             builder.add(builder.newAppender(queueName, "LunaQueue")
                     .addAttribute("audit", type == FileOutputType.ITEM_ACQUISITION)

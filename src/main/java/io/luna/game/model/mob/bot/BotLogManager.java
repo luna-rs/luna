@@ -1,5 +1,7 @@
 package io.luna.game.model.mob.bot;
 
+import io.luna.game.model.mob.Player;
+import io.luna.util.logging.LoggingSettings.FileOutputType;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -30,6 +32,17 @@ import static java.util.Objects.requireNonNullElse;
  * @author TheLining
  */
 public final class BotLogManager {
+
+    /**
+     * Identifies the channel used to send a bot message.
+     *
+     * @author lare96
+     */
+    public enum CommunicationType {
+        GENERIC,
+        CHAT,
+        PM
+    }
 
     /**
      * Maximum persistent log size for an individual bot. MB uses decimal units (1 MB = 1,000,000 bytes).
@@ -175,6 +188,11 @@ public final class BotLogManager {
     private static final Logger logger = LogManager.getLogger();
 
     /**
+     * Optional rolling file for messages sent by bots.
+     */
+    private static final Logger communicationLogger = FileOutputType.BOT_COMMUNICATION.getLogger();
+
+    /**
      * The maximum number of recent log entries retained in memory.
      */
     private static final int BUFFER_CAPACITY = 100;
@@ -214,6 +232,24 @@ public final class BotLogManager {
                 bot.getUsername().toLowerCase() + ".txt");
         fileWriter = new BotLogFileWriter(path, task -> bot.getService().submit(task));
         buffer = new ConcurrentLinkedQueue<>();
+    }
+
+    /**
+     * Records a sent message in the opt-in bot communication file.
+     *
+     * @param type The channel through which the bot sent the message.
+     * @param text The text sent by the bot.
+     * @param recipient The recipient of a directed message, or null for public chat.
+     */
+    public void logCommunication(CommunicationType type, String text, Player recipient) {
+        var level = FileOutputType.BOT_COMMUNICATION.getLevel();
+        if (level == null || !communicationLogger.isEnabled(level)) return;
+
+        if (recipient == null) {
+            communicationLogger.log(level, "[{}] {}: {}", type, bot.getUsername(), text);
+        } else {
+            communicationLogger.log(level, "[{}] {} --> {}: {}", type, bot.getUsername(), recipient.getUsername(), text);
+        }
     }
 
     /**
