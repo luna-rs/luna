@@ -11,6 +11,8 @@ services:
     ports:
       - "43594:43594/tcp"
 
+    restart: unless-stopped
+
     volumes:
       - ./data:/opt/luna/data
 
