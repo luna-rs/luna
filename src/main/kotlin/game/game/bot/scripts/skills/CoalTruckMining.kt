@@ -108,8 +108,7 @@ internal class CoalTruckMining(
         if (!valid()) return@withTimeoutOrNull false
         val bank = handler.webWalkToNearestBank(fallback = false) ?: return@withTimeoutOrNull false
         if (!valid()) return@withTimeoutOrNull false
-        if (!bot.bank.isOpen && (!handler.interactions.interact(2, bank) { valid() } ||
-            !waitFor(5.seconds) { bot.bank.isOpen })) return@withTimeoutOrNull false
+        if (!bot.bank.isOpen && !handler.banking.open(bank) { valid() }) return@withTimeoutOrNull false
         if (!handler.banking.depositInventory(Pickaxe.ID_TO_PICKAXE.keys)) return@withTimeoutOrNull false
         valid() && coal() == 0 && !bot.inventory.isFull
     } == true

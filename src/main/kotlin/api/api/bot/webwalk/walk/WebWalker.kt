@@ -2,9 +2,12 @@ package api.bot.webwalk.walk
 
 import api.bot.Suspendable.delay
 import api.bot.action.BotRoadDanger
+import api.bot.bank.BankChoice
+import api.bot.bank.BankScope
 import api.bot.webwalk.plan.AvoidedGround
 import api.bot.webwalk.data.WebWalkDataException
 import api.bot.webwalk.data.WebWalkLoader
+import api.bot.webwalk.model.BankDefinition
 import api.bot.webwalk.model.EdgeType
 import api.bot.webwalk.model.WebWalkGraph
 import api.bot.webwalk.plan.BankAccess
@@ -75,6 +78,23 @@ object WebWalker {
     private fun missingData(): String? =
         if (Files.exists(DIRECTORY.resolve(WebWalkLoader.WALK_GRAPH))) null
         else "The web-walker data is missing. Start the server with bots enabled to generate it."
+
+    /**
+     * The banks of the web, or none while its files are missing. [BankChoice] chooses among them.
+     */
+    fun banks(): List<BankDefinition> {
+        if (!banksLoaded) {
+            if (missingData() != null) return emptyList()
+            banksLoaded = true
+        }
+        return graph.banks
+    }
+
+    /**
+     * Whether the files of the web were found, so that [banks] doesn't look for them again.
+     */
+    @Volatile
+    private var banksLoaded = false
 
     /**
      * The planner, which is made the first time that it is needed. It reads the web and the collision of the world, and is
@@ -183,12 +203,16 @@ object WebWalker {
      * @param random Where the variation of the route comes from.
      * @return The trip, or `null` if the bot can't get to a bank.
      */
-    fun planToNearestBank(bot: Bot, random: Random = Random()): WebWalkPlan? =
-        planner.planToNearestBank(bot.position,
-                                  BotCapabilities.snapshot(bot, graph.teleports),
-                                  bot.personality.intelligence,
-                                  random,
-                                  habits = habitsOf(bot))
+    fun planToNearestBank(bot: Bot, random: Random = Random()): WebWalkPlan? {
+        val banks = BankChoice.candidates(bot, BankScope.Anywhere)
+        return planner.planToNearestBank(bot.position,
+                                         BotCapabilities.snapshot(bot, graph.teleports),
+                                         bot.personality.intelligence,
+                                         random,
+                                         habits = habitsOf(bot),
+                                         banks = banks,
+                                         preferences = BankChoice.preferences(bot, banks))
+    }
 
     /**
      * Plans a trip for a bot, without taking it, on the pool of the planner. Must be called on the game thread, because the
@@ -248,9 +272,11 @@ object WebWalker {
         val expected = expected(bot, destination, carried, tiers[BankAccess.ALL])
         val intelligence = bot.personality.intelligence
         val habits = habitsOf(bot)
-        val inputs = listOf(start, destination, bank, carried, tiers, view, intelligence, expected, habits)
+        val banks = if (tiers.isEmpty()) emptyMap() else
+            BankChoice.preferences(bot, BankChoice.candidates(bot, BankScope.Anywhere))
+        val inputs = listOf(start, destination, bank, carried, tiers, view, intelligence, expected, habits, banks)
         return enqueuePlan(bot, tripPlan, inputs, forWalk, random) {
-            trips.plan(start, destination, carried, tiers, view, intelligence, random ?: Random(), expected, habits)
+            trips.plan(start, destination, carried, tiers, view, intelligence, random ?: Random(), expected, habits, banks)
         }
     }
 
@@ -318,16 +344,24 @@ object WebWalker {
      * code that has to run on the game thread should continue on [io.luna.game.GameService.gameExecutor].
      */
     fun planToNearestBankAsync(bot: Bot, random: Random? = null): CompletableFuture<WebWalkPlan?> =
-        planToNearestBankAsync(bot, random, forWalk = false)
+        planToBankAsync(bot, BankChoice.candidates(bot, BankScope.Anywhere), random, forWalk = false)
 
-    private fun planToNearestBankAsync(bot: Bot, random: Random?, forWalk: Boolean): CompletableFuture<WebWalkPlan?> {
+    /**
+     * Plans a trip to the bank that a bot would choose among some banks (see [BankChoice]), on the pool of the planner.
+     * Must be called on the game thread, because what the bot likes is read from it and the banks around it as they are now.
+     */
+    private fun planToBankAsync(bot: Bot, banks: List<BankDefinition>, random: Random?, forWalk: Boolean,
+                                preferences: Map<Position, Double> = BankChoice.preferences(bot, banks)):
+        CompletableFuture<WebWalkPlan?> {
         val planner = planner
         val start = bot.position
         val snapshot = BotCapabilities.snapshot(bot, graph.teleports)
         val intelligence = bot.personality.intelligence
         val habits = habitsOf(bot)
-        return enqueuePlan(bot, nearestBankPlan, listOf(start, snapshot, intelligence, habits), forWalk, random) {
-            planner.planToNearestBank(start, snapshot, intelligence, random ?: Random(), habits = habits)
+        val inputs = listOf(start, snapshot, intelligence, habits, banks.map { it.id }, preferences)
+        return enqueuePlan(bot, nearestBankPlan, inputs, forWalk, random) {
+            planner.planToNearestBank(start, snapshot, intelligence, random ?: Random(), habits = habits, banks = banks,
+                                      preferences = preferences)
         }
     }
 
@@ -436,15 +470,38 @@ object WebWalker {
     suspend fun webWalkToNearestBank(bot: Bot,
                                      radius: Int = 0,
                                      attempts: Int = 1,
-                                     fallback: Boolean = true): WebWalkResult {
+                                     fallback: Boolean = true): WebWalkResult =
+        webWalkToBank(bot, BankScope.Anywhere, radius, attempts, fallback)
+
+    /**
+     * Walks a bot to the bank it chooses among those of [scope] (see [BankChoice]), as [webWalkToNearestBank] does. Returns at
+     * once if the bot is at a free bank of the scope already. Once there, the bot moves to a free booth of the same bank if
+     * someone else is at its own.
+     *
+     * @param bot The bot.
+     * @param scope Which banks it may use.
+     * @param radius How close to the tile in front of a booth, in tiles on the same plane, is close enough.
+     * @param attempts How many times to try, which is at least 1. A new attempt chooses again.
+     * @param fallback Whether to allow recovery after at least two attempts, to the last planned bank stand.
+     * @return How it went, which is that of the last attempt. [WebWalkResult.bank] is the bank that was walked to.
+     */
+    suspend fun webWalkToBank(bot: Bot,
+                              scope: BankScope,
+                              radius: Int = 0,
+                              attempts: Int = 1,
+                              fallback: Boolean = true): WebWalkResult {
         require(attempts >= 1) { "attempts must be at least 1, was $attempts" }
         missingData()?.let { return WebWalkResult(false, it) }
-        graph.banks.firstOrNull { isWithin(bot.position, it.stand, radius) && it.questBank?.passes(bot) != false }?.let {
+        val banks = BankChoice.candidates(bot, scope)
+        if (banks.isEmpty()) {
+            return WebWalkResult(false, "No bank of $scope is in the web.", failure = WebWalkFailure.NO_ROUTE)
+        }
+        BankChoice.standingAt(bot, banks, radius)?.let {
             supersedeWalk(bot)
             return WebWalkResult(true, "Already at a bank.", bank = it)
         }
-        return withAttempts(bot, attempts, fallback = fallback, radius = radius) {
-            walkToNearestBankOnce(bot, radius, this)
+        return withAttempts(bot, attempts, fallback = fallback, radius = radius, goal = nearestBankPlan to scope) {
+            walkToBankOnce(bot, banks, scope, radius, this)
         }
     }
 
@@ -602,12 +659,19 @@ object WebWalker {
             return walkCarried(bot, destination, radius, "the bank is unavailable", intent)
         }
         bot.log("WebWalk: going by the bank ${trip.bank.id} (${trip.access}), ${compare(trip)}.")
-        val toBank = follow(bot, trip.toBank, trip.bank.stand, 0)
+        BankChoice.log(bot, trip.bank, null, BankScope.Anywhere)
+        BankChoice.claim(bot, trip.bank)
+        val reached = follow(bot, trip.toBank, trip.bank.stand, 0)
+        intent.ensureCurrent()
+        if (reached.failure == WebWalkFailure.INTERRUPTED) return reached
+        val toBank = if (reached.success) settle(bot, trip.bank, 0, intent, reached) else reached
         intent.ensureCurrent()
         if (toBank.failure == WebWalkFailure.INTERRUPTED) return toBank
         if (!toBank.success) {
+            BankChoice.release(bot)
             return walkCarried(bot, destination, radius, "could not get to the bank: ${toBank.message}", intent)
         }
+        val bank = toBank.bank ?: trip.bank
 
         // The trip from the bank is planned again, with the bot and its bank as they are now, before anything is withdrawn.
         val fromBank = try {
@@ -623,6 +687,7 @@ object WebWalker {
         val withdrawal = fromBank.withdrawal
         if (withdrawal == null) {
             bot.log("WebWalk: the trip from the bank needs nothing from it, so the bank isn't opened.")
+            BankChoice.release(bot)
             return follow(bot, fromBank.plan, destination, radius)
         }
         val items = fromBank.items ?: return walkCarried(bot, destination, radius,
@@ -630,9 +695,11 @@ object WebWalker {
                                                          intent)
 
         val handler = bot.actionHandler
-        if (!BankWithdrawal.openBank(bot, handler, trip.bank)) {
+        if (!BankWithdrawal.openBank(bot, handler, bank)) {
+            BankChoice.release(bot)
             return walkCarried(bot, destination, radius, "could not open the bank", intent)
         }
+        BankChoice.used(bot, bank)
         val withdrawn = BankWithdrawal.withdraw(bot, handler, items)
         handler.widgets.clickCloseInterface()
         bot.log("WebWalk: withdrew ${withdrawn.joinToString { "${it.amount} x ${itemName(it.id)}" }}.")
@@ -690,9 +757,12 @@ object WebWalker {
      * @param radius How close to the tile in front of the booth, in tiles on the same plane, is close enough.
      * @return How it went.
      */
-    private suspend fun walkToNearestBankOnce(bot: Bot, radius: Int, intent: WalkIntent): WebWalkResult {
+    private suspend fun walkToBankOnce(bot: Bot, banks: List<BankDefinition>, scope: BankScope, radius: Int,
+                                       intent: WalkIntent): WebWalkResult {
+        val preferences = BankChoice.preferences(bot, banks)
+        BankChoice.intend(bot, banks, preferences)
         val plan = try {
-            planToNearestBankAsync(bot, random = null, forWalk = true).await().also { intent.ensureCurrent() }
+            planToBankAsync(bot, banks, random = null, forWalk = true, preferences).await().also { intent.ensureCurrent() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -701,15 +771,54 @@ object WebWalker {
         } ?: return WebWalkResult(false, "No trip from ${bot.position} to a bank.", failure = WebWalkFailure.NO_ROUTE)
 
         val end = plan.destination ?: bot.position
-        val bank = graph.banks.firstOrNull { it.stand == end && it.questBank?.passes(bot) != false }
+        val bank = banks.firstOrNull { it.stand == end && it.questBank?.passes(bot) != false }
             ?: return WebWalkResult(false,
                                     "No accessible bank at $end.",
                                     plan)
+        BankChoice.log(bot, bank, preferences, scope)
+        BankChoice.claim(bot, bank)
         val result = follow(bot, plan, bank.stand, radius)
         if (result.success && bank.questBank?.passes(bot) == false) {
             return WebWalkResult(false, "The bank at $end is unavailable.", plan)
         }
-        return result.copy(bank = bank)
+        if (!result.success) {
+            return result.copy(bank = bank)
+        }
+        return settle(bot, bank, radius, intent, result)
+    }
+
+    /**
+     * Looks again at a bank once a bot has walked to it, and moves it to a free booth of the same bank if someone else is
+     * standing at its own (see [BankChoice.onArrival]).
+     *
+     * @param bot The bot, at the stand of [bank].
+     * @param bank The bank it walked to.
+     * @param radius How close to the stand is close enough.
+     * @param intent The walk.
+     * @param arrived How the walk to [bank] went.
+     * @return How it went, with the bank the bot is at.
+     */
+    private suspend fun settle(bot: Bot, bank: BankDefinition, radius: Int, intent: WalkIntent,
+                               arrived: WebWalkResult, looks: Int = 2): WebWalkResult {
+        val free = BankChoice.onArrival(bot, bank)
+        if (free === bank || looks <= 0) {
+            return arrived.copy(bank = bank)
+        }
+        BankChoice.claim(bot, free)
+        val plan = try {
+            planAsync(bot, free.stand, random = null, forWalk = true).await().also { intent.ensureCurrent() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        val moved = plan?.let { follow(bot, it, free.stand, radius) }
+        return when {
+            // Someone may have got to the free booth first, so the bot looks once more.
+            moved?.success == true -> settle(bot, free, radius, intent, moved, looks - 1)
+            isWithin(bot.position, bank.stand, radius) -> arrived.copy(bank = bank).also { BankChoice.claim(bot, bank) }
+            else -> (moved ?: arrived).copy(bank = free)
+        }
     }
 
     /**

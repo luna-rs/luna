@@ -322,8 +322,7 @@ class EctofuntusBotScript(
      */
     private suspend fun bank(plan: List<Item>): Boolean {
         val bank = handler.webWalkToNearestBank(fallback = false) ?: return false
-        if (!valid() || !handler.interactions.interact(2, bank) { valid() } ||
-            !waitFor(5.seconds) { bot.bank.isOpen } || !handler.banking.depositInventory()) return false
+        if (!valid() || !handler.banking.open(bank) { valid() } || !handler.banking.depositInventory()) return false
         if (!handler.widgets.clickButton(5292, 5387) ||
             !waitFor(5.seconds) { bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE) == 0 }) return false
         for (item in plan) {

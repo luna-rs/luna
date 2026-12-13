@@ -926,8 +926,7 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
         BlastFurnaceCrew.refresh(bot, this, travelling = true)
         val bank = handler.webWalkToNearestBank(fallback = false) ?: return false
         if ((!ending && System.currentTimeMillis() >= deadline) || bot.inWilderness() || !isActionSafe()) return false
-        if (!handler.interactions.interact(2, bank) || !waitFor(5.seconds) { bot.bank.isOpen } ||
-            !handler.banking.depositInventory()) return false
+        if (!handler.banking.open(bank) || !handler.banking.depositInventory()) return false
         for (item in plan) if (!handler.banking.withdrawUnnoted(item)) return false
         return handler.widgets.clickCloseInterface() && bot.inventory.containsAll(plan)
     }

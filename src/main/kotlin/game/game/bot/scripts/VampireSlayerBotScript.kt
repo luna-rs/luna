@@ -136,7 +136,7 @@ class VampireSlayerBotScript(bot: Bot, private val data: VampireSlayerData = Vam
         if (needed.isEmpty() && BossFood.carriedHealing(bot, food) >= food.requiredHealing) return true
         if (!bot.bank.isOpen) {
             val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            if (!handler.interactions.interact(if (bank is Npc) 2 else 1, bank) || !await { bot.bank.isOpen }) return false
+            if (!handler.banking.open(bank)) return false
         }
         return try {
             handler.banking.withdrawAll(needed) && BossFood.withdraw(bot, food)
