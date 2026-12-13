@@ -5,6 +5,7 @@ import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.productionBatch
 import api.predef.*
 import com.google.gson.JsonObject
+import engine.bot.coordinator.skill.RunecraftingScriptFactory
 import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
 import game.skill.runecrafting.equipTiara.Tiara
@@ -96,6 +97,10 @@ class BindTiaraBotScript(bot: Bot, val altar: Altar, duration: Duration) :
 
     override suspend fun onExecuteInZone(): Boolean {
         if (!productionReady(hasMaterials(), levelEligible())) return true
+        if (productionPlan?.let { RunecraftingScriptFactory.canBindForOrder(bot, it) } == false) {
+            stop()
+            return true
+        }
         val altarObject = world.locator.findObjects(altar.zone.area.centerPosition, altar.zone.area.tileRadius) {
             it.id == rune.insideAltarObject
         }.firstOrNull()

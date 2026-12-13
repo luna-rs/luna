@@ -21,6 +21,7 @@ import game.bot.scripts.skills.CraftRuneBotScript
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
 import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
+import game.skill.runecrafting.equipTiara.Tiara
 import game.skill.fletching.attachArrow.Arrow
 import game.skill.woodcutting.Woodcutting
 import game.skill.woodcutting.cutTree.Axe
@@ -446,8 +447,9 @@ object BotProductionPlanner {
         val prices = HashMap<Int, Long>()
         val runecrafting = skill == SKILL_RUNECRAFTING
         val fundedRunecrafting = runecrafting && merchantOutput != null && directOnly && !training
+        val fundedBinding = fundedRunecrafting && keyPrefix?.startsWith(RunecraftingScriptFactory.BIND_TIARA_KEY) == true
         val bankedRunecrafting = runecrafting && training
-        val operationLimit = if (production) ProductionEconomics.MAX_PRODUCTION_OPERATIONS
+        val operationLimit = if (production || fundedBinding) ProductionEconomics.MAX_PRODUCTION_OPERATIONS
             else ProductionEconomics.operationLimit(skill, training)
         val workMillis = minOf(duration.inWholeMilliseconds, deadlineLimit - now)
         val runeSources = HashMap<Int, RuneSupply?>()
@@ -553,7 +555,7 @@ object BotProductionPlanner {
                 }
             } else if (path.stages.size == 1) {
                 val load = batchCapacity(recipe, inventorySize)
-                if (bankedRunecrafting) workCapacity(recipe, load, workMillis, operationLimit) else load
+                if (bankedRunecrafting || fundedBinding) workCapacity(recipe, load, workMillis, operationLimit) else load
             } else {
                 // A chain can bank between operations and stages. No single native operation can exceed one load.
                 if (path.stages.any { batchCapacity(it.recipe, inventorySize) == 0 }) 0
@@ -653,7 +655,8 @@ object BotProductionPlanner {
                     val shop = source(id)?.takeIf { it.maximumUnitPrice <= limit }?.quantity ?: 0
                     val available = if (reserved > 0) onHand else onHand + shop +
                         direct(id).filter { it.first <= limit }.sumOf { it.second.toLong() }
-                    requested = minOf(requested, (available / amount).coerceAtMost(100L).toInt())
+                    val supplyLimit = if (fundedBinding) operationLimit.toLong() else 100L
+                    requested = minOf(requested, (available / amount).coerceAtMost(supplyLimit).toInt())
                 }
                 if (recipe.tools.any { (stock[it] ?: 0L) < 1 && source(it) == null && direct(it).isEmpty() })
                     return@mapNotNull null
@@ -855,7 +858,13 @@ object BotProductionPlanner {
         val goal = plan.stockGoal ?: return null
         if (plan.completedOperations < 1 || plan.remainingOperations != 0 || plan.hasNextStage()) return null
         val missing = ProductionCoordinator.deficit(bot, goal)
-        if (missing < 1) return null
+        if (missing < 1) {
+            if (!ProductionEconomics.isTiaraBinding(plan.recipe) || duration <= Duration.ZERO ||
+                plan.deadline <= System.currentTimeMillis()) return null
+            val altar = Tiara.BOT_BINDABLE_ALTARS.firstOrNull { it.tiara == goal.itemId } ?: return null
+            return RunecraftingScriptFactory.fundedTiaraScript(bot, duration, altar,
+                plan.remainingSessionCoins, plan.deadline)
+        }
         val skill = plan.goalSkill
         return select(bot, skill, bot.skill(skill).staticLevel, training = false, duration = duration,
             maximumCoinsLimit = plan.remainingSessionCoins, deadlineLimit = plan.deadline,
@@ -1158,7 +1167,7 @@ object BotProductionPlanner {
         "pottery" -> if (recipe.key.endsWith(":FIRE")) 3.0 else 2.0
         "cut-log" -> 3.0
         "arrow" -> 3.0 / game.skill.fletching.attachArrow.Arrow.SET_AMOUNT
-        "soft-clay", "assemble", "dough", "cut-food", "identify", "runecraft" -> 1.0
+        "soft-clay", "assemble", "dough", "cut-food", "identify", "runecraft", "bind-tiara" -> 1.0
         "tan" -> 1.0 / 27
         "enchant" -> 3.0
         "charge-orb", "superheat" -> 5.0

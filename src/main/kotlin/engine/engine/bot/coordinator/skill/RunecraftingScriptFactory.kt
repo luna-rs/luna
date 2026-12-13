@@ -11,6 +11,7 @@ import api.bot.script.VoidBotScript
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
 import api.predef.*
+import api.predef.ext.totalItemAmount
 import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.controllers.Controllers.inWilderness
@@ -20,6 +21,7 @@ import game.bot.scripts.skills.CraftRuneBotScript.Companion.RUNE_ESSENCE
 import game.player.item.consume.food.Food
 import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
+import game.skill.runecrafting.equipTiara.Tiara
 import io.luna.game.model.mob.bot.Bot
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -114,10 +116,61 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
      */
     internal fun getBindTiaraScript(bot: Bot, mode: ProductionMode, duration: Duration,
                                     deficits: Map<Int, Int>): InventoryBotScript? {
-        if (mode != ProductionMode.PRODUCTION || Altar.entries.none { it.tiara in deficits }) return null
-        return BotProductionPlanner.select(bot, skillId, bot.runecrafting.staticLevel, training = false,
-            duration = duration, keyPrefix = BIND_TIARA_KEY, mode = mode, outputDeficits = deficits)
+        val orders = tiaraOrders(bot)
+        if (mode == ProductionMode.PRODUCTION) {
+            val personal = deficits.filterKeys { id -> Tiara.BOT_BINDABLE_ALTARS.any { it.tiara == id } }
+                .toMutableMap()
+            for ((altar, _) in orders) {
+                if (ProductionCoordinator.stockAmount(bot, altar.tiara) == 0L) personal.putIfAbsent(altar.tiara, 1)
+            }
+            if (personal.isNotEmpty()) {
+                BotProductionPlanner.select(bot, skillId, bot.runecrafting.staticLevel, training = false,
+                    duration = duration, keyPrefix = BIND_TIARA_KEY, mode = mode, outputDeficits = personal)
+                    ?.let { return it }
+            }
+        }
+        return planFundedTiara(bot, duration, orders)
     }
+
+    /**
+     * Quotes surplus only after the bot owns its working tiara. The planner reserves the funded output.
+     */
+    internal fun fundedTiaraScript(bot: Bot, duration: Duration, altar: Altar, maximumCoins: Long,
+                                  deadline: Long): InventoryBotScript? =
+        planFundedTiara(bot, duration, tiaraOrders(bot, altar), maximumCoins, deadline)
+
+    private fun planFundedTiara(bot: Bot, duration: Duration, orders: List<Pair<Altar, Int>>,
+                                maximumCoins: Long = Long.MAX_VALUE, deadline: Long = Long.MAX_VALUE): InventoryBotScript? =
+        orders.asSequence()
+            .filter { (altar, _) -> bot.totalItemAmount(altar.tiara) > 0 }
+            .take(MAX_PLANS)
+            .firstNotNullOfOrNull { (altar, _) ->
+                BotProductionPlanner.select(bot, skillId, bot.runecrafting.staticLevel, training = false,
+                    duration = duration, keyPrefix = "${BIND_TIARA_KEY}${altar.name}", merchantOutput = altar.tiara, directOnly = true,
+                    maximumCoinsLimit = maximumCoins, deadlineLimit = deadline, mode = ProductionMode.PROFIT)
+            }
+
+    /**
+     * Checks that another binding still has a buyer after accounting for the bot's existing surplus.
+     */
+    internal fun canBindForOrder(bot: Bot, plan: ProductionPlan): Boolean {
+        val guard = plan.saleGuard ?: return true
+        val owned = bot.totalItemAmount(guard.itemId)
+        return owned > 0 && NativeOutputDemand.depth(bot, guard.itemId, excluding = guard.identity).any {
+            it.quantity > owned - 1 && it.unitPrice.toLong() >= guard.minimumPrice
+        }
+    }
+
+    private fun tiaraOrders(bot: Bot, onlyAltar: Altar? = null): List<Pair<Altar, Int>> =
+        Tiara.BOT_BINDABLE_ALTARS.mapNotNull { altar ->
+            if (onlyAltar != null && altar != onlyAltar || bot.recentEscape?.avoids(altar.zone) == true)
+                return@mapNotNull null
+            val level = CraftableRune.ALTAR_TO_RUNE.getValue(altar).level
+            if (minOf(bot.runecrafting.level, bot.runecrafting.staticLevel) < level) return@mapNotNull null
+            val surplus = (bot.totalItemAmount(altar.tiara) - 1).coerceAtLeast(0)
+            val missing = ProductionCoordinator.orderedQuantity(bot, altar.tiara) - surplus
+            if (missing > 0) altar to missing else null
+        }.sortedByDescending { it.second }
 
     internal fun getAimScript(bot: Bot, duration: Duration, stock: BotProductionPlanner.AimStock): CraftRuneBotScript? =
         choose(bot, bot.runecrafting.staticLevel, true, duration, aimStock = stock)
