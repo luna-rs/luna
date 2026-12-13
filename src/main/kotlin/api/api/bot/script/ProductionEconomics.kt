@@ -2,7 +2,9 @@ package api.bot.script
 
 import api.predef.SKILL_MAGIC
 import api.predef.SKILL_RUNECRAFTING
+import engine.bot.coordinator.skill.RunecraftingScriptFactory.BIND_TIARA_KEY
 import engine.bot.economy.BotProductionMetrics.Reason
+import game.skill.runecrafting.equipTiara.Tiara
 import kotlin.math.ceil
 
 /**
@@ -65,6 +67,13 @@ object ProductionEconomics {
 
     internal const val MAX_HIGH_ALCHEMY_OPERATIONS = 500
 
+    internal fun isTiaraBinding(recipe: ProductionRecipe): Boolean {
+        if (recipe.skill != SKILL_RUNECRAFTING || !recipe.key.startsWith(BIND_TIARA_KEY)) return false
+        val altar = Tiara.BOT_BINDABLE_ALTARS.firstOrNull { recipe.key == "$BIND_TIARA_KEY${it.name}" } ?: return false
+        return recipe.products == mapOf(altar.tiara to 1) &&
+            recipe.materials == mapOf(Tiara.PLAIN to 1, altar.talisman to 1) && recipe.tools.isEmpty()
+    }
+
     internal fun isHighAlchemy(recipe: ProductionRecipe): Boolean {
         val id = recipe.key.substringAfter("alchemy:HIGH:", "").toIntOrNull() ?: return false
         return recipe.key == "alchemy:HIGH:$id" && recipe.skill == SKILL_MAGIC &&
@@ -75,7 +84,11 @@ object ProductionEconomics {
         if (training && skill == SKILL_RUNECRAFTING) MAX_RUNECRAFTING_TRAINING_OPERATIONS else MAX_OPERATIONS
 
     internal fun operationLimit(recipe: ProductionRecipe, training: Boolean): Int =
-        if (isHighAlchemy(recipe)) MAX_HIGH_ALCHEMY_OPERATIONS else operationLimit(recipe.skill, training)
+        when {
+            isHighAlchemy(recipe) -> MAX_HIGH_ALCHEMY_OPERATIONS
+            isTiaraBinding(recipe) -> MAX_PRODUCTION_OPERATIONS
+            else -> operationLimit(recipe.skill, training)
+        }
 
     /**
      * The affordable complete recipe basket and its immutable per-unit purchase ceilings.

@@ -40,7 +40,7 @@ class ProductionPlan(
     currentStageIndex: Int = 0,
     personalUsePrices: Map<Int, Long> = emptyMap(),
     stageRatios: List<Int>? = null,
-    val saleGuard: ProductionSaleGuard? = null,
+    saleGuard: ProductionSaleGuard? = null,
     val singlePurchaseBatch: Boolean = false,
     val refillVials: Boolean = false,
     val fixedTrainingBatch: Boolean = false,
@@ -52,6 +52,10 @@ class ProductionPlan(
     val priorSessionSpent: Long = 0L,
     val fundedRune: Boolean = false
 ) {
+    var saleGuard = saleGuard
+        private set
+    internal val tiaraSale = saleGuard != null && ProductionEconomics.isTiaraBinding(recipe)
+
     val recipes = (listOf(recipe) + continuationRecipes).map { native -> native.copy(
         materials = native.materials.toMap(), tools = native.tools.toSet(), products = native.products.toMap(),
         zeroValueByproducts = native.zeroValueByproducts.toSet()) }
@@ -92,6 +96,7 @@ class ProductionPlan(
         require(stockGoal == null || mode == ProductionMode.PRODUCTION)
         val operationLimit = when {
             mode == ProductionMode.PRODUCTION -> ProductionEconomics.MAX_PRODUCTION_OPERATIONS
+            recipes.last().let(ProductionEconomics::isTiaraBinding) -> ProductionEconomics.MAX_PRODUCTION_OPERATIONS
             recipes.singleOrNull()?.let(ProductionEconomics::isHighAlchemy) == true ->
                 ProductionEconomics.MAX_HIGH_ALCHEMY_OPERATIONS
             else -> ProductionEconomics.operationLimit(goalSkill, training)
@@ -171,8 +176,8 @@ class ProductionPlan(
      * Keeps a useful complete partial batch after the normal purchase routes have been exhausted.
      */
     internal fun useOwnedProductionBatch(owned: (Int) -> Long, coins: Long): Boolean {
-        if (mode != ProductionMode.PRODUCTION && !fundedRune || currentStageIndex != 0 || completedOperations != 0)
-            return false
+        if (mode != ProductionMode.PRODUCTION && !fundedRune && !tiaraSale) return false
+        if (currentStageIndex != 0 || completedOperations != 0) return false
         val unit = ProductionChainEconomics.aggregate(recipes.mapIndexed { index, native ->
             ProductionStage(native, ratios[index], mode)
         }) ?: return false
@@ -188,6 +193,7 @@ class ProductionPlan(
     private fun limitUnstartedBatch(usable: Int) {
         require(currentStageIndex == 0 && completedOperations == 0 && usable in 1..operations)
         if (usable == operations) return
+        if (tiaraSale) saleGuard = saleGuard?.let { it.copy(batchCost = it.costFor(usable, operations)) }
         operations = usable
         stages = stages.mapIndexed { index, stage -> stage.copy(operations = ratios[index] * usable) }
         targetCache = null
@@ -232,8 +238,9 @@ class ProductionPlan(
     fun recordProduction(amount: Int, guardedOutput: Int = 0) {
         require(amount >= 0 && guardedOutput >= 0)
         completedOperations = minOf(currentStageOperations.toLong(), completedOperations.toLong() + amount).toInt()
-        if (saleGuard != null && !hasNextStage()) {
-            val maximum = completedOperations.toLong() * recipe.products.getValue(saleGuard.itemId)
+        val guard = saleGuard
+        if (guard != null && !hasNextStage()) {
+            val maximum = completedOperations.toLong() * recipe.products.getValue(guard.itemId)
             guardedOutputProduced = (guardedOutputProduced.toLong() + guardedOutput)
                 .coerceAtMost(minOf(maximum, Int.MAX_VALUE.toLong())).toInt()
         }

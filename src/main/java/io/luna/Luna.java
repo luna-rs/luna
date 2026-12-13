@@ -3,6 +3,7 @@ package io.luna;
 import io.luna.util.GsonUtils;
 import io.netty.util.internal.logging.InternalLoggerFactory;
 import io.netty.util.internal.logging.JdkLoggerFactory;
+import io.luna.util.logging.LoggingConfigurationFactory;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -56,8 +57,6 @@ public final class Luna {
             System.setProperty("log4j.skipJansi", "true");
             // LunaServer's shutdown hook stops Log4j after saving; Log4j's own hook would stop logging too early.
             System.setProperty("log4j2.shutdownHookEnabled", "false");
-            System.setProperty("Log4jContextSelector",
-                    "org.apache.logging.log4j.core.async.AsyncLoggerContextSelector");
 
             logger = LogManager.getLogger();
 
@@ -75,7 +74,7 @@ public final class Luna {
             context.getServer().init();
         } catch (Exception e) {
             logger.fatal("Luna could not be started.", e);
-            LogManager.shutdown();
+            LoggingConfigurationFactory.shutdownLogging();
             System.exit(1);
         }
     }

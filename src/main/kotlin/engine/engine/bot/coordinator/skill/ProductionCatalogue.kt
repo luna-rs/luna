@@ -5,6 +5,7 @@ import api.bot.action.trading.BotTradeIntentions
 import api.bot.zone.ProductionZones
 import api.bot.zone.SubZone
 import api.predef.*
+import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.FillWaterBotScript
 import game.bot.scripts.skills.*
 import game.player.item.consume.potion.PotionFamily
@@ -21,6 +22,7 @@ import game.skill.crafting.hideTanning.Hide
 import game.skill.crafting.potteryCrafting.Unfired
 import game.skill.crafting.textileCrafting.Textile
 import game.skill.crafting.textileCrafting.TextileType
+import game.skill.firemaking.lightSource.LightAssembly
 import game.skill.fletching.attachArrow.Arrow
 import game.skill.fletching.bolts.Bolt
 import game.skill.fletching.bolts.BoltTip
@@ -39,6 +41,7 @@ import game.skill.magic.superheatItem.SuperheatItemAction
 import game.skill.prayer.Bone
 import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
+import game.skill.runecrafting.equipTiara.Tiara
 import game.skill.smithing.BarType
 import game.skill.smithing.Smithing
 import game.skill.smithing.smithBar.SmithingTable
@@ -139,6 +142,11 @@ internal object ProductionCatalogue {
                 add(fixed(recipe("glass:${glass.name}", SKILL_CRAFTING, glass.level,
                     listOf(Item(1775)), glass.id, glass.exp, setOf(1785)),
                     { bot, duration -> BlowGlassBotScript(bot, glass, duration) }))
+            }
+            LightAssembly.entries.forEach { assembly ->
+                add(fixed(recipe("light:${assembly.name}", SKILL_CRAFTING, 1,
+                    assembly.materials, assembly.output, 0.0),
+                    { bot, duration -> AssembleLightBotScript(bot, assembly, duration) }))
             }
             add(fixed(recipe("molten-glass", SKILL_CRAFTING, 1,
                 listOf(Item(1781), Item(1783)), 1775, 20.0),
@@ -337,10 +345,21 @@ internal object ProductionCatalogue {
                     add(Entry(SKILL_RUNECRAFTING, { bot ->
                         if (bot.recentEscape?.avoids(rune.altar.zone) == true ||
                             viaAbyss && !RunecraftingScriptFactory.canUseAbyss(bot)) null
-                        else native.copy(products = mapOf(rune.id to rune.outputMultiplier(bot.runecrafting.level)))
+                        // A worn tiara replaces the talisman, which frees an inventory slot for essence.
+                        else native.copy(
+                            tools = if (bot.itemTracker.contains(rune.altar.tiara)) emptySet() else native.tools,
+                            products = mapOf(rune.id to rune.outputMultiplier(bot.runecrafting.level)))
                     }, { bot, duration -> CraftRuneBotScript(bot, rune.altar, duration, viaAbyss) }, setOf(rune.id),
                         setOf(essence)))
                 }
+            }
+            CraftableRune.entries.forEach { rune ->
+                // Bots only craft Death runes through the Abyss, which banks worn gear, so its tiara is never used.
+                val altar = rune.altar.takeIf { it != Altar.DEATH } ?: return@forEach
+                add(fixed(recipe("${RunecraftingScriptFactory.BIND_TIARA_KEY}${altar.name}", SKILL_RUNECRAFTING,
+                    rune.level, listOf(Item(Tiara.PLAIN), Item(altar.talisman)), altar.tiara,
+                    Tiara.BIND_EXPERIENCE.getValue(altar)),
+                    { bot, duration -> BindTiaraBotScript(bot, altar, duration) }))
             }
 
             game.skill.firemaking.Log.entries.forEach { log ->

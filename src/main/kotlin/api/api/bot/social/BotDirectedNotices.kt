@@ -5,8 +5,8 @@ import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.BotLogManager.CommunicationType
 import io.luna.net.msg.out.GameChatboxMessageWriter
-import io.luna.util.logging.LoggingSettings.FileOutputType
 import java.nio.charset.StandardCharsets
 
 /**
@@ -30,7 +30,7 @@ internal object BotDirectedNotices {
         val lines = BotNoticeLines.wrap(text, firstPrefix = prefix)
         return lines.isNotEmpty() && lines.withIndex().all { (index, line) ->
             val label = if (index == 0) prefix else ""
-            send(bot, player, "@whi@$label$line@bla@", "$label$line")
+            send(bot, player, "@whi@$label$line@bla@", line)
         }
     }
 
@@ -40,8 +40,7 @@ internal object BotDirectedNotices {
             packetText.toByteArray(StandardCharsets.ISO_8859_1).size + 1 > 255 ||
             !canContact(bot, player) || !allowed()) return false
         player.queue(GameChatboxMessageWriter(packetText))
-        val log = FileOutputType.CHAT
-        log.level?.let { log.logger.log(it, "{} --> {}: {}", bot.username, player.username, logText) }
+        bot.logManager.logCommunication(CommunicationType.GENERIC, logText, player)
         return true
     }
 }

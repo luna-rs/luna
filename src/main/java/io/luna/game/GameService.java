@@ -15,6 +15,7 @@ import io.luna.game.plugin.PluginBootstrap;
 import io.luna.game.task.Task;
 import io.luna.net.msg.out.SystemUpdateMessageWriter;
 import io.luna.util.ExecutorUtils;
+import io.luna.util.logging.LoggingConfigurationFactory;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -169,7 +170,7 @@ public final class GameService extends AbstractScheduledService {
                         box(pluginCount), box(scriptCount));
             } catch (Exception e) {
                 logger.fatal("Error loading plugins!", e);
-                LogManager.shutdown();
+                LoggingConfigurationFactory.shutdownLogging();
                 System.exit(1);
             }
         }

@@ -1,7 +1,7 @@
 package io.luna;
 
 import io.luna.game.persistence.IpBanList;
-import org.apache.logging.log4j.LogManager;
+import io.luna.util.logging.LoggingConfigurationFactory;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -38,7 +38,7 @@ public final class IpAddressMigration {
                 }
             }
         } finally {
-            LogManager.shutdown();
+            LoggingConfigurationFactory.shutdownLogging();
         }
     }
 

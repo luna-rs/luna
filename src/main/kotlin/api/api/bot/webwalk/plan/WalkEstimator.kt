@@ -6,6 +6,7 @@ import io.luna.game.model.path.FallbackPathfinder
 import io.luna.game.model.path.GamePathfinder
 import io.luna.game.model.path.PathResultType
 import io.luna.game.model.path.astar.LongRangePathfinder
+import io.luna.game.model.path.route.RouteFinder
 import io.luna.game.model.path.route.RoutePathfinder
 import io.luna.game.model.path.route.RouteStrategy
 
@@ -27,6 +28,12 @@ fun interface WalkEstimator {
      * @return The time, in game ticks while running, or `null` if the positions can't be walked between.
      */
     fun ticks(from: Position, to: Position): Int?
+
+    /**
+     * Finds a walk within the given number of running ticks.
+     */
+    fun ticksWithin(from: Position, to: Position, maxTicks: Int): Int? =
+        ticks(from, to)?.takeIf { it <= maxTicks }
 }
 
 /**
@@ -63,7 +70,7 @@ fun ticksForTiles(tiles: Int): Int = (tiles + 1) / 2
  *
  * @author Hydrozoa
  */
-class PathfinderWalkEstimator(collision: CollisionManager,
+class PathfinderWalkEstimator(private val collision: CollisionManager,
                               longRange: Boolean = true,
                               private val doors: DoorCrossings? = null) : WalkEstimator {
 
@@ -83,15 +90,39 @@ class PathfinderWalkEstimator(collision: CollisionManager,
         if (result.type != PathResultType.COMPLETE && result.type != PathResultType.EMPTY) {
             return null
         }
-        if (doors != null && doors.crosses(from, result.path)) {
+        return pathTicks(from, result.path)
+    }
+
+    override fun ticksWithin(from: Position, to: Position, maxTicks: Int): Int? {
+        if (from.z != to.z || ticksForTiles(from.computeLongestDistance(to)) > maxTicks) {
+            return null
+        }
+        if (maxTicks >= RouteFinder.SEARCH_SIZE / 2) {
+            return super.ticksWithin(from, to, maxTicks)
+        }
+        // A route of at most maxSteps must fit inside this square around the endpoints' midpoint.
+        val maxSteps = 2 * maxTicks
+        val baseX = Math.floorDiv(from.x + to.x - maxSteps, 2)
+        val baseY = Math.floorDiv(from.y + to.y - maxSteps, 2)
+        val route = boundedRoutes.get().findInScene(collision.view(true), from, to, baseX, baseY, maxSteps + 1, 1,
+                                                    RouteStrategy.NORMAL)
+        return if (route.isSuccess) pathTicks(from, route.waypoints)?.takeIf { it <= maxTicks } else null
+    }
+
+    private fun pathTicks(from: Position, path: Iterable<Position>): Int? {
+        if (doors != null && doors.crosses(from, path)) {
             return null
         }
         var tiles = 0
         var previous = from
-        for (waypoint in result.path) {
+        for (waypoint in path) {
             tiles += previous.computeLongestDistance(waypoint)
             previous = waypoint
         }
         return ticksForTiles(tiles)
+    }
+
+    private companion object {
+        val boundedRoutes = ThreadLocal.withInitial(::RouteFinder)
     }
 }
