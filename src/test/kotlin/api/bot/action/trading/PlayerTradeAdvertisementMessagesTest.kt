@@ -7,6 +7,8 @@ import io.luna.game.model.mob.PlayerPrivacy
 import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
 import io.luna.game.model.mob.PlayerRights
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.BotLogManager
+import io.luna.game.model.mob.bot.BotLogManager.CommunicationType
 import io.luna.net.msg.GameMessageWriter
 import io.luna.net.msg.out.GameChatboxMessageWriter
 import io.netty.buffer.Unpooled
@@ -26,6 +28,7 @@ class PlayerTradeAdvertisementMessagesTest {
 
     private val world = mock(World::class.java)
     private val bot = mock(Bot::class.java)
+    private val logs = mock(BotLogManager::class.java)
     private val recipient = mock(Player::class.java)
     private val senderHash = 101L
     private val recipientHash = 202L
@@ -44,6 +47,7 @@ class PlayerTradeAdvertisementMessagesTest {
         `when`(bot.world).thenReturn(world)
         `when`(bot.ignores).thenReturn(senderIgnores)
         `when`(bot.friends).thenReturn(senderFriends)
+        `when`(bot.logManager).thenReturn(logs)
         `when`(world.getPlayer(senderHash)).thenReturn(Optional.of<Player>(bot))
         human(recipient)
     }
@@ -65,6 +69,7 @@ class PlayerTradeAdvertisementMessagesTest {
     private fun assertNoMessage(player: Player = recipient) {
         verify(player, never()).queue(any(GameMessageWriter::class.java))
         verify(bot, never()).queue(any(GameMessageWriter::class.java))
+        verify(logs, never()).logCommunication(any(CommunicationType::class.java), anyString(), any(Player::class.java))
     }
 
     private fun queuedMessage(): GameChatboxMessageWriter {
@@ -84,6 +89,7 @@ class PlayerTradeAdvertisementMessagesTest {
         } finally {
             buffer.release()
         }
+        verify(logs).logCommunication(CommunicationType.GENERIC, "@blu@merchant: $text@bla@", recipient)
     }
 
     @Test fun privateChatDoesNotControlTradeNotices() {
