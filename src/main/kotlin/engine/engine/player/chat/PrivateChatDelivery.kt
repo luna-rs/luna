@@ -2,6 +2,8 @@ package engine.player.chat
 
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
+import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.BotLogManager.CommunicationType
 import io.luna.net.msg.out.PrivateChatMessageWriter
 import io.luna.util.logging.LoggingSettings.FileOutputType
 
@@ -20,7 +22,11 @@ internal fun sendPrivateChat(sender: Player, recipient: Player, message: ByteArr
     }
 
     recipient.queue(PrivateChatMessageWriter(senderHash, message, sender.rights))
-    val log = FileOutputType.PRIVATE_MESSAGE
-    log.level?.let { log.logger.log(it, "{} --> {}: {}", sender.username, recipient.username, unpackedMessage) }
+    if (sender is Bot && sender.isBot) {
+        sender.logManager.logCommunication(CommunicationType.PM, unpackedMessage, recipient)
+    } else {
+        val log = FileOutputType.PRIVATE_MESSAGE
+        log.level?.let { log.logger.log(it, "{} --> {}: {}", sender.username, recipient.username, unpackedMessage) }
+    }
     return true
 }

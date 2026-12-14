@@ -5,6 +5,7 @@ import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.productionBatch
 import api.predef.*
 import com.google.gson.JsonObject
+import engine.bot.coordinator.skill.RunecraftingScriptFactory
 import engine.bot.gear.BotGearLocator
 import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
@@ -38,6 +39,8 @@ class BindTiaraBotScript(bot: Bot, val altar: Altar, duration: Duration) :
 
         /**
          * Saved altar name alongside the inherited duration, zones, and retry counters.
+         *
+         * @author lare96
          */
         class BindTiaraData : InventoryScriptData() {
 
@@ -79,16 +82,9 @@ class BindTiaraBotScript(bot: Bot, val altar: Altar, duration: Duration) :
 
     private fun hasMaterials() = bot.inventory.containsAll(materials)
 
-    /**
-     * Uses owned supplies only. The production planner acquires missing inputs before this runs, and requesting them
-     * here would raise the talisman's wanted target to a bulk stock amount.
-     */
     override fun withdraw(): List<Item> =
         productionWithdraw(materials, levelEligible = levelEligible(), requestMissing = false)
 
-    /**
-     * Carries only as many pairs as the plan still needs, so spare talismans are not consumed.
-     */
     override fun bankWithdraw(): List<Item> {
         val pairs = minOf(productionPlan?.remainingOperations ?: 1,
             bot.productionBatch(materials).minOfOrNull { it.amount } ?: 0)
@@ -120,6 +116,10 @@ class BindTiaraBotScript(bot: Bot, val altar: Altar, duration: Duration) :
 
     override suspend fun onExecuteInZone(): Boolean {
         if (!productionReady(hasMaterials(), levelEligible())) return true
+        if (productionPlan?.let { RunecraftingScriptFactory.canBindForOrder(bot, it) } == false) {
+            stop()
+            return true
+        }
         val altarObject = world.locator.findObjects(altar.zone.area.centerPosition, altar.zone.area.tileRadius) {
             it.id == rune.insideAltarObject
         }.firstOrNull()

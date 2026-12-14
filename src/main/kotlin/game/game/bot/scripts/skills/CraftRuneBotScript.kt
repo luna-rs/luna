@@ -9,6 +9,7 @@ import api.bot.Suspendable.delay
 import api.bot.action.PkRiskBudget
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.crossing.AbyssCrossing
+import api.bot.webwalk.walk.crossing.AltarCrossing
 import api.bot.script.BotAim
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
@@ -57,7 +58,7 @@ import kotlinx.coroutines.NonCancellable
 /**
  * Crafts runes at a specific Runecrafting altar.
  *
- * It withdraws the required essence and talisman, finds the inside altar object, and interacts with it until the
+ * It packs essence and enters with a worn tiara or a carried talisman, then interacts with the inside altar until the
  * inventory and owned, level-eligible essence pouches run out of essence. Pouches are filled through their native item
  * options at the bank, followed by another loose-essence withdrawal. Their contents remain native persisted player
  * attributes, so pausing or restarting never fabricates, clears, or duplicates stored essence.
@@ -343,7 +344,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
     }
 
     /**
-     * Whether the bot owns this altar's tiara, worn or stored, and can enter without a talisman.
+     * Whether the bot has this altar's tiara available to equip during gear preparation.
      */
     private fun ownsTiara(): Boolean = bot.itemTracker.contains(altar.tiara)
 
@@ -382,7 +383,15 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
         }
     } == true
 
-    override fun withdraw(): List<Item> {
+    override fun withdraw(): List<Item> = tripSupplies(tiaraAvailable = ownsTiara())
+
+    override fun bankWithdraw(): List<Item> = tripSupplies(tiaraAvailable = bot.equipment[Equipment.HEAD]?.id == altar.tiara)
+
+    /**
+     * Startup can count a banked tiara because gear preparation runs before packing the actual trip.
+     * If that equip attempt fails, the withdrawal instead reserves space for the talisman.
+     */
+    private fun tripSupplies(tiaraAvailable: Boolean): List<Item> {
         rune = CraftableRune.ALTAR_TO_RUNE[altar]
         val craftingRune = rune
         if (craftingRune == null || bot.runecrafting.level < craftingRune.level) {
@@ -411,7 +420,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
                     (viaAbyss || pouch.capacity(bot.attributes()[pouch.wear]) > 0)
         }
         val access = buildList {
-            if (!ownsTiara() || productionPlan?.recipe?.tools?.contains(altar.talisman) == true)
+            if (!tiaraAvailable || productionPlan?.recipe?.tools?.contains(altar.talisman) == true)
                 add(Item(altar.talisman))
         }
         val tools = (if (viaAbyss) abyssSupplies() else access) + pouches.map { pouch ->
@@ -425,10 +434,9 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
         return tools + if (amount > 0) listOf(Item(essence!!, amount)) else emptyList()
     }
 
-    override fun bankWithdraw(): List<Item> = withdraw()
-
     override suspend fun withdrawBankItems(items: List<Item>): Boolean = withTimeoutOrNull(90.seconds) {
         if (!super.withdrawBankItems(items)) return@withTimeoutOrNull false
+        if (!viaAbyss && !AltarCrossing.canEnter(bot, altar)) return@withTimeoutOrNull false
         if (productionPlan != null) return@withTimeoutOrNull hasEssence()
         val id = essence ?: return@withTimeoutOrNull false
         for (pouch in pouches) {

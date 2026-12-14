@@ -31,7 +31,10 @@ import io.luna.game.model.`object`.GameObject
  * - Walks go through the navigator of the bot. A walk that is followed by another walk is let go of a few tiles short, so
  *   that the bot doesn't stop between them.
  * - Doors, gates and curtains are opened if they are closed, and then walked through. If another bot opened the door in the
- *   meantime, that's fine.
+ *   meantime, that's fine. A walk to a door that is open, or opens on the way, is let go of a few tiles short like a walk
+ *   followed by another, and a walk through a door can hand off as soon as the bot reaches its exit tile.
+ *   Several bots at one door also need this:
+ *   the open leaf can stand in the way of the tile in front of the door.
  * - Ladders and stairs are climbed with the option that the plan says, and when that is "Climb" the bot also chooses up or
  *   down in the dialogue that asks.
  * - Trapdoors are opened if they are closed, then climbed down.
@@ -79,7 +82,8 @@ class WebWalkExecutor(private val bot: Bot,
         private const val DOOR_ATTEMPTS = 3
 
         /**
-         * How close, in tiles, a bot has to be to the end of a walk for it to carry on with another walk.
+         * How close, in tiles, a bot has to be to the end of a walk for it to carry on with another walk, or through a door
+         * that is open.
          */
         private const val WALK_SLACK = 3
 
@@ -135,8 +139,8 @@ class WebWalkExecutor(private val bot: Bot,
             val next = plan.legs.getOrNull(index + 1)
             val requirementsFailure = unmet(leg)
             val failure = requirementsFailure ?: when (leg.type) {
-                EdgeType.WALK -> walk(leg.to, if (next?.type == EdgeType.WALK) WALK_SLACK else 0)
-                EdgeType.DOOR, EdgeType.GATE, EdgeType.CURTAIN -> crossDoor(leg)
+                EdgeType.WALK -> walk(leg.to, next)
+                EdgeType.DOOR, EdgeType.GATE, EdgeType.CURTAIN -> crossDoor(leg, next)
                 EdgeType.CROSSING -> crossing(leg)
                 EdgeType.LADDER, EdgeType.STAIR, EdgeType.ENTRANCE -> climb(leg)
                 EdgeType.TRAPDOOR -> climbTrapdoor(leg)
@@ -207,13 +211,30 @@ class WebWalkExecutor(private val bot: Bot,
     }
 
     /**
-     * Walks to a position.
+     * Walks to a position, handing off early to another walk or a nearby open door.
      *
      * @param target The position.
-     * @param slack How many tiles short the bot may be let go, because another walk comes next, or `0` to stop exactly.
+     * @param next The leg after this walk, if there is one.
      * @return `null` if the bot got there, or why it didn't.
      */
-    private suspend fun walk(target: Position, slack: Int): String? = context.walk(target, slack, ::atDestination)
+    private suspend fun walk(target: Position, next: PlanLeg?): String? {
+        val door = when (next?.type) {
+            EdgeType.DOOR, EdgeType.GATE, EdgeType.CURTAIN -> next.action
+            else -> null
+        }
+        val closedId = door?.objectId
+        val doorPosition = door?.objectPosition
+        if (closedId == null || doorPosition == null) {
+            return context.walk(target, if (next?.type == EdgeType.WALK) WALK_SLACK else 0, ::atDestination)
+        }
+
+        fun canCross() = near(target, WALK_SLACK) && find(doorPosition, closedId) == null
+        if (canCross()) {
+            return null
+        }
+        val failure = context.walk(target, 0) { atDestination() || canCross() }
+        return if (failure != null && !context.interrupted && canCross()) null else failure
+    }
 
     /**
      * Finds an object by position and one of its ids, or `null` if it is not there.
@@ -234,12 +255,15 @@ class WebWalkExecutor(private val bot: Bot,
     /**
      * Opens a door, gate or curtain if it is closed, and walks through it.
      *
+     * @param leg The leg through the door.
+     * @param next The leg after it, or `null` if it is the last. Another walk can start as soon as the bot is on the exit tile.
      * @return `null` if the bot got through, or why it didn't.
      */
-    private suspend fun crossDoor(leg: PlanLeg): String? {
+    private suspend fun crossDoor(leg: PlanLeg, next: PlanLeg?): String? {
         val action = leg.action ?: return "the leg has no object"
         val closedId = action.objectId ?: return "the leg has no object id"
         val position = action.objectPosition ?: return "the leg has no object position"
+        val onward = next?.type == EdgeType.WALK
         var lastProblem = "the door did not open"
         repeat(DOOR_ATTEMPTS) {
             val door = find(position, closedId)
@@ -253,7 +277,10 @@ class WebWalkExecutor(private val bot: Bot,
                     return@repeat
                 }
             }
-            val failure = walk(leg.to, 0)
+            if (onward && context.arrived(leg, 0)) {
+                return null
+            }
+            val failure = context.walk(leg.to, 0) { atDestination() || (onward && context.arrived(leg, 0)) }
             if (failure == null) {
                 return null
             }

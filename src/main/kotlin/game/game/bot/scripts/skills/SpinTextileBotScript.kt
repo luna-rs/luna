@@ -286,18 +286,24 @@ class SpinTextileBotScript(
             !BotCombatActionHandler.mayGainExperience(bot, SKILL_CRAFTING) ||
             supplyTarget > 0 && !bot.profitMode &&
             !BotCombatActionHandler.wantsToTrain(bot, SKILL_FLETCHING)) return false
-        if (!normalizeTradedFlax()) return false
-        if (ownedRaw() > 0) {
+        if (supplyTarget > 0 && !normalizeTradedFlax()) return false
+        if (ownedRaw() > 0 && !handler.shop.hasPendingSkillingRestock(FLAX)) {
             flaxPurchaseDeadline = 0L
             return true
         }
         if (supplyTarget > 0 && ownedStrings() > 0) return false
         if (supplyDeadline == 0L) supplyDeadline = System.currentTimeMillis() + duration.inWholeMilliseconds
-        val target = if (supplyTarget == 0) 28 else (supplyTarget - ownedStrings()).coerceAtLeast(1)
         if (flaxPurchaseDeadline == 0L)
             flaxPurchaseDeadline = minOf(supplyDeadline, System.currentTimeMillis() + 120_000L)
-        handler.shop.obtainWantedItems(mapOf(FLAX to target), flaxPurchaseDeadline)
-        if (isPaused() || ownedRaw() < 1L) return false
+        val ready = if (supplyTarget == 0) {
+            handler.shop.restockSkillingSupply(FLAX, fallbackTarget = 28,
+                deadlineMillis = flaxPurchaseDeadline, activityDeadlineMillis = supplyDeadline)
+        } else {
+            val target = (supplyTarget - ownedStrings()).coerceAtLeast(1)
+            handler.shop.obtainWantedItems(mapOf(FLAX to target), flaxPurchaseDeadline)
+            ownedRaw() > 0L
+        }
+        if (isPaused() || !ready) return false
         flaxPurchaseDeadline = 0L
         return true
     }
@@ -323,7 +329,8 @@ class SpinTextileBotScript(
             stop()
             return false
         }
-        if (productionPlan == null && textile == Textile.BOWSTRING && ownedRaw() == 0L && !prepareFlax()) {
+        if (productionPlan == null && textile == Textile.BOWSTRING &&
+            (ownedRaw() == 0L || handler.shop.hasPendingSkillingRestock(FLAX)) && !prepareFlax()) {
             if (!isPaused()) stop()
             return false
         }

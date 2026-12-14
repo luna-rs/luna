@@ -417,6 +417,10 @@ open class NpcCombatScript(bot: Bot,
          * No item or experience is awarded; native tinderbox use performs the transformation.
          */
         internal suspend fun prepareSlayerSupplies(bot: Bot, task: SlayerTaskType): Boolean {
+            if (task in DARK_CAVE_TASKS && !GiantMoleTrip.lightOwned(bot)) {
+                BotLightSources.want(bot)
+                return false
+            }
             if (task != SlayerTaskType.HARPIE_BUG_SWARM ||
                 bot.itemTracker.contains(LightSource.BUG_LANTERN.lit)) return true
             val source = LightSource.BUG_LANTERN
@@ -519,7 +523,6 @@ open class NpcCombatScript(bot: Bot,
                 if (bot.itemTracker.count(id) < 50) bot.preferences.addWantedItem(id,
                     if (id in setOf(4161, 6696, Mogres.EXPLOSIVE)) 500 else 3)
             }
-            if (!nativeRules && task in DARK_CAVE_TASKS) BotLightSources.want(bot)
             return ownedSlayerLoadout(bot, purpose, task, requested, nativeRules, trainingSkill)
         }
 
@@ -1185,11 +1188,6 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
-        // Players carry the gem on assignments to check on the task. It takes a slot only after food and supplies,
-        // and a trip without one goes ahead regardless.
-        if (gemTrip && EnchantedGem.ID !in bot.inventory && EnchantedGem.ID in bot.bank) {
-            handler.banking.withdrawUnnoted(Item(EnchantedGem.ID))
-        }
         cannonPrepared = allowsCannon && CannonBotSupport.prepare(bot, originalZones, purpose, cannonRangedTraining)
         if (!wieldAtBank(weapon, ammo, thrown) ||
             (slayerTask == SlayerTaskType.ZYGOMITE && !refillFungicide()) || !configureCombat()) {
@@ -1201,6 +1199,10 @@ open class NpcCombatScript(bot: Bot,
             return
         }
         if (!queenTrip && !ownedCombatSuppliesOnly) prepareTripPotions()
+        if (gemTrip && bot.bank.isOpen && bot.inventory.computeRemainingSize() > 0 &&
+            EnchantedGem.ID !in bot.inventory && EnchantedGem.ID in bot.bank) {
+            handler.banking.withdrawUnnoted(Item(EnchantedGem.ID))
+        }
         if (groupBoss && boss != null && outingMembership == null && !isPaused() && !isTerminated()) {
             outingMembership = BossOutings.joinOrCreate(bot, boss, BossRecruitment.meetingBank(bot, boss))
             if (outingMembership == null) stop()

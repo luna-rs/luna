@@ -75,6 +75,11 @@ public final class LoggingSettings {
         CHAT("ChatLogger"),
 
         /**
+         * Log bot communication when enabled by the runtime or logging settings.
+         */
+        BOT_COMMUNICATION("BotCommunicationLogger"),
+
+        /**
          * Log all player commands to a text file.
          */
         COMMANDS("CommandsLogger"),
@@ -166,6 +171,11 @@ public final class LoggingSettings {
     private final Set<FileOutputType> activeFileLogs;
 
     /**
+     * Overrides the runtime default for bot communication logging when set.
+     */
+    private final Boolean botCommunication;
+
+    /**
      * @return The root level. Determines which logging levels are displayed to the console.
      */
     public String rootLevel() {
@@ -190,17 +200,28 @@ public final class LoggingSettings {
      * @return The unmodifiable set of active file logs. Determines what will be logged to text files.
      */
     public Set<FileOutputType> activeFileLogs() {
-        if(activeFileLogs == null || activeFileLogs.isEmpty()) {
-            return Collections.unmodifiableSet(EnumSet.allOf(FileOutputType.class));
+        if (activeFileLogs == null || activeFileLogs.isEmpty()) {
+            return Collections.unmodifiableSet(EnumSet.complementOf(EnumSet.of(FileOutputType.BOT_COMMUNICATION)));
         }
         return Collections.unmodifiableSet(activeFileLogs);
     }
 
+    /**
+     * Determines whether bot communication logging is enabled.
+     *
+     * @param developmentMode Whether the server is running in development mode.
+     */
+    public boolean botCommunicationEnabled(boolean developmentMode) {
+        return botCommunication == null ? developmentMode : botCommunication;
+    }
+
     // Never called.
-    private LoggingSettings(String rootLevel, FormatType formatType, OutputType outputType, Set<FileOutputType> activeFileLogs) {
+    private LoggingSettings(String rootLevel, FormatType formatType, OutputType outputType,
+                            Set<FileOutputType> activeFileLogs, Boolean botCommunication) {
         this.rootLevel = rootLevel;
         this.formatType = formatType;
         this.outputType = outputType;
         this.activeFileLogs = activeFileLogs;
+        this.botCommunication = botCommunication;
     }
 }

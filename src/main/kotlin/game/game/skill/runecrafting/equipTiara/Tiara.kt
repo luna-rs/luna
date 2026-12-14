@@ -56,6 +56,11 @@ enum class Tiara(val id: Int, val config: Int) {
         )
 
         /**
+         * Altars where bots can bind and use a working tiara.
+         */
+        val BOT_BINDABLE_ALTARS = BIND_EXPERIENCE.keys - Altar.DEATH
+
+        /**
          * Mappings of [Tiara.id] to [Tiara] instances.
          */
         val ID_TO_TIARA = values().associateBy { it.id }
