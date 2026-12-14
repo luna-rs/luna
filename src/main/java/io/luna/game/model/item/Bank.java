@@ -259,9 +259,99 @@ public final class Bank extends ItemContainer {
      * @return {@code true} if the deposit succeeded.
      */
     public boolean deposit(int inventoryIndex, int amount) {
+        DepositResult result = depositFromInventory(inventoryIndex, amount);
+        if (result == DepositResult.NO_SPACE) {
+            onCapacityExceeded();
+        }
+        return result == DepositResult.DEPOSITED;
+    }
+
+    /**
+     * Deposits every item in the inventory, as the bank's "Deposit inventory" button does. Items that do not fit stay
+     * in the inventory, and the bank space message is sent once.
+     *
+     * @return {@code true} if anything was deposited.
+     */
+    public boolean depositInventory() {
+        boolean deposited = false;
+        boolean full = false;
+        startBulkUpdate();
+        inventory.startBulkUpdate();
+        try {
+            for (int index = 0; index < inventory.capacity(); index++) {
+                Item item = inventory.get(index);
+                if (item == null) {
+                    continue;
+                }
+                DepositResult result = depositFromInventory(index, item.getAmount());
+                deposited |= result == DepositResult.DEPOSITED;
+                full |= result == DepositResult.NO_SPACE;
+            }
+        } finally {
+            inventory.finishBulkUpdate();
+            finishBulkUpdate();
+        }
+        if (full) {
+            onCapacityExceeded();
+        }
+        return deposited;
+    }
+
+    /**
+     * Deposits every worn item, as the bank's "Deposit worn items" button does. Items that do not fit stay worn, and
+     * the bank space message is sent once.
+     *
+     * @return {@code true} if anything was deposited.
+     */
+    public boolean depositEquipment() {
+        Equipment equipment = player.getEquipment();
+        boolean deposited = false;
+        boolean full = false;
+        startBulkUpdate();
+        equipment.startBulkUpdate();
+        try {
+            for (int index = 0; index < equipment.capacity(); index++) {
+                Item item = equipment.get(index);
+                if (item == null) {
+                    continue;
+                }
+                if (!hasSpaceFor(toUnnoted(item))) {
+                    full = true;
+                } else if (add(item)) {
+                    equipment.set(index, null);
+                    deposited = true;
+                }
+            }
+        } finally {
+            equipment.finishBulkUpdate();
+            finishBulkUpdate();
+        }
+        if (full) {
+            onCapacityExceeded();
+        }
+        return deposited;
+    }
+
+    /**
+     * The outcome of moving one inventory slot into the bank.
+     */
+    private enum DepositResult {
+        DEPOSITED,
+        NO_SPACE,
+        NOT_DEPOSITED
+    }
+
+    /**
+     * Moves up to {@code amount} of the item at {@code inventoryIndex} into the bank, without reporting a full bank.
+     *
+     * @param inventoryIndex The inventory slot index.
+     * @param amount The requested deposit amount.
+     * @return What happened.
+     */
+    private DepositResult depositFromInventory(int inventoryIndex, int amount) {
         Item item = inventory.get(inventoryIndex);
         if (item == null || amount < 1) {
-            return false;
+            return DepositResult.NOT_DEPOSITED;
         }
 
         /*
@@ -287,14 +377,13 @@ public final class Bank extends ItemContainer {
         Item unnotedItem = item.withId(unnotedId);
 
         if (!hasSpaceFor(unnotedItem)) {
-            onCapacityExceeded();
-            return false;
+            return DepositResult.NO_SPACE;
         }
 
-        if (inventory.removeFromIndex(inventoryIndex, item)) {
-            return add(unnotedItem);
+        if (inventory.removeFromIndex(inventoryIndex, item) && add(unnotedItem)) {
+            return DepositResult.DEPOSITED;
         }
-        return false;
+        return DepositResult.NOT_DEPOSITED;
     }
 
     /**

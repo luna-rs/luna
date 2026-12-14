@@ -10,10 +10,13 @@ val NORMAL_BRIGHTNESS = 2
 val MEDIUM_BRIGHTNESS = 3
 val HIGH_BRIGHTNESS = 4
 
-// Mouse button constants.
-val DEFAULT_MOUSE_BUTTONS = 0
+// Mouse button constants, the values the options tab buttons of the cache highlight on.
+val TWO_MOUSE_BUTTONS = 0
 val ONE_MOUSE_BUTTON = 1
-val TWO_MOUSE_BUTTONS = 2
+
+// Chat effect constants. The client draws coloured and moving chat only while the varp is 0.
+val CHAT_EFFECTS_ON = 0
+val CHAT_EFFECTS_OFF = 1
 
 // Volume constants.
 val VOLUME_OFF = 4
@@ -61,9 +64,9 @@ button(913) { plr.sendVarp(PersistentVarp.MOUSE_TYPE, TWO_MOUSE_BUTTONS) }
 /**
  * Chat effect settings.
  */
-button(915) { plr.sendVarp(PersistentVarp.CHAT_EFFECTS, true) }
+button(915) { plr.sendVarp(PersistentVarp.CHAT_EFFECTS, CHAT_EFFECTS_ON) }
 
-button(916) { plr.sendVarp(PersistentVarp.CHAT_EFFECTS, false) }
+button(916) { plr.sendVarp(PersistentVarp.CHAT_EFFECTS, CHAT_EFFECTS_OFF) }
 
 
 /**

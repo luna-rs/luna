@@ -49,6 +49,17 @@ button(5387) { setWithdrawMode(plr, false) }
 button(5386) { setWithdrawMode(plr, true) }
 
 /**
+ * Deposit the whole inventory or everything worn, from the buttons the client draws on the bank.
+ */
+button(Banking.DEPOSIT_INVENTORY_BUTTON) {
+    if (plr.bank.isOpen) plr.bank.depositInventory()
+}
+
+button(Banking.DEPOSIT_EQUIPMENT_BUTTON) {
+    if (plr.bank.isOpen) plr.bank.depositEquipment()
+}
+
+/**
  * Withdraw/deposit 1.
  */
 on(WidgetItemFirstClickEvent::class)

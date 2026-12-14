@@ -276,7 +276,7 @@ object ChampionsChallenge {
 
         override fun event(event: ControllableEvent): Boolean {
             if (event is ButtonClickEvent) {
-                if (rule == ChampionRule.NO_PRAYER && CombatPrayer.entries.any { it.button == event.id }) return false
+                if (rule == ChampionRule.NO_PRAYER && CombatPrayer.turnsPrayersOn(event.id)) return false
                 if (rule == ChampionRule.NO_SPECIAL && event.id in SPECIAL_BUTTONS) return false
             }
             if (event is EquipItemEvent) {

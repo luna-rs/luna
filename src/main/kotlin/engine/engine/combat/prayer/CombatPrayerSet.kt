@@ -8,7 +8,6 @@ import io.luna.game.model.item.Equipment.EquipmentBonus
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PrayerIcon
 import io.luna.game.model.mob.SkillRestorationAction
-import io.luna.game.model.mob.varp.Varp
 import java.util.Collections
 import java.util.EnumSet
 
@@ -61,6 +60,7 @@ class CombatPrayerSet(private val player: Player) {
             (prayer == CombatPrayer.PROTECT_FROM_MELEE || prayer == CombatPrayer.PROTECT_FROM_MISSILES ||
                     prayer == CombatPrayer.PROTECT_FROM_MAGIC)) {
             player.sendMessage("Your protection prayers have been disabled by a recent attack.")
+            showRefused(prayer)
             return
         }
 
@@ -73,9 +73,10 @@ class CombatPrayerSet(private val player: Player) {
         if (player.prayer.staticLevel < prayer.level) {
             player.playSound(Sound.PRAYER_OFF)
             player.sendMessage("Your Prayer level is not high enough to use this.")
+            showRefused(prayer)
             return
         } else if (player.prayer.level == 0) {
-            player.sendVarp(Varp(prayer.varp, 0))
+            QuickPrayers.sendActiveVarp(player, prayer, 0)
             player.playSound(Sound.PRAYER_OFF)
             player.sendMessage("Use an altar to recharge your Prayer points.")
             return
@@ -89,7 +90,7 @@ class CombatPrayerSet(private val player: Player) {
                 }
             }
         }
-        player.sendVarp(Varp(prayer.varp, 1))
+        QuickPrayers.sendActiveVarp(player, prayer, 1)
         player.playSound(prayer.sound)
         if (prayer.icon != PrayerIcon.NONE) {
             player.prayerIcon = prayer.icon
@@ -101,6 +102,13 @@ class CombatPrayerSet(private val player: Player) {
         }
 
         restartRecovery(prayer)
+    }
+
+    /**
+     * Sends [prayer]'s real state after a refused click, which the client has already flipped on its own.
+     */
+    private fun showRefused(prayer: CombatPrayer) {
+        QuickPrayers.sendActiveVarp(player, prayer, if (isActive(prayer)) 1 else 0)
     }
 
     /**
@@ -148,7 +156,7 @@ class CombatPrayerSet(private val player: Player) {
         val removed = activePrayers.remove(prayer)
         if (removed) {
             restartRecovery(prayer)
-            player.sendVarp(Varp(prayer.varp, 0))
+            QuickPrayers.sendActiveVarp(player, prayer, 0)
             if (!silent) {
                 player.playSound(Sound.CANCEL_PRAYER)
             }
@@ -169,7 +177,7 @@ class CombatPrayerSet(private val player: Player) {
      * Recovery clocks controlled by active rapid prayers restart at their normal intervals.
      */
     fun deactivateAll() {
-        CombatPrayer.VALUES.forEach { player.sendVarp(Varp(it.varp, 0)) }
+        CombatPrayer.VALUES.forEach { QuickPrayers.sendActiveVarp(player, it, 0) }
         player.prayerIcon = PrayerIcon.NONE
         val rapidHeal = isActive(CombatPrayer.RAPID_HEAL)
         val rapidRestore = isActive(CombatPrayer.RAPID_RESTORE)

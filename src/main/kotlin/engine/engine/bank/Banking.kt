@@ -16,6 +16,16 @@ object Banking {
     const val DEFAULT_BANKER = 494
 
     /**
+     * The virtual button of the client drawn "Deposit inventory" button on the bank.
+     */
+    const val DEPOSIT_INVENTORY_BUTTON = 20020
+
+    /**
+     * The virtual button of the client drawn "Deposit worn items" button on the bank.
+     */
+    const val DEPOSIT_EQUIPMENT_BUTTON = 20021
+
+    /**
      * The two-tile bank-teller approach range used by the 377 bank scripts. Registered bankers can serve customers
      * over a counter; walking to that range still uses ordinary collision, and other NPC interactions keep their
      * own reach policies.

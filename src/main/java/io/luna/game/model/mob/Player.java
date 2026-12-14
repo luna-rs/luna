@@ -2,6 +2,7 @@ package io.luna.game.model.mob;
 
 import com.google.common.base.MoreObjects;
 import com.google.common.base.Stopwatch;
+import engine.combat.prayer.QuickPrayers;
 import engine.controllers.WildernessLocatableController;
 import engine.player.sounds.PlayerHitSounds;
 import game.content.bankPin.BankPinKt;
@@ -1226,6 +1227,8 @@ public class Player extends Mob {
         // Dismiss transient input windows without interrupting the existing combat action.
         overlays.closeWindows(false);
         BankPinKt.setBankPinEntered(this, false);
+        // The new client starts outside quick prayer setup, and the cached prayer varps below are the active ones.
+        QuickPrayers.clearSetup(this);
         resetIdleTimer();
 
         localMobs.clearForLogout();

@@ -138,6 +138,12 @@ enum class CombatPrayer(val level: Int,
         val VALUES = ImmutableSet.copyOf(values())
 
         /**
+         * Returns `true` if a click on [button] can turn prayers on: a prayer of the prayer tab, or the prayer orb's
+         * quick prayer toggle. Rules that forbid prayer block these buttons.
+         */
+        fun turnsPrayersOn(button: Int) = button == QuickPrayers.TOGGLE_BUTTON || VALUES.any { it.button == button }
+
+        /**
          * The overhead prayers group.
          */
         val OVERHEAD_PRAYERS = ImmutableSet.of(PROTECT_FROM_MELEE, PROTECT_FROM_MAGIC, PROTECT_FROM_MISSILES, SMITE,

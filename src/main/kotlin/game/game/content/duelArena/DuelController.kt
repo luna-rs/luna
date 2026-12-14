@@ -63,7 +63,7 @@ class DuelController(private val player: Player, val duel: DuelArena.Duel) : Pla
             if (rule(DuelRules.NO_FOOD) && event.id in Food.ID_TO_FOOD) return false
         }
         if (event is ButtonClickEvent) {
-            if (rule(DuelRules.NO_PRAYER) && CombatPrayer.entries.any { it.button == event.id }) return false
+            if (rule(DuelRules.NO_PRAYER) && CombatPrayer.turnsPrayersOn(event.id)) return false
             if (rule(DuelRules.NO_SPECIAL) && event.id in specialButtons) return false
         }
         if (rule(DuelRules.FLOWERS)) {
