@@ -61,6 +61,12 @@ public final class CombatDamage {
     private final boolean accurate;
 
     /**
+     * Whether the attacker's combat experience for this hit was awarded when its attack launched, so delivering it
+     * awards none. Copies made by {@link #apply(CombatAttack)} and {@link #cappedAt(int)} keep this mark.
+     */
+    private final boolean launchExperience;
+
+    /**
      * Creates a resolved hit whose accuracy is inferred from the presence of a numeric amount.
      * Use the explicit-accuracy constructor for physical misses, whose amount is present but whose accuracy failed.
      *
@@ -83,11 +89,27 @@ public final class CombatDamage {
      * @param accurate Whether the accuracy roll succeeded.
      */
     CombatDamage(Mob attacker, Mob victim, CombatDamageType type, OptionalInt amount, boolean accurate) {
+        this(attacker, victim, type, amount, accurate, false);
+    }
+
+    /**
+     * Creates a resolved hit that may already carry its launch experience.
+     *
+     * @param attacker The attacking mob.
+     * @param victim The defending mob.
+     * @param type The combat damage type.
+     * @param amount The damage amount, {@code -1} for an effect-only hit, or empty for a magic splash.
+     * @param accurate Whether the accuracy roll succeeded.
+     * @param launchExperience Whether the attacker's experience for this hit was awarded at launch.
+     */
+    private CombatDamage(Mob attacker, Mob victim, CombatDamageType type, OptionalInt amount, boolean accurate,
+                         boolean launchExperience) {
         this.attacker = attacker;
         this.victim = victim;
         this.type = type;
         this.amount = amount;
         this.accurate = accurate;
+        this.launchExperience = launchExperience;
     }
 
     /**
@@ -117,7 +139,8 @@ public final class CombatDamage {
             int rawAmount = amount.getAsInt();
             if (rawAmount >= 0) {
                 int actualAmount = Math.min(rawAmount, victim.getHealth());
-                applied = new CombatDamage(attacker, victim, type, OptionalInt.of(actualAmount), accurate);
+                applied = new CombatDamage(attacker, victim, type, OptionalInt.of(actualAmount), accurate,
+                        launchExperience);
                 // Record the killing hit before reducing health.
                 victim.getCombat().getDamageStack().push(applied);
                 CombatPrayerEffects.INSTANCE.smite(applied, source);
@@ -155,7 +178,23 @@ public final class CombatDamage {
         }
         int capped = Math.min(amount.getAsInt(), Math.max(0, maximum));
         return capped == amount.getAsInt() ? this :
-                new CombatDamage(attacker, victim, type, OptionalInt.of(capped), accurate);
+                new CombatDamage(attacker, victim, type, OptionalInt.of(capped), accurate, launchExperience);
+    }
+
+    /**
+     * Marks this hit as one whose attacker's experience was awarded when its attack launched.
+     *
+     * @return This hit if already marked, otherwise a marked copy with the same participants, amount and accuracy.
+     */
+    public CombatDamage withLaunchExperience() {
+        return launchExperience ? this : new CombatDamage(attacker, victim, type, amount, accurate, true);
+    }
+
+    /**
+     * @return Whether the attacker's experience for this hit was awarded when its attack launched.
+     */
+    public boolean hasLaunchExperience() {
+        return launchExperience;
     }
 
     /**

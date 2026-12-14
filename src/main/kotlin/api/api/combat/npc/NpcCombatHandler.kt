@@ -170,6 +170,12 @@ object NpcCombatHandler {
     fun damageExperienceMultiplier(npc: Npc): Double = resolve(npc) { it.damageExperienceMultiplier } ?: 1.0
 
     /**
+     * Whether this NPC's current form has a registered defence hook, which may change or cancel a hit when it
+     * arrives. Attacks award their combat experience for hits on such an NPC on delivery instead of at launch.
+     */
+    fun rewritesHits(npc: Npc): Boolean = resolve(npc) { it.defendsHits } ?: false
+
+    /**
      * Limits indirect damage for NPCs whose combat registration requires a separate finishing blow.
      * Uses the same type-before-id lookup as attack and defence hooks, including the NPC's current transformed id.
      * Poison and recoil must not bypass the finishing item; validated execution damage uses its own attributed path.

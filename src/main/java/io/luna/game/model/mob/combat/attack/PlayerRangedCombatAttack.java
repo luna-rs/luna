@@ -36,8 +36,11 @@ import java.util.function.BiFunction;
  * A {@link RangedCombatAttack} implementation for ranged attacks performed by {@link Player}s.
  * <p>
  * This specialization selects a verified launch sound and captures the stance and poison source before ammunition
- * is consumed. Experience and poison are applied when damage is delivered, using the damage capped to the victim's
- * remaining health. Equipment changes during projectile flight therefore do not change the captured poison source.
+ * is consumed. Experience is awarded when the shot launches, from the hit capped to the victim's health at that
+ * moment, unless the victim's defence hooks may change the hit on arrival; then it is awarded on delivery (see
+ * {@link CombatAttack#awardLaunchExperience(CombatDamage)}). Poison is applied when damage is delivered, using the
+ * damage capped to the victim's remaining health. Equipment changes during projectile flight therefore do not
+ * change the captured poison source.
  *
  * @author lare96
  */
@@ -50,7 +53,7 @@ public class PlayerRangedCombatAttack extends RangedCombatAttack<Player> {
             1000, 1615);
 
     /**
-     * The stance captured at launch for allocating experience when damage is delivered.
+     * The stance captured at launch for allocating experience.
      */
     private CombatStance attackStance;
 
@@ -277,7 +280,9 @@ public class PlayerRangedCombatAttack extends RangedCombatAttack<Player> {
         if (barrowsSet != null) {
             barrowsSet.onDamageApplied(damage);
         }
-        awardDamageExperience(damage);
+        if (!damage.hasLaunchExperience()) {
+            awardDamageExperience(damage);
+        }
         int rawAmount = Math.max(0, damage.getRawAmount());
         if (poison != null && rawAmount > 0 && RandomUtils.roll(getPoisonChance())) {
             damage.getVictim().getStatus().add(new PoisonStatusEffect(damage.getVictim(), poison.getSeverity()), false);
@@ -294,12 +299,18 @@ public class PlayerRangedCombatAttack extends RangedCombatAttack<Player> {
         return RANGED_POISON_CHANCE;
     }
 
+    @Override
+    protected boolean awardsDamageExperience() {
+        return true;
+    }
+
     /**
-     * Awards experience for delivered damage using the stance captured when this attack launched. Secondary hits can
-     * reuse this allocation without repeating poison rolls or special attack arrival callbacks.
+     * Awards experience for one hit using the stance captured when this attack launched. Secondary hits can reuse
+     * this allocation without repeating poison rolls or special attack arrival callbacks.
      *
-     * @param damage The applied damage, already capped to the victim's remaining health.
+     * @param damage The hit, already capped to the victim's health.
      */
+    @Override
     public final void awardDamageExperience(CombatDamage damage) {
         double rawAmount = experienceDamage(damage);
         Skill ranged = attacker.skill(Skill.RANGED);

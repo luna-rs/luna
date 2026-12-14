@@ -28,7 +28,8 @@ import java.util.function.BiFunction
  * integrate special attack launch handling, custom damage calculation, and arrival callbacks.
  * Melee and ranged builders use [SpecialAttackDataReceiver.launchSound] instead of ordinary weapon audio.
  * A successful commit sends it once; additional hit callbacks do not replay the sound.
- * Applied damage first runs the base attack's experience and poison handling, then the special arrival callback.
+ * Applied damage first runs the base attack's delivery handling (poison, and experience for a hit that was not
+ * awarded at launch), then the special arrival callback.
  *
  * The receiver is created for a single attacker, victim, and special attack configuration.
  *

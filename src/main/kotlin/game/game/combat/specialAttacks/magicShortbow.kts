@@ -95,6 +95,8 @@ class MagicShortbowCombatAttack(attacker: Player, victim: Mob) : PlayerRangedCom
         attacker.animation(Animation(1074, AnimationPriority.HIGH))
         attacker.graphic(Graphic(256, 96, 0))
         launchArrow(nextDamage, false)
+        // The first arrow's experience was awarded as this attack launched; the second's joins it.
+        secondDamage = awardLaunchExperience(secondDamage)
         launchArrow(secondDamage, true)
     }
 

@@ -23,8 +23,10 @@ import io.luna.util.Rational;
  * <p>
  * This type adds player-specific melee behavior on top of the generic melee attack flow, including verified launch
  * sound selection, poisoned weapon checks, and combat experience rewards based on the stance captured when the
- * attack begins. Rewards and poison are applied only after damage is delivered and capped to the victim's
- * remaining health.
+ * attack begins. Experience is awarded when the swing launches, from the hit capped to the victim's health at
+ * that moment, unless the victim's defence hooks may change the hit on arrival; then it is awarded on delivery
+ * (see {@link CombatAttack#awardLaunchExperience(CombatDamage)}). Poison is applied only after damage is delivered
+ * and capped to the victim's remaining health.
  * <p>
  * If the equipped weapon has a matching {@link EquipmentPoisonDefinition}, successful melee hits may apply poison to
  * the victim.
@@ -34,7 +36,7 @@ import io.luna.util.Rational;
 public class PlayerMeleeCombatAttack extends MeleeCombatAttack<Player> {
 
     /**
-     * The stance captured at attack time for allocating experience when damage is delivered.
+     * The stance captured at attack time for allocating experience.
      */
     private CombatStance attackStance;
 
@@ -146,6 +148,18 @@ public class PlayerMeleeCombatAttack extends MeleeCombatAttack<Player> {
             damage.getVictim().getStatus().add(new PoisonStatusEffect(damage.getVictim(), poison.getSeverity()), false);
         }
 
+        if (!damage.hasLaunchExperience()) {
+            awardDamageExperience(damage);
+        }
+    }
+
+    @Override
+    protected boolean awardsDamageExperience() {
+        return true;
+    }
+
+    @Override
+    public void awardDamageExperience(CombatDamage damage) {
         // Award XP depending on the combat stance.
         double experienceDamage = experienceDamage(damage);
         double hitpointsXp = experienceDamage * 1.33;

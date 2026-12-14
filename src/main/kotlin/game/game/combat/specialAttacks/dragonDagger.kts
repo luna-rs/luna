@@ -80,7 +80,9 @@ attack(type = DRAGON_DAGGER,
             .resolve()
 
         // Use normal delivery so defence hooks, remaining health, and retaliation also apply to the second hit.
-        queueSecondHit(secondHit, requireNotNull(attack))
+        // Its experience is awarded now with the first strike's, so both arrive as one drop before the hitsplats.
+        val source = requireNotNull(attack)
+        queueSecondHit(source.awardLaunchExperience(secondHit), source)
         damage
     }
 }

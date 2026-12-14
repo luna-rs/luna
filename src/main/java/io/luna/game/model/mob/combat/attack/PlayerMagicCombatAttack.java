@@ -27,8 +27,11 @@ import java.util.function.BiFunction;
  * clearing, cast sound playback, and Magic and Hitpoints experience rewards.
  * <p>
  * Ordinary spellbook casts use the same five-tick attack delay for manual casting and autocasting.
- * Base spell experience is awarded when casting; damage experience is awarded after the hit is delivered and capped
- * to the victim's remaining health.
+ * Base spell experience is awarded when casting. Damage experience for the primary target is awarded at the same
+ * time, from the hit capped to the target's health at the cast, unless the target's defence hooks may change the hit
+ * on arrival (see {@link CombatAttack#awardLaunchExperience(CombatDamage)}). Area targets are rolled on arrival, so
+ * their damage experience, like a deferred primary hit's, is awarded after the hit is delivered and capped to the
+ * victim's remaining health.
  * Defensive casts award 1.33 Magic and 1 Defence experience per damage instead of the ordinary 2 Magic experience.
  * The casting stance is retained for every hit from the spell, including secondary targets and equipment changes
  * during flight. Base spell experience and Hitpoints experience are unaffected by the stance.
@@ -170,6 +173,18 @@ public class PlayerMagicCombatAttack extends MagicCombatAttack<Player> {
         if (barrowsSet != null) {
             barrowsSet.onDamageApplied(damage);
         }
+        if (!damage.hasLaunchExperience()) {
+            awardDamageExperience(damage);
+        }
+    }
+
+    @Override
+    protected boolean awardsDamageExperience() {
+        return true;
+    }
+
+    @Override
+    public void awardDamageExperience(CombatDamage damage) {
         double rawAmount = experienceDamage(damage);
         if (defensiveCasting) {
             attacker.skill(Skill.MAGIC).addExperience(rawAmount * 1.33);

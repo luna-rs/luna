@@ -249,7 +249,8 @@ public class MagicCombatAttack<T extends Mob> extends CombatAttack<T> {
         }
         List<CombatDamage> secondaryHits = CombatSpellHandler.INSTANCE.secondaryHits(this);
         if (spellEffect == null && nextDamage.getAmount().isEmpty()) {
-            nextDamage = CombatDamageRequest.zero(attacker, victim, CombatDamageType.MAGIC).resolve();
+            CombatDamage zero = CombatDamageRequest.zero(attacker, victim, CombatDamageType.MAGIC).resolve();
+            nextDamage = nextDamage.hasLaunchExperience() ? zero.withLaunchExperience() : zero;
         }
         victim.submitAction(new CombatDamageAction(nextDamage, this, true));
         for (CombatDamage hit : secondaryHits) {

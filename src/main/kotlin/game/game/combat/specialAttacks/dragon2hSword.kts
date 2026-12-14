@@ -54,6 +54,7 @@ fun findOtherTargets(attacker: Player, victim: Mob): List<Mob> {
  * primary melee hit. This lets the source finish committing its launch tick and Smite snapshot before callbacks
  * run. Clearing incoming combat cancels the hit; ordinary action interruption does not erase a committed swing.
  * Living secondary targets enter combat before delivery, even when the hit misses or auto-retaliate is disabled.
+ * Its experience is awarded at launch with the primary hit's when the recipient allows it.
  *
  * @param attacker The player performing the special attack.
  * @param victim The nearby mob being hit.
@@ -61,8 +62,9 @@ fun findOtherTargets(attacker: Player, victim: Mob): List<Mob> {
  */
 fun sendHit(attacker: Player, victim: Mob, attack: CombatAttack<Player>?) {
     if (!victim.isAlive) return
-    val otherDamage = CombatDamageRequest.builder(attacker, victim, CombatDamageType.MELEE).build().resolve()
+    val rolled = CombatDamageRequest.builder(attacker, victim, CombatDamageType.MELEE).build().resolve()
     victim.combat.markAttackedBy(attacker)
+    val otherDamage = attack?.awardLaunchExperience(rolled) ?: rolled
     victim.combat.impacts.schedule(1, {
         victim.submitAction(CombatDamageAction(otherDamage, attack, true))
     }, {})

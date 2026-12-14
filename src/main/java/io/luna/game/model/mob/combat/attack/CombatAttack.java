@@ -3,6 +3,7 @@ package io.luna.game.model.mob.combat.attack;
 import api.bot.action.BotCombatActionHandler;
 import api.bot.social.BotWildernessLures;
 import api.combat.npc.NpcCombatHandler;
+import api.combat.player.PlayerCombatHandler;
 import game.player.Sound;
 import engine.combat.prayer.CombatPrayer;
 import engine.combat.status.hooks.PoisonStatusEffect;
@@ -19,6 +20,8 @@ import io.luna.game.model.mob.interact.InteractionPolicy;
 import io.luna.net.msg.out.SoundMessageWriter;
 
 import java.time.Instant;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 /**
  * Represents a prepared combat attack from one {@link Mob} onto another. It essentially models a single combat turn,
@@ -28,7 +31,7 @@ import java.time.Instant;
  * implementing the concrete attack behavior in {@link #attack()}. This base class handles the shared combat pipeline,
  * including damage preparation, optional cancellation through {@link #onAttack(CombatDamage)}, launch audio,
  * combat timer refreshes,
- * attack delay application, and recipient-owned projectile timing callbacks.
+ * attack delay application, launch-time combat experience, and recipient-owned projectile timing callbacks.
  *
  * @param <T> The mob type performing this attack.
  * @author lare96
@@ -61,11 +64,20 @@ public abstract class CombatAttack<T extends Mob> {
      * The final prepared damage for this attack.
      * <p>
      * This value is assigned during {@link #apply()} after the result from {@link #calculateDamage(Mob)} has been
-     * passed through {@link #onAttack(CombatDamage)}. Defensive changes and health capping belong to each delivered
-     * hit and do not replace this launch value. Secondary recipients receive independently resolved damage while
-     * sharing the source attack's launch context.
+     * passed through {@link #onAttack(CombatDamage)}. Just before {@link #attack()} it is replaced by the copy that
+     * {@link #awardLaunchExperience(CombatDamage)} returns, which may be marked as already awarded, so deliveries must
+     * read this field rather than keep the earlier value. Defensive changes and health capping belong to each
+     * delivered hit and do not replace this launch value. Secondary recipients receive independently resolved damage
+     * while sharing the source attack's launch context.
      */
     protected CombatDamage nextDamage;
+
+    /**
+     * The damage this launch has already awarded experience for, per recipient, so a later hit of the same launch on
+     * that recipient (a second strike or arrow) is capped to the health the earlier hits leave. Cleared when the
+     * attack is applied again.
+     */
+    private Map<Mob, Integer> launchExperienceDamage;
 
     /**
      * If this attack should ignore the attack delay (attack instantly, do not reset attack delay after).
@@ -170,6 +182,7 @@ public abstract class CombatAttack<T extends Mob> {
             return;
         }
         Sound attackSound = getAttackSound();
+        launchExperienceDamage = null;
         nextDamage = onAttack(calculateDamage(victim));
         if (nextDamage == null) {
             attacker.getCombat().setTarget(null);
@@ -204,6 +217,7 @@ public abstract class CombatAttack<T extends Mob> {
                 player.queue(new SoundMessageWriter(soundId, 1, 0));
             }
         }
+        nextDamage = awardLaunchExperience(nextDamage);
         attack();
     }
 
@@ -255,10 +269,84 @@ public abstract class CombatAttack<T extends Mob> {
     }
 
     /**
-     * Computes the delivered damage used for player combat experience after health and defensive caps.
+     * Awards the attacker's combat experience for a hit when its attack launches, as the newer game does, so the
+     * experience reaches the client before the hitsplat. The hit is capped to its recipient's health at launch, less
+     * the damage earlier hits of the same launch were awarded for on that recipient. A hit still in flight when the
+     * recipient dies, logs out or leaves a minigame keeps its experience, and hits from separate launches are each
+     * capped to the health at their own launch.
+     * <p>
+     * A recipient whose defence hooks may change or cancel the hit on arrival (an NPC with a defend hook, or a player
+     * matched by a player defence hook) keeps the experience for delivery instead, so a blocked hit never gives any.
+     * Hits that are rolled only on arrival, such as area spell targets, are awarded on delivery as well.
+     *
+     * @param hit A hit rolled at launch that this attack will deliver, or {@code null}.
+     * @return The hit marked by {@link CombatDamage#withLaunchExperience()} when its experience was awarded now,
+     * otherwise the same hit. Deliver the returned hit, so its delivery does not award the experience again.
+     */
+    public final CombatDamage awardLaunchExperience(CombatDamage hit) {
+        if (hit == null || hit.hasLaunchExperience() || !awardsDamageExperience()) {
+            return hit;
+        }
+        Mob recipient = hit.getVictim();
+        if (!recipient.isAlive() || mayRewriteOnArrival(hit)) {
+            return hit;
+        }
+        int awarded = launchExperienceDamage == null ? 0 : launchExperienceDamage.getOrDefault(recipient, 0);
+        CombatDamage capped = hit.cappedAt(recipient.getHealth() - awarded);
+        awardDamageExperience(capped);
+        int amount = Math.max(0, capped.getRawAmount());
+        if (amount > 0) {
+            if (launchExperienceDamage == null) {
+                launchExperienceDamage = new IdentityHashMap<>();
+            }
+            launchExperienceDamage.merge(recipient, amount, Integer::sum);
+        }
+        return hit.withLaunchExperience();
+    }
+
+    /**
+     * Checks whether a hit's recipient has defence hooks that may change or cancel it when it arrives.
+     *
+     * @param hit The launch hit.
+     * @return {@code true} if the hit's experience must wait for its delivery.
+     */
+    private boolean mayRewriteOnArrival(CombatDamage hit) {
+        Mob recipient = hit.getVictim();
+        if (recipient instanceof Npc npc) {
+            return NpcCombatHandler.INSTANCE.rewritesHits(npc);
+        }
+        if (recipient instanceof Player player) {
+            return PlayerCombatHandler.INSTANCE.defends(player, attacker, hit, this);
+        }
+        return false;
+    }
+
+    /**
+     * Whether this attack gives its attacker combat experience for the damage it deals, through
+     * {@link #awardDamageExperience(CombatDamage)}. Player attacks do.
+     *
+     * @return {@code true} to award damage experience at launch or on delivery.
+     */
+    protected boolean awardsDamageExperience() {
+        return false;
+    }
+
+    /**
+     * Gives the attacker the combat experience for one hit, allocated by the stance captured at launch.
+     * Attacks that award experience call this once per hit: at launch through
+     * {@link #awardLaunchExperience(CombatDamage)}, or on delivery for a hit that was not awarded at launch.
+     *
+     * @param damage The hit, capped to its recipient's health.
+     */
+    public void awardDamageExperience(CombatDamage damage) {
+
+    }
+
+    /**
+     * Computes the damage used for player combat experience, from a hit already capped to its recipient's health.
      * NPC hook metadata may reduce or boost damage experience; player targets retain normal allocation.
      *
-     * @param damage The applied hit whose recipient and capped damage determine experience.
+     * @param damage The capped hit whose recipient and amount determine experience.
      * @return Non-negative experience damage, before the captured stance distributes it to skills.
      */
     protected final double experienceDamage(CombatDamage damage) {

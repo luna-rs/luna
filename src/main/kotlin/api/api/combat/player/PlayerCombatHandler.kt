@@ -16,6 +16,7 @@ import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.combat.attack.CombatAttack
+import io.luna.game.model.mob.combat.damage.CombatDamage
 import io.luna.game.model.mob.combat.damage.CombatDamageAction
 
 /**
@@ -107,7 +108,8 @@ object PlayerCombatHandler {
      *
      * The supplied filter receives a [PlayerDefenceCombatDataReceiver] containing the defending player, the
      * opposing mob, and the pending [CombatDamageAction]. When matched during [consumeDefence], the hook may
-     * modify the resulting damage and defence animation.
+     * modify the resulting damage and defence animation. The filter must only read state: [defends] also tests it
+     * when an attack launches, to decide whether the hit's experience waits for its delivery.
      *
      * @param filter The predicate used to determine whether this defence hook should apply.
      * @return The registered defence combat filter, allowing its defence behavior to be configured.
@@ -185,6 +187,23 @@ object PlayerCombatHandler {
                 player.animation(Animation(animationId))
             }
         }
+    }
+
+    /**
+     * Whether a player defence hook would take over a hit on [player] if it arrived now. The hooks' filters only
+     * read state, so they are tested against a probe delivery that is never submitted. Attacks award the combat
+     * experience for such a hit on delivery instead of at launch, so a hit that a hook blocks gives none.
+     *
+     * @param player The player the hit is for.
+     * @param other The mob dealing the hit.
+     * @param hit The hit, rolled at launch.
+     * @param source The attack that will deliver the hit.
+     * @return Whether any player defence hook matches the hit.
+     */
+    fun defends(player: Player, other: Mob, hit: CombatDamage, source: CombatAttack<*>): Boolean {
+        if (defenceListeners.isEmpty()) return false
+        val probe = CombatDamageAction(hit, source, true)
+        return defenceListeners.any { it.filter(PlayerDefenceCombatDataReceiver(player, other, probe)) }
     }
 
     /**

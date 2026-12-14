@@ -57,13 +57,15 @@ fun resolveDamage(attacker: Player, victim: Mob, reducedAccuracy: Boolean = fals
  * Queues an independently rolled Cleave hit for the same next-world-tick deadline as the primary melee hit.
  * Recipient turn order cannot add another tick, and clearing ordinary actions cannot discard the swing.
  * Incoming combat cleanup cancels it before delivery; defence hooks and applied-hit callbacks still run normally.
+ * Its experience is awarded at launch with the primary hit's when the recipient allows it.
  *
  * @param damage The additional hit, resolved at launch against its own recipient.
  * @param source The committed special attack that supplies experience and prayer-effect metadata.
  */
 fun queueAdditionalHit(damage: CombatDamage, source: CombatAttack<Player>?) {
-    damage.victim.combat.impacts.schedule(1, {
-        damage.victim.submitAction(CombatDamageAction(damage, source, true))
+    val hit = source?.awardLaunchExperience(damage) ?: damage
+    hit.victim.combat.impacts.schedule(1, {
+        hit.victim.submitAction(CombatDamageAction(hit, source, true))
     }, {})
 }
 

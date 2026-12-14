@@ -86,7 +86,14 @@ class NpcCombatReceiver {
      *
      * Defaults to a no-op when no custom defence hook is registered.
      */
-    var defend: NpcDefenceCombatHookReceiver.() -> Unit = { }
+    var defend: NpcDefenceCombatHookReceiver.() -> Unit = NO_DEFENCE
+
+    /**
+     * Whether a defence hook is registered. Such a hook may change or cancel a hit when it arrives, so attacks award
+     * their experience for hits on this NPC on delivery instead of at launch.
+     */
+    val defendsHits: Boolean
+        get() = defend !== NO_DEFENCE
 
     /**
      * Registers the attack hook for this NPC combat receiver.
@@ -110,5 +117,13 @@ class NpcCombatReceiver {
      */
     fun defend(action: NpcDefenceCombatHookReceiver.() -> Unit) {
         defend = action
+    }
+
+    private companion object {
+
+        /**
+         * The defence hook of a receiver that registers none.
+         */
+        val NO_DEFENCE: NpcDefenceCombatHookReceiver.() -> Unit = { }
     }
 }

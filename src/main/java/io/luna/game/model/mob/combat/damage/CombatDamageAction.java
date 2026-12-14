@@ -134,11 +134,14 @@ public final class CombatDamageAction extends Action<Mob> {
 
     /**
      * Replaces or cancels the hit before application. Replacements must retain this action's attacker and victim.
+     * A replacement for a hit whose experience was awarded at launch keeps that mark, so delivering it does not
+     * award the experience again.
      *
      * @param damage The replacement incoming hit, or {@code null} to cancel delivery.
      */
     public void setDamage(CombatDamage damage) {
-        this.damage = damage;
+        boolean awarded = this.damage != null && this.damage.hasLaunchExperience();
+        this.damage = awarded && damage != null ? damage.withLaunchExperience() : damage;
     }
 
     /**
