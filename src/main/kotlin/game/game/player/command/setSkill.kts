@@ -2,14 +2,15 @@ package game.player.command.setSkill
 
 import api.predef.*
 import api.predef.ext.contains
+import game.player.command.CommandInput
+import game.player.command.SkillLevels
+import game.player.command.StaffTools
 import io.luna.game.event.impl.ButtonClickEvent
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
-import io.luna.game.model.mob.SkillSet
 import io.luna.game.model.mob.overlay.AbstractOverlaySet
 import io.luna.game.model.mob.overlay.NumberInput
 import io.luna.game.model.mob.overlay.StandardInterface
-import io.luna.net.msg.out.SkillUpdateMessageWriter
 
 /**
  * An [NumberInputInterface] used to enter the desired level.
@@ -17,24 +18,11 @@ import io.luna.net.msg.out.SkillUpdateMessageWriter
 class SetLevelInput(private val skillId: Int) : NumberInput() {
 
     override fun input(plr: Player, level: Int) {
-        if (level < 1 || level > 99) {
+        if (level < SkillLevels.MIN_LEVEL || level > SkillLevels.MAX_LEVEL) {
             plr.sendMessage("Level must be above or equal to 1 and below or equal to 99.")
         } else {
-            val skill = plr.skill(skillId)
-            val name = Skill.getName(skillId)
-            val exp = SkillSet.experienceForLevel(level).toDouble()
-
-            // Stop firing events so no congratulatory messages are sent.
-            plr.skills.isFiringEvents = false
-            try {
-                skill.level = level
-                skill.experience = exp
-            } finally {
-                plr.skills.isFiringEvents = true
-            }
-
-            plr.queue(SkillUpdateMessageWriter(skillId))
-            plr.sendMessage("You set your $name level to $level.")
+            SkillLevels.set(plr, skillId, level)
+            plr.sendMessage("You set your ${Skill.getName(skillId)} level to $level.")
         }
     }
 }
@@ -99,6 +87,45 @@ fun buttonClick(id: Int, overlays: AbstractOverlaySet) {
  * A command that sets skill levels.
  */
 cmd("set_skill", RIGHTS_DEV) { plr.overlays.open(SetLevelInterface()) }
+
+/**
+ * A command that sets a skill to a level, such as `::setlevel woodcutting 34`. The skill can be its name, a short name
+ * such as `wc`, its id, or `all` for every skill. A player name at the end sets that player's level instead of yours.
+ */
+cmd("setlevel", RIGHTS_ADMIN) {
+    val parts = args.filter { it.isNotBlank() }
+    if (parts.size < 2) {
+        plr.sendMessage("Usage: ::setlevel <skill|all> <level> [player]")
+        return@cmd
+    }
+    val all = parts[0] == "all"
+    val skillId = if (all) null else SkillLevels.find(parts[0])
+    val level = parts[1].toIntOrNull()
+    if (!all && skillId == null) {
+        plr.sendMessage("There is no skill named '${parts[0]}'.")
+        return@cmd
+    }
+    if (level == null || level !in SkillLevels.MIN_LEVEL..SkillLevels.MAX_LEVEL) {
+        plr.sendMessage("The level must be a number from ${SkillLevels.MIN_LEVEL} to ${SkillLevels.MAX_LEVEL}.")
+        return@cmd
+    }
+    val name = parts.drop(2).joinToString(" ")
+    val target = if (name.isEmpty()) plr else CommandInput.online(plr, name) ?: return@cmd
+    if (target != plr && !StaffTools.outranks(plr.rights, target.rights)) {
+        plr.sendMessage("You can't change the levels of ${target.username}.")
+        return@cmd
+    }
+    val skills = if (all) Skill.IDS else listOf(skillId!!)
+    skills.forEach { SkillLevels.set(target, it, level) }
+    val yours = if (all) "all your skills" else "your ${Skill.getName(skillId!!)}"
+    val theirs = if (all) "all skills of ${target.username}" else "the ${Skill.getName(skillId!!)} of ${target.username}"
+    if (target == plr) {
+        plr.sendMessage("You set $yours to level $level.")
+    } else {
+        plr.sendMessage("You set $theirs to level $level.")
+        target.sendMessage("${plr.username} set $yours to level $level.")
+    }
+}
 
 /**
  * Listens for button clicks on the [SetLevelInterface].

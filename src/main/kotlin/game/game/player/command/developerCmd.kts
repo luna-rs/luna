@@ -150,10 +150,6 @@ cmd("forcescript", RIGHTS_DEV) {
     }
 }
 
-cmd("setbotcount", RIGHTS_DEV) {
-    val amount = asInt(0)
-
-}
 cmd("goto", RIGHTS_DEV) {
     val name = getInputFrom(0).trim().uppercase().replace(' ', '_')
     for (zone in SubZone.entries) {

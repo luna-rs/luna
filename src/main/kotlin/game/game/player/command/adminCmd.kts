@@ -109,11 +109,14 @@ cmd("viewtracked", RIGHTS_ADMIN) {
 }
 
 /**
- * A command that makes the player view someone's bank.
+ * A command that shows someone's inventory, without letting the viewer take anything.
  */
-cmd("viewinv", RIGHTS_ADMIN) {
-    val viewing = usernameFrom(this)
-    val viewingPlr = world.getPlayer(viewing).orElseThrow()
+cmd("viewinv", RIGHTS_MOD) {
+    if (args.isEmpty()) {
+        plr.sendMessage("Usage: ::viewinv <player>")
+        return@cmd
+    }
+    val viewingPlr = CommandInput.online(plr, getInputFrom(0)) ?: return@cmd
     val bankInterface = object : DynamicBankInterface("The inventory of ${viewingPlr.username}") {
         override fun buildDisplayItems(player: Player?): ArrayList<Item> =
             viewingPlr.inventory.filterNotNull().toCollection(ArrayList())
@@ -292,12 +295,22 @@ cmd("to_npc", RIGHTS_ADMIN) {
 }
 
 /**
- * A command that spawns an item.
+ * A command that spawns an item: `::item <id or name> [amount]`, such as `::item rune scimitar` or `::item 995 10k`.
+ * Items that do not fit go to the bank, then the floor.
  */
 cmd("item", RIGHTS_ADMIN) {
-    val id = asInt(0)
-    val amount = if (args.size == 2) asInt(1) else 1
-    plr.inventory.add(Item(id, amount))
+    val parts = args.filter { it.isNotBlank() }
+    if (parts.isEmpty()) {
+        plr.sendMessage("Usage: ::item <id or name> [amount]")
+        return@cmd
+    }
+    val (itemText, amount) = CommandInput.itemAndAmount(parts)
+    val id = CommandInput.item(itemText)
+    if (id == null) {
+        plr.sendMessage(CommandInput.unknownItem(itemText))
+        return@cmd
+    }
+    plr.giveItem(Item(id, amount ?: 1))
 }
 
 /**

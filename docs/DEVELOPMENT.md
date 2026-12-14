@@ -131,9 +131,10 @@ In development mode your account has developer rights.
 | Command | What it does |
 | --- | --- |
 | `::commands` | Lists every command your account can use |
-| `::item <id> [amount]` | Gives you an item |
+| `::item <id or name> [amount]` | Gives you an item, such as `::item rune scimitar` or `::item coins 10k` |
 | `::master` | Sets every skill to 99 |
 | `::set_skill` | Opens an interface to set one skill |
+| `::setlevel <skill> <level>` | Sets one skill, such as `::setlevel woodcutting 34` or `::setlevel wc 34` |
 | `::bank` | Opens your bank anywhere |
 | `::tele <town>` | Teleports you to a town, such as `::tele varrock` |
 | `::move <x> <y> [z]` | Moves you to a coordinate |

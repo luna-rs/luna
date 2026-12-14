@@ -31,6 +31,11 @@ cmd("changepass") {
 }
 
 /**
+ * The most characters on one line of the `::commands` list.
+ */
+val COMMANDS_LINE_LENGTH = 45
+
+/**
  * A command that automatically generates a list of commands.
  */
 cmd("commands") {
@@ -49,8 +54,17 @@ cmd("commands") {
         }
         questJournal.addLine("@dbl@${rights.formattedName} commands")
 
-        for (name in commandMap[rights]) {
-            questJournal.addLine("::$name")
+        // Several commands per line, so every rank's list fits the journal's 100 lines.
+        val line = StringBuilder()
+        for (name in commandMap[rights].sorted()) {
+            if (line.isNotEmpty() && line.length + name.length + 4 > COMMANDS_LINE_LENGTH) {
+                questJournal.addLine(line.toString())
+                line.clear()
+            }
+            line.append(if (line.isEmpty()) "::$name" else ", ::$name")
+        }
+        if (line.isNotEmpty()) {
+            questJournal.addLine(line.toString())
         }
     }
 
