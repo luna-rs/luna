@@ -179,8 +179,7 @@ class PrinceAliRescueBotScript(bot: Bot, private val data: Data = Data()) : BotS
         if (missing.isEmpty()) return true
         if (!handler.hasAll(missing) || !bot.inventory.hasSpaceForAll(missing) || !leaveCell()) return false
         val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.interactions.interact(if (bank is Npc) 2 else 1, bank, ::live) ||
-            !await { bot.bank.isOpen }) return false
+        if (!handler.banking.openNative(bank, allowed = ::live)) return false
         return try {
             handler.banking.withdrawAll(missing)
         } finally {

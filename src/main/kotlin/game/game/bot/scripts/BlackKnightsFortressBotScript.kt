@@ -11,7 +11,6 @@ import game.content.blackKnightsFortress.BlackKnightsFortress as Quest
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Item
-import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.`object`.GameObject
@@ -116,8 +115,7 @@ class BlackKnightsFortressBotScript(bot: Bot, private val data: Data = Data()) :
         if (missing.isEmpty()) return true
         if (!bot.inventory.hasSpaceForAll(missing)) return false
         val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.interactions.interact(if (bank is Npc) 2 else 1, bank, ::live) ||
-            !await(12_000) { bot.bank.isOpen }) return false
+        if (!handler.banking.openNative(bank, allowed = ::live)) return false
         return try {
             handler.banking.withdrawAll(missing)
         } finally {

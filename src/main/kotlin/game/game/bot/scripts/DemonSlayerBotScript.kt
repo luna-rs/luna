@@ -8,7 +8,6 @@ import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
-import engine.bank.QuestBank
 import game.content.demonSlayer.Delrith
 import game.content.demonSlayer.DemonSlayer as Quest
 import game.content.demonSlayer.DemonSlayerDialogue as Dialogue
@@ -17,7 +16,6 @@ import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
-import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -230,8 +228,7 @@ class DemonSlayerBotScript(bot: Bot, private val data: DemonSlayerData = DemonSl
         if (!bot.inventory.hasSpaceFor(item)) return false
         if (!bot.bank.isOpen) {
             val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            val option = (bank as? GameObject)?.let { QuestBank.forObject(it.id)?.option } ?: 2
-            if (!handler.interactions.interact(option, bank) || !await { bot.bank.isOpen }) return false
+            if (!handler.banking.openNative(bank)) return false
         }
         val result = handler.banking.withdrawAll(listOf(item))
         bot.overlays.closeWindows()
