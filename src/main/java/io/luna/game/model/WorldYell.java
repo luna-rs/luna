@@ -11,6 +11,7 @@ import io.luna.util.logging.LoggingSettings.FileOutputType;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Validates, rate-limits, and delivers world chat on the game thread.
@@ -41,8 +42,20 @@ public final class WorldYell {
     private Consumer<Message> delivery = this::deliverSystemMessage;
     private volatile Consumer<Message> relay;
 
+    /**
+     * Matches players who have hidden the yell channel. They still see their own yells.
+     */
+    private volatile Predicate<Player> hidden = player -> false;
+
     WorldYell(World world) {
         this.world = world;
+    }
+
+    /**
+     * Sets the test for players who have hidden the yell channel.
+     */
+    public void setHidden(Predicate<Player> hidden) {
+        this.hidden = Objects.requireNonNull(hidden);
     }
 
     /**
@@ -130,7 +143,8 @@ public final class WorldYell {
         String source = message.fromDiscord() ? "[Discord] " : "";
         String line = "[Yell] " + source + message.username() + ": " + message.text();
         for (Player recipient : world.getPlayers()) {
-            if (recipient.isBot() || !message.visibleTo(recipient)) {
+            if (recipient.isBot() || !message.visibleTo(recipient) ||
+                    recipient != message.sender() && hidden.test(recipient)) {
                 continue;
             }
             var privacy = recipient.getPrivacyOptions().getPublicChat();

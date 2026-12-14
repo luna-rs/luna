@@ -166,6 +166,12 @@ public final class BotScheduleService extends AbstractScheduledService {
     private final AtomicDouble onlineMultiplier = new AtomicDouble(1.0);
 
     /**
+     * A bot population set by staff that replaces the configured base online count and the online multiplier, or
+     * {@code -1} when the configured count applies.
+     */
+    private volatile int onlineTarget = -1;
+
+    /**
      * Base names held while a scheduled or event bot is being checked or logged in.
      */
     private final Set<String> reservedBaseNames = ConcurrentHashMap.newKeySet();
@@ -362,6 +368,23 @@ public final class BotScheduleService extends AbstractScheduledService {
      */
     public void setOnlineMultiplier(double multiplier) {
         onlineMultiplier.set(Math.max(0.0, multiplier));
+    }
+
+    /**
+     * Sets a bot population that replaces the configured base online count and the online multiplier. The scheduler
+     * logs bots in until the target is met; it does not log bots out to reach it.
+     *
+     * @param target The number of bots to keep online, or {@code -1} to use the configured count again.
+     */
+    public void setOnlineTarget(int target) {
+        onlineTarget = Math.max(-1, target);
+    }
+
+    /**
+     * @return The bot population set by staff, or {@code -1} when the configured count applies.
+     */
+    public int getOnlineTarget() {
+        return onlineTarget;
     }
 
     /**
@@ -661,7 +684,9 @@ public final class BotScheduleService extends AbstractScheduledService {
      * @return The number of bots this pass should attempt to log in.
      */
     private int getLoginGoal() {
-        int baseCount = (int) (Luna.settings().bots().baseOnlineCount() * onlineMultiplier.get());
+        int target = onlineTarget;
+        int baseCount = target >= 0 ? target :
+                (int) (Luna.settings().bots().baseOnlineCount() * onlineMultiplier.get());
         if (baseCount < 1) {
             // Automatic bot logins are disabled when no baseline population is configured.
             return 0;
