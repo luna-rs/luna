@@ -33,6 +33,8 @@ import game.bot.scripts.FightPitBotScript.PitData
 import game.bot.scripts.skills.TeleportTrainingBotScript.Companion.TeleportTrainingData
 import game.bot.scripts.skills.AssembleLightBotScript
 import game.bot.scripts.skills.AssembleLightBotScript.Companion.AssembleLightData
+import game.bot.scripts.skills.WeaponTreatmentBotScript
+import game.bot.scripts.skills.WeaponTreatmentBotScript.Companion.TreatmentData
 
 import game.bot.scripts.combat.PkBotScript
 import game.bot.scripts.combat.RockCrabBotScript
@@ -273,6 +275,7 @@ on(ServerLaunchEvent::class) {
     scriptManager.addScript<JewelleryData>(StringJewelleryBotScript::class) { bot, data -> StringJewelleryBotScript(bot, data) }
     scriptManager.addScript<CrystalKeyData>(MakeCrystalKeyBotScript::class) { bot, data -> MakeCrystalKeyBotScript(bot, data) }
     scriptManager.addScript<AssembleLightData>(AssembleLightBotScript::class) { bot, data -> AssembleLightBotScript(bot, data) }
+    scriptManager.addScript<TreatmentData>(WeaponTreatmentBotScript::class) { bot, data -> WeaponTreatmentBotScript(bot, data) }
     scriptManager.addScript<DragonShieldData>(JoinDragonShieldBotScript::class) { bot, data -> JoinDragonShieldBotScript(bot, data) }
     scriptManager.addScript<AssemblyData>(AssembleFoodBotScript::class) { bot, data -> AssembleFoodBotScript(bot, data) }
     scriptManager.addScript<CutFoodData>(CutFoodBotScript::class) { bot, data -> CutFoodBotScript(bot, data) }

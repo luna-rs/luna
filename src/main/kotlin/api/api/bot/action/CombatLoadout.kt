@@ -56,13 +56,15 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
         /**
          * Finds the strongest compatible, owned and equippable ammunition for a weapon.
          */
-        fun ammunition(bot: Bot, weapon: Int, carriedOnly: Boolean = false, required: Int? = null): Int? = AmmoDefinition.ALL.values
-            .filter { weapon in it.weapons }.sortedByDescending { it.strength }
-            .flatMap { it.ammo.toList() }.firstOrNull {
-                (required == null || it == required) &&
-                    (if (carriedOnly) carried(bot, it) > 0 else bot.itemTracker.contains(it)) &&
-                    api.predef.equipDef(it).meetsAllRequirements(bot)
-            }
+        fun ammunition(bot: Bot, weapon: Int, carriedOnly: Boolean = false, required: Int? = null): Int? {
+            fun stock(id: Int) = if (carriedOnly) carried(bot, id) else bot.itemTracker.count(id)
+            return AmmoDefinition.ALL.values.filter { weapon in it.weapons }.sortedByDescending { it.strength }
+                .firstNotNullOfOrNull { definition ->
+                    definition.ammo.filter {
+                        (required == null || it == required) && stock(it) > 0 && equipDef(it).meetsAllRequirements(bot)
+                    }.maxWithOrNull(compareBy<Int> { stock(it) }.thenBy(BotWeaponPoison::severity))
+                }
+        }
 
         /**
          * Counts physical equipment and inventory stock, excluding all banked supplies.

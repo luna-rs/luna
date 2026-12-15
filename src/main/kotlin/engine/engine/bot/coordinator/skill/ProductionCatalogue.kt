@@ -148,6 +148,12 @@ internal object ProductionCatalogue {
                     assembly.materials, assembly.output, 0.0),
                     { bot, duration -> AssembleLightBotScript(bot, assembly, duration) }))
             }
+            WeaponTreatmentBotScript.treatments.forEach { (product, treatment) ->
+                val recipe = treatment.recipe
+                add(Entry(recipe.skill, { bot -> recipe.takeIf { bot.ownsProductionSupplies(treatment.materials) } },
+                    { bot, duration -> WeaponTreatmentBotScript(bot, product, duration) },
+                    recipe.valuedProducts.keys, recipe.materials.keys, minimumLevel = recipe.level))
+            }
             add(fixed(recipe("molten-glass", SKILL_CRAFTING, 1,
                 listOf(Item(1781), Item(1783)), 1775, 20.0),
                 { bot, duration -> MakeMoltenGlassBotScript(bot, duration) }))

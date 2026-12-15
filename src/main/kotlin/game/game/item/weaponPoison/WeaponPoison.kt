@@ -41,7 +41,7 @@ enum class WeaponPoison(val id: Int, val poisonedForm: (PoisonableWeapon) -> Int
             if (weapon.type.ammunition) {
                 val amount = minOf(weaponItem.amount, AMMUNITION_PER_VIAL)
                 val poisonedItem = Item(product, amount)
-                if (amount < weaponItem.amount && !inventory.hasSpaceFor(poisonedItem)) {
+                if ((amount < weaponItem.amount || inventory.contains(product)) && !inventory.hasSpaceFor(poisonedItem)) {
                     plr.sendMessage("You don't have enough inventory space.")
                     return
                 }

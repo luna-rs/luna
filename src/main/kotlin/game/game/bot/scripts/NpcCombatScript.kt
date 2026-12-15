@@ -29,7 +29,9 @@ import api.bot.action.PvmTactics
 import api.bot.action.BotPotionActionHandler
 import api.bot.action.BotPotionSupport
 import api.bot.action.BotPotionTrip
+import api.bot.action.BotWeaponPoison
 import api.bot.action.NpcPotionPolicy
+import io.luna.game.model.def.NpcCombatDefinition
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.waitFor
@@ -1123,9 +1125,12 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
-        val weapon = selected.gear[Equipment.WEAPON]
+        val weapon = selected.gear[Equipment.WEAPON]?.let { id ->
+            if (canTreatWeapon()) BotWeaponPoison.preferredOwnedForm(bot, id) else id
+        }
+        selected.gear[Equipment.WEAPON] = weapon
         val thrown = purpose == BotGearPurpose.RANGED && selected.gear[Equipment.AMMUNITION] == null
-        if (weapon != null && bot.equipment.weapon?.id != weapon &&
+        if (weapon != null && bot.equipment.weapon?.id != weapon && (thrown || weapon !in bot.inventory) &&
             !handler.banking.withdraw(Item(weapon, if (thrown) 500 else 1))) {
             bot.preferences.addWantedItem(weapon, if (thrown) 1000 else 3)
             stop()
@@ -1316,6 +1321,13 @@ open class NpcCombatScript(bot: Bot,
     private fun strongFoodCount(): Int = bot.inventory.filterNotNull()
         .filter { (Food.ID_TO_FOOD[it.id]?.heal ?: 0) >= 16 }.sumOf { it.amount }
 
+    private fun canTreatWeapon(): Boolean {
+        if (purpose != BotGearPurpose.MELEE || bossTarget != null || ownedCombatSuppliesOnly ||
+            Equipment.WEAPON in requiredSlayerGear || Equipment.WEAPON in requiredCampGear) return false
+        val ids = (exclusiveNpcIds ?: encounterTask?.npcs).orEmpty()
+        return ids.isEmpty() || ids.any { NpcCombatDefinition.ALL.get(it).orElse(null)?.isImmunePoison != true }
+    }
+
     /**
      * Wields the session's weapon, ammunition, task protection and dragon shield after everything is withdrawn: an
      * equip click closes the bank, so a player closes it first and wields after.
@@ -1323,20 +1335,28 @@ open class NpcCombatScript(bot: Bot,
      * @return `false` if something couldn't be wielded, or the shield took the place of a two-handed weapon.
      */
     private suspend fun wieldAtBank(weapon: Int?, ammo: Int?, thrown: Boolean): Boolean {
+        fun canTreat() = isActionSafe() && !isPaused() && !isTerminated()
+        val upgrade = if (weapon != null && canTreatWeapon()) {
+            BotWeaponPoison.collect(bot, weapon, ::canTreat)
+        } else null
         val shield = dragonTrip && bot.equipment.shield?.id != 1540
         val unarmedTraining = trainingStyleSkill != null && weapon == null && bot.equipment.weapon != null
-        val wield = listOfNotNull(weapon?.takeIf { bot.equipment.weapon?.id != it },
-                                  ammo?.takeIf { it != weapon && bot.equipment.computeAmountForId(it) == 0 }) +
+        val extras = listOfNotNull(ammo?.takeIf { it != weapon && bot.equipment.computeAmountForId(it) == 0 }) +
                 (requiredSlayerGear + requiredCampGear).filter { (slot, id) -> bot.equipment[slot]?.id != id }.values +
                 listOfNotNull(1540.takeIf { shield })
         val needsLight = (moleTrip && !GiantMoleTrip.carried(bot)) ||
             (darkCaveTrip && !GiantMoleTrip.lightCarried(bot))
-        if (wield.isEmpty() && !needsLight && !unarmedTraining) return true
+        if (upgrade == null && (weapon == null || bot.equipment.weapon?.id == weapon) &&
+            extras.isEmpty() && !needsLight && !unarmedTraining) return true
         if (!handler.widgets.clickCloseInterface()) return false
+        val selectedWeapon = if (upgrade == null) weapon else BotWeaponPoison.apply(bot, upgrade, ::canTreat).also {
+            loadout?.gear?.set(Equipment.WEAPON, it)
+        }
         if (unarmedTraining && !handler.equipment.unequip(Equipment.WEAPON)) return false
+        val wield = listOfNotNull(selectedWeapon?.takeIf { bot.equipment.weapon?.id != it }) + extras
         for (id in wield) {
             if (!handler.equipment.equip(id)) {
-                if (id == weapon) bot.preferences.addWantedItem(id, if (thrown) 1000 else 3)
+                if (id == selectedWeapon) bot.preferences.addWantedItem(id, if (thrown) 1000 else 3)
                 if (id == ammo) bot.preferences.addWantedItem(id, 1000)
                 return false
             }

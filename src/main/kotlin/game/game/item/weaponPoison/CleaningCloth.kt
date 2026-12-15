@@ -50,6 +50,10 @@ object CleaningCloth {
         }
         val cleaned = Item(weapon.base, weaponItem.amount)
         if (weapon.type.ammunition && inventory.contains(weapon.base)) {
+            if (!inventory.hasSpaceFor(cleaned)) {
+                plr.sendMessage("You don't have enough inventory space.")
+                return
+            }
             inventory.set(weaponIndex, null)
             inventory.add(cleaned)
         } else {

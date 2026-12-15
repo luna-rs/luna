@@ -1,6 +1,7 @@
 package api.bot.action.trading
 
 import game.content.dwarfMulticannon.CannonStage
+import game.item.weaponPoison.CleaningCloth
 import game.skill.firemaking.lightSource.LightSource
 import game.skill.runecrafting.equipTiara.Tiara
 import game.skill.slayer.EnchantedGem
@@ -25,6 +26,7 @@ object BotReusableItems {
         add(LightSource.CANDLE_LANTERN.unlit)
         add(LightSource.BLACK_CANDLE_LANTERN.unlit)
         add(EnchantedGem.ID)
+        add(CleaningCloth.CLOTH)
         Tiara.BOT_BINDABLE_ALTARS.mapTo(this) { it.tiara }
     })
 
