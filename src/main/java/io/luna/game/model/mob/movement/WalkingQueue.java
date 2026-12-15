@@ -87,9 +87,17 @@ public final class WalkingQueue {
     /**
      * Whether the current path should be processed as a running path.
      * <p>
-     * When true, up to two steps will be processed per cycle (if run energy allows it).
+     * When true, up to two steps will be processed per cycle (if run energy allows it), unless {@link #invertRun}
+     * inverts it for the current path.
      */
     private boolean running;
+
+    /**
+     * Whether the current path inverts {@link #running}, as a Ctrl click does: a walking mob runs it and a running
+     * mob walks it. It belongs to the path: clearing the queue, queueing any other path, finishing the path, running
+     * out of run energy on it, or changing the running mode turns it off. The saved run setting never changes.
+     */
+    private boolean invertRun;
 
     /**
      * Whether the current scripted path deliberately crosses collision. Movement restrictions still apply.
@@ -149,8 +157,8 @@ public final class WalkingQueue {
      * <ol>
      *     <li>Aborts if the mob is immobilized, movement-locked, or a stationary NPC, clearing the queue.</li>
      *     <li>Consumes one step as the walking step, updating the mob's walking direction.</li>
-     *     <li>If running is enabled and the player has enough run energy, consumes a second step
-     *         as the running step, updating the mob's running direction.</li>
+     *     <li>If the path is run (see {@link #isRunningPath()}) and the player has enough run energy, consumes a
+     *         second step as the running step, updating the mob's running direction.</li>
      *     <li>Updates the mob's position and maintains the history of visited tiles.</li>
      *     <li>Depletes or restores run energy for players as appropriate.</li>
      * </ol>
@@ -180,6 +188,7 @@ public final class WalkingQueue {
         Position nextStep = current.poll();
         if (nextStep == null) {
             // No steps to process this cycle.
+            invertRun = false;
             mob.setWalkingDirection(Direction.NONE);
             mob.setRunningDirection(Direction.NONE);
             incrementRunEnergy();
@@ -215,7 +224,7 @@ public final class WalkingQueue {
         }
 
         // A second step is charged only after it passes validation. Keep it queued if energy runs out.
-        nextStep = running ? current.peek() : null;
+        nextStep = isRunningPath() ? current.peek() : null;
         if (nextStep != null && !forced && mob instanceof Player player &&
                 player.getControllers().stopsRunningOn(currentStep.setZ(plane))) {
             nextStep = null;
@@ -255,6 +264,9 @@ public final class WalkingQueue {
             incrementRunEnergy(); // Restore run energy while not running.
         }
 
+        if (current.isEmpty()) {
+            invertRun = false;
+        }
         mob.setPosition(currentStep.setZ(plane));
     }
 
@@ -595,6 +607,7 @@ public final class WalkingQueue {
         history.clear();
         historyStart = null;
         forced = false;
+        invertRun = false;
     }
 
     /**
@@ -730,6 +743,7 @@ public final class WalkingQueue {
      */
     private void addFirst(Position step) {
         current.clear();
+        invertRun = false;
         visitPath(mob.getPosition(), history, List.of(step), true, Integer.MAX_VALUE, next -> {
             current.add(next);
             return true;
@@ -890,6 +904,8 @@ public final class WalkingQueue {
      * <ul>
      *     <li>Set the player's run energy to {@code 0}.</li>
      *     <li>Disable running on the player.</li>
+     *     <li>Walk the rest of a path that a Ctrl click made a running path. The player's run setting was off for such
+     *     a path, so disabling it changes nothing.</li>
      * </ul>
      *
      * @return {@code true} if the player still has run energy remaining and can continue running, otherwise {@code false}.
@@ -901,12 +917,14 @@ public final class WalkingQueue {
         Player player = (Player) mob;
         if (player.getRunEnergy() <= 0.0) {
             player.setRunning(false);
+            invertRun = false;
             return false;
         }
         double newValue = player.getRunEnergy() - drainRate(player.getWeight());
         if (newValue <= 0.0) {
             player.setRunEnergy(0.0, true);
             player.setRunning(false);
+            invertRun = false;
             return false;
         }
         player.setRunEnergy(newValue, true);
@@ -960,9 +978,9 @@ public final class WalkingQueue {
     }
 
     /**
-     * Determines if this path is a running path.
+     * Determines if the mob runs. A Ctrl clicked path inverts this; see {@link #isRunningPath()}.
      *
-     * @return {@code true} if this path is a running path, {@code false} otherwise.
+     * @return {@code true} if the running mode is on, {@code false} otherwise.
      */
     public boolean isRunning() {
         return running;
@@ -974,10 +992,50 @@ public final class WalkingQueue {
      * When enabled, {@link #process()} will attempt to consume up to two tiles per cycle, subject to available run
      * energy.
      *
+     * <p>
+     * A change ends the Ctrl click inversion of the current path, so the new mode applies to the rest of it: a player
+     * who Ctrl clicks to run and then turns run on keeps running.
+     *
      * @param running {@code true} to enable running, {@code false} to disable.
      */
     public void setRunning(boolean running) {
+        if (this.running != running) {
+            invertRun = false;
+        }
         this.running = running;
+    }
+
+    /**
+     * Determines if the current path inverts the running mode, as a Ctrl click does.
+     *
+     * @return {@code true} if a walking mob runs this path and a running mob walks it.
+     */
+    public boolean isInvertRun() {
+        return invertRun;
+    }
+
+    /**
+     * Inverts the running mode for the queued path only, as a Ctrl click does: a walking mob runs it, spending run
+     * energy, and a running mob walks it. The running mode itself and the player's saved run setting are not changed.
+     * The inversion ends with the path: when the queue is cleared, another path is queued, the path is finished, or run
+     * energy runs out on it. It also ends when the running mode changes. Call this after queueing the path; with
+     * nothing queued it has no effect.
+     * <p>
+     * Following ({@link #queueDirectSteps(Position)}) queues a new path every tick, so it always uses the running mode.
+     *
+     * @param invertRun {@code true} to invert the running mode for the queued path.
+     */
+    public void setInvertRun(boolean invertRun) {
+        this.invertRun = invertRun && !current.isEmpty();
+    }
+
+    /**
+     * Determines if the current path is run: the running mode, inverted if the path was Ctrl clicked.
+     *
+     * @return {@code true} if up to two steps are taken per cycle, run energy allowing.
+     */
+    public boolean isRunningPath() {
+        return running != invertRun;
     }
 
     /**

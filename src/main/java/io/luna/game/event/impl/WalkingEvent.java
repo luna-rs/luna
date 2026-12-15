@@ -64,9 +64,9 @@ public final class WalkingEvent extends PlayerEvent implements ControllableEvent
     private final WalkingOrigin origin;
 
     /**
-     * If the player is running.
+     * Whether Ctrl was held during the click, which inverts the player's run mode for this path.
      */
-    private final boolean running;
+    private final boolean ctrlHeld;
 
     /**
      * The validated route, retained across controller and overlay callbacks before it is queued.
@@ -80,13 +80,13 @@ public final class WalkingEvent extends PlayerEvent implements ControllableEvent
      * @param player The player.
      *
      * @param origin The walking origin.
-     * @param running If the player is running.
+     * @param ctrlHeld Whether Ctrl was held during the click.
      */
-    public WalkingEvent(Player player, Deque<Position> steps, WalkingOrigin origin, boolean running) {
+    public WalkingEvent(Player player, Deque<Position> steps, WalkingOrigin origin, boolean ctrlHeld) {
         super(player);
         this.steps = steps;
         this.origin = origin;
-        this.running = running;
+        this.ctrlHeld = ctrlHeld;
     }
 
     /**
@@ -97,10 +97,13 @@ public final class WalkingEvent extends PlayerEvent implements ControllableEvent
     }
 
     /**
-     * @return If the player is running.
+     * Whether Ctrl was held during the click. A Ctrl click runs a walking player, or walks a running one, for this path
+     * only, without changing the saved run setting.
+     *
+     * @return {@code true} if Ctrl was held.
      */
-    public boolean isRunning() {
-        return running;
+    public boolean isCtrlHeld() {
+        return ctrlHeld;
     }
 
     /**

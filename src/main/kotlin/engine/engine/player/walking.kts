@@ -5,7 +5,7 @@ import io.luna.game.event.EventPriority
 import io.luna.game.event.impl.WalkingEvent
 
 /**
- * Adds the path from the client to the walking queue.
+ * Adds the path from the client to the walking queue. A Ctrl click inverts the run mode for that path only.
  */
 on(WalkingEvent::class, EventPriority.HIGH) {
     val prepared = plannedPath
@@ -23,4 +23,5 @@ on(WalkingEvent::class, EventPriority.HIGH) {
             plr.walking.replacePath(steps)
         }
     }
+    plr.walking.isInvertRun = isCtrlHeld
 }

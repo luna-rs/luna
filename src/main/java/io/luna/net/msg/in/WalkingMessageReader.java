@@ -95,7 +95,7 @@ public final class WalkingMessageReader extends GameMessageReader<WalkingEvent> 
         int plane = player.getZ();
 
         int firstStepX = payload.getShort(ByteOrder.LITTLE, ValueType.ADD);
-        boolean running = payload.get() == 1;
+        boolean ctrlHeld = payload.get() == 1;
         int firstStepY = payload.getShort(ByteOrder.LITTLE, ValueType.ADD);
         steps.add(new Position(firstStepX, firstStepY, plane));
         for (int i = 0; i < pathSize; i++) {
@@ -103,7 +103,7 @@ public final class WalkingMessageReader extends GameMessageReader<WalkingEvent> 
             int offsetY = payload.get();
             steps.add(new Position(firstStepX + offsetX, firstStepY + offsetY, plane));
         }
-        return new WalkingEvent(player, steps, WalkingOrigin.forOpcode(opcode), running);
+        return new WalkingEvent(player, steps, WalkingOrigin.forOpcode(opcode), ctrlHeld);
     }
 
     @Override
