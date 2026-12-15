@@ -13,6 +13,7 @@ import api.predef.ext.totalItemAmount
 import api.predef.ext.wantedItemsToAcquire
 import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.controllers.Controllers.inWilderness
+import game.bot.scripts.skills.BrewAleBotScript
 import game.bot.scripts.skills.CleaningClothSupplyScript
 import game.bot.scripts.skills.MillFlourBotScript
 import game.content.flourMill.FlourMill
@@ -73,9 +74,13 @@ object ProductionCoordinator : BotCoordinator {
                 ?: RunecraftingScriptFactory.getProductionScript(bot, mode, duration, deficits)
             SKILL_FARMING -> FarmingScriptFactory.getProductionScript(bot, mode, duration, deficits)
             else -> {
-                if (skill == SKILL_COOKING)
+                if (skill == SKILL_COOKING) {
                     MillFlourBotScript.sharedSession(bot, mode, duration, deficits[FlourMill.POT_OF_FLOUR] ?: 0)
                         ?.let { return it }
+                    if (mode == ProductionMode.PRODUCTION && duration > Duration.ZERO) {
+                        BrewAleBotScript.startVisit(bot, bot.cooking.staticLevel)?.let { return it }
+                    }
+                }
                 BotProductionPlanner.select(bot, skill, bot.skill(skill).staticLevel, training = false,
                     duration = duration, mode = mode, outputDeficits = deficits)
             }
