@@ -10,7 +10,6 @@ import game.content.quests.Quest
 import game.content.quests.QuestGates
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.dialogue.DialogueQueueBuilder
@@ -65,16 +64,6 @@ object TempleTrekking {
     val QUEST = Quest.IN_AID_OF_THE_MYREQUE
 
     /**
-     * The points earned on the trek whose token the player holds.
-     */
-    var Player.trekTokenPoints by Attr.int().persist("temple_trek_token_points")
-
-    /**
-     * Whether the trek behind the player's token had any events.
-     */
-    var Player.trekTokenEvents by Attr.boolean().persist("temple_trek_token_events")
-
-    /**
      * The trek under way, if any.
      */
     var Player.trek by Attr.nullableObj(Trek::class)
@@ -83,6 +72,7 @@ object TempleTrekking {
      * Shows the villagers in Burgh de Rott to a player who can take them.
      */
     fun login(plr: Player) {
+        TrekRewards.hasPendingReward(plr)
         plr.sendVarbit(Varbit(VILLAGERS_VARBIT, if (QuestGates.passes(plr, QUEST)) 1 else 0))
         // The client keeps varps over a logout, and a trek never outlives one.
         plr.sendVarbit(Varbit(POINTS_VARBIT, 0))
@@ -180,14 +170,16 @@ object TempleTrekking {
     }
 
     /**
-     * Whether [plr] holds a reward token anywhere.
+     * Whether [plr] still has a reward to collect from Cornelius.
      */
-    fun hasToken(plr: Player) = TOKENS.any { plr.inventory.contains(it) || plr.bank.contains(it) }
+    fun hasToken(plr: Player) = TrekRewards.hasPendingReward(plr)
 
     /**
      * Ends a successful trek at Paterdomus: the villager hands over the route's token and goes on its way.
      */
     fun arrive(plr: Player, trek: Trek) {
+        if (plr.trek !== trek) return
+        val tokenDelivered = TrekRewards.recordCompletion(plr, trek.route, trek.points, trek.events > 0)
         plr.trek = null
         plr.sendVarbit(Varbit(MARKER_VARBIT, 0))
         val villager = trek.villager
@@ -195,16 +187,11 @@ object TempleTrekking {
         npc.respawnTicks = -1
         npc.face(plr.position)
         plr.face(npc.position)
-        plr.trekTokenPoints = trek.points
-        plr.trekTokenEvents = trek.events > 0
-        // The token is handed over at once, so closing the chat early can't lose it.
-        if (!plr.inventory.add(Item(trek.route.token))) {
-            world.addItem(trek.route.token, 1, plr.position, plr)
-        }
         plr.newDialogue()
             .npc(villager.npc, "Many thanks for getting me safely to the temple. Here's your reward.")
             .then {
-                it.sendMessage("${villager.displayName} gives you a reward token!")
+                it.sendMessage(if (tokenDelivered) "${villager.displayName} gives you a reward token!"
+                    else "Cornelius at the Burgh de Rott bank is holding your trek reward.")
                 leave(npc)
             }
             .open()

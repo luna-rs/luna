@@ -3,8 +3,11 @@ package api.bot.action
 import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.waitFor
 import api.bot.SuspendableCondition
+import api.bot.bank.BankChoice
+import api.bot.bank.BankScope
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.BankWithdrawal
+import api.bot.webwalk.walk.WebWalker
 import api.bot.zone.SubZone
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.recentEscape
@@ -48,6 +51,7 @@ import kotlin.time.Duration.Companion.seconds
 class BotBankingActionHandler(private val bot: Bot, private val handler: BotActionHandler) {
 
     companion object {
+        private val unrestrictedBankClick = { true }
 
         /**
          * Positions of the bank booths used by bots in the home area.
@@ -92,13 +96,34 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
     }
 
     /**
-     * Returns a random bank object from the configured home bank booths.
+     * Chooses a booth of the home bank (see [BankChoice.home]), or a random one while the web isn't there yet.
      *
      * @return A loaded home bank object.
      * @throws IllegalStateException If the home bank objects cannot be resolved.
      */
-    fun homeBank(): GameObject {
-        return homeBanks.random()
+    fun homeBank(): GameObject =
+        BankChoice.home(bot)?.let { BankWithdrawal.resolve(it, bot.world) as? GameObject } ?: homeBanks.random()
+
+    /**
+     * Takes the bot to the bank it chooses among those of [scope] (see [BankChoice]), with the web walker, and opens it if
+     * [open] is set. Travel may carry a combat script away from an attacker; opening waits for peace.
+     *
+     * @param scope Which banks the bot may use.
+     * @param open Whether to open the bank once there.
+     * @param allowed Whether the bot may still open the bank, checked again after each wait.
+     * @return The booth or banker that the bot is at, or `null` if it couldn't get to one or, with [open], open it.
+     */
+    suspend fun visit(scope: BankScope = BankScope.Anywhere, open: Boolean = true,
+                      allowed: () -> Boolean = { true }): Entity? {
+        if (!ActionSafety.COMBAT.await(bot)) return null
+        val result = WebWalker.webWalkToBank(bot, scope, attempts = BotActionHandler.WEB_WALK_ATTEMPTS)
+        if (!ActionSafety.COMBAT.await(bot)) return null
+        val bank = result.takeIf { it.success }?.bank?.let { BankWithdrawal.resolve(it, bot.world) }
+        if (bank == null) {
+            bot.log("Could not get to a bank of $scope. ${result.message}")
+            return null
+        }
+        return if (!open || open(bank, allowed = allowed)) bank else null
     }
 
     /**
@@ -484,13 +509,10 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
     }
 
     /**
-     * Finds and travels to an accessible bank.
+     * Finds and travels to an accessible bank, the one the bot chooses (see [BankChoice]).
      *
-     * Bots already in [SubZone.HOME] use the closest configured home bank. Otherwise, the bot web-walks to the nearest bank,
-     * which is the one that the cheapest trip ends at. If that fails, the bot attempts to travel home and use a configured
-     * home bank as a fallback.
-     *
-     * If no local bank is found or accepted, attempts to travel home and use a home bank.
+     * Bots already in [SubZone.HOME] use a booth of the home bank. Otherwise, the bot web-walks to the bank it chooses, which
+     * is near the cheapest trip. If that fails, the bot attempts to travel home and use a home bank as a fallback.
      *
      * @return The selected bank entity, or `null` if no bank can be obtained.
      */
@@ -499,16 +521,15 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
         bot.log("Travelling to nearest bank.")
 
         if (SubZone.HOME in bot.subZones) {
-            // We're home, use closest home bank.
-            return homeBanks.minByOrNull { it.position.computeLongestDistance(bot.position) }
+            return visit(BankScope.Home, open = false) ?: if (ActionSafety.COMBAT.await(bot)) homeBank() else null
         }
 
         bot.log("Web-walking to the nearest bank.")
-        val bank = handler.webWalkToNearestBank(attempts = BotActionHandler.WEB_WALK_ATTEMPTS)
+        val bank = visit(BankScope.Anywhere, open = false)
         if (!ActionSafety.COMBAT.await(bot)) return null
         if (bank != null) {
             return bank
-        }      
+        }
 
         // Travel home, then use home bank. A walk to a bank doesn't stop at a bank for what the walk needs.
         bot.log("Trying to travel home for a bank.")
@@ -540,12 +561,31 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
      * Opens a bank that the bot is at, a booth or a banker, by interacting with it.
      *
      * Returns immediately if the bank is already open. Regular booths retain their direct-open fallback after a safe
-     * interface timeout. Quest banks and NPCs require their native bank window.
+     * interface timeout. Quest banks and NPCs require their native bank window. A bank that opens is the one the bot goes
+     * back to first (see [BankChoice.opened]).
      *
      * @param bank The booth or banker.
      * @return `true` if the bank opened, or an object's safe direct-open fallback was executed.
      */
-    suspend fun open(bank: Entity, local: Boolean = false, allowed: () -> Boolean = { true }): Boolean {
+    suspend fun open(bank: Entity, local: Boolean = false,
+                     allowed: () -> Boolean = unrestrictedBankClick): Boolean =
+        clickAndRemember(bank, local, requireNative = false, allowed = allowed)
+
+    /**
+     * Opens a bank through its normal interaction and requires the native bank window before the caller continues.
+     */
+    internal suspend fun openNative(bank: Entity, allowed: () -> Boolean = unrestrictedBankClick): Boolean =
+        clickAndRemember(bank, local = false, requireNative = true, allowed = allowed)
+
+    private suspend fun clickAndRemember(bank: Entity, local: Boolean, requireNative: Boolean,
+                                         allowed: () -> Boolean): Boolean {
+        val wasOpen = bot.bank.isOpen
+        val opened = click(bank, local, requireNative, allowed)
+        if (opened && !wasOpen && bot.bank.isOpen) BankChoice.opened(bot, bank)
+        return opened
+    }
+
+    private suspend fun click(bank: Entity, local: Boolean, requireNative: Boolean, allowed: () -> Boolean): Boolean {
         if (!allowed() || !ActionSafety.NON_COMBAT.await(bot)) return false
         val questBank = (bank as? GameObject)?.let { QuestBank.forObject(it.id) }
         if (questBank?.passes(bot) == false) return false
@@ -555,35 +595,71 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
         bot.naturalDelay()
         if (!ActionSafety.NON_COMBAT.await(bot) || !allowed()) return false
         bot.log("Opening bank.")
+        val chest = (bank as? GameObject)?.def()?.takeIf { it.name.equals("Bank chest", ignoreCase = true) }
         val option = when (bank) {
-            is GameObject -> questBank?.option ?: 2
+            is GameObject -> questBank?.option ?: if (chest == null) 2 else {
+                listOf("Use-quickly", "Bank", "Open", "Use").firstNotNullOfOrNull { action ->
+                    chest.actions.take(5).indexOfFirst { it.equals(action, ignoreCase = true) }
+                        .takeIf { it >= 0 }?.plus(1)
+                } ?: return false
+            }
             // Native bankers register npc2; interaction 3 is attack, regardless of the cache action index.
-            is Npc -> if (bankerAvailable(bank)) 2 else return false
+            is Npc -> when {
+                bankerAvailable(bank) -> 2
+                bank.id !in Banking.bankingNpcs -> return clickBank(bank, local, allowed)
+                else -> return false
+            }
             else -> throw IllegalStateException("Invalid bank entity type.")
         }
         val permitted = { allowed() && questBank?.passes(bot) != false }
         val interacted = when {
             local -> handler.interactions.interactLocally(option, bank, allowed = permitted)
-            questBank == null -> handler.interactions.interact(option, bank)
+            questBank == null && allowed === unrestrictedBankClick -> handler.interactions.interact(option, bank)
             else -> handler.interactions.interact(option, bank, permitted)
         }
         if (!ActionSafety.NON_COMBAT.await(bot) || !permitted()) return false
         if (interacted) {
             if (bank is Npc && !bankerAvailable(bank, requireReach = true)) return false
-            val opened = waitFor(3.seconds) {
+            waitFor(if (requireNative) 5.seconds else 3.seconds) {
                 bot.bank.isOpen || !permitted() ||
                     bank is Npc && !bankerAvailable(bank, requireReach = true)
             }
             if (!ActionSafety.NON_COMBAT.await(bot) || !permitted()) return false
             if (bank is Npc) return bot.bank.isOpen && bankerAvailable(bank, requireReach = true)
             if (questBank != null) return bot.bank.isOpen && questBank.passes(bot)
-            if (!opened) {
+            if (requireNative || chest != null) return bot.bank.isOpen
+            if (!bot.bank.isOpen) {
                 bot.bank.open()
             }
             return true
         }
         bot.log("Could not interact with $bank.")
         return false
+    }
+
+    /**
+     * Opens the bank of an NPC that keeps one but isn't a native banker, such as Arnold at the Piscatoris Fishing Colony,
+     * with its "Bank" option.
+     */
+    private suspend fun clickBank(npc: Npc, local: Boolean, allowed: () -> Boolean): Boolean {
+        // Match the 377 client's packet mapping. Cache slot 1 sends the attack event.
+        val option = when (npc.def().actions.indexOfFirst { it.equals("Bank", ignoreCase = true) }) {
+            0 -> 1
+            2 -> 2
+            3 -> 4
+            4 -> 5
+            else -> return false
+        }
+        val permitted = {
+            allowed() && ActionSafety.NON_COMBAT.allows(bot) && npc.world === bot.world &&
+                npc.state == EntityState.ACTIVE && npc.isAlive && bot.world.npcs[npc.index] === npc
+        }
+        if (!permitted()) return false
+        val clicked = if (local) handler.interactions.interactLocally(option, npc, allowed = permitted)
+                      else handler.interactions.interact(option, npc, permitted)
+        if (!clicked) return false
+        waitFor(5.seconds) { bot.bank.isOpen || !permitted() }
+        return permitted() && bot.bank.isOpen
     }
 
     /**

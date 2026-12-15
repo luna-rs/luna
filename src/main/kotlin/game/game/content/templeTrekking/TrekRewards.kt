@@ -1,12 +1,16 @@
 package game.content.templeTrekking
 
+import api.attr.Attr
+import api.attr.getValue
+import api.attr.setValue
 import api.predef.*
 import api.predef.ext.*
-import game.content.templeTrekking.TempleTrekking.trekTokenEvents
-import game.content.templeTrekking.TempleTrekking.trekTokenPoints
+import io.luna.game.model.item.DynamicItem
 import io.luna.game.model.item.Item
+import io.luna.game.model.item.ItemContainer
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
+import java.util.UUID
 import kotlin.random.Random
 
 /**
@@ -78,52 +82,140 @@ object TrekRewards {
     }
 
     /**
-     * Cashes in the token at [index] of [plr]'s inventory.
+     * An account-owned claim for one completed route. The token can move between containers independently.
+     *
+     * @author lare96
      */
-    fun exchange(plr: Player, index: Int) {
-        val token = plr.inventory[index] ?: return
-        val route = TrekRoute.forToken(token.id) ?: return
-        val points = plr.trekTokenPoints
-        val events = plr.trekTokenEvents
-        plr.inventory.remove(index, token)
-        plr.trekTokenPoints = 0
-        plr.trekTokenEvents = false
+    private data class Entitlement(
+        val id: String,
+        val route: TrekRoute,
+        val points: Int,
+        val events: Boolean,
+        val payout: List<Item>? = null,
+        val copies: Int = 1
+    )
+
+    private var Player.rewards by Attr.obj { emptyArray<Entitlement>() }.persist("temple_trek_rewards")
+    private var Player.migratedRewards by Attr.boolean().persist("temple_trek_rewards_migrated")
+    private var Player.legacyPoints by Attr.int().persist("temple_trek_token_points")
+    private var Player.legacyEvents by Attr.boolean().persist("temple_trek_token_events")
+    private val tokenClaim = Attr.string().persist("temple_trek_claim")
+
+    /**
+     * Reports a claim even if the token is in storage or was never delivered.
+     */
+    fun pendingRewardCount(plr: Player): Long {
+        migrateRewards(plr)
+        return plr.rewards.sumOf { it.copies.toLong() }
+    }
+
+    fun hasPendingReward(plr: Player): Boolean = pendingRewardCount(plr) > 0
+
+    /**
+     * Records a completed route before issuing its token. Cornelius can deliver the reward without a physical token.
+     */
+    fun recordCompletion(plr: Player, route: TrekRoute, points: Int, events: Boolean): Boolean {
+        migrateRewards(plr)
+        val reward = newEntitlement(route, points, events)
+        plr.rewards += reward
+        return plr.inventory.addExactly(tokenFor(reward))
+    }
+
+    private fun newEntitlement(route: TrekRoute, points: Int, events: Boolean): Entitlement =
+        Entitlement(UUID.randomUUID().toString(), route, points, events)
+
+    private fun tokenFor(reward: Entitlement): DynamicItem = DynamicItem(reward.route.token).apply {
+        attributes()[tokenClaim] = reward.id
+    }
+
+    private fun Item?.claimId(): String? = (this as? DynamicItem)?.attributes()?.get(tokenClaim)
+
+    private fun migrateRewards(plr: Player) {
+        if (plr.migratedRewards) return
+        val rewards = mutableListOf<Entitlement>()
+        val inventory = plr.inventory.workingCopy()
+        val bank = plr.bank.workingCopy()
+        for (container in listOf(inventory, bank)) {
+            for ((slot, item) in container.withIndex()) {
+                if (item == null || item.isDynamic) continue
+                val route = TrekRoute.forToken(item.id) ?: continue
+                // The old points belonged to at most one trek. Other tokens retain their route and base reward.
+                val reward = newEntitlement(route, if (rewards.isEmpty()) plr.legacyPoints else 0,
+                    rewards.isEmpty() && plr.legacyEvents).copy(copies = item.amount)
+                rewards.add(reward)
+                container[slot] = tokenFor(reward)
+            }
+        }
+        if (rewards.isEmpty() && (plr.legacyPoints > 0 || plr.legacyEvents)) {
+            rewards.add(newEntitlement(TrekRoute.ROUTE_ONE, plr.legacyPoints, plr.legacyEvents))
+        }
+        plr.rewards = rewards.toTypedArray()
+        plr.legacyPoints = 0
+        plr.legacyEvents = false
+        plr.migratedRewards = true
+        if (rewards.isNotEmpty()) plr.inventory.replaceContents(inventory, plr.bank, bank)
+    }
+
+    private fun exchange(plr: Player, claimId: String) {
+        val index = plr.rewards.indexOfFirst { it.id == claimId }
+        if (index == -1) return
+        val reward = plr.rewards[index]
+        val payout = reward.payout ?: rollPayout(reward)
+        if (reward.payout == null) {
+            plr.rewards = plr.rewards.copyOf().apply { this[index] = reward.copy(payout = payout) }
+        }
+
+        val inventory = plr.inventory.workingCopy()
+        val bank = plr.bank.workingCopy()
+        if (!removeToken(inventory, reward)) removeToken(bank, reward)
+        for (item in payout) {
+            val bankId = item.itemDef.unnotedId.orElse(item.id)
+            if (!inventory.addExactly(item) && !bank.addExactly(item.withId(bankId))) {
+                plr.sendMessage("Make room in your inventory or bank, then ask Cornelius for your reward again.")
+                return
+            }
+        }
+        val remaining = plr.rewards.toMutableList()
+        if (reward.copies == 1) remaining.removeAt(index)
+        else remaining[index] = newEntitlement(reward.route, 0, false).copy(copies = reward.copies - 1)
+        plr.rewards = remaining.toTypedArray()
+        plr.inventory.replaceContents(inventory, plr.bank, bank)
+        plr.sendMessage("Cornelius places your trek reward in your inventory or bank.")
+    }
+
+    private fun removeToken(container: ItemContainer, reward: Entitlement): Boolean {
+        val index = container.indexOfFirst { it?.id == reward.route.token && it.claimId() == reward.id }
+        return index >= 0 && container.removeExactly(index, container[index])
+    }
+
+    private fun rollPayout(entitlement: Entitlement): List<Item> {
         if (Random.nextInt(TOME_CHANCE) == 0) {
             val tome = Tome.entries.random()
-            plr.giveItem(Item(tome.ids[route.level - 1]))
-            return
+            return listOf(Item(tome.ids[entitlement.route.level - 1]))
         }
         val reward = Reward.entries.random()
-        val count = amount(reward, points, events)
-        when (reward) {
-            Reward.COAL -> {
-                give(plr, reward.id, count, true)
-                give(plr, IRON_ORE, maxOf(1, count / 2), true)
-            }
-
-            Reward.HERBS -> {
+        val count = amount(reward, entitlement.points, entitlement.events)
+        return when (reward) {
+            Reward.COAL -> listOf(rewardItem(reward.id, count, true), rewardItem(IRON_ORE, maxOf(1, count / 2), true))
+            Reward.HERBS -> buildList {
                 val toadflax = count / 3
-                give(plr, if (Random.nextBoolean()) GRIMY_TARROMIN else GRIMY_HARRALANDER, count - toadflax, true)
-                if (toadflax > 0) give(plr, GRIMY_TOADFLAX, toadflax, true)
+                add(rewardItem(if (Random.nextBoolean()) GRIMY_TARROMIN else GRIMY_HARRALANDER, count - toadflax, true))
+                if (toadflax > 0) add(rewardItem(GRIMY_TOADFLAX, toadflax, true))
             }
-
-            else -> give(plr, reward.id, count, reward.noted)
+            else -> listOf(rewardItem(reward.id, count, reward.noted))
         }
     }
 
-    private fun give(plr: Player, id: Int, amount: Int, noted: Boolean) {
-        val notedId = itemDef(id).notedId
-        val item = if (noted && notedId.isPresent) Item(notedId.asInt, amount) else Item(id, amount)
-        plr.giveItem(item)
-    }
+    private fun rewardItem(id: Int, amount: Int, noted: Boolean): Item =
+        Item(if (noted) itemDef(id).notedId.orElse(id) else id, amount)
 
     /**
      * Reads a tome of learning, which gives its XP and is used up.
      */
     fun read(plr: Player, id: Int, index: Int) {
         val (tome, level) = Tome.BY_ID[id] ?: return
+        if (!plr.inventory.removeExactly(index, Item(id))) return
         val xp = TOME_XP[level - 1].random()
-        plr.inventory.remove(index, Item(id))
         plr.skill(tome.skill).addExperience(xp.toDouble())
         plr.sendMessage("You read the tome and gain $xp ${Skill.getName(tome.skill)} experience.")
     }
@@ -133,9 +225,8 @@ object TrekRewards {
      */
     fun talkToBanker(plr: Player) {
         val id = TempleTrekking.CORNELIUS
-        val token = plr.inventory.withIndex().firstOrNull { (_, item) -> item != null && item.id in TempleTrekking.TOKENS }
         val dialogue = plr.newDialogue().npc(id, "Good day, how may I help you?")
-        if (token != null) {
+        if (hasPendingReward(plr)) {
             dialogue.options("I'd like to access my bank account, please.", { it.bank.open() },
                              "I'd like to trade in my reward token.", { offerExchange(it) },
                              "Never mind.", { it.newDialogue().player("Never mind.").open() })
@@ -149,16 +240,19 @@ object TrekRewards {
     /**
      * Cornelius offers to trade the player's reward token for its reward.
      */
-    fun offerExchange(plr: Player) {
+    fun offerExchange(plr: Player, tokenIndex: Int? = null) {
+        if (!hasPendingReward(plr)) return
+        val claim = if (tokenIndex == null) plr.rewards.first() else {
+            val token = plr.inventory[tokenIndex]
+            val id = token.claimId()
+            plr.rewards.firstOrNull { it.id == id && it.route.token == token?.id } ?: return
+        }
         val id = TempleTrekking.CORNELIUS
         plr.newDialogue()
-            .npc(id, "Ah, a reward token from Paterdomus. Would you like to trade it in for your reward?")
+            .npc(id, "Would you like to collect your reward for guiding a villager to Paterdomus?")
             .options("Yes please.", {
-                val index = it.inventory.indexOfFirst { item -> item != null && item.id in TempleTrekking.TOKENS }
-                if (index != -1) {
-                    it.newDialogue().player("Yes please.").npc(id, "There you go. Thanks for helping our people.")
-                        .then { p -> exchange(p, index) }.open()
-                }
+                it.newDialogue().player("Yes please.")
+                    .then { p -> exchange(p, claim.id) }.open()
             }, "Not right now.", { it.newDialogue().player("Not right now.").open() })
             .open()
     }

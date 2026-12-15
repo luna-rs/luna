@@ -26,6 +26,7 @@ fun restore(plr: Player) {
 /* Match all altar objects.  */
 on(ServerLaunchEvent::class) {
     for (def in GameObjectDefinition.ALL) {
+        if (def == null) continue
         if (def.id() == 6552 || def.id() == 412 || def.id() == 3521) {
             // Ancient altar, the Yanille Agility Dungeon's trapped altar, and the Altar of Nature's own boost.
             continue

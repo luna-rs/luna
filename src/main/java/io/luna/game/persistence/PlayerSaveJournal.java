@@ -10,9 +10,12 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * A write-ahead journal for trade and logout snapshots. Both sides of a trade enter the same atomic replacement.
@@ -37,7 +40,9 @@ final class PlayerSaveJournal {
      */
     private final Object stagingLock = new Object();
     private Map<String, PlayerData> staged = new LinkedHashMap<>();
+    private final List<CompletableFuture<Void>> stagedReceipts = new ArrayList<>();
     private final Map<String, PlayerData> unflushed = new LinkedHashMap<>();
+    private final List<CompletableFuture<Void>> unflushedReceipts = new ArrayList<>();
     private Map<String, Entry> durable = new LinkedHashMap<>();
 
     PlayerSaveJournal(Path file) {
@@ -48,11 +53,21 @@ final class PlayerSaveJournal {
      * Stages the snapshots as a group. A newer snapshot of an account already includes its earlier transfers.
      */
     void stage(PlayerData... snapshots) {
+        stage(null, snapshots);
+    }
+
+    /**
+     * Links a settlement receipt to the batch containing its account snapshots.
+     */
+    void stage(CompletableFuture<Void> receipt, PlayerData... snapshots) {
         synchronized (stagingLock) {
             for (PlayerData data : snapshots) {
                 if (data != null) {
                     staged.put(data.getUsername(), data);
                 }
+            }
+            if (receipt != null) {
+                stagedReceipts.add(receipt);
             }
         }
     }
@@ -103,6 +118,8 @@ final class PlayerSaveJournal {
             if (!staged.isEmpty()) {
                 batch = staged;
                 staged = new LinkedHashMap<>();
+                unflushedReceipts.addAll(stagedReceipts);
+                stagedReceipts.clear();
             }
         }
         unflushed.putAll(batch);
@@ -115,6 +132,8 @@ final class PlayerSaveJournal {
                 next.put(name, new Entry(data, JsonParser.parseString(gson.toJson(data)).getAsJsonObject())));
         store(serializer, next);
         unflushed.clear();
+        unflushedReceipts.forEach(receipt -> receipt.complete(null));
+        unflushedReceipts.clear();
     }
 
     synchronized Set<String> accounts() {

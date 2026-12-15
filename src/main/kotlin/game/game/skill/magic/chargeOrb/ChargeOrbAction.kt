@@ -11,6 +11,7 @@ import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Graphic
+import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
 
 /**
@@ -36,14 +37,16 @@ class ChargeOrbAction(plr: Player, val type: ChargeOrbType) : QueuedAction<Playe
     }
 
     override fun execute() {
-        if (Magic.checkRequirements(mob, type.level, type.requirements) != null) {
+        if (Magic.checkRequirements(mob, type.level, type.requirements, spellbook = Spellbook.REGULAR) != null) {
             if (RandomEvents.offerGeneral(mob)) return
             mob.lock()
+            val lockRevision = mob.actionLockRevision
             world.scheduleOnce(1) {
+                if (mob.actionLockRevision != lockRevision) return@scheduleOnce
                 try {
                     if (mob.state == EntityState.ACTIVE && mob.health > 0) completeCast()
                 } finally {
-                    mob.unlock()
+                    if (mob.actionLockRevision == lockRevision) mob.unlock()
                 }
             }
         }
@@ -53,7 +56,7 @@ class ChargeOrbAction(plr: Player, val type: ChargeOrbType) : QueuedAction<Playe
      * Revalidates current spell costs and awards experience only after the product is stored successfully.
      */
     private fun completeCast() {
-        val removeItems = Magic.checkRequirements(mob, type.level, type.requirements) ?: return
+        val removeItems = Magic.checkRequirements(mob, type.level, type.requirements, spellbook = Spellbook.REGULAR) ?: return
         if (!mob.inventory.containsAll(removeItems)) return
         if (removeItems.any { it.id == UNPOWERED_ORB }) {
             if (!mob.inventory.replace(UNPOWERED_ORB, type.chargedOrb)) return

@@ -90,9 +90,6 @@ internal object ExactBotTrade {
                 offer = screen
                 screen.samplesMarketPrices = false
                 val partner = screen.otherOffer
-                if (fee != null) {
-                    feedback?.sendWhite("The agreed fee is ${fee.amount} gp for ${give.single().amount} essence.", partner.revision)
-                }
                 if (!stage.offerAll(give)) return@withTimeoutOrNull false
                 fun paymentValid(): Boolean {
                     val offered = partner.items.filterNotNull()

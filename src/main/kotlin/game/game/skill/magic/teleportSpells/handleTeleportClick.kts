@@ -32,7 +32,8 @@ for (spell in TeleportSpell.VALUES) {
                                                      spell.xp,
                                                      findLandingTile(spell.destination, LANDING_RADIUS),
                                                      spell.style,
-                                                     spell.requirements) {
+                                                     spell.requirements,
+                                                     spellbook = spell.style.spellbook) {
                 override fun beforeLock(): Boolean = super.beforeLock() &&
                     (spell !in generalEventSpells || !RandomEvents.offerGeneral(plr))
 

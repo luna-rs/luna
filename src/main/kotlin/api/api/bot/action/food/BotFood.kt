@@ -1,6 +1,8 @@
 package api.bot.action.food
 
 import api.attr.Attr
+import api.attr.getValue
+import api.attr.setValue
 import api.bot.action.BotActionHandler
 import api.bot.action.BotSupplyPurchase
 import api.bot.action.FoodSupplyAcquisition
@@ -257,6 +259,7 @@ object BotFood {
     private val choice = Attr.obj { State() }
 
     private val Bot.food: State get() = attributes()[choice.attr]
+    private var Bot.caughtFoodTarget by Attr.int().persist("bot_caught_food_target")
 
     /**
      * @return The bot's kind: one that doesn't know, an impulsive one or a planner. Its traits set the kind, and the
@@ -296,6 +299,11 @@ object BotFood {
      * otherwise.
      */
     fun keep(bot: Bot): Int = trips(kind(bot)) * if (bot.preferences.pk != null) PK_TRIP else MONSTER_TRIP
+
+    /** Keeps a catch-and-cook reserve available to later trips and away from surplus sales. */
+    internal fun retainedFood(bot: Bot): Int = maxOf(keep(bot), bot.caughtFoodTarget.coerceIn(0, PLANNER_TRIPS * PK_TRIP))
+
+    internal fun catchTarget(trip: Int): Int = PLANNER_TRIPS * trip.coerceIn(MONSTER_TRIP, PK_TRIP)
 
     /**
      * @return The least a food must heal to count for the bot.
@@ -524,7 +532,8 @@ object BotFood {
             ?: Way.FOOD_CATCH.takeIf { kind == Kind.IMPULSIVE && Random.nextDouble() < CATCH_INSTEAD && usable(it) }
             ?: return null
         val had = count(bot)
-        val needed = trips(kind) * trip - had
+        val target = if (way == Way.FOOD_CATCH) catchTarget(trip) else trips(kind) * trip
+        val needed = target - had
         val onward = if (food.tried.isEmpty()) "" else " next"
         bot.log("Food: has $had bites, getting $needed more by ${way.name}$onward (${kind.name.lowercase()}).")
         food.tried += way
@@ -532,7 +541,10 @@ object BotFood {
             val diary: BotDiaryMemory = owner.memory.diary
             diary.begin(way.name, owner.standing())
             diary.aimFor(needed, had)
-            if (way == Way.FOOD_CATCH) diary.training(Skill.FISHING)
+            if (way == Way.FOOD_CATCH) {
+                diary.training(Skill.FISHING)
+                owner.caughtFoodTarget = maxOf(owner.caughtFoodTarget, target)
+            }
             owner.food.planned = fight
             owner.scriptStack.push(when (way) {
                 Way.FOOD_COOK -> CookOwnedFoodScript(owner, needed)

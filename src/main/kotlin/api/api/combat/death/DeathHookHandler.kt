@@ -122,7 +122,7 @@ object DeathHookHandler {
         if (victim is Npc) {
             if (stage == DeathStage.DEATH && source is Bot) {
                 source.scriptStack.findActive(NpcCombatScript::class.java).orElse(null)
-                    ?.campBehavior?.creditedKill(victim)
+                    ?.creditedKill(victim)
             }
             if (stage == DeathStage.PRE_DEATH) {
                 val soundId = victim.combatDef()?.deathSound ?: -1

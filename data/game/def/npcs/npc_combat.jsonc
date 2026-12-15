@@ -30739,6 +30739,25 @@
     ]
   },
   {
+    "id": 2476, // Rick Turpentine
+    "respawn_ticks": -1,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 30,
+    "maximum_hit": 2,
+    "attack_speed": 5,
+    "attack_animation": 427,
+    "defence_animation": 424,
+    "death_animation": 836,
+    "ranged_attack_sound": 417,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [1, 1, 12, 1, 35],
+    "bonuses": [0, 0, 0, 0, 0]
+  },
+  {
     "id": 2489, // Bush Snake
     "respawn_ticks": 9,
     "aggression": null,
@@ -31104,6 +31123,25 @@
       0,
       0
     ]
+  },
+  {
+    "id": 2539, // Cap'n Hand
+    "respawn_ticks": -1,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 30,
+    "maximum_hit": 2,
+    "attack_speed": 5,
+    "attack_animation": 427,
+    "defence_animation": 424,
+    "death_animation": 836,
+    "ranged_attack_sound": 417,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [1, 1, 12, 1, 35],
+    "bonuses": [0, 0, 0, 0, 0]
   },
   {
     "id": 2541, // Mr Hyde

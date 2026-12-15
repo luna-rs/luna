@@ -48,9 +48,7 @@ public abstract class QueuedAction<T extends Mob> extends Action<T> {
         @Override
         protected void execute() {
             cancel();
-            if (mob.getState() == EntityState.ACTIVE) {
-                runAndWait();
-            }
+            runAndWait();
         }
 
         @Override
@@ -88,6 +86,11 @@ public abstract class QueuedAction<T extends Mob> extends Action<T> {
      * Also marks the time source as waiting so a single extra trigger can be buffered.
      */
     private void runAndWait() {
+        // Buffered work runs outside the action queue, so it must recheck the queue's interruption rules.
+        if (mob.getState() != EntityState.ACTIVE || !mob.isAlive() || mob.isLocked() ||
+                !mob.getActions().getAll(ActionType.STRONG).isEmpty()) {
+            return;
+        }
         source.reset().start();
         execute();
         source.setWaiting(true);

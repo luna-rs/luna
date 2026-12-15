@@ -103,7 +103,7 @@ class SuperheatItemBotScript(
     /** Checks carried supplies and prevents an iron session from accidentally selecting a steel recipe. */
     private fun canContinue(): Boolean = bot.inventory.containsAll(barType.oreList) &&
         (barType != BarType.IRON || !bot.inventory.containsAll(BarType.STEEL.oreList)) &&
-        Magic.checkRequirements(bot, requiredLevel, SuperheatItemAction.RUNES) != null
+        Magic.checkRequirements(bot, requiredLevel, SuperheatItemAction.RUNES, spellbook = Spellbook.REGULAR) != null
 
     override suspend fun onInventoryBankRequested(): Boolean = requestProductionBank(canContinue())
 

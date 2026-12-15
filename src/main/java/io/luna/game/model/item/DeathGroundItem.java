@@ -41,4 +41,9 @@ public final class DeathGroundItem extends GroundItem {
     public Mob getOrigin() {
         return origin;
     }
+
+    @Override
+    GroundItem withAmount(int amount) {
+        return new DeathGroundItem(getContext(), getId(), amount, getPosition(), getView(), origin);
+    }
 }

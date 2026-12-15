@@ -30,7 +30,9 @@ on(PlayerFourthClickEvent::class, InteractionPolicy.STANDARD_SIZE_BIF)
                 val targetBot = targetPlr as? Bot
                 if ((targetBot?.scriptStack?.current() as? TradeBotScript)?.refuseHumanTradeRequest(plr) == true) return@then
                 plr.sendMessage("Sending trade offer...")
-                targetBot?.tradeRequests?.addRequest(plr)
+                if (targetBot != null && !PlayerRuneRunning.handlesTradeRequests(targetBot)) {
+                    targetBot.tradeRequests.addRequest(plr)
+                }
                 if (plr.index == targetPlr.tradingWith) {
                     // They've both requested each other, open offer screen.
                     plr.walking.clear()

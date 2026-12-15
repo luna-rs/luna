@@ -533,7 +533,11 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             .filter { !training || BotCombatActionHandler.trainingPurposeEligible(bot, it) }
             .mapNotNull { purpose ->
                 val ancient = if (purpose == BotGearPurpose.MAGIC && rand(0.95)) ancientMagicLoadout(bot) else null
-                (ancient ?: CombatLoadout.find(bot, purpose))?.let { purpose to it }
+                val loadout = ancient ?: CombatLoadout.find(bot, purpose)
+                if (loadout == null && purpose == BotGearPurpose.RANGED) {
+                    BotAimCombat.rememberRangedShortage(bot, training)
+                }
+                loadout?.let { purpose to it }
             }
         val (purpose, loadout) = ready.randomOrNull() ?: return
         createScript(bot, training, purpose, loadout, duration)?.let { bot.scriptStack.push(it) }

@@ -17,6 +17,7 @@ import io.luna.game.model.chunk.ChunkUpdatableView
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.block.Graphic
+import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.varp.PersistentVarp
 
 /**
@@ -72,7 +73,7 @@ class TeleOtherAction(private val source: Player, private val target: Player, pr
             complete()
             return
         }
-        val removeItems = Magic.checkRequirements(source, type.level, type.requirements)
+        val removeItems = Magic.checkRequirements(source, type.level, type.requirements, spellbook = Spellbook.REGULAR)
         if (removeItems == null || !source.inventory.containsAll(removeItems)) {
             complete()
             return

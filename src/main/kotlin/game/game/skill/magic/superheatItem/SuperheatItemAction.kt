@@ -12,8 +12,10 @@ import game.skill.magic.RuneRequirement
 import game.skill.smithing.BarType
 import io.luna.game.action.impl.QueuedAction
 import io.luna.game.model.EntityState
+import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Graphic
+import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
 
 /**
@@ -23,8 +25,8 @@ import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
  * Steel takes precedence over iron when both iron ore and two coal are present. The selected recipe
  * remains fixed during the delay, so losing coal cannot silently downgrade a steel cast to iron.
  *
- * Replacing the primary ore in place preserves the product slot even in a full inventory. Secondary
- * ores and current rune costs are consumed only after successful replacement. Beta/administrator
+ * Removing the clicked ore first preserves the product slot even in a full inventory. The remaining
+ * ore and rune costs are included in the same prepared inventory. Beta/administrator
  * spell-cost bypasses still require the recipe's ores and Smithing level. Inactive or dead players
  * cannot complete the cast; its lock is released even when completion throws.
  * Successful conversions offer Lost City's general random-event pool one tick later, after
@@ -35,7 +37,8 @@ import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
  *
  * @author lare96
  */
-class SuperheatItemAction(plr: Player, private val index: Int) : QueuedAction<Player>(plr, plr.castDelay, 5) {
+class SuperheatItemAction(plr: Player, private val index: Int, private val target: Item) :
+    QueuedAction<Player>(plr, plr.castDelay, 5) {
     companion object {
 
         /**
@@ -63,17 +66,18 @@ class SuperheatItemAction(plr: Player, private val index: Int) : QueuedAction<Pl
     }
 
     override fun execute() {
-        if (index !in 0 until mob.inventory.capacity() ||
+        if (mob.inventory[index] !== target ||
             mob.state != EntityState.ACTIVE || mob.health < 1) return
-        if (Magic.checkRequirements(mob, LEVEL, RUNES) == null) return
+        if (Magic.checkRequirements(mob, LEVEL, RUNES, spellbook = Spellbook.REGULAR) == null) return
         val barType = computeBarType() ?: return
-        val targetId = mob.inventory.computeIdForIndex(index)
         mob.lock()
+        val lockRevision = mob.actionLockRevision
         world.scheduleOnce(2) {
+            if (mob.actionLockRevision != lockRevision) return@scheduleOnce
             try {
-                if (mob.state == EntityState.ACTIVE && mob.health > 0) completeCast(barType, targetId)
+                if (mob.state == EntityState.ACTIVE && mob.health > 0) completeCast(barType)
             } finally {
-                mob.unlock()
+                if (mob.actionLockRevision == lockRevision) mob.unlock()
             }
         }
     }
@@ -81,13 +85,18 @@ class SuperheatItemAction(plr: Player, private val index: Int) : QueuedAction<Pl
     /**
      * Revalidates the original recipe and live spell costs before converting ore in its existing slot.
      */
-    private fun completeCast(barType: BarType, targetId: Int) {
-        if (mob.inventory.computeIdForIndex(index) != targetId || mob.smithing.level < barType.level ||
+    private fun completeCast(barType: BarType) {
+        if (mob.inventory[index] !== target || mob.smithing.level < barType.level ||
             !mob.inventory.containsAll(barType.oreList)) return
-        val runeCosts = Magic.checkRequirements(mob, LEVEL, RUNES) ?: return
-        if (!mob.inventory.containsAll(runeCosts)) return
-        if (!mob.inventory.replace(barType.oreRequired.first.id, barType.id)) return
-        mob.inventory.removeAll(listOfNotNull(barType.oreRequired.second) + runeCosts)
+        val runeCosts = Magic.checkRequirements(mob, LEVEL, RUNES, spellbook = Spellbook.REGULAR) ?: return
+        val prepared = mob.inventory.workingCopy()
+        val clickedOre = barType.oreList.first { it.id == target.id }
+        val otherCosts = barType.oreList.filter { it.id != target.id } + runeCosts
+        if (!prepared.removeExactly(index, clickedOre) || !otherCosts.all { prepared.removeExactly(it) }) return
+        val bar = Item(barType.id)
+        if (prepared[index] == null) prepared[index] = bar
+        else if (!prepared.addExactly(bar)) return
+        mob.inventory.replaceContents(prepared)
         mob.magic.addExperience(XP)
         mob.animation(Animations.SUPERHEAT)
         mob.graphic(Graphic(148, 100))

@@ -140,11 +140,7 @@ class ConfirmTradeInterface(val offer: OfferTradeInterface) : InventoryOverlayIn
             confirm.completed = true
 
             try {
-                try {
-                    plr.inventory.replaceContents(plrInventory)
-                } finally {
-                    other.inventory.replaceContents(otherInventory)
-                }
+                plr.inventory.replaceContents(plrInventory, other.inventory, otherInventory)
                 confirm.tradingItems.clear()
                 tradingItems.clear()
                 try {

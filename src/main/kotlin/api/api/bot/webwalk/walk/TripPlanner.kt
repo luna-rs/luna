@@ -59,6 +59,8 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
      * @param expected The conditions that the bot should meet when it arrives, which the bank can give it (see
      * [api.bot.webwalk.walk.crossing.WebCrossing.expected]).
      * @param habits How the bot likes to get about, or `null` for a bot without habits (see [WebWalkPlanner.plan]).
+     * @param bankPreferences How much the bot would rather not stop at each bank, in ticks, keyed by its stand (see
+     * [api.bot.bank.BankChoice.preferences]).
      * @return The trip.
      */
     fun plan(start: Position,
@@ -69,7 +71,8 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
              intelligence: Double = 1.0,
              random: Random = Random(),
              expected: Set<String> = emptySet(),
-             habits: RouteHabits? = null): TripPlan {
+             habits: RouteHabits? = null,
+             bankPreferences: Map<Position, Double> = emptyMap()): TripPlan {
         val route = "No trip from $start to $destination"
         val fitting = BankWithdrawal.highestFitting(view, tiers.keys.firstOrNull() ?: BankAccess.NONE)
         val usable = tiers.filterKeys { it <= fitting }
@@ -94,7 +97,8 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
         val direct = planner.plan(start, destination, carried, intelligence, random, refine = false, habits = habits)
         fun direct(why: String): TripPlan = direct?.let { TripPlan.Direct(planner.refine(it, random, avoided, habits)) } ?: TripPlan.NoTrip("$route $why.")
 
-        val toBank = planner.planToNearestBank(start, carried, intelligence, random, refine = false, habits = habits)
+        val toBank = planner.planToNearestBank(start, carried, intelligence, random, refine = false, habits = habits,
+                                               preferences = bankPreferences)
             ?: return direct("with what the bot carries, and no bank to reach")
         val stand = toBank.destination ?: start
         val bank = banks.firstOrNull { it.stand == stand && carried.canUseBank(it) }

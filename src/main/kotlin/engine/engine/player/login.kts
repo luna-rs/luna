@@ -7,6 +7,7 @@ import api.predef.*
 import api.predef.ext.*
 import engine.combat.prayer.CombatPrayer
 import engine.player.punishment.PunishmentHandler
+import engine.trade.claimTradeRefund
 import game.content.partyRoom.dropParty.DropPartyOption.depositItems
 import io.luna.Luna
 import io.luna.game.event.EventPriority
@@ -31,6 +32,7 @@ on(LoginEvent::class, EventPriority.HIGH) {
 
     plr.depositItems.setListeners(PlayerRefreshListener(plr, "You can only deposit 8 items at a time."))
 
+    claimTradeRefund(plr, atBank = false)
     plr.inventory.updatePrimaryWidget(plr)
     plr.equipment.updatePrimaryWidget(plr)
 

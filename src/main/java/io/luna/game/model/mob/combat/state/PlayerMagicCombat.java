@@ -185,8 +185,7 @@ public class PlayerMagicCombat {
             throw new IllegalStateException("Combat spell is null or NONE during magic combat state.");
         }
 
-        if (spell.getSpellbook() != player.getSpellbook()) {
-            player.sendMessage("That spell is not in your current spellbook.");
+        if (!Magic.INSTANCE.hasSpellbook(player, spell.getSpellbook(), true)) {
             if (spell == selectedSpell) {
                 setSelectedSpell(NONE);
             }

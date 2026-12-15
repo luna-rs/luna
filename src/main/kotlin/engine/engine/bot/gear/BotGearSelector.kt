@@ -205,7 +205,8 @@ object BotGearSelector {
          */
         private fun fillAmmo() {
             val weapon = equipment[WEAPON]
-            if (equipment[AMMUNITION] == null && weapon != null && WeaponDefinition.ALL.get(weapon)
+            if (equipment[AMMUNITION] == null && weapon != null && weapon !in AmmoDefinition.NO_AMMO_WEAPONS &&
+                WeaponDefinition.ALL.get(weapon)
                     .filter { it.type == Weapon.SHORTBOW || it.type == Weapon.LONGBOW || it.type == Weapon.CROSSBOW }.isPresent
             ) {
                 class AmmoSelection(val id: Int, val strength: Int)

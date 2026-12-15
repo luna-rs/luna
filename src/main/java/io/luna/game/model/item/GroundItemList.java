@@ -285,9 +285,11 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
             return false;
         }
 
+        Player recipient = item.getNpcLootRecipient();
         for (GroundItem existing : active.get(item.getPosition())) {
             if (existing.getId() != item.getId() || existing.isHidden() || !existing.isExpiring()
                     || existing.hasAttributes() || !existing.getView().equals(item.getView())
+                    || existing.getNpcLootRecipient() != recipient
                     || !isOrdinaryDrop(existing)) {
                 continue;
             }
@@ -330,7 +332,7 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
 
         boolean failed = true;
         for (int i = 0; i < addAmount; i++) {
-            addToSet(new GroundItem(item.getContext(), item.getId(), 1, item.getPosition(), item.getView()));
+            addToSet(item.withAmount(1));
             failed = false;
         }
         return !failed;

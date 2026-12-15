@@ -9,6 +9,7 @@ import io.luna.Luna
 import io.luna.game.event.impl.UseSpellEvent.MagicOnPlayerEvent
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.varp.PersistentVarp
+import io.luna.game.model.mob.Spellbook
 import java.util.concurrent.TimeUnit
 
 /**
@@ -38,7 +39,7 @@ fun open(source: Player, target: Player, type: TeleOtherType) {
     if (!TeleOtherAction.canTeleport(source, target, type)) {
         return
     }
-    if (Magic.checkRequirements(source, type.level, type.requirements) != null) {
+    if (Magic.checkRequirements(source, type.level, type.requirements, spellbook = Spellbook.REGULAR) != null) {
         source.teleOtherRequests[target.usernameHash] = System.currentTimeMillis()
         target.overlays.open(TeleOtherInterface(source, target, type))
         target.walking.clear()

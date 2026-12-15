@@ -97,9 +97,10 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
     private class Link(val node: Int, val ticks: Int)
 
     /**
-     * A way to arrive at one of the places that a trip may end at, with the time that it takes to walk the last stretch.
+     * A way to arrive at one of the places that a trip may end at, with the time that it takes to walk the last stretch and
+     * how much the bot would rather not end there, in ticks.
      */
-    private class EndLink(val destination: Position, val ticks: Int)
+    private class EndLink(val destination: Position, val ticks: Int, val preference: Double = 0.0)
 
     /**
      * A teleport, with the number of the node that it arrives at.
@@ -258,6 +259,8 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * @param random Where the variation of the trips of other bots comes from.
      * @param refine Whether to shorten and scatter the trip, see [plan].
      * @param habits How the bot likes to get about, see [plan].
+     * @param banks The banks the trip may end at, or `null` for every bank.
+     * @param preferences How much the bot would rather not use each bank, in ticks, keyed by its stand (see [planToNearest]).
      * @return The trip, or `null` if there are no banks or none can be reached. A trip from a bank to itself has no legs.
      */
     fun planToNearestBank(start: Position,
@@ -265,9 +268,11 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
                           intelligence: Double = 1.0,
                           random: Random = Random(),
                           refine: Boolean = true,
-                          habits: RouteHabits? = null): WebWalkPlan? =
-        planToNearest(start, graph.banks.filter(snapshot::canUseBank).map { it.stand }, snapshot, intelligence, random, refine,
-                      habits)
+                          habits: RouteHabits? = null,
+                          banks: Collection<BankDefinition>? = null,
+                          preferences: Map<Position, Double> = emptyMap()): WebWalkPlan? =
+        planToNearest(start, (banks ?: graph.banks).filter(snapshot::canUseBank).map { it.stand }, snapshot, intelligence,
+                      random, refine, habits, preferences)
 
     /**
      * Plans a trip to the nearest of some destinations, which is the one that the cheapest trip ends at.
@@ -279,6 +284,9 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * @param random Where the variation of the trips of other bots comes from.
      * @param refine Whether to shorten and scatter the trip, see [plan].
      * @param habits How the bot likes to get about, see [plan].
+     * @param preferences How much the bot would rather not end at each destination, in ticks. They sway which destination is
+     * chosen, as if reaching it took that much longer, but are not part of the cost of the trip, so a trip that is compared
+     * with another still counts only what it takes.
      * @return The trip, or `null` if none of the destinations can be reached. A trip from a destination to itself has no legs.
      */
     fun planToNearest(start: Position,
@@ -287,11 +295,12 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
                       intelligence: Double = 1.0,
                       random: Random = Random(),
                       refine: Boolean = true,
-                      habits: RouteHabits? = null): WebWalkPlan? {
-        if (start in destinations) {
+                      habits: RouteHabits? = null,
+                      preferences: Map<Position, Double> = emptyMap()): WebWalkPlan? {
+        if (start in destinations && destinations.none { (preferences[it] ?: 0.0) < (preferences[start] ?: 0.0) }) {
             return WebWalkPlan(emptyList(), 0.0)
         }
-        val request = prepare(start, destinations.distinct(), snapshot)
+        val request = prepare(start, destinations.distinct(), snapshot, preferences)
         val best = search(request, null) ?: return null
 
         var chosen = best
@@ -593,17 +602,18 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
     /**
      * Links a trip to the graph, and finds the teleports that its bot can use.
      */
-    private fun prepare(start: Position, destinations: List<Position>, snapshot: CapabilitySnapshot): Request {
+    private fun prepare(start: Position, destinations: List<Position>, snapshot: CapabilitySnapshot,
+                        preferences: Map<Position, Double> = emptyMap()): Request {
         val startLinks = link(start) { estimator.ticks(start, it) }
         val endLinks = HashMap<Int, MutableList<EndLink>>()
         val direct = ArrayList<EndLink>()
         for (destination in destinations) {
             val links = bankLinks[destination] ?: linkEnd(destination)
             for (link in links) {
-                endLinks.getOrPut(link.node) { ArrayList() } += EndLink(destination, link.ticks)
+                endLinks.getOrPut(link.node) { ArrayList() } += EndLink(destination, link.ticks, preferences[destination] ?: 0.0)
             }
             if (start.z == destination.z && start.computeLongestDistance(destination) <= costs.linkRadius) {
-                estimator.ticks(start, destination)?.let { direct += EndLink(destination, it) }
+                estimator.ticks(start, destination)?.let { direct += EndLink(destination, it, preferences[destination] ?: 0.0) }
             }
         }
         val teleports = graph.teleports.filter { it.id in snapshot.usableTeleports }
@@ -704,7 +714,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
         val start = nodes.size
         val end = nodes.size + 1
         val budget = request.budget
-        val labels = Array(nodes.size + 2) { ArrayList<Label>(1) }
+        val labels = arrayOfNulls<ArrayList<Label>>(nodes.size + 2)
         val queue = PriorityQueue<Label>(compareBy { it.cost })
 
         // The end is not a place, because a trip may end at one of several: the legs that arrive at it say which.
@@ -713,45 +723,12 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
         fun level(index: Int) = if (index < nodes.size) nodes[index].wildernessLevel else
             WildernessLocatableController.levelAt(position(index))
 
-        fun relax(from: Label, to: Int, leg: PlanLeg, key: Int, spend: IntArray?, coins: Int, seen: Double) {
-            var left = from.left
-            if (spend != null || (coins > 0 && budget.coinIndex >= 0)) {
-                left = left.copyOf()
-                spend?.forEachIndexed { index, amount -> left[index] -= amount }
-                if (coins > 0 && budget.coinIndex >= 0) {
-                    left[budget.coinIndex] -= coins
-                }
-                if (left.any { it < 0 }) {
-                    return
-                }
-            }
-            val jitter = if (seed == null) 1.0 else
-                1.0 + costs.jitter * SplittableRandom(seed + key * -0x61c8864680b583ebL).nextDouble()
-            val total = from.cost + seen * jitter + costs.legPenalty
-            val here = labels[to]
-            if (here.any { it.cost <= total && covers(it.left, left) }) {
-                return
-            }
-            here.removeAll { other -> (total <= other.cost && covers(left, other.left)).also { if (it) other.dead = true } }
-            if (here.size >= costs.maxLabels) {
-                val worst = here.maxBy { it.cost }
-                if (worst.cost <= total) {
-                    return
-                }
-                worst.dead = true
-                here.remove(worst)
-            }
-            val label = Label(to, total, left, from, leg)
-            here += label
-            queue.add(label)
-        }
-
         // Takes a step of a number of ticks, with what that adds to the cost and what it spends. A step to the end says
         // where it ends.
         fun step(from: Label, to: Int, type: EdgeType, ticks: Double, extra: Double, action: EdgeAction? = null,
                  teleport: TeleportDefinition? = null, ring: FairyRing? = null, exposed: Boolean = true,
                  requirements: Requirements = Requirements.NONE, target: Position? = null, spend: IntArray? = null,
-                 fare: Int = requirements.coins) {
+                 fare: Int = requirements.coins, preference: Double = 0.0) {
             val exposure = if (exposed) ticks else 0.0
             val arrival = target ?: position(to)
             val arrivalLevel = if (target != null) WildernessLocatableController.levelAt(target) else level(to)
@@ -766,8 +743,38 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             }
             val seen = cost + (ticks + extra) * (liking - 1.0)
             val key = (from.node * 31 + to) * 31 + type.ordinal + (teleport?.id?.hashCode() ?: 0) + (target?.hashCode() ?: 0)
-            relax(from, to, PlanLeg(type, position(from.node), arrival, cost, action, teleport, ring, requirements), key,
-                  spend, fare, seen)
+
+            var left = from.left
+            if (spend != null || (fare > 0 && budget.coinIndex >= 0)) {
+                left = left.copyOf()
+                spend?.forEachIndexed { index, amount -> left[index] -= amount }
+                if (fare > 0 && budget.coinIndex >= 0) {
+                    left[budget.coinIndex] -= fare
+                }
+                if (left.any { it < 0 }) {
+                    return
+                }
+            }
+            val jitter = if (seed == null) 1.0 else
+                1.0 + costs.jitter * SplittableRandom(seed + key * -0x61c8864680b583ebL).nextDouble()
+            val total = from.cost + seen * jitter + preference + costs.legPenalty
+            val here = labels[to] ?: ArrayList<Label>(1).also { labels[to] = it }
+            if (here.any { it.cost <= total && covers(it.left, left) }) {
+                return
+            }
+            here.removeAll { other -> (total <= other.cost && covers(left, other.left)).also { if (it) other.dead = true } }
+            if (here.size >= costs.maxLabels) {
+                val worst = here.maxBy { it.cost }
+                if (worst.cost <= total) {
+                    return
+                }
+                worst.dead = true
+                here.remove(worst)
+            }
+            val leg = PlanLeg(type, position(from.node), arrival, cost, action, teleport, ring, requirements)
+            val label = Label(to, total, left, from, leg)
+            here += label
+            queue.add(label)
         }
 
         // A teleport doesn't cost the same from everywhere: one that lands in the wilderness costs the wilderness entry penalty
@@ -781,7 +788,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
         var untried = request.teleports.size
 
         val first = Label(start, 0.0, budget.initial, null, null)
-        labels[start] += first
+        labels[start] = arrayListOf(first)
         queue.add(first)
         var found: Label? = null
         while (queue.isNotEmpty()) {
@@ -799,7 +806,8 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             if (node == start) {
                 request.startLinks.forEach { step(label, it.node, EdgeType.WALK, it.ticks.toDouble(), 0.0) }
                 for (link in request.direct) {
-                    step(label, end, EdgeType.WALK, link.ticks.toDouble(), 0.0, target = link.destination)
+                    step(label, end, EdgeType.WALK, link.ticks.toDouble(), 0.0, target = link.destination,
+                         preference = link.preference)
                 }
             } else {
                 for (indexed in outgoing[node]) {
@@ -818,7 +826,9 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
                     step(label, indexed.to, edge.type, ticks, requirements.coins * costs.coinWeight, edge.action,
                          requirements = requirements, fare = fare)
                 }
-                request.endLinks[node]?.forEach { step(label, end, EdgeType.WALK, it.ticks.toDouble(), 0.0, target = it.destination) }
+                request.endLinks[node]?.forEach {
+                    step(label, end, EdgeType.WALK, it.ticks.toDouble(), 0.0, target = it.destination, preference = it.preference)
+                }
                 ringByNode[node]?.let { ring ->
                     if (CapabilitySnapshot.FAIRY_RINGS in request.snapshot.flags && request.snapshot.meets(ring.requirements, here)) {
                         for ((other, target) in rings) {

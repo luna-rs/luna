@@ -34,13 +34,14 @@ public final class ShopListener extends RefreshListener {
                               WidgetIndexedItemsMessageWriter msg) {
 
         // Determine if restocking is needed based on updated items.
+        RestockPolicy policy = shop.getRestockPolicy();
         for (IndexedItem item : updateItems) {
-            if (item == null) {
+            if (item == null || policy == null) {
                 continue;
             }
 
             int itemIndex = item.getIndex();
-            if (shop.getRestockPolicy().isBalanced()) {
+            if (policy.isBalanced()) {
                 // Balanced shops track every slot that has moved away from its original amount, in either direction.
                 if (shop.isOutOfBalance(itemIndex)) {
                     shop.getRestockItems().add(itemIndex);
@@ -56,7 +57,7 @@ public final class ShopListener extends RefreshListener {
             }
 
             int currentAmount = item.getAmount();
-            boolean aggressive = shop.getRestockPolicy().isAggressive();
+            boolean aggressive = policy.isAggressive();
             if ((currentAmount != originalAmount && aggressive) || (currentAmount == 0 && !aggressive)) {
                 shop.getRestockItems().add(itemIndex);
             }

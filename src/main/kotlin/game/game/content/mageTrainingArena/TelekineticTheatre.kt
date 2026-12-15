@@ -29,6 +29,7 @@ import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.block.Graphic
 import io.luna.net.msg.out.CameraTargetMessageWriter
+import io.luna.game.model.mob.Spellbook
 import io.luna.net.msg.out.ResetCameraMessageWriter
 
 /**
@@ -296,7 +297,7 @@ object TelekineticTheatre : ArenaRoom("Telekinetic Theatre", 10778, 33, 15962, P
         override fun beforeLock(): Boolean {
             val statue = attempt.statue ?: return false
             mob.face(statue.position)
-            val costs = Magic.checkRequirements(mob, TelekineticGrabAction.LEVEL, TelekineticGrabAction.REQUIREMENTS)
+            val costs = Magic.checkRequirements(mob, TelekineticGrabAction.LEVEL, TelekineticGrabAction.REQUIREMENTS, spellbook = Spellbook.REGULAR)
                 ?: return false
             mob.inventory.removeAll(costs)
             mob.magic.addExperience(43.0)

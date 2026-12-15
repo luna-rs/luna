@@ -33,6 +33,8 @@ import game.bot.scripts.FightPitBotScript.PitData
 import game.bot.scripts.skills.TeleportTrainingBotScript.Companion.TeleportTrainingData
 import game.bot.scripts.skills.AssembleLightBotScript
 import game.bot.scripts.skills.AssembleLightBotScript.Companion.AssembleLightData
+import game.bot.scripts.skills.WeaponTreatmentBotScript
+import game.bot.scripts.skills.WeaponTreatmentBotScript.Companion.TreatmentData
 
 import game.bot.scripts.combat.PkBotScript
 import game.bot.scripts.combat.RockCrabBotScript
@@ -97,6 +99,8 @@ import game.bot.scripts.skills.SplashBotScript.Companion.SplashData
 import game.bot.scripts.skills.CollectHidesBotScript
 import game.bot.scripts.skills.CollectHidesBotScript.Companion.CollectHidesData
 import game.bot.scripts.skills.CookFoodBotScript
+import game.bot.scripts.food.MakeFoodScript
+import game.bot.scripts.food.MakeFoodScript.FoodReserveData
 import game.bot.scripts.skills.CookFoodBotScript.Companion.CookFoodData
 import game.bot.scripts.skills.CraftArmorBotScript
 import game.bot.scripts.skills.CraftArmorBotScript.Companion.CraftArmorData
@@ -273,6 +277,7 @@ on(ServerLaunchEvent::class) {
     scriptManager.addScript<JewelleryData>(StringJewelleryBotScript::class) { bot, data -> StringJewelleryBotScript(bot, data) }
     scriptManager.addScript<CrystalKeyData>(MakeCrystalKeyBotScript::class) { bot, data -> MakeCrystalKeyBotScript(bot, data) }
     scriptManager.addScript<AssembleLightData>(AssembleLightBotScript::class) { bot, data -> AssembleLightBotScript(bot, data) }
+    scriptManager.addScript<TreatmentData>(WeaponTreatmentBotScript::class) { bot, data -> WeaponTreatmentBotScript(bot, data) }
     scriptManager.addScript<DragonShieldData>(JoinDragonShieldBotScript::class) { bot, data -> JoinDragonShieldBotScript(bot, data) }
     scriptManager.addScript<AssemblyData>(AssembleFoodBotScript::class) { bot, data -> AssembleFoodBotScript(bot, data) }
     scriptManager.addScript<CutFoodData>(CutFoodBotScript::class) { bot, data -> CutFoodBotScript(bot, data) }
@@ -305,6 +310,7 @@ on(ServerLaunchEvent::class) {
     scriptManager.addScript<RunnerData>(RuneRunnerBotScript::class) { bot, data -> RuneRunnerBotScript(bot, data) }
     scriptManager.addScript<CrafterData>(RuneCrafterBotScript::class) { bot, data -> RuneCrafterBotScript(bot, data) }
     scriptManager.addScript<CookFoodData>(CookFoodBotScript::class) { bot, data -> CookFoodBotScript(bot, data) }
+    scriptManager.addScript<FoodReserveData>(MakeFoodScript::class) { bot, data -> MakeFoodScript(bot, data) }
     scriptManager.addScript<ZonedBotScriptData>(SmithBarBotScript::class) { bot, data -> SmithBarBotScript(bot, data) }
     scriptManager.addScript<FishData>(FishBotScript::class) { bot, data -> FishBotScript(bot, data) }
     scriptManager.addScript<CraftRuneData>(CraftRuneBotScript::class) { bot, data -> CraftRuneBotScript(bot, data) }

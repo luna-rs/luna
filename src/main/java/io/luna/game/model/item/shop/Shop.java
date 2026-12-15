@@ -14,6 +14,8 @@ import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.bot.Bot;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.IntPredicate;
 
 /**
  * A model representing a single in-game shop where {@link Item}s may be bought and sold.
@@ -152,7 +155,7 @@ public final class Shop {
     /**
      * The starting sell price multiplier for general-store style items at default stock.
      */
-    private static final double GEN_STARTING_SELL_PRICE = 0.40 - (GEN_DEFAULT_STOCK * GEN_PRICE_CHANGE);
+    private static final double GEN_STARTING_SELL_PRICE = 0.10;
 
     /**
      * Shared number formatter used when displaying price messages to players.
@@ -277,7 +280,11 @@ public final class Shop {
     public void sendSellValue(Player player, int index) {
         Item item = player.getInventory().get(index);
         if (item != null && computeCanSell(item)) {
-            int value = computeSellValue(computeStockId(item.getId()), 1);
+            int value = quoteSale(item.getId(), 1);
+            if (value == 0) {
+                player.sendMessage("The shop cannot take that item right now.");
+                return;
+            }
             String itemName = item.getItemDef().getName();
             String currencyName = currency.computeName(value);
 
@@ -300,7 +307,12 @@ public final class Shop {
         Item item = items.get(index);
         if (item != null && item.getAmount() > 0) {
             String itemName = item.getItemDef().getName();
-            int value = computeBuyValue(item, index, 1);
+            long cost = computeBuyValue(item, index, 1);
+            if (cost > Integer.MAX_VALUE) {
+                player.sendMessage("This item costs more " + currency.getPluralName() + " than you can carry.");
+                return;
+            }
+            int value = (int) cost;
             String currencyName = currency.computeName(value);
 
             player.sendMessage(itemName + ": currently costs " + PRICE_FORMAT.format(value) + " " + currencyName + ".");
@@ -357,64 +369,84 @@ public final class Shop {
             return false;
         }
 
-        if (buyAmount > shopItem.getAmount()) {
-            // Buy amount is above store amount, clamp it.
-            buyAmount = shopItem.getAmount();
-        }
-
-        int spacesNeeded = inventory.computeSpaceFor(shopItem.withAmount(buyAmount));
-        int spacesAvailable = inventory.computeRemainingSize();
-        if (spacesNeeded > spacesAvailable) {
-            if (spacesAvailable == 0) {
-                // No free space left.
-                inventory.onCapacityExceeded();
-                return false;
-            }
-            // Buy amount needs more inventory space than we have available, clamp it.
-            buyAmount = spacesAvailable;
-        }
-
-        if (buyAmount < 1) {
+        int requested = Math.min(buyAmount, shopItem.getAmount());
+        if (requested < 1) {
             return false;
         }
 
-        int hasValue = inventory.computeAmountForId(currency.getId());
-        int totalValue = computeBuyValue(shopItem, index, buyAmount);
-        if (hasValue < totalValue) {
-            // Total value is below what we have, find out the max we can purchase.
-            while (buyAmount > 0 && hasValue < totalValue) {
-                buyAmount--;
-                totalValue = computeBuyValue(shopItem, index, buyAmount);
-            }
+        int funds = inventory.computeNonDynamicAmountForId(currency.getId());
+        int affordable = computeBuyValue(shopItem, index, requested) <= funds ? requested :
+                largestQuantity(requested - 1, quantity -> computeBuyValue(shopItem, index, quantity) <= funds);
+        if (affordable < requested) {
             player.sendMessage("You do not have enough " + currency.getPluralName() + " to buy this item.");
-
-            if (buyAmount == 0) {
-                // If we don't have enough for anything, stop here.
-                return false;
-            }
+        }
+        if (affordable == 0) {
+            return false;
         }
 
-        if (!allowsPurchase(player, shopItem.getId(), buyAmount, totalValue, 0L)) return false;
+        // Paying the full price can release a slot that smaller purchases would leave occupied.
+        buyAmount = inventory.stackable(shopItem) ? affordable : Math.min(affordable, inventory.capacity());
+        ItemContainer prepared = preparePurchase(inventory, shopItem, index, buyAmount);
+        if (prepared == null && inventory.stackable(shopItem)) {
+            buyAmount = Math.min(buyAmount - 1, inventory.computeAddableAmount(shopItem));
+            if (buyAmount > 0) {
+                prepared = preparePurchase(inventory, shopItem, index, buyAmount);
+            }
+        } else if (prepared == null) {
+            while (buyAmount > 1 && prepared == null) {
+                buyAmount--;
+                prepared = preparePurchase(inventory, shopItem, index, buyAmount);
+            }
+        }
+        if (prepared == null) {
+            inventory.onCapacityExceeded();
+            return false;
+        }
+
+        int totalValue = (int) computeBuyValue(shopItem, index, buyAmount);
+        if (!allowsPurchase(player, shopItem.getId(), buyAmount, totalValue, 0L)) {
+            return false;
+        }
         Item buyItem = shopItem.withAmount(buyAmount);
-        Item currencyItem = new Item(currency.getId(), totalValue);
-
-        if (inventory.remove(currencyItem) && inventory.add(buyItem)) {
-            if (amountMap[index].isEmpty()) {
-                if (!items.remove(index, buyItem)) {
-                    return false;
-                }
-            } else {
-                items.set(index, shopItem.addAmount(-buyAmount));
-            }
-            if (api.bot.BotTypes.isRealBot(player) && currency == Currency.COINS) {
-                if (generalStore) {
-                    game.bot.scripts.trading.GeneralStoreShoppingScript.queue((io.luna.game.model.mob.bot.Bot) player, this);
-                }
-                world.getEconomy().addShopPurchase(buyItem, currencyItem);
-            }
-            return true;
+        ItemContainer stock = items.workingCopy();
+        if (amountMap[index].isPresent()) {
+            stock.set(index, shopItem.addAmount(-buyAmount));
+        } else if (!stock.removeExactly(index, buyItem)) {
+            return false;
         }
-        return false;
+        inventory.replaceContents(prepared, items, stock);
+        recordPurchase(player, buyItem, new Item(currency.getId(), totalValue));
+        return true;
+    }
+
+    private ItemContainer preparePurchase(Inventory inventory, Item item, int index, int quantity) {
+        ItemContainer prepared = inventory.workingCopy();
+        int cost = (int) computeBuyValue(item, index, quantity);
+        return prepared.removeExactly(new Item(currency.getId(), cost)) && prepared.addExactly(item.withAmount(quantity))
+                ? prepared : null;
+    }
+
+    private static int largestQuantity(int limit, IntPredicate fits) {
+        int lower = 0;
+        int upper = limit;
+        while (lower < upper) {
+            int mid = lower + (upper - lower) / 2 + (upper - lower) % 2;
+            if (fits.test(mid)) {
+                lower = mid;
+            } else {
+                upper = mid - 1;
+            }
+        }
+        return lower;
+    }
+
+    private void recordPurchase(Player player, Item item, Item paid) {
+        if (api.bot.BotTypes.isRealBot(player) && currency == Currency.COINS) {
+            if (generalStore) {
+                game.bot.scripts.trading.GeneralStoreShoppingScript.queue((Bot) player, this);
+            }
+            world.getEconomy().addShopPurchase(item, paid);
+        }
     }
 
     /**
@@ -447,43 +479,41 @@ public final class Shop {
             return false;
         }
 
-        int inventoryAmount = inventory.computeNonDynamicAmountForId(inventoryItem.getId());
-        if (sellAmount > inventoryAmount) {
-            sellAmount = inventoryAmount;
+        sellAmount = Math.min(sellAmount, inventory.computeNonDynamicAmountForId(inventoryItem.getId()));
+        if (sellAmount < 1) {
+            return false;
         }
 
         Item sellItem = inventoryItem.withAmount(sellAmount);
         Item stockItem = new Item(computeStockId(sellItem.getId()), sellAmount);
-        if (!items.hasSpaceFor(stockItem)) {
+        ItemContainer stock = items.workingCopy();
+        if (!stock.addExactly(stockItem)) {
             player.sendMessage("This shop is currently full.");
             return false;
         }
 
-        int totalValue = Math.max(1, computeSellValue(stockItem.getId(), sellAmount));
-        Item currencyItem = new Item(currency.getId(), totalValue);
-        if (!inventory.hasSpaceFor(currencyItem)) {
+        int totalValue = salePayout(stockItem.getId(), sellAmount);
+        ItemContainer prepared = inventory.workingCopy();
+        if (totalValue == 0 || !prepared.removeExactly(index, sellItem) ||
+                !prepared.addExactly(new Item(currency.getId(), totalValue))) {
             inventory.onCapacityExceeded();
             return false;
         }
-
-        if (inventory.removeFromIndex(index, sellItem) && inventory.add(currencyItem)) {
-            return items.add(stockItem);
-        }
-        return false;
+        inventory.replaceContents(prepared, items, stock);
+        return true;
     }
 
     /**
-     * Quotes the same item form, capacity and payout as a native sale, including notes at specialist shops.
+     * Quotes the same item form, stock capacity and payout as a native sale.
      */
     public int quoteSale(int id, int amount) {
         if (amount < 1 || !computeCanSell(id)) return 0;
         int stockId = computeStockId(id);
-        return items.hasSpaceFor(new Item(stockId, amount)) ? Math.max(1, computeSellValue(stockId, amount)) : 0;
+        return items.hasSpaceFor(new Item(stockId, amount)) ? salePayout(stockId, amount) : 0;
     }
 
     /**
-     * Uses the native sale and purchase at their current prices as one game-thread action.
-     * Checks both legs up front so another shopper cannot buy the released stock in between.
+     * Exchanges notes for loose stock at the difference between the native sale and subsequent purchase prices.
      */
     public boolean unnote(Player player, int notedId, int amount) {
         Inventory inventory = player.getInventory();
@@ -494,34 +524,41 @@ public final class Shop {
         }
 
         int id = computeStockId(notedId);
+        if (id == notedId || !unnotesStock.contains(id)) {
+            return false;
+        }
         Item load = new Item(id, amount);
-        if (id == notedId || !unnotesStock.contains(id) || !items.hasSpaceFor(load)) {
+        if (!items.hasSpaceFor(load)) {
             return false;
         }
         int stockIndex = items.computeIndexForId(id);
-        int stock = stockIndex < 0 ? 0 : items.computeAmountForIndex(stockIndex);
-        if (stockIndex < 0) {
-            stockIndex = items.getNextFreeIndex();
-        }
-        int funds = inventory.computeAmountForId(currency.getId());
-        int proceeds = Math.max(1, computeSellValue(id, amount));
-        int spacesAfterSale = inventory.computeRemainingSize();
-        if (inventory.get(noteIndex).getAmount() == amount) {
-            spacesAfterSale++;
-        }
-        if (funds == 0) {
-            spacesAfterSale--;
-        }
-        if (stockIndex < 0 || inventory.computeSpaceFor(load) > spacesAfterSale ||
-                !inventory.hasSpaceFor(new Item(currency.getId(), proceeds)) ||
-                (long) funds + proceeds > Integer.MAX_VALUE || (long) stock + amount > Integer.MAX_VALUE) {
+        long stock = stockIndex < 0 ? 0 : items.computeAmountForIndex(stockIndex);
+        int proceeds = salePayout(id, amount);
+        long cost = computeBuyValue(load, stockIndex, amount, stock + amount);
+        if (proceeds == 0 || cost > Integer.MAX_VALUE ||
+                !allowsPurchase(player, id, amount, (int) cost, proceeds)) {
             return false;
         }
-        int cost = computeBuyValue(load, stockIndex, amount, stock + amount);
-        if (funds + proceeds < cost || !allowsPurchase(player, id, amount, cost, proceeds)) {
+
+        ItemContainer prepared = inventory.workingCopy();
+        if (!prepared.removeExactly(noteIndex, new Item(notedId, amount))) {
             return false;
         }
-        return sell(player, noteIndex, amount) && buy(player, items.computeIndexForId(id), amount);
+        int netCost = (int) cost - proceeds;
+        if ((netCost > 0 && !prepared.removeExactly(new Item(currency.getId(), netCost))) ||
+                (netCost < 0 && !prepared.addExactly(new Item(currency.getId(), -netCost))) ||
+                !prepared.addExactly(load)) {
+            return false;
+        }
+
+        inventory.replaceContents(prepared);
+        recordPurchase(player, load, new Item(currency.getId(), (int) cost));
+        return true;
+    }
+
+    private int salePayout(int id, int amount) {
+        long value = computeWideSellValue(id, amount);
+        return value > Integer.MAX_VALUE ? 0 : (int) Math.max(1L, value);
     }
 
     private boolean allowsPurchase(Player player, int id, int quantity, int cost, long stagedCoins) {
@@ -554,77 +591,32 @@ public final class Shop {
      * @return The total purchase cost in units of {@link #currency}.
      * @throws IllegalArgumentException If {@code amountBought} is negative.
      */
-    private int computeBuyValue(Item item, int index, int amountBought) {
+    private long computeBuyValue(Item item, int index, int amountBought) {
         Preconditions.checkArgument(amountBought >= 0);
         return computeBuyValue(item, index, amountBought, items.computeAmountForIndex(index));
     }
 
-    private int computeBuyValue(Item item, int index, int amountBought, int amountStocked) {
-        int totalMoney = 0;
-        double value = item.getItemDef().getValue();
-
-        int itemsToReachMaxPrice;
-        int itemsToReachMinPrice;
-        int expectedAmount;
-
-        double maxPrice;
-        double minPrice;
-        double priceChange;
-
-        expectedAmount = amountMap[index].orElse(GEN_DEFAULT_STOCK);
-
-        if (amountMap[index].isPresent()) {
-            maxPrice = MAX_PRICE;
-            minPrice = SP_MIN_PRICE;
-            priceChange = stockPricing != null ? stockPricing.changePerItem() :
-                    (expectedAmount >= SP_COMM_THRESHOLD) ? SP_COMM_PRICE_CHANGE : SP_RARE_PRICE_CHANGE;
-            itemsToReachMaxPrice = (int) ((maxPrice - 1) / priceChange);
-            itemsToReachMinPrice = (int) (((1 - minPrice) / priceChange) - 0.000001);
-            if (stockPricing != null) {
-                value *= stockPricing.buyMultiplier();
-            }
-        } else {
-            maxPrice = MAX_PRICE;
-            minPrice = GEN_MIN_PRICE;
-            priceChange = GEN_PRICE_CHANGE;
-            itemsToReachMaxPrice = (int) ((maxPrice - 1) / priceChange);
-            itemsToReachMinPrice = (int) (((1 - minPrice) / priceChange) - 0.000001);
+    private long computeBuyValue(Item item, int index, int amountBought, long amountStocked) {
+        if (amountBought == 0) {
+            return 0;
+        }
+        boolean original = isOriginallyStocked(index);
+        int expected = original ? amountMap[index].getAsInt() : GEN_DEFAULT_STOCK;
+        BigDecimal step = priceChange(original, expected);
+        BigDecimal floor = BigDecimal.valueOf(original ? SP_MIN_PRICE : GEN_MIN_PRICE);
+        BigDecimal value = BigDecimal.valueOf(item.getItemDef().getValue());
+        if (original && stockPricing != null) {
+            value = value.multiply(BigDecimal.valueOf(stockPricing.buyMultiplier()));
         }
 
-        double valueMod = amountBought;
-
-        int maxPriceItems = ((expectedAmount - amountStocked + amountBought) * priceChange >= (maxPrice - 1.0))
-                ? (expectedAmount - itemsToReachMaxPrice - amountStocked + amountBought) : 0;
-
-        if (maxPriceItems > amountBought) {
-            maxPriceItems = amountBought;
+        // Purchases grow more expensive as stock falls. Sum the same prices from last to first.
+        long lastStockDelta = expected - amountStocked + amountBought - 1;
+        BigDecimal highest = BigDecimal.ONE.add(step.multiply(BigDecimal.valueOf(lastStockDelta)));
+        BigDecimal total = sumMarginalPrices(highest, floor, step, amountBought).multiply(value);
+        if (total.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE).add(BigDecimal.valueOf(0.5))) >= 0) {
+            return Integer.MAX_VALUE + 1L;
         }
-
-        int minPriceItems = ((expectedAmount - amountStocked) * priceChange <= (minPrice - 1.0))
-                ? (amountStocked - expectedAmount - itemsToReachMinPrice) : 0;
-
-        if (minPriceItems > amountBought) {
-            minPriceItems = amountBought;
-        }
-
-        int startingIndex = minPriceItems;
-        int endingIndex = amountBought - maxPriceItems - 1;
-        int netIndex = endingIndex - startingIndex + 1;
-
-        valueMod += minPriceItems * (minPrice - 1.0) + maxPriceItems * (maxPrice - 1.0);
-
-        double startingPriceMod = (expectedAmount - amountStocked + startingIndex) * priceChange;
-        double endingPriceMod = (expectedAmount - amountStocked + endingIndex) * priceChange;
-        double netPriceMod = (endingPriceMod + startingPriceMod);
-
-        valueMod += netPriceMod * (double) (netIndex / 2) + (netIndex % 2 * 0.5 * netPriceMod);
-        totalMoney = (int) ((value * valueMod) + 0.5);
-
-        if (totalMoney < amountBought) {
-            totalMoney = amountBought;
-        }
-
-        return totalMoney;
+        return Math.max(amountBought, total.setScale(0, RoundingMode.HALF_UP).longValueExact());
     }
 
     /**
@@ -652,7 +644,8 @@ public final class Shop {
 
         // Clamp against current stock so callers can safely request more than the shop currently has.
         int buyAmount = Math.min(amount, item.getAmount());
-        return OptionalInt.of(computeBuyValue(item, index, buyAmount));
+        long cost = computeBuyValue(item, index, buyAmount);
+        return cost > Integer.MAX_VALUE ? OptionalInt.empty() : OptionalInt.of((int) cost);
     }
 
     /**
@@ -670,70 +663,64 @@ public final class Shop {
      * @throws IllegalArgumentException If {@code amountSold} is negative.
      */
     public int computeSellValue(int id, int amountSold) {
+        long value = computeWideSellValue(id, amountSold);
+        return value > Integer.MAX_VALUE ? 0 : (int) value;
+    }
+
+    private long computeWideSellValue(int id, int amountSold) {
         Preconditions.checkArgument(amountSold >= 0);
-
-        int totalMoney = 0;
-        int value = ItemDefinition.ALL.retrieve(id).getValue();
-
-        int itemsToReachMaxPrice;
-        int expectedAmount;
-
-        double maxPrice;
-        double minPrice;
-        double priceChange;
-        double startingPrice;
-
         int storeIndex = items.computeIndexForId(id);
-        expectedAmount = (storeIndex != -1) ? amountMap[storeIndex].orElse(GEN_DEFAULT_STOCK) : GEN_DEFAULT_STOCK;
-        int amountStocked = (storeIndex != -1) ? items.computeAmountForIndex(storeIndex) : 0;
+        boolean original = isOriginallyStocked(storeIndex);
+        int expected = original ? amountMap[storeIndex].getAsInt() : GEN_DEFAULT_STOCK;
+        int stocked = storeIndex < 0 ? 0 : items.computeAmountForIndex(storeIndex);
 
-        if (storeIndex != -1 && amountMap[storeIndex].isPresent()) {
-            startingPrice = stockPricing != null ? stockPricing.sellMultiplier() : SP_STARTING_SELL_PRICE;
-            maxPrice = MAX_PRICE;
-            // Discounted shops must also discount the selling floor, or overstock creates a buy/sell loop.
-            minPrice = stockPricing != null ? SP_MIN_PRICE * Math.min(1.0, stockPricing.buyMultiplier()) : SP_MIN_PRICE;
-            priceChange = stockPricing != null ? stockPricing.changePerItem() :
-                    (expectedAmount >= SP_COMM_THRESHOLD) ? SP_COMM_PRICE_CHANGE : SP_RARE_PRICE_CHANGE;
-            itemsToReachMaxPrice = (int) ((maxPrice - 1) / priceChange);
-        } else {
-            startingPrice = GEN_STARTING_SELL_PRICE;
-            maxPrice = MAX_PRICE;
-            minPrice = SP_MIN_PRICE;
-            priceChange = GEN_PRICE_CHANGE;
-            itemsToReachMaxPrice = (int) ((maxPrice - 1) / priceChange);
+        StockPricing custom = original ? stockPricing : null;
+        double start = custom != null ? custom.sellMultiplier() :
+                (original ? SP_STARTING_SELL_PRICE : GEN_STARTING_SELL_PRICE);
+        BigDecimal floor = BigDecimal.valueOf(SP_MIN_PRICE);
+        if (custom != null && custom.buyMultiplier() < 1) {
+            floor = floor.multiply(BigDecimal.valueOf(custom.buyMultiplier()));
         }
 
-        double valueMod = amountSold * startingPrice;
+        BigDecimal step = priceChange(original, expected);
+        BigDecimal firstPrice = BigDecimal.valueOf(start).add(step.multiply(BigDecimal.valueOf((long) expected - stocked)));
+        int value = ItemDefinition.ALL.retrieve(id).getValue();
+        return sumMarginalPrices(firstPrice, floor, step, amountSold).multiply(BigDecimal.valueOf(value)).longValue();
+    }
 
-        int maxPriceItems = ((expectedAmount - amountStocked) * priceChange >= (maxPrice - startingPrice))
-                ? (expectedAmount - itemsToReachMaxPrice - amountStocked) : 0;
-
-        if (maxPriceItems > amountSold) {
-            maxPriceItems = amountSold;
+    private BigDecimal priceChange(boolean original, int expected) {
+        if (!original) {
+            return BigDecimal.valueOf(GEN_PRICE_CHANGE);
         }
+        return BigDecimal.valueOf(stockPricing != null ? stockPricing.changePerItem() :
+                expected >= SP_COMM_THRESHOLD ? SP_COMM_PRICE_CHANGE : SP_RARE_PRICE_CHANGE);
+    }
 
-        int minPriceItems = ((expectedAmount - amountStocked - amountSold) * priceChange <= (minPrice - startingPrice))
-                ? (amountSold + amountStocked - expectedAmount) : 0;
-
-        if (minPriceItems > amountSold) {
-            minPriceItems = amountSold;
+    private static BigDecimal sumMarginalPrices(BigDecimal firstPrice, BigDecimal floor, BigDecimal step, int amount) {
+        BigDecimal ceiling = BigDecimal.valueOf(MAX_PRICE);
+        if (amount == 1) {
+            return firstPrice.min(ceiling).max(floor);
         }
+        long highCount = countAbove(firstPrice, ceiling, step, amount);
+        long linearEnd = countAbove(firstPrice, floor, step, amount);
+        long linearCount = linearEnd - highCount;
+        BigDecimal total = ceiling.multiply(BigDecimal.valueOf(highCount))
+                .add(floor.multiply(BigDecimal.valueOf(amount - linearEnd)));
+        if (linearCount > 0) {
+            // Average the first and last marginal price in the linear band, then multiply by its size.
+            BigDecimal endpoints = firstPrice.add(firstPrice)
+                    .subtract(step.multiply(BigDecimal.valueOf(highCount + linearEnd - 1)));
+            total = total.add(endpoints.multiply(BigDecimal.valueOf(linearCount)).divide(BigDecimal.valueOf(2)));
+        }
+        return total;
+    }
 
-        int startingIndex = maxPriceItems;
-        int endingIndex = amountSold - minPriceItems - 1;
-        int netIndex = endingIndex - startingIndex + 1;
-
-
-        valueMod += minPriceItems * (minPrice - startingPrice) + maxPriceItems * (maxPrice - startingPrice);
-
-        double startingPriceMod = (expectedAmount - amountStocked - startingIndex) * priceChange;
-        double endingPriceMod = (expectedAmount - amountStocked - endingIndex) * priceChange;
-        double netPriceMod = (endingPriceMod + startingPriceMod);
-
-        valueMod += netPriceMod * (double) (netIndex / 2) + (netIndex % 2 * 0.5 * netPriceMod);
-        totalMoney = (int) (value * valueMod);
-
-        return totalMoney;
+    private static long countAbove(BigDecimal first, BigDecimal bound, BigDecimal step, int limit) {
+        BigDecimal distance = first.subtract(bound);
+        if (distance.signum() <= 0) {
+            return 0;
+        }
+        return distance.divide(step, 0, RoundingMode.CEILING).min(BigDecimal.valueOf(limit)).longValue();
     }
 
     /**

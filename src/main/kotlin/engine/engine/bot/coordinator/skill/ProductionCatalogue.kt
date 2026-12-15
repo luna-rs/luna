@@ -8,6 +8,7 @@ import api.predef.*
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.FillWaterBotScript
 import game.bot.scripts.skills.*
+import game.item.weaponPoison.CleaningCloth
 import game.player.item.consume.potion.PotionFamily
 import game.obj.resource.fillable.WaterResource
 import game.skill.Skills
@@ -147,6 +148,14 @@ internal object ProductionCatalogue {
                 add(fixed(recipe("light:${assembly.name}", SKILL_CRAFTING, 1,
                     assembly.materials, assembly.output, 0.0),
                     { bot, duration -> AssembleLightBotScript(bot, assembly, duration) }))
+            }
+            WeaponTreatmentBotScript.treatments.forEach { (product, treatment) ->
+                val recipe = treatment.recipe
+                add(Entry(recipe.skill, { bot ->
+                    recipe.takeIf { product != CleaningCloth.CLOTH || bot.ownsProductionSupplies(treatment.materials) }
+                },
+                    { bot, duration -> WeaponTreatmentBotScript(bot, product, duration) },
+                    recipe.valuedProducts.keys, recipe.materials.keys, minimumLevel = recipe.level))
             }
             add(fixed(recipe("molten-glass", SKILL_CRAFTING, 1,
                 listOf(Item(1781), Item(1783)), 1775, 20.0),

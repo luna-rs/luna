@@ -418,8 +418,9 @@ public final class ChunkRepository implements Iterable<Entity> {
     /**
      * Determines if {@code request} should be sent to {@code player}.
      * <p>
-     * The updatable must be on the player's height level, because the #377 client applies chunk updates to the level
-     * it is on. The request's {@link ChunkUpdatableRequest#getView()} must also include the player.
+     * The updatable must appear on the player's height level, because the #377 client applies chunk updates to the
+     * level it is on. Objects on bridge tiles appear one level below their map position. The request's
+     * {@link ChunkUpdatableRequest#getView()} must also include the player.
      *
      * @param request The update request.
      * @param player The player.
@@ -427,8 +428,15 @@ public final class ChunkRepository implements Iterable<Entity> {
      */
     static boolean isViewableFor(ChunkUpdatableRequest request, Player player) {
         ChunkUpdatable updatable = request.getUpdatable();
-        if (updatable instanceof Entity entity && entity.getPosition().getZ() != player.getPosition().getZ()) {
-            return false;
+        if (updatable instanceof Entity entity) {
+            int height = entity.getPosition().getZ();
+            if (entity instanceof GameObject object && height > 0 &&
+                    player.getWorld().getCollisionManager().isLoweredOnto(object, height - 1)) {
+                height--;
+            }
+            if (height != player.getPosition().getZ()) {
+                return false;
+            }
         }
         return request.getView().isViewableFor(player);
     }

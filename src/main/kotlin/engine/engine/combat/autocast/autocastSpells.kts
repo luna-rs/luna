@@ -48,7 +48,7 @@ val SLAYER_STAFF_BUTTONS = mapOf(
  */
 fun select(plr: Player, spell: CombatSpellDefinition) {
     val requirements = if (plr.combat.magic.canAutocast(spell))
-        Magic.checkRequirements(plr, spell.level, spell.required, true) else null
+        Magic.checkRequirements(plr, spell, true) else null
     if (requirements != null) {
         plr.combat.magic.autocastSpell = spell
         plr.combat.displayCombatOverlay()

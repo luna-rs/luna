@@ -1,6 +1,8 @@
 package api.bot.action
 
 import api.predef.*
+import api.predef.ext.canUseWantedItem
+import api.predef.ext.totalItemAmount
 
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
@@ -12,6 +14,7 @@ import game.content.mageArena.MageArena
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.CombatSpellDefinition
 import io.luna.game.model.def.EquipmentDefinition
+import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.def.WeaponDefinition
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Equipment.EquipmentBonus
@@ -36,6 +39,12 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
      */
     val runes: Map<Int, Int> get() = runeCosts(spell, gear[Equipment.WEAPON])
 
+    /** The carried stack for a bow, crossbow or stackable ranged weapon. Charged bows use native charges. */
+    val rangedAmmunition: Int?
+        get() = gear[Equipment.AMMUNITION] ?: gear[Equipment.WEAPON]?.takeIf {
+            it in AmmoDefinition.NO_AMMO_WEAPONS && ItemDefinition.ALL.get(it).orElse(null)?.isStackable == true
+        }
+
     companion object {
         /**
          * Weapon types that consume their equipped stack instead of separate ammunition.
@@ -56,13 +65,37 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
         /**
          * Finds the strongest compatible, owned and equippable ammunition for a weapon.
          */
-        fun ammunition(bot: Bot, weapon: Int, carriedOnly: Boolean = false, required: Int? = null): Int? = AmmoDefinition.ALL.values
-            .filter { weapon in it.weapons }.sortedByDescending { it.strength }
-            .flatMap { it.ammo.toList() }.firstOrNull {
-                (required == null || it == required) &&
-                    (if (carriedOnly) carried(bot, it) > 0 else bot.itemTracker.contains(it)) &&
-                    api.predef.equipDef(it).meetsAllRequirements(bot)
+        fun ammunition(bot: Bot, weapon: Int, carriedOnly: Boolean = false, required: Int? = null): Int? {
+            fun stock(id: Int) = if (carriedOnly) carried(bot, id) else bot.itemTracker.count(id)
+            return AmmoDefinition.ALL.values.filter { weapon in it.weapons }.sortedByDescending { it.strength }
+                .firstNotNullOfOrNull { definition ->
+                    definition.ammo.filter {
+                        (required == null || it == required) && stock(it) > 0 && equipDef(it).meetsAllRequirements(bot)
+                    }.maxWithOrNull(compareBy<Int> { stock(it) }.thenBy(BotWeaponPoison::severity))
+                }
+        }
+
+        private fun compatibleAmmo(weapon: Int) = AmmoDefinition.ALL.values.filter { weapon in it.weapons }
+
+        /** Finds a working supply to request for an owned, equippable ranged weapon. */
+        fun missingAmmunition(bot: Bot, trainingSkill: Int? = null): Int? {
+            val candidates = HashMap<Int, Int>()
+            val selected = BotGearSelector.find(bot, setOf(BotGearPurpose.RANGED)) reject@{ item ->
+                if (item.index != Equipment.WEAPON) return@reject true
+                val weapon = WeaponDefinition.ALL.get(item.id).orElse(null) ?: return@reject true
+                if (weapon.type !in bows || item.id in AmmoDefinition.NO_AMMO_WEAPONS ||
+                    !hasAllowedStyle(bot, weapon, trainingSkill)) return@reject true
+                val ammo = compatibleAmmo(item.id).sortedBy { it.strength }.flatMap { it.ammo.sorted() }
+                    .firstOrNull { id ->
+                        ItemDefinition.ALL.get(id).orElse(null)?.isTradeable == true &&
+                            EquipmentDefinition.ALL.get(id).orElse(null)?.meetsAllRequirements(bot) == true &&
+                            bot.canUseWantedItem(id)
+                    } ?: return@reject true
+                candidates[item.id] = ammo
+                false
             }
+            return candidates[selected.equipment[Equipment.WEAPON]]
+        }
 
         /**
          * Counts physical equipment and inventory stock, excluding all banked supplies.
@@ -169,8 +202,11 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                         !hasAllowedStyle(bot, definition, trainingSkill)) return@reject true
                     val type = definition.type
                     when (purpose) {
-                        BotGearPurpose.RANGED -> if (type in thrown) requiredAmmo != null || item.id !in AmmoDefinition.NO_AMMO_WEAPONS
-                            else type !in bows || ammunition(bot, item.id, carriedOnly, requiredAmmo) == null
+                        BotGearPurpose.RANGED -> when {
+                            type !in bows && type !in thrown -> true
+                            item.id in AmmoDefinition.NO_AMMO_WEAPONS -> requiredAmmo != null
+                            else -> ammunition(bot, item.id, carriedOnly, requiredAmmo) == null
+                        }
                         BotGearPurpose.MAGIC -> type != Weapon.STAFF || spellFor(item.id) == null ||
                             preferredStaff != null && item.id != preferredStaff
                         else -> type in bows || type in thrown
@@ -184,7 +220,7 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
             if (purpose == BotGearPurpose.MELEE && weapon == null &&
                 !hasAllowedStyle(bot, WeaponDefinition.getUnarmed(), trainingSkill)) return null
             if (purpose == BotGearPurpose.RANGED && weapon != null &&
-                WeaponDefinition.ALL.get(weapon).orElse(null)?.type in bows) {
+                weapon !in AmmoDefinition.NO_AMMO_WEAPONS) {
                 selected.equipment[Equipment.AMMUNITION] = ammunition(bot, weapon, carriedOnly, requiredAmmo) ?: return null
             }
             val spell = if (purpose == BotGearPurpose.MAGIC) spellFor(weapon!!) ?: return null else null

@@ -256,6 +256,7 @@ open class NpcDropGatheringScript(
             }
         }
         if (goalReached()) {
+            collectCreditedLoot()
             if (carryingResource()) {
                 forceBanking = true
             } else {

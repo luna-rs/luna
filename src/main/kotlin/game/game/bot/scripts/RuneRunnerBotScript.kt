@@ -90,7 +90,7 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
             return true
         }
         if (!prepared) {
-            if (!supplies.prepare(null, acquire = false) { !ending() }) return failedAttempt()
+            if (!supplies.prepare(null) { !ending() }) return failedAttempt()
             prepared = true
         }
         val reached = supplies.walkToAltar(inside = false)

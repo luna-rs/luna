@@ -16,6 +16,7 @@ import io.luna.game.model.def.CombatSpellDefinition
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerRights
+import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.block.Graphic
 import io.luna.game.model.path.route.LineOfSight
@@ -39,6 +40,15 @@ object Magic {
      * them runs at a time.
      */
     val Player.castDelay by Attr.timeSource()
+
+    /**
+     * Checks whether the player can use a spell from the specified book.
+     */
+    fun hasSpellbook(plr: Player, spellbook: Spellbook, notify: Boolean): Boolean {
+        val active = plr.spellbook == spellbook
+        if (!active && notify) plr.sendMessage("That spell is not in your current spellbook.")
+        return active
+    }
 
     /**
      * Checks whether [plr] meets the requirements needed to cast a spell.
@@ -65,13 +75,15 @@ object Magic {
      * @param plr The player attempting to cast the spell.
      * @param level The minimum Magic level required.
      * @param requirements The spell requirements to validate.
-     * @param autocast Whether the check is being performed for autocasting.
+     * @param spellbook The required book, if the cast originates from a spellbook.
      * @return The items to remove if casting is allowed, or `null` if the player does not meet the requirements.
      */
     fun checkRequirements(plr: Player,
                           level: Int,
                           requirements: List<SpellRequirement>,
-                          autocast: Boolean = false): List<Item>? {
+                          autocast: Boolean = false,
+                          spellbook: Spellbook? = null): List<Item>? {
+        if (spellbook != null && !hasSpellbook(plr, spellbook, !autocast)) return null
         if (!plr.isBot && (Luna.settings().game().betaMode() || plr.rights >= PlayerRights.ADMINISTRATOR)) {
             return emptyList()
         }
@@ -234,7 +246,7 @@ object Magic {
     fun checkRequirements(plr: Player,
                           spell: CombatSpellDefinition,
                           autocast: Boolean = false) =
-        checkRequirements(plr, spell.level, spell.required, autocast)
+        checkRequirements(plr, spell.level, spell.required, autocast, spell.spellbook)
 
     /**
      * Processes a teleport using the regular spellbook style.

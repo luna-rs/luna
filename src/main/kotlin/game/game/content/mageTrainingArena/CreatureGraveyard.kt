@@ -18,6 +18,7 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.block.Graphic
+import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.block.Hit.HitType
 
 /**
@@ -187,7 +188,7 @@ object CreatureGraveyard : ArenaRoom("Creature Graveyard", 10781, 15, 15931, Pos
         override fun execute() {
             if (mob.arenaRoom !== CreatureGraveyard) return
             val runes = type.requirements.filterNot { it is game.skill.magic.ItemRequirement }
-            val costs = Magic.checkRequirements(mob, type.level, runes) ?: return
+            val costs = Magic.checkRequirements(mob, type.level, runes, spellbook = Spellbook.REGULAR) ?: return
             val made = ArrayList<Int>()
             for (index in 0 until mob.inventory.capacity()) {
                 val kind = BONES.indexOf(mob.inventory.computeIdForIndex(index))

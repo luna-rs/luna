@@ -1213,11 +1213,12 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
      */
     private suspend fun lootItems(afterVictory: Boolean = false) {
         if (bot.isEventBot) return
+        val npcFight = focus is Npc
         val local = world.locator.findViewableItems(bot) {
             it.isWithinDistance(bot, 10) &&
                     (handler.loot.isRecoveryOrSeasonalLoot(it) ||
                             Food.ID_TO_FOOD[it.id]?.let { food -> !afterVictory || food.heal > 0 } == true ||
-                            it.id == Currency.COINS.id ||
+                            (if (npcFight) handler.loot.isPriorityNpcDrop(it) else it.id == Currency.COINS.id) ||
                             Potion.DOSE_TO_POTION.containsKey(it.id) ||
                             handler.loot.value(it) > BotLootActionHandler.VALUABLE_LOOT_VALUE)
         }
@@ -1228,11 +1229,11 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
             }
             return
         }
-        val purpose = if (focus is Player) BotLootActionHandler.Purpose.PLAYER_COMBAT
-                      else BotLootActionHandler.Purpose.NPC_COMBAT
+        val purpose = if (npcFight) BotLootActionHandler.Purpose.NPC_COMBAT
+                      else BotLootActionHandler.Purpose.PLAYER_COMBAT
         for (groundItem in handler.loot.ordered(local, purpose)) {
             if (!isActionSafe()) return
-            handler.loot.pickup(groundItem) {
+            handler.loot.pickup(groundItem, purpose) {
                 isActionSafe() && pkSession?.allowsHuntingAt(bot.position) != false &&
                     pkSession?.allowsHuntingAt(groundItem.position) != false
             }

@@ -13,8 +13,11 @@ import api.predef.ext.totalItemAmount
 import api.predef.ext.wantedItemsToAcquire
 import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.controllers.Controllers.inWilderness
+import game.bot.scripts.skills.BrewAleBotScript
+import game.bot.scripts.skills.CleaningClothSupplyScript
 import game.bot.scripts.skills.MillFlourBotScript
 import game.content.flourMill.FlourMill
+import game.item.weaponPoison.CleaningCloth
 import game.skill.crafting.textileCrafting.Textile
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.def.WantedItemDefinition.WantedItemTag
@@ -62,14 +65,22 @@ object ProductionCoordinator : BotCoordinator {
 
     internal fun selectSkill(bot: Bot, skill: Int, mode: ProductionMode, duration: Duration,
                              deficits: Map<Int, Int>): BotScript? {
+        if (skill == SKILL_CRAFTING && mode == ProductionMode.PRODUCTION &&
+            (deficits[CleaningCloth.CLOTH] ?: 0) > 0) {
+            CleaningClothSupplyScript.forPersonalUse(bot, duration)?.let { return it }
+        }
         val production = when (skill) {
             SKILL_RUNECRAFTING -> RunecraftingScriptFactory.getBindTiaraScript(bot, mode, duration, deficits)
                 ?: RunecraftingScriptFactory.getProductionScript(bot, mode, duration, deficits)
             SKILL_FARMING -> FarmingScriptFactory.getProductionScript(bot, mode, duration, deficits)
             else -> {
-                if (skill == SKILL_COOKING)
+                if (skill == SKILL_COOKING) {
                     MillFlourBotScript.sharedSession(bot, mode, duration, deficits[FlourMill.POT_OF_FLOUR] ?: 0)
                         ?.let { return it }
+                    if (mode == ProductionMode.PRODUCTION && duration > Duration.ZERO) {
+                        BrewAleBotScript.startVisit(bot, bot.cooking.staticLevel)?.let { return it }
+                    }
+                }
                 BotProductionPlanner.select(bot, skill, bot.skill(skill).staticLevel, training = false,
                     duration = duration, mode = mode, outputDeficits = deficits)
             }

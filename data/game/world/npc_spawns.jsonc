@@ -104039,10 +104039,7 @@
       "y": 3347,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   {
     "id": 152,
@@ -104051,10 +104048,7 @@
       "y": 3337,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   {
     "id": 152,
@@ -104063,10 +104057,7 @@
       "y": 3342,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   {
     "id": 152,
@@ -104075,10 +104066,7 @@
       "y": 3344,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   {
     "id": 152,
@@ -104087,10 +104075,7 @@
       "y": 3346,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   // Veronica (id 285)
   {
@@ -104126,10 +104111,7 @@
       "y": 3339,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   {
     "id": 152,
@@ -104138,10 +104120,7 @@
       "y": 3348,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   {
     "id": 152,
@@ -104150,10 +104129,7 @@
       "y": 3344,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   {
     "id": 152,
@@ -104162,10 +104138,7 @@
       "y": 3344,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   {
     "id": 152,
@@ -104174,10 +104147,7 @@
       "y": 3335,
       "z": 0
     },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
-    }
+    "default_direction": "SOUTH"
   },
   // Giant spider (id 59)
   {

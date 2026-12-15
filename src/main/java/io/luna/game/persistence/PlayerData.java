@@ -16,6 +16,7 @@ import io.luna.game.model.mob.PlayerPrivacy;
 import io.luna.game.model.mob.PlayerRights;
 import io.luna.game.model.mob.Skill;
 import io.luna.game.model.mob.Spellbook;
+import io.luna.game.model.mob.attr.Attribute;
 import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.model.mob.bot.brain.BotPersonality;
 import io.luna.game.model.mob.bot.script.BotScriptSnapshot;
@@ -122,6 +123,13 @@ public class PlayerData {
     public PlayerData(String username) {
         this.username = username;
         sequence = SEQUENCE.incrementAndGet();
+    }
+
+    /**
+     * Sets a persistent attribute on a prepared snapshot before installing it on the live player.
+     */
+    public <T> void setAttribute(Attribute<T> attribute, T value) {
+        attributes.put(attribute.getPersistenceKey() + "@" + attribute.getValueType().getName(), value);
     }
 
     /**

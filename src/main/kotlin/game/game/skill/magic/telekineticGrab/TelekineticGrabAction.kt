@@ -16,9 +16,10 @@ import io.luna.game.model.LocalGraphic
 import io.luna.game.model.LocalProjectile
 import io.luna.game.model.chunk.ChunkUpdatableView
 import io.luna.game.model.item.GroundItem
-import io.luna.game.model.item.Item
+import io.luna.game.model.item.ItemContainer
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
+import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.block.Graphic
 
 /**
@@ -50,27 +51,27 @@ class TelekineticGrabAction(plr: Player, private val groundItem: GroundItem) : L
     /**
      * Rune costs validated immediately before this submission acquires its lock, without a delayed handoff.
      */
-    private var preparedCosts: List<Item>? = null
+    private var preparedInventory: ItemContainer? = null
 
     override fun beforeLock(): Boolean {
-        preparedCosts = checkCast() ?: return false
+        preparedInventory = checkCast() ?: return false
         return !RandomEvents.offerGeneral(mob)
     }
 
     override fun onLock() {
-        val removeItems = preparedCosts ?: checkCast()
-        if (removeItems == null) {
+        val prepared = preparedInventory ?: checkCast()
+        if (prepared == null) {
             complete()
             return
         }
-        mob.inventory.removeAll(removeItems)
+        mob.inventory.replaceContents(prepared)
         mob.magic.addExperience(43.0)
     }
 
     /**
      * Performs the native initial checks before either an event offer or the spell's rune consumption.
      */
-    private fun checkCast(): List<Item>? {
+    private fun checkCast(): ItemContainer? {
         if (mob.isEventBot) return null
         mob.walking.clear()
         mob.face(groundItem.position)
@@ -86,11 +87,14 @@ class TelekineticGrabAction(plr: Player, private val groundItem: GroundItem) : L
         if (!TreasureTrails.canAcquire(mob, item.id)) {
             return null
         }
-        if (!mob.inventory.hasSpaceFor(item)) {
+        val costs = Magic.checkRequirements(mob, LEVEL, REQUIREMENTS, spellbook = Spellbook.REGULAR) ?: return null
+        val prepared = mob.inventory.workingCopy()
+        if (!costs.all { prepared.removeExactly(it) }) return null
+        if (!prepared.hasSpaceFor(item)) {
             mob.sendMessage(Messages.inventoryFull())
             return null
         }
-        return Magic.checkRequirements(mob, LEVEL, REQUIREMENTS)
+        return prepared
     }
 
 
@@ -131,11 +135,15 @@ class TelekineticGrabAction(plr: Player, private val groundItem: GroundItem) : L
                     // Crime-scene clues remain available to other investigators.
                 } else if (!TreasureTrails.canAcquire(mob, item.id)) {
                     // Another clue may have been acquired while the projectile was travelling.
-                } else if (!mob.inventory.hasSpaceFor(item)) {
-                    mob.sendMessage(Messages.inventoryFull())
-                } else if (world.items.pickUp(groundItem, mob)) {
-                    mob.inventory.add(item)
-                    TreasureTrails.acquired(mob, groundItem)
+                } else {
+                    val prepared = mob.inventory.workingCopy()
+                    if (!prepared.addExactly(item)) {
+                        mob.sendMessage(Messages.inventoryFull())
+                    } else if (world.items.unregister(groundItem)) {
+                        mob.inventory.replaceContents(prepared)
+                        groundItem.setPickedUp(mob)
+                        TreasureTrails.acquired(mob, groundItem)
+                    }
                 }
                 true
             }

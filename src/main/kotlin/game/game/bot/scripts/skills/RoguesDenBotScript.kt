@@ -328,19 +328,20 @@ class RoguesDenBotScript(bot: Bot, private val data: MazeData) : BotScript(bot) 
             it.id == edge.objectId && it.state == EntityState.ACTIVE
         }.firstOrNull() ?: return false
         if (!output.sendObjectInteraction(1, obj)) return false
-        if (obj.id == 7234) {
+        if (obj.id == RoguesDenPuzzles.MOSAIC_DOOR) {
             if (!await(5_000) { !visiting() || bot.overlays.getOverlay(StandardInterface::class.java)?.id == RoguesDenPuzzles.MOSAIC })
                 return false
             if (!visiting() || amount(RoguesDen.RIGHT_TILE) == 0 ||
                 !handler.widgets.clickButton(RoguesDenPuzzles.MOSAIC, 13754)) return false
-        } else if (obj.id == 7232) {
-            if (!await(5_000) { !visiting() || bot.overlays.getOverlay(StandardInterface::class.java)?.id == RoguesDenPuzzles.ROTATION })
+        } else if (obj.id == RoguesDenPuzzles.ROTATION_DOOR) {
+            if (!await(5_000) { !visiting() || ownedRun?.dials != null &&
+                    bot.overlays.getOverlay(StandardInterface::class.java)?.id == RoguesDenPuzzles.ROTATION })
                 return false
             val solution = ownedRun?.dials?.copyOf()?.let(RoguesDenBotRoute::solveDials) ?: return false
             for ((index, clockwise) in solution) {
                 val before = ownedRun?.dials?.copyOf() ?: return false
                 if (!visiting() || !handler.widgets.clickContainerAction(RoguesDenPuzzles.ROTATION,
-                    RoguesDenPuzzles.ROTATION_SLOTS, if (clockwise) 1 else 2, index, 5572)) return false
+                    RoguesDenPuzzles.ROTATION_SLOTS, if (clockwise) 1 else 2, index, RoguesDenPuzzles.DIAL_ITEM)) return false
                 if (!await(5_000) { !visiting() || ownedRun?.dials?.contentEquals(before) == false }) return false
             }
         }

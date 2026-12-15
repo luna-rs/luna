@@ -27,7 +27,9 @@ import api.bot.action.PvmTactics
 import api.bot.action.BotPotionActionHandler
 import api.bot.action.BotPotionSupport
 import api.bot.action.BotPotionTrip
+import api.bot.action.BotWeaponPoison
 import api.bot.action.NpcPotionPolicy
+import io.luna.game.model.def.NpcCombatDefinition
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.waitFor
@@ -72,7 +74,6 @@ import api.bot.webwalk.walk.crossing.RopeEntranceCrossing
 import game.combat.npcHooks.giantMole.GiantMole.burrowing
 import engine.combat.prayer.CombatPrayer
 import io.luna.game.model.EntityState
-import io.luna.game.model.item.shop.Currency
 import game.skill.fishing.catchFish.Fish
 import game.skill.herblore.identifyHerb.Herb
 import game.skill.magic.Magic
@@ -99,8 +100,8 @@ import io.luna.game.model.def.CombatSpellDefinition
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.WeaponDefinition
 import io.luna.game.model.item.Item
+import io.luna.game.model.mob.combat.AmmoType
 import io.luna.game.model.mob.combat.CombatSpell
-import io.luna.game.model.item.DeathGroundItem
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.mob.Npc
@@ -187,6 +188,7 @@ open class NpcCombatScript(bot: Bot,
     private var companyAvailable = false
     private var unsupportedFocus: Npc? = null
     private var unsupportedSpawn = -1
+    private var creditedLootPending = false
 
     /**
      * Counts only an active, equipped and supplied encounter participant, excluding banking and defensive children.
@@ -703,6 +705,16 @@ open class NpcCombatScript(bot: Bot,
         (assignment != null && bot.activeSlayerTask === assignment && assignment.task == slayerTask &&
             assignment.assignee == slayerMaster && assignment.remaining > 0 && bot.slayer.level >= slayerTask.level)
 
+    private fun assignmentCompleted(): Boolean = assignment?.remaining == 0 && bot.activeSlayerTask == null
+
+    /**
+     * Queues a pickup pass for the next safe point after native death processing awards the kill.
+     */
+    internal fun creditedKill(npc: Npc) {
+        campBehavior.creditedKill(npc)
+        creditedLootPending = true
+    }
+
     /**
      * Keeps task NPC IDs authoritative even when several monsters share a camp or display name.
      */
@@ -950,6 +962,7 @@ open class NpcCombatScript(bot: Bot,
     }
 
     override suspend fun beforeLeavingZone(): Boolean {
+        collectCreditedLoot()
         safespotCombat.release()
         bot.combat.target = null
         if (!CannonBotSupport.recover(bot)) return false
@@ -1095,24 +1108,29 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
-        val weapon = selected.gear[Equipment.WEAPON]
-        val thrown = purpose == BotGearPurpose.RANGED && selected.gear[Equipment.AMMUNITION] == null
-        if (weapon != null && bot.equipment.weapon?.id != weapon &&
+        val selectedWeapon = selected.gear[Equipment.WEAPON]
+        val weapon = selectedWeapon?.let { id ->
+            if (canTreatWeapon()) BotWeaponPoison.preferredOwnedForm(bot, id) else id
+        }
+        selected.gear[Equipment.WEAPON] = weapon
+        val selectedAmmo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
+        val thrown = selectedAmmo != null && selectedAmmo == selectedWeapon
+        val ammo = if (thrown) weapon else selectedAmmo
+        if (weapon != null && bot.equipment.weapon?.id != weapon && (thrown || weapon !in bot.inventory) &&
             !handler.banking.withdraw(Item(weapon, if (thrown) 500 else 1))) {
             bot.preferences.addWantedItem(weapon, if (thrown) 1000 else 3)
             stop()
             return
         }
-        val ammo = if (purpose == BotGearPurpose.RANGED) selected.gear[Equipment.AMMUNITION] ?: weapon else null
         if (ammo != null) {
             val rounds = listOf(Item(ammo, 100))
             BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 1_000)
             if (trainingGoal != null) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
-        }
-        if (purpose == BotGearPurpose.RANGED) {
-            if (ammo == null || (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory &&
-                    !handler.banking.withdraw(Item(ammo, 500)))) {
-                ammo?.let { bot.preferences.addWantedItem(it, 1000) }
+            val carried = bot.equipment.computeAmountForId(ammo) + bot.inventory.computeAmountForId(ammo)
+            val missing = 500 - carried
+            if (missing > 0 && ammo in bot.bank) handler.banking.withdraw(Item(ammo, missing))
+            if (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory) {
+                bot.preferences.addWantedItem(ammo, 1000)
                 stop()
                 return
             }
@@ -1288,6 +1306,13 @@ open class NpcCombatScript(bot: Bot,
     private fun strongFoodCount(): Int = bot.inventory.filterNotNull()
         .filter { (Food.ID_TO_FOOD[it.id]?.heal ?: 0) >= 16 }.sumOf { it.amount }
 
+    private fun canTreatWeapon(): Boolean {
+        if (purpose != BotGearPurpose.MELEE || bossTarget != null || ownedCombatSuppliesOnly ||
+            Equipment.WEAPON in requiredSlayerGear || Equipment.WEAPON in requiredCampGear) return false
+        val ids = (exclusiveNpcIds ?: encounterTask?.npcs).orEmpty()
+        return ids.isEmpty() || ids.any { NpcCombatDefinition.ALL.get(it).orElse(null)?.isImmunePoison != true }
+    }
+
     /**
      * Wields the session's weapon, ammunition, task protection and dragon shield after everything is withdrawn: an
      * equip click closes the bank, so a player closes it first and wields after.
@@ -1295,20 +1320,28 @@ open class NpcCombatScript(bot: Bot,
      * @return `false` if something couldn't be wielded, or the shield took the place of a two-handed weapon.
      */
     private suspend fun wieldAtBank(weapon: Int?, ammo: Int?, thrown: Boolean): Boolean {
+        fun canTreat() = isActionSafe() && !isPaused() && !isTerminated()
+        val upgrade = if (weapon != null && canTreatWeapon()) {
+            BotWeaponPoison.collect(bot, weapon, ::canTreat)
+        } else null
         val shield = dragonTrip && bot.equipment.shield?.id != 1540
         val unarmedTraining = trainingStyleSkill != null && weapon == null && bot.equipment.weapon != null
-        val wield = listOfNotNull(weapon?.takeIf { bot.equipment.weapon?.id != it },
-                                  ammo?.takeIf { it != weapon && bot.equipment.computeAmountForId(it) == 0 }) +
+        val extras = listOfNotNull(ammo?.takeIf { it != weapon && bot.equipment.computeAmountForId(it) == 0 }) +
                 (requiredSlayerGear + requiredCampGear).filter { (slot, id) -> bot.equipment[slot]?.id != id }.values +
                 listOfNotNull(1540.takeIf { shield })
         val needsLight = (moleTrip && !GiantMoleTrip.carried(bot)) ||
             (darkCaveTrip && !GiantMoleTrip.lightCarried(bot))
-        if (wield.isEmpty() && !needsLight && !unarmedTraining) return true
+        if (upgrade == null && (weapon == null || bot.equipment.weapon?.id == weapon) &&
+            extras.isEmpty() && !needsLight && !unarmedTraining) return true
         if (!handler.widgets.clickCloseInterface()) return false
+        val selectedWeapon = if (upgrade == null) weapon else BotWeaponPoison.apply(bot, upgrade, ::canTreat).also {
+            loadout?.gear?.set(Equipment.WEAPON, it)
+        }
         if (unarmedTraining && !handler.equipment.unequip(Equipment.WEAPON)) return false
+        val wield = listOfNotNull(selectedWeapon?.takeIf { bot.equipment.weapon?.id != it }) + extras
         for (id in wield) {
             if (!handler.equipment.equip(id)) {
-                if (id == weapon) bot.preferences.addWantedItem(id, if (thrown) 1000 else 3)
+                if (id == selectedWeapon) bot.preferences.addWantedItem(id, if (thrown) 1000 else 3)
                 if (id == ammo) bot.preferences.addWantedItem(id, 1000)
                 return false
             }
@@ -1733,17 +1766,15 @@ open class NpcCombatScript(bot: Bot,
         return npc.combatLevel < 15 || npc.combatLevel / 2 < bot.combatLevel
     }
 
-    private var lootMinimum: Int? = null
-
     /**
      * Determines if the bot should pick up [item] after a kill.
      */
     protected open fun isLoot(item: GroundItem): Boolean {
-        return item.id == Currency.COINS.id || item is DeathGroundItem || handler.loot.isRecoveryOrSeasonalLoot(item) ||
+        return handler.loot.isRecoveryOrSeasonalLoot(item) ||
             (slayerTask == SlayerTaskType.SHADE && item.id in ShadeRewards.remains) ||
             TreasureTrailBotScript.wantsClue(bot, item.id) || ChampionsChallengeBotScript.wantsScroll(bot, item.id) ||
-            item.id in ALL_LOOT_ITEMS.value ||
-            handler.loot.isWantedLoot(item, lootMinimum ?: handler.loot.minimumLootValue())
+            (item.npcLootRecipient === bot && (!item.def().isStackable || item.id in ALL_LOOT_ITEMS.value ||
+                handler.loot.value(item) > BotLootActionHandler.VALUABLE_LOOT_VALUE))
     }
 
     /**
@@ -1765,15 +1796,16 @@ open class NpcCombatScript(bot: Bot,
         } else if (!tactics.watch(2.seconds, 4.seconds)) {
             forceBanking = true
         }
-        val minimum = handler.loot.minimumLootValue()
-        lootMinimum = minimum
-        val groundItems = world.locator.findViewableItems(bot) { it.isVisibleTo(bot) && isLoot(it) }
-        val targetedCollection = this is NpcDropGatheringScript
-        for (item in handler.loot.ordered(groundItems, BotLootActionHandler.Purpose.NPC_COMBAT, targetedCollection, minimum)) {
+        fun eligible(item: GroundItem) = handler.loot.isPriorityNpcDrop(item) || isLoot(item)
+        val groundItems = world.locator.findViewableItems(bot) { it.isVisibleTo(bot) && eligible(it) }
+        val purpose = BotLootActionHandler.Purpose.NPC_COMBAT
+        for (item in handler.loot.ordered(groundItems, purpose)) {
             if (!isActionSafe() || forceBanking || !assignmentActive()) return
-            if (!isLoot(item)) continue
-            if (!handler.loot.canPickup(item)) continue
-            handler.loot.pickup(item) { isActionSafe() && !forceBanking && assignmentActive() && isLoot(item) }
+            if (!eligible(item)) continue
+            if (!handler.loot.canPickup(item, purpose)) continue
+            handler.loot.pickup(item, purpose) {
+                isActionSafe() && !forceBanking && assignmentActive() && eligible(item)
+            }
             attend()
             if (queenTrip && forceBanking) return
             bot.naturalDelay()
@@ -1787,6 +1819,36 @@ open class NpcCombatScript(bot: Bot,
                 bot.inventory.computeAmountForId(item.id) <= reserve.amount) continue
             handler.inventory.clickItem(1, item.id, index)
             break
+        }
+    }
+
+    /**
+     * Gives earned coins and wanted items a chance before the next attack, restock or completed assignment exits.
+     */
+    protected suspend fun collectCreditedLoot() {
+        fun safe() = isActionSafe() && !isPaused() && !isTerminated() &&
+            (assignmentActive() || assignmentCompleted()) &&
+            bot.combat.target?.isAlive != true &&
+            (!bot.combat.inCombat() || bot.combat.lastCombatWith?.isAlive != true) &&
+            WildernessDefence.attackingPlayer(bot) == null &&
+            (!forceBanking || bossTarget == null && activeZone?.area?.contains(bot) == true)
+
+        if (!creditedLootPending || !safe()) return
+        creditedLootPending = false
+        val items = bot.viewableItems.filter {
+            it.state == EntityState.ACTIVE && it.isVisibleTo(bot) && handler.loot.isPriorityNpcDrop(it)
+        }
+        if (items.isEmpty()) return
+        safespotCombat.release()
+        val purpose = BotLootActionHandler.Purpose.NPC_COMBAT
+        for (item in handler.loot.ordered(items, purpose)) {
+            if (!safe()) return
+            if (!tactics.check()) {
+                forceBanking = true
+                return
+            }
+            if (bossTarget != null) attend()
+            handler.loot.pickup(item, purpose) { safe() && handler.loot.isPriorityNpcDrop(item) }
         }
     }
 
@@ -1845,6 +1907,7 @@ open class NpcCombatScript(bot: Bot,
             return true
         }
         if (forceBanking || !bot.isAlive || !isRunning()) safespotCombat.release()
+        collectCreditedLoot()
         if (!assignmentActive()) {
             bot.combat.target = null
             stop()
@@ -1971,7 +2034,7 @@ open class NpcCombatScript(bot: Bot,
             bot.combat.target = null
             clearMagic()
             bot.reflex.isDisableCombatReflex = false
-            stop()
+            if (!assignmentCompleted()) stop()
             return false
         }
         if (!magicOnly && WildernessDefence.attackingPlayer(bot) != null) {
@@ -2056,7 +2119,10 @@ open class NpcCombatScript(bot: Bot,
             } else stop()
             return false
         }
-        if (weapon != null && bot.equipment.weapon?.id != weapon) {
+        if (weapon != null && bot.equipment.weapon?.id != weapon &&
+            !(purpose == BotGearPurpose.RANGED &&
+                AmmoDefinition.NO_AMMO_WEAPONS[weapon]?.type == AmmoType.CRYSTAL_ARROW &&
+                AmmoDefinition.NO_AMMO_WEAPONS[bot.equipment.weapon?.id ?: -1]?.type == AmmoType.CRYSTAL_ARROW)) {
             combatConfigured = false
             clearMagic()
             if (chaosTrip && weapon in bot.inventory) return false
@@ -2100,12 +2166,10 @@ open class NpcCombatScript(bot: Bot,
             return combatConfigured
         }
         if (!combatConfigured) clearMagic()
-        if (purpose == BotGearPurpose.RANGED) {
-            val ammo = selected.gear[Equipment.AMMUNITION] ?: weapon
-            if (ammo == null || bot.equipment.computeAmountForId(ammo) == 0) {
-                forceBanking = true
-                return false
-            }
+        val ammo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
+        if (ammo != null && bot.equipment.computeAmountForId(ammo) == 0) {
+            forceBanking = true
+            return false
         }
         // Recheck after level changes as well as equipment changes.
         val allowed = trainingStyles(bot.combat.weapon.typeDef.styles)

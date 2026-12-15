@@ -48,7 +48,7 @@ class PlayerAttackInteractionTest {
         verify(player.getWalking()).clear();
         verify(player, never()).sendMessage(anyString());
         assertEquals(1, otherCallbacks.get());
-        assertTrue(listeners.isEmpty());
+        assertEquals(2, listeners.size());
     }
 
     @Test

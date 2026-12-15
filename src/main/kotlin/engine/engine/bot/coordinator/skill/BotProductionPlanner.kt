@@ -19,6 +19,7 @@ import game.bot.scripts.skills.HerbloreVialRefill
 import game.bot.scripts.skills.CutTreeBotScript
 import game.bot.scripts.skills.CraftRuneBotScript
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
+import game.item.weaponPoison.CleaningCloth
 import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
 import game.skill.runecrafting.equipTiara.Tiara
@@ -555,7 +556,9 @@ object BotProductionPlanner {
                 }
             } else if (path.stages.size == 1) {
                 val load = batchCapacity(recipe, inventorySize)
-                if (bankedRunecrafting || fundedBinding) workCapacity(recipe, load, workMillis, operationLimit) else load
+                if (bankedRunecrafting || fundedBinding || selectSmithing) {
+                    workCapacity(recipe, load, workMillis, operationLimit)
+                } else load
             } else {
                 // A chain can bank between operations and stages. No single native operation can exceed one load.
                 if (path.stages.any { batchCapacity(it.recipe, inventorySize) == 0 }) 0
@@ -570,6 +573,10 @@ object BotProductionPlanner {
             } ?: operationLimit
             var requested = if (production) minOf(capacity, outputOperations(finalStage, outputDeficits))
                 else minOf(capacity, stockLimit ?: operationLimit, useLimit)
+            if (CleaningCloth.KARAMJAN_RUM in recipe.materials) {
+                val ownedBatches = recipe.materials.minOf { (id, amount) -> unnoted(id) / amount }
+                requested = minOf(requested.toLong(), ownedBatches).toInt()
+            }
             if (singlePurchaseBatch) requested = minOf(requested, 1)
             if (barPurchase != null) {
                 val offered = barSources.getValue(barPurchase).sumOf { it.quantity.toLong() }
@@ -826,7 +833,8 @@ object BotProductionPlanner {
                 stageRatios = chosen.path.stages.map { it.operations }, saleGuard = chosen.saleGuard,
                 singlePurchaseBatch = singlePurchaseBatch, refillVials = chosen.refillVials,
                 fixedTrainingBatch = chosen.fixedTrainingBatch, barPurchase = chosen.barPurchase, mode = mode,
-                allowAcquisition = aimStock != AimStock.OWNED,
+                allowAcquisition = aimStock != AimStock.OWNED &&
+                    CleaningCloth.KARAMJAN_RUM !in chosen.path.economy.materials,
                 stockGoal = stockGoal, sessionMaximumCoins = if (production) completedPlan?.sessionMaximumCoins ?: budget
                     else chosen.quote.maximumCoins,
                 priorSessionSpent = completedPlan?.let { ProductionEconomics.saturatingAdd(it.priorSessionSpent, it.spentCoins) } ?: 0L)

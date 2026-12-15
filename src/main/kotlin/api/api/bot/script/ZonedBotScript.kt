@@ -1,10 +1,11 @@
 package api.bot.script
 
 import api.bot.action.BotJungleCure
+import api.bot.bank.BankChoice
+import api.bot.bank.BankScope
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.naturalMicroDelay
-import api.bot.Suspendable.waitFor
 import api.bot.webwalk.plan.BankAccess
 import api.bot.action.trading.BotMarketplace
 import api.bot.zone.SubZone
@@ -22,15 +23,11 @@ import io.luna.game.model.item.Equipment.WEAPON
 import game.player.item.consume.food.Food
 import io.luna.game.action.ActionType
 import io.luna.game.model.Entity
-import io.luna.game.model.LocatableDistanceComparator
-import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.memory.BotPlacesMemory
-import io.luna.game.model.`object`.GameObject
 import io.luna.util.GsonUtils
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Provides the shared lifecycle for bot scripts that operate inside one selected [SubZone] at a time.
@@ -147,10 +144,16 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     /**
      * The bank object currently cached for the selected active zone.
      *
-     * This avoids resolving and clicking a bank from scratch every banking cycle. It is cleared when the active zone
-     * changes, when the cached bank can no longer be interacted with, or when the script is paused.
+     * A bank that [BankChoice] chose is only kept for one trip: the bot chooses again on the next, which is usually the
+     * same booth unless someone is at it. A bank that a subclass sets is kept. It is cleared when the active zone changes,
+     * when the cached bank can no longer be interacted with, or when the script is paused.
      */
     protected var cachedBank: Entity? = null
+
+    /**
+     * The cached bank selected for the last trip by this script.
+     */
+    private var chosenBank: Entity? = null
 
     /**
      * Forces the next script cycle to perform a banking trip.
@@ -872,7 +875,10 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             }
             if (!bankActionReady()) return
             cachedBank = handler.banking.homeBank()
+        } else if (cachedBank === chosenBank) {
+            cachedBank = null
         }
+        chosenBank = null
 
         val bank = cachedBank
         if (bank != null && !bot.bank.isOpen) {
@@ -894,7 +900,15 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         }
 
         if (cachedBank == null) {
-            bot.log("Resolving bank for parent zone. parent=$parent, bankCount=${parent.banks.size}")
+            bot.log("Choosing a bank of the parent zone. parent=$parent")
+            // Travel may leave an attacker; the bank click below waits for peace.
+            cachedBank = handler.banking.visit(BankScope.InZone(parent), open = false)
+            if (!awaitActionSafety()) return
+            chosenBank = cachedBank
+        }
+
+        if (cachedBank == null) {
+            bot.log("No web trip to a parent bank. Trying its booths directly. parent=$parent, bankCount=${parent.banks.size}")
 
             // The anchor is a detour when a zone lists an off-site fallback or a bank far from its arrival.
             // Travel straight to those banks rather than visiting the activity hub first.
@@ -902,32 +916,24 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                 parent.banks.none { it in parent && it.position.computeLongestDistance(parent.anchor) < 64 }
             if (parent.banks.isNotEmpty() &&
                 (banksElsewhere || handler.webWalkTo(zone = parent, bank = BankAccess.COINS))) {
-                val sortedBanks =
-                    if (bot.personality.isDextrous || bot.personality.isIntelligent || rand(bot.personality.dexterity)) {
-                        parent.banks.sortedWith(LocatableDistanceComparator(bot))
-                    } else {
-                        parent.banks
-                    }
-
-                for (bank in sortedBanks) {
+                for (candidate in BankChoice.order(bot, parent.banks)) {
                     if (!awaitActionSafety()) return
-                    // Combat activities must be able to leave their attacker before the bank-click guard applies.
+                    // Combat activities must be able to leave their attacker before they can click a bank.
                     if (banksElsewhere || !isActionSafe(ActionSafety.NON_COMBAT)) {
-                        val reached = handler.interactions.approach(bank, timeout = SUPPLY_TRIP_TIMEOUT, allowOutOfView = true) {
+                        val reached = handler.interactions.approach(candidate, timeout = SUPPLY_TRIP_TIMEOUT, allowOutOfView = true) {
                             isActionSafe()
                         }
                         if (!awaitActionSafety()) return
                         if (!reached) {
-                            bot.log("No web approach confirmed to parent bank. parent=$parent, bank=$bank")
+                            bot.log("No web approach confirmed to parent bank. parent=$parent, bank=$candidate")
                             break
                         }
                     }
                     if (!bankActionReady()) return
-                    val option = bankOption(bank)
-                    if (handler.interactions.interact(option, bank) { ActionSafety.NON_COMBAT.allows(bot) } &&
-                        waitFor(5.seconds) { bot.bank.isOpen }) {
-                        cachedBank = bank
-                        bot.log("Cached bank selected. parent=$parent, bank=$bank, option=$option")
+                    if (handler.banking.openNative(candidate) { ActionSafety.NON_COMBAT.allows(bot) }) {
+                        cachedBank = candidate
+                        chosenBank = cachedBank
+                        bot.log("Cached candidate selected. parent=$parent, bank=$candidate")
                         break
                     }
                 }
@@ -937,7 +943,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                 bot.log("No parent bank could be interacted with. parent=$parent, bankCount=${parent.banks.size}")
                 bot.log("Trying to find banking NPC.")
                 val npc = world.locator.findNpcs(activeZone.inside, activeZone.area.tileRadius)
-                { it.def().actions.contains("Bank") }.firstOrNull()
+                { it.def().actions.any { action -> action.equals("Bank", ignoreCase = true) } }.firstOrNull()
                 if (npc != null) {
                     if (!isActionSafe(ActionSafety.NON_COMBAT)) {
                         handler.interactions.approach(npc, timeout = SUPPLY_TRIP_TIMEOUT, allowOutOfView = true) {
@@ -946,15 +952,16 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                     }
                     if (!bankActionReady()) return
                     bot.log("Banking NPC ${npc.id} found!")
-                    if (handler.interactions.interact(bankOption(npc), npc) { ActionSafety.NON_COMBAT.allows(bot) } &&
-                        waitFor(5.seconds) { bot.bank.isOpen }) {
+                    if (handler.banking.openNative(npc) { ActionSafety.NON_COMBAT.allows(bot) }) {
                         cachedBank = npc
+                        chosenBank = cachedBank
                     }
                 }
                 if (cachedBank == null) {
                     bot.log("Could not access parent bank anchors. Falling back to home bank. parent=$parent")
                     if (handler.webWalkTo(zone = SubZone.HOME, bank = BankAccess.COINS)) {
                         cachedBank = handler.banking.homeBank()
+                        chosenBank = cachedBank
                         bot.log("Home bank fallback result. cachedBank=$cachedBank")
                     } else {
                         bot.log("Home bank fallback failed. Could not travel to home subzone.")
@@ -972,25 +979,12 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
 
         if (!bankActionReady()) return
         bot.log("Preparing to interact with bank. cachedBank=$cachedBank, bankOpen=${bot.bank.isOpen}")
-        if (!bot.bank.isOpen) {
-            if (!handler.interactions.interact(bankOption(cachedBank!!), cachedBank) {
-                    ActionSafety.NON_COMBAT.allows(bot)
-                }) {
-                bot.log("Banking aborted because cached bank interaction failed. Clearing cached bank. cachedBank=$cachedBank")
-                cachedBank = null
-                forceBanking = true
-                bankAttemptFailed()
-                return
-            }
-
-            // The bank interface opens a tick or so after the bank is clicked.
-            if (!waitFor(5.seconds) { bot.bank.isOpen }) {
-                bot.log("Banking aborted because the bank never opened. Clearing cached bank. cachedBank=$cachedBank")
-                cachedBank = null
-                forceBanking = true
-                bankAttemptFailed()
-                return
-            }
+        if (!bot.bank.isOpen && !handler.banking.openNative(cachedBank!!) { ActionSafety.NON_COMBAT.allows(bot) }) {
+            bot.log("Banking aborted because the bank never opened. Clearing cached bank. cachedBank=$cachedBank")
+            cachedBank = null
+            forceBanking = true
+            bankAttemptFailed()
+            return
         }
 
         if (!bankActionReady()) return
@@ -1014,21 +1008,6 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         // Marketplace work tiles are rejoined before the next activity. Avoid a detour to the arrival anchor.
         if (BotMarketplace.forZone(activeZone) == null && activeZone !in ProductionZones.PORTABLE)
             travelToZone(activeZone, BankAccess.COINS)
-    }
-
-    /**
-     * The option that opens [bank]: a booth's last one, or a banker's "Bank". A bot's NPC options aren't the cache's
-     * action slots, since option 3 always attacks.
-     */
-    private fun bankOption(bank: Entity): Int = when (bank) {
-        is Npc -> when (bank.def().actions.indexOf("Bank")) {
-            0 -> 1
-            1 -> 3
-            2 -> 2
-            3 -> 4
-            else -> 5
-        }
-        else -> (bank as GameObject).def().actions.filter { it != "null" }.size
     }
 
     /**

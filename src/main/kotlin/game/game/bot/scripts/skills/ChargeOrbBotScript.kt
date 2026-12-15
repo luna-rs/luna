@@ -103,7 +103,7 @@ class ChargeOrbBotScript(bot: Bot, val type: ChargeOrbType, duration: Duration, 
     /** Checks carried inputs/costs, including output space for spells whose costs are bypassed. */
     private fun canContinue(): Boolean = bot.inventory.contains(UNPOWERED_ORB) &&
         (!bot.bypassesSpellCosts() || bot.inventory.hasSpaceFor(Item(type.chargedOrb))) &&
-        Magic.checkRequirements(bot, type.level, type.requirements) != null
+        Magic.checkRequirements(bot, type.level, type.requirements, spellbook = Spellbook.REGULAR) != null
 
     override suspend fun onInventoryBankRequested(): Boolean = requestProductionBank(canContinue())
 

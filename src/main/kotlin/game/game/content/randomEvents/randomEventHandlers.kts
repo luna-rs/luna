@@ -15,6 +15,10 @@ import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.block.Animation
+import io.luna.game.model.mob.combat.AmmoType
+import io.luna.game.model.mob.combat.CombatSpell
+import io.luna.game.model.mob.combat.attack.MagicCombatAttack
+import io.luna.game.model.mob.combat.damage.CombatDamage
 import io.luna.game.action.impl.ConsumeAction
 import api.predef.ext.ticks
 import engine.combat.status.BasicStatusEffect
@@ -58,8 +62,49 @@ on(PlayerTickEvent::class) {
     randomEvents.tick(plr)
 }
 
-Kind.entries.filter { it != Kind.SWARM }.forEach { kind ->
+Kind.entries.filter { it != Kind.SWARM && it != Kind.EVIL_CHICKEN && it != Kind.CERTERS }.forEach { kind ->
     npc1(kind.npcId) { randomEvents.talk(plr, targetNpc) }
+}
+RandomEvents.certerIds.forEach { id ->
+    npc1(id) { randomEvents.talk(plr, targetNpc) }
+}
+
+val armedVisitors = intArrayOf(Kind.CAPN_HAND.npcId, Kind.RICK_TURPENTINE.npcId)
+combat(*armedVisitors) {
+    attack {
+        ranged(AmmoType.BOLTS, range = 6) { damage ->
+            val encounter = randomEvents.ownerOf(npc) as? LocalVisitorRandomEvent
+            damage?.takeIf { encounter?.canAttack(other) == true }
+        }
+    }
+}
+
+combat(*LocalVisitorRandomEvent.HYDE_IDS.toList().toIntArray()) {
+    damageExperienceMultiplier = 25.0 / 1000.0
+    attack {
+        melee { damage ->
+            val encounter = randomEvents.ownerOf(npc) as? LocalVisitorRandomEvent
+            damage?.takeIf { encounter?.isHyde == true && encounter.canAttack(other) }
+        }
+    }
+    defend {
+        val encounter = randomEvents.ownerOf(npc) as? LocalVisitorRandomEvent
+        if (encounter?.canFightHyde(other) != true) damage = null
+    }
+}
+
+for (id in LocalVisitorRandomEvent.HYDE_IDS) {
+    DeathHookHandler.addNpcHook(id) {
+        preDeath {
+            victim.animation(Animation(victim.combatDef().deathAnimation, Animation.AnimationPriority.IMMUTABLE))
+        }
+        death {
+            val encounter = randomEvents.ownerOf(victim) as? LocalVisitorRandomEvent
+            if (encounter?.claimHydeDeath(source) == true) drop()
+            victim.move(Position(1, 1))
+        }
+        postDeath { }
+    }
 }
 
 combat(Kind.DRUNKEN_DWARF.npcId) {
@@ -102,12 +147,18 @@ combat(408) {
 combat(*SkillGuardianRandomEvent.NPC_IDS.toList().toIntArray()) {
     damageExperienceMultiplier = 25.0 / 1000.0
     attack {
-        npc.combat.setAttackBonusType(EquipmentBonus.CRUSH_ATTACK)
-        melee {
-            val encounter = randomEvents.ownerOf(npc) as? SkillGuardianRandomEvent
-            if (it != null && encounter?.canAttack(other) == true) {
-                it
-            } else null
+        val encounter = randomEvents.ownerOf(npc) as? SkillGuardianRandomEvent
+        if (encounter?.kind == SkillGuardianRandomEvent.Kind.EVIL_CHICKEN) {
+            val spell = CombatSpell.WATER_STRIKE.def
+            val definition = npc.combatDef()
+            object : MagicCombatAttack<Npc>(npc, other, Animation(definition.attackAnimation), spell.startGraphic,
+                spell.projectile, spell.endGraphic, spell.endSound, spell.spell, definition.attackSpeed, 8) {
+                override fun onAttack(damage: CombatDamage?): CombatDamage? =
+                    damage?.takeIf { encounter.canAttack(other) }
+            }
+        } else {
+            npc.combat.setAttackBonusType(EquipmentBonus.CRUSH_ATTACK)
+            melee { damage -> damage?.takeIf { encounter?.canAttack(other) == true } }
         }
     }
     defend {
@@ -145,6 +196,8 @@ playerStopAttack { attack ->
     val target = attack.victim as? Npc ?: return@playerStopAttack false
     val allowed = when (target.id) {
         408 -> (randomEvents.ownerOf(target) as? StrangePlantRandomEvent)?.canFight(this) == true
+        in LocalVisitorRandomEvent.HYDE_IDS ->
+            (randomEvents.ownerOf(target) as? LocalVisitorRandomEvent)?.canFightHyde(this) == true
         in SkillGuardianRandomEvent.NPC_IDS -> (randomEvents.ownerOf(target) as? SkillGuardianRandomEvent)?.canFight(this) == true
         else -> null
     }
@@ -193,7 +246,12 @@ cmd("random_event", RIGHTS_ADMIN) {
         "genie" -> Kind.GENIE
         "old_man" -> Kind.MYSTERIOUS_OLD_MAN
         "dwarf" -> Kind.DRUNKEN_DWARF
-        "candlelight" -> Kind.CANDLELIGHT
+        "sandwich_lady" -> Kind.SANDWICH_LADY
+        "evil_chicken" -> Kind.EVIL_CHICKEN
+        "capn_hand" -> Kind.CAPN_HAND
+        "rick_turpentine" -> Kind.RICK_TURPENTINE
+        "dr_jekyll" -> Kind.DR_JEKYLL
+        "certers" -> Kind.CERTERS
         else -> null
     }
     val guardian = when (name) {
@@ -206,7 +264,8 @@ cmd("random_event", RIGHTS_ADMIN) {
         else -> null
     }
     if (kind == null && guardian == null) {
-        plr.sendMessage("Usage: ::random_event genie|old_man|dwarf|swarm|plant|candlelight|river_troll|tree_spirit|shade|zombie|watchman|rock_golem")
+        plr.sendMessage("Usage: ::random_event genie|old_man|dwarf|swarm|plant|river_troll|tree_spirit|shade|zombie|watchman|rock_golem")
+        plr.sendMessage("Also available: sandwich_lady|evil_chicken|capn_hand|rick_turpentine|dr_jekyll|certers")
     } else if (!(if (guardian != null) randomEvents.startGuardian(plr, guardian) else randomEvents.startEncounter(plr, kind!!))) {
         plr.sendMessage("A random event cannot start here right now.")
     }

@@ -184,7 +184,7 @@ object MiningRandomEvents {
                 mob.animation(Animation.CANCEL)
                 mob.playSound(Sound.GAS_EXPLOSION)
                 LocalGraphic(mob.context, 157, 92, 0, rock.position, ChunkUpdatableView.globalView()).display()
-                mob.damage(10)
+                mob.damage(RandomEventDamage.cap(mob, 10))
                 val current = Pickaxe.computePickType(mob) ?: return true
                 val parts = Parts.entries.first { it.pickaxe == current }
                 if (replacePickaxe(mob, current, parts.broken)) {

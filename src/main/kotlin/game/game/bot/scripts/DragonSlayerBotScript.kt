@@ -225,8 +225,7 @@ class DragonSlayerBotScript(bot: Bot, private val data: DragonSlayerData = Drago
         if (!bot.inventory.hasSpaceForAll(items)) return false
         if (!bot.bank.isOpen) {
             val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            val option = if (bank is Npc) 2 else 1
-            if (!handler.interactions.interact(option, bank) || !await { bot.bank.isOpen }) return false
+            if (!handler.banking.openNative(bank)) return false
         }
         val withdrawn = handler.banking.withdrawAll(items)
         bot.overlays.closeWindows()

@@ -2,7 +2,6 @@ package engine.player.chat
 
 
 import api.predef.*
-import game.bot.scripts.PlayerRuneRunning
 import io.luna.game.event.EventPriority
 import io.luna.game.event.impl.LoginEvent
 import io.luna.game.event.impl.LogoutEvent
@@ -58,7 +57,6 @@ on(AddFriendEvent::class, EventPriority.HIGH) {
             } else {
                 val friend = friendOpt.get()
                 updateFriendOnlineStatus(plr, friend)
-                PlayerRuneRunning.friendAdded(plr, friend)
                 if (friend.friends.contains(plr.usernameHash)) {
                     updateFriendOnlineStatus(friend, plr)
                 }

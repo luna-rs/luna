@@ -5,6 +5,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Multiset;
 import com.google.common.collect.Multiset.Entry;
 import engine.bot.gear.BotItemTracker;
+import engine.trade.TradeInventoryKt;
 import io.luna.game.model.def.ItemDefinition;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.overlay.InventoryOverlayInterface;
@@ -455,6 +456,7 @@ public final class Bank extends ItemContainer {
      *     <li>renders inventory as a secondary widget on the bank interface</li>
      *     <li>refreshes both inventory overlay and bank item grid</li>
      *     <li>opens the overlay, then sends the tab layout to a client that draws tabs</li>
+     *     <li>claims a pending trade refund into the inventory, then the bank</li>
      * </ul>
      * Nothing opens if the player fails the open check set by {@link #setOpenCheck(Predicate)}.
      */
@@ -476,6 +478,9 @@ public final class Bank extends ItemContainer {
                 startEvents();
             }
             sendLayout(true);
+            if (isOpen()) {
+                TradeInventoryKt.claimTradeRefund(player, true);
+            }
         }
     }
 

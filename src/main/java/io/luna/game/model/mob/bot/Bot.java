@@ -594,12 +594,11 @@ public final class Bot extends Player {
         }
         if (connectedPlayer) {
             reflex.add(new EatFoodReflexScript(this));
-            reflex.add(new LootItemReflexScript(this));
             reflex.add(new RandomEventReflexScript(this));
+            reflex.add(new LootItemReflexScript(this));
             return;
         }
         game.bot.scripts.CannonBotSupport.restoreState(this);
-        reflex.add(new LootItemReflexScript(this));
         reflex.add(new DeathReflexScript(this));
         reflex.add(new EatFoodReflexScript(this));
         if (!persistentReflexesRegistered) {
@@ -607,6 +606,7 @@ public final class Bot extends Player {
             reflex.add(new RandomEventReflexScript(this));
             persistentReflexesRegistered = true;
         }
+        reflex.add(new LootItemReflexScript(this));
     }
 
     @Override

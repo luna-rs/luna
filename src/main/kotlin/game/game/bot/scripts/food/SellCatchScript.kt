@@ -106,7 +106,7 @@ class SellCatchScript(bot: Bot) : DynamicBotScript(bot) {
                 val amount = bot.totalItemAmount(id).toLong()
                 if (amount > 0) food.putIfAbsent(id, amount)
             }
-            var keep = BotFood.keep(bot).toLong()
+            var keep = BotFood.retainedFood(bot).toLong()
             var spare = 0L
             for ((id, amount) in food.entries.sortedByDescending { BotFoodDemand.remainingHealing(it.key) }) {
                 val bites = BotFood.bites(id)
@@ -147,7 +147,7 @@ class SellCatchScript(bot: Bot) : DynamicBotScript(bot) {
         }
         if (stage == COOKED_KINDS) {
             stage++
-            val lacking = BotFood.keep(bot) - BotFood.count(bot)
+            val lacking = BotFood.retainedFood(bot) - BotFood.count(bot)
             val ids = BotFood.countedIds(bot)
             val cook = if (lacking <= 0) null
                 else acquisition.cookOwned(lacking, ::allowed) { it.raw in RAW && it.cooked in ids }

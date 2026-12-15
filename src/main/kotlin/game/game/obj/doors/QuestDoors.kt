@@ -90,6 +90,11 @@ object QuestDoors {
     val crandorSecretWall = Position(2836, 9600)
 
     /**
+     * The two leaves of Draynor Manor's south entrance.
+     */
+    private val manorFrontDoors = mapOf(134 to 1522, 135 to 1523)
+
+    /**
      * Every quest door, mapped to the object that is shown while it stands open. A door mapped to itself has no
      * separate open object, so the same one is shown turned.
      */
@@ -104,8 +109,6 @@ object QuestDoors {
         81 to 1532,
         // Temple of Ikov's passages are public. Its levers and encounters record story progress separately.
         89 to 1562, 90 to 1563, 92 to 1532, 93 to 1532, 94 to 1562, 95 to 1563, 99 to 1532, 102 to 1538,
-        // TODO Draynor Manor: the front doors lock behind the player.
-        134 to 1522, 135 to 1523,
         // TODO Sheep Herder: the plague jacket and trousers.
         166 to 166, 167 to 167,
         // TODO Tai Bwo Wannai Trio: the village hut doors.
@@ -188,7 +191,8 @@ object QuestDoors {
         // TODO Recipe for Disaster: the Lumbridge dining room and Evil Dave's pen.
         12348 to 7260, 12349 to 12349, 12350 to 12350, 12467 to 12469, 12468 to 12470,
         // TODO In Aid of the Myreque: the Burgh de Rott gate.
-        12816 to 12818, 12817 to 12819) + fortressDoors + cauldronDoors + heroesDoors + workshopWalls + legendsDoors + hemensterGates
+        12816 to 12818, 12817 to 12819) + manorFrontDoors + fortressDoors + cauldronDoors + heroesDoors +
+        workshopWalls + legendsDoors + hemensterGates
 
     /**
      * Melzar's Maze and the Oracle's magic door. Dragon Slayer locks these itself and calls [cross] once a player may
@@ -252,14 +256,21 @@ object QuestDoors {
         if (door.objectType != ObjectType.STRAIGHT_WALL || door.position in swung) {
             return
         }
+        val manorEntrance = door.id in manorFrontDoors
+        if (manorEntrance && plr.position.y > door.position.y) {
+            plr.sendMessage("The doors are locked from the inside.")
+            plr.playSound(Sound.LOCKED)
+            return
+        }
         val partner = partnerOf(door)
         if (partner == null) {
-            if (plr.actions.first(Single::class.java) == null) {
+            if (!manorEntrance && plr.actions.first(Single::class.java) == null) {
                 plr.submitAction(Single(plr, door, DoorType(door.id, open, null, soundOf(door.id), null, OPEN_TICKS),
                     afterPassage))
             }
         } else if (plr.actions.first(Double::class.java) == null) {
-            plr.submitAction(Double(plr, door, partner.first, partner.second, afterPassage))
+            val entering = manorEntrance || Doors.isEntering(door.position, door.direction, plr.position)
+            plr.submitAction(Double(plr, door, partner.first, partner.second, entering, afterPassage))
         }
     }
 
@@ -292,7 +303,7 @@ object QuestDoors {
             ObjectDirection.SOUTH -> Pair(-1, 0)
         }
         for ((sign, side) in listOf(Pair(1, DoorSide.LEFT), Pair(-1, DoorSide.RIGHT))) {
-            val leaf = world.objects.findAll(door.position.translate(along.first * sign, along.second * sign))
+            val leaf = door.world.objects.findAll(door.position.translate(along.first * sign, along.second * sign))
                 .filter {
                     it.id in doors && it.objectType == ObjectType.STRAIGHT_WALL && it.direction == door.direction
                 }
@@ -372,12 +383,8 @@ object QuestDoors {
      * walking away cancels it.
      */
     private class Double(plr: Player, private val door: GameObject, private val partner: GameObject,
-                         private val side: DoorSide, private val afterPassage: (() -> Unit)?) : Action<Player>(plr, ActionType.WEAK) {
-
-        /**
-         * If the player stands on the door's own tile, as opposed to the tile across from it.
-         */
-        private val entering = Doors.isEntering(door.position, door.direction, plr.position)
+                         private val side: DoorSide, entering: Boolean,
+                         private val afterPassage: (() -> Unit)?) : Action<Player>(plr, ActionType.WEAK) {
 
         /**
          * The tile that the player goes through the door from.

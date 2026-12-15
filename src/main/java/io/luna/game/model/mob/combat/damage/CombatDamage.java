@@ -5,6 +5,7 @@ import api.bot.boss.BossEncounterLearning;
 import api.bot.social.BotMoleLures;
 import engine.combat.prayer.CombatPrayerEffects;
 import game.combat.npcHooks.giantMole.GiantMole;
+import game.content.randomEvents.RandomEventDamage;
 import io.luna.game.model.mob.Mob;
 import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
@@ -138,7 +139,9 @@ public final class CombatDamage {
         if (amount.isPresent()) {
             int rawAmount = amount.getAsInt();
             if (rawAmount >= 0) {
-                int actualAmount = Math.min(rawAmount, victim.getHealth());
+                int actualAmount = source.isRandomEventHit(this)
+                        ? RandomEventDamage.cap(victim, rawAmount)
+                        : Math.min(rawAmount, victim.getHealth());
                 applied = new CombatDamage(attacker, victim, type, OptionalInt.of(actualAmount), accurate,
                         launchExperience);
                 // Record the killing hit before reducing health.

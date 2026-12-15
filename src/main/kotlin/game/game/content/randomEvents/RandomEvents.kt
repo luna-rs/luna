@@ -29,6 +29,7 @@ import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.`object`.GameObject
 import kotlin.random.Random
 
@@ -36,34 +37,49 @@ import kotlin.random.Random
  * Shared selection, ownership and login/logout lifecycle for Lost City random encounters.
  * Native gameplay is shared by players and bots. Bot response policy is a separate consumer.
  *
- * General selection retains all six slots from the supplied members enum: unimplemented results
- * are skipped rather than rerolled into extra genies or Old Men. Native activity hooks retain
- * each skill's additional hazard slots; remaining encounters are subsequent content additions.
+ * General selection keeps the original five-in-six chance of an enabled result. Native activity
+ * hooks retain each skill's additional hazard slots.
  *
  * @author lare96
  */
 object RandomEvents {
     /**
-     * Source identities and gift rules shared by the dispatcher and encounters. The general
-     * slot is zero-based within Lost City's six-entry members table; enum names are save identifiers.
+     * NPC identities and gift rules shared by the dispatcher and encounters. Enum names are save identifiers.
      *
      * @author lare96
      */
-    enum class Kind(val npcId: Int, val generalSlot: Int, val followsLogout: Boolean = true) {
-        SWARM(411, 0, false),
-        GENIE(409, 1),
-        MYSTERIOUS_OLD_MAN(410, 3),
-        DRUNKEN_DWARF(956, 2, false),
-        CANDLELIGHT(3206, 4),
-        STRANGE_PLANT(407, 5, false);
+    enum class Kind(val npcId: Int, val followsLogout: Boolean = true) {
+        SWARM(411, false),
+        GENIE(409),
+        MYSTERIOUS_OLD_MAN(410),
+        DRUNKEN_DWARF(956, false),
+        CANDLELIGHT(3206),
+        STRANGE_PLANT(407, false),
+        SANDWICH_LADY(3117, false),
+        EVIL_CHICKEN(2463, false),
+        CAPN_HAND(2539, false),
+        RICK_TURPENTINE(2476, false),
+        DR_JEKYLL(2540, false),
+        CERTERS(2536, false);
 
         /**
-         * Chooses gifts from the source members reward tables. The old man's 150 equally likely
+         * Chooses the visitor's gifts. The old man's 150 equally likely
          * results are 16 kebabs, 14 spinach rolls, six 240-coin gifts and 114 caskets. The dwarf
          * always gives both a kebab and a beer, without a reward roll.
          */
         fun rewards(random: (Int) -> Int = { Random.nextInt(it) }): List<Item> = when (this) {
-            SWARM, STRANGE_PLANT, CANDLELIGHT -> emptyList()
+            SWARM, STRANGE_PLANT, CANDLELIGHT, SANDWICH_LADY, EVIL_CHICKEN, DR_JEKYLL -> emptyList()
+            CERTERS -> listOf(when (random(8)) {
+                in 0..3 -> Item(995, 80)
+                in 4..6 -> Item(1971)
+                else -> Item(1623)
+            })
+            CAPN_HAND, RICK_TURPENTINE -> listOf(when (random(32)) {
+                in 0..15 -> Item(if (this == CAPN_HAND) 1971 else 1969)
+                in 16..27 -> Item(995, if (this == CAPN_HAND) 120 else 80)
+                in 28..30 -> Item(1623)
+                else -> Item(if (this == CAPN_HAND) 985 else 987)
+            })
             GENIE -> listOf(Item(2528))
             DRUNKEN_DWARF -> listOf(Item(1971), Item(1917))
             MYSTERIOUS_OLD_MAN -> listOf(when (random(150)) {
@@ -98,6 +114,10 @@ object RandomEvents {
      */
     private const val GENERAL_TIMER = 500
 
+    private val enabledGeneralKinds = Kind.entries.filter { it != Kind.CANDLELIGHT }
+
+    internal val certerIds = 2536..2538
+
     /**
      * Persisted activity areas and restartable encounter identity; NPC references are never saved.
      */
@@ -127,10 +147,11 @@ object RandomEvents {
 
     /**
      * Checks native lifecycle, source exclusions and the personal event slot before reading readiness.
-     * Banks and the Wilderness are eligible for players and ordinary bots. Temporary event participants stay in
-     * their activity. Instanced maps and the Fight Pit also need to preserve their runs and return positions.
+     * Banks and the Wilderness are eligible for players and persistent bots. Temporary bots are excluded.
+     * Instanced maps and the Fight Pit also need to preserve their runs and return positions.
      */
-    fun allowed(player: Player): Boolean = !player.isEventBot && player.state == EntityState.ACTIVE && player.isAlive &&
+    fun allowed(player: Player): Boolean = !player.isEventBot && (player !is Bot || !player.isTemporary) &&
+        player.state == EntityState.ACTIVE && player.isAlive &&
         areaAllowed(player.position) && !CastleWarsGame.inArena(player.position) &&
         !CastleWarsGame.inWaitingRoom(player.position) && player.dynamicMap == null &&
         !FightPit.inside(player.position) && encounters[player]?.blocksNewEvents != true
@@ -283,10 +304,8 @@ object RandomEvents {
     /**
      * Keeps the source's independent general roll consistent across timer and skill triggers.
      */
-    private fun generalKind(random: (Int) -> Int): Kind? {
-        val slot = random(6)
-        return Kind.entries.firstOrNull { it.generalSlot == slot }
-    }
+    internal fun generalKind(random: (Int) -> Int): Kind? =
+        if (random(6) == 4) null else enabledGeneralKinds[random(enabledGeneralKinds.size)]
 
     /**
      * Applies shared eligibility and consumes one readiness flag before selecting an outcome.
@@ -315,16 +334,22 @@ object RandomEvents {
      * Creates an encounter with source NPC metadata and saves source-approved following types for login recovery.
      * Genie save identifiers remain unchanged as the catalogue grows.
      */
-    fun startEncounter(player: Player, kind: Kind): Boolean =
-        if (kind == Kind.CANDLELIGHT && !CandlelightRandomEvent.available()) false else
-            spawnEncounter(player, kind.npcId, kind.followsLogout) { npc ->
-                when (kind) {
-                    Kind.SWARM -> SwarmRandomEvent(player, npc)
-                    Kind.STRANGE_PLANT -> StrangePlantRandomEvent(player, npc)
-                    Kind.CANDLELIGHT -> CandlelightRandomEvent(player, npc)
-                    else -> VisitorRandomEvent(player, npc, kind)
-                }
+    fun startEncounter(player: Player, kind: Kind): Boolean {
+        if (kind == Kind.EVIL_CHICKEN) return startGuardian(player, SkillGuardianRandomEvent.Kind.EVIL_CHICKEN)
+        if (kind == Kind.CANDLELIGHT &&
+            (!CandlelightRandomEvent.inRoom(player.position) || !CandlelightRandomEvent.available())) return false
+        val npcId = if (kind == Kind.CERTERS) certerIds.random() else kind.npcId
+        return spawnEncounter(player, npcId, kind.followsLogout) { npc ->
+            when (kind) {
+                Kind.SWARM -> SwarmRandomEvent(player, npc)
+                Kind.STRANGE_PLANT -> StrangePlantRandomEvent(player, npc)
+                Kind.CANDLELIGHT -> CandlelightRandomEvent(player, npc)
+                Kind.SANDWICH_LADY, Kind.CAPN_HAND, Kind.RICK_TURPENTINE, Kind.DR_JEKYLL, Kind.CERTERS ->
+                    LocalVisitorRandomEvent(player, npc, kind)
+                else -> VisitorRandomEvent(player, npc, kind)
             }
+        }
+    }
 
     /**
      * Starts the source fishing attacker at the owner's current combat bracket. It is absent from
@@ -356,6 +381,7 @@ object RandomEvents {
         val encounter = create(npc)
         encounters[player] = encounter
         player.pendingRandomEvent = if (followsLogout) encounter.resumeKey else ""
+        logOutcome(encounter, "started")
         return true
     }
 
@@ -383,6 +409,13 @@ object RandomEvents {
         (encounters.values.asSequence() + lingering.values.asSequence().flatten()).firstOrNull { it.npc === npc }
 
     /**
+     * Checks exact NPC ownership when a random event attack launches.
+     */
+    @JvmStatic
+    fun isEncounterAttack(npc: Npc, player: Player): Boolean =
+        encounters[player]?.npc === npc || lingering[player]?.any { it.npc === npc } == true
+
+    /**
      * Confirms that an encounter still owns its NPC even after releasing its player's event slot.
      */
     internal fun owns(encounter: RandomEventEncounter): Boolean =
@@ -408,6 +441,13 @@ object RandomEvents {
      */
     internal fun answered(encounter: RandomEventEncounter) {
         if (encounters[encounter.player] === encounter) encounter.player.pendingRandomEvent = ""
+    }
+
+    /**
+     * Keeps starts and confirmed outcomes visible in the same bot activity log.
+     */
+    internal fun logOutcome(encounter: RandomEventEncounter, outcome: String) {
+        (encounter.player as? Bot)?.log("Random event ${encounter.resumeKey}: $outcome.")
     }
 
     /**
@@ -448,7 +488,10 @@ object RandomEvents {
         WoodcuttingRandomEvents.login(player)
         player.randomEventClock.consume()
         player.generalEventTicks = 0
-        if (Kind.entries.none { it.followsLogout && it.name == player.pendingRandomEvent }) player.pendingRandomEvent = ""
+        val pending = Kind.entries.firstOrNull { it.followsLogout && it.name == player.pendingRandomEvent }
+        if (pending == null || pending == Kind.CANDLELIGHT && !CandlelightRandomEvent.inRoom(player.position)) {
+            player.pendingRandomEvent = ""
+        }
     }
 
     /**

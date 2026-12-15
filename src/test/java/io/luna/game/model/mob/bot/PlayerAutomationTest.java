@@ -3,7 +3,9 @@ package io.luna.game.model.mob.bot;
 import api.bot.script.BotScript;
 import api.bot.script.DynamicBotScript;
 import kotlin.coroutines.Continuation;
+import io.luna.Luna;
 import io.luna.LunaContext;
+import io.luna.LunaSettings;
 import io.luna.game.model.EntityState;
 import io.luna.game.model.def.CombatStyleDefinition;
 import io.luna.game.model.mob.Player;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -144,13 +147,18 @@ final class PlayerAutomationTest {
 
     @Test
     void capabilitySelectionUsesTheExistingDeveloperRightsRules() {
-        assertEquals(PlayerRights.DEVELOPER, PlayerRights.forLogin("tester", PlayerRights.DEVELOPER, false, false));
-        assertEquals(PlayerRights.PLAYER, PlayerRights.forLogin("tester", PlayerRights.PLAYER, true, true));
-        assertEquals(PlayerRights.ADMINISTRATOR, PlayerRights.forLogin("tester", PlayerRights.ADMINISTRATOR, true, true));
-        assertEquals(PlayerRights.DEVELOPER, PlayerRights.forLogin("tester", null, true, false));
-        assertEquals(PlayerRights.DEVELOPER, PlayerRights.forLogin("tester", null, false, true));
-        assertEquals(PlayerRights.PLAYER, PlayerRights.forLogin("tester", null, false, false));
-        assertEquals(PlayerRights.DEVELOPER, PlayerRights.forLogin("lare96", PlayerRights.PLAYER, false, false));
+        var settings = mock(LunaSettings.class, RETURNS_DEEP_STUBS);
+        when(settings.game().developerUsernames()).thenReturn(List.of("fixturedev"));
+        try (var luna = mockStatic(Luna.class)) {
+            luna.when(Luna::settings).thenReturn(settings);
+            assertEquals(PlayerRights.DEVELOPER, PlayerRights.forLogin("tester", PlayerRights.DEVELOPER, false, false));
+            assertEquals(PlayerRights.PLAYER, PlayerRights.forLogin("tester", PlayerRights.PLAYER, true, true));
+            assertEquals(PlayerRights.ADMINISTRATOR, PlayerRights.forLogin("tester", PlayerRights.ADMINISTRATOR, true, true));
+            assertEquals(PlayerRights.DEVELOPER, PlayerRights.forLogin("tester", null, true, false));
+            assertEquals(PlayerRights.DEVELOPER, PlayerRights.forLogin("tester", null, false, true));
+            assertEquals(PlayerRights.PLAYER, PlayerRights.forLogin("tester", null, false, false));
+            assertEquals(PlayerRights.DEVELOPER, PlayerRights.forLogin("fixturedev", PlayerRights.PLAYER, false, false));
+        }
     }
 
     @Test

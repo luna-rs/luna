@@ -22834,7 +22834,12 @@
   },
   {
     "ids": [
-      2468 // Evil Chicken
+      2463, // Evil Chicken
+      2464,
+      2465,
+      2466,
+      2467,
+      2468
     ],
     "rare": null,
     "drops": [
@@ -22857,6 +22862,33 @@
         "quantity": "50-250",
         "noted": false,
         "rarity": 1.0,
+        "table": 1
+      }
+    ]
+  },
+  {
+    "ids": [
+      2541, // Mr Hyde
+      2542,
+      2543,
+      2544,
+      2545,
+      2546
+    ],
+    "rare": null,
+    "drops": [
+      {
+        "id": 526, // Bones
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 1
+      },
+      {
+        "id": 127, // Restore potion(3)
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.5,
         "table": 1
       }
     ]

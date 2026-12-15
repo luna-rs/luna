@@ -92,7 +92,7 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
     }
 
     /**
-     * Applies the normal ground-loot value threshold, including the separate coin-pile minimum.
+     * Applies the loot reflex's value threshold, including the separate coin-pile minimum.
      */
     fun meetsLootMinimum(item: GroundItem, minimum: Int): Boolean =
         if (item.id == Currency.COINS.id) item.amount >= minimum && item.amount > MINIMUM_COIN_PILE
@@ -105,23 +105,23 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
         item in bot.deathItems || BotSeasonalItems.isCollectible(item.def().unnotedId.orElse(item.id))
 
     /**
+     * Gives coins and wanted items from the bot's own NPC kills priority regardless of guide value.
+     */
+    fun isPriorityNpcDrop(item: GroundItem): Boolean =
+        item.npcLootRecipient === bot &&
+            (item.id == Currency.COINS.id || bot.preferences.hasWantedItem(item.id))
+
+    /**
      * Keeps personal recovery first. After player fights, a bot without healing food seeks food before other supplies
-     * and prioritizes coins and valuable gear ahead of spare consumables. Monster training favors stackable loot
-     * alongside valuable individual drops. Combat uses the stack minimum unless the activity is collecting a target drop.
+     * and prioritizes coins and valuable gear ahead of spare consumables. Monster training favors coins and wanted
+     * items from the bot's own kills, followed by valuable and stackable loot.
      */
     @JvmOverloads
-    fun ordered(items: Iterable<GroundItem>, purpose: Purpose = Purpose.GENERAL,
-                targetedCollection: Boolean = false, lootMinimum: Int? = null): List<GroundItem> {
+    fun ordered(items: Iterable<GroundItem>, purpose: Purpose = Purpose.GENERAL): List<GroundItem> {
         val needsFood = purpose == Purpose.PLAYER_COMBAT && CarriedFood.of(bot).none { it.food.heal > 0 }
         val recovery = bot.deathItems
         val position = bot.position
-        val minimum by lazy { lootMinimum ?: minimumLootValue() }
-        return items.distinct().mapNotNull { item ->
-            if (purpose != Purpose.GENERAL && !targetedCollection &&
-                (item.def().isStackable || item.id == Currency.COINS.id) &&
-                !isRecoveryOrSeasonalLoot(item) && !meetsLootMinimum(item, minimum)) {
-                return@mapNotNull null
-            }
+        return items.distinct().map { item ->
             val guideValue = value(item)
             val priority = when {
                 item in recovery -> 0
@@ -130,8 +130,9 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
                 bot.preferences.needsWantedItem(item.id) -> 3
                 purpose == Purpose.PLAYER_COMBAT ->
                     if (item.id == Currency.COINS.id || guideValue > VALUABLE_LOOT_VALUE) 4 else 5
+                purpose == Purpose.NPC_COMBAT && isPriorityNpcDrop(item) -> 4
                 purpose == Purpose.NPC_COMBAT ->
-                    if (guideValue > VALUABLE_LOOT_VALUE || item.def().isStackable) 4 else 5
+                    if (guideValue > VALUABLE_LOOT_VALUE || item.def().isStackable) 5 else 6
                 else -> 4
             }
             Candidate(item, priority, guideValue)
@@ -140,20 +141,15 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
     }
 
     /**
-     * Allows wanted drops outside a monster's usual loot list once they meet the ordinary loot minimum.
-     */
-    fun isWantedLoot(item: GroundItem, minimum: Int = minimumLootValue()): Boolean =
-        meetsLootMinimum(item, minimum) && bot.preferences.needsWantedItem(item.id)
-
-    /**
      * Rechecks native capacity, visibility and the owning activity's loot restrictions without changing any items.
      * Existing stacks can fit in a full inventory, while overflowing stacks and dynamic items obey native slot rules.
      */
-    fun canPickup(item: GroundItem): Boolean {
+    fun canPickup(item: GroundItem, purpose: Purpose = Purpose.GENERAL): Boolean {
         if (bot.state != EntityState.ACTIVE || !ActionSafety.COMBAT.allows(bot) ||
             item.state != EntityState.ACTIVE || !item.isVisibleTo(bot) ||
             !bot.inventory.hasSpaceFor(item.toItem())) return false
         if (item !is SeasonalEventGroundItem && item !in bot.deathItems &&
+            !(purpose == Purpose.NPC_COMBAT && isPriorityNpcDrop(item)) &&
             BotBankSpace.recentlyDisposed(bot, item.id)) return false
         val activity = bot.scriptStack.current()
         return activity == null || (item.id !in activity.ignoredLoot && activity.allowsLoot(item))
@@ -164,8 +160,14 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
      * Reaching the tile or seeing an item disappear is not collection: the carried quantity must actually increase.
      * A lost race or rejected click returns false after a bounded wait, leaving callers free to try another drop.
      */
-    suspend fun pickup(item: GroundItem, allowed: () -> Boolean = { true }): Boolean {
-        fun permitted() = allowed() && canPickup(item)
+    suspend fun pickup(item: GroundItem, allowed: () -> Boolean = { true }): Boolean =
+        pickup(item, Purpose.GENERAL, allowed)
+
+    /**
+     * Checks the originating activity's pickup policy throughout the native approach and click.
+     */
+    internal suspend fun pickup(item: GroundItem, purpose: Purpose, allowed: () -> Boolean): Boolean {
+        fun permitted() = allowed() && canPickup(item, purpose)
         if (!permitted()) return false
         val before = bot.inventory.computeAmountForId(item.id)
         val interacted = if (item is SeasonalEventGroundItem)

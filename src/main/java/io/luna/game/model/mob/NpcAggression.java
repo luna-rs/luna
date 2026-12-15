@@ -5,6 +5,7 @@ import game.item.greegree.Greegree;
 import com.google.common.collect.ImmutableSet;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.NpcAggressionProfile.NpcAggressionPolicy;
+import io.luna.game.model.mob.combat.CombatRestriction;
 
 import java.time.Duration;
 
@@ -161,7 +162,8 @@ public class NpcAggression {
             if (ignored || radius > 0 && !victim.isWithinDistance(attacker, radius)) {
                 continue;
             }
-            if (attacker.getCombat().isWithinLeash(victim) && attacker.getCombat().checkMultiCombat(victim) &&
+            if (CombatRestriction.permits(attacker, victim) &&
+                    attacker.getCombat().isWithinLeash(victim) && attacker.getCombat().checkMultiCombat(victim) &&
                     !isTolerantOf(victim) &&
                     checkPolicy(victim, policy) &&
                     !Greegree.disguises(victim) &&
