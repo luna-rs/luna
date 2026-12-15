@@ -27,7 +27,7 @@ object Smithing {
     /**
      * Retrieves all object IDs with the interaction action "Smelt."
      */
-    val FURNACE_OBJECTS = GameObjectDefinition.ALL.filter { smeltsAt(it) }.map { it.id() }.toSet()
+    val FURNACE_OBJECTS = GameObjectDefinition.ALL.asSequence().filterNotNull().filter { smeltsAt(it) }.map { it.id() }.toSet()
 
     /**
      * Whether [definition] has the "Smelt" option, or the client swaps it by varbit for a furnace that does (such as
