@@ -185,8 +185,8 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
      */
     private val BOT_TOOLS = Tool.entries.filter { tool -> FishingZone.entries.any { tool in it.tools } }
 
-    internal fun forFoodReserve(bot: Bot, quantity: Int): FishBotScript? {
-        if (quantity <= 0) return null
+    internal fun forFoodReserve(bot: Bot, quantity: Int, duration: Duration = 20.minutes): FishBotScript? {
+        if (quantity <= 0 || duration <= Duration.ZERO) return null
         val fishing = minOf(bot.fishing.level, bot.fishing.staticLevel)
         val edible = FoodSupplyAcquisition.reserveRecipes(bot)
             .associate { it.raw to CookedFood.ID_TO_FOOD.getValue(it.cooked).heal }
@@ -206,7 +206,7 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
             zones.takeIf { it.isNotEmpty() }?.let { Triple(tool, heal, it) }
         }
         val (tool, _, zones) = candidates.maxByOrNull { it.second } ?: return null
-        return FishBotScript(bot, tool, 20.minutes, zones.toMutableList(),
+        return FishBotScript(bot, tool, duration, zones.toMutableList(),
             reserveCatchTarget = quantity)
     }
 

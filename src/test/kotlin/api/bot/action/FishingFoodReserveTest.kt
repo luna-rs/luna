@@ -2,6 +2,8 @@ package api.bot.action
 
 import api.bot.action.food.BotFood
 import api.bot.script.InventoryProductionFixtures
+import com.google.gson.JsonObject
+import game.bot.scripts.food.MakeFoodScript
 import game.skill.cooking.cookFood.Food
 import io.luna.game.model.mob.Skill
 import org.junit.jupiter.api.Assertions.*
@@ -40,5 +42,26 @@ class FishingFoodReserveTest {
         assertFalse(Food.SHRIMP in recipes)
         `when`(bot.skill(Skill.COOKING).level).thenReturn(Food.LOBSTER.lvl - 1)
         assertFalse(Food.LOBSTER in FoodSupplyAcquisition.reserveRecipes(bot))
+    }
+
+    @Test fun aRestoredCookingErrandKeepsItsTargetDeadlineAndTopUpLimit() {
+        val bot = InventoryProductionFixtures.bot()
+        val deadline = System.currentTimeMillis() + 60_000L
+        val active = MakeFoodScript.FoodReserveData().apply {
+            needed = 24
+            target = 30
+            cookUntil = deadline
+            tried = setOf(Food.LOBSTER.raw)
+            toppedUp = true
+        }
+        val saved = JsonObject().also { active.save(it) }
+        val restored = MakeFoodScript.FoodReserveData().apply { load(saved) }
+        val continued = MakeFoodScript(bot, restored).snapshot()
+
+        assertEquals(24, continued.needed)
+        assertEquals(30, continued.target)
+        assertEquals(deadline, continued.cookUntil)
+        assertEquals(setOf(Food.LOBSTER.raw), continued.tried)
+        assertTrue(continued.toppedUp)
     }
 }
