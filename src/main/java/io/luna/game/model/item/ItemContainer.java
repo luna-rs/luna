@@ -327,7 +327,7 @@ public class ItemContainer implements Iterable<Item> {
     /**
      * Returns how much of the given item can be added under the container's stacking rules.
      */
-    public final int computeAddableAmount(Item item) {
+    public int computeAddableAmount(Item item) {
         if (stackable(item) && !item.isDynamic()) {
             int index = computeStackIndexForId(item.getId());
             if (index >= 0) {
@@ -1158,9 +1158,10 @@ public class ItemContainer implements Iterable<Item> {
     }
 
     /**
-     * Returns a working copy with the same slot layout and no listeners.
+     * Returns a working copy with the same slot layout and no listeners. A container that keeps state outside its
+     * slots returns a copy that carries that state, and installs it again in {@link #installContents(ItemContainer)}.
      */
-    public final ItemContainer workingCopy() {
+    public ItemContainer workingCopy() {
         ItemContainer copy = new ItemContainer(capacity, policy, primaryWidget);
         copy.installContents(this);
         return copy;
@@ -1198,7 +1199,10 @@ public class ItemContainer implements Iterable<Item> {
         checkArgument(capacity == prepared.capacity && policy == prepared.policy, "Incompatible container layout.");
     }
 
-    private void installContents(ItemContainer prepared) {
+    /**
+     * Copies the slots of a prepared container with the same layout, without notifying listeners.
+     */
+    protected void installContents(ItemContainer prepared) {
         System.arraycopy(prepared.items, 0, items, 0, capacity);
         size = prepared.size;
     }

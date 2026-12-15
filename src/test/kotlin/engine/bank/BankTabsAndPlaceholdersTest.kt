@@ -446,6 +446,52 @@ class BankTabsAndPlaceholdersTest {
         assertEquals(bank.capacity(), bank.computeRemainingSize())
     }
 
+    @Test fun aPreparedExchangeKeepsPlaceholdersAndTabs() {
+        fill(Item(COINS, 100), Item(LOBSTER, 3), Item(TINDERBOX), Item(SHRIMPS, 2))
+        buttons.click(bot, TOGGLE)
+        bank.arrange(2, Bank.TAB_TARGET + Bank.NEW_TAB, false)
+        bank.arrange(3, Bank.TAB_TARGET + 1, false)
+        bank.withdraw(bank.computeIndexForId(LOBSTER), 3)
+        assertEquals(listOf(TINDERBOX, SHRIMPS, COINS, LOBSTER), ids())
+        assertEquals(2, bank.tabSize(1))
+        assertTrue(bank.isPlaceholder(3))
+
+        val inventory = bot.inventory.workingCopy()
+        val prepared = bank.workingCopy()
+        assertTrue(prepared.removeExactly(prepared.computeIndexForId(TINDERBOX), Item(TINDERBOX)))
+        assertTrue(prepared.addExactly(Item(BRONZE_AXE)))
+        assertTrue(prepared.addExactly(Item(LOBSTER, 2)))
+        assertEquals(listOf(TINDERBOX, SHRIMPS, COINS, LOBSTER), ids(), "the bank waits for the exchange")
+
+        bot.inventory.replaceContents(inventory, bank, prepared)
+        assertEquals(listOf(SHRIMPS, COINS, LOBSTER, BRONZE_AXE), ids(),
+                     "the removal closes its gap, the lobsters fill their placeholder, and the axe goes to the end")
+        assertEquals(1, bank.tabCount())
+        assertEquals(1, bank.tabSize(1), "the tab keeps the entry the exchange left in it")
+        assertEquals(1, bank.tabOf(0))
+        assertEquals(0, bank.tabOf(1))
+        assertEquals(2, bank[2].amount)
+        assertEquals(0, bank.placeholderCount())
+        assertEquals(bank.capacity() - 4, bank.computeRemainingSize())
+    }
+
+    @Test fun aPreparedCopyOfAFullBankKeepsRoomOnlyForItsPlaceholders() {
+        val kept = setOf(COINS, TINDERBOX, LOBSTER, SHRIMPS)
+        val filler = ItemDefinition.ALL.lookupAll { !it.isNoted && it.id() !in kept }
+            .take(bank.capacity() - 1).map { Item(it.id()) }
+        fill(Item(LOBSTER, 3), *filler.toTypedArray())
+        buttons.click(bot, TOGGLE)
+        bank.withdraw(0, 3)
+
+        val prepared = bank.workingCopy()
+        assertEquals(0, prepared.computeRemainingSize(), "the placeholder takes a slot in the copy too")
+        assertFalse(prepared.addExactly(Item(SHRIMPS)))
+        assertEquals(0, prepared.computeAddableAmount(Item(SHRIMPS)))
+        assertEquals(3, prepared.computeAddableAmount(Item(LOBSTER, 3)), "but all of the placeholder's item fits")
+        assertTrue(prepared.addExactly(Item(LOBSTER, 3)))
+        assertEquals(LOBSTER, prepared[0].id)
+    }
+
     private fun sent(player: Bot): List<WidgetIndexedItemsMessageWriter> {
         val captor = ArgumentCaptor.forClass(GameMessageWriter::class.java)
         verify(player, atLeast(0)).queue(captor.capture())

@@ -373,6 +373,51 @@ public final class Bank extends ItemContainer {
     }
 
     /**
+     * Creates a detached copy for {@link #workingCopy()}. It has no listeners and is never open, so changing it sends
+     * nothing to the client.
+     *
+     * @param source The bank to copy.
+     */
+    private Bank(Bank source) {
+        super(CAPACITY, StackPolicy.ALWAYS, source.getPrimaryWidget());
+        player = source.player;
+        inventory = source.inventory;
+        Arrays.fill(placeholders, -1);
+    }
+
+    /**
+     * Returns a working copy that keeps the placeholders and tabs, so it adds and removes items as the bank does: a new
+     * item fills its placeholder or becomes an entry at the end of the bank, placeholders count towards its capacity,
+     * and a removal closes its gap. Installing the copy with {@link #replaceContents} brings the layout back.
+     */
+    @Override
+    public Bank workingCopy() {
+        Bank copy = new Bank(this);
+        copy.installContents(this);
+        return copy;
+    }
+
+    /**
+     * Copies the slots, and the placeholders, tabs and viewed tab when {@code prepared} is a bank, marking the slots
+     * whose placeholder changed so the client gets them with the next update.
+     */
+    @Override
+    protected void installContents(ItemContainer prepared) {
+        super.installContents(prepared);
+        if (prepared instanceof Bank bank) {
+            for (int index = 0; index < CAPACITY; index++) {
+                if (placeholders[index] != bank.placeholders[index]) {
+                    placeholders[index] = bank.placeholders[index];
+                    refresh.mark(index);
+                }
+            }
+            placeholderCount = bank.placeholderCount;
+            System.arraycopy(bank.tabSizes, 0, tabSizes, 0, MAX_TABS);
+            viewTab = bank.viewTab;
+        }
+    }
+
+    /**
      * Adds an item. One that stacks with an item in the bank joins that stack. Otherwise it fills its placeholder, or
      * becomes a new entry: at the end of the tab the player looks at while the bank is open, or at the end of the
      * bank. {@code preferredIndex} is ignored, as it always was for the bank's stacks.
@@ -443,6 +488,18 @@ public final class Bank extends ItemContainer {
         }
         // the bank stores items unnoted, so a noted item joins the unnoted stack
         return super.computeSpaceFor(unnoted);
+    }
+
+    /**
+     * How much of {@code item} fits. An item with a placeholder and no stack fills the placeholder, so all of it fits.
+     */
+    @Override
+    public int computeAddableAmount(Item item) {
+        Item unnoted = toUnnoted(item);
+        if (!unnoted.isDynamic() && stackIndex(unnoted.getId()) == -1 && placeholderIndex(unnoted.getId()) != -1) {
+            return unnoted.getAmount();
+        }
+        return super.computeAddableAmount(unnoted);
     }
 
     /**
