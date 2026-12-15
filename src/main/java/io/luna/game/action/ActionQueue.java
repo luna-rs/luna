@@ -253,10 +253,12 @@ public final class ActionQueue {
      */
     private void processPhase(ActionPhase phase, boolean afterMovement) {
         boolean strong = false;
-        for (Action<?> action : processing.get(ActionType.STRONG)) {
-            if (!action.isFinished()) {
-                strong = true;
-                break;
+        if (processing.containsKey(ActionType.STRONG)) {
+            for (Action<?> action : processing.get(ActionType.STRONG)) {
+                if (!action.isFinished()) {
+                    strong = true;
+                    break;
+                }
             }
         }
         if (strong) {
@@ -349,6 +351,9 @@ public final class ActionQueue {
      * This is also invoked automatically during {@link #process()} when any strong action is present.
      */
     public void interruptWeak() {
+        if (!processing.containsKey(ActionType.WEAK)) {
+            return;
+        }
         List<Action<?>> weakActions = new ArrayList<>(processing.get(ActionType.WEAK));
         for (Action<?> action : weakActions) {
             if (action.getState() == ActionState.PROCESSING) {
