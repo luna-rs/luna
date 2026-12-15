@@ -5,6 +5,7 @@ import api.predef.ext.totalItemAmount
 import com.google.common.collect.ImmutableSet
 import engine.bot.gear.HeadBotGear
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.content.seasonalEvents.SeasonalEvent
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.def.ItemEconomyDefinition
 import io.luna.game.model.def.WantedItemDefinition
@@ -21,9 +22,9 @@ import java.util.BitSet
  * @author lare96
  */
 object BotSeasonalItems {
-    private val ids = HeadBotGear.PARTYHAT.ids + HeadBotGear.HALLOWEEN_MASK.ids + HeadBotGear.SANTA_HAT.ids +
-            setOf(962, 1037, 1419, 1959, 1961, 4079, 4565, 4566, 6722, 7927) +
-            (4558..4564) + (6856..6863) + (6865..6867)
+    private val ids: Set<Int> by lazy {
+        SeasonalEvent.entries.flatMap { event -> event.items.map { it.id } }.toSet() + HeadBotGear.PARTYHAT.ids
+    }
 
     private val collectible = BitSet().apply { ids.forEach { set(it) } }
 
