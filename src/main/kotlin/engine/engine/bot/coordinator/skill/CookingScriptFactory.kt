@@ -8,6 +8,7 @@ import api.bot.zone.ProductionZones
 import api.predef.SKILL_COOKING
 import api.predef.cooking
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.bot.scripts.skills.BrewAleBotScript
 import game.bot.scripts.skills.CookFoodBotScript
 import game.skill.cooking.cookFood.Food
 import game.bot.scripts.skills.MakeDoughBotScript
@@ -73,6 +74,7 @@ object CookingScriptFactory : SkillingScriptFactory(SKILL_COOKING) {
             return cookingScript(bot, Food.SUMMER_PIE, zones)
         }
         getSummerPiePreparation(bot, level)?.let { return it }
+        BrewAleBotScript.startVisit(bot, level)?.let { return it }
         getAssemblyScript(bot, level, training = true)?.let { return it }
 
         return cookingScript(bot,

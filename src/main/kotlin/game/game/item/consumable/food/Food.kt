@@ -136,6 +136,101 @@ enum class Food(val heal: Int,
         override fun consumeMessage(name: String) = "You drink the foul smelling brew."
         override fun healMessage(name: String): String? = null
     },
+    MATURE_ASGARNIAN_ALE(heal = 3, delay = 3, id = 5739, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.strength.boost(3)
+            plr.attack.adjustLevel(-(3 + plr.attack.level * 5 / 100))
+        }
+    },
+    MATURE_WIZARDS_MIND_BOMB(heal = 2, delay = 3, id = 5741, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.magic.boost(3 + plr.magic.staticLevel * 2 / 100)
+            plr.attack.adjustLevel(-(2 + plr.attack.level * 5 / 100))
+            plr.strength.adjustLevel(-(2 + plr.strength.level * 5 / 100))
+            plr.defence.adjustLevel(-(2 + plr.defence.level * 5 / 100))
+        }
+    },
+    MATURE_GREENMANS_ALE(heal = 2, delay = 3, id = 5743, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.herblore.boost(2)
+            plr.attack.adjustLevel(-4)
+            plr.strength.adjustLevel(-4)
+            plr.defence.adjustLevel(-4)
+        }
+    },
+    MATURE_DRAGON_BITTER(heal = 2, delay = 3, id = 5745, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.strength.boost(3)
+            plr.attack.adjustLevel(-(3 + plr.attack.level * 5 / 100))
+        }
+    },
+    MATURE_DWARVEN_STOUT(heal = 2, delay = 3, id = 5747, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.mining.boost(2)
+            plr.smithing.boost(2)
+            plr.attack.adjustLevel(-(3 + plr.attack.level * 4 / 100))
+            plr.strength.adjustLevel(-(3 + plr.strength.level * 4 / 100))
+            plr.defence.adjustLevel(-(3 + plr.defence.level * 4 / 100))
+        }
+    },
+    MATURE_MOONLIGHT_MEAD(heal = 6, delay = 3, id = 5749, leftover = 1919, sound = Sound.LIQUID),
+    AXEMANS_FOLLY(heal = 1, delay = 3, id = 5751, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.woodcutting.boost(1)
+            plr.attack.adjustLevel(-(2 + plr.attack.level * 2 / 100))
+            plr.strength.adjustLevel(-(2 + plr.strength.level * 2 / 100))
+        }
+    },
+    MATURE_AXEMANS_FOLLY(heal = 2, delay = 3, id = 5753, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.woodcutting.boost(2)
+            plr.attack.adjustLevel(-(3 + plr.attack.level * 2 / 100))
+            plr.strength.adjustLevel(-(3 + plr.strength.level * 2 / 100))
+        }
+    },
+    CHEFS_DELIGHT(heal = 1, delay = 3, id = 5755, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.cooking.boost(1 + plr.cooking.staticLevel * 5 / 100)
+            plr.attack.adjustLevel(-(2 + plr.attack.level * 5 / 100))
+            plr.strength.adjustLevel(-(2 + plr.strength.level * 5 / 100))
+        }
+    },
+    MATURE_CHEFS_DELIGHT(heal = 2, delay = 3, id = 5757, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.cooking.boost(2 + plr.cooking.staticLevel * 5 / 100)
+            plr.attack.adjustLevel(-(3 + plr.attack.level * 5 / 100))
+            plr.strength.adjustLevel(-(3 + plr.strength.level * 5 / 100))
+        }
+    },
+    SLAYERS_RESPITE(heal = 1, delay = 3, id = 5759, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.slayer.boost(1)
+            plr.attack.adjustLevel(-(2 + plr.attack.level * 2 / 100))
+            plr.strength.adjustLevel(-(2 + plr.strength.level * 2 / 100))
+        }
+    },
+    MATURE_SLAYERS_RESPITE(heal = 2, delay = 3, id = 5761, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.slayer.boost(2)
+            plr.attack.adjustLevel(-(3 + plr.attack.level * 2 / 100))
+            plr.strength.adjustLevel(-(3 + plr.strength.level * 2 / 100))
+        }
+    },
+    CIDER(heal = 1, delay = 3, id = 5763, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.farming.boost(1)
+            plr.attack.adjustLevel(-(2 + plr.attack.level * 2 / 100))
+            plr.strength.adjustLevel(-(2 + plr.strength.level * 2 / 100))
+        }
+    },
+    MATURE_CIDER(heal = 2, delay = 3, id = 5765, leftover = 1919, sound = Sound.LIQUID) {
+        override fun effect(plr: Player) {
+            plr.farming.boost(2)
+            plr.attack.adjustLevel(-(3 + plr.attack.level * 2 / 100))
+            plr.strength.adjustLevel(-(3 + plr.strength.level * 2 / 100))
+        }
+    },
+
     KEBAB(heal = 0,
           delay = 3,
           id = 1971) {
@@ -1282,7 +1377,7 @@ enum class Food(val heal: Int,
     /**
      * The message sent when the food is eaten.
      */
-    open fun consumeMessage(name: String) = "You eat the $name."
+    open fun consumeMessage(name: String) = if (sound == Sound.LIQUID) "You drink the $name." else "You eat the $name."
 
     /**
      * The message sent when the [portion] identifier of this food is eaten.

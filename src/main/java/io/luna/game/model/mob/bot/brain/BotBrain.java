@@ -22,6 +22,7 @@ import game.bot.scripts.RecoverCannonBotScript;
 import game.bot.scripts.BankCleanupBotScript;
 import game.bot.scripts.BankRecoveryWaitBotScript;
 import game.bot.scripts.BlastFurnaceBotScript;
+import game.bot.scripts.skills.BrewAleBotScript;
 import game.bot.scripts.skills.FarmingReturnBotScript;
 import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.model.mob.bot.memory.BotDiaryMemory;
@@ -139,6 +140,10 @@ public class BotBrain {
         if (BotBankSpace.recoveryDeferred(bot)) {
             return owner -> owner.getScriptStack().push(
                     new BankRecoveryWaitBotScript(owner, System.currentTimeMillis() + 120_000L));
+        }
+        BotScript brewingReturn = BrewAleBotScript.returnVisit(bot);
+        if (brewingReturn != null) {
+            return owner -> owner.getScriptStack().push(brewingReturn);
         }
         FarmingReturnBotScript farmingReturn = FarmingReturnBotScript.poll(bot);
         if (farmingReturn != null) {
