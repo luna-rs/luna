@@ -26,12 +26,8 @@ public final class AnimationUpdateBlock extends UpdateBlock {
 
     @Override
     public void encodeForNpc(ByteMessage msg, UpdateBlockData data) {
-        encodeNpcAnimation(msg, data.animation);
-    }
-
-    void encodeNpcAnimation(ByteMessage msg, Animation animation) {
-        msg.putShort(animation.getId());
-        msg.put(animation.getDelay(), ValueType.SUBTRACT);
+        msg.putShort(data.animation.getId());
+        msg.put(data.animation.getDelay(), ValueType.SUBTRACT);
     }
 
     @Override

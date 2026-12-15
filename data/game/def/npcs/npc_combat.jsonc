@@ -14,43 +14,6 @@
  */
 [
   {
-    "id": 3859, // Anti-Santa, public factory boss
-    "respawn_ticks": 25,
-    "movement": { "max_range": 18, "attack_range": 8, "retreat_hitpoints": -1 },
-    "aggression": { "policy": "ALWAYS", "tolerance_minutes": -1 },
-    "poisonous": false,
-    "immune_poison": false,
-    "hitpoints": 65,
-    "maximum_hit": 12,
-    "attack_speed": 5,
-    "attack_animation": 806,
-    "defence_animation": 424,
-    "death_animation": 836,
-    "attack_bonus": 0,
-    "magic_bonus": 0,
-    "ranged_bonus": 65,
-    "skills": [1, 1, 35, 76, 65],
-    "bonuses": [0, 0, 0, 0, 0, 25]
-  },
-  {
-    "id": 3856, // Anti-santa, Christmas Crisis confrontation
-    "respawn_ticks": -1,
-    "aggression": null,
-    "poisonous": false,
-    "immune_poison": false,
-    "hitpoints": 200,
-    "maximum_hit": 5,
-    "attack_speed": 3,
-    "attack_animation": 422,
-    "defence_animation": 424,
-    "death_animation": 836,
-    "attack_bonus": 0,
-    "magic_bonus": 0,
-    "ranged_bonus": 0,
-    "skills": [200, 200, 200, 1, 1],
-    "bonuses": [0, 0, 0, 0, 0, 0]
-  },
-  {
     "id": 1, // Man
     "respawn_ticks": 9,
     "aggression": null,
@@ -45450,74 +45413,6 @@
       0,
       15,
       0
-    ]
-  },
-  {
-    "id": 3857,
-    "respawn_ticks": 9,
-    "aggression": {
-      "policy": "ALWAYS",
-      "tolerance_minutes": -1
-    },
-    "poisonous": false,
-    "immune_poison": false,
-    "hitpoints": 25,
-    "maximum_hit": 6,
-    "attack_speed": 7,
-    "attack_animation": 4032,
-    "defence_animation": 4034,
-    "death_animation": 4036,
-    "attack_bonus": 0,
-    "magic_bonus": 25,
-    "ranged_bonus": 0,
-    "skills": [
-      1,
-      1,
-      15,
-      1,
-      38
-    ],
-    "bonuses": [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
-    ]
-  },
-  {
-    "id": 3858,
-    "respawn_ticks": 9,
-    "aggression": {
-      "policy": "ALWAYS",
-      "tolerance_minutes": -1
-    },
-    "poisonous": false,
-    "immune_poison": false,
-    "hitpoints": 30,
-    "maximum_hit": 6,
-    "attack_speed": 4,
-    "attack_animation": 4033,
-    "defence_animation": 4035,
-    "death_animation": 4036,
-    "attack_bonus": 25,
-    "magic_bonus": 0,
-    "ranged_bonus": 0,
-    "skills": [
-      33,
-      33,
-      18,
-      1,
-      20
-    ],
-    "bonuses": [
-      20,
-      25,
-      15,
-      -5,
-      15,
-      20
     ]
   }
 ]

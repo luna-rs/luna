@@ -33,9 +33,6 @@ enum class SpecialLadder(val ladder: Position, val destination: Position) {
     // Phoenix Gang hideout, Varrock.
     PHOENIX_GANG_UP(ladder = Position(3244, 9783), destination = Position(3244, 3382)),
 
-    // Anti-Santa factory exit, beside the crawl-under table in Lumbridge cellar.
-    ANTI_SANTA_FACTORY_UP(ladder = Position(3720, 4450), destination = Position(3212, 9622)),
-
     // Lumbridge, the ladder out of the H.A.M. Hideout, back up beside its trapdoor.
     HAM_HIDEOUT_UP(ladder = Position(3149, 9653), destination = Position(3166, 3252)),
 

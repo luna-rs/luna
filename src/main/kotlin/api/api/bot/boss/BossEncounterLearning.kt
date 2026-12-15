@@ -4,7 +4,6 @@ import api.attr.Attr
 import api.attr.getValue
 import api.bot.isRealBot
 import api.predef.hitpoints
-import game.content.christmasCrisis.PublicAntiSanta
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
@@ -14,7 +13,7 @@ import kotlin.math.ceil
 /**
  * Bounded personal boss experience used only to decide whether an unsupported bot can finish its current opponent.
  * Delivered personal hits, including misses, teach offence; other participants' damage never contributes to it.
- * No live NPC, party or player reference is retained in the persisted boss memory.
+ * No live NPC, party or player reference is retained in the persisted four-entry memory.
  *
  * @author lare96
  */
@@ -37,12 +36,12 @@ object BossEncounterLearning {
     }
 
     /**
-     * Saved records indexed by boss destination.
+     * Fixed-size saved record, indexed only by the four supported destinations.
      *
      * @author lare96
      */
     class Progress {
-        var memories = Array(BossTarget.entries.size) { Memory() }
+        var memories = Array(4) { Memory() }
     }
 
     private val Bot.bossExperience by Attr.obj { Progress() }.persist("boss_encounter_learning_v1")
@@ -53,21 +52,17 @@ object BossEncounterLearning {
     private fun target(id: Int): BossTarget? = when (id) {
         3340 -> BossTarget.MOLE
         50 -> BossTarget.KBD
-        PublicAntiSanta.ID -> BossTarget.ANTI_SANTA
         3200 -> BossTarget.CHAOS_ELEMENTAL
         1158, 1160, 3835, 3836 -> BossTarget.KALPHITE_QUEEN
         else -> null
     }
 
     /**
-     * Returns one bounded record, preserving older entries when more bosses are added.
+     * Returns one bounded personal record, rejecting malformed saved array lengths by rebuilding the record.
      */
     internal fun memory(bot: Bot, target: BossTarget): Memory {
         val progress = bot.bossExperience
-        if (progress.memories.size != BossTarget.entries.size) {
-            val saved = progress.memories
-            progress.memories = Array(BossTarget.entries.size) { saved.getOrNull(it) ?: Memory() }
-        }
+        if (progress.memories.size != 4) progress.memories = Array(4) { Memory() }
         return progress.memories[target.ordinal]
     }
 
@@ -128,14 +123,13 @@ object BossEncounterLearning {
         val maximum = maxOf(memory.largestIncomingHit, when (target) {
             BossTarget.MOLE -> 21
             BossTarget.KBD -> 25
-            BossTarget.ANTI_SANTA -> 12
             BossTarget.CHAOS_ELEMENTAL -> 28
             BossTarget.KALPHITE_QUEEN -> 31
         })
         val poison = bot.status.isPoisoned() && !bot.status.isAntiPoison()
         val reserve = maxOf(maximum + if (poison) 10 else 4, bot.hitpoints.staticLevel / 5)
         if (bot.health <= reserve || poison && bot.health <= maximum * 2) return false
-        val nativeDelay = if (target == BossTarget.KBD || target == BossTarget.ANTI_SANTA) 5.0 else 4.0
+        val nativeDelay = if (target == BossTarget.KBD) 5.0 else 4.0
         val observedRate = if (memory.incomingTicks.isFinite() && memory.incomingTicks > 0 &&
             memory.incomingDamage.isFinite()) memory.incomingDamage / memory.incomingTicks else 0.0
         val incomingRate = maxOf(maximum / (2 * nativeDelay), observedRate) + if (poison) 0.5 else 0.0

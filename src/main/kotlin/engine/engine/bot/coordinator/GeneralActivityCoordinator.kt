@@ -15,7 +15,6 @@ import game.bot.scripts.quests.FishingContestBotScript
 import game.bot.scripts.PiratesTreasureBotScript
 import game.bot.scripts.GertrudesCatBotScript
 import game.bot.scripts.quests.TempleOfIkovBotScript
-import game.bot.scripts.quests.ChristmasCrisisBotScript
 import game.bot.scripts.quests.NatureSpiritBotScript
 import game.bot.scripts.quests.ShadesOfMorttonBotScript
 import game.bot.scripts.quests.PriestInPerilBotScript
@@ -145,7 +144,6 @@ object GeneralActivityCoordinator : BotCoordinator {
             EquipmentDropJobs.ancientStaffCandidate(bot)?.let { return it }
         }
         bot.actionHandler.prayerRestoration.preparation()?.let { return it }
-        if (ChristmasCrisisBotScript.seasonalPriority(bot)) return ChristmasCrisisBotScript(bot)
         if (MonkeyMadnessBotScript.eligible(bot)) return MonkeyMadnessBotScript(bot)
         if (LegendsQuestBotScript.eligible(bot)) return LegendsQuestBotScript(bot)
         FitzharmonGauntletsBotScript.select(bot)?.let { return it }
@@ -158,7 +156,6 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (ImpCatcherBotScript.eligible(bot)) return ImpCatcherBotScript(bot)
         if (GoblinDiplomacyBotScript.eligible(bot)) return GoblinDiplomacyBotScript(bot)
         if (MurderMysteryBotScript.eligible(bot)) return MurderMysteryBotScript(bot)
-        if (ChristmasCrisisBotScript.eligible(bot)) return ChristmasCrisisBotScript(bot)
         if (PriestInPerilBotScript.eligible(bot)) return PriestInPerilBotScript(bot)
         if (NatureSpiritBotScript.eligible(bot)) return NatureSpiritBotScript(bot)
         if (ShadesOfMorttonBotScript.eligible(bot)) return ShadesOfMorttonBotScript(bot)

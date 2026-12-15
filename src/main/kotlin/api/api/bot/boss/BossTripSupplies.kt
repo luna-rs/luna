@@ -44,8 +44,7 @@ internal class BossTripSupplies(private val bot: Bot) {
             Food.SEA_TURTLE, Food.MANTA_RAY, Food.TUNA_POTATO).map { it.id }
         private val retryAt = Attr.map<BossTarget, Long>()
 
-        fun supports(target: BossTarget): Boolean =
-            target in setOf(BossTarget.MOLE, BossTarget.KBD, BossTarget.ANTI_SANTA)
+        fun supports(target: BossTarget): Boolean = target == BossTarget.MOLE || target == BossTarget.KBD
 
         fun mayStart(bot: Bot, target: BossTarget): Boolean = supports(target) && bot.isRealBot() && !bot.isTemporary &&
             System.currentTimeMillis() >= (bot.attributes()[retryAt.attr][target] ?: 0L) &&
@@ -81,19 +80,15 @@ internal class BossTripSupplies(private val bot: Bot) {
         fun shopping() = allowed() && purchase.safe() && System.currentTimeMillis() < deadline
 
         if (!shopping()) return
-        val supplyIds = when (target) {
-            BossTarget.MOLE -> listOf(GiantMoleTrip.SPADE, Firemaking.TINDERBOX) +
-                LightSource.entries.flatMap { listOf(it.lit, it.unlit) }
-            BossTarget.KBD -> listOf(DRAGON_SHIELD) + BossReadiness.poisonCures
-            else -> emptyList()
-        }
+        val supplyIds = if (target == BossTarget.MOLE) listOf(GiantMoleTrip.SPADE, Firemaking.TINDERBOX) +
+            LightSource.entries.flatMap { listOf(it.lit, it.unlit) } else listOf(DRAGON_SHIELD) + BossReadiness.poisonCures
         val notes = (meals + supplyIds).mapNotNull {
             ItemDefinition.ALL.get(it).orElse(null)?.notedId?.orElse(-1)?.takeIf { note -> note >= 0 }
         }.toSet()
         bankNotes(notes)
         if (target == BossTarget.MOLE) {
             prepareMoleTools(::shopping)
-        } else if (target == BossTarget.KBD) {
+        } else {
             buyOne(listOf(DRAGON_SHIELD), ::shopping)
             if (!bot.status.isAntiPoison() && BossReadiness.poisonCures.none { bot.totalItemAmount(it) > 0 }) {
                 buyOne(BossReadiness.poisonCures, ::shopping)

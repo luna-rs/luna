@@ -33,7 +33,6 @@ on(ServerLaunchEvent::class) {
 }
 
 fun handleDoorClick(gameObject: GameObject, plr: Player) {
-    if (AntiSantaGates.open(plr, gameObject)) return
     if (gameObject.id == 1533 && gameObject.position == QuestDoors.legendsOffice) {
         QuestDoors.crossLegendsOffice(plr, gameObject)
     } else {

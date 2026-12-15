@@ -7,14 +7,9 @@ import com.google.gson.JsonObject;
 import io.luna.game.model.def.MusicDefinition;
 import io.luna.game.model.def.MusicDefinition.MusicRegion;
 import io.luna.game.model.def.MusicLibrary;
-import io.luna.game.model.def.WidgetDefinition;
 import io.luna.game.model.mob.varp.PersistentVarp;
 import io.luna.util.parser.JsonFileParser;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.Paths;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -25,8 +20,6 @@ import static com.google.common.base.Preconditions.checkArgument;
  * @author lare96
  */
 public final class MusicDefinitionFileParser extends JsonFileParser<MusicDefinition> {
-
-    private static final Path CUSTOM_CATALOG = Path.of("data", "game", "def", "music_custom.jsonc");
 
     public MusicDefinitionFileParser() {
         super(Paths.get("data", "game", "def", "music.jsonc"));
@@ -58,17 +51,6 @@ public final class MusicDefinitionFileParser extends JsonFileParser<MusicDefinit
 
     @Override
     public void onCompleted(ImmutableList<MusicDefinition> definitions) {
-        var catalog = ImmutableList.<MusicDefinition>builder().addAll(definitions);
-        try (var reader = Files.newBufferedReader(CUSTOM_CATALOG)) {
-            for (var token : newParser(reader)) {
-                MusicDefinition track = convert(token.getAsJsonObject());
-                if (WidgetDefinition.ALL.get(track.getButtonId()).isPresent()) {
-                    catalog.add(track);
-                }
-            }
-        } catch (IOException failure) {
-            throw new UncheckedIOException("Could not read " + CUSTOM_CATALOG, failure);
-        }
-        MusicLibrary.load(catalog.build());
+        MusicLibrary.load(definitions);
     }
 }

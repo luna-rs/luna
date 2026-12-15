@@ -10,7 +10,7 @@ package io.luna.game.model.def;
  *     <li>a decoded "type" field ({@link #getType()}) that categorizes the varp</li>
  * </ul>
  * <p>
- * <b>Repository:</b> All definitions are stored in {@link #ALL}, indexed by id. The repository size (728) should match
+ * <b>Repository:</b> All definitions are stored in {@link #ALL}, indexed by id. The repository size (725) should match
  * the expected varp count for the target cache/protocol.
  * <p>
  * <b>Type mapping:</b> {@link VarpType} contains known/commonly-used type ids observed in the cache. The {@link #type}
@@ -90,9 +90,9 @@ public final class VarpDefinition implements Definition {
     /**
      * Repository of all {@link VarpDefinition}s, indexed by varp id.
      * <p>
-     * The repository capacity ({@code 728}) reflects the expected number of varps for this cache revision.
+     * The repository capacity ({@code 725}) reflects the expected number of varps for this cache revision.
      */
-    public static ArrayDefinitionRepository<VarpDefinition> ALL = new ArrayDefinitionRepository<>(728);
+    public static ArrayDefinitionRepository<VarpDefinition> ALL = new ArrayDefinitionRepository<>(725);
 
     /**
      * The varp id.

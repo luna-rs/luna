@@ -4,7 +4,6 @@ import api.bot.SuspendableCondition
 import engine.bank.Banking
 import game.skill.runecrafting.enterAltar.Altar
 import game.obj.entrances.PortPhasmatysBarrier
-import game.content.christmasCrisis.PublicAntiSanta
 import game.obj.doors.ArdougneWallDoors
 import io.luna.game.model.mob.bot.Bot
 import api.predef.*
@@ -56,7 +55,7 @@ class BotInteractionActionHandler(private val bot: Bot, private val handler: Bot
      */
     internal fun combatClick(option: Int, target: Entity): Boolean {
         if (target !is Npc) return false
-        if (option == 3 || option == 1 && target.id == PublicAntiSanta.ID) return true
+        if (option == 3) return true
         val action = target.combatDef().attackOption ?: "Attack"
         if (action == "Attack") return false
         val index = if (option < 3) option - 1 else option - 2

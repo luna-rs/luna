@@ -13157,40 +13157,5 @@
   {
     "id": 7317, // Clue scroll
     "tradeable": false
-  },
-  {
-    "id": 7981, // Black santa hat
-    "weight": 0.1,
-    "tradeable": true
-  },
-  {
-    "id": 7982, // Candy cane cape
-    "weight": 0.4,
-    "tradeable": false
-  },
-  {
-    "id": 7983, // Candy cane cape (a)
-    "weight": 0.4,
-    "tradeable": false
-  },
-  {
-    "id": 7984, // Christmas secret
-    "tradeable": false
-  },
-  {
-    "id": 7985, // Battered journal
-    "tradeable": false
-  },
-  {
-    "id": 7986, // Factory key
-    "tradeable": false
-  },
-  {
-    "id": 7987, // Present room key
-    "tradeable": false
-  },
-  {
-    "id": 7988, // Forged Christmas secret
-    "tradeable": false
   }
 ]

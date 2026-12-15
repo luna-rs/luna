@@ -7,7 +7,6 @@ package game.npc.spawn.draynor
 
 import api.predef.*
 import api.shop.dsl.ShopHandler
-import game.content.christmasCrisis.ChristmasCrisis
 import game.npc.spawn.GeneralStore
 import io.luna.game.model.item.shop.BuyPolicy
 import io.luna.game.model.item.shop.Currency
@@ -34,13 +33,4 @@ ShopHandler.create("Diango's Toy Store") {
     }
 }
 
-npc1(ChristmasCrisis.DIANGO) {
-    if (!ChristmasCrisis.isAvailable() || ChristmasCrisis.isChristmasSeason()) {
-        GeneralStore.open(plr, "Diango's Toy Store")
-    } else {
-        plr.newDialogue().options(
-            "Talk about Christmas Crisis.", { ChristmasCrisis.talk(it, ChristmasCrisis.DIANGO) },
-            "Show me your toys.", { GeneralStore.open(it, "Diango's Toy Store") }
-        ).open()
-    }
-}
+npc1(970) { GeneralStore.open(plr, "Diango's Toy Store") }

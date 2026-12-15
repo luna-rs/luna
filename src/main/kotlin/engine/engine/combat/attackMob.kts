@@ -4,8 +4,6 @@ import api.predef.*
 import game.content.gertrudesCat.GertrudesCat
 import io.luna.game.event.*
 import io.luna.game.event.impl.NpcClickEvent.AttackNpcEvent
-import game.content.christmasCrisis.ChristmasConfrontation
-import game.content.christmasCrisis.PublicAntiSanta
 import io.luna.game.event.impl.PlayerClickEvent.PlayerFirstClickEvent
 import io.luna.game.event.impl.UseSpellEvent.MagicOnNpcEvent
 import io.luna.game.event.impl.UseSpellEvent.MagicOnPlayerEvent
@@ -79,16 +77,6 @@ on(AttackNpcEvent::class, EventPriority.HIGH, interaction = { plr, target ->
         GertrudesCat.approach(plr, targetNpc, pickUp = false)
     } else if (targetNpc.combat.isAttackable) {
         plr.combat.attack(targetNpc)
-    }
-}
-
-// Both Anti-Santa fighters use the first action slot. Let combat pursuit handle any movement.
-for (id in listOf(PublicAntiSanta.ID, ChristmasConfrontation.FIGHTER)) {
-    npc1(id, InteractionPolicy.UNSPECIFIED_BIF, focus = false) {
-        if (targetNpc.combat.isAttackable) {
-            plr.combat.magic.selectedSpell = CombatSpellDefinition.NONE
-            plr.combat.attack(targetNpc)
-        }
     }
 }
 

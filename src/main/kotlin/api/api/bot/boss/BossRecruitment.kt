@@ -31,7 +31,6 @@ object BossRecruitment : BotChatHandler {
             .minBy { bot.position.computeLongestDistance(it.inside) }
         BossTarget.CHAOS_ELEMENTAL -> SubZone.EDGEVILLE_MAIN
         BossTarget.KALPHITE_QUEEN -> SubZone.AL_KHARID_BANK
-        BossTarget.ANTI_SANTA -> SubZone.LUMBRIDGE_BANK_WORK_AREA
     }
 
     /**
@@ -43,11 +42,7 @@ object BossRecruitment : BotChatHandler {
         val styles = disciplines.shuffled()
         for (target in targets) {
             val ready = styles.firstOrNull { BossReadiness.ready(bot, target, true, it) }
-            if (ready != null) {
-                val group = target != BossTarget.ANTI_SANTA || bot.personality.social >= 0.5 ||
-                    !BossReadiness.ready(bot, target, false, ready)
-                return script(bot, target, ready, duration, group)
-            }
+            if (ready != null) return script(bot, target, ready, duration, group = true)
             if (!BossTripSupplies.mayStart(bot, target)) continue
             val purpose = styles.firstOrNull {
                 BossReadiness.levelsReady(bot, target, true, it) && BossReadiness.loadout(bot, target, true, it) != null

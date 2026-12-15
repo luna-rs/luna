@@ -76,8 +76,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
          * @author lare96
          */
         internal data class Camp(val zone: SubZone, val minimum: Int, val names: Set<String>,
-                                 val profit: Boolean = false, val tasks: Set<SlayerTaskType> = emptySet(),
-                                 val trainingLevels: IntRange? = null)
+                                 val profit: Boolean = false, val tasks: Set<SlayerTaskType> = emptySet())
 
         internal const val HILL_GIANT = "Hill giant"
 
@@ -136,7 +135,6 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             Camp(SubZone.DWARVEN_MINE, 35, setOf("Scorpion")),
             Camp(SubZone.CRAFTING_GUILD_COW_FIELD, 35, setOf(HOBGOBLIN)),
             Camp(SubZone.WHITE_KNIGHTS_CASTLE, 40, setOf("White Knight")),
-            Camp(SubZone.CHRISTMAS_FACTORY_TRAINING, 50, setOf("Evil helper"), trainingLevels = 50..70),
             Camp(SubZone.VARROCK_SEWERS, 50, setOf("Moss giant"), true),
             Camp(SubZone.CHAOS_DRUID_TOWER_DUNGEON, 55, setOf("Ogre"), true),
             Camp(SubZone.KARAMJA_DUNGEON, 65, setOf("Lesser demon"), true),
@@ -238,9 +236,8 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
          */
         internal fun eligibleCamps(level: Int, training: Boolean, purpose: BotGearPurpose,
                                    hasDragonShield: Boolean, queenReady: Boolean = false,
-                                   moleReady: Boolean = false, combatLevel: Int = level): List<Camp> {
+                                   moleReady: Boolean = false): List<Camp> {
             val eligible = camps.filter { it.minimum <= level &&
-                (it.trainingLevels == null || training && combatLevel in it.trainingLevels) &&
                 (!training || it.zone !in setOf(SubZone.LVL_12_WILDERNESS_CHAOS_TEMPLE,
                     SubZone.LVL_40_WILDERNESS_CHAOS_TEMPLE,
                     SubZone.DEEP_WILDERNESS_GREATER_DEMONS,
@@ -405,7 +402,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 bot.itemTracker.contains(1540) &&
                     loadout.gear[io.luna.game.model.item.Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true,
                 queenReady = purpose == BotGearPurpose.MELEE && KalphiteQueenTrip.ready(bot, loadout),
-                moleReady = moleReady, combatLevel = bot.combatLevel)
+                moleReady = moleReady)
             val candidates = allowedCamps
                 .filter { camp ->
                     val boss = BossTarget.entries.firstOrNull { it.zone == camp.zone }
