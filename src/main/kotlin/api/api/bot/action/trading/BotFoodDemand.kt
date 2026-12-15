@@ -316,7 +316,7 @@ object BotFoodDemand {
         return counted + foods.filter { compatible(request, it) }
     }
 
-    private fun retentionTarget(bot: Bot): Int = maxOf(reserve(bot), BotFood.keep(bot))
+    private fun retentionTarget(bot: Bot): Int = maxOf(reserve(bot), BotFood.retainedFood(bot))
 
     /**
      * Held food counted by bites, as [retentionTarget] is.

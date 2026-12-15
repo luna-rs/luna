@@ -3,16 +3,18 @@ package game.bot.scripts.food
 import api.bot.action.FoodSupplyAcquisition
 import api.bot.action.food.BotFood
 import api.bot.script.DynamicBotScript
-import api.predef.fishing
 import engine.bot.coordinator.skill.FishingScriptFactory
 import game.bot.scripts.skills.FishBotScript
 import io.luna.game.model.mob.bot.Bot
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * The [BotFood.Way.FOOD_CATCH] session: fishes for up to [needed] fish whose meal counts, then cooks what it owns.
  *
- * It fishes with the best tool it owns, bait and all, for up to 20 minutes, and stops once the catch is in. Then it
- * cooks the best raw food it owns, for up to 20 minutes more.
+ * It fishes for up to 20 minutes, then gives the cookable catches one shared 20-minute budget.
  *
  * @author TheLining
  */
@@ -24,13 +26,7 @@ class MakeFoodScript(bot: Bot, private val needed: Int) : DynamicBotScript(bot) 
          * @return The fishing for [needed] fish, or `null` if the bot owns no tool and bait for a fish it can cook
          * into a meal that counts.
          */
-        fun fishing(bot: Bot, needed: Int): FishBotScript? {
-            val script = FishingScriptFactory.forFoodReserve(bot, needed) ?: return null
-            val fishing = minOf(bot.fishing.level, bot.fishing.staticLevel)
-            val ids = BotFood.countedIds(bot)
-            val catches = script.selectedTool.fish.filter { it.level <= fishing }.mapTo(HashSet()) { it.id }
-            return script.takeIf { FoodSupplyAcquisition.recipes(bot).any { it.raw in catches && it.cooked in ids } }
-        }
+        fun fishing(bot: Bot, needed: Int): FishBotScript? = FishingScriptFactory.forFoodReserve(bot, needed)
 
         /**
          * @return Whether the bot can fish and cook food that counts.
@@ -38,23 +34,39 @@ class MakeFoodScript(bot: Bot, private val needed: Int) : DynamicBotScript(bot) 
         fun mayTry(bot: Bot): Boolean = fishing(bot, BotFood.MONSTER_TRIP) != null
     }
 
-    /**
-     * How far the session has got: fishing, then cooking, then done.
-     */
-    private var stage = 0
+    private var target = 0
+    private var cookingStarted: TimeMark? = null
+    private val tried = hashSetOf<Int>()
 
     override suspend fun run(): Boolean {
         fun allowed() = !isPaused() && !isTerminated() && bot.scriptStack.current() === this
-        val next = when (stage++) {
-            0 -> fishing(bot, needed)?.also { bot.log("Food: fishing for $needed with ${it.selectedTool.name}.") }
-            1 -> {
-                val ids = BotFood.countedIds(bot)
-                FoodSupplyAcquisition(bot, handler).cookOwned(needed, ::allowed) { it.cooked in ids }
+        if (target == 0) {
+            target = BotFood.count(bot) + needed
+            val fishing = fishing(bot, needed)
+            if (fishing != null && allowed()) {
+                bot.log("Food: fishing for $needed with ${fishing.selectedTool.name}.")
+                bot.scriptStack.pushHead(fishing)
+                return false
             }
-            else -> null
-        } ?: return true
-        if (!allowed()) return true
-        bot.scriptStack.pushHead(next)
-        return false
+        }
+        val start = cookingStarted ?: TimeSource.Monotonic.markNow().also { cookingStarted = it }
+        val time = 20.minutes - start.elapsedNow()
+        val ids = BotFood.countedIds(bot)
+        val deficit = target - BotFood.count(bot)
+        val cook = withTimeoutOrNull(time) {
+            FoodSupplyAcquisition(bot, handler).cookOwned(deficit, ::allowed, time) {
+                it.cooked in ids && it.raw !in tried
+            }
+        }
+        val raw = cook?.selectedFood?.raw
+        if (cook != null && raw != null && allowed()) {
+            tried += raw
+            bot.scriptStack.pushHead(cook)
+            return false
+        }
+        if (allowed() && bot.inventory.any { it?.id in ids }) {
+            withTimeoutOrNull(2.minutes) { handler.banking.travelToBankDepositAll() }
+        }
+        return true
     }
 }

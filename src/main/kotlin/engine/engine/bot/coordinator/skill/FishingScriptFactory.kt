@@ -5,7 +5,6 @@ import api.bot.script.ProfitGatheringGoal
 import api.bot.script.VoidBotScript
 import api.bot.script.recentEscape
 import game.player.item.consume.food.Food as CookedFood
-import game.skill.cooking.cookFood.Food as RawFood
 import api.bot.action.trading.ProfitGatheringDemand
 import api.bot.action.trading.GatheringLiquidity
 import game.skill.Skills
@@ -23,6 +22,7 @@ import io.luna.game.model.mob.bot.Bot
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import api.bot.action.BotLightSources
+import api.bot.action.FoodSupplyAcquisition
 
 /**
  * Creates Fishing bot scripts.
@@ -188,10 +188,8 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
     internal fun forFoodReserve(bot: Bot, quantity: Int): FishBotScript? {
         if (quantity <= 0) return null
         val fishing = minOf(bot.fishing.level, bot.fishing.staticLevel)
-        val cooking = minOf(bot.cooking.level, bot.cooking.staticLevel)
-        val edible = RawFood.entries.filter { it.lvl <= cooking }
-            .mapNotNull { raw -> CookedFood.ID_TO_FOOD[raw.cooked]?.heal?.takeIf { it > 0 }?.let { raw.raw to it } }
-            .toMap()
+        val edible = FoodSupplyAcquisition.reserveRecipes(bot)
+            .associate { it.raw to CookedFood.ID_TO_FOOD.getValue(it.cooked).heal }
         val candidates = BOT_TOOLS.asSequence().filter { tool ->
             tool.level <= fishing && bot.itemTracker.contains(
                 if (tool == KARAMBWAN_VESSEL) Tool.EMPTY_KARAMBWAN_VESSEL else tool.id) &&

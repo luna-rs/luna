@@ -3,6 +3,7 @@ package game.bot.scripts.skills
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotPotionSupport
 import api.bot.action.BotPotionTrip
+import api.bot.action.FoodSupplyAcquisition
 import api.bot.script.BotAim
 import api.bot.script.ProfitGatheringGoal
 import api.bot.action.trading.BotTradeIntentions
@@ -31,7 +32,6 @@ import game.skill.fishing.catchFish.CatchFishAction
 import game.skill.fishing.catchFish.FishingSpot
 import game.skill.fishing.catchFish.Tool
 import game.skill.cooking.cookFood.Food as RawFood
-import game.player.item.consume.food.Food as CookedFood
 import game.skill.fishing.fishingSpot.FishingSpotHandler
 import game.content.sailing.Entrana
 import game.obj.entrances.SwampCaveEntrance.swampCavesRoped
@@ -386,13 +386,10 @@ class FishBotScript(
             forceBanking = true
         }
         if (reserveCatchTarget > 0) {
-            val cooking = minOf(bot.cooking.staticLevel, bot.cooking.level)
             val catches = selectedTool.fish.asSequence().map { it.id }.toSet()
-            val stock = RawFood.entries.asSequence().filter {
-                it.raw in catches && it.lvl <= cooking && (CookedFood.ID_TO_FOOD[it.cooked]?.heal ?: 0) > 0 &&
-                    BotTradeIntentions.productionLimit(bot, it.raw) == null
-            }.sumOf { ProfitGatheringGoal.physical(bot, it.raw) }
-            if (stock >= reserveCatchTarget) {
+            val recipes = FoodSupplyAcquisition.reserveRecipes(bot).filter { it.raw in catches }
+            val stock = recipes.sumOf { ProfitGatheringGoal.physical(bot, it.raw) }
+            if (recipes.isEmpty() || stock >= reserveCatchTarget) {
                 bot.actions.first(CatchFishAction::class.java)?.interrupt()
                 stop()
                 return true
