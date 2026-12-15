@@ -2,11 +2,14 @@ package api.bot.action
 
 import api.bot.Suspendable.waitFor
 import api.bot.action.eating.CarriedFood
+import api.bot.action.trading.BotMerchantValuation
 import api.bot.action.trading.BotSeasonalItems
 import api.bot.script.BotScript.ActionSafety
 import api.combat.death.DeathHookHandler.deathItems
 import api.predef.ext.rebalanceWantedItems
 import api.predef.rand
+import com.google.common.math.LongMath
+import game.content.seasonalEvents.SeasonalEventGroundItem
 import game.player.item.consume.food.Food
 import io.luna.Luna
 import io.luna.game.model.EntityState
@@ -52,7 +55,12 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
     /**
      * Uses the world's total guide value, including stack quantity and native noted-item pricing.
      */
-    fun value(item: GroundItem): Long = bot.world.economy.getTotalPrice(item.toItem()).coerceAtLeast(0)
+    fun value(item: GroundItem): Long = if (item is SeasonalEventGroundItem) {
+        LongMath.saturatedMultiply(BotMerchantValuation.peekGuide(bot.world, item.id), item.amount.toLong())
+            .coerceAtLeast(0)
+    } else {
+        bot.world.economy.getTotalPrice(item.toItem()).coerceAtLeast(0)
+    }
 
     /**
      * Calculates the bot's minimum guide value for one opportunistic pickup.
@@ -145,7 +153,7 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
         if (bot.state != EntityState.ACTIVE || !ActionSafety.COMBAT.allows(bot) ||
             item.state != EntityState.ACTIVE || !item.isVisibleTo(bot) ||
             !bot.inventory.hasSpaceFor(item.toItem())) return false
-        if (item !in bot.deathItems &&
+        if (item !is SeasonalEventGroundItem && item !in bot.deathItems &&
             BotBankSpace.recentlyDisposed(bot, item.id)) return false
         val activity = bot.scriptStack.current()
         return activity == null || (item.id !in activity.ignoredLoot && activity.allowsLoot(item))
@@ -160,7 +168,10 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
         fun permitted() = allowed() && canPickup(item)
         if (!permitted()) return false
         val before = bot.inventory.computeAmountForId(item.id)
-        if (handler.interactions.interact(1, item, ::permitted)) {
+        val interacted = if (item is SeasonalEventGroundItem)
+            handler.interactions.interactLocally(1, item, 12.seconds, ::permitted)
+        else handler.interactions.interact(1, item, ::permitted)
+        if (interacted) {
             waitFor(3.seconds) { bot.inventory.computeAmountForId(item.id) > before || !permitted() }
         }
         val collected = bot.inventory.computeAmountForId(item.id) > before
