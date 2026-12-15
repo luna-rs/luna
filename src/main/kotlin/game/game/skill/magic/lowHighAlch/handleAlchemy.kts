@@ -3,9 +3,9 @@ package game.skill.magic.lowHighAlch
 import api.predef.*
 import io.luna.game.event.impl.UseSpellEvent.MagicOnItemEvent
 
-/* Intercept events for low and high alchemy. */
-on(MagicOnItemEvent::class).filter { spellId == 1162 }
-    .then { plr.submitAction(AlchemyAction(plr, AlchemyType.LOW, targetItemIndex)) }
-
-on(MagicOnItemEvent::class).filter { spellId == 1178 }
-    .then { plr.submitAction(AlchemyAction(plr, AlchemyType.HIGH, targetItemIndex)) }
+for (type in AlchemyType.entries) {
+    on(MagicOnItemEvent::class).filter { spellId == type.spellId }.then {
+        val target = plr.inventory[targetItemIndex]?.takeIf { it.id == targetItemId } ?: return@then
+        plr.submitAction(AlchemyAction(plr, type, targetItemIndex, target))
+    }
+}

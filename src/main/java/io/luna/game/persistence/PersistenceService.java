@@ -161,6 +161,26 @@ public final class PersistenceService extends AbstractIdleService {
             return;
         }
         journal.stage(first, second);
+        retryJournalAsync();
+    }
+
+    /**
+     * Stages a duel result as one write and signals when both outcomes are durable in the recovery journal.
+     */
+    public CompletableFuture<Void> journalDuel(PlayerData first, PlayerData second) {
+        if ((first == null && second == null) || world.getSerializerManager().isPassive()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        var durable = new CompletableFuture<Void>();
+        journal.stage(durable, first, second);
+        retryJournalAsync();
+        return durable;
+    }
+
+    /**
+     * Queues a journal recovery attempt without blocking the game thread.
+     */
+    public void retryJournalAsync() {
         if (recoveryQueued.compareAndSet(false, true)) {
             worker.execute(() -> {
                 recoveryQueued.set(false);

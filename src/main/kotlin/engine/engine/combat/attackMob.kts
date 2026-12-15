@@ -2,6 +2,7 @@ package engine.combat
 
 import api.predef.*
 import game.content.gertrudesCat.GertrudesCat
+import game.skill.magic.Magic
 import io.luna.game.event.*
 import io.luna.game.event.impl.NpcClickEvent.AttackNpcEvent
 import io.luna.game.event.impl.PlayerClickEvent.PlayerFirstClickEvent
@@ -46,7 +47,7 @@ fun getInteraction(plr: Player, target: Entity): InteractionPolicy {
  */
 fun validManualSpell(player: Player, spellId: Int): CombatSpellDefinition? {
     val spell = CombatSpellDefinition.ALL[spellId].orElse(null) ?: return null
-    return spell.takeIf { it != CombatSpellDefinition.NONE && it.spellbook == player.spellbook }
+    return spell.takeIf { it != CombatSpellDefinition.NONE && Magic.hasSpellbook(player, it.spellbook, false) }
 }
 
 // "Attack" context menu option on players.

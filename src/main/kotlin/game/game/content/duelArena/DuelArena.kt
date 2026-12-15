@@ -11,6 +11,7 @@ import api.predef.*
 import api.predef.ext.*
 import engine.bot.event.BotEventLobby
 import engine.bot.event.canJoinEventMatch
+import engine.trade.snapshotForPersistence
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Item
@@ -27,7 +28,10 @@ import io.luna.game.model.mob.block.Animation.AnimationPriority
 import io.luna.game.model.mob.combat.damage.CombatDamageAction
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.combat.attack.*
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.WeakHashMap
+import java.util.concurrent.CompletableFuture
 import io.luna.game.model.EntityType
 import io.luna.game.model.Direction
 import engine.combat.status.StatusEffectType
@@ -45,10 +49,13 @@ object DuelArena {
     }
     val LOBBY = Position(3360, 3275)
     private val sessions = mutableMapOf<Player, Duel>()
+    private val settling = Collections.newSetFromMap(IdentityHashMap<Player, Boolean>())
     private val requests = mutableMapOf<Player, Pair<Player, Long>>()
     private val attacks = WeakHashMap<CombatAttack<*>, Duel>()
-    private var Player.duelHistory by Attr.string().persist("duel_arena_history")
-    var Player.duelEscrow by Attr.string().persist("duel_arena_escrow")
+    private val historyAttribute = Attr.string().persist("duel_arena_history")
+    private val escrowAttribute = Attr.string().persist("duel_arena_escrow")
+    private var Player.duelHistory by historyAttribute
+    var Player.duelEscrow by escrowAttribute
 
     /**
      * Surviving ammunition owed to this player, kept separate from stakes so a loss cannot transfer it to the winner.
@@ -97,7 +104,7 @@ object DuelArena {
         (pos.x in 3333..3357 || pos.x in 3364..3388) &&
         (pos.y in 3206..3220 || pos.y in 3225..3239 || pos.y in 3244..3258)
 
-    private fun available(p: Player): Boolean = !eventLobby.waitingForRoster && p.state == EntityState.ACTIVE && p.isAlive && !p.isLocked &&
+    private fun available(p: Player): Boolean = p !in settling && !eventLobby.waitingForRoster && p.state == EntityState.ACTIVE && p.isAlive && !p.isLocked &&
         !p.combat.inCombat() && inside(p.position) && !arena(p.position) &&
         p.controllers.primary.javaClass == PlayerController::class.java && !p.overlays.hasWindow() && p.canJoinEventMatch()
 
@@ -131,8 +138,10 @@ object DuelArena {
         }
 
     private fun save(player: Player, items: List<Item>) {
-        player.duelEscrow = items.joinToString(";") { "${it.id}:${it.amount}" }
+        player.duelEscrow = encodeItems(items)
     }
+
+    private fun encodeItems(items: List<Item>): String = items.joinToString(";") { "${it.id}:${it.amount}" }
 
     /**
      * Reads ammunition retained during a duel or left unclaimed after settlement or restart.
@@ -160,21 +169,20 @@ object DuelArena {
      * fit remain persisted for a later claim; ammunition is never included in the opponent's winnings.
      */
     fun claim(player: Player) {
-        if (player in sessions) return
-        val remaining = mutableListOf<Item>()
-        for (item in escrow(player)) {
-            if (player.inventory.hasSpaceFor(item) && player.inventory.add(item)) continue
-            if (player.bank.hasSpaceFor(item) && player.bank.add(item)) continue
-            remaining.add(item)
+        if (player in sessions || player in settling) return
+        val stakes = escrow(player)
+        val ammo = ammunition(player)
+        if (stakes.isEmpty() && ammo.isEmpty()) return
+        val inventory = player.inventory.workingCopy()
+        val bank = player.bank.workingCopy()
+        fun deliver(items: List<Item>): List<Item> = items.filter { item ->
+            !inventory.addExactly(item) && !bank.addExactly(item.withId(item.itemDef.unnotedId.orElse(item.id)))
         }
+        val remaining = deliver(stakes)
+        val remainingAmmo = deliver(ammo)
         save(player, remaining)
-        val remainingAmmo = mutableListOf<Item>()
-        for (item in ammunition(player)) {
-            if (player.inventory.hasSpaceFor(item) && player.inventory.add(item)) continue
-            if (player.bank.hasSpaceFor(item) && player.bank.add(item)) continue
-            remainingAmmo.add(item)
-        }
-        player.duelAmmo = remainingAmmo.joinToString(";") { "${it.id}:${it.amount}" }
+        player.duelAmmo = encodeItems(remainingAmmo)
+        player.inventory.replaceContents(inventory, player.bank, bank)
         if (remaining.isNotEmpty() || remainingAmmo.isNotEmpty())
             player.sendMessage("Make room in your inventory or bank, then speak to Mubariz to collect your stake and ammunition.")
     }
@@ -417,13 +425,35 @@ object DuelArena {
         fun finish(winner: Player?) {
             if (ended) return
             require(winner == null || contains(winner))
+            val firstStake = escrow(first)
+            val secondStake = escrow(second)
+            val prizes = if (winner != null && allowsStakes) firstStake + secondStake else emptyList()
+            val firstSettlement = if (winner == null) firstStake else if (winner === first) prizes else emptyList()
+            val secondSettlement = if (winner == null) secondStake else if (winner === second) prizes else emptyList()
+            val result = winner?.takeIf { it.state == EntityState.ACTIVE }?.let {
+                "${it.username} (${it.skills.combatLevel}) beat ${other(it).username} (${other(it).skills.combatLevel})"
+            }
+            fun history(player: Player): String = if (result == null) player.duelHistory else
+                (listOf(result) + player.duelHistory.split('|').filter { it.isNotEmpty() }).take(10).joinToString("|")
+            val firstHistory = history(first)
+            val secondHistory = history(second)
+            val durable = if (firstStake.isNotEmpty() || secondStake.isNotEmpty()) {
+                val firstSnapshot = snapshotForPersistence(first)?.apply {
+                    setAttribute(escrowAttribute, encodeItems(firstSettlement))
+                    setAttribute(historyAttribute, firstHistory)
+                }
+                val secondSnapshot = snapshotForPersistence(second)?.apply {
+                    setAttribute(escrowAttribute, encodeItems(secondSettlement))
+                    setAttribute(historyAttribute, secondHistory)
+                }
+                first.world.persistenceService.journalDuel(firstSnapshot, secondSnapshot)
+            } else CompletableFuture.completedFuture<Void>(null)
             ended = true
-            val prizes = if (winner != null && allowsStakes) {
-                val combined = escrow(first) + escrow(second)
-                save(other(winner), emptyList())
-                save(winner, combined)
-                combined
-            } else emptyList()
+            settling.addAll(players)
+            save(first, firstSettlement)
+            save(second, secondSettlement)
+            first.duelHistory = firstHistory
+            second.duelHistory = secondHistory
             players.forEach { sessions.remove(it) }
             for (player in players) {
                 player.inventory.clearSecondaryWidget()
@@ -433,14 +463,27 @@ object DuelArena {
                 player.combat.impacts.clear()
                 player.actions.getAll(CombatDamageAction::class.java).forEach { it.interrupt() }
                 if (player.isAlive) cleanup(player)
+            }
+            deliverWhenDurable(durable, winner, prizes)
+        }
+
+        private fun deliverWhenDurable(durable: CompletableFuture<Void>, winner: Player?, prizes: List<Item>) {
+            if (!durable.isDone) {
+                first.world.scheduleOnce(5) {
+                    if (!durable.isDone) first.world.persistenceService.retryJournalAsync()
+                    deliverWhenDurable(durable, winner, prizes)
+                }
+                return
+            }
+            players.forEach { settling.remove(it) }
+            for (player in players) {
+                if (player.state != EntityState.ACTIVE) continue
                 claim(player)
-                player.sendMessage(if (winner == null) "The duel was cancelled. Your stake has been returned." else
+                player.sendMessage(if (winner == null) "The duel was cancelled. Your stake is available to collect." else
                     if (winner === player) "You won the duel!" else "You lost the duel.")
             }
-            if (winner != null && winner.state == EntityState.ACTIVE) {
-                val line = "${winner.username} (${winner.skills.combatLevel}) beat ${other(winner).username} (${other(winner).skills.combatLevel})"
-                for (player in players) player.duelHistory =
-                    (listOf(line) + player.duelHistory.split('|').filter { it.isNotEmpty() }).take(10).joinToString("|")
+            if (winner != null && winner.state == EntityState.ACTIVE && winner.isAlive &&
+                !winner.isLocked && !winner.overlays.hasWindow()) {
                 winner.overlays.open(StandardInterface(6733))
                 val display = prizes.groupBy { it.id }.map { (id, items) -> Item(id, items.sumOf { it.amount }) }
                 winner.queue(WidgetItemsMessageWriter(6822, display))

@@ -617,7 +617,7 @@ class AlchemyBotScript(
         // Rune acquisition and staff preparation can suspend or deposit this target.
         if (!supplySafe() || target !in bot.inventory || !eligible(target)) return true
 
-        if (Magic.checkRequirements(bot, type.level, type.requirements) == null) {
+        if (Magic.checkRequirements(bot, type.level, type.requirements, spellbook = Spellbook.REGULAR) == null) {
             bot.log("Alchemy requirements unexpectedly failed after rune preparation.")
             return true
         }

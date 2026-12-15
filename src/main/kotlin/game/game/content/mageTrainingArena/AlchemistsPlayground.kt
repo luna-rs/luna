@@ -21,6 +21,7 @@ import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.block.Graphic
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
+import io.luna.game.model.mob.Spellbook
 import io.luna.net.msg.out.WidgetVisibilityMessageWriter
 
 /**
@@ -189,12 +190,12 @@ object AlchemistsPlayground : ArenaRoom("Alchemists' Playground", 10780, 21, 158
         when (event) {
             is MagicOnItemEvent -> {
                 val type = AlchemyType.values().firstOrNull { it.spellId == event.spellId } ?: return true
-                val id = plr.inventory.computeIdForIndex(event.targetItemIndex)
-                if (id !in ITEMS) {
+                val target = plr.inventory[event.targetItemIndex]
+                if (target == null || target.id != event.targetItemId || target.id !in ITEMS) {
                     plr.sendMessage("You can only convert the items from the cupboards in here.")
                     return false
                 }
-                plr.submitAction(Convert(plr, type, event.targetItemIndex))
+                plr.submitAction(Convert(plr, type, event.targetItemIndex, target))
                 return false
             }
 
@@ -215,26 +216,28 @@ object AlchemistsPlayground : ArenaRoom("Alchemists' Playground", 10780, 21, 158
      * Low or high alchemy on a cupboard item: the same coins from either, at today's price, and no runes for the
      * item the arrow points at.
      */
-    private class Convert(plr: Player, private val type: AlchemyType, private val index: Int) :
+    private class Convert(plr: Player, private val type: AlchemyType, private val index: Int,
+                          private val target: Item) :
         QueuedAction<Player>(plr, plr.castDelay, 5) {
 
         override fun execute() {
-            val id = mob.inventory.computeIdForIndex(index)
-            val place = ITEMS.indexOf(id)
-            if (place == -1 || mob.arenaRoom !== AlchemistsPlayground) return
+            if (mob.inventory[index] !== target || mob.arenaRoom !== AlchemistsPlayground) return
+            val place = ITEMS.indexOf(target.id)
             val costs = if (place == freeItem) {
+                if (!Magic.hasSpellbook(mob, Spellbook.REGULAR, true)) return
                 if (mob.magic.level < type.level) {
                     mob.sendMessage("Your Magic level is not high enough for this spell.")
                     return
                 }
                 emptyList()
             } else {
-                Magic.checkRequirements(mob, type.level, type.requirements) ?: return
+                Magic.checkRequirements(mob, type.level, type.requirements, spellbook = Spellbook.REGULAR) ?: return
             }
             val coins = values[place]
-            if (!mob.inventory.remove(index, Item(id))) return
-            mob.inventory.removeAll(costs)
-            mob.inventory.add(Item(COINS, coins))
+            val prepared = mob.inventory.workingCopy()
+            if (!prepared.removeExactly(index, Item(target.id)) ||
+                !costs.all { prepared.removeExactly(it) } || !prepared.addExactly(Item(COINS, coins))) return
+            mob.inventory.replaceContents(prepared)
             created[mob] = (created[mob] ?: 0) + coins
             mob.magic.addExperience(type.xp)
             val low = type == AlchemyType.LOW

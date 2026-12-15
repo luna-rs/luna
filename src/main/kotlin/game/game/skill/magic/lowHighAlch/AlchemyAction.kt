@@ -15,6 +15,7 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.block.Graphic
+import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
 
 /**
@@ -23,14 +24,14 @@ import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
  *
  * @author lare96
  */
-class AlchemyAction(plr: Player, private val type: AlchemyType, private val inventoryIndex: Int) :
+class AlchemyAction(plr: Player, private val type: AlchemyType, private val inventoryIndex: Int,
+                    private val item: Item) :
     QueuedAction<Player>(plr, plr.castDelay, 5) {
 
     override fun execute() {
-        val removeItems = Magic.checkRequirements(mob, type.level, type.requirements)
+        if (mob.inventory[inventoryIndex] !== item) return
+        val removeItems = Magic.checkRequirements(mob, type.level, type.requirements, spellbook = Spellbook.REGULAR)
         if (removeItems != null) {
-            var item = mob.inventory[inventoryIndex] ?: return
-            item = item.withAmount(1)
             if (item.id == 995) {
                 mob.sendMessage("Coins are already made of gold.")
                 return
@@ -47,8 +48,15 @@ class AlchemyAction(plr: Player, private val type: AlchemyType, private val inve
                 if (script?.canCastNative(item.id, type) != true) return
                 script
             } else null
-            if (!mob.inventory.remove(inventoryIndex, Item(item.id))) return
-            mob.inventory.removeAll(removeItems)
+            val prepared = mob.inventory.workingCopy()
+            val target = if (item.isDynamic) item else item.withAmount(1)
+            if (!prepared.removeExactly(inventoryIndex, target) ||
+                !removeItems.all { prepared.removeExactly(it) }) return
+            if (!prepared.addExactly(Item(995, goldAmount))) {
+                mob.inventory.onCapacityExceeded()
+                return
+            }
+            mob.inventory.replaceContents(prepared)
             owner?.recordCast(item.id)
             if (mob.isRealBot()) BotProductionMetrics.recordSink(item.id)
             mob.magic.addExperience(type.xp)
@@ -56,7 +64,6 @@ class AlchemyAction(plr: Player, private val type: AlchemyType, private val inve
             mob.graphic(if (lowAlch) Graphic(112, 75) else Graphic(113, 75))
             mob.playSound(if (lowAlch) Sound.LOW_ALCHEMY else Sound.HIGH_ALCHEMY)
 
-            mob.inventory.add(Item(995, goldAmount))
             mob.tabs.show(TabIndex.MAGIC)
             RandomEvents.offerGeneral(mob)
         }

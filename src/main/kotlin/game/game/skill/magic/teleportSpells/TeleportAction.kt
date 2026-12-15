@@ -11,6 +11,7 @@ import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.MobDeathAction
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.Spellbook
 
 /**
  * Teleports a player through the native locked action. Teleblock, controller and spell requirements
@@ -25,7 +26,8 @@ open class TeleportAction(plr: Player,
                           val destination: Position,
                           val style: TeleportSequence,
                           val requirements: List<SpellRequirement> = emptyList(),
-                          val maxWildernessLevel: Int = MAX_WILDERNESS_LEVEL) : LockedAction(plr) {
+                          val maxWildernessLevel: Int = MAX_WILDERNESS_LEVEL,
+                          private val spellbook: Spellbook? = null) : LockedAction(plr) {
 
     companion object {
 
@@ -94,7 +96,7 @@ open class TeleportAction(plr: Player,
         if (!mob.controllers.checkTeleport(this)) {
             return null
         }
-        return Magic.checkRequirements(mob, level, requirements)
+        return Magic.checkRequirements(mob, level, requirements, spellbook = spellbook)
     }
 
     override fun run(): Boolean = !canTeleport() || !style.step(this)

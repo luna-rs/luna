@@ -10,6 +10,7 @@ import game.skill.magic.Magic.castDelay
 import io.luna.game.action.impl.QueuedAction
 import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.block.Graphic
 
 /**
@@ -36,14 +37,16 @@ class BonesToItemsAction(plr: Player, val type: BonesToItemsType) :
     }
 
     override fun execute() {
-        if (Magic.checkRequirements(mob, type.level, type.requirements) == null || !mob.inventory.contains(BONES)) return
+        if (Magic.checkRequirements(mob, type.level, type.requirements, spellbook = Spellbook.REGULAR) == null || !mob.inventory.contains(BONES)) return
         if (type == BonesToItemsType.BANANAS && RandomEvents.offerGeneral(mob)) return
         mob.lock()
+        val lockRevision = mob.actionLockRevision
         world.scheduleOnce(1) {
+            if (mob.actionLockRevision != lockRevision) return@scheduleOnce
             try {
                 if (mob.state == EntityState.ACTIVE && mob.health > 0) completeCast()
             } finally {
-                mob.unlock()
+                if (mob.actionLockRevision == lockRevision) mob.unlock()
             }
         }
     }
@@ -52,7 +55,7 @@ class BonesToItemsAction(plr: Player, val type: BonesToItemsType) :
      * Revalidates the delayed conversion, keeping the bone input separate from the actual rune cost.
      */
     private fun completeCast() {
-        val removeItems = Magic.checkRequirements(mob, type.level, type.requirements) ?: return
+        val removeItems = Magic.checkRequirements(mob, type.level, type.requirements, spellbook = Spellbook.REGULAR) ?: return
         if (!mob.inventory.contains(BONES) || !mob.inventory.containsAll(removeItems)) return
         if (mob.inventory.replaceAll(BONES, type.id) < 1) return
         mob.inventory.removeAll(removeItems.filterNot { it.id == BONES })

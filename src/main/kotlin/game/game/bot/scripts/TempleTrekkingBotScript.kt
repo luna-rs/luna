@@ -438,27 +438,20 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
     }
 
     private suspend fun redeem(): Boolean {
-        val token = Temple.TOKENS.firstOrNull { owned(bot, it) > 0 } ?: return false
+        val before = TrekRewards.pendingRewardCount(bot)
+        if (before == 0L) return false
         if (!clearSpeech() && !waitFor(5.seconds) { !bot.overlays.hasWindow() }) return false
-        if (!bot.inventory.contains(token) || bot.inventory.computeRemainingSize() == 0) {
-            if (!handler.banking.travelToBankOpen()) return false
-            try {
-                if (bot.inventory.computeRemainingSize() < 2 && !handler.banking.depositInventory(setOf(token))) return false
-                if (!bot.inventory.contains(token) && !handler.banking.withdrawUnnoted(Item(token))) return false
-            } finally {
-                if (bot.bank.isOpen) bot.overlays.closeWindows()
-            }
-        }
         val npc = bot.world.locator.findNpcs(banker, 5) {
             it.id == Temple.CORNELIUS && it.state == EntityState.ACTIVE
         }.firstOrNull() ?: return false
-        if (!reachCornelius(npc, token)) {
+        if (!reachCornelius(npc)) {
             bot.log("Temple Trekking: could not reach Cornelius from ${bot.position}.")
             return false
         }
-        if (!BotNpcDialogues.respond(bot, npc, listOf("Yes please."), completed = { !bot.inventory.contains(token) },
+        val options = listOf("I'd like to trade in my reward token.", "Yes please.")
+        if (!BotNpcDialogues.respond(bot, npc, options, completed = { TrekRewards.pendingRewardCount(bot) < before },
                 advanceSpeech = true) {
-                useOnNpc(token, npc, Banking.BANKER_POLICY)
+                handler.interactions.interactLocally(1, npc)
             }) return false
         for (id in TrekRewards.Tome.BY_ID.keys) {
             if (bot.inventory.contains(id)) handler.inventory.clickItem(1, id)
@@ -466,11 +459,11 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
         return true
     }
 
-    private suspend fun reachCornelius(npc: Npc, token: Int): Boolean {
+    private suspend fun reachCornelius(npc: Npc): Boolean {
         repeat(2) {
-            if (!bot.isAlive || !bot.inventory.contains(token)) return false
+            if (!bot.isAlive || !Temple.hasToken(bot)) return false
             if (handler.interactions.approach(npc, Banking.BANKER_POLICY, timeout = 6.minutes,
-                    allowOutOfView = true, canContinue = { bot.inventory.contains(token) })) return true
+                    allowOutOfView = true, canContinue = { Temple.hasToken(bot) })) return true
         }
         return false
     }

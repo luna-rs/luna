@@ -251,7 +251,7 @@ object2(TrekPuzzles.FIXED_BRIDGE, { _, _ -> TrekPuzzles.NEXT_TO }) {
 npc1(TempleTrekking.CORNELIUS, { _, _ -> engine.bank.Banking.BANKER_POLICY }) { TrekRewards.talkToBanker(plr) }
 for (token in TempleTrekking.TOKENS) {
     useItem(token).onNpc(TempleTrekking.CORNELIUS, { _, _ -> engine.bank.Banking.BANKER_POLICY }) {
-        TrekRewards.offerExchange(plr)
+        TrekRewards.offerExchange(plr, usedItemIndex)
     }
     item1(token) {
         val route = TrekRoute.forToken(id) ?: return@item1

@@ -318,6 +318,27 @@ public class ItemContainer implements Iterable<Item> {
     }
 
     /**
+     * Adds the entire item or leaves the container unchanged.
+     */
+    public final boolean addExactly(Item item) {
+        return item.getAmount() > 0 && hasSpaceFor(item) && add(item);
+    }
+
+    /**
+     * Returns how much of the given item can be added under the container's stacking rules.
+     */
+    public final int computeAddableAmount(Item item) {
+        if (stackable(item) && !item.isDynamic()) {
+            int index = computeStackIndexForId(item.getId());
+            if (index >= 0) {
+                return Math.min(item.getAmount(), Integer.MAX_VALUE - get(index).getAmount());
+            }
+            return computeRemainingSize() > 0 ? item.getAmount() : 0;
+        }
+        return Math.min(item.getAmount(), computeRemainingSize());
+    }
+
+    /**
      * Convenience overload that adds exactly 1 of {@code id}.
      *
      * @param id The item id to add.
@@ -490,6 +511,22 @@ public class ItemContainer implements Iterable<Item> {
             finishBulkUpdate();
         }
         return true;
+    }
+
+    /**
+     * Removes the entire quantity, starting at the selected slot.
+     */
+    public final boolean removeExactly(int index, Item item) {
+        return (item.isDynamic() || computeNonDynamicAmountForId(item.getId()) >= item.getAmount()) &&
+                removeFromIndex(index, item);
+    }
+
+    /**
+     * Removes the entire quantity from the first matching non-dynamic stack or item.
+     */
+    public final boolean removeExactly(Item item) {
+        int index = computeStackIndexForId(item.getId());
+        return index >= 0 && !item.isDynamic() && removeExactly(index, item);
     }
 
     /**
@@ -1121,13 +1158,52 @@ public class ItemContainer implements Iterable<Item> {
     }
 
     /**
+     * Returns a working copy with the same slot layout and no listeners.
+     */
+    public final ItemContainer workingCopy() {
+        ItemContainer copy = new ItemContainer(capacity, policy, primaryWidget);
+        copy.installContents(this);
+        return copy;
+    }
+
+    /**
      * Installs a prepared container with the same layout, then notifies listeners of the changed slots.
      */
     public final void replaceContents(ItemContainer prepared) {
-        checkArgument(capacity == prepared.capacity && policy == prepared.policy, "Incompatible container layout.");
+        checkLayout(prepared);
         Item[] previous = toArray();
+        installContents(prepared);
+        notifyContentsChanged(previous);
+    }
+
+    /**
+     * Installs both sides of a prepared exchange before either container notifies its listeners.
+     */
+    public final void replaceContents(ItemContainer prepared, ItemContainer other, ItemContainer otherPrepared) {
+        checkArgument(this != other, "An exchange requires two containers.");
+        checkLayout(prepared);
+        other.checkLayout(otherPrepared);
+        Item[] previous = toArray();
+        Item[] otherPrevious = other.toArray();
+        installContents(prepared);
+        other.installContents(otherPrepared);
+        try {
+            notifyContentsChanged(previous);
+        } finally {
+            other.notifyContentsChanged(otherPrevious);
+        }
+    }
+
+    private void checkLayout(ItemContainer prepared) {
+        checkArgument(capacity == prepared.capacity && policy == prepared.policy, "Incompatible container layout.");
+    }
+
+    private void installContents(ItemContainer prepared) {
         System.arraycopy(prepared.items, 0, items, 0, capacity);
         size = prepared.size;
+    }
+
+    private void notifyContentsChanged(Item[] previous) {
         startBulkUpdate();
         try {
             for (int index = 0; index < capacity; index++) {

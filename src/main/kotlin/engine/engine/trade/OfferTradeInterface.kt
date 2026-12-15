@@ -176,7 +176,7 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
             plr.tradingWith = -1
 
             plr.inventory.clearSecondaryWidget()
-            plr.inventory.addAll(items)
+            if (items.size() > 0) refundOffer(plr, items)
             plr.sendMessage("The trade has been declined.")
 
             other.overlays.closeWindows()
@@ -216,8 +216,10 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
         }
 
         val addItem = reduceAmount(item, amount, inv) ?: return
-        if (inv.removeFromIndex(index, addItem)) {
-            items.add(addItem)
+        val preparedInventory = inv.workingCopy()
+        val preparedOffer = items.workingCopy()
+        if (preparedInventory.removeExactly(index, addItem) && preparedOffer.addExactly(addItem)) {
+            inv.replaceContents(preparedInventory, items, preparedOffer)
             otherOffer.sendTradingWith(other)
             resetAccept(plr)
             updateTotalValue(plr)
@@ -238,11 +240,15 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
         val item = items.get(index) ?: return
 
         val removeItem = reduceAmount(item, amount, items) ?: return
-        if (items.removeFromIndex(index, removeItem)) {
-            plr.inventory.add(removeItem)
+        val preparedInventory = plr.inventory.workingCopy()
+        val preparedOffer = items.workingCopy()
+        if (preparedOffer.removeExactly(index, removeItem) && preparedInventory.addExactly(removeItem)) {
+            plr.inventory.replaceContents(preparedInventory, items, preparedOffer)
             otherOffer.sendTradingWith(other)
             resetAccept(plr)
             updateTotalValue(plr)
+        } else {
+            plr.inventory.onCapacityExceeded()
         }
     }
 

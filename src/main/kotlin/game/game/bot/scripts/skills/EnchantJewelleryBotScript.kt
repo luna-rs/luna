@@ -109,7 +109,7 @@ class EnchantJewelleryBotScript(
 
     /** Whether the carried jewellery and the normal Magic validator allow another cast. */
     private fun canContinue(): Boolean = bot.inventory.contains(inputId) &&
-        Magic.checkRequirements(bot, type.level, type.requirements) != null
+        Magic.checkRequirements(bot, type.level, type.requirements, spellbook = Spellbook.REGULAR) != null
 
     override suspend fun onInventoryBankRequested(): Boolean = requestProductionBank(canContinue())
 

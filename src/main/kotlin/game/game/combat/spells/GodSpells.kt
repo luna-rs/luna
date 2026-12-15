@@ -53,7 +53,7 @@ object GodSpells {
             player.sendMessage("You can't recast that yet, your current Charge is too strong.")
             return false
         }
-        val runes = Magic.checkRequirements(player, CHARGE_LEVEL, CHARGE_RUNES) ?: return false
+        val runes = Magic.checkRequirements(player, CHARGE_LEVEL, CHARGE_RUNES, spellbook = Spellbook.REGULAR) ?: return false
         if (!player.inventory.containsAll(runes)) return false
         player.inventory.removeAll(runes)
         player.overlays.closeWindows()

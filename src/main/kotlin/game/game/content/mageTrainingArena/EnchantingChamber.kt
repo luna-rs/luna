@@ -22,6 +22,7 @@ import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
+import io.luna.game.model.mob.Spellbook
 import io.luna.net.msg.out.WidgetVisibilityMessageWriter
 
 /**
@@ -169,26 +170,32 @@ object EnchantingChamber : ArenaRoom("Enchanting Chamber", 10779, 7, 15917, Posi
     override fun event(plr: Player, event: ControllableEvent): Boolean {
         if (event !is MagicOnItemEvent) return true
         val type = EnchantJewelleryType.ALL.firstOrNull { it.spellId == event.spellId } ?: return true
-        val id = plr.inventory.computeIdForIndex(event.targetItemIndex)
-        if (id != DRAGONSTONE && Shape.values().none { it.item == id }) return true
-        plr.submitAction(Enchant(plr, type, event.targetItemIndex))
+        val target = plr.inventory[event.targetItemIndex]?.takeIf { it.id == event.targetItemId } ?: return true
+        if (target.id != DRAGONSTONE && Shape.values().none { it.item == target.id }) return true
+        plr.submitAction(Enchant(plr, type, event.targetItemIndex, target))
         return false
     }
 
     /**
      * An enchantment spell cast on a shape or dragonstone, for three quarters of the spell's usual experience.
      */
-    private class Enchant(plr: Player, private val type: EnchantJewelleryType, private val index: Int) :
+    private class Enchant(plr: Player, private val type: EnchantJewelleryType, private val index: Int,
+                          private val target: Item) :
         QueuedAction<Player>(plr, plr.castDelay, 3) {
 
         override fun execute() {
-            if (mob.arenaRoom !== EnchantingChamber) return
-            val id = mob.inventory.computeIdForIndex(index)
+            if (mob.arenaRoom !== EnchantingChamber || mob.inventory[index] !== target) return
+            val id = target.id
             val shape = Shape.values().firstOrNull { it.item == id }
             if (shape == null && id != DRAGONSTONE) return
-            val costs = Magic.checkRequirements(mob, type.level, type.requirements) ?: return
-            mob.inventory[index] = Item(ORB)
-            mob.inventory.removeAll(costs)
+            val costs = Magic.checkRequirements(mob, type.level, type.requirements, spellbook = Spellbook.REGULAR) ?: return
+            val prepared = mob.inventory.workingCopy()
+            if (!prepared.removeExactly(index, target.withAmount(1)) ||
+                !costs.all { prepared.removeExactly(it) }) return
+            val orb = Item(ORB)
+            if (prepared[index] == null) prepared[index] = orb
+            else if (!prepared.addExactly(orb)) return
+            mob.inventory.replaceContents(prepared)
             mob.magic.addExperience(type.xp * 0.75)
             val look = type.enchantMap.values.firstOrNull { it.animation.id != 931 } ?: type.enchantMap.values.first()
             mob.animation(look.animation)
