@@ -58,14 +58,7 @@ class SkillGuardianRandomEvent(override val player: Player, override val npc: Np
         /**
          * Source brackets: below combat 11,21,41,61,91 and the final high-level tier.
          */
-        fun npcId(combatLevel: Int): Int = npcIds.first + when {
-            combatLevel < 11 -> 0
-            combatLevel < 21 -> 1
-            combatLevel < 41 -> 2
-            combatLevel < 61 -> 3
-            combatLevel < 91 -> 4
-            else -> 5
-        }
+        fun npcId(combatLevel: Int): Int = npcIds.first + combatTier(combatLevel)
     }
 
     companion object {
@@ -73,6 +66,15 @@ class SkillGuardianRandomEvent(override val player: Player, override val npc: Np
          * All implemented forms sharing the owner-only combat and death hooks.
          */
         val NPC_IDS = Kind.entries.flatMap { it.npcIds }
+
+        internal fun combatTier(combatLevel: Int): Int = when {
+            combatLevel < 11 -> 0
+            combatLevel < 21 -> 1
+            combatLevel < 41 -> 2
+            combatLevel < 61 -> 3
+            combatLevel < 91 -> 4
+            else -> 5
+        }
     }
 
     override val resumeKey get() = kind.name

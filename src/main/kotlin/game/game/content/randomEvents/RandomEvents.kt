@@ -58,7 +58,9 @@ object RandomEvents {
         SANDWICH_LADY(3117, false),
         EVIL_CHICKEN(2463, false),
         CAPN_HAND(2539, false),
-        RICK_TURPENTINE(2476, false);
+        RICK_TURPENTINE(2476, false),
+        DR_JEKYLL(2540, false),
+        CERTERS(2536, false);
 
         /**
          * Chooses the visitor's gifts. The old man's 150 equally likely
@@ -66,7 +68,12 @@ object RandomEvents {
          * always gives both a kebab and a beer, without a reward roll.
          */
         fun rewards(random: (Int) -> Int = { Random.nextInt(it) }): List<Item> = when (this) {
-            SWARM, STRANGE_PLANT, CANDLELIGHT, SANDWICH_LADY, EVIL_CHICKEN -> emptyList()
+            SWARM, STRANGE_PLANT, CANDLELIGHT, SANDWICH_LADY, EVIL_CHICKEN, DR_JEKYLL -> emptyList()
+            CERTERS -> listOf(when (random(8)) {
+                in 0..3 -> Item(995, 80)
+                in 4..6 -> Item(1971)
+                else -> Item(1623)
+            })
             CAPN_HAND, RICK_TURPENTINE -> listOf(when (random(32)) {
                 in 0..15 -> Item(if (this == CAPN_HAND) 1971 else 1969)
                 in 16..27 -> Item(995, if (this == CAPN_HAND) 120 else 80)
@@ -108,6 +115,8 @@ object RandomEvents {
     private const val GENERAL_TIMER = 500
 
     private val enabledGeneralKinds = Kind.entries.filter { it != Kind.CANDLELIGHT }
+
+    internal val certerIds = 2536..2538
 
     /**
      * Persisted activity areas and restartable encounter identity; NPC references are never saved.
@@ -329,12 +338,14 @@ object RandomEvents {
         if (kind == Kind.EVIL_CHICKEN) return startGuardian(player, SkillGuardianRandomEvent.Kind.EVIL_CHICKEN)
         if (kind == Kind.CANDLELIGHT &&
             (!CandlelightRandomEvent.inRoom(player.position) || !CandlelightRandomEvent.available())) return false
-        return spawnEncounter(player, kind.npcId, kind.followsLogout) { npc ->
+        val npcId = if (kind == Kind.CERTERS) certerIds.random() else kind.npcId
+        return spawnEncounter(player, npcId, kind.followsLogout) { npc ->
             when (kind) {
                 Kind.SWARM -> SwarmRandomEvent(player, npc)
                 Kind.STRANGE_PLANT -> StrangePlantRandomEvent(player, npc)
                 Kind.CANDLELIGHT -> CandlelightRandomEvent(player, npc)
-                Kind.SANDWICH_LADY, Kind.CAPN_HAND, Kind.RICK_TURPENTINE -> LocalVisitorRandomEvent(player, npc, kind)
+                Kind.SANDWICH_LADY, Kind.CAPN_HAND, Kind.RICK_TURPENTINE, Kind.DR_JEKYLL, Kind.CERTERS ->
+                    LocalVisitorRandomEvent(player, npc, kind)
                 else -> VisitorRandomEvent(player, npc, kind)
             }
         }

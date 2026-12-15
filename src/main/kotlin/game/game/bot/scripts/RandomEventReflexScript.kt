@@ -54,7 +54,7 @@ class RandomEventReflexScript @JvmOverloads constructor(
      * replacement encounters receive their own decision even when they have the same NPC type.
      */
     private var observed: RandomEventEncounter? = null
-    private var chickenResponse: SkillGuardianRandomEvent? = null
+    private var combatResponse: RandomEventEncounter? = null
     private var ignoring = false
 
     /**
@@ -64,17 +64,17 @@ class RandomEventReflexScript @JvmOverloads constructor(
 
     override fun shouldReact(): Boolean {
         val encounter = RandomEvents.encounter(bot)
-            ?.takeIf { (it.awaitingResponse || isChicken(it)) && it.npc.state == EntityState.ACTIVE }
+            ?.takeIf { (it.awaitingResponse || isCombatEncounter(it)) && it.npc.state == EntityState.ACTIVE }
         if (encounter == null) {
             observed = null
-            chickenResponse = null
+            combatResponse = null
             return false
         }
-        if (encounter is SkillGuardianRandomEvent) {
+        if (isCombatEncounter(encounter)) {
             observed = encounter
-            return chickenResponse !== encounter && canRespondToChicken(encounter)
+            return combatResponse !== encounter && canRespondToCombat(encounter)
         }
-        chickenResponse = null
+        combatResponse = null
         if (observed !== encounter) {
             observed = encounter
             val intelligence = bot.personality.intelligence
@@ -92,11 +92,11 @@ class RandomEventReflexScript @JvmOverloads constructor(
 
     override suspend fun run(): Boolean {
         val encounter = observed ?: return true
-        if (encounter is SkillGuardianRandomEvent) {
-            if (canRespondToChicken(encounter)) {
-                chickenResponse = encounter
+        if (isCombatEncounter(encounter)) {
+            if (canRespondToCombat(encounter)) {
+                combatResponse = encounter
                 bot.scriptStack.pushHead(CombatBotScript(bot, encounter.npc, bot.emotions.getCombatResponse(encounter.npc),
-                    targetAllowed = { encounter.canFight(bot) }, lootOnVictory = true, allowPlayerRetargeting = false))
+                    targetAllowed = { ownsCombatTarget(encounter) }, lootOnVictory = true, allowPlayerRetargeting = false))
             }
             return true
         }
@@ -110,7 +110,7 @@ class RandomEventReflexScript @JvmOverloads constructor(
         respondAt = world.currentTick + 2
         withTimeoutOrNull(6.seconds) {
             val visitor = encounter as? LocalVisitorRandomEvent
-            if (bot.overlays.hasWindow() && snackAnswer(visitor) == null) {
+            if (bot.overlays.hasWindow() && responseOption(visitor) == null) {
                 output.sendCloseInterface()
                 waitFor(2.seconds) { !bot.overlays.hasWindow() || !canRespond(encounter) }
             }
@@ -119,7 +119,9 @@ class RandomEventReflexScript @JvmOverloads constructor(
                     canRespond(encounter) && !bot.overlays.hasWindow()
                 }
             }
-            if (visitor?.kind == Kind.SANDWICH_LADY) answerSandwich(visitor)
+            if (visitor != null && visitor.kind != Kind.CAPN_HAND && visitor.kind != Kind.RICK_TURPENTINE) {
+                answerVisitorDialogue(visitor)
+            }
         }
         return true
     }
@@ -143,30 +145,39 @@ class RandomEventReflexScript @JvmOverloads constructor(
         else -> false
     }
 
-    private fun isChicken(encounter: RandomEventEncounter): Boolean =
-        encounter is SkillGuardianRandomEvent && encounter.kind == SkillGuardianRandomEvent.Kind.EVIL_CHICKEN
+    private fun isCombatEncounter(encounter: RandomEventEncounter): Boolean = when (encounter) {
+        is SkillGuardianRandomEvent -> encounter.kind == SkillGuardianRandomEvent.Kind.EVIL_CHICKEN
+        is LocalVisitorRandomEvent -> encounter.isHyde
+        else -> false
+    }
 
-    private fun canRespondToChicken(encounter: SkillGuardianRandomEvent): Boolean =
-        RandomEvents.encounter(bot) === encounter && encounter.canAttack(bot) &&
+    private fun ownsCombatTarget(encounter: RandomEventEncounter): Boolean = when (encounter) {
+        is SkillGuardianRandomEvent -> encounter.canFight(bot)
+        is LocalVisitorRandomEvent -> encounter.canFightHyde(bot)
+        else -> false
+    }
+
+    private fun canRespondToCombat(encounter: RandomEventEncounter): Boolean =
+        RandomEvents.encounter(bot) === encounter && encounter.npc.combat.target === bot && ownsCombatTarget(encounter) &&
             ActionSafety.COMBAT.allows(bot) && !fightingPlayer()
 
     private fun fightingPlayer(): Boolean =
         bot.combat.inCombat() && (bot.combat.target is Player || bot.combat.lastCombatWith is Player)
 
-    private fun snackAnswer(visitor: LocalVisitorRandomEvent?): String? =
-        visitor?.snackAnswer(bot.overlays.getOverlay(DialogueInterface::class.java))
+    private fun responseOption(visitor: LocalVisitorRandomEvent?): String? =
+        visitor?.responseOption(bot.overlays.getOverlay(DialogueInterface::class.java))
 
-    private suspend fun answerSandwich(visitor: LocalVisitorRandomEvent) {
-        if (!waitFor(2.seconds) { snackAnswer(visitor) != null || !canRespond(visitor) }) return
+    private suspend fun answerVisitorDialogue(visitor: LocalVisitorRandomEvent) {
+        if (!waitFor(2.seconds) { responseOption(visitor) != null || !canRespond(visitor) }) return
         val page = bot.overlays.getOverlay(DialogueInterface::class.java)
-        val answer = visitor.snackAnswer(page) ?: return
+        val answer = visitor.responseOption(page) ?: return
         if (!canRespond(visitor)) return
         if (page is NpcDialogue) {
             output.sendContinueDialogue()
             if (!waitFor(2.seconds) { !canRespond(visitor) || bot.overlays.has(OptionDialogue::class.java) }) return
         }
-        if (canRespond(visitor) && snackAnswer(visitor) == answer && handler.widgets.clickDialogueOption(answer)) {
-            waitFor(2.seconds) { !visitor.awaitingResponse || snackAnswer(visitor) == null }
+        if (canRespond(visitor) && responseOption(visitor) == answer && handler.widgets.clickDialogueOption(answer)) {
+            waitFor(2.seconds) { !visitor.awaitingResponse || responseOption(visitor) == null }
         }
     }
 }
