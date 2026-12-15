@@ -10,6 +10,7 @@ import io.luna.game.model.chunk.ChunkUpdatableMessage;
 import io.luna.game.model.chunk.ChunkUpdatableRequest;
 import io.luna.game.model.chunk.ChunkUpdatableView;
 import io.luna.game.model.def.ItemDefinition;
+import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.attr.AttributeMap;
 import io.luna.game.model.mob.bot.Bot;
@@ -215,6 +216,31 @@ public class GroundItem extends StationaryEntity {
                 }
             }
         }
+    }
+
+    /**
+     * Preserves visibility when a drop is split into separate items.
+     *
+     * @param amount The amount in the new ground item.
+     * @return The ground item with the same visibility restriction.
+     */
+    GroundItem withAmount(int amount) {
+        return new GroundItem(getContext(), id, amount, getPosition(), getView());
+    }
+
+    /**
+     * Returns the recipient of an NPC death drop, even after the drop becomes public.
+     *
+     * @return The original sole recipient, or {@code null} if no player received the drop.
+     */
+    public final Player getNpcLootRecipient() {
+        if (!(this instanceof DeathGroundItem deathDrop) || !(deathDrop.getOrigin() instanceof Npc)) {
+            return null;
+        }
+
+        var viewers = originalView.iterator();
+        Player recipient = viewers.hasNext() ? viewers.next() : null;
+        return viewers.hasNext() ? null : recipient;
     }
 
     /**

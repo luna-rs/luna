@@ -1,5 +1,6 @@
 package io.luna.net.msg;
 
+import io.luna.game.model.item.GroundItem;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.codec.MessageType;
 
@@ -41,6 +42,11 @@ public final class GameMessage {
     private final BooleanSupplier dispatchGuard;
 
     /**
+     * The exact pile chosen by a simulated client when several piles match its click packet.
+     */
+    private final GroundItem groundItemTarget;
+
+    /**
      * Creates a new {@link GameMessage}.
      *
      * @param opcode The opcode.
@@ -55,6 +61,11 @@ public final class GameMessage {
      * Creates an in-memory message whose dispatch is conditional on its originating activity.
      */
     public GameMessage(int opcode, MessageType type, ByteMessage payload, BooleanSupplier dispatchGuard) {
+        this(opcode, type, payload, dispatchGuard, null);
+    }
+
+    private GameMessage(int opcode, MessageType type, ByteMessage payload, BooleanSupplier dispatchGuard,
+                        GroundItem groundItemTarget) {
         checkArgument(opcode >= 0, "opcode < 0");
         checkArgument(type != MessageType.RAW, "type == MessageType.RAW");
         requireNonNull(payload);
@@ -63,7 +74,22 @@ public final class GameMessage {
         this.type = type;
         this.payload = payload;
         this.dispatchGuard = dispatchGuard;
+        this.groundItemTarget = groundItemTarget;
         size = payload.getBuffer().readableBytes();
+    }
+
+    /**
+     * Builds a simulated ground-item click that retains the pile selected by the bot.
+     */
+    public static GameMessage simulatedGroundItemClick(int opcode, ByteMessage payload, GroundItem target) {
+        return new GameMessage(opcode, MessageType.FIXED, payload, null, requireNonNull(target));
+    }
+
+    /**
+     * @return The exact pile of a simulated click, or {@code null} for ordinary packets.
+     */
+    public GroundItem getGroundItemTarget() {
+        return groundItemTarget;
     }
 
     /**

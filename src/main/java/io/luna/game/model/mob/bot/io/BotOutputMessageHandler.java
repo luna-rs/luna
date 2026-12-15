@@ -413,7 +413,7 @@ public final class BotOutputMessageHandler {
                 return false;
         }
 
-        client.queueSimulated(new GameMessage(opcode, MessageType.FIXED, msg));
+        client.queueSimulated(GameMessage.simulatedGroundItemClick(opcode, msg, targetItem));
         return true;
     }
 

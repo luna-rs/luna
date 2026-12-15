@@ -226,21 +226,27 @@ class DagannothKingsBotScript(bot: Bot, private var attempted: Boolean = false,
             compareBy<Npc> { if (it.combat.target === bot) 0 else 1 }
                 .thenBy { when (it.id) { 2881 -> 0; 2882 -> 1; else -> 2 } }
                 .thenBy { it.position.computeLongestDistance(bot.position) })
-        if (kings.none { it.combat.target === bot }) {
-            val loot = handler.loot.ordered(bot.viewableItems.filter {
+        fun canLoot() = inside(bot.position) && !retreating && isActionSafe() && bot.health > 60 &&
+            System.currentTimeMillis() < deadline - 120_000 && DagannothKingsTrip.canFight(bot, selected) &&
+            kings.none { it.isAlive && it.combat.target === bot }
+        if (canLoot()) {
+            val purpose = BotLootActionHandler.Purpose.NPC_COMBAT
+            val items = handler.loot.ordered(bot.viewableItems.filter {
                 it.position.isWithinDistance(bot.position, 6) && it.isVisibleTo(bot) &&
                     it.state == EntityState.ACTIVE &&
-                    (it.id in setOf(6731, 6733, 6735, 6737, 6739, 6729, 6155) || handler.loot.value(it) >= 10_000)
-            }, BotLootActionHandler.Purpose.NPC_COMBAT).firstOrNull { bot.inventory.hasSpaceFor(it.toItem()) }
-            if (loot != null) {
-                looting = true
-                try {
-                    if (handler.loot.pickup(loot) { inside(bot.position) && !retreating && isActionSafe() &&
-                            bot.health > 60 && kings.none { it.combat.target === bot }
-                        })
+                    (handler.loot.isPriorityNpcDrop(it) || it.id in setOf(6731, 6733, 6735, 6737, 6739, 6729, 6155) ||
+                        handler.loot.value(it) >= 10_000)
+            }, purpose)
+            looting = true
+            try {
+                for (item in items) {
+                    if (!canLoot()) break
+                    if (handler.loot.pickup(item, purpose, ::canLoot)) {
                         lastProgress = System.currentTimeMillis()
-                } finally { looting = false }
-            }
+                        return false
+                    }
+                }
+            } finally { looting = false }
         }
         if (target == null) { delay(2.seconds); return false }
         val state = target to target.health
