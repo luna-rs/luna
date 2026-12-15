@@ -13,8 +13,10 @@ import api.predef.ext.totalItemAmount
 import api.predef.ext.wantedItemsToAcquire
 import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.controllers.Controllers.inWilderness
+import game.bot.scripts.skills.CleaningClothSupplyScript
 import game.bot.scripts.skills.MillFlourBotScript
 import game.content.flourMill.FlourMill
+import game.item.weaponPoison.CleaningCloth
 import game.skill.crafting.textileCrafting.Textile
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.def.WantedItemDefinition.WantedItemTag
@@ -62,6 +64,10 @@ object ProductionCoordinator : BotCoordinator {
 
     internal fun selectSkill(bot: Bot, skill: Int, mode: ProductionMode, duration: Duration,
                              deficits: Map<Int, Int>): BotScript? {
+        if (skill == SKILL_CRAFTING && mode == ProductionMode.PRODUCTION &&
+            (deficits[CleaningCloth.CLOTH] ?: 0) > 0) {
+            CleaningClothSupplyScript.forPersonalUse(bot, duration)?.let { return it }
+        }
         val production = when (skill) {
             SKILL_RUNECRAFTING -> RunecraftingScriptFactory.getBindTiaraScript(bot, mode, duration, deficits)
                 ?: RunecraftingScriptFactory.getProductionScript(bot, mode, duration, deficits)

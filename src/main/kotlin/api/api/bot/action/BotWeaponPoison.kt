@@ -62,7 +62,15 @@ internal object BotWeaponPoison {
         val carried = id in bot.inventory
         if (!carried && bot.equipment[Equipment.WEAPON]?.id != id) return null
         fun available(item: Int) = item in bot.inventory || bot.bank.isOpen && item in bot.bank
-        val upgrade = upgradeFor(id, ::available) { output -> canEquipForm(bot, id, output) } ?: return null
+        val upgrade = upgradeFor(id, ::available) { output -> canEquipForm(bot, id, output) }
+        if (upgrade == null) {
+            val basic = WeaponPoison.WEAPON_POISON.id
+            if (!bot.itemTracker.contains(basic) &&
+                upgradeFor(id, { it == basic }) { output -> canEquipForm(bot, id, output) } != null) {
+                BotTradeIntentions.recordStockTarget(bot, basic, 1)
+            }
+            return null
+        }
         if (upgrade.needsCloth && !available(CleaningCloth.CLOTH)) {
             BotTradeIntentions.recordStockTarget(bot, CleaningCloth.CLOTH, 1)
             return null

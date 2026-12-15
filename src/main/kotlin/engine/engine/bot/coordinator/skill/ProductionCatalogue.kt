@@ -8,6 +8,7 @@ import api.predef.*
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.FillWaterBotScript
 import game.bot.scripts.skills.*
+import game.item.weaponPoison.CleaningCloth
 import game.player.item.consume.potion.PotionFamily
 import game.obj.resource.fillable.WaterResource
 import game.skill.Skills
@@ -150,7 +151,9 @@ internal object ProductionCatalogue {
             }
             WeaponTreatmentBotScript.treatments.forEach { (product, treatment) ->
                 val recipe = treatment.recipe
-                add(Entry(recipe.skill, { bot -> recipe.takeIf { bot.ownsProductionSupplies(treatment.materials) } },
+                add(Entry(recipe.skill, { bot ->
+                    recipe.takeIf { product != CleaningCloth.CLOTH || bot.ownsProductionSupplies(treatment.materials) }
+                },
                     { bot, duration -> WeaponTreatmentBotScript(bot, product, duration) },
                     recipe.valuedProducts.keys, recipe.materials.keys, minimumLevel = recipe.level))
             }
