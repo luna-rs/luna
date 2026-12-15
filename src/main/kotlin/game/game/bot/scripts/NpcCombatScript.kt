@@ -100,6 +100,7 @@ import io.luna.game.model.def.CombatSpellDefinition
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.WeaponDefinition
 import io.luna.game.model.item.Item
+import io.luna.game.model.mob.combat.AmmoType
 import io.luna.game.model.mob.combat.CombatSpell
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.GroundItem
@@ -1107,27 +1108,27 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
-        val weapon = selected.gear[Equipment.WEAPON]?.let { id ->
+        val selectedWeapon = selected.gear[Equipment.WEAPON]
+        val weapon = selectedWeapon?.let { id ->
             if (canTreatWeapon()) BotWeaponPoison.preferredOwnedForm(bot, id) else id
         }
         selected.gear[Equipment.WEAPON] = weapon
-        val thrown = purpose == BotGearPurpose.RANGED && selected.gear[Equipment.AMMUNITION] == null
+        val selectedAmmo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
+        val thrown = selectedAmmo != null && selectedAmmo == selectedWeapon
+        val ammo = if (thrown) weapon else selectedAmmo
         if (weapon != null && bot.equipment.weapon?.id != weapon && (thrown || weapon !in bot.inventory) &&
             !handler.banking.withdraw(Item(weapon, if (thrown) 500 else 1))) {
             bot.preferences.addWantedItem(weapon, if (thrown) 1000 else 3)
             stop()
             return
         }
-        val ammo = if (purpose == BotGearPurpose.RANGED) selected.gear[Equipment.AMMUNITION] ?: weapon else null
         if (ammo != null) {
             val rounds = listOf(Item(ammo, 100))
             BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 1_000)
             if (trainingGoal != null) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
-        }
-        if (purpose == BotGearPurpose.RANGED) {
-            if (ammo == null || (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory &&
-                    !handler.banking.withdraw(Item(ammo, 500)))) {
-                ammo?.let { bot.preferences.addWantedItem(it, 1000) }
+            if (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory &&
+                    !handler.banking.withdraw(Item(ammo, 500))) {
+                bot.preferences.addWantedItem(ammo, 1000)
                 stop()
                 return
             }
@@ -2116,7 +2117,10 @@ open class NpcCombatScript(bot: Bot,
             } else stop()
             return false
         }
-        if (weapon != null && bot.equipment.weapon?.id != weapon) {
+        if (weapon != null && bot.equipment.weapon?.id != weapon &&
+            !(purpose == BotGearPurpose.RANGED &&
+                AmmoDefinition.NO_AMMO_WEAPONS[weapon]?.type == AmmoType.CRYSTAL_ARROW &&
+                AmmoDefinition.NO_AMMO_WEAPONS[bot.equipment.weapon?.id ?: -1]?.type == AmmoType.CRYSTAL_ARROW)) {
             combatConfigured = false
             clearMagic()
             if (chaosTrip && weapon in bot.inventory) return false
@@ -2160,12 +2164,10 @@ open class NpcCombatScript(bot: Bot,
             return combatConfigured
         }
         if (!combatConfigured) clearMagic()
-        if (purpose == BotGearPurpose.RANGED) {
-            val ammo = selected.gear[Equipment.AMMUNITION] ?: weapon
-            if (ammo == null || bot.equipment.computeAmountForId(ammo) == 0) {
-                forceBanking = true
-                return false
-            }
+        val ammo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
+        if (ammo != null && bot.equipment.computeAmountForId(ammo) == 0) {
+            forceBanking = true
+            return false
         }
         // Recheck after level changes as well as equipment changes.
         val allowed = trainingStyles(bot.combat.weapon.typeDef.styles)

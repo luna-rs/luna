@@ -4,6 +4,8 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotSupplySources
 import api.bot.action.CombatLoadout
 import api.bot.action.food.BotFood
+import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.script.BotScript
 import api.predef.*
 import engine.bot.coordinator.skill.PrayerBonePurchases
@@ -17,6 +19,7 @@ import game.skill.prayer.Bone
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.EquipmentDefinition
 import io.luna.game.model.def.WeaponDefinition
+import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotBrain.BotCoordinator
@@ -80,7 +83,16 @@ object BotAimCombat {
                 CombatLoadout(arrayOfNulls(14), CombatSpell.WIND_STRIKE.def)
             } else null
         } else CombatLoadout.find(bot, purpose, trainingSkill = skill)
+        if (loadout == null && skill == SKILL_RANGED) rememberRangedShortage(bot)
         return loadout?.let { CombatCoordinator.aimTrainingScript(bot, skill, purpose, it, duration) }
+    }
+
+    internal fun rememberRangedShortage(bot: Bot, training: Boolean = true) {
+        val skill = SKILL_RANGED.takeIf { training }
+        val ammo = CombatLoadout.missingAmmunition(bot, skill) ?: return
+        val rounds = listOf(Item(ammo, 100))
+        BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 500)
+        if (training) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
     }
 
     private fun combatPurpose(skill: Int): BotGearPurpose? = when (skill) {
@@ -103,7 +115,8 @@ object BotAimCombat {
             !CombatLoadout.hasAllowedStyle(bot, weapon, skill)) return@any false
         when (weapon.type) {
             in CombatLoadout.thrown -> id in AmmoDefinition.NO_AMMO_WEAPONS
-            Weapon.SHORTBOW, Weapon.LONGBOW, Weapon.CROSSBOW -> CombatLoadout.ammunition(bot, id) != null
+            Weapon.SHORTBOW, Weapon.LONGBOW, Weapon.CROSSBOW ->
+                id in AmmoDefinition.NO_AMMO_WEAPONS || CombatLoadout.ammunition(bot, id) != null
             else -> false
         }
     }
