@@ -107,8 +107,23 @@ object DragonCombat {
     internal fun attack(receiver: NpcAttackCombatHookReceiver, metal: Boolean,
                         random: Random = ThreadLocalRandom.current(), elvarg: Boolean = false): CombatAttack<out Npc> = with(receiver) {
         val encounter = encounter(npc, other, metal)
+        // A target touching only a corner is outside melee reach but can still be hit by close dragonfire.
+        if (!metal && !elvarg && encounter.mode == Mode.MELEE && canBreatheAtCorner(npc, other)) {
+            return DragonFireCombatAttack(npc, other)
+        }
         val mode = if (elvarg && encounter.mode == Mode.MELEE && meleePursuitBlocked(npc, other)) Mode.FIRE else encounter.mode
         Attack(npc, other, metal, encounter, mode, random, elvarg)
+    }
+
+    private fun canBreatheAtCorner(npc: Npc, target: Mob): Boolean {
+        val from = npc.position
+        val to = target.position
+        val sourceSize = npc.size()
+        val targetSize = target.size()
+        val xGap = maxOf(to.x - from.x - sourceSize + 1, from.x - to.x - targetSize + 1)
+        val yGap = maxOf(to.y - from.y - sourceSize + 1, from.y - to.y - targetSize + 1)
+        return xGap == 1 && yGap == 1 &&
+            npc.world.collisionManager.reachedLineOfSight(from, to, sourceSize, targetSize, 1)
     }
 
     /**
