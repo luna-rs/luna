@@ -24,7 +24,6 @@ import kotlin.time.Duration.Companion.minutes
  * @author lare96
  */
 internal object CannonAmmoSupply {
-    private const val COINS = 995
     private var Bot.nextCannonRestockAt by Attr.long()
 
     fun canSupplyTraining(bot: Bot, hardwareCost: Int): Boolean =

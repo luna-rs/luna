@@ -1126,8 +1126,10 @@ open class NpcCombatScript(bot: Bot,
             val rounds = listOf(Item(ammo, 100))
             BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 1_000)
             if (trainingGoal != null) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
-            if (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory &&
-                    !handler.banking.withdraw(Item(ammo, 500))) {
+            val carried = bot.equipment.computeAmountForId(ammo) + bot.inventory.computeAmountForId(ammo)
+            val missing = 500 - carried
+            if (missing > 0 && ammo in bot.bank) handler.banking.withdraw(Item(ammo, missing))
+            if (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory) {
                 bot.preferences.addWantedItem(ammo, 1000)
                 stop()
                 return
