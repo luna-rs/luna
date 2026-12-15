@@ -112,3 +112,23 @@ More docs: `docs/DEVELOPMENT.md`, `docs/GETTING_STARTED.md`, `docker/README.md`,
 ## Instructions
 
 It is okay to commit and push directly to master in this specific project. Do not create feature branches for things unless specifically asked to do so.
+
+### Project board
+
+Issues for this repo and its sibling are tracked on the GitHub project "Luna" (https://github.com/users/cbartram/projects/3, columns Backlog, Ready, In progress, In review, Done). When reading and implementing issues from it, move each card across the board as the work goes:
+
+* When you start an issue, move its card to **In progress**.
+* When it is implemented and verified (compiled, tested), move it to **In review**, even if Christian has not committed it yet.
+* Leave the move to **Done** to Christian.
+* Mention the moves in your final message.
+
+```bash
+# list cards with their item ids and status
+gh project item-list 3 --owner cbartram --format json --limit 200 \
+  --jq '.items[] | "\(.id) | \(.status) | \(.content.repository)#\(.content.number) | \(.title)"'
+# move one card: pass its item id and the option id of the new column
+gh project item-edit --project-id PVT_kwHOAB5NJc4BvfG1 --field-id PVTSSF_lAHOAB5NJc4BvfG1zhtfIZI \
+  --id <item id> --single-select-option-id <option id>
+```
+
+Status option ids: Backlog `f75ad846`, Ready `61e4505c`, In progress `47fc9ee4`, In review `df73e18b`, Done `98236657`.
