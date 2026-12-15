@@ -69,11 +69,6 @@ internal object PlayerRuneRunning : BotChatHandler {
             else -> true
         }
 
-    fun friendAdded(player: Player, friend: Player) {
-        val script = byBot[friend.usernameHash] ?: return
-        if (script.bot === friend && script.player === player) script.friendAdded()
-    }
-
     fun reply(player: Player, recipient: Player, text: String) {
         val script = byBot[recipient.usernameHash] ?: return
         if (script.bot === recipient && script.player === player) script.reply(text)

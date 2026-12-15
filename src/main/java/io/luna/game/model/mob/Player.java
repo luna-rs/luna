@@ -80,6 +80,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Represents a player-controlled mob (human client or {@link Bot}) within the game world.
@@ -92,6 +94,13 @@ public class Player extends Mob {
      * Asynchronous logger used for player-specific events and errors.
      */
     private static final Logger logger = LogManager.getLogger();
+
+    /**
+     * The desktop client remembers recent private message IDs across logins.
+     * Share the sequence across sessions and start at a random nonzero ID on server startup.
+     */
+    private static final AtomicInteger privateMessageIds =
+            new AtomicInteger(ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE));
 
     /**
      * Repository of local mobs visible to this player for update processing.
@@ -212,11 +221,6 @@ public class Player extends Mob {
      * The current dialogue queue, or {@code null} if none is active.
      */
     private DialogueQueue dialogues;
-
-    /**
-     * Local counter used to assign unique private message ids for this player.
-     */
-    private int privateMsgCounter = 1;
 
     /**
      * The friend list, stored as username hashes.
@@ -1453,7 +1457,7 @@ public class Player extends Mob {
      * @return A new private message identifier.
      */
     public int newPrivateMessageId() {
-        return privateMsgCounter++;
+        return privateMessageIds.getAndUpdate(id -> id == Integer.MAX_VALUE ? 1 : id + 1);
     }
 
     /**

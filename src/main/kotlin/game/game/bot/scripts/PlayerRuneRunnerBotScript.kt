@@ -37,9 +37,8 @@ import kotlin.time.Duration.Companion.seconds
 internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private val altar: Altar) : BotScript(bot) {
     private companion object {
         val GREETINGS = listOf("Yo", "Hey", "Sup", "Hi", "Howdy", "Yoooo", "Lol", "Hiii", "Heyyy")
-        val TAGS = listOf("no", "nah", "nahh", "not", "nott", "nope", "naa", "na")
-        const val ADD_AND_REPLY = "Please add me as a friend and respond yes or no. I'll wait 30 seconds."
-        const val REPLY_PROMPT = "Please respond yes or no. I'll wait 30 seconds."
+        const val ADD_AND_REPLY = "Add me, then PM yes or no. I'll wait 30 seconds."
+        const val REPLY_PROMPT = "PM yes or no. I'll wait 30 seconds."
         const val EXPIRED = "My offer expired. Ask at the marketplace again for another runner."
         const val REMOVED = "You removed me as a friend, so I'll assume you don't need my services anymore."
     }
@@ -49,7 +48,6 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
     private val accessItem = supplies.ownedAccessItem()
     private val inside = accessItem != null
     private val fee = bot.personality.let { PlayerRuneRunningTerms.quote(altar, it.kindness, it.intelligence, inside) }
-    private var waitingForFriend = false
     private var waitingForReply = false
     private var addedAsFriend = false
     private var answer: Boolean? = null
@@ -64,34 +62,43 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
     override fun allowsLoot(item: GroundItem): Boolean = false
 
     override suspend fun init(resumed: Boolean): Boolean {
-        if (resumed || shouldEnd()) return true
+        if (resumed || shouldEnd() || !readyAfterReplyDelay()) return true
         addedAsFriend = isFriend()
-        if (canQuote() && !sendQuote()) return true
-        if (!waitingForReply) {
-            val message = "If you would like me to be a rune runner for you at $altarName altar, please add me as a friend."
+        if (!canQuote()) {
+            val message = if (addedAsFriend) "I can run essence for you at $altarName altar."
+                else "Add me for $altarName altar runs."
             val privacy = if (player.privacyOptions.privateChat == PrivacyMode.OFF) {
                 " Set Private chat to Friends or On."
             } else ""
             if (!BotDirectedNotices.white(bot, player, "$message$privacy I'll wait 30 seconds.")) return true
-        }
-        if (!addedAsFriend || !waitingForReply) {
-            waitingForFriend = true
-            if (!waitFor(30.seconds) { shouldEnd() || readyForReply() }) {
+            if (!waitFor(30.seconds) { shouldEnd() || canQuote() }) {
                 expireOffer()
                 return true
             }
-            waitingForFriend = false
+            if (shouldEnd() || !readyAfterReplyDelay() || !canQuote()) return true
+            addedAsFriend = isFriend()
         }
-        if (shouldEnd()) return true
+        if (!sendQuote()) return true
+        if (!addedAsFriend) {
+            if (!waitFor(30.seconds) { shouldEnd() || isFriend() }) {
+                expireOffer()
+                return true
+            }
+            if (shouldEnd()) return true
+            addedAsFriend = isFriend()
+            if (!addedAsFriend) return true
+        }
         waitFor(30.seconds) { shouldEnd() || answer != null }
+        waitingForReply = false
         if (shouldEnd()) return true
         if (answer != true) {
             expireOffer()
             return true
         }
+        if (!readyAfterReplyDelay()) return true
 
         val meetingSpot = if (inside) "inside" else "outside"
-        val confirmation = "I'll get my supplies and meet you $meetingSpot the $altarName altar."
+        val confirmation = "I'll get supplies. Meet me $meetingSpot the $altarName altar."
         if (!privateMessage(confirmation)) BotDirectedNotices.white(bot, player, confirmation)
 
         return !supplies.prepare(accessItem, acquire = true, canContinue = { !shouldEnd() })
@@ -141,31 +148,20 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
         return shouldEnd() || !supplies.nextLoad()
     }
 
-    fun friendAdded() {
-        if (!waitingForFriend || shouldEnd()) return
-        addedAsFriend = true
-        if (!waitingForReply) {
-            if (canQuote()) sendQuote()
-        } else if (answer == null) {
-            BotDirectedNotices.white(bot, player, REPLY_PROMPT)
-        }
-    }
-
-    private fun readyForReply(): Boolean {
-        if (!waitingForReply && canQuote()) sendQuote()
-        return addedAsFriend && waitingForReply
+    private suspend fun readyAfterReplyDelay(): Boolean {
+        delay(2.seconds, 4.seconds)
+        return !shouldEnd()
     }
 
     private fun sendQuote(): Boolean {
-        val question = "${GREETINGS.random()}, you need a runner at $altarName altar or ${TAGS.random()}?"
-        if (!privateMessage("$question I charge ${fee}gp per run.")) return false
+        val quote = "${GREETINGS.random()}, $altarName altar runs for $fee gp each."
+        if (!privateMessage(quote)) return false
         waitingForReply = true
         BotDirectedNotices.white(bot, player, if (addedAsFriend) REPLY_PROMPT else ADD_AND_REPLY)
         return true
     }
 
     private fun expireOffer() {
-        waitingForFriend = false
         waitingForReply = false
         PlayerRuneRunning.penalize(this)
         BotDirectedNotices.white(bot, player, EXPIRED)
