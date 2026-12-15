@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.Spliterator;
 import java.util.Spliterators;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -83,9 +84,9 @@ public final class ChunkManager implements Iterable<ChunkRepository> {
     private final Set<ChunkRepository> updated = new HashSet<>();
 
     /**
-     * The world instance.
+     * Factory for loading repositories for this world.
      */
-    private final World world;
+    private final Function<Chunk, ChunkRepository> repositoryFactory;
 
     /**
      * Creates a new {@link ChunkManager}.
@@ -93,7 +94,7 @@ public final class ChunkManager implements Iterable<ChunkRepository> {
      * @param world The world instance.
      */
     public ChunkManager(World world) {
-        this.world = world;
+        repositoryFactory = chunk -> new ChunkRepository(world, chunk);
     }
 
     @Override
@@ -115,7 +116,7 @@ public final class ChunkManager implements Iterable<ChunkRepository> {
      * @return The existing or newly created repository.
      */
     public ChunkRepository load(Chunk chunk) {
-        return repositories.computeIfAbsent(chunk, key -> new ChunkRepository(world, key));
+        return repositories.computeIfAbsent(chunk, repositoryFactory);
     }
 
     /**
