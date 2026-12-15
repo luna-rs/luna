@@ -6,7 +6,6 @@ import api.attr.setValue
 import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotTradeItem
 import api.bot.action.trading.BotTradeIntentions
-import api.bot.action.trading.BotTradePurpose
 import api.bot.script.BotScript.ActionSafety
 import api.predef.ext.totalItemAmount
 import engine.controllers.Controllers.inWilderness
@@ -91,7 +90,7 @@ internal object CannonAmmoSupply {
     }
 
     private fun fundedTarget(bot: Bot, target: Int, price: Long): Int {
-        val purse = (bot.totalItemAmount(COINS) * BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)).toLong()
+        val purse = BotCashBudget.optionalCoins(bot)
         return minOf(target.toLong(), bot.totalItemAmount(CANNONBALL) + purse / price).toInt()
     }
 

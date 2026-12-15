@@ -9,6 +9,7 @@ import api.bot.isRealBot
 import api.bot.script.DynamicBotScript
 import api.bot.webwalk.plan.BankAccess
 import api.bot.zone.SubZone
+import api.predef.SKILL_RANGED
 import api.predef.rand
 import api.predef.ext.get
 import api.predef.ext.totalItemAmount
@@ -49,8 +50,10 @@ internal class BuyCannonBotScript private constructor(bot: Bot) : DynamicBotScri
                     bot.actionHandler.shop.shopDistance(shop) != null
             } == true
             if (!hardware && !needsAmmo(bot)) return null
+            val pursuing = hardware && (missing.size < CannonStage.PARTS.size ||
+                bot.memory.goals.aimSkill() == SKILL_RANGED)
             return BuyCannonBotScript(bot).takeIf {
-                rand(selectionChance(bot.personality.intelligence, bot.personality.dexterity))
+                pursuing || rand(selectionChance(bot.personality.intelligence, bot.personality.dexterity))
             }
         }
 
@@ -90,25 +93,31 @@ internal class BuyCannonBotScript private constructor(bot: Bot) : DynamicBotScri
         private fun missingParts(bot: Bot) = CannonStage.PARTS.filter { bot.totalItemAmount(it) == 0 }
 
         private fun needsAmmo(bot: Bot): Boolean =
-            missingParts(bot).size < CannonStage.PARTS.size &&
+            missingParts(bot).isEmpty() &&
                 bot.totalItemAmount(DwarfMulticannon.CANNONBALL) < CannonBotSupport.RESTOCK_BELOW &&
                 CannonAmmoSupply.canTry(bot, CannonBotSupport.ammoTarget(bot))
 
-        private fun coins(bot: Bot): Long = bot.bank.computeNonDynamicAmountForId(COINS).toLong() +
-            bot.inventory.computeNonDynamicAmountForId(COINS)
-
         private fun canBuySet(bot: Bot) =
-            missingParts(bot).size == CannonStage.PARTS.size && coins(bot) >= DwarfMulticannon.SET_PRICE
+            canBuySet(missingParts(bot).size, BotCashBudget.optionalCoins(bot))
 
-        private fun affordableParts(bot: Bot, shop: Shop): Map<Int, Int> = buildMap {
-            var remaining = coins(bot)
-            for (id in missingParts(bot)) {
-                val cost = shop.computeBuyValue(id, 1).orElse(0)
-                if (cost.toLong() !in 1L..remaining) continue
-                put(id, cost)
-                remaining -= cost
+        internal fun canBuySet(missingCount: Int, spendableCoins: Long): Boolean =
+            missingCount == CannonStage.PARTS.size && spendableCoins >= DwarfMulticannon.SET_PRICE
+
+        private fun affordableParts(bot: Bot, shop: Shop): Map<Int, Int> =
+            affordableParts(missingParts(bot), BotCashBudget.optionalCoins(bot)) { id ->
+                shop.computeBuyValue(id, 1).orElse(0)
             }
-        }
+
+        internal fun affordableParts(missing: List<Int>, spendableCoins: Long, quote: (Int) -> Int): Map<Int, Int> =
+            buildMap {
+                var remaining = spendableCoins
+                for (id in missing) {
+                    val cost = quote(id)
+                    if (cost.toLong() !in 1L..remaining) continue
+                    put(id, cost)
+                    remaining -= cost
+                }
+            }
     }
 
     override suspend fun run(): Boolean {

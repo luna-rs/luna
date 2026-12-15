@@ -1,5 +1,6 @@
 package game.content.dwarfMulticannon
 
+import api.bot.action.trading.BotCashBudget
 import api.predef.*
 import api.shop.dsl.ShopHandler
 import game.content.dwarfCannon.DwarfCannon
@@ -17,6 +18,7 @@ import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.item.shop.RestockPolicy
 import io.luna.game.model.item.shop.ShopInterface
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 import io.luna.game.model.mob.dialogue.Expression
 
@@ -60,7 +62,8 @@ fun buyCannon(plr: Player) {
         // The ANGRY animations are a shifty look.
         .npc(NULODION, Expression.ANGRY,"Ok then, but keep it quiet...", "This thing is top secret!")
         .then {
-            if (plr.inventory.computeAmountForId(COINS) < SET_PRICE) {
+            if (plr.inventory.computeAmountForId(COINS) < SET_PRICE ||
+                (plr is Bot && BotCashBudget.optionalCoins(plr) < SET_PRICE)) {
                 plr.newDialogue()
                     .player(Expression.SAD, "Oops, I don't have enough money.")
                     .npc(NULODION, "Sorry, I can't go any lower than that.")
