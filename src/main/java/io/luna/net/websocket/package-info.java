@@ -54,7 +54,7 @@
  *   "bind_address": "127.0.0.1",
  *   "port": 43595,
  *   "path": "/game",
- *   "allowed_origins": ["https://play.example.com"],
+ *   "allowed_origins": ["https://luna-rs.github.io"],
  *   "trusted_proxy_addresses": ["127.0.0.1"],
  *   "forwarded_ip_header": "CF-Connecting-IP"
  * }
