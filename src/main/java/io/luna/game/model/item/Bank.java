@@ -6,17 +6,24 @@ import com.google.common.collect.Multiset;
 import com.google.common.collect.Multiset.Entry;
 import engine.bot.gear.BotItemTracker;
 import io.luna.game.model.def.ItemDefinition;
-import io.luna.game.model.item.RefreshListener.PlayerRefreshListener;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.overlay.InventoryOverlayInterface;
 import io.luna.game.model.mob.overlay.StandardInterface;
 import io.luna.game.model.mob.varp.PersistentVarp;
+import io.luna.net.msg.out.WidgetIndexedItemsMessageWriter;
 import io.luna.net.msg.out.WidgetItemsMessageWriter;
 import io.luna.net.msg.out.WidgetTextMessageWriter;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.OptionalInt;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
 /**
@@ -36,12 +43,129 @@ import java.util.function.Predicate;
  *     a valid noted id.</li>
  * </ul>
  * <p>
- * <b>UI updates:</b> The bank and inventory are refreshed when opening and when the underlying container changes via
- * {@link PlayerRefreshListener}.
+ * <b>UI updates:</b> The bank and inventory are refreshed when opening and when the underlying container changes.
+ * <p>
+ * <b>Tabs and placeholders:</b> Every slot from the first up to the last used one holds an entry: an item, or a
+ * placeholder that keeps a withdrawn item's slot. Entries have no gaps between them; a removal that empties a slot
+ * moves the entries after it up, as in the newer game, unless a withdrawal leaves a placeholder there. Tabs 1 to 9 are
+ * runs of entries from the first slot on, one after the other, and the entries after the last tab are in no tab (the
+ * main tab shows every entry). Placeholders count towards the bank's capacity, are refilled by a deposit of their
+ * item, and are not items: every item query of {@link ItemContainer} ignores them. The client reads the tab layout
+ * from {@link #LAYOUT_WIDGET} and shows a tab by picking its slots out of the whole bank, so every message keeps using
+ * real bank slots.
  *
  * @author lare96
  */
 public final class Bank extends ItemContainer {
+
+    /**
+     * The number of slots in a bank.
+     */
+    public static final int CAPACITY = 352;
+
+    /**
+     * The most tabs a bank can have besides the main tab, as in the newer game.
+     */
+    public static final int MAX_TABS = 9;
+
+    /**
+     * The item container the client reads the tab layout from. No cache interface has it, so it is only sent to clients
+     * that said they draw bank tabs ({@link #setLayoutClient()}). Slots 0 to 8 hold the size of tabs 1 to 9 as their
+     * amount, slot 9 holds 1 while withdrawals leave placeholders, and slot 10 the tab the player looks at, which
+     * changes when tabs close and the ones after them move down.
+     */
+    public static final int LAYOUT_WIDGET = 20048;
+
+    /**
+     * An arrange message for the bank whose target slot is this or above moves the dragged entry to a tab instead: this
+     * plus 0 is the main tab, plus 1 to 9 a tab, and plus {@link #NEW_TAB} a new tab. A target of this plus
+     * {@link #RELEASE_TARGET} releases the placeholder in the source slot. A source slot of this plus a tab with a target
+     * of exactly this moves the whole tab to the main tab.
+     */
+    public static final int TAB_TARGET = 1000;
+
+    /**
+     * The tab number of a drag onto the new tab slot, see {@link #TAB_TARGET}.
+     */
+    public static final int NEW_TAB = 10;
+
+    /**
+     * The target of a placeholder's "Release" option, see {@link #TAB_TARGET}. It is not a withdrawal, so a withdrawal
+     * click that arrives after its slot turned into a placeholder never releases it.
+     */
+    public static final int RELEASE_TARGET = 11;
+
+    /**
+     * One entry of the bank layout while it is changed: an item, or a placeholder, and its tab (0 for none).
+     */
+    private static final class LayoutEntry {
+        private Item item;
+        private int placeholder;
+        private int tab;
+
+        private LayoutEntry(Item item, int placeholder, int tab) {
+            this.item = item;
+            this.placeholder = placeholder;
+            this.tab = tab;
+        }
+    }
+
+    /**
+     * Sends the bank's slot changes to the client while the bank is open, with placeholders shown as their item with an
+     * amount of 0, followed by the tab layout when it changed.
+     */
+    private final class BankRefresh implements ItemContainerListener {
+
+        /**
+         * The slots changed since the last message.
+         */
+        private final BitSet dirty = new BitSet(CAPACITY);
+
+        @Override
+        public void onSingleUpdate(int index, ItemContainer items, Item oldItem, Item newItem) {
+            dirty.set(index);
+            flush();
+        }
+
+        @Override
+        public void onBulkUpdate(int index, ItemContainer items, Item oldItem, Item newItem) {
+            dirty.set(index);
+        }
+
+        @Override
+        public void onBulkUpdateCompleted(ItemContainer items) {
+            flush();
+        }
+
+        @Override
+        public void onCapacityExceeded(ItemContainer items) {
+            player.sendMessage("You do not have enough bank space to deposit that.");
+        }
+
+        /**
+         * Marks a slot whose placeholder changed, which fires no container event of its own.
+         */
+        private void mark(int index) {
+            dirty.set(index);
+        }
+
+        private void flush() {
+            if (!isOpen()) {
+                // opening sends the whole bank
+                dirty.clear();
+                return;
+            }
+            if (!dirty.isEmpty()) {
+                List<IndexedItem> updates = new ArrayList<>(dirty.cardinality());
+                for (int index = dirty.nextSetBit(0); index >= 0; index = dirty.nextSetBit(index + 1)) {
+                    updates.add(displayItem(index));
+                }
+                dirty.clear();
+                player.queue(new WidgetIndexedItemsMessageWriter(getPrimaryWidget(), updates));
+            }
+            sendLayout(false);
+        }
+    }
 
     /**
      * The overlay interface shown when the player opens the bank.
@@ -190,33 +314,134 @@ public final class Bank extends ItemContainer {
     private final BankInterface bankInterface = new BankInterface();
 
     /**
+     * Keeps the bank interface in sync when the container changes.
+     */
+    private final BankRefresh refresh = new BankRefresh();
+
+    /**
+     * The item id of the placeholder in each slot, or -1. A slot that holds an item holds no placeholder.
+     */
+    private final int[] placeholders = new int[CAPACITY];
+
+    /**
+     * The number of placeholders, which count towards the bank's capacity.
+     */
+    private int placeholderCount;
+
+    /**
+     * The number of entries in each of tabs 1 to 9. The tabs in use come first, so the first 0 ends them.
+     */
+    private final int[] tabSizes = new int[MAX_TABS];
+
+    /**
+     * Whether a withdrawal that takes the whole stack leaves a placeholder.
+     */
+    private boolean placeholdersEnabled;
+
+    /**
+     * The tab the player looks at, where new items go while the bank is open (0 for the main tab). Not saved.
+     */
+    private int viewTab;
+
+    /**
+     * Whether the player's client draws bank tabs, and so reads {@link #LAYOUT_WIDGET}. Not saved.
+     */
+    private boolean layoutClient;
+
+    /**
+     * The tab layout last sent to the client, or {@code null} to send it again.
+     */
+    private int[] sentLayout;
+
+    /**
+     * Set while a withdrawal removes its items, so a slot it empties keeps a placeholder.
+     */
+    private boolean leavePlaceholders;
+
+    /**
      * Creates a new {@link Bank}.
      *
      * @param player The owning player.
      */
     public Bank(Player player) {
-        super(352, StackPolicy.ALWAYS, 5382);
+        super(CAPACITY, StackPolicy.ALWAYS, 5382);
         this.player = player;
         inventory = player.getInventory();
-
-        /*
-         * Keeps the bank interface and inventory overlay in sync when the container changes.
-         */
-        setListeners(new PlayerRefreshListener(
-                player,
-                bankInterface,
-                "You do not have enough bank space to deposit that."
-        ), new BotItemTracker(player));
+        Arrays.fill(placeholders, -1);
+        setListeners(refresh, new BotItemTracker(player));
     }
 
+    /**
+     * Adds an item. One that stacks with an item in the bank joins that stack. Otherwise it fills its placeholder, or
+     * becomes a new entry: at the end of the tab the player looks at while the bank is open, or at the end of the
+     * bank. {@code preferredIndex} is ignored, as it always was for the bank's stacks.
+     */
     @Override
     public boolean add(int preferredIndex, Item item) {
-        return super.add(preferredIndex, toUnnoted(item));
+        Item unnoted = toUnnoted(item);
+        if (!unnoted.isDynamic() && stackIndex(unnoted.getId()) != -1) {
+            return super.add(preferredIndex, unnoted);
+        }
+        // dynamic items never stack, so each one takes its own entry
+        int copies = unnoted.isDynamic() ? unnoted.getAmount() : 1;
+        int placed = 0;
+        startBulkUpdate();
+        try {
+            List<LayoutEntry> entries = entries();
+            while (placed < copies && place(entries, unnoted.isDynamic() ? unnoted.withAmount(1) : unnoted)) {
+                placed++;
+            }
+            if (placed > 0) {
+                commit(entries);
+            }
+        } finally {
+            finishBulkUpdate();
+        }
+        if (placed == 0 && copies > 0) {
+            onCapacityExceeded();
+            return false;
+        }
+        return true;
     }
 
     @Override
     public boolean remove(int preferredIndex, Item item) {
-        return super.remove(preferredIndex, toUnnoted(item));
+        Item unnoted = toUnnoted(item);
+        return settleAfter(() -> super.remove(preferredIndex, unnoted));
+    }
+
+    @Override
+    public boolean removeFromIndex(int index, Item item) {
+        return settleAfter(() -> super.removeFromIndex(index, item));
+    }
+
+    /**
+     * Closes the gaps between entries, keeping placeholders and tabs.
+     */
+    @Override
+    public void clearSpaces() {
+        normalize();
+    }
+
+    /**
+     * The free slots: slots that hold neither an item nor a placeholder.
+     */
+    @Override
+    public int computeRemainingSize() {
+        return Math.max(0, super.computeRemainingSize() - placeholderCount);
+    }
+
+    /**
+     * The slots {@code item} needs. An item with a placeholder and no stack fills the placeholder, so it needs none.
+     */
+    @Override
+    public int computeSpaceFor(Item item) {
+        Item unnoted = toUnnoted(item);
+        if (!unnoted.isDynamic() && stackIndex(unnoted.getId()) == -1 && placeholderIndex(unnoted.getId()) != -1) {
+            return 0;
+        }
+        // the bank stores items unnoted, so a noted item joins the unnoted stack
+        return super.computeSpaceFor(unnoted);
     }
 
     /**
@@ -225,11 +450,11 @@ public final class Bank extends ItemContainer {
      * This method temporarily stops container event dispatch while it prepares the UI state, then restarts events.
      * The open sequence:
      * <ul>
-     *     <li>resets withdraw-as-note varp to "item"</li>
-     *     <li>clears placeholder spaces</li>
+     *     <li>resets withdraw-as-note varp to "item" and the viewed tab to the main tab</li>
+     *     <li>closes the gaps between entries</li>
      *     <li>renders inventory as a secondary widget on the bank interface</li>
      *     <li>refreshes both inventory overlay and bank item grid</li>
-     *     <li>opens the overlay</li>
+     *     <li>opens the overlay, then sends the tab layout to a client that draws tabs</li>
      * </ul>
      * Nothing opens if the player fails the open check set by {@link #setOpenCheck(Predicate)}.
      */
@@ -239,15 +464,18 @@ public final class Bank extends ItemContainer {
             try {
                 player.getVarpManager().setAndSendValue(PersistentVarp.WITHDRAW_AS_NOTE, 0);
 
-                clearSpaces();
+                viewTab = 0;
+                normalize();
                 inventory.setSecondaryWidget(5064);
                 inventory.updateSecondaryWidget(player);
-                updatePrimaryWidget(player);
+                player.queue(new WidgetItemsMessageWriter(getPrimaryWidget(), displayItems()));
+                refresh.dirty.clear();
 
                 player.getOverlays().open(bankInterface);
             } finally {
                 startEvents();
             }
+            sendLayout(true);
         }
     }
 
@@ -394,8 +622,14 @@ public final class Bank extends ItemContainer {
      * @return {@code true} if the withdrawal succeeded.
      */
     public boolean withdraw(int bankIndex, int amount) {
+        if (bankIndex < 0 || bankIndex >= capacity()) {
+            return false;
+        }
         Item item = get(bankIndex);
-        if (item == null || amount < 1) {
+        if (item == null) {
+            return false;
+        }
+        if (amount < 1) {
             return false;
         }
 
@@ -433,10 +667,595 @@ public final class Bank extends ItemContainer {
         }
 
         item = item.withAmount(amount);
-        if (remove(bankIndex, item)) {
+        boolean removed;
+        leavePlaceholders = placeholdersEnabled;
+        try {
+            removed = remove(bankIndex, item);
+        } finally {
+            leavePlaceholders = false;
+        }
+        if (removed) {
             return inventory.add(withdrawnItem);
         }
         return false;
+    }
+
+    /**
+     * Rearranges two entries, as dragging one onto the other does. Insert mode moves the dragged entry into the target
+     * slot and into the target's tab, shifting the entries between; swap mode swaps the two, which keep the tabs of
+     * their slots. A target of {@link #TAB_TARGET} or above moves the entry to a tab instead.
+     *
+     * @param fromIndex The dragged slot, or {@link #TAB_TARGET} plus a tab to move the whole tab to the main tab.
+     * @param toIndex The slot it was dropped on, or {@link #TAB_TARGET} plus a tab.
+     * @param insert {@code true} for insert mode, {@code false} for swap mode.
+     * @return {@code true} if anything moved.
+     */
+    public boolean arrange(int fromIndex, int toIndex, boolean insert) {
+        if (fromIndex >= TAB_TARGET) {
+            return toIndex == TAB_TARGET && collapseTab(fromIndex - TAB_TARGET);
+        }
+        if (toIndex == TAB_TARGET + RELEASE_TARGET) {
+            return releasePlaceholder(fromIndex);
+        }
+        if (toIndex >= TAB_TARGET) {
+            return moveToTab(fromIndex, toIndex - TAB_TARGET);
+        }
+        normalize();
+        List<LayoutEntry> entries = entries();
+        if (fromIndex < 0 || toIndex < 0 || fromIndex >= entries.size() || toIndex >= entries.size()
+                || fromIndex == toIndex) {
+            // the client already moved the item on its side, for example into an empty slot; show it the bank again
+            resend(fromIndex, toIndex);
+            return false;
+        }
+        if (insert) {
+            LayoutEntry moved = entries.remove(fromIndex);
+            moved.tab = entries.get(toIndex > fromIndex ? toIndex - 1 : toIndex).tab;
+            entries.add(toIndex, moved);
+        } else {
+            LayoutEntry first = entries.get(fromIndex);
+            LayoutEntry second = entries.get(toIndex);
+            int tab = first.tab;
+            first.tab = second.tab;
+            second.tab = tab;
+            entries.set(fromIndex, second);
+            entries.set(toIndex, first);
+        }
+        change(entries);
+        return true;
+    }
+
+    /**
+     * Moves an entry to the end of a tab, as dropping it on the tab does. Tabs left empty close, and the tabs after them
+     * move down.
+     *
+     * @param index The entry's slot.
+     * @param tab 0 for the main tab (no tab), 1 to 9 for a tab, or {@link #NEW_TAB} for a new tab after the last one.
+     * @return {@code true} if the entry moved.
+     */
+    public boolean moveToTab(int index, int tab) {
+        normalize();
+        List<LayoutEntry> entries = entries();
+        int tabs = tabCount();
+        if (index < 0 || index >= entries.size() || tab < 0 || tab > NEW_TAB || tab != NEW_TAB && tab > tabs) {
+            return false;
+        }
+        if (tab == NEW_TAB) {
+            if (tabs == MAX_TABS) {
+                player.sendMessage("You cannot have more than " + MAX_TABS + " bank tabs.");
+                return false;
+            }
+            tab = tabs + 1;
+        }
+        LayoutEntry moved = entries.get(index);
+        if (moved.tab == tab) {
+            return false;
+        }
+        entries.remove(index);
+        moved.tab = tab;
+        entries.add(endOf(entries, tab), moved);
+        change(entries);
+        return true;
+    }
+
+    /**
+     * Moves every entry of a tab to the main tab, where they come first, and closes the tab.
+     *
+     * @param tab The tab, 1 to 9.
+     * @return {@code true} if the tab existed.
+     */
+    public boolean collapseTab(int tab) {
+        if (tab < 1 || tab > tabCount()) {
+            return false;
+        }
+        normalize();
+        List<LayoutEntry> entries = entries();
+        for (LayoutEntry entry : entries) {
+            if (entry.tab == tab) {
+                entry.tab = 0;
+            }
+        }
+        change(entries);
+        return true;
+    }
+
+    /**
+     * Finds the slot a click on a slot was meant for: the slot itself while it still shows {@code itemId}, or else the
+     * bank's one stack or placeholder of that item, which a removal since the click may have moved up. Dynamic items
+     * are only found in their own slot.
+     *
+     * @param index The slot the client sent.
+     * @param itemId The item the client showed in it.
+     * @return The slot, or -1 if the item is gone.
+     */
+    public int slotOf(int index, int itemId) {
+        if (index >= 0 && index < capacity()) {
+            Item item = get(index);
+            if ((item != null ? item.getId() : placeholders[index]) == itemId) {
+                return index;
+            }
+        }
+        int stack = stackIndex(itemId);
+        return stack != -1 ? stack : placeholderIndex(itemId);
+    }
+
+    /**
+     * Removes every item and placeholder, and so every tab.
+     */
+    public void empty() {
+        startBulkUpdate();
+        try {
+            clear();
+            releasePlaceholders();
+            normalize();
+        } finally {
+            finishBulkUpdate();
+        }
+    }
+
+    /**
+     * Removes the placeholder in a slot, closing its gap.
+     *
+     * @param index The slot.
+     * @return {@code true} if the slot held a placeholder.
+     */
+    public boolean releasePlaceholder(int index) {
+        if (!isPlaceholder(index)) {
+            return false;
+        }
+        placeholders[index] = -1;
+        refresh.mark(index);
+        normalize();
+        return true;
+    }
+
+    /**
+     * Removes every placeholder.
+     *
+     * @return The number removed.
+     */
+    public int releasePlaceholders() {
+        int released = 0;
+        for (int index = 0; index < capacity(); index++) {
+            if (placeholders[index] != -1) {
+                placeholders[index] = -1;
+                refresh.mark(index);
+                released++;
+            }
+        }
+        if (released > 0) {
+            normalize();
+        }
+        return released;
+    }
+
+    /**
+     * Turns placeholders on or off. Turning them off keeps the placeholders already in the bank.
+     */
+    public void togglePlaceholders() {
+        placeholdersEnabled = !placeholdersEnabled;
+        sendLayout(false);
+    }
+
+    /**
+     * @return {@code true} if a withdrawal of a whole stack leaves a placeholder.
+     */
+    public boolean isPlaceholdersEnabled() {
+        return placeholdersEnabled;
+    }
+
+    /**
+     * @param index A slot.
+     * @return {@code true} if the slot holds a placeholder.
+     */
+    public boolean isPlaceholder(int index) {
+        return index >= 0 && index < capacity() && get(index) == null && placeholders[index] != -1;
+    }
+
+    /**
+     * @param index A slot.
+     * @return The item id of the placeholder in the slot, or -1.
+     */
+    public int placeholderId(int index) {
+        return isPlaceholder(index) ? placeholders[index] : -1;
+    }
+
+    /**
+     * @return The number of placeholders.
+     */
+    public int placeholderCount() {
+        return placeholderCount;
+    }
+
+    /**
+     * @return The number of tabs besides the main tab.
+     */
+    public int tabCount() {
+        int tabs = 0;
+        while (tabs < MAX_TABS && tabSizes[tabs] > 0) {
+            tabs++;
+        }
+        return tabs;
+    }
+
+    /**
+     * @param tab A tab, 1 to 9.
+     * @return The number of entries in it.
+     */
+    public int tabSize(int tab) {
+        return tab >= 1 && tab <= MAX_TABS ? tabSizes[tab - 1] : 0;
+    }
+
+    /**
+     * @param index A slot.
+     * @return The tab the slot belongs to, or 0 for the main tab.
+     */
+    public int tabOf(int index) {
+        int end = 0;
+        for (int tab = 1; tab <= MAX_TABS; tab++) {
+            end += tabSizes[tab - 1];
+            if (index < end) {
+                return tab;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Sets the tab the player looks at, where new items go while the bank is open.
+     *
+     * @param tab 0 for the main tab, or 1 to 9. A tab that does not exist selects the main tab.
+     */
+    public void setViewTab(int tab) {
+        viewTab = tab >= 1 && tab <= tabCount() ? tab : 0;
+        sendLayout(false);
+    }
+
+    /**
+     * @return The tab the player looks at, 0 for the main tab.
+     */
+    public int getViewTab() {
+        return viewTab;
+    }
+
+    /**
+     * Records that the player's client draws bank tabs, and sends it the layout if the bank is open.
+     */
+    public void setLayoutClient() {
+        layoutClient = true;
+        sendLayout(true);
+    }
+
+    /**
+     * @return The size of each tab in use, for saving, or {@code null} when there are none.
+     */
+    public int[] saveTabs() {
+        int tabs = tabCount();
+        return tabs == 0 ? null : Arrays.copyOf(tabSizes, tabs);
+    }
+
+    /**
+     * @return The slot and item id of each placeholder, for saving, or {@code null} when there are none.
+     */
+    public int[][] savePlaceholders() {
+        if (placeholderCount == 0) {
+            return null;
+        }
+        List<int[]> saved = new ArrayList<>(placeholderCount);
+        for (int index = 0; index < capacity(); index++) {
+            if (isPlaceholder(index)) {
+                saved.add(new int[]{index, placeholders[index]});
+            }
+        }
+        return saved.toArray(new int[0][]);
+    }
+
+    /**
+     * Restores the tabs and placeholders saved with {@link #saveTabs()} and {@link #savePlaceholders()}, after the items
+     * were loaded. Saves from before tabs and placeholders pass {@code null} and keep the bank as it was.
+     *
+     * @param tabs The size of each tab, or {@code null}.
+     * @param savedPlaceholders The slot and item id of each placeholder, or {@code null}.
+     * @param enabled Whether withdrawals leave placeholders.
+     */
+    public void loadLayout(int[] tabs, int[][] savedPlaceholders, boolean enabled) {
+        placeholdersEnabled = enabled;
+        Arrays.fill(tabSizes, 0);
+        Arrays.fill(placeholders, -1);
+        if (tabs == null && savedPlaceholders == null) {
+            placeholderCount = 0;
+            return;
+        }
+        if (tabs != null) {
+            for (int tab = 0; tab < Math.min(tabs.length, MAX_TABS); tab++) {
+                tabSizes[tab] = Math.max(0, tabs[tab]);
+            }
+        }
+        if (savedPlaceholders != null) {
+            for (int[] saved : savedPlaceholders) {
+                if (saved != null && saved.length >= 2 && saved[0] >= 0 && saved[0] < capacity()
+                        && get(saved[0]) == null && ItemDefinition.isIdValid(saved[1])) {
+                    placeholders[saved[0]] = saved[1];
+                }
+            }
+        }
+        boolean firing = isFiringEvents();
+        stopEvents();
+        try {
+            commit(entries());
+        } finally {
+            if (firing) {
+                startEvents();
+            }
+        }
+    }
+
+    /**
+     * Closes the gaps between entries, drops placeholders whose item is back in the bank, and closes empty tabs.
+     */
+    private void normalize() {
+        startBulkUpdate();
+        try {
+            commit(entries());
+        } finally {
+            finishBulkUpdate();
+        }
+    }
+
+    /**
+     * Runs a change that may empty slots, then leaves placeholders in them during a withdrawal and closes the gaps.
+     */
+    private boolean settleAfter(BooleanSupplier change) {
+        Item[] before = toArray();
+        startBulkUpdate();
+        try {
+            if (!change.getAsBoolean()) {
+                return false;
+            }
+            if (leavePlaceholders) {
+                for (int index = 0; index < before.length; index++) {
+                    Item old = before[index];
+                    if (old != null && !old.isDynamic() && get(index) == null) {
+                        placeholders[index] = old.getId();
+                        refresh.mark(index);
+                    }
+                }
+            }
+            commit(entries());
+            return true;
+        } finally {
+            finishBulkUpdate();
+        }
+    }
+
+    /**
+     * Sends slots to the client again although nothing changed.
+     */
+    private void resend(int... indices) {
+        startBulkUpdate();
+        try {
+            for (int index : indices) {
+                if (index >= 0 && index < capacity()) {
+                    refresh.mark(index);
+                }
+            }
+        } finally {
+            finishBulkUpdate();
+        }
+    }
+
+    /**
+     * Writes changed entries back in one update.
+     */
+    private void change(List<LayoutEntry> entries) {
+        startBulkUpdate();
+        try {
+            commit(entries);
+        } finally {
+            finishBulkUpdate();
+        }
+    }
+
+    /**
+     * Reads the entries in slot order with their tabs, skipping empty slots, and dropping placeholders whose item is
+     * back in the bank and repeated placeholders of one item.
+     */
+    private List<LayoutEntry> entries() {
+        Set<Integer> stacked = new HashSet<>();
+        for (int index = 0; index < capacity(); index++) {
+            Item item = get(index);
+            if (item != null && !item.isDynamic()) {
+                stacked.add(item.getId());
+            }
+        }
+        Set<Integer> held = new HashSet<>();
+        List<LayoutEntry> entries = new ArrayList<>(size() + placeholderCount + 1);
+        for (int index = 0; index < capacity(); index++) {
+            Item item = get(index);
+            int placeholder = item == null ? placeholders[index] : -1;
+            if (placeholder != -1 && (stacked.contains(placeholder) || !held.add(placeholder))) {
+                placeholder = -1;
+            }
+            if (item != null || placeholder != -1) {
+                entries.add(new LayoutEntry(item, placeholder, tabOf(index)));
+            }
+        }
+        return entries;
+    }
+
+    /**
+     * Places a new item: into its placeholder, or as a new entry at the end of the viewed tab while the bank is open,
+     * or at the end of the bank.
+     *
+     * @return {@code false} if the bank is full.
+     */
+    private boolean place(List<LayoutEntry> entries, Item item) {
+        if (!item.isDynamic()) {
+            for (LayoutEntry entry : entries) {
+                if (entry.item == null && entry.placeholder == item.getId()) {
+                    entry.item = item;
+                    entry.placeholder = -1;
+                    return true;
+                }
+            }
+        }
+        if (entries.size() >= capacity()) {
+            return false;
+        }
+        int tab = isOpen() && viewTab >= 1 && viewTab <= tabCount() ? viewTab : 0;
+        entries.add(endOf(entries, tab), new LayoutEntry(item, -1, tab));
+        return true;
+    }
+
+    /**
+     * Writes the entries back to the slots in tab order, numbers the tabs that still hold entries from 1, and marks
+     * the slots whose placeholder changed. Run inside a bulk update so the client gets one message.
+     */
+    private void commit(List<LayoutEntry> entries) {
+        entries.sort(Comparator.comparingInt(entry -> order(entry.tab)));
+        int[] renumbered = new int[MAX_TABS + 1];
+        int tabs = 0;
+        for (LayoutEntry entry : entries) {
+            if (entry.tab != 0 && renumbered[entry.tab] == 0) {
+                renumbered[entry.tab] = ++tabs;
+            }
+        }
+        int[] sizes = new int[MAX_TABS];
+        for (LayoutEntry entry : entries) {
+            if (entry.tab != 0) {
+                entry.tab = renumbered[entry.tab];
+                sizes[entry.tab - 1]++;
+            }
+        }
+        viewTab = renumbered[viewTab];
+        int count = 0;
+        for (int index = 0; index < capacity(); index++) {
+            LayoutEntry entry = index < entries.size() ? entries.get(index) : null;
+            Item item = entry == null ? null : entry.item;
+            int placeholder = entry == null || item != null ? -1 : entry.placeholder;
+            if (get(index) != item) {
+                set(index, item);
+            }
+            if (placeholders[index] != placeholder) {
+                placeholders[index] = placeholder;
+                refresh.mark(index);
+            }
+            if (placeholder != -1) {
+                count++;
+            }
+        }
+        placeholderCount = count;
+        System.arraycopy(sizes, 0, tabSizes, 0, MAX_TABS);
+    }
+
+    /**
+     * Where a new entry of a tab goes: after the last entry of that tab, or where the tab would start.
+     */
+    private static int endOf(List<LayoutEntry> entries, int tab) {
+        int index = 0;
+        while (index < entries.size() && order(entries.get(index).tab) <= order(tab)) {
+            index++;
+        }
+        return index;
+    }
+
+    /**
+     * The position of a tab in the bank: tabs 1 to 9 in order, then the main tab.
+     */
+    private static int order(int tab) {
+        return tab == 0 ? Integer.MAX_VALUE : tab;
+    }
+
+    /**
+     * @return The slot of the non-dynamic stack of {@code id}, or -1.
+     */
+    private int stackIndex(int id) {
+        for (int index = 0; index < capacity(); index++) {
+            Item item = get(index);
+            if (item != null && item.getId() == id && !item.isDynamic()) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * @return The slot of the placeholder of {@code id}, or -1.
+     */
+    private int placeholderIndex(int id) {
+        for (int index = 0; index < capacity(); index++) {
+            if (placeholders[index] == id && get(index) == null) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * What the client shows in a slot: the item, the placeholder's item with an amount of 0, or nothing.
+     */
+    private IndexedItem displayItem(int index) {
+        Item item = get(index);
+        if (item != null) {
+            return new IndexedItem(index, item);
+        }
+        return new IndexedItem(index, placeholders[index], 0);
+    }
+
+    /**
+     * What the client shows in every slot, see {@link #displayItem(int)}.
+     */
+    private Item[] displayItems() {
+        Item[] display = toArray();
+        for (int index = 0; index < display.length; index++) {
+            if (display[index] == null && placeholders[index] != -1) {
+                display[index] = new Item(placeholders[index], 0);
+            }
+        }
+        return display;
+    }
+
+    /**
+     * Sends the tab layout to a client that draws tabs, while the bank is open.
+     *
+     * @param force {@code true} to send it even if it did not change.
+     */
+    private void sendLayout(boolean force) {
+        if (!layoutClient || !isOpen()) {
+            return;
+        }
+        int[] layout = Arrays.copyOf(tabSizes, MAX_TABS + 2);
+        layout[MAX_TABS] = placeholdersEnabled ? 1 : 0;
+        layout[MAX_TABS + 1] = viewTab;
+        if (!force && Arrays.equals(layout, sentLayout)) {
+            return;
+        }
+        sentLayout = layout;
+        IndexedItem[] slots = new IndexedItem[layout.length];
+        for (int slot = 0; slot < layout.length; slot++) {
+            slots[slot] = new IndexedItem(slot, -1, layout[slot]);
+        }
+        player.queue(new WidgetIndexedItemsMessageWriter(LAYOUT_WIDGET, slots));
     }
 
     /**

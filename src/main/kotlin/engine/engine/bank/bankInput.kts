@@ -3,6 +3,7 @@ package engine.bank
 import api.predef.*
 import io.luna.game.event.impl.WidgetItemClickEvent
 import io.luna.game.event.impl.WidgetItemClickEvent.*
+import io.luna.game.model.item.Bank
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.varp.PersistentVarp
 import io.luna.game.model.mob.overlay.NumberInput
@@ -29,11 +30,15 @@ fun deposit(msg: WidgetItemClickEvent, amount: Int? = null) {
 }
 
 /**
- * Withdraw an item.
+ * Withdraw an item. The client names the item it showed in the slot, so a stack that moved up since the click (another
+ * withdrawal closed a gap before it) is still found; a slot whose item left the bank is left alone.
  */
 fun withdraw(msg: WidgetItemClickEvent, amount: Int? = null) {
     val plr = msg.plr
-    val index = msg.index
+    val index = plr.bank.slotOf(msg.index, msg.itemId)
+    if (index == -1) {
+        return
+    }
     when (amount) {
         null -> plr.bank.withdraw(index, plr.bank.computeAmountForIndex(index))
         else -> plr.bank.withdraw(index, amount)
@@ -57,6 +62,32 @@ button(Banking.DEPOSIT_INVENTORY_BUTTON) {
 
 button(Banking.DEPOSIT_EQUIPMENT_BUTTON) {
     if (plr.bank.isOpen) plr.bank.depositEquipment()
+}
+
+/**
+ * The client draws the bank tabs and says so after login; new items go to the tab the player looks at.
+ */
+button(Banking.BANK_LAYOUT_CLIENT_BUTTON) { plr.bank.setLayoutClient() }
+
+for (tab in 0..Bank.MAX_TABS) {
+    button(Banking.VIEW_TAB_BUTTON + tab) {
+        if (plr.bank.isOpen) plr.bank.setViewTab(tab)
+    }
+}
+
+/**
+ * Placeholders: the switch beside the withdraw mode buttons, and its "Release placeholders" option.
+ */
+button(Banking.TOGGLE_PLACEHOLDERS_BUTTON) {
+    if (plr.bank.isOpen) plr.bank.togglePlaceholders()
+}
+
+button(Banking.RELEASE_PLACEHOLDERS_BUTTON) {
+    if (plr.bank.isOpen) {
+        val released = plr.bank.releasePlaceholders()
+        plr.sendMessage(if (released == 0) "You have no placeholders to release." else
+                            "You release $released placeholder${if (released == 1) "" else "s"}.")
+    }
 }
 
 /**

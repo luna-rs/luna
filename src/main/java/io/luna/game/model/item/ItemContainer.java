@@ -735,7 +735,7 @@ public class ItemContainer implements Iterable<Item> {
      *
      * @return The free slot count.
      */
-    public final int computeRemainingSize() {
+    public int computeRemainingSize() {
         return capacity - size;
     }
 
@@ -960,7 +960,7 @@ public class ItemContainer implements Iterable<Item> {
      * @param item The item to compute for.
      * @return The required slots (or MAX_VALUE if impossible due to overflow).
      */
-    public final int computeSpaceFor(Item item) {
+    public int computeSpaceFor(Item item) {
         if (stackable(item) && !item.isDynamic()) {
             int index = computeStackIndexForId(item.getId());
             if (index == -1) {

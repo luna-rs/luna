@@ -26,6 +26,26 @@ object Banking {
     const val DEPOSIT_EQUIPMENT_BUTTON = 20021
 
     /**
+     * The virtual button of the client drawn main bank tab. Tabs 1 to 9 follow it, up to 20040.
+     */
+    const val VIEW_TAB_BUTTON = 20031
+
+    /**
+     * The virtual button of the client drawn "Release placeholders" option.
+     */
+    const val RELEASE_PLACEHOLDERS_BUTTON = 20041
+
+    /**
+     * The virtual button of the client drawn placeholder switch.
+     */
+    const val TOGGLE_PLACEHOLDERS_BUTTON = 20042
+
+    /**
+     * The virtual button a client sends once after login when it draws bank tabs, so the server sends it the layout.
+     */
+    const val BANK_LAYOUT_CLIENT_BUTTON = 20049
+
+    /**
      * The two-tile bank-teller approach range used by the 377 bank scripts. Registered bankers can serve customers
      * over a counter; walking to that range still uses ordinary collision, and other NPC interactions keep their
      * own reach policies.

@@ -57,6 +57,18 @@ public class PlayerData {
     public int[] appearance;
     public List<IndexedItem> inventory;
     public List<IndexedItem> bank;
+    /**
+     * The size of each bank tab, or {@code null} when the bank has no tabs.
+     */
+    public int[] bankTabs;
+    /**
+     * The slot and item id of each bank placeholder, or {@code null} when there are none.
+     */
+    public int[][] bankPlaceholders;
+    /**
+     * Whether withdrawing a whole stack leaves a bank placeholder.
+     */
+    public boolean bankPlaceholdersEnabled;
     public List<IndexedItem> equipment;
     public Skill[] skills;
     public List<Long> friends;
@@ -126,6 +138,7 @@ public class PlayerData {
         player.getAppearance().setValues(appearance);
         player.getInventory().load(inventory);
         player.getBank().load(bank);
+        player.getBank().loadLayout(bankTabs, bankPlaceholders, bankPlaceholdersEnabled);
         player.getEquipment().load(equipment);
         player.getSkills().set(skills);
         player.getFriends().addAll(friends);
@@ -183,6 +196,9 @@ public class PlayerData {
         appearance = player.getAppearance().toArray();
         inventory = player.getInventory().save();
         bank = player.getBank().save();
+        bankTabs = player.getBank().saveTabs();
+        bankPlaceholders = player.getBank().savePlaceholders();
+        bankPlaceholdersEnabled = player.getBank().isPlaceholdersEnabled();
         equipment = player.getEquipment().save();
         skills = player.getSkills().toArray();
         friends = new ArrayList<>(player.getFriends());

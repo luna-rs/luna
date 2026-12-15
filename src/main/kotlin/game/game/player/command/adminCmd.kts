@@ -34,7 +34,7 @@ cmd("master", RIGHTS_ADMIN) {
 cmd("empty", RIGHTS_ADMIN) {
     plr.newDialogue().options(
         "Empty inventory.", { it.inventory.clear() },
-        "Empty bank.", { it.bank.clear() },
+        "Empty bank.", { it.bank.empty() },
         "Empty equipment.", { it.equipment.clear() }).open()
 }
 
