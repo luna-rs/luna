@@ -2,6 +2,7 @@ package game.bot.scripts
 
 import api.bot.Suspendable.naturalMicroDelay
 import api.bot.action.trading.BotSeasonalItems
+import api.bot.isRealBot
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.ReflexBotScript
 import api.bot.social.BotMoleLures
@@ -11,6 +12,7 @@ import api.predef.ext.*
 import game.bot.scripts.combat.CombatBotScript
 import game.bot.scripts.scams.MoleLureBotScript
 import game.bot.scripts.skills.MineBotScript
+import game.content.seasonalEvents.SeasonalEventGroundItem
 import game.player.item.consume.food.Food
 import game.player.item.consume.potion.Potion
 import game.skill.fletching.attachArrow.Arrow
@@ -18,6 +20,7 @@ import game.skill.magic.Rune
 import game.skill.prayer.Bone
 import io.luna.Luna
 import io.luna.game.model.EntityState
+import io.luna.game.model.Position
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
@@ -54,6 +57,10 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
         private const val PROFIT_ORE_SCAN_TICKS = 5
         private const val PROFIT_ORE_CANDIDATES = 32
         private const val PROFIT_ORE_PICKUPS = 8
+        private const val COLLECTOR_SCAN_TICKS = 4
+        private const val SEASONAL_SCAN_TICKS = 12
+        private const val COLLECTOR_RETRY_TICKS = 8
+        private const val SEASONAL_RETRY_TICKS = 20
 
         /**
          * Item types eligible for dropping when their value is below the bot's loot threshold.
@@ -198,6 +205,11 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
                 }
 
                 val groundItem = iterator.next()
+                val seasonal = groundItem as? SeasonalEventGroundItem
+                if (seasonal != null && !seasonal.canPursue()) {
+                    iterator.remove()
+                    continue
+                }
                 val profitOre = groundItem in profitOreItems
                 if (profitOre && !allowsProfitOrePickup(groundItem)) {
                     iterator.remove()
@@ -240,6 +252,16 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
 
                 val collected = if (profitOre) {
                     handler.loot.pickup(groundItem) { allowsProfitOrePickup(groundItem) }
+                } else if (seasonal != null) {
+                    if (!seasonal.startPursuit(bot)) {
+                        iterator.remove()
+                        continue
+                    }
+                    try {
+                        handler.loot.pickup(seasonal)
+                    } finally {
+                        seasonal.finishPursuit(bot)
+                    }
                 } else {
                     handler.loot.pickup(groundItem)
                 }
@@ -260,7 +282,12 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
         val now = bot.world.currentTick
         for (groundItem in valuableItems) {
             if (groundItem.state == EntityState.ACTIVE) {
-                failedPickups[groundItem] = now + FAILED_PICKUP_TICKS
+                val retry = when {
+                    groundItem !is SeasonalEventGroundItem -> FAILED_PICKUP_TICKS
+                    BotSeasonalItems.isCollector(bot) -> COLLECTOR_RETRY_TICKS
+                    else -> SEASONAL_RETRY_TICKS
+                }
+                failedPickups[groundItem] = now + retry
             }
         }
         valuableItems.clear()
@@ -276,6 +303,7 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
     private fun findValuableItems() {
         val now = bot.world.currentTick
         failedPickups.entries.removeIf { (groundItem, until) -> until <= now || groundItem.state != EntityState.ACTIVE }
+        findSeasonalDrops(now)
         findProfitOre(now)
         for (groundItem in bot.viewableItems) {
             // The pickup refuses an item the bot can't see, such as one beyond its viewing distance.
@@ -312,9 +340,33 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
         if (profitOreItems.isEmpty()) {
             valuableItems.addAll(ordered)
         } else {
-            valuableItems.addAll(ordered.filter { it in bot.deathItems })
+            valuableItems.addAll(ordered.filter { it in bot.deathItems || it is SeasonalEventGroundItem })
             valuableItems.addAll(profitOreItems.sortedBy { bot.position.computeLongestDistance(it.position) })
-            valuableItems.addAll(ordered.filterNot { it in bot.deathItems })
+            valuableItems.addAll(ordered.filterNot { it in bot.deathItems || it is SeasonalEventGroundItem })
+        }
+    }
+
+    /**
+     * Uses the public seasonal drop index on a staggered cadence while waves have items on the ground.
+     */
+    private fun findSeasonalDrops(now: Long) {
+        if (!SeasonalEventGroundItem.hasActiveDrops()) return
+        val staggeredTick = now + bot.index
+        if (staggeredTick % COLLECTOR_SCAN_TICKS != 0L) return
+
+        val position = bot.position
+        val nearby = SeasonalEventGroundItem.nearby(position)
+        if (nearby.isEmpty() || !bot.isRealBot() || bot.isTemporary) return
+        val collector = BotSeasonalItems.isCollector(bot)
+        if (!collector && staggeredTick % SEASONAL_SCAN_TICKS != 0L) return
+
+        val radius = if (collector) Position.VIEWING_DISTANCE else 8
+        val activity = bot.scriptStack.current()
+        for (drop in nearby) {
+            if (!drop.position.isWithinDistance(position, radius) || !drop.canPursue() ||
+                drop in failedPickups || drop.id in ignored ||
+                !drop.isVisibleTo(bot) || activity?.allowsLoot(drop) == false) continue
+            if (!droppedJunk || bot.inventory.hasSpaceFor(drop.toItem())) valuableItems += drop
         }
     }
 
