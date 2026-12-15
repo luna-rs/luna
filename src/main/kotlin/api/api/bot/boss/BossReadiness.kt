@@ -7,6 +7,7 @@ import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.ChaosElementalTrip
 import game.bot.scripts.GiantMoleTrip
 import game.bot.scripts.KalphiteQueenTrip
+import game.content.christmasCrisis.ChristmasFactory
 import game.player.item.consume.potion.Potion
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.item.Equipment
@@ -49,26 +50,21 @@ internal object BossReadiness {
                 BotGearPurpose.RANGED, BotGearPurpose.MAGIC)) return false
         if (target in setOf(BossTarget.KBD, BossTarget.KALPHITE_QUEEN) && purpose != BotGearPurpose.MELEE)
             return false
+        val minimum = if (group) target.groupReadiness else target.soloReadiness
+        val (hitpoints, minimumOffence) = when (target) {
+            BossTarget.MOLE -> if (group) 45 to 40 else 60 to 50
+            BossTarget.KBD -> if (group) 50 to 50 else 65 to 60
+            BossTarget.CHAOS_ELEMENTAL -> if (group) 60 to 55 else 70 to 65
+            BossTarget.KALPHITE_QUEEN -> if (group) 70 to 70 else 85 to 85
+            BossTarget.ANTI_SANTA -> return bot.combatLevel >= minimum && ChristmasFactory.canVisitPublic(bot)
+        }
         val offence = when (purpose) {
             BotGearPurpose.MELEE -> minOf(bot.attack.staticLevel, bot.strength.staticLevel)
             BotGearPurpose.RANGED -> bot.ranged.staticLevel
             else -> bot.magic.staticLevel
         }
         val readiness = minOf(bot.combatLevel, offence * 2 + 3)
-        if (readiness < if (group) target.groupReadiness else target.soloReadiness) return false
-        val hitpoints = when (target) {
-            BossTarget.MOLE -> if (group) 45 else 60
-            BossTarget.KBD -> if (group) 50 else 65
-            BossTarget.CHAOS_ELEMENTAL -> if (group) 60 else 70
-            BossTarget.KALPHITE_QUEEN -> if (group) 70 else 85
-        }
-        val minimumOffence = when (target) {
-            BossTarget.MOLE -> if (group) 40 else 50
-            BossTarget.KBD -> if (group) 50 else 60
-            BossTarget.CHAOS_ELEMENTAL -> if (group) 55 else 65
-            BossTarget.KALPHITE_QUEEN -> if (group) 70 else 85
-        }
-        return bot.hitpoints.staticLevel >= hitpoints && offence >= minimumOffence &&
+        return readiness >= minimum && bot.hitpoints.staticLevel >= hitpoints && offence >= minimumOffence &&
             (target != BossTarget.KALPHITE_QUEEN || KalphiteQueenTrip.levelsReady(bot, group))
     }
 
@@ -111,6 +107,7 @@ internal object BossReadiness {
             BossTarget.MOLE -> GiantMoleTrip.ready(bot, group)
             BossTarget.KBD -> bot.status.isAntiPoison() || poisonCures.any { bot.itemTracker.contains(it) }
             BossTarget.CHAOS_ELEMENTAL -> ChaosElementalTrip.ready(bot, group)
+            BossTarget.ANTI_SANTA -> true
             else -> false
         }
     }

@@ -145,6 +145,7 @@ object GeneralActivityCoordinator : BotCoordinator {
             EquipmentDropJobs.ancientStaffCandidate(bot)?.let { return it }
         }
         bot.actionHandler.prayerRestoration.preparation()?.let { return it }
+        if (ChristmasCrisisBotScript.seasonalPriority(bot)) return ChristmasCrisisBotScript(bot)
         if (MonkeyMadnessBotScript.eligible(bot)) return MonkeyMadnessBotScript(bot)
         if (LegendsQuestBotScript.eligible(bot)) return LegendsQuestBotScript(bot)
         FitzharmonGauntletsBotScript.select(bot)?.let { return it }

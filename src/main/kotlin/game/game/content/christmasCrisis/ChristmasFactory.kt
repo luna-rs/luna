@@ -61,6 +61,13 @@ internal object ChristmasFactory {
     internal fun isPublicBossRoom(tile: Position): Boolean = tile.z == 0 &&
         (tile.x in 3749..3762 && tile.y in 4441..4452 || tile.x in 3753..3758 && tile.y in 4453..4454)
 
+    fun canVisitPublic(player: Player): Boolean {
+        if (!ChristmasCrisis.isAvailable() || player.dynamicMap != null) return false
+        val stage = ChristmasCrisis.stage(player)
+        return !stage.isFactoryQuest && stage != Stage.RETURN_SECRET_AFTER_ESCAPE &&
+            !(stage == Stage.INVESTIGATE_LUMBRIDGE && ChristmasCrisis.isChristmasSeason())
+    }
+
     fun realTile(player: Player, tile: Position): Position =
         player.dynamicMap?.getRealPosition(tile) ?: tile
 

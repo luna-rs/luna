@@ -15,6 +15,7 @@ import game.content.christmasCrisis.ChristmasFactory
 import game.content.christmasCrisis.ChristmasFactorySearch
 import game.content.christmasCrisis.ChristmasSanta
 import game.obj.doors.AntiSantaGates
+import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.Currency
@@ -50,15 +51,30 @@ class ChristmasCrisisBotScript(bot: Bot, private val data: Data = Data()) : BotS
         private var Bot.christmasRetryAt by Attr.long().persist("christmas_crisis_bot_retry_at")
 
         fun eligible(bot: Bot): Boolean {
-            if (!ChristmasCrisis.isAvailable()) return false
             val stage = ChristmasCrisis.stage(bot)
-            if (stage.value >= Stage.SIDED_WITH_SANTA.value || !ActionSafety.NON_COMBAT.allows(bot) ||
+            if (!canRun(bot, stage)) return false
+            if (stage != Stage.NOT_STARTED) return true
+            return if (ChristmasCrisis.isChristmasSeason()) {
+                bot.position.isWithinDistance(santa, 24) && santaPresent(bot)
+            } else {
+                bot.position.isWithinDistance(diango, 24)
+            }
+        }
+
+        internal fun seasonalPriority(bot: Bot): Boolean = ChristmasCrisis.isChristmasSeason() &&
+            canRun(bot, ChristmasCrisis.stage(bot)) && santaPresent(bot)
+
+        private fun santaPresent(bot: Bot): Boolean =
+            bot.world.locator.findNpcs(santa, 10) { it is ChristmasSanta && it.state == EntityState.ACTIVE && it.isAlive }
+                .any()
+
+        private fun canRun(bot: Bot, stage: Stage): Boolean {
+            if (!ChristmasCrisis.isAvailable()) return false
+            if (stage.value >= Stage.SIDED_WITH_SANTA.value || bot.state != EntityState.ACTIVE ||
+                bot.client.isPendingLogout || !ActionSafety.NON_COMBAT.allows(bot) ||
                 bot.overlays.hasWindow() || bot.overlays.has(DialogueInterface::class.java) ||
                 System.currentTimeMillis() < bot.christmasRetryAt) return false
-            if (ChristmasFactory.isQuestFactory(bot)) return true
-            if (bot.controllers.primary.javaClass != PlayerController::class.java) return false
-            return stage != Stage.NOT_STARTED ||
-                bot.position.isWithinDistance(if (ChristmasCrisis.isChristmasSeason()) santa else diango, 24)
+            return ChristmasFactory.isQuestFactory(bot) || bot.controllers.primary.javaClass == PlayerController::class.java
         }
     }
 

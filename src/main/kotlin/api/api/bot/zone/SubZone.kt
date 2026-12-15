@@ -6,6 +6,7 @@ import api.predef.*
 import com.google.common.collect.HashMultimap
 import com.google.common.collect.ImmutableSetMultimap
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.content.christmasCrisis.ChristmasFactory
 import game.item.teleport.SpadeDigSpot
 import game.obj.doors.BrassKeyDoor
 import game.obj.doors.TaverleyJailDoor
@@ -1242,6 +1243,24 @@ enum class SubZone(
         area = SimpleBoxArea.of(3234, 3227, 3265, 3251),
         parent =
             { LUMBRIDGE }),
+
+    /**
+     * Public workshop with the six regular Evil helpers.
+     */
+    CHRISTMAS_FACTORY_TRAINING(
+        inside = Position(3726, 4445),
+        entrance = { ChristmasFactory.cellarLanding },
+        area = SimpleBoxArea.of(3719, 4439, 3735, 4452),
+        parent = { LUMBRIDGE }),
+
+    /**
+     * The public Anti-Santa fight behind the warning gate, separate from helper training.
+     */
+    ANTI_SANTA_BOSS_ROOM(
+        inside = Position(3752, 4445),
+        entrance = { ChristmasFactory.cellarLanding },
+        area = SimpleBoxArea.of(3749, 4441, 3762, 4454),
+        parent = { LUMBRIDGE }),
 
     /**
      * The south Lumbridge mine. Intended for smart money-making miners.
@@ -3435,7 +3454,15 @@ enum class SubZone(
     FALADOR_WEST_FIREMAKING(
         inside = Position(2951, 3375),
         area = SimpleBoxArea.of(2937, 3357, 2963, 3381),
-        parent = { FALADOR });
+        parent = { FALADOR }),
+
+    /**
+     * The customer side of Lumbridge Castle's third-floor bank, with two booths and space for portable production.
+     */
+    LUMBRIDGE_BANK_WORK_AREA(
+        inside = Position(3208, 3220, 2),
+        area = SimpleBoxArea.of(3207, 3215, 3210, 3221, 2),
+        parent = { LUMBRIDGE });
 
     companion object {
 
@@ -3524,6 +3551,9 @@ enum class SubZone(
      * @return Why [bot] can't get in, or `null` if nothing stops it.
      */
     fun entryBlocker(bot: Bot): String? = when (this) {
+        CHRISTMAS_FACTORY_TRAINING, ANTI_SANTA_BOSS_ROOM ->
+            if (ChristmasFactory.canVisitPublic(bot)) null else "the public Anti-Santa factory is unavailable"
+
         LAVA_MAZE_STEEL_PLATEBODY ->
             if (!bot.preferences.isSkiller && bot.personality.isConfident) null
             else "Lava Maze equipment runs need a confident combat account"

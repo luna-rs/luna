@@ -1,6 +1,8 @@
 package game.bot.scripts
 
 import game.content.demonSlayer.Delrith
+import game.content.christmasCrisis.ChristmasFactory
+import game.content.christmasCrisis.PublicAntiSanta
 import game.content.dwarfMulticannon.DwarfMulticannon
 import api.predef.ext.totalItemAmount
 
@@ -211,6 +213,7 @@ open class NpcCombatScript(bot: Bot,
             BossTarget.KBD -> bot.equipment.shield?.id == 1540
             BossTarget.MOLE -> GiantMoleTrip.carried(bot)
             BossTarget.KALPHITE_QUEEN -> KalphiteQueenTrip.canContinue(bot, true)
+            BossTarget.ANTI_SANTA -> true
             BossTarget.CHAOS_ELEMENTAL -> loadout?.gear?.withIndex()?.all { (slot, id) ->
                 id == null || bot.equipment[slot]?.id == id
             } == true
@@ -707,6 +710,9 @@ open class NpcCombatScript(bot: Bot,
      * Keeps task NPC IDs authoritative even when several monsters share a camp or display name.
      */
     internal fun acceptsAssignment(npc: Npc): Boolean = assignmentActive() &&
+        (bossTarget != BossTarget.ANTI_SANTA || npc.id == PublicAntiSanta.ID && bot.dynamicMap == null) &&
+        (activeZone != SubZone.CHRISTMAS_FACTORY_TRAINING ||
+            (npc.id == 3857 || npc.id == 3858) && npc.basePosition in SubZone.CHRISTMAS_FACTORY_TRAINING.area) &&
         (slayerTask == null || assignmentNpcId(npc) in slayerTask.npcs) &&
         (monsterRequirement == null || bot.slayer.level >= monsterRequirement.level &&
             assignmentNpcId(npc) in monsterRequirement.npcs)
@@ -807,7 +813,8 @@ open class NpcCombatScript(bot: Bot,
         get() = purpose == BotGearPurpose.RANGED && (trainingGoal == -1 || trainingGoal == SKILL_RANGED) &&
             BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)
 
-    private val socialCamp: Boolean get() = !queenTrip && !chaosTrip && activeZone != null && activeZone !in DRAGON_ZONES
+    private val socialCamp: Boolean get() = !queenTrip && !chaosTrip && bossTarget != BossTarget.ANTI_SANTA &&
+        activeZone != null && activeZone !in DRAGON_ZONES
 
     internal val campBehavior = CombatCampBehavior(this) { canAttack(it) }
 
@@ -954,7 +961,17 @@ open class NpcCombatScript(bot: Bot,
         bot.combat.target = null
         if (!CannonBotSupport.recover(bot)) return false
         campBehavior.leave()
-        return true
+        return leaveChristmasFactory()
+    }
+
+    private fun factoryTravel() = ChristmasFactoryTravel(bot) { !isPaused() && !isTerminated() }
+
+    private suspend fun leaveChristmasFactory(): Boolean {
+        if (originalZones.none { it == SubZone.CHRISTMAS_FACTORY_TRAINING || it == SubZone.ANTI_SANTA_BOSS_ROOM })
+            return true
+        if (bot.dynamicMap != null) return true
+        bot.combat.autoRetaliateTarget = null
+        return factoryTravel().leave()
     }
 
     override suspend fun find(searchBase: Position, searchRadius: Int): MutableCollection<Npc> {
@@ -992,7 +1009,8 @@ open class NpcCombatScript(bot: Bot,
             handler.banking.travelToNearestBank()
             return false
         }
-        return CannonBotSupport.recover(bot)
+        return CannonBotSupport.recover(bot) &&
+            (!ChristmasFactory.isPublicFactory(bot.position) || leaveChristmasFactory())
     }
 
     /**
@@ -1329,6 +1347,7 @@ open class NpcCombatScript(bot: Bot,
     }
 
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean {
+        if (zone == SubZone.CHRISTMAS_FACTORY_TRAINING) return factoryTravel().enterTraining()
         if (zone == SubZone.MORTTON_SURFACE) {
             if (!MorttonSlayerSupplies.hasArrivalFood(bot)) return false
             tactics.stopAttending()
@@ -1347,6 +1366,11 @@ open class NpcCombatScript(bot: Bot,
         }
         val boss = bossTarget
         if (boss != null) {
+            if (boss == BossTarget.ANTI_SANTA && !ChristmasFactory.isPublicBossRoom(bot.position) &&
+                BossFood.carriedHealing(bot, boss, groupBoss) < BossFood.policy(boss, groupBoss).requiredHealing) {
+                forceBanking = true
+                return false
+            }
             val previousOuting = outingMembership
             var token = previousOuting?.takeIf { BossOutings.member(bot) === it }
             if (token == null) {
@@ -1363,11 +1387,13 @@ open class NpcCombatScript(bot: Bot,
             }
             if (token != null) {
                 val arrived = BossOutingTravel.travel(bot, token, { !isTerminated() && !leavingUnsupportedBoss }) {
-                    handler.webWalkTo(zone, radius = 0, bank = BankAccess.NONE, fallback = false)
+                    if (boss == BossTarget.ANTI_SANTA) factoryTravel().enterBossRoom()
+                    else handler.webWalkTo(zone, radius = 0, bank = BankAccess.NONE, fallback = false)
                 }
                 if (arrived) bossArrivalUntil = System.currentTimeMillis() + 60_000
                 return arrived
             }
+            if (boss == BossTarget.ANTI_SANTA) return factoryTravel().enterBossRoom()
         }
         if (zone in KALPHITE_LAIR_CAMPS && bot.position !in KALPHITE_UPPER_LAIR &&
             !handler.shop.obtainWantedItem(RopeEntranceCrossing.ROPE)) return false
@@ -1411,7 +1437,7 @@ open class NpcCombatScript(bot: Bot,
             } else if (slayerTask == null) {
                 handler.interactions.interact(3, opponent)
             }
-            if (queenTrip) {
+            if (queenTrip || bossTarget == BossTarget.ANTI_SANTA) {
                 bot.naturalDelay()
             } else if (!tactics.watch()) {
                 forceBanking = true
@@ -1436,7 +1462,9 @@ open class NpcCombatScript(bot: Bot,
     }
 
     private fun prefersCurrentOpponent(opponent: Mob): Boolean =
-        !queenTrip && !moleTrip && exclusiveNpcIds == null || opponent is Npc && canAttack(opponent)
+        if (bossTarget == BossTarget.ANTI_SANTA || activeZone == SubZone.CHRISTMAS_FACTORY_TRAINING) {
+            opponent is Npc && acceptsAssignment(opponent)
+        } else !queenTrip && !moleTrip && exclusiveNpcIds == null || opponent is Npc && canAttack(opponent)
 
     /**
      * Keeps the known boss focus through its short native underground phase, then follows its updated position.
@@ -1600,7 +1628,7 @@ open class NpcCombatScript(bot: Bot,
             if (!magicTactics.prepare(target, selected,
                     tactical = slayerTask !in setOf(SlayerTaskType.TUROTH, SlayerTaskType.KURASK))) return null
         }
-        return 3
+        return if (target.id == PublicAntiSanta.ID) 1 else 3
     }
 
     override fun targetApproachPolicy(target: Npc): InteractionPolicy =
@@ -1643,6 +1671,21 @@ open class NpcCombatScript(bot: Bot,
                 checkCombatAvailability(target) && (!socialCamp || campBehavior.acceptsTarget(target)) &&
                 (!nativeInteraction || target.spawnCount == life &&
                     (target.id == expectedId || active != null && target.id == active && target.combat.target === bot))
+        }
+        if (target.id == PublicAntiSanta.ID) {
+            safespotCombat.release()
+            if (!allowed() || !target.isViewableFrom(bot)) return false
+            val previousAttack = bot.combat.lastAttackSent
+            if (!bot.output.sendNpcInteraction(1, target)) return false
+            return waitFor(6.seconds) {
+                bot.combat.target === target || bot.combat.lastAttackSent?.let {
+                    it !== previousAttack && it.victim === target
+                } == true
+            }
+        }
+        if (activeZone == SubZone.CHRISTMAS_FACTORY_TRAINING) {
+            safespotCombat.release()
+            return handler.interactions.interactLocally(option, target, allowed = allowed)
         }
         if (nativeInteraction) {
             safespotCombat.release()
@@ -1794,6 +1837,13 @@ open class NpcCombatScript(bot: Bot,
      * Looks after the bot's hitpoints and prayer, and sends it to the bank when it runs out of what it needs.
      */
     private suspend fun attend() {
+        if (bossTarget == BossTarget.ANTI_SANTA) {
+            if (bot.hitpoints.staticLevel - bot.health >= Food.LOBSTER.heal)
+                BossFood.eat(bot, BossTarget.ANTI_SANTA, groupBoss)
+            if (BossFood.carriedHealing(bot, BossTarget.ANTI_SANTA, groupBoss) <=
+                BossFood.reserveHealing(BossTarget.ANTI_SANTA, groupBoss)) forceBanking = true
+            return
+        }
         if (queenTrip) {
             if (bot.health <= 65) BossFood.eat(bot, BossTarget.KALPHITE_QUEEN, groupBoss)
             if (!KalphiteQueenTrip.canContinue(bot, groupBoss)) forceBanking = true
@@ -1839,7 +1889,9 @@ open class NpcCombatScript(bot: Bot,
                 return true
             }
             leavingUnsupportedBoss = true
-            handler.combat.fleeCombat()
+            if (boss == BossTarget.ANTI_SANTA) {
+                if (!leaveChristmasFactory()) return true
+            } else handler.combat.fleeCombat()
             handler.webWalkTo(BossRecruitment.meetingBank(bot, boss), bank = BankAccess.NONE, fallback = false)
             stop()
             return true
@@ -1851,6 +1903,7 @@ open class NpcCombatScript(bot: Bot,
             return true
         }
         if (chaosTrip && !forceBanking && !restoreChaosGear()) return true
+        if (boss == BossTarget.ANTI_SANTA) return false
         if (!queenTrip) {
             campBehavior.tick(activeZone)
             if (campBehavior.holdingConversation && duration < 60.seconds) duration = 60.seconds

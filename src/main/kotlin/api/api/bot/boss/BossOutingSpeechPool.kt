@@ -64,6 +64,7 @@ object BossOutingSpeechPool : BotSpeechPool<BossOutingSpeechPool.Speech>("boss_o
                 BossTarget.KBD -> "KBD"
                 BossTarget.CHAOS_ELEMENTAL -> "Chaos Elemental"
                 BossTarget.KALPHITE_QUEEN -> "Kalphite Queen"
+                BossTarget.ANTI_SANTA -> "Anti-Santa"
             }
             Advertisement(member.session, target, needed,
                 phrase.replace("{boss}", boss).replace("{needed}", needed.toString()),

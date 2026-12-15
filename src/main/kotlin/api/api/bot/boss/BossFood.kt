@@ -40,6 +40,7 @@ internal object BossFood {
      */
     fun policy(target: BossTarget, group: Boolean): Policy = when (target) {
         BossTarget.MOLE -> if (group) Policy(7, 140) else Policy(10, 224)
+        BossTarget.ANTI_SANTA -> Policy(Food.LOBSTER.heal, if (group) 140 else 224)
         BossTarget.KBD -> if (group) Policy(8, 180) else Policy(12, 252)
         BossTarget.CHAOS_ELEMENTAL -> if (group) Policy(10, 220) else Policy(14, 280)
         BossTarget.KALPHITE_QUEEN -> if (group) Policy(11, 240) else Policy(14, 280)
