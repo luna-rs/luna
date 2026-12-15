@@ -2,17 +2,6 @@
 Luna is a high-performance RuneScape server for the #377 protocol. It combines classic 2006-style gameplay 
 with **autonomous player bots** that train, trade, fight, and progress alongside you.
 
-<p align="center">
-<a href="https://luna2006.rs/"><img src="data/resources/play-luna-2006.png" alt="Play Luna 2006" width="320" height="88" border="0"></a>
-</p>
-
-**Luna 2006** is a free-to-play actively hosted 2006-era experience based on this project. Come see the
-gameplay for yourself!
-
-- 5x experience for players, 1x experience for bots
-- Standard economy, no item spawns
-- No character/economy wipes or resets
-
 # Meet the bots
 
 - **Real progression**: Bots train skills, acquire gear, build wealth, and progress from level 3 to 126.
