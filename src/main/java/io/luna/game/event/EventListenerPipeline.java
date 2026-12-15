@@ -11,6 +11,7 @@ import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiFunction;
 
 /**
  * Dispatch pipeline for a single {@link Event} subtype.
@@ -68,6 +69,11 @@ public final class EventListenerPipeline<E extends Event> {
      * Defaults to {@link EventMatcher#defaultMatcher()}.
      */
     private EventMatcher<E> matcher;
+
+    /**
+     * An optional wrapper applied to the normal listeners before the interaction action starts.
+     */
+    private BiFunction<E, List<InteractionActionListener>, List<InteractionActionListener>> interactionWrapper;
 
     /**
      * Creates a new {@link EventListenerPipeline} for a specific event type.
@@ -136,7 +142,18 @@ public final class EventListenerPipeline<E extends Event> {
             pending.add(new InteractionActionListener(listener.getPolicy().apply(player, target),
                     () -> listener.apply(msg)));
         }
-        return pending;
+        return interactionWrapper == null ? pending : interactionWrapper.apply(msg, pending);
+    }
+
+    /**
+     * Wraps deferred listeners for this event. The wrapper can keep them as a continuation while an alternative
+     * interaction is offered to the player.
+     *
+     * @param wrapper The function that receives the event and its normal deferred listeners.
+     */
+    public void wrapInteractions(BiFunction<E, List<InteractionActionListener>, List<InteractionActionListener>> wrapper) {
+        var previous = interactionWrapper;
+        interactionWrapper = previous == null ? wrapper : (event, pending) -> wrapper.apply(event, previous.apply(event, pending));
     }
 
     /**

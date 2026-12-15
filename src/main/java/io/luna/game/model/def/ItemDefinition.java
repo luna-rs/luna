@@ -41,7 +41,7 @@ public final class ItemDefinition implements Definition {
     /**
      * Total number of item definitions expected for this cache.
      */
-    public static final int SIZE = 7956;
+    public static final int SIZE = 7989;
 
     /**
      * Repository of all {@link ItemDefinition}s, indexed by item id.
@@ -234,7 +234,7 @@ public final class ItemDefinition implements Definition {
      * @return {@code true} if {@code id} is within {@code [0, SIZE)}.
      */
     public static boolean isIdValid(int id) {
-        return id >= 0 && id < SIZE;
+        return id >= 0 && (id < 7956 || id >= 7981 && id < SIZE);
     }
 
     /**

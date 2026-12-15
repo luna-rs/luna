@@ -2,6 +2,7 @@ package engine.controllers
 
 import api.predef.*
 import com.google.common.collect.ImmutableSet
+import game.content.christmasCrisis.ChristmasFactory
 import io.luna.game.model.Locatable
 import io.luna.game.model.Position
 import io.luna.game.model.area.Area
@@ -284,7 +285,11 @@ object MultiCombatAreaListener : PlayerAreaListener() {
         // Temple Trekking's event rooms
         Area.of(1984, 4992, 2431, 5055, 0),
 
-        // Instances of the areas above
+        // The public Anti-Santa boss room and its north alcove.
+        Area.of(3749, 4441, 3762, 4452, 0),
+        Area.of(3753, 4453, 3758, 4454, 0),
+
+        // Instances of the other areas above
         InstanceArea
     )
 }
@@ -298,7 +303,9 @@ private object InstanceArea : Locatable {
 
     // The x check comes first so real tiles never touch the world predef, which unit tests don't bind.
     override fun contains(position: Position) = position.x >= DynamicMapSpacePool.MIN_X &&
-        world.dynamicMapSpacePool.getRealPosition(position)?.let { MultiCombatAreaListener.inside(it) } == true
+        world.dynamicMapSpacePool.getRealPosition(position)?.let {
+            !ChristmasFactory.isPublicFactory(it) && MultiCombatAreaListener.inside(it)
+        } == true
 
     override fun abs(): Position = Position(x, y)
 

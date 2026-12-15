@@ -128,7 +128,8 @@ public enum PersistentVarp {
     THE_THING_SHEARED(690),
     FLOUR_BIN(695),
     BARROWS(452),
-    BARROWS_KILLS(453);
+    BARROWS_KILLS(453),
+    CHRISTMAS_CRISIS(724);
 
     /**
      * All varps within this enum mapped by client value -> PersistentVarp.

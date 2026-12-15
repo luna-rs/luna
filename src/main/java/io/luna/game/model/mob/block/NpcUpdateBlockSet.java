@@ -1,9 +1,9 @@
 package io.luna.game.model.mob.block;
 
 import com.google.common.collect.ImmutableList;
-import io.luna.game.model.mob.Mob;
 import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
+import io.luna.game.model.mob.block.UpdateFlagSet.UpdateFlag;
 import io.luna.net.codec.ByteMessage;
 import io.netty.buffer.ByteBuf;
 
@@ -21,8 +21,7 @@ import io.netty.buffer.ByteBuf;
  * </ul>
  *
  * <p>
- * The update pipeline calls {@link AbstractUpdateBlockSet#addBlockSet(Mob, ByteMessage, UpdateState, Player)} during NPC
- * synchronization. NPCs never cache block sets (unlike players).
+ * Shared NPC update blocks are cached during synchronization. Viewer-specific animations bypass that cache.
  * </p>
  *
  * @author lare96
@@ -31,6 +30,10 @@ public final class NpcUpdateBlockSet extends AbstractUpdateBlockSet<Npc> {
 
     @Override
     public void addBlockSet(Npc npc, ByteMessage msg, UpdateState state, Player viewer) {
+        if (npc.hasViewerSpecificAnimations() && npc.getFlagData().contains(UpdateFlag.ANIMATION)) {
+            encodeBlockSet(npc, msg, state, viewer);
+            return;
+        }
         ByteBuf cachedBlock = npc.acquireCachedBlock();
         if (cachedBlock != null) {
             try {
@@ -54,7 +57,11 @@ public final class NpcUpdateBlockSet extends AbstractUpdateBlockSet<Npc> {
 
     @Override
     public void encodeBlock(Npc npc, UpdateBlock block, ByteMessage blockMsg, Player viewer) {
-        block.encodeForNpc(blockMsg, npc.getBlockData());
+        if (block instanceof AnimationUpdateBlock animation) {
+            animation.encodeNpcAnimation(blockMsg, npc.getAnimationFor(viewer));
+        } else {
+            block.encodeForNpc(blockMsg, npc.getBlockData());
+        }
     }
 
     @Override

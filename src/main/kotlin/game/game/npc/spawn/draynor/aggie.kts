@@ -1,6 +1,7 @@
 package game.npc.spawn.draynor
 
 import api.predef.*
+import game.content.christmasCrisis.ChristmasEnding
 import game.content.princeAliRescue.PrinceAliRescue
 import game.content.princeAliRescue.PrinceAliSupplies
 import game.player.Messages
@@ -41,6 +42,16 @@ val WAVE = Animation(881)
 
 npc1(AGGIE) {
     val aggie = targetNpc
+    if (ChristmasEnding.canForge(plr)) {
+        plr.newDialogue().npc(AGGIE, Expression.HAPPY, "What can I help you with?")
+            .options("Ask about making a forgery.", { ChristmasEnding.offerForgery(it, aggie) },
+                "Ask about something else.", { talkToAggie(it, aggie) }).open()
+    } else {
+        talkToAggie(plr, aggie)
+    }
+}
+
+fun talkToAggie(plr: Player, aggie: Npc) {
     val options = buildList {
         if (PrinceAliRescue.helping(plr)) {
             add(DialogueOption(PrinceAliSupplies.ASK_PASTE) { PrinceAliSupplies.paste(it, aggie) })

@@ -125,7 +125,7 @@ public final class WidgetDefinition implements Definition {
     /**
      * The repository of decoded widget definitions.
      */
-    public static final DefinitionRepository<WidgetDefinition> ALL = new ArrayDefinitionRepository<>(18_786);
+    public static final DefinitionRepository<WidgetDefinition> ALL = new ArrayDefinitionRepository<>(1 << Short.SIZE);
 
     /**
      * The widget id.

@@ -14,6 +14,7 @@ import io.luna.game.model.Position;
 import io.luna.game.model.area.Area;
 import io.luna.game.model.def.NpcCombatDefinition;
 import io.luna.game.model.def.NpcDefinition;
+import io.luna.game.model.mob.block.Animation;
 import io.luna.game.model.mob.block.UpdateFlagSet.UpdateFlag;
 import io.luna.game.model.mob.block.LocalHumanView;
 import io.luna.game.model.mob.combat.state.NpcCombatContext;
@@ -134,6 +135,20 @@ public class Npc extends Mob {
 
         // Set position.
         setPosition(position);
+    }
+
+    /**
+     * Indicates that this NPC's animation must be encoded separately for each viewer.
+     */
+    public boolean hasViewerSpecificAnimations() {
+        return false;
+    }
+
+    /**
+     * Returns the animation in this tick's update snapshot for the given viewer.
+     */
+    public Animation getAnimationFor(Player viewer) {
+        return getBlockData().getAnimation();
     }
 
     /**

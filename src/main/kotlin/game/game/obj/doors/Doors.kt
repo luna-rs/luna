@@ -217,12 +217,15 @@ object Doors {
         val open = world.addObject(swap.id, swap.position, door.objectType, openDirection ?: swap.direction)
         passages += open
         passagePositions += door.position
+        val instance = plr.dynamicMap
         plr.playSound(type.openSoundOrDefault)
         world.scheduleOnce(type.durationOrDefault) {
             try {
                 world.removeObject(open)
                 world.removeObject(blocker)
-                world.addObject(door.id, door.position, door.objectType, door.direction)
+                if (instance == null || instance.contains(door.position)) {
+                    world.addObject(door.id, door.position, door.objectType, door.direction)
+                }
             } finally {
                 passages -= open
                 passagePositions -= door.position

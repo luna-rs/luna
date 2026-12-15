@@ -175,7 +175,7 @@ public final class InteractionAction extends Action<Player> {
      */
     public InteractionAction(Player player, List<InteractionActionListener> listeners, Entity target, InteractableEvent event) {
         super(player, ActionType.WEAK, true, 1);
-        this.listeners = listeners;
+        this.listeners = new ArrayList<>(listeners);
         this.target = target;
         this.event = event;
         routedNpcPosition = target instanceof Npc ? target.getPosition() : null;
@@ -522,7 +522,7 @@ public final class InteractionAction extends Action<Player> {
      * @param newListeners The new listener list.
      */
     public void setListeners(List<InteractionActionListener> newListeners) {
-        listeners = newListeners;
+        listeners = new ArrayList<>(newListeners);
     }
 
     /**

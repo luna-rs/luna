@@ -15,6 +15,7 @@ import game.bot.scripts.quests.FishingContestBotScript
 import game.bot.scripts.PiratesTreasureBotScript
 import game.bot.scripts.GertrudesCatBotScript
 import game.bot.scripts.quests.TempleOfIkovBotScript
+import game.bot.scripts.quests.ChristmasCrisisBotScript
 import game.bot.scripts.quests.NatureSpiritBotScript
 import game.bot.scripts.quests.ShadesOfMorttonBotScript
 import game.bot.scripts.quests.PriestInPerilBotScript
@@ -156,6 +157,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (ImpCatcherBotScript.eligible(bot)) return ImpCatcherBotScript(bot)
         if (GoblinDiplomacyBotScript.eligible(bot)) return GoblinDiplomacyBotScript(bot)
         if (MurderMysteryBotScript.eligible(bot)) return MurderMysteryBotScript(bot)
+        if (ChristmasCrisisBotScript.eligible(bot)) return ChristmasCrisisBotScript(bot)
         if (PriestInPerilBotScript.eligible(bot)) return PriestInPerilBotScript(bot)
         if (NatureSpiritBotScript.eligible(bot)) return NatureSpiritBotScript(bot)
         if (ShadesOfMorttonBotScript.eligible(bot)) return ShadesOfMorttonBotScript(bot)

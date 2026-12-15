@@ -2,6 +2,7 @@ package engine.obj
 
 import api.predef.*
 import game.content.brimhavenArena.BrimhavenArena
+import game.content.christmasCrisis.ChristmasFactory
 import game.content.dragonSlayer.DragonSlayerShip
 import game.content.ernestTheChicken.DraynorManor
 import game.content.ernestTheChicken.ManorLeverPuzzle
@@ -40,6 +41,7 @@ val AGILITY_COURSE_LADDERS = setOf(Position(2532, 3545), Position(2532, 3545, 1)
  * @param up `true` to climb up, `false` to climb down.
  */
 fun climb(plr: Player, ladder: GameObject, up: Boolean) {
+    if (up && ChristmasFactory.climbOut(plr, ladder)) return
     if (ladder.position in AGILITY_COURSE_LADDERS) {
         return
     }
@@ -75,6 +77,8 @@ fun climb(plr: Player, ladder: GameObject, up: Boolean) {
         ManorLeverPuzzle.reset(plr)
     }
     when {
+        up && ladder.position == SpecialLadder.ANTI_SANTA_FACTORY_UP.ladder ->
+            plr.submitAction(ClimbAction(plr, destination, dir, message, ChristmasFactory::playLadderArrivalMusic))
         ladder.id == SwensenMaze.EXIT && up ->
             plr.submitAction(ClimbAction(plr, destination, dir, message, SwensenMaze::climbedOut))
         ladder.id == WarriorTrial.DOWN && !up && destination == WarriorTrial.arena ->
