@@ -33,7 +33,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private val route: Route) : BotScript(bot) {
+internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Route) : BotScript(bot) {
     private companion object {
         val GREETINGS = listOf("Yo", "Hey", "Sup", "Hi", "Howdy", "Yoooo", "Lol", "Hiii", "Heyyy")
         val ROUTE_RETRY_LINES = listOf(
@@ -50,8 +50,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
 
     private val altar = route.altar
     private val altarName = altar.name.lowercase().replaceFirstChar { it.uppercaseChar() }
-    private val supplies = RuneRunningSupplies(bot, altar, route.essenceId, tripTimeout = 10.minutes,
-        walkAttempts = 3, onRouteRetry = ::notifyRouteRetry)
+    private var supplies = suppliesFor(route)
     private val accessItem = supplies.ownedAccessItem()
     private val inside = accessItem != null
     private val fee = bot.personality.let { PlayerRuneRunningTerms.quote(altar, it.kindness, it.intelligence, inside) }
@@ -63,6 +62,9 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
     private var trading = false
     private var removalNotified = false
     private var routeRetryNotified = false
+
+    private fun suppliesFor(route: Route) = RuneRunningSupplies(bot, altar, route.essenceId, tripTimeout = 10.minutes,
+        walkAttempts = 3, onRouteRetry = ::notifyRouteRetry)
 
     override val actionSafety = ActionSafety.NONE
     override val allowsCombatResponse = false
@@ -104,11 +106,13 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
             return true
         }
         if (!readyAfterReplyDelay()) return true
-        if (!PlayerRuneRunning.hasStock(bot, route)) {
+        val stockedRoute = PlayerRuneRunning.stockedRoute(bot, altar)
+        if (stockedRoute == null) {
             sendUpdate("I'm short on essence and can't take the job.")
             return true
         }
 
+        if (stockedRoute.essenceId != supplies.essenceId) supplies = suppliesFor(stockedRoute)
         val meetingSpot = if (inside) "inside" else "outside"
         sendUpdate("Deal. Meet me $meetingSpot the $altarName altar.")
 
