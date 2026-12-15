@@ -714,7 +714,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
         val start = nodes.size
         val end = nodes.size + 1
         val budget = request.budget
-        val labels = Array(nodes.size + 2) { ArrayList<Label>(1) }
+        val labels = arrayOfNulls<ArrayList<Label>>(nodes.size + 2)
         val queue = PriorityQueue<Label>(compareBy { it.cost })
 
         // The end is not a place, because a trip may end at one of several: the legs that arrive at it say which.
@@ -722,40 +722,6 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
 
         fun level(index: Int) = if (index < nodes.size) nodes[index].wildernessLevel else
             WildernessLocatableController.levelAt(position(index))
-
-        fun relax(from: Label, to: Int, leg: PlanLeg, key: Int, spend: IntArray?, coins: Int, seen: Double,
-                  preference: Double) {
-            var left = from.left
-            if (spend != null || (coins > 0 && budget.coinIndex >= 0)) {
-                left = left.copyOf()
-                spend?.forEachIndexed { index, amount -> left[index] -= amount }
-                if (coins > 0 && budget.coinIndex >= 0) {
-                    left[budget.coinIndex] -= coins
-                }
-                if (left.any { it < 0 }) {
-                    return
-                }
-            }
-            val jitter = if (seed == null) 1.0 else
-                1.0 + costs.jitter * SplittableRandom(seed + key * -0x61c8864680b583ebL).nextDouble()
-            val total = from.cost + seen * jitter + preference + costs.legPenalty
-            val here = labels[to]
-            if (here.any { it.cost <= total && covers(it.left, left) }) {
-                return
-            }
-            here.removeAll { other -> (total <= other.cost && covers(left, other.left)).also { if (it) other.dead = true } }
-            if (here.size >= costs.maxLabels) {
-                val worst = here.maxBy { it.cost }
-                if (worst.cost <= total) {
-                    return
-                }
-                worst.dead = true
-                here.remove(worst)
-            }
-            val label = Label(to, total, left, from, leg)
-            here += label
-            queue.add(label)
-        }
 
         // Takes a step of a number of ticks, with what that adds to the cost and what it spends. A step to the end says
         // where it ends.
@@ -777,8 +743,38 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             }
             val seen = cost + (ticks + extra) * (liking - 1.0)
             val key = (from.node * 31 + to) * 31 + type.ordinal + (teleport?.id?.hashCode() ?: 0) + (target?.hashCode() ?: 0)
-            relax(from, to, PlanLeg(type, position(from.node), arrival, cost, action, teleport, ring, requirements), key,
-                  spend, fare, seen, preference)
+
+            var left = from.left
+            if (spend != null || (fare > 0 && budget.coinIndex >= 0)) {
+                left = left.copyOf()
+                spend?.forEachIndexed { index, amount -> left[index] -= amount }
+                if (fare > 0 && budget.coinIndex >= 0) {
+                    left[budget.coinIndex] -= fare
+                }
+                if (left.any { it < 0 }) {
+                    return
+                }
+            }
+            val jitter = if (seed == null) 1.0 else
+                1.0 + costs.jitter * SplittableRandom(seed + key * -0x61c8864680b583ebL).nextDouble()
+            val total = from.cost + seen * jitter + preference + costs.legPenalty
+            val here = labels[to] ?: ArrayList<Label>(1).also { labels[to] = it }
+            if (here.any { it.cost <= total && covers(it.left, left) }) {
+                return
+            }
+            here.removeAll { other -> (total <= other.cost && covers(left, other.left)).also { if (it) other.dead = true } }
+            if (here.size >= costs.maxLabels) {
+                val worst = here.maxBy { it.cost }
+                if (worst.cost <= total) {
+                    return
+                }
+                worst.dead = true
+                here.remove(worst)
+            }
+            val leg = PlanLeg(type, position(from.node), arrival, cost, action, teleport, ring, requirements)
+            val label = Label(to, total, left, from, leg)
+            here += label
+            queue.add(label)
         }
 
         // A teleport doesn't cost the same from everywhere: one that lands in the wilderness costs the wilderness entry penalty
@@ -792,7 +788,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
         var untried = request.teleports.size
 
         val first = Label(start, 0.0, budget.initial, null, null)
-        labels[start] += first
+        labels[start] = arrayListOf(first)
         queue.add(first)
         var found: Label? = null
         while (queue.isNotEmpty()) {
