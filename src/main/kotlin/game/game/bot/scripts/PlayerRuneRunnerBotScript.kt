@@ -8,15 +8,14 @@ import api.bot.script.BotScript
 import api.bot.social.BotDirectedNotices
 import api.bot.social.BotNoticeLines
 import api.predef.ext.*
-import engine.bot.coordinator.RuneRunningCoordinator
 import engine.bot.coordinator.RuneRunningCoordinator.BATCH
 import engine.bot.coordinator.RuneRunningCoordinator.COINS
+import engine.bot.coordinator.RuneRunningCoordinator.Route
 import engine.player.chat.sendPrivateChat
 import engine.trade.ConfirmTradeInterface
 import engine.trade.OfferTradeInterface
 import engine.trade.canStartTrade
 import engine.trade.tradingWith
-import game.skill.runecrafting.enterAltar.Altar
 import io.luna.game.model.Direction
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
@@ -34,17 +33,24 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private val altar: Altar) : BotScript(bot) {
+internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private val route: Route) : BotScript(bot) {
     private companion object {
         val GREETINGS = listOf("Yo", "Hey", "Sup", "Hi", "Howdy", "Yoooo", "Lol", "Hiii", "Heyyy")
+        val ROUTE_RETRY_LINES = listOf(
+            "Hang tight, small hiccup. I'm still on my way.",
+            "Got held up for a bit. Still on my way.",
+            "Hit a snag on the way. Giving it another go."
+        )
         const val ADD_AND_REPLY = "Add me, then PM yes or no. I'll wait 30 seconds."
         const val REPLY_PROMPT = "PM yes or no. I'll wait 30 seconds."
         const val EXPIRED = "My offer expired. Ask at the marketplace again for another runner."
         const val REMOVED = "You removed me as a friend, so I'll assume you don't need my services anymore."
     }
 
+    private val altar = route.altar
     private val altarName = altar.name.lowercase().replaceFirstChar { it.uppercaseChar() }
-    private val supplies = RuneRunningSupplies(bot, altar, RuneRunningCoordinator.essence(altar))
+    private val supplies = RuneRunningSupplies(bot, altar, route.essenceId, tripTimeout = 10.minutes,
+        walkAttempts = 3, onRouteRetry = ::notifyRouteRetry)
     private val accessItem = supplies.ownedAccessItem()
     private val inside = accessItem != null
     private val fee = bot.personality.let { PlayerRuneRunningTerms.quote(altar, it.kindness, it.intelligence, inside) }
@@ -55,6 +61,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
     private var met = false
     private var trading = false
     private var removalNotified = false
+    private var routeRetryNotified = false
 
     override val actionSafety = ActionSafety.NONE
     override val allowsCombatResponse = false
@@ -96,20 +103,29 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
             return true
         }
         if (!readyAfterReplyDelay()) return true
+        if (!PlayerRuneRunning.hasStock(bot, route)) {
+            sendUpdate("I'm short on essence and can't take the job.")
+            return true
+        }
 
         val meetingSpot = if (inside) "inside" else "outside"
-        val confirmation = "I'll get supplies. Meet me $meetingSpot the $altarName altar."
-        if (!privateMessage(confirmation)) BotDirectedNotices.white(bot, player, confirmation)
+        sendUpdate("Deal. Meet me $meetingSpot the $altarName altar.")
 
-        return !supplies.prepare(accessItem, acquire = true, canContinue = { !shouldEnd() })
+        if (supplies.prepare(accessItem) { !shouldEnd() }) return false
+        if (!shouldEnd()) sendUpdate("I couldn't get my supplies ready. The run is off.")
+        return true
     }
 
     override suspend fun run(): Boolean {
-        if (shouldEnd() || !supplies.walkToAltar(inside) || shouldEnd()) return true
+        if (shouldEnd()) return true
+        if (!supplies.walkToAltar(inside)) {
+            if (!shouldEnd()) sendUpdate("I couldn't reach the $altarName altar. The run is off.")
+            return true
+        }
+        if (shouldEnd()) return true
         if (!arrived) {
             arrived = true
-            val message = "I'm here at the $altarName altar."
-            if (!privateMessage(message)) BotDirectedNotices.white(bot, player, message)
+            sendUpdate("I'm here at the $altarName altar.")
             if (!waitFor(10.minutes) { shouldEnd() || playerAtAltar() } || shouldEnd()) return true
             met = true
         }
@@ -145,7 +161,20 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
             trading = false
             closeTrade()
         }
-        return shouldEnd() || !supplies.nextLoad()
+        if (shouldEnd()) return true
+        if (supplies.nextLoad()) return false
+        if (!shouldEnd()) sendUpdate("I couldn't get another load ready. I'm done for now.")
+        return true
+    }
+
+    private fun notifyRouteRetry() {
+        if (!routeRetryNotified && !shouldEnd()) {
+            routeRetryNotified = privateMessage(ROUTE_RETRY_LINES.random())
+        }
+    }
+
+    private fun sendUpdate(message: String) {
+        if (!privateMessage(message)) BotDirectedNotices.white(bot, player, message)
     }
 
     private suspend fun readyAfterReplyDelay(): Boolean {

@@ -13,13 +13,17 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.varp.PersistentVarp
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 
 /**
  * Prepares and replenishes a 25-essence running load using native banks and shops.
  *
  * @author lare96
  */
-internal class RuneRunningSupplies(private val bot: Bot, private val altar: Altar, val essenceId: Int) {
+internal class RuneRunningSupplies(private val bot: Bot, private val altar: Altar, val essenceId: Int,
+                                   private val tripTimeout: Duration = RuneRunningCoordinator.tripTimeout(altar),
+                                   private val walkAttempts: Int = WEB_WALK_ATTEMPTS,
+                                   private val onRouteRetry: (() -> Unit)? = null) {
     private val handler = bot.actionHandler
     private val notedId get() = itemDef(essenceId).notedId.orElse(-1)
 
@@ -28,12 +32,9 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
             RuneRunningCoordinator.owned(bot, id) > 0 || bot.equipment[Equipment.HEAD]?.id == id
         }
 
-    suspend fun prepare(accessItem: Int?, acquire: Boolean, canContinue: () -> Boolean): Boolean =
-        withTimeoutOrNull(RuneRunningCoordinator.tripTimeout(altar)) {
-            if (notedId < 0 || !canContinue()) return@withTimeoutOrNull false
-            val stock = RuneRunningCoordinator.owned(bot, essenceId) + bot.inventory.computeAmountForId(notedId)
-            if (acquire && stock < 2 * BATCH) handler.shop.obtainWantedItem(essenceId, 2 * BATCH)
-            if (!canContinue() || !openBank()) return@withTimeoutOrNull false
+    suspend fun prepare(accessItem: Int?, canContinue: () -> Boolean): Boolean =
+        withTimeoutOrNull(tripTimeout) {
+            if (notedId < 0 || !canContinue() || !openBank()) return@withTimeoutOrNull false
 
             val previousMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
             try {
@@ -52,7 +53,6 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
                     bot.inventory.computeAmountForId(essenceId) != BATCH) return@withTimeoutOrNull false
 
                 val notes = bot.bank.computeAmountForId(essenceId) / BATCH * BATCH
-                if (acquire && notes < BATCH) return@withTimeoutOrNull false
                 if (notes > 0) {
                     handler.banking.clickBankingMode(true)
                     if (!handler.banking.withdraw(Item(essenceId, notes), canContinue) ||
@@ -65,7 +65,7 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
             canContinue() && (accessItem != altar.tiara || handler.equipment.equip(altar.tiara))
         } == true
 
-    suspend fun nextLoad(): Boolean = withTimeoutOrNull(RuneRunningCoordinator.tripTimeout(altar)) {
+    suspend fun nextLoad(): Boolean = withTimeoutOrNull(tripTimeout) {
         if (!ActionSafety.NON_COMBAT.allows(bot) || bot.inventory.computeAmountForId(notedId) < BATCH ||
             bot.inventory.computeAmountForId(essenceId) != 0) return@withTimeoutOrNull false
         if (altar == Altar.NATURE) {
@@ -90,21 +90,19 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
     } == true && bot.inventory.computeAmountForId(essenceId) == BATCH
 
     suspend fun walkToAltar(inside: Boolean): Boolean =
-        withTimeoutOrNull(RuneRunningCoordinator.tripTimeout(altar)) {
-            val reached = if (inside) {
-                handler.webWalkTo(altar.zone, radius = 3, attempts = WEB_WALK_ATTEMPTS,
-                    bank = BankAccess.NONE, fallback = false)
-            } else {
-                handler.webWalkTo(altar.exit, radius = 2, attempts = WEB_WALK_ATTEMPTS,
-                    bank = BankAccess.NONE, fallback = false)
-            }
+        withTimeoutOrNull(tripTimeout) {
+            val target = if (inside) altar.zone.inside else altar.exit
+            val radius = if (inside) 3 else 2
+            val reached = handler.webWalk(target, radius, attempts = walkAttempts,
+                bank = BankAccess.NONE, fallback = false, onRetry = onRouteRetry).success
             reached && if (inside) PlayerRuneRunningTerms.inside(altar, bot.position)
             else PlayerRuneRunningTerms.outside(altar, bot.position)
         } == true
 
     suspend fun openBank(): Boolean {
         if (bot.bank.isOpen) return true
-        val bank = handler.webWalkToNearestBank(attempts = WEB_WALK_ATTEMPTS, fallback = false) ?: return false
+        val bank = handler.webWalkToNearestBank(attempts = walkAttempts, fallback = false,
+            onRetry = onRouteRetry) ?: return false
         return handler.banking.open(bank)
     }
 }

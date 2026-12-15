@@ -403,17 +403,19 @@ object WebWalker {
      * @param attempts How many times to try, which is at least 1. Recovery-enabled trips always try at least twice before teleporting.
      * @param bank The most of the bank that the trip may withdraw. [BankAccess.NONE] never goes to the bank.
      * @param fallback Whether to allow one awaited recovery after all attempts fail.
+     * @param onRetry Called just before starting a retry.
      * @return How it went, which is that of the last attempt.
      */
     suspend fun webWalk(bot: Bot, destination: Position, radius: Int = 0, attempts: Int = 1,
-                        bank: BankAccess = BankAccess.ALL, fallback: Boolean = true): WebWalkResult {
+                        bank: BankAccess = BankAccess.ALL, fallback: Boolean = true,
+                        onRetry: (() -> Unit)? = null): WebWalkResult {
         require(attempts >= 1) { "attempts must be at least 1, was $attempts" }
         if (isWithin(bot.position, destination, radius)) {
             supersedeWalk(bot)
             return WebWalkResult(true, "Already at the destination.")
         }
         missingData()?.let { return WebWalkResult(false, it) }
-        return withAttempts(bot, attempts, fallback = fallback, destination = destination, radius = radius) {
+        return withAttempts(bot, attempts, fallback = fallback, destination = destination, radius = radius, onRetry = onRetry) {
             walkOnce(bot, destination, radius, bank, this)
         }
     }
@@ -465,13 +467,15 @@ object WebWalker {
      * @param radius How close to the tile in front of a booth, in tiles on the same plane, is close enough.
      * @param attempts How many times to try, which is at least 1. A new attempt plans again, and may pick another bank.
      * @param fallback Whether to allow recovery after at least two attempts, to the last planned bank stand.
+     * @param onRetry Called just before starting a retry.
      * @return How it went, which is that of the last attempt. [WebWalkResult.bank] is the bank that was walked to.
      */
     suspend fun webWalkToNearestBank(bot: Bot,
                                      radius: Int = 0,
                                      attempts: Int = 1,
-                                     fallback: Boolean = true): WebWalkResult =
-        webWalkToBank(bot, BankScope.Anywhere, radius, attempts, fallback)
+                                     fallback: Boolean = true,
+                                     onRetry: (() -> Unit)? = null): WebWalkResult =
+        webWalkToBank(bot, BankScope.Anywhere, radius, attempts, fallback, onRetry)
 
     /**
      * Walks a bot to the bank it chooses among those of [scope] (see [BankChoice]), as [webWalkToNearestBank] does. Returns at
@@ -483,13 +487,15 @@ object WebWalker {
      * @param radius How close to the tile in front of a booth, in tiles on the same plane, is close enough.
      * @param attempts How many times to try, which is at least 1. A new attempt chooses again.
      * @param fallback Whether to allow recovery after at least two attempts, to the last planned bank stand.
+     * @param onRetry Called just before starting a retry.
      * @return How it went, which is that of the last attempt. [WebWalkResult.bank] is the bank that was walked to.
      */
     suspend fun webWalkToBank(bot: Bot,
                               scope: BankScope,
                               radius: Int = 0,
                               attempts: Int = 1,
-                              fallback: Boolean = true): WebWalkResult {
+                              fallback: Boolean = true,
+                              onRetry: (() -> Unit)? = null): WebWalkResult {
         require(attempts >= 1) { "attempts must be at least 1, was $attempts" }
         missingData()?.let { return WebWalkResult(false, it) }
         val banks = BankChoice.candidates(bot, scope)
@@ -500,7 +506,8 @@ object WebWalker {
             supersedeWalk(bot)
             return WebWalkResult(true, "Already at a bank.", bank = it)
         }
-        return withAttempts(bot, attempts, fallback = fallback, radius = radius, goal = nearestBankPlan to scope) {
+        return withAttempts(bot, attempts, fallback = fallback, radius = radius,
+            goal = nearestBankPlan to scope, onRetry = onRetry) {
             walkToBankOnce(bot, banks, scope, radius, this)
         }
     }
@@ -545,12 +552,14 @@ object WebWalker {
      * @param destination The final trip destination, or null to use the bank selected by the last attempt.
      * @param radius How close to the destination is close enough.
      * @param goal The movement target, including an ordered list of stands for an interaction.
+     * @param onRetry Called just before starting a retry.
      * @param walk Walks once without teleport recovery.
      * @return How it went, which is that of the last attempt.
      */
     internal suspend fun withAttempts(bot: Bot, attempts: Int, disableCombatReflex: Boolean = true,
                                      fallback: Boolean = false, destination: Position? = null, radius: Int = 0,
                                      goal: Any = destination ?: nearestBankPlan,
+                                     onRetry: (() -> Unit)? = null,
                                      walk: suspend WalkIntent.() -> WebWalkResult): WebWalkResult {
         val inherited = coroutineContext[WalkIntent]?.takeIf { it.bot === bot }
         val intent = inherited ?: retainWalk(bot, goal)
@@ -559,7 +568,7 @@ object WebWalker {
         if (disableCombatReflex) bot.reflex.beginWebWalk()
         try {
             // A leg can use an interaction approach, for example when opening the bank after reaching its stand.
-            return withContext(intent) { intent.tryWalk(limit, fallback, destination, radius, walk) }
+            return withContext(intent) { intent.tryWalk(limit, fallback, destination, radius, onRetry, walk) }
                 .also(::recordWalkOutcome)
         } catch (e: WebWalkPlanSupersededException) {
             return WebWalkResult(false, e.message.orEmpty(), failure = WebWalkFailure.INTERRUPTED).also(::recordWalkOutcome)
@@ -589,10 +598,12 @@ object WebWalker {
     }
 
     private suspend fun WalkIntent.tryWalk(limit: Int, fallback: Boolean, destination: Position?, radius: Int,
+                                           onRetry: (() -> Unit)?,
                                            walk: suspend WalkIntent.() -> WebWalkResult): WebWalkResult {
         var attempt = 1
         while (true) {
             ensureCurrent()
+            if (attempt > 1) onRetry?.invoke()
             val result = walk()
             ensureCurrent()
             if (result.success || result.failure == WebWalkFailure.INTERRUPTED) return result

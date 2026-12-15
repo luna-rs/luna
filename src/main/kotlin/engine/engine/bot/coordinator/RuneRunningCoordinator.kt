@@ -163,7 +163,7 @@ object RuneRunningCoordinator : BotCoordinator {
 
     private fun owns(bot: Bot, id: Int): Boolean = owned(bot, id) > 0 || bot.equipment.any { it?.id == id }
 
-    private fun ownedEssence(bot: Bot, route: Route): Long {
+    internal fun ownedEssence(bot: Bot, route: Route): Long {
         val note = itemDef(route.essenceId).notedId.orElse(-1)
         return if (note < 0) 0 else owned(bot, route.essenceId) + owned(bot, note)
     }

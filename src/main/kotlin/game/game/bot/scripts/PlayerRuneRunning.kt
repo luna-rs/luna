@@ -4,6 +4,7 @@ import api.bot.action.trading.BotMarketplace
 import api.bot.social.BotDirectedNotices
 import com.google.common.cache.CacheBuilder
 import engine.bot.coordinator.RuneRunningCoordinator
+import engine.bot.coordinator.RuneRunningCoordinator.Route
 import engine.bot.speech.BotChatHandler
 import engine.bot.speech.BotChatMessage
 import game.bot.scripts.trading.TradeBotScript
@@ -20,6 +21,7 @@ import java.util.concurrent.TimeUnit
  */
 internal object PlayerRuneRunning : BotChatHandler {
     private const val MAX_RUNNERS = 3
+    private const val MINIMUM_ESSENCE = 1_000
     const val COMBAT_LIMIT = 40
 
     private val byBot = HashMap<Long, PlayerRuneRunnerBotScript>()
@@ -32,14 +34,15 @@ internal object PlayerRuneRunning : BotChatHandler {
         val altar = PlayerRuneRunningTerms.parse(message.text) ?: return false
         val market = BotMarketplace.entries.firstOrNull { it.contains(player.position) } ?: return false
         if (byBot.values.count { it.player.usernameHash == player.usernameHash } >= MAX_RUNNERS) return true
+        val route = Route(altar, RuneRunningCoordinator.essence(altar))
         val runner = message.hearers.firstOrNull { bot ->
             bot.combatLevel < COMBAT_LIMIT && RuneRunningCoordinator.runnerEligible(bot, altar) &&
                     market.contains(bot.position) && bot.usernameHash !in byBot && !bot.isMuted &&
                     cooldowns.getIfPresent(bot.usernameHash to player.usernameHash) == null &&
-                    tradeResponder(bot, player) && canExchangeMessages(bot, player)
+                    hasStock(bot, route) && tradeResponder(bot, player) && canExchangeMessages(bot, player)
         } ?: return true
 
-        val script = PlayerRuneRunnerBotScript(runner, player, altar)
+        val script = PlayerRuneRunnerBotScript(runner, player, route)
         byBot[runner.usernameHash] = script
         runner.scriptStack.pushHead(script)
         runner.world.schedule(object : Task(1) {
@@ -55,6 +58,9 @@ internal object PlayerRuneRunning : BotChatHandler {
         })
         return true
     }
+
+    fun hasStock(bot: Bot, route: Route): Boolean =
+        RuneRunningCoordinator.ownedEssence(bot, route) >= MINIMUM_ESSENCE
 
     private fun tradeResponder(bot: Bot, player: Player): Boolean =
         TradeBotScript.reactiveReady(bot, player) &&

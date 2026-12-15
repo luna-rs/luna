@@ -364,11 +364,13 @@ class BotActionHandler(val bot: Bot) {
      * @param attempts How many times to try, planning again each time.
      * @param fallback Whether exhausted route failures may use an awaited, rate-limited recovery teleport.
      * @param bank The most of the bank that the trip may withdraw.
+     * @param onRetry Called just before starting a retry.
      * @return The result, with the trip that was planned, how far it got, why it stopped, and what it withdrew.
      */
     suspend fun webWalk(dest: Position, radius: Int = 0, attempts: Int = 1,
-                        bank: BankAccess = BankAccess.ALL, fallback: Boolean = true): WebWalkResult =
-        WebWalker.webWalk(bot, dest, radius, attempts, bank, fallback)
+                        bank: BankAccess = BankAccess.ALL, fallback: Boolean = true,
+                        onRetry: (() -> Unit)? = null): WebWalkResult =
+        WebWalker.webWalk(bot, dest, radius, attempts, bank, fallback, onRetry)
 
     /**
      * Routes to one of the caller's verified stands, using carried resources without bank detours or recovery teleports.
@@ -390,10 +392,13 @@ class BotActionHandler(val bot: Bot) {
      * @param radius How close to the tile in front of the booth, in tiles, is close enough. The default is the exact tile.
      * @param attempts How many times to try, planning again each time. Recovery-enabled trips try at least twice.
      * @param fallback Whether exhausted route failures may use an awaited, rate-limited recovery teleport.
+     * @param onRetry Called just before starting a retry.
      * @return The live banking object or NPC, or `null` if travel or arrival resolution failed.
      */
-    suspend fun webWalkToNearestBank(radius: Int = 0, attempts: Int = 1, fallback: Boolean = true): Entity? {
-        val bank = WebWalker.webWalkToNearestBank(bot, radius, attempts, fallback).takeIf { it.success }?.bank ?: return null
+    suspend fun webWalkToNearestBank(radius: Int = 0, attempts: Int = 1, fallback: Boolean = true,
+                                    onRetry: (() -> Unit)? = null): Entity? {
+        val result = WebWalker.webWalkToNearestBank(bot, radius, attempts, fallback, onRetry)
+        val bank = result.takeIf { it.success }?.bank ?: return null
         return BankWithdrawal.resolve(bank, bot.world)
     }
 
