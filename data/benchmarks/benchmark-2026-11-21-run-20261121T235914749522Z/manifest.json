@@ -1,4 +1,5 @@
 {
+  "configuration_omissions": "Hosted origin, developer accounts and holiday drop settings were removed from the public replay configuration.",
   "run_id": "20261121T235914749522Z",
   "folder_suffix_reason": "Another attempt already uses this code date and commit.",
   "checkpoint_key": "current",
@@ -219,7 +220,7 @@
     "logs/checkout.txt": "c3167e4637bffbd95f167f97185a232b07cd77a2d5c8ea51394d875171c3ff48",
     "logs/gc.txt": "e6d02a5f47cfefb62fb2daec2682aefe881f8edc7f87c758253ed44e95640e51",
     "logs/server.txt": "0f5e4b553fb7abed9ce2198abbab8d7f58bb26fc32d0f269b91e0ca6da0edd8f",
-    "config/luna.jsonc": "18347d0b87d101905450c5f7a7bf3ead6411a8212f174748151c0204a4e248df",
+    "config/luna.jsonc": "d1c3bb5b1de3a5dbd113d400b6843b25eb120989e6a9f834d476034a5e1633ee",
     "patches/instrumentation.patch": "ea8a3c5c06315f538ae094fb8087b3e78571370cc37591292fcca3cfa4f1c2cd",
     "patches/sha256.txt": "39f936a877637f780174d60f9c3dde78dd7b19fc936aac0af255285e2094e691"
   },
