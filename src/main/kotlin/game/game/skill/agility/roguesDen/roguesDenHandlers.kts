@@ -17,6 +17,8 @@ import game.skill.agility.roguesDen.RoguesDen.RIGHT_TILE
 import game.skill.agility.roguesDen.RoguesDen.denAccess
 import game.skill.agility.roguesDen.RoguesDen.denRun
 import game.skill.agility.roguesDen.RoguesDenMap.Trap
+import game.skill.agility.roguesDen.RoguesDenPuzzles.MOSAIC_DOOR
+import game.skill.agility.roguesDen.RoguesDenPuzzles.ROTATION_DOOR
 import io.luna.game.action.impl.LockedAction
 import io.luna.game.event.impl.ButtonClickEvent
 import io.luna.game.event.impl.LoginEvent
@@ -381,46 +383,38 @@ object1(7246) {
 /**
  * The puzzle doors open from their own side once solved.
  */
-object1(7232) {
-    if (plr.denRun == null) return@object1
-    if (plr.position != gameObject.ownTile()) plr.sendMessage("The door won't open!")
-    else RoguesDenPuzzles.openRotation(plr)
+for (id in listOf(ROTATION_DOOR, MOSAIC_DOOR)) {
+    object1(id, BiFunction { player, target ->
+        // Wall reach normally stops at either side. Approach the actual puzzle side before opening its window.
+        if (player.position == (target as GameObject).beyond()) InteractionPolicy.STANDARD_SIZE
+        else InteractionPolicy.EQUAL_POSITION
+    }) {
+        if (plr.denRun?.leaving != false) return@object1
+        if (plr.position != gameObject.ownTile()) plr.sendMessage("The door won't open!")
+        else RoguesDenPuzzles.open(plr, gameObject)
+    }
 }
 
-object1(7234) {
-    if (plr.denRun == null) return@object1
-    if (plr.position != gameObject.ownTile()) plr.sendMessage("The door won't open!")
-    else RoguesDenPuzzles.openMosaic(plr)
-}
-
-fun throughPuzzleDoor(plr: Player, id: Int) {
+fun throughPuzzleDoor(plr: Player, door: GameObject) {
     plr.overlays.closeWindows()
-    val door = world.objects.findAll(plr.position).filter { it.id == id }.findFirst().orElse(null) ?: return
     walkLegs(plr, listOf(door.beyond()))
 }
 
 on(WidgetItemFirstClickEvent::class) {
-    if (widgetId == RoguesDenPuzzles.ROTATION_SLOTS && RoguesDenPuzzles.rotate(plr, index, true)) {
-        throughPuzzleDoor(plr, 7232)
+    if (widgetId == RoguesDenPuzzles.ROTATION_SLOTS) {
+        RoguesDenPuzzles.rotate(plr, index, itemId, true)?.let { throughPuzzleDoor(plr, it) }
     }
 }
 
 on(WidgetItemSecondClickEvent::class) {
-    if (widgetId == RoguesDenPuzzles.ROTATION_SLOTS && RoguesDenPuzzles.rotate(plr, index, false)) {
-        throughPuzzleDoor(plr, 7232)
+    if (widgetId == RoguesDenPuzzles.ROTATION_SLOTS) {
+        RoguesDenPuzzles.rotate(plr, index, itemId, false)?.let { throughPuzzleDoor(plr, it) }
     }
 }
 
-for ((button, tile) in RoguesDenPuzzles.MOSAIC_BUTTONS) {
+for (button in RoguesDenPuzzles.MOSAIC_BUTTONS.keys) {
     button(button) {
-        if (plr.denRun == null || plr.inventory.computeAmountForId(tile) == 0) return@button
-        if (tile == RIGHT_TILE) {
-            plr.sendMessage("A perfect match!")
-            throughPuzzleDoor(plr, 7234)
-        } else {
-            plr.overlays.closeWindows()
-            RoguesDen.fail(plr, "You triggered a floor trap!", Trap.FLOOR_SPIKES.playerSeq)
-        }
+        RoguesDenPuzzles.selectTile(plr, button)?.let { throughPuzzleDoor(plr, it) }
     }
 }
 
