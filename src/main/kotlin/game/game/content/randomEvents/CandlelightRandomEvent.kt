@@ -367,6 +367,7 @@ class CandlelightRandomEvent(override val player: Player, private val priest: Np
         val destination = Position(values[0], values[1], values[2])
         finished = true
         RandomEvents.answered(this)
+        RandomEvents.logOutcome(this, "completed")
         player.move(destination)
         val gift = reward()
         if (!player.inventory.add(gift)) world.addItem(gift, player.position, player)

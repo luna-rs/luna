@@ -63,7 +63,9 @@ class VisitorRandomEvent(
     private val address get() = if (player.appearance.isMale) "master" else "mistress"
 
     init {
-        require(kind !in setOf(Kind.SWARM, Kind.STRANGE_PLANT, Kind.CANDLELIGHT)) { "This encounter has its own lifecycle." }
+        require(kind == Kind.GENIE || kind == Kind.MYSTERIOUS_OLD_MAN || kind == Kind.DRUNKEN_DWARF) {
+            "This encounter has its own lifecycle."
+        }
         npc.interact(player)
         npc.navigator.follow(player)
         if (kind != Kind.DRUNKEN_DWARF) smoke(npc.position)
@@ -181,12 +183,13 @@ class VisitorRandomEvent(
                     Kind.GENIE -> "Have a nice day, $address."
                     Kind.MYSTERIOUS_OLD_MAN -> "Goodbye."
                     Kind.DRUNKEN_DWARF -> "'Ave a good 'un buddy!"
-                    Kind.SWARM, Kind.STRANGE_PLANT, Kind.CANDLELIGHT -> error("This encounter is not a gift visitor.")
+                    else -> error("This encounter is not a gift visitor.")
                 }).open()
             return
         }
         answered = true
         RandomEvents.answered(this)
+        RandomEvents.logOutcome(this, "completed")
         // Source inv_add does not bank gifts. Overflow remains an owned ground reward.
         for (reward in kind.rewards()) {
             if (!player.inventory.add(reward)) world.addItem(reward, player.position, player)

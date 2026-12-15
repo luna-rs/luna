@@ -22914,7 +22914,12 @@
   },
   {
     "ids": [
-      2468 // Evil Chicken
+      2463, // Evil Chicken
+      2464,
+      2465,
+      2466,
+      2467,
+      2468
     ],
     "rare": null,
     "drops": [

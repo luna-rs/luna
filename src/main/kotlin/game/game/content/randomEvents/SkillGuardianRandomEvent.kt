@@ -24,8 +24,8 @@ import io.luna.game.model.mob.movement.wandering.WanderingFrequency
 
 /**
  * Lost City's owner-bound skill attackers share tier selection,
- * ordinary melee combat, ownership and native death cleanup. Each retains its source warning,
- * appearance and skill-specific selection slot; none belongs to the general visitor pool.
+ * native combat, ownership and death cleanup. Skill attackers retain their skill-specific
+ * selection slots. The Evil Chicken uses the general pool and a shorter pursuit.
  * The twenty-tick active AI timer removes lost attackers. The supplied source labels their
  * thousand-active-tick lifetime as an estimate. Native death grants loot; escape and logout do not.
  *
@@ -52,7 +52,8 @@ class SkillGuardianRandomEvent(override val player: Player, override val npc: Np
         ZOMBIE(419..424, 4, "Brainsssss...", Sound.ZOMBIE_MOAN, appearanceGraphic = 78, appearanceHeight = 0,
                defendSound = Sound.ZOMBIE_HIT),
         WATCHMAN(431..436, 3, "{name}, you are under arrest!", Sound.SMOKEPUFF,
-                 appearanceGraphic = 86, appearanceHeight = 124, defendSound = Sound.HUMAN_HIT4);
+                 appearanceGraphic = 86, appearanceHeight = 124, defendSound = Sound.HUMAN_HIT4),
+        EVIL_CHICKEN(2463..2468, 2, "Keep away from my nest!", null);
 
         /**
          * Source brackets: below combat 11,21,41,61,91 and the final high-level tier.
@@ -75,7 +76,7 @@ class SkillGuardianRandomEvent(override val player: Player, override val npc: Np
     }
 
     override val resumeKey get() = kind.name
-    override val blocksNewEvents get() = false
+    override val blocksNewEvents get() = kind == Kind.EVIL_CHICKEN
 
     /**
      * Source NPC delay pauses its active timer and lifetime. Each instance owns its reward latch.
@@ -104,6 +105,13 @@ class SkillGuardianRandomEvent(override val player: Player, override val npc: Np
             RandomEvents.beginHostile(this)
         }
         val activeAge = age - kind.warningTicks + 1
+        if (kind == Kind.EVIL_CHICKEN) {
+            if (npc.position.z != player.position.z || !npc.position.isWithinDistance(player.position, 10)) {
+                RandomEvents.logOutcome(this, "escaped")
+                return false
+            }
+            return activeAge < 40
+        }
         if (activeAge >= 1000) return false
         if (activeAge % 20 == 0 && (npc.position.z != player.position.z ||
                 npc.combat.target == null && !npc.position.isWithinDistance(player.position, 3))) return false
@@ -138,6 +146,7 @@ class SkillGuardianRandomEvent(override val player: Player, override val npc: Np
         if (closed || deathClaimed || killer !== player || npc.state != EntityState.ACTIVE ||
             npc.isAlive || !RandomEvents.owns(this)) return false
         deathClaimed = true
+        RandomEvents.logOutcome(this, "defeated")
         return true
     }
 }

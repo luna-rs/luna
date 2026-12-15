@@ -9,23 +9,25 @@ import game.content.randomEvents.RandomEvents
 import game.content.randomEvents.RandomEvents.Kind
 import game.content.randomEvents.RandomEventEncounter
 import game.content.randomEvents.CandlelightRandomEvent
+import game.content.randomEvents.LocalVisitorRandomEvent
+import game.content.randomEvents.SkillGuardianRandomEvent
 import game.content.randomEvents.VisitorRandomEvent
+import game.bot.scripts.combat.CombatBotScript
 import io.luna.game.model.EntityState
+import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.dialogue.DialogueInterface
+import io.luna.game.model.mob.dialogue.NpcDialogue
+import io.luna.game.model.mob.dialogue.OptionDialogue
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Responds to helpful personal random-event interactions, including ripe plants, through the normal NPC handler.
- * Intelligence and dexterity determine one ignore decision per optional visitor. Dexterous bots
- * always intend to respond; danger, locks and unreachable visitors can still prevent success.
- * Reaction time passes while normal work continues, then the reflex briefly pauses that work.
- * Ignored visitors keep their native warnings and consequences, except a Drunken Dwarf that has started throwing
- * stones: running never shakes off a visitor, so the bot answers him, in combat too, the way a stoned player gives in.
- * Candlelight always pauses ordinary work in its forced church. Bots solve this mandatory puzzle after their
- * reaction delay, using the native lighter panel until Pete returns them without a recovery-teleport escape.
+ * Gives visitors a brief pause in ordinary work and uses native clicks for their dialogue.
+ * Armed visitors can be answered during their own attacks. The Evil Chicken uses normal bot
+ * combat and escape behavior. Saved Candlelight encounters keep the puzzle response.
  *
  * @author lare96
  */
@@ -37,13 +39,13 @@ class RandomEventReflexScript @JvmOverloads constructor(
         /**
          * Probability of deliberately ignoring a visitor, using normalized personality traits.
          * Luna considers dexterity of at least 0.7 dexterous. Below that threshold, both traits
-         * continuously reduce the chance from a maximum of 90 percent.
+         * continuously reduce the chance from a maximum of 10 percent.
          */
         internal fun ignoreChance(intelligence: Double, dexterity: Double): Double {
             val intelligenceScore = intelligence.coerceIn(0.0, 1.0)
             val dexterityScore = dexterity.coerceIn(0.0, 1.0)
             if (dexterityScore >= 0.7) return 0.0
-            return 0.9 * (1.0 - intelligenceScore) * (1.0 - dexterityScore / 0.7)
+            return 0.1 * (1.0 - intelligenceScore) * (1.0 - dexterityScore / 0.7)
         }
     }
 
@@ -52,6 +54,7 @@ class RandomEventReflexScript @JvmOverloads constructor(
      * replacement encounters receive their own decision even when they have the same NPC type.
      */
     private var observed: RandomEventEncounter? = null
+    private var chickenResponse: SkillGuardianRandomEvent? = null
     private var ignoring = false
 
     /**
@@ -61,25 +64,42 @@ class RandomEventReflexScript @JvmOverloads constructor(
 
     override fun shouldReact(): Boolean {
         val encounter = RandomEvents.encounter(bot)
-            ?.takeIf { it.awaitingResponse && it.npc.state == EntityState.ACTIVE }
+            ?.takeIf { (it.awaitingResponse || isChicken(it)) && it.npc.state == EntityState.ACTIVE }
         if (encounter == null) {
             observed = null
+            chickenResponse = null
             return false
         }
+        if (encounter is SkillGuardianRandomEvent) {
+            observed = encounter
+            return chickenResponse !== encounter && canRespondToChicken(encounter)
+        }
+        chickenResponse = null
         if (observed !== encounter) {
             observed = encounter
             val intelligence = bot.personality.intelligence
             val dexterity = bot.personality.dexterity
             ignoring = encounter !is CandlelightRandomEvent && random.nextDouble() < ignoreChance(intelligence, dexterity)
-            val maximumDelay = (9 - 4 * dexterity - 2 * intelligence).roundToInt().coerceIn(2, 9)
-            respondAt = world.currentTick + random.nextInt(2, maximumDelay + 1)
+            val maximumDelay = (6 - 3 * dexterity - 2 * intelligence).roundToInt().coerceIn(2, 6)
+            respondAt = world.currentTick + random.nextInt(1, maximumDelay + 1)
         }
-        if (ignoring && dwarfAttacking(encounter)) ignoring = false
+        if (visitorAttacking(encounter) && ignoring) {
+            ignoring = false
+            respondAt = world.currentTick
+        }
         return (encounter is CandlelightRandomEvent || !ignoring && world.currentTick >= respondAt) && canRespond(encounter)
     }
 
     override suspend fun run(): Boolean {
         val encounter = observed ?: return true
+        if (encounter is SkillGuardianRandomEvent) {
+            if (canRespondToChicken(encounter)) {
+                chickenResponse = encounter
+                bot.scriptStack.pushHead(CombatBotScript(bot, encounter.npc, bot.emotions.getCombatResponse(encounter.npc),
+                    targetAllowed = { encounter.canFight(bot) }, lootOnVictory = true, allowPlayerRetargeting = false))
+            }
+            return true
+        }
         if (encounter is CandlelightRandomEvent) {
             if (!canRespond(encounter)) return true
             if (world.currentTick < respondAt) delay(1.seconds)
@@ -87,36 +107,66 @@ class RandomEventReflexScript @JvmOverloads constructor(
             return !canRespond(encounter)
         }
         if (ignoring || !canRespond(encounter)) return true
-        respondAt = world.currentTick + 3
+        respondAt = world.currentTick + 2
         withTimeoutOrNull(6.seconds) {
-            if (bot.overlays.hasWindow()) {
+            val visitor = encounter as? LocalVisitorRandomEvent
+            if (bot.overlays.hasWindow() && snackAnswer(visitor) == null) {
                 output.sendCloseInterface()
                 waitFor(2.seconds) { !bot.overlays.hasWindow() || !canRespond(encounter) }
             }
             if (canRespond(encounter) && !bot.overlays.hasWindow()) {
-                handler.interactions.interact(1, encounter.npc) {
+                handler.interactions.interactLocally(1, encounter.npc, 3.seconds) {
                     canRespond(encounter) && !bot.overlays.hasWindow()
                 }
             }
+            if (visitor?.kind == Kind.SANDWICH_LADY) answerSandwich(visitor)
         }
         return true
     }
 
     /**
      * Rechecks ownership, native response eligibility and urgent safety after every suspension.
-     * Eating and combat recovery retain priority over collecting a visitor's gift, but not over answering a dwarf
-     * that is attacking the bot: talking to him is what ends the attack.
+     * Eating and combat recovery retain priority over collecting a gift. Talking ends an armed visitor's attack.
      */
     private fun canRespond(encounter: RandomEventEncounter): Boolean =
         bot.state == EntityState.ACTIVE && RandomEvents.encounter(bot) === encounter &&
             encounter.awaitingResponse && encounter.npc.state == EntityState.ACTIVE &&
-            (if (dwarfAttacking(encounter)) ActionSafety.COMBAT.allows(bot)
-            else ActionSafety.NON_COMBAT.allows(bot) &&
-                (encounter is CandlelightRandomEvent || !bot.emotions.isNervousAboutHp))
+            (if (visitorAttacking(encounter)) ActionSafety.COMBAT.allows(bot) && !fightingPlayer()
+            else ActionSafety.NON_COMBAT.allows(bot))
 
     /**
-     * Whether the encounter is a Drunken Dwarf that is attacking the bot.
+     * Whether the encounter is currently trying to attack the bot.
      */
-    private fun dwarfAttacking(encounter: RandomEventEncounter): Boolean =
-        encounter is VisitorRandomEvent && encounter.kind == Kind.DRUNKEN_DWARF && encounter.npc.combat.target === bot
+    private fun visitorAttacking(encounter: RandomEventEncounter): Boolean = when (encounter) {
+        is LocalVisitorRandomEvent -> encounter.canAttack(bot)
+        is VisitorRandomEvent -> encounter.kind == Kind.DRUNKEN_DWARF && encounter.npc.combat.target === bot
+        else -> false
+    }
+
+    private fun isChicken(encounter: RandomEventEncounter): Boolean =
+        encounter is SkillGuardianRandomEvent && encounter.kind == SkillGuardianRandomEvent.Kind.EVIL_CHICKEN
+
+    private fun canRespondToChicken(encounter: SkillGuardianRandomEvent): Boolean =
+        RandomEvents.encounter(bot) === encounter && encounter.canAttack(bot) &&
+            ActionSafety.COMBAT.allows(bot) && !fightingPlayer()
+
+    private fun fightingPlayer(): Boolean =
+        bot.combat.inCombat() && (bot.combat.target is Player || bot.combat.lastCombatWith is Player)
+
+    private fun snackAnswer(visitor: LocalVisitorRandomEvent?): String? =
+        visitor?.snackAnswer(bot.overlays.getOverlay(DialogueInterface::class.java))
+
+    private suspend fun answerSandwich(visitor: LocalVisitorRandomEvent) {
+        if (!waitFor(2.seconds) { snackAnswer(visitor) != null || !canRespond(visitor) }) return
+        val page = bot.overlays.getOverlay(DialogueInterface::class.java)
+        val answer = visitor.snackAnswer(page) ?: return
+        if (!canRespond(visitor)) return
+        if (page is NpcDialogue) {
+            output.sendContinueDialogue()
+            if (!waitFor(2.seconds) { !canRespond(visitor) || bot.overlays.has(OptionDialogue::class.java) }) return
+        }
+        if (canRespond(visitor) && snackAnswer(visitor) == answer && handler.widgets.clickDialogueOption(answer)) {
+            waitFor(2.seconds) { !visitor.awaitingResponse || snackAnswer(visitor) == null }
+        }
+    }
 }

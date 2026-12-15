@@ -91,6 +91,7 @@ class StrangePlantRandomEvent(override val player: Player, override val npc: Npc
         if (!awaitingResponse) return
         next(Phase.PICKED)
         RandomEvents.answered(this)
+        RandomEvents.logOutcome(this, "completed")
         val fruit = Item(464)
         if (!player.inventory.add(fruit)) world.addItem(fruit, player.position, player)
         player.playSound(Sound.PICK)
