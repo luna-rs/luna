@@ -7,6 +7,7 @@ import io.luna.game.model.mob.PlayerPrivacy
 import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
 import io.luna.game.model.mob.PlayerRights
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.BotLogManager
 import io.luna.net.msg.GameMessageWriter
 import io.luna.net.msg.out.GameChatboxMessageWriter
 import io.netty.buffer.Unpooled
@@ -36,6 +37,8 @@ class PlayerTradeAdvertisementMessagesTest {
     private val recipientFriends = linkedSetOf(404L)
 
     @BeforeEach fun initialize() {
+        val logManager = mock(BotLogManager::class.java)
+        `when`(bot.logManager).thenReturn(logManager)
         `when`(bot.isBot).thenReturn(true)
         `when`(bot.state).thenReturn(EntityState.ACTIVE)
         `when`(bot.usernameHash).thenReturn(senderHash)
