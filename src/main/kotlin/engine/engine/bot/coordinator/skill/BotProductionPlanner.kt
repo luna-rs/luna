@@ -556,7 +556,9 @@ object BotProductionPlanner {
                 }
             } else if (path.stages.size == 1) {
                 val load = batchCapacity(recipe, inventorySize)
-                if (bankedRunecrafting || fundedBinding) workCapacity(recipe, load, workMillis, operationLimit) else load
+                if (bankedRunecrafting || fundedBinding || selectSmithing) {
+                    workCapacity(recipe, load, workMillis, operationLimit)
+                } else load
             } else {
                 // A chain can bank between operations and stages. No single native operation can exceed one load.
                 if (path.stages.any { batchCapacity(it.recipe, inventorySize) == 0 }) 0
