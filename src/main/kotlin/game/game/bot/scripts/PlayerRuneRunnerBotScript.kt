@@ -7,6 +7,7 @@ import api.bot.action.trading.RuneRunningTrade
 import api.bot.script.BotScript
 import api.bot.social.BotDirectedNotices
 import api.bot.social.BotNoticeLines
+import api.predef.itemDef
 import api.predef.ext.*
 import engine.bot.coordinator.RuneRunningCoordinator.BATCH
 import engine.bot.coordinator.RuneRunningCoordinator.COINS
@@ -24,7 +25,6 @@ import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
 import io.luna.game.model.mob.bot.Bot
 import io.luna.net.codec.ByteMessage
 import io.luna.util.StringUtils
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -45,6 +45,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
         const val REPLY_PROMPT = "PM yes or no. I'll wait 30 seconds."
         const val EXPIRED = "My offer expired. Ask at the marketplace again for another runner."
         const val REMOVED = "You removed me as a friend, so I'll assume you don't need my services anymore."
+        const val TRADE_RESPONSE_SECONDS = 60
     }
 
     private val altar = route.altar
@@ -126,36 +127,29 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
         if (!arrived) {
             arrived = true
             sendUpdate("I'm here at the $altarName altar.")
-            if (!waitFor(10.minutes) { shouldEnd() || playerAtAltar() } || shouldEnd()) return true
-            met = true
         }
 
-        while (!shouldEnd() && !canTradeHere()) delay(1.seconds)
-        if (shouldEnd()) return true
         trading = true
         try {
-            val stage = withTimeoutOrNull(10.minutes) {
-                while (!shouldEnd()) {
-                    if (canTradeHere()) {
-                        val opened = bot.overlays[OfferTradeInterface::class]?.other === player
-                        if (opened || bot.canStartTrade() && player.canStartTrade() && standApart()) {
-                            val trade = BotTradeRequestStage(bot, player).sendAndAwaitPlayer {
-                                !shouldEnd() && canTradeHere() && bot.position != player.position
-                            }
-                            if (trade != null) return@withTimeoutOrNull trade
-                        }
-                    }
-                    delay(1.seconds)
-                }
-                null
-            } ?: return true
+            if (!waitFor(10.minutes) { shouldEnd() || readyToTrade() }) {
+                if (!shouldEnd()) sendUpdate("We couldn't meet for the trade. I'm heading off.")
+                return true
+            }
+            if (shouldEnd()) return true
+            val stage = BotTradeRequestStage(bot, player).sendAndAwaitPlayer(TRADE_RESPONSE_SECONDS, ::sendTradeTerms) {
+                !shouldEnd() && canTradeHere()
+            }
+            if (stage == null) {
+                if (!shouldEnd()) sendUpdate("The trade request closed. I'm heading off.")
+                return true
+            }
 
             val paid = RuneRunningTrade.deliver(bot, player, stage, Item(supplies.essenceId, BATCH), Item(COINS, fee)) {
                 !shouldEnd() && canTradeHere()
             }
             if (!paid) {
-                delay(5.seconds)
-                return shouldEnd()
+                if (!shouldEnd()) sendUpdate("The delivery trade ended. I'm heading off.")
+                return true
             }
         } finally {
             trading = false
@@ -165,6 +159,16 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, private v
         if (supplies.nextLoad()) return false
         if (!shouldEnd()) sendUpdate("I couldn't get another load ready. I'm done for now.")
         return true
+    }
+
+    private fun readyToTrade(): Boolean =
+        canTradeHere() && (bot.overlays[OfferTradeInterface::class]?.other === player ||
+            bot.canStartTrade() && player.canStartTrade() && standApart())
+
+    private fun sendTradeTerms(awaitingReply: Boolean) {
+        val essence = itemDef(supplies.essenceId).name.lowercase()
+        val terms = "$BATCH $essence for $fee gp."
+        sendUpdate(if (awaitingReply) "$terms I'll wait $TRADE_RESPONSE_SECONDS seconds." else terms)
     }
 
     private fun notifyRouteRetry() {

@@ -7,7 +7,6 @@ import engine.trade.OfferTradeInterface
 import engine.trade.tradingWith
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -47,19 +46,31 @@ class BotTradeRequestStage(
     suspend fun sendAndAwait(beforeRequest: () -> Boolean, canContinue: () -> Boolean): BotTradeOfferStage? =
         awaitRequest(canContinue, beforeRequest)
 
-    internal suspend fun sendAndAwaitPlayer(canContinue: () -> Boolean): BotTradeOfferStage? {
-        val alreadyRequested = other.tradingWith == bot.index
-        return awaitRequest(canContinue, null, 8.seconds) {
-            !alreadyRequested && other.tradingWith == bot.index
+    internal suspend fun sendAndAwaitPlayer(responseSeconds: Int, onReady: (awaitingReply: Boolean) -> Unit,
+                                            canContinue: () -> Boolean): BotTradeOfferStage? {
+        fun opened() = bot.overlays[OfferTradeInterface::class]?.other === other
+        fun pending() = bot.tradingWith == other.index
+        if (!canContinue()) return null
+        if (!opened() && !pending()) {
+            bot.actionHandler.trading.sendTradeRequest(other) { !opened() && !pending() && canContinue() }
+            // Reach alone does not confirm that the click registered in the native trade handler.
+            if (!waitFor(5.seconds) { opened() || pending() || !canContinue() }) return null
         }
+        if (!canContinue()) return null
+        when {
+            opened() -> onReady(false)
+            pending() -> {
+                onReady(true)
+                waitFor(responseSeconds.seconds) { opened() || !pending() || !canContinue() }
+            }
+        }
+        return if (canContinue() && opened()) BotTradeOfferStage(bot, other, this) else null
     }
 
     /**
      * Keeps legacy requests on their existing action path while supporting a one-time submission prerequisite.
      */
-    private suspend fun awaitRequest(canContinue: () -> Boolean, beforeRequest: (() -> Boolean)?,
-                                     responseWindow: Duration = REQUEST_WAIT_SECONDS.seconds,
-                                     retry: () -> Boolean = { false }): BotTradeOfferStage? {
+    private suspend fun awaitRequest(canContinue: () -> Boolean, beforeRequest: (() -> Boolean)?): BotTradeOfferStage? {
         fun opened() = bot.overlays[OfferTradeInterface::class]?.other === other
         if (opened()) return BotTradeOfferStage(bot, other, this)
         if (!canContinue()) return null
@@ -69,8 +80,8 @@ class BotTradeRequestStage(
             beforeRequest = { opened() || beforeRequest() }, canContinue = { opened() || canContinue() })
         if (opened()) return BotTradeOfferStage(bot, other, this)
         if (!sent || !canContinue()) return null
-        waitFor(responseWindow) {
-            opened() || !canContinue() || retry()
+        waitFor(REQUEST_WAIT_SECONDS.seconds) {
+            opened() || !canContinue()
         }
         return if (opened()) BotTradeOfferStage(bot, other, this) else null
     }
