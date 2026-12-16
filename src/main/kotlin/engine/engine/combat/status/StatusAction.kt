@@ -82,12 +82,17 @@ class StatusAction(mob: Mob) : Action<Mob>(mob, ActionType.SOFT, true, 1) {
      * Poison is rejected before replacement checks when antipoison is active, the NPC definition grants immunity,
      * or the NPC is awaiting a finishing item. This also blocks poison reapplied by the hit that prepared execution.
      * Existing poison accepts only a stronger severity and retains its countdown instead of restarting the effect.
+     * Antipoison cures poison at once, whether or not it replaces an antipoison already active, so the client's
+     * hitpoints orb stops showing poison as soon as it is drunk or eaten.
      *
      * @param listener The status effect to add.
      * @param onlyIfAbsent Whether the effect should only be added when no effect of the same type exists.
      * @return `true` if the effect was added, otherwise `false`.
      */
     fun add(listener: StatusEffect<out Mob>, onlyIfAbsent: Boolean = false): Boolean {
+        if (listener.type == StatusEffectType.ANTIPOISON || listener.type == StatusEffectType.FRUIT_ANTIPOISON) {
+            remove(StatusEffectType.POISONED)
+        }
         if (listener.type == StatusEffectType.POISONED &&
             (isAntiPoison() || (mob is Npc && (mob.combatDef().isImmunePoison || mob.combat.isAwaitingExecution)))) {
             return false
@@ -174,6 +179,7 @@ class StatusAction(mob: Mob) : Action<Mob>(mob, ActionType.SOFT, true, 1) {
      *
      * Only players can currently restore saved status effects. Each saved entry resolves a [StatusEffectType], creates a
      * placeholder listener through its load function, loads effect-specific data, and starts the listener as restored.
+     * A player who is not poisoned is told so, since the client keeps the poison varp of an earlier login.
      */
     fun load() {
         if (mob is Player) {
@@ -189,6 +195,9 @@ class StatusAction(mob: Mob) : Action<Mob>(mob, ActionType.SOFT, true, 1) {
                     effects[listener.type] = listener
                     listener.start(true)
                 }
+            }
+            if (!isPoisoned()) {
+                PoisonStatusEffect.showPoisoned(mob, false)
             }
         }
         mob.submitAction(this)

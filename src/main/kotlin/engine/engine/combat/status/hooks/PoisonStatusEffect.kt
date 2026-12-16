@@ -10,6 +10,7 @@ import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Hit.HitType
+import io.luna.game.model.mob.varp.Varp
 import kotlin.math.max
 
 /**
@@ -20,6 +21,7 @@ import kotlin.math.max
  * The effect ends when poison severity reaches zero or when the mob has active antipoison.
  * NPC combat registrations can prevent lethal poison for creatures that require a finishing item, even before
  * an ordinary hit prepares them for execution. Random event poison uses the same HP floor as the initial hit.
+ * A poisoned player's client is told through [POISON_VARP], which turns its hitpoints orb green.
  *
  * @param mob The mob affected by poison.
  * @param severity The initial poison severity.
@@ -34,6 +36,22 @@ class PoisonStatusEffect @JvmOverloads constructor(mob: Mob, severity: Int, rand
 
     private var ordinarySeverity = if (randomEvent) 0 else severity
     private var randomEventSeverity = if (randomEvent) severity else 0
+
+    companion object {
+
+        /**
+         * The varp that tells the client its player is poisoned (`1`) or not (`0`), as in the newer game. The 377 cache
+         * defines it, and no interface script, varbit or object reads it.
+         */
+        const val POISON_VARP = 102
+
+        /**
+         * Shows [player]'s client whether the player is poisoned.
+         */
+        fun showPoisoned(player: Player, poisoned: Boolean) {
+            player.sendVarp(Varp(POISON_VARP, if (poisoned) 1 else 0))
+        }
+    }
 
     /**
      * Creates a placeholder poison effect for loading saved status data.
@@ -71,8 +89,17 @@ class PoisonStatusEffect @JvmOverloads constructor(mob: Mob, severity: Int, rand
     private fun damageAt(severity: Int): Int = if (severity > 0) 1 + (severity - 1) / 5 else 0
 
     override fun start(restored: Boolean) {
-        if (!restored && mob is Player) {
-            mob.sendMessage("You have been poisoned!")
+        if (mob is Player) {
+            if (!restored) {
+                mob.sendMessage("You have been poisoned!")
+            }
+            showPoisoned(mob, true)
+        }
+    }
+
+    override fun complete() {
+        if (mob is Player) {
+            showPoisoned(mob, false)
         }
     }
 

@@ -16,6 +16,35 @@ object Banking {
     const val DEFAULT_BANKER = 494
 
     /**
+     * The virtual button the client sends before the X option of a "Withdraw <n>" or "Store <n>" row, so the X option
+     * takes the amount last entered for X instead of asking.
+     */
+    const val LAST_X_BUTTON = 20010
+
+    /**
+     * The virtual button the client sends before the X option of a "Withdraw All but 1" or "Store All but 1" row.
+     */
+    const val ALL_BUT_ONE_BUTTON = 20011
+
+    /**
+     * The virtual button of the client drawn "1" quantity button on the bank. The "5", "10", "X" and "All" buttons
+     * follow it, up to 20016, in the order of [BankAmounts.Quantity].
+     */
+    const val QUANTITY_BUTTON = 20012
+
+    /**
+     * The virtual button of the "Set custom quantity" option of the client drawn "X" quantity button.
+     */
+    const val SET_CUSTOM_QUANTITY_BUTTON = 20017
+
+    /**
+     * The bank's "Swap" and "Insert" rearrange mode buttons. The client switches varp 304 itself and the server keeps
+     * the choice in [io.luna.game.model.mob.varp.PersistentVarp.BANK_INSERT_MODE].
+     */
+    const val SWAP_MODE_BUTTON = 8130
+    const val INSERT_MODE_BUTTON = 8131
+
+    /**
      * The virtual button of the client drawn "Deposit inventory" button on the bank.
      */
     const val DEPOSIT_INVENTORY_BUTTON = 20020

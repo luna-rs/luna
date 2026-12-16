@@ -8,6 +8,7 @@ import engine.bot.gear.BotItemTracker;
 import engine.trade.TradeInventoryKt;
 import io.luna.game.model.def.ItemDefinition;
 import io.luna.game.model.mob.Player;
+import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.model.mob.overlay.InventoryOverlayInterface;
 import io.luna.game.model.mob.overlay.StandardInterface;
 import io.luna.game.model.mob.varp.PersistentVarp;
@@ -508,7 +509,9 @@ public final class Bank extends ItemContainer {
      * This method temporarily stops container event dispatch while it prepares the UI state, then restarts events.
      * The open sequence:
      * <ul>
-     *     <li>resets withdraw-as-note varp to "item" and the viewed tab to the main tab</li>
+     *     <li>while bot scripts drive the player, resets the withdraw-as-note varp to "item", since they set it per
+     *     session and expect each session to start from "item"; a player keeps the choice, as in the newer game</li>
+     *     <li>resets the viewed tab to the main tab</li>
      *     <li>closes the gaps between entries</li>
      *     <li>renders inventory as a secondary widget on the bank interface</li>
      *     <li>refreshes both inventory overlay and bank item grid</li>
@@ -521,7 +524,9 @@ public final class Bank extends ItemContainer {
         if (!isOpen() && openCheck.test(player)) {
             stopEvents();
             try {
-                player.getVarpManager().setAndSendValue(PersistentVarp.WITHDRAW_AS_NOTE, 0);
+                if (player.isBot() || player instanceof Bot bot && bot.isAutomationActive()) {
+                    player.getVarpManager().setAndSendValue(PersistentVarp.WITHDRAW_AS_NOTE, 0);
+                }
 
                 viewTab = 0;
                 normalize();

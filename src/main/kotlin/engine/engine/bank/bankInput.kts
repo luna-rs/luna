@@ -18,11 +18,21 @@ fun setWithdrawMode(plr: Player, value: Boolean) {
 }
 
 /**
+ * Sets the rearrange mode (insert or swap) if the banking interface is open. The client has already switched it.
+ */
+fun setInsertMode(plr: Player, insert: Boolean) {
+    if (plr.bank.isOpen) {
+        plr.varpManager.setAndSendValue(PersistentVarp.BANK_INSERT_MODE, if (insert) 1 else 0)
+    }
+}
+
+/**
  * Deposit an item.
  */
 fun deposit(msg: WidgetItemClickEvent, amount: Int? = null) {
     val inv = msg.plr.inventory
     val bank = msg.plr.bank
+    BankAmounts.drop(msg.plr)
     when (amount) {
         null -> bank.deposit(msg.index, inv.computeAmountForId(msg.itemId))
         else -> bank.deposit(msg.index, amount)
@@ -35,6 +45,7 @@ fun deposit(msg: WidgetItemClickEvent, amount: Int? = null) {
  */
 fun withdraw(msg: WidgetItemClickEvent, amount: Int? = null) {
     val plr = msg.plr
+    BankAmounts.drop(plr)
     val index = plr.bank.slotOf(msg.index, msg.itemId)
     if (index == -1) {
         return
@@ -52,6 +63,41 @@ fun withdraw(msg: WidgetItemClickEvent, amount: Int? = null) {
 button(5387) { setWithdrawMode(plr, false) }
 
 button(5386) { setWithdrawMode(plr, true) }
+
+/**
+ * Rearrange items by swapping or inserting.
+ */
+button(Banking.SWAP_MODE_BUTTON) { setInsertMode(plr, false) }
+
+button(Banking.INSERT_MODE_BUTTON) { setInsertMode(plr, true) }
+
+/**
+ * The amount the X option of the next bank item click takes, from the client's "<n>" and "All but 1" rows.
+ */
+button(Banking.LAST_X_BUTTON) {
+    if (plr.bank.isOpen) BankAmounts.pick(plr, BankAmounts.Amount.LAST_X)
+}
+
+button(Banking.ALL_BUT_ONE_BUTTON) {
+    if (plr.bank.isOpen) BankAmounts.pick(plr, BankAmounts.Amount.ALL_BUT_ONE)
+}
+
+/**
+ * The quantity buttons the client draws on the bank: which amount a left click on an item moves.
+ */
+for (quantity in BankAmounts.Quantity.ALL_QUANTITIES) {
+    button(Banking.QUANTITY_BUTTON + quantity.ordinal) {
+        if (plr.bank.isOpen) {
+            BankAmounts.chooseQuantity(plr, quantity)
+        } else {
+            plr.varpManager.sendValue(PersistentVarp.BANK_QUANTITY)
+        }
+    }
+}
+
+button(Banking.SET_CUSTOM_QUANTITY_BUTTON) {
+    if (plr.bank.isOpen) BankAmounts.askCustomQuantity(plr)
+}
 
 /**
  * Deposit the whole inventory or everything worn, from the buttons the client draws on the bank.
@@ -135,20 +181,38 @@ on(WidgetItemFourthClickEvent::class)
     .then { withdraw(this) }
 
 /**
- * Withdraw/deposit (x).
+ * Withdraw/deposit (x): the amount picked by the button sent just before, or the amount the player enters, which is
+ * kept as the last X.
  */
 on(WidgetItemFifthClickEvent::class)
     .filter { widgetId == 5064 && plr.bank.isOpen }
     .then {
+        val picked = BankAmounts.take(plr, plr.inventory.computeAmountForId(itemId))
+        if (picked != null) {
+            deposit(this, picked)
+            return@then
+        }
         plr.overlays.open(object : NumberInput() {
-            override fun input(player: Player, value: Int) = deposit(this@then, value)
+            override fun input(player: Player, value: Int) {
+                BankAmounts.rememberX(player, value)
+                deposit(this@then, value)
+            }
         })
     }
 
 on(WidgetItemFifthClickEvent::class)
     .filter { widgetId == 5382 && plr.bank.isOpen }
     .then {
+        val slot = plr.bank.slotOf(index, itemId)
+        val picked = BankAmounts.take(plr, if (slot == -1) 0 else plr.bank.computeAmountForIndex(slot))
+        if (picked != null) {
+            withdraw(this, picked)
+            return@then
+        }
         plr.overlays.open(object : NumberInput() {
-            override fun input(player: Player, value: Int) = withdraw(this@then, value)
+            override fun input(player: Player, value: Int) {
+                BankAmounts.rememberX(player, value)
+                withdraw(this@then, value)
+            }
         })
     }

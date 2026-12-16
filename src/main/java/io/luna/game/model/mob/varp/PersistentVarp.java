@@ -108,6 +108,7 @@ public enum PersistentVarp {
     ELEMENTAL_WORKSHOP(299),
     PRIEST_IN_PERIL(302),
     PRIEST_IN_PERIL_MONUMENTS(303),
+    BANK_INSERT_MODE(304),
     NATURE_SPIRIT(307),
     NATURE_SPIRIT_OFFERINGS(308),
     SHADES_OF_MORTTON(339),
@@ -128,7 +129,9 @@ public enum PersistentVarp {
     THE_THING_SHEARED(690),
     FLOUR_BIN(695),
     BARROWS(452),
-    BARROWS_KILLS(453);
+    BARROWS_KILLS(453),
+    BANK_LAST_X(724),
+    BANK_QUANTITY(718);
 
     /**
      * All varps within this enum mapped by client value -> PersistentVarp.
