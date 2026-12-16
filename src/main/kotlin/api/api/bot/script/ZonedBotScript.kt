@@ -603,11 +603,13 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             return true
         }
         if (zone.arrivalSpread > 0) {
+            val focus = arrivalFocus(zone) ?: zone.arrival
+            if (!isActionSafe()) return false
             val tried = HashSet<Position>()
-            repeat(ARRIVAL_TRIES) {
-                val tile = ZoneArrival.pick(bot, zone, arrivalFocus(zone) ?: zone.arrival, tried) ?: return@repeat
+            for (attempt in 0 until ARRIVAL_TRIES) {
+                val tile = ZoneArrival.pick(bot, zone, focus, tried) ?: break
                 tried += tile
-                if (handler.webWalkTo(tile, bank = bank)) return true
+                if (handler.webWalkTo(tile, bank = bank, fallback = false)) return true
                 if (!isActionSafe()) return false
                 bot.log("Couldn't reach the arrival tile $tile in $zone. Drawing another.")
             }

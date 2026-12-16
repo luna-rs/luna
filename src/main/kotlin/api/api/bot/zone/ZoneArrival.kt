@@ -3,6 +3,7 @@ package api.bot.zone
 import api.predef.world
 import io.luna.game.model.Direction
 import io.luna.game.model.Position
+import io.luna.game.model.World
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.EntityType
 import kotlin.math.exp
@@ -67,9 +68,11 @@ object ZoneArrival {
      */
     fun weigh(bot: Bot?, zone: SubZone, focus: Position): Map<Position, Double> {
         val spread = zone.arrivalSpread
+        if (spread <= 0 || focus.z != zone.arrival.z) return emptyMap()
+        val arrivalWorld = bot?.world ?: world
         val sigma = spread / 2.0
-        val others = world.locator.findPlayers(focus, spread + 1) { it !== bot }.map { it.position }
-        return reachable(zone, focus, spread).associateWith { tile ->
+        val others = arrivalWorld.locator.findPlayers(focus, spread + 1) { it !== bot }.map { it.position }
+        return reachable(arrivalWorld, zone, focus, spread).associateWith { tile ->
             val distance = tile.computeLongestDistance(focus).toDouble()
             var weight = exp(-(distance * distance) / (2 * sigma * sigma))
             if (others.any { it == tile }) weight *= TAKEN
@@ -83,7 +86,7 @@ object ZoneArrival {
      * starts on the open tiles next to the focus, since the focus may be an anvil or another object that can't be
      * stood on, and steps only where a player can.
      */
-    private fun reachable(zone: SubZone, focus: Position, spread: Int): Set<Position> {
+    private fun reachable(world: World, zone: SubZone, focus: Position, spread: Int): Set<Position> {
         fun open(tile: Position) = tile in zone.area && tile.computeLongestDistance(focus) <= spread &&
             !world.collisionManager.isBlocked(tile, false)
         val seen = LinkedHashSet<Position>()

@@ -124,6 +124,8 @@ class PickpocketBotScript(
         }
     }
 
+    override val mayFindArrivalTargets = true
+
     /**
      * Food for getting hurt, about a quarter of the free space. The bot steals without it when the bank has none,
      * and only needs it once it is hurt ([bankFor]), or when it starts out hurt.

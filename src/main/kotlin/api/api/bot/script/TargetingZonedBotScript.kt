@@ -352,10 +352,16 @@ abstract class TargetingZonedBotScript<E : Entity>(
     abstract suspend fun find(searchBase: Position, searchRadius: Int): MutableCollection<E>
 
     /**
-     * One of the zone's targets, picked at random, so that arrivals spread across them.
+     * Whether [find] can select arrival targets without entering the activity or preparing for combat.
      */
-    override suspend fun arrivalFocus(zone: SubZone): Position? =
-        find(zone.area.centerPosition, zone.area.tileRadius).filter { it.position in zone.area }.randomOrNull()?.position
+    protected open val mayFindArrivalTargets = false
+
+    override suspend fun arrivalFocus(zone: SubZone): Position? {
+        if (!mayFindArrivalTargets) return null
+        return find(zone.area.centerPosition, zone.area.tileRadius)
+            .filter { it.position.z == zone.arrival.z && it.position in zone.area }
+            .randomOrNull()?.position
+    }
 
     /**
      * Returns the interaction option used when attempting to interact with a target.
