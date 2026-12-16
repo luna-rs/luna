@@ -445,17 +445,17 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
 
 
     /**
-     * Hands off remaining time to compatible fuel preparation, then stops this script.
-     */
-    /**
      * Out of logs with none in the bank, the bot picks logs it can burn rather than walking to the bank to find out.
      */
     override suspend fun onBankCantHelp(need: TripNeed) {
         if (log.id in need.ids) restockLogs() else super.onBankCantHelp(need)
     }
 
+    /**
+     * Hands off remaining time to compatible fuel preparation, then stops this script.
+     */
     private fun restockLogs() {
-        if (restockQueued) return
+        if (restockQueued) { stop(); return }
         restockQueued = true
         releaseSpot()
         if (bankRelief || productionPlan != null) { stop(); return }

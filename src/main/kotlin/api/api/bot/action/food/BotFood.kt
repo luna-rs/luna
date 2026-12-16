@@ -268,7 +268,7 @@ object BotFood {
         var ranOutAt = 0L
 
         /**
-         * The activity that ran out of food, to come back to once the bot has some, or `null`.
+         * The kind of activity that ran out of food, such as skilling, to start again once the bot has some, or `null`.
          */
         var ranOutOf: BotActivity? = null
 
@@ -386,7 +386,7 @@ object BotFood {
 
     /**
      * Called when the open session ends because the bot ran out of food it needs and its bank has none. The brain gets
-     * food next, the way the bot's kind does, and then comes back to the session's activity ([afterSession]).
+     * food next, the way the bot's kind does, and then starts the same kind of activity again ([afterSession]).
      */
     @JvmStatic
     fun ranOut(bot: Bot) {

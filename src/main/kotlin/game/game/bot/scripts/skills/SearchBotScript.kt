@@ -130,10 +130,10 @@ class SearchBotScript(
 
     /**
      * Food for getting hurt, about a sixth of the free space. The bot steals without it when the bank has none,
-     * and only needs it once it is hurt ([bankFor]).
+     * and only needs it once it is hurt ([bankFor]), or when it starts out hurt.
      */
     override fun tripKit() = TripKit(TripNeed.Food(fill = (bot.inventory.computeRemainingSize() * 0.15).toInt(),
-                                                   required = false))
+                                                   required = bot.emotions.isNervousAboutHp))
     override suspend fun equipment(): BotGearLocator? {
         return BotGearSelector.find(bot, BotGearSet.ROGUE).fillAll(setOf(BotGearPurpose.SKILLING)).buildLocator()
     }

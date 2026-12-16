@@ -30,6 +30,12 @@ class TripKit(val needs: List<TripNeed>) {
     fun short(bot: Bot): List<TripNeed> = needs.filter { it.required && it.isShort(bot) }
 
     /**
+     * @return The kit's own need of the same kind as [need] and sharing an item with it, which carries the kit's
+     * amounts and limits, or `null` if the kit has none.
+     */
+    fun own(need: TripNeed): TripNeed? = needs.firstOrNull { it.javaClass == need.javaClass && it.ids.any { id -> id in need.ids } }
+
+    /**
      * @return Whether an item is part of the kit, which the bot carries for its work and doesn't put away.
      */
     fun keeps(id: Int): Boolean = needs.any { id in it.ids }
@@ -69,7 +75,7 @@ class TripKit(val needs: List<TripNeed>) {
  *
  * @property what What it is, for the log.
  * @property least The least the bot works with. Under it the need is short, and a trip may be made for it.
- * @property fill How much a bank trip tops it up to.
+ * @property fill How much a bank trip tops it up to, never under [least].
  * @property required Whether the work can't go on without it: a trip that can't get it runs [fallback]. An optional
  * need is topped up when the bank has some and otherwise left, as players take food when they have it.
  * @property fallback What the bot does when the bank can't help.
@@ -78,10 +84,12 @@ class TripKit(val needs: List<TripNeed>) {
  */
 sealed class TripNeed(val what: String,
                       val least: Int,
-                      val fill: Int,
+                      fill: Int,
                       val required: Boolean,
                       val fallback: Fallback,
                       val filled: Boolean) {
+
+    val fill: Int = maxOf(fill, least)
 
     /**
      * What a bot does when the bank can't give it a need.
@@ -160,11 +168,6 @@ sealed class TripNeed(val what: String,
         override suspend fun withdraw(bot: Bot, handler: BotActionHandler, wanted: Int, allowed: () -> Boolean) {
             handler.banking.withdrawAnyFood(wanted, minimumHeal, retry = false)
         }
-
-        /**
-         * @return This food as a need the work can't go on without, for a trip made because the bot ran out of it.
-         */
-        fun asRequired(): Food = Food(fill, minimumHeal, least.coerceAtLeast(1), true, filled)
     }
 
     /**
