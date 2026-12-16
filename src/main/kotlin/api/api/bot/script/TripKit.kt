@@ -41,6 +41,11 @@ class TripKit(val needs: List<TripNeed>) {
     fun keeps(id: Int): Boolean = needs.any { id in it.ids }
 
     /**
+     * @return The kit with [need] added, as a subclass adds its own needs to its parent's kit.
+     */
+    operator fun plus(need: TripNeed?): TripKit = if (need == null) this else TripKit(needs + need)
+
+    /**
      * @param keep Items the bot carries for its work besides the kit, such as a zone's entry item.
      * @return Whether the bot carries something it would put in the bank: anything but coins, the kit and [keep].
      */
@@ -71,23 +76,34 @@ class TripKit(val needs: List<TripNeed>) {
 }
 
 /**
+ * Adds [need] to a parent's kit, which may be `null` for a parent that declares none.
+ */
+operator fun TripKit?.plus(need: TripNeed?): TripKit = (this ?: TripKit.EMPTY) + need
+
+/**
  * One thing a bot carries for its work.
  *
  * @property what What it is, for the log.
  * @property least The least the bot works with. Under it the need is short, and a trip may be made for it.
  * @property fill How much a bank trip tops it up to, never under [least].
  * @property required Whether the work can't go on without it: a trip that can't get it runs [fallback]. An optional
- * need is topped up when the bank has some and otherwise left, as players take food when they have it.
+ * need is topped up when the bank has some and otherwise left, as players take food when they have it. The kit is asked
+ * for afresh each time, so this can follow the bot's state, as food is required once the bot is hurt.
  * @property fallback What the bot does when the bank can't help.
  * @property filled Whether [ZonedBotScript] withdraws it. A script that withdraws a need itself sets this to `false`,
  * and the need then only decides whether a trip is worth making.
+ * @property kept Whether the bot keeps it at the bank, up to [fill], instead of depositing it with the rest.
+ * @property orElse What the bot does instead of [fallback] when the bank can't help, such as buying it somewhere. The
+ * trip is already called off when it runs, so the script carries on unless it stops itself.
  */
 sealed class TripNeed(val what: String,
                       val least: Int,
                       fill: Int,
                       val required: Boolean,
                       val fallback: Fallback,
-                      val filled: Boolean) {
+                      val filled: Boolean,
+                      val kept: Boolean,
+                      val orElse: (suspend () -> Unit)?) {
 
     val fill: Int = maxOf(fill, least)
 
@@ -156,8 +172,9 @@ sealed class TripNeed(val what: String,
                private val minimumHeal: Int = 0,
                least: Int = 1,
                required: Boolean = true,
-               filled: Boolean = true) :
-        TripNeed("food", least, fill, required, Fallback.GET_FOOD, filled) {
+               filled: Boolean = true,
+               kept: Boolean = filled) :
+        TripNeed("food", least, fill, required, Fallback.GET_FOOD, filled, kept, null) {
 
         override val ids: Set<Int> = Foods.ID_TO_FOOD.filterValues { it.heal >= minimumHeal }.keys
 
@@ -187,11 +204,14 @@ sealed class TripNeed(val what: String,
                 least: Int = 1,
                 required: Boolean = true,
                 fallback: Fallback = Fallback.STOP,
-                filled: Boolean = true) :
-        TripNeed(itemName(ids.first()), least, fill, required, fallback, filled) {
+                filled: Boolean = true,
+                kept: Boolean = filled,
+                orElse: (suspend () -> Unit)? = null) :
+        TripNeed(itemName(ids.first()), least, fill, required, fallback, filled, kept, orElse) {
 
-        constructor(id: Int, fill: Int = 1, least: Int = 1, required: Boolean = true, filled: Boolean = true) :
-            this(setOf(id), fill, least, required, Fallback.STOP, filled)
+        constructor(id: Int, fill: Int = 1, least: Int = 1, required: Boolean = true, filled: Boolean = true,
+                    kept: Boolean = filled, orElse: (suspend () -> Unit)? = null) :
+            this(setOf(id), fill, least, required, Fallback.STOP, filled, kept, orElse)
 
         override fun carried(bot: Bot) = ids.sumOf { bot.inventory.computeAmountForId(it) + bot.equipment.computeAmountForId(it) }
 

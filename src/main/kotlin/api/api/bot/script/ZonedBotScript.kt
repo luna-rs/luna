@@ -23,6 +23,7 @@ import engine.bot.gear.BotEquipmentPreferences
 import engine.controllers.Controllers.inWilderness
 import io.luna.game.model.item.Equipment.AMMUNITION
 import io.luna.game.model.item.Equipment.WEAPON
+import io.luna.game.model.item.Item
 import game.player.item.consume.food.Food
 import io.luna.game.action.ActionType
 import io.luna.game.model.Entity
@@ -359,7 +360,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                     onBankCantHelp(short.first())
                     return true
                 }
-                if (!handler.banking.travelToBankDepositAll()) {
+                if (!handler.banking.travelToBankOpen() || !depositForTrip()) {
                     bot.log("Initial banking failed. Could not travel to bank and deposit inventory.")
                     return true
                 }
@@ -751,8 +752,32 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * @param need What the trip was for.
      */
     protected open suspend fun onBankCantHelp(need: TripNeed) {
+        need.orElse?.let { it(); return }
         if (need.fallback == TripNeed.Fallback.GET_FOOD && remainingDuration() > Duration.ZERO) BotFood.ranOut(this)
         stop()
+    }
+
+    /**
+     * Deposits the inventory at an open bank but for [keep] and the [TripNeed.kept] needs of the [tripKit], which stay up
+     * to their [TripNeed.fill] so they aren't banked and taken out again. With no such needs this deposits as before.
+     *
+     * @return `true` if nothing is left to deposit.
+     */
+    private suspend fun depositForTrip(keep: Set<Int> = emptySet()): Boolean {
+        val kept = tripKit()?.needs.orEmpty().filter { it.kept }
+        if (!handler.banking.depositInventory(keep + kept.flatMap { it.ids })) return false
+        // Asked again after depositing, since fills that follow the free space have grown.
+        for (need in tripKit()?.needs.orEmpty().filter { it.kept }) {
+            var excess = need.carried(bot) - need.fill
+            for (id in need.ids) {
+                if (excess <= 0) break
+                val amount = minOf(excess, bot.inventory.computeAmountForId(id))
+                if (amount <= 0 || id in keep) continue
+                if (!handler.banking.deposit(Item(id, amount))) return false
+                excess -= amount
+            }
+        }
+        return true
     }
 
     /**
@@ -1157,7 +1182,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
 
         if (!bankActionReady()) return
         bankRestockPending = true
-        if (depositInventoryWhenBanking && !handler.banking.depositInventory(setOfNotNull(activeZone.entryItem))) {
+        if (depositInventoryWhenBanking && !depositForTrip(setOfNotNull(activeZone.entryItem))) {
             bot.log("Auto-inventory deposit failed. Will retry banking next cycle. activeZone=$activeZone")
             forceBanking = true
             bankAttemptFailed()
