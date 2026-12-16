@@ -360,7 +360,9 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                     onBankCantHelp(short.first())
                     return true
                 }
-                if (!handler.banking.travelToBankOpen() || !depositForTrip()) {
+                val deposited = if (kit?.needs.orEmpty().none { it.kept }) handler.banking.travelToBankDepositAll()
+                    else handler.banking.travelToBankOpen() && depositForTrip()
+                if (!deposited) {
                     bot.log("Initial banking failed. Could not travel to bank and deposit inventory.")
                     return true
                 }
