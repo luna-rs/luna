@@ -6,6 +6,7 @@ import engine.bot.speech.BotConversationPool.ConversationSpeech
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.zone.SubZone
+import io.luna.game.model.Position
 import api.bot.zone.ProductionZones
 import api.predef.*
 import api.predef.ext.*
@@ -68,6 +69,15 @@ class SmithBarBotScript(
             }
         }
     }
+
+    /**
+     * One of the zone's anvils, so the bot arrives beside it.
+     */
+    override suspend fun arrivalFocus(zone: SubZone): Position? = world.locator
+        .findObjects(zone.area.centerPosition, zone.area.tileRadius) {
+            it.position in zone.area && it.id in Smithing.ANVIL_OBJECTS
+        }
+        .randomOrNull()?.position
 
     /**
      * The cached anvil object used by this script.

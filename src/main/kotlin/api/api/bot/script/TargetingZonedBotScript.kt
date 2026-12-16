@@ -352,6 +352,18 @@ abstract class TargetingZonedBotScript<E : Entity>(
     abstract suspend fun find(searchBase: Position, searchRadius: Int): MutableCollection<E>
 
     /**
+     * Whether [find] can select arrival targets without entering the activity or preparing for combat.
+     */
+    protected open val mayFindArrivalTargets = false
+
+    override suspend fun arrivalFocus(zone: SubZone): Position? {
+        if (!mayFindArrivalTargets) return null
+        return find(zone.area.centerPosition, zone.area.tileRadius)
+            .filter { it.position.z == zone.arrival.z && it.position in zone.area }
+            .randomOrNull()?.position
+    }
+
+    /**
      * Returns the interaction option used when attempting to interact with a target.
      *
      * Most first-option actions use `1`, such as chop, mine, fish, attack, steal, or pick depending on the target type.

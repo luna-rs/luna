@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.script.TripNeed
 import api.bot.Suspendable.naturalMicroDelay
 import api.bot.Suspendable.waitFor
 import api.bot.script.BotScriptData
@@ -53,6 +54,7 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
     InventoryBotScript(bot, duration, zones) {
 
     override val verifiedProductionWithdrawals = true
+    override val restocksSameMaterials = true
     override val ownedSuppliesOnly get() = bankRelief
     override val trainingSkill get() = if (bankRelief) SKILL_FIREMAKING else null
     override fun allowsLoot(item: io.luna.game.model.item.GroundItem): Boolean = !bankRelief && super.allowsLoot(item)
@@ -336,7 +338,11 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
         if (TINDERBOX !in bot.inventory || prepared == null && log.id !in bot.inventory) {
             bot.log("No ${itemName(log.id)} or tinderbox left in inventory; requesting bank trip.")
             lane = null
-            forceBanking = true
+            val missing = listOfNotNull(
+                TripNeed.Items(TINDERBOX, filled = false).takeIf { TINDERBOX !in bot.inventory },
+                TripNeed.Items(log.id, filled = false).takeIf { prepared == null && log.id !in bot.inventory }
+            )
+            bankFor(*missing.toTypedArray())
             return true
         }
 
@@ -443,10 +449,20 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
 
 
     /**
+     * One of the spot's lane starts, so the bot arrives by the lanes.
+     */
+    override suspend fun arrivalFocus(zone: SubZone): Position? =
+        FiremakingSpot.ZONE_TO_SPOT[zone]?.lanes?.randomOrNull()?.start
+
+    override suspend fun onBankCantHelp(need: TripNeed) {
+        if (log.id in need.ids) restockLogs() else super.onBankCantHelp(need)
+    }
+
+    /**
      * Hands off remaining time to compatible fuel preparation, then stops this script.
      */
     private fun restockLogs() {
-        if (restockQueued) return
+        if (restockQueued) { stop(); return }
         restockQueued = true
         releaseSpot()
         if (bankRelief || productionPlan != null) { stop(); return }
