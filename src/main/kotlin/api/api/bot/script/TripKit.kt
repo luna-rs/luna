@@ -94,7 +94,9 @@ operator fun TripKit?.plus(need: TripNeed?): TripKit = (this ?: TripKit.EMPTY) +
  * and the need then only decides whether a trip is worth making.
  * @property kept Whether the bot keeps it at the bank, up to [fill], instead of depositing it with the rest.
  * @property orElse What the bot does instead of [fallback] when the bank can't help, such as buying it somewhere. The
- * trip is already called off when it runs, so the script carries on unless it stops itself.
+ * trip is already called off when it runs, so it must stop the script, pause it for another, or get the item: otherwise
+ * the script asks for the same trip again. A script that overrides [ZonedBotScript.onBankCantHelp] without calling
+ * the parent skips it.
  */
 sealed class TripNeed(val what: String,
                       val least: Int,
@@ -173,8 +175,21 @@ sealed class TripNeed(val what: String,
                least: Int = 1,
                required: Boolean = true,
                filled: Boolean = true,
-               kept: Boolean = filled) :
-        TripNeed("food", least, fill, required, Fallback.GET_FOOD, filled, kept, null) {
+               kept: Boolean = filled,
+               fallback: Fallback = Fallback.GET_FOOD) :
+        TripNeed("food", least, fill, required, fallback, filled, kept, null) {
+
+        companion object {
+
+            /**
+             * @return [share] of the space food can take: the free slots and the food already carried, which the bot
+             * keeps at the bank.
+             */
+            fun spaceShare(bot: Bot, share: Double): Int {
+                val food = Foods.ID_TO_FOOD.keys.sumOf { bot.inventory.computeAmountForId(it) }
+                return ((bot.inventory.computeRemainingSize() + food) * share).toInt()
+            }
+        }
 
         override val ids: Set<Int> = Foods.ID_TO_FOOD.filterValues { it.heal >= minimumHeal }.keys
 

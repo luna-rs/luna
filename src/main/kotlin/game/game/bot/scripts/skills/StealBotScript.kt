@@ -250,7 +250,7 @@ class StealBotScript(
      * and only needs it once it is hurt ([bankFor]), or when it starts out hurt.
      */
     override fun tripKit() = super.tripKit() + TripNeed.Food(
-        fill = (bot.inventory.computeRemainingSize() * 0.15).toInt(),
+        fill = TripNeed.Food.spaceShare(bot, 0.15),
         required = bot.emotions.isNervousAboutHp)
 
     /**

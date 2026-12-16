@@ -95,13 +95,13 @@ class SinisterChestBotScript(bot: Bot, duration: Duration,
 
     /**
      * A lockpick when the pipe is out of reach, an antipoison before food fills the inventory, one key and four pieces
-     * of food.
+     * of food. Without good food the script stops: a food errand would come back to the same short bank.
      */
     override fun tripKit() = TripKit(listOfNotNull(
         TripNeed.Items(YanilleDoorAction.LOCKPICK).takeIf { bot.agility.staticLevel < 49 || bot.agility.level < 49 },
         TripNeed.Items(YanilleDungeonBotSupplies.antipoisons.toSet()),
         TripNeed.Items(SinisterChest.KEY),
-        TripNeed.Food(fill = 4, minimumHeal = 10)))
+        TripNeed.Food(fill = 4, minimumHeal = 10, fallback = TripNeed.Fallback.STOP)))
 
     override suspend fun onBankOpen(initial: Boolean) {
         if (failures >= MAX_FAILURES || !accessReady(bot) || bot.inventory.computeRemainingSize() < 8) stop()
