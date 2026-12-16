@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.script.TripNeed
 import api.bot.Suspendable.naturalMicroDelay
 import api.bot.Suspendable.waitFor
 import api.bot.script.BotScriptData
@@ -53,6 +54,7 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
     InventoryBotScript(bot, duration, zones) {
 
     override val verifiedProductionWithdrawals = true
+    override val restocksSameMaterials = true
     override val ownedSuppliesOnly get() = bankRelief
     override val trainingSkill get() = if (bankRelief) SKILL_FIREMAKING else null
     override fun allowsLoot(item: io.luna.game.model.item.GroundItem): Boolean = !bankRelief && super.allowsLoot(item)
@@ -445,6 +447,13 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
     /**
      * Hands off remaining time to compatible fuel preparation, then stops this script.
      */
+    /**
+     * Out of logs with none in the bank, the bot picks logs it can burn rather than walking to the bank to find out.
+     */
+    override suspend fun onBankCantHelp(need: TripNeed) {
+        if (log.id in need.ids) restockLogs() else super.onBankCantHelp(need)
+    }
+
     private fun restockLogs() {
         if (restockQueued) return
         restockQueued = true

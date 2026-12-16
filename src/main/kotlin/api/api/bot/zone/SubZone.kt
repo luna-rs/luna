@@ -32,6 +32,8 @@ import io.luna.game.model.mob.bot.Bot
  * - [area], the rectangular tile bounds used for containment checks and region indexing.
  * - [parent], the dynamic broader travel zone used for routing and fallback behavior.
  * - [bankZone], the zone whose banks bots use, which is [parent] unless a nearer bank lies in another zone.
+ * - [arrival], where a bot walks to start work in the subzone, which is [inside] unless that is out of the way, as
+ *   inside a bank.
  *
  * @author lare96
  */
@@ -40,7 +42,8 @@ enum class SubZone(
     val entrance: Bot.() -> Position? = { null },
     val area: SimpleBoxArea,
     val parent: Bot.() -> Zone,
-    val bankZone: Bot.() -> Zone = parent) {
+    val bankZone: Bot.() -> Zone = parent,
+    val arrival: Position = inside) {
     /**
      * Mainland bush patches from the revision 377 maps. Rimmington has its own travel parent and banks in Falador.
      */
@@ -788,7 +791,9 @@ enum class SubZone(
     HOME(
         inside = VARROCK.anchor,
         area = SimpleBoxArea.of(3171, 3425, 3198, 3451),
-        parent = { VARROCK }),
+        parent = { VARROCK },
+        // The road south of the bank, by the anvils and a firemaking lane. Its inside is the middle of the bank.
+        arrival = Position(3184, 3427)),
 
     /**
      * The west-bank basement around the public ruby ring spawn.

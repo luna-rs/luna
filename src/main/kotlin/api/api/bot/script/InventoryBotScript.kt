@@ -412,8 +412,32 @@ abstract class InventoryBotScript(
     protected fun productionReady(canContinue: Boolean, levelEligible: Boolean = true): Boolean {
         if (!isActionSafe()) return false
         if (!levelEligible) { recordProductionOutcome(Reason.LEVEL); stop(); return false }
-        if (!canContinue) { forceBanking = true; return false }
+        if (!canContinue) { bankFor(); return false }
         return true
+    }
+
+    /**
+     * Whether every bank trip restocks the same materials and tools, so that the batch ([withdraw]) can stand for the
+     * script's [tripKit]. Scripts whose [bankWithdraw] may switch to another material leave it `false`, and bank as
+     * before.
+     */
+    protected open val restocksSameMaterials = false
+
+    /**
+     * The batch, each item needed at least once. The script withdraws it itself ([onBankOpen]), so the kit only decides
+     * whether a trip is worth making, and keeps the tools from counting as something to put away.
+     */
+    override fun tripKit(): TripKit? = if (!restocksSameMaterials) null else
+        TripKit(withdraw.map { TripNeed.Items(it.id, fill = it.amount, least = 1, filled = false) })
+
+    /**
+     * The bank holds none of a material that ran out, and there is nothing to put away. At the bank this session would
+     * stop for the same reason ([onBankOpen]), so it stops here instead.
+     */
+    override suspend fun onBankCantHelp(need: TripNeed) {
+        bot.log("The bank has no ${need.what} for another batch. Stopping script.")
+        recordProductionOutcome(Reason.MATERIALS_UNAVAILABLE)
+        stop()
     }
 
     /**

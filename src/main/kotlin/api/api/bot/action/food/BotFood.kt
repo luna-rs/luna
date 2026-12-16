@@ -125,6 +125,17 @@ object BotFood {
     const val MONSTER_TRIP = 10
 
     /**
+     * The bites of food a skilling session that ran out wants, as a thief keeps a handful for getting hurt.
+     */
+    const val SKILLING_TRIP = 5
+
+    /**
+     * How long, in milliseconds, running out of food waits for the brain's next choice. A choice made later, after other
+     * work came first, no longer follows from it.
+     */
+    private const val RAN_OUT_MILLIS = 120_000L
+
+    /**
      * The bites of food a PK outing wants, as its kit packs them.
      */
     const val PK_TRIP = PkLoadoutPreparation.FOOD_TARGET
@@ -214,7 +225,7 @@ object BotFood {
     private class State {
 
         /**
-         * The fight to start once the food session before it ends.
+         * The fight, or the activity that ran out of food, to start once the food session before it ends.
          */
         var planned: BotActivity? = null
 
@@ -249,6 +260,17 @@ object BotFood {
          * out a fight planned after it.
          */
         var catchEnded = false
+
+        /**
+         * When the open session ended because the bot ran out of food it needed and its bank had none, in
+         * milliseconds, or `0`. It counts for [RAN_OUT_MILLIS].
+         */
+        var ranOutAt = 0L
+
+        /**
+         * The activity that ran out of food, to come back to once the bot has some, or `null`.
+         */
+        var ranOutOf: BotActivity? = null
 
         /**
          * Whether a hit has taught the hunger lesson in the open session.
@@ -363,6 +385,17 @@ object BotFood {
     }
 
     /**
+     * Called when the open session ends because the bot ran out of food it needs and its bank has none. The brain gets
+     * food next, the way the bot's kind does, and then comes back to the session's activity ([afterSession]).
+     */
+    @JvmStatic
+    fun ranOut(bot: Bot) {
+        val food = bot.food
+        food.ranOutAt = System.currentTimeMillis()
+        food.ranOutOf = bot.memory.diary.openActivity()?.let { name -> BotActivity.entries.firstOrNull { it.name == name } }
+    }
+
+    /**
      * @return The fight to start now that the food errand before it has ended, or `null`.
      */
     @JvmStatic
@@ -376,13 +409,25 @@ object BotFood {
      * trip hands on to the next way its kind uses. A fish seller that a Fishing session left with catch beyond its
      * keep sells it, raw or cooked, and so does a bot that [sellsLeftovers] after fishing for food, once any fight
      * planned after that is over. A planner that a fight left under one trip restocks to [PLANNER_TRIPS] trips before
-     * anything else.
+     * anything else. A session that [ranOut] of food gets food first, with its activity planned after it.
      *
      * @return What starts the sale or the food session, or `null` if the bot needs neither or has no way open.
      */
     @JvmStatic
     fun afterSession(bot: Bot): BotCoordinator? {
         val food = bot.food
+        if (food.ranOutAt > 0L) {
+            val recent = System.currentTimeMillis() - food.ranOutAt <= RAN_OUT_MILLIS
+            val activity = food.ranOutOf ?: food.planned
+            food.ranOutAt = 0L
+            food.ranOutOf = null
+            val trip = if (activity?.name in FIGHTS) MONSTER_TRIP else SKILLING_TRIP
+            if (recent && count(bot) < trip) errand(bot, kind(bot), trip, activity)?.let {
+                // This errand is the restock a fight that just ended would ask for.
+                food.fightEnded = null
+                return it
+            }
+        }
         if (food.wayEnded) {
             food.wayEnded = false
             val next = if (count(bot) < food.trip) start(bot, kind(bot), food.trip, food.planned) else null

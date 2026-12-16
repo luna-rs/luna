@@ -1,6 +1,8 @@
 package api.bot.script
 
 import api.bot.action.BotJungleCure
+import api.bot.action.BotActionHandler.Companion.WEB_WALK_AREA_RADIUS
+import api.bot.action.food.BotFood
 import api.bot.bank.BankChoice
 import api.bot.bank.BankScope
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
@@ -164,6 +166,36 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     protected var forceBanking = false
 
     /**
+     * What the bank trip that [bankFor] asked for is meant to get, until that trip is made or skipped.
+     */
+    private val tripNeeds = LinkedHashSet<TripNeed>()
+
+    /**
+     * Whether the bank trip under way was started by a full inventory, so that a resumed one is only made if there
+     * is still something to put away.
+     */
+    private var tripForFullInventory = false
+
+    /**
+     * Asks for a bank trip because the bot ran out of [needs], or with none given, of what its [tripKit] says is short.
+     * The trip is only made if the bank holds some of one of them or the bot carries something to put away. Otherwise the
+     * need's fallback runs instead ([onBankCantHelp]), and the bot never walks to the bank to find out. With no needs at
+     * all, as for a full inventory, the trip is made as it always was.
+     */
+    protected fun bankFor(vararg needs: TripNeed) {
+        tripNeeds += needs.ifEmpty { tripKit()?.short(bot)?.toTypedArray() ?: emptyArray() }
+        forceBanking = true
+    }
+
+    /**
+     * What the bot carries for this work (see [TripKit]): the one list that says what a bank trip is for. Each trip
+     * tops up its [TripNeed.filled] needs after depositing and before [onBankOpen], and a required need the bank can't
+     * give runs [onBankCantHelp]. Asked whenever it is needed, so amounts can follow the free space. `null`, the default,
+     * leaves the script's supplies to [onBankOpen] and makes every trip as before.
+     */
+    protected open fun tripKit(): TripKit? = null
+
+    /**
      * Forces the script to deposit the entire inventory whenever a banking trip is performed.
      *
      * Subclasses can set this when the bot should mindlessly deposit its entire inventory.
@@ -285,6 +317,14 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             bot.log("Starting initial banking.")
             if (onBankRequested(true)) {
                 if (!awaitActionSafety()) return true
+                val kit = tripKit()
+                val short = kit?.short(bot).orEmpty()
+                if (short.isNotEmpty() && !bot.inventory.isFull &&
+                    !kit!!.worthTrip(bot, short, setOfNotNull(zones.firstOrNull()?.entryItem))) {
+                    bot.log("Not going to the bank first: it holds no ${short.joinToString { it.what }}.")
+                    onBankCantHelp(short.first())
+                    return true
+                }
                 if (!handler.banking.travelToBankDepositAll()) {
                     bot.log("Initial banking failed. Could not travel to bank and deposit inventory.")
                     return true
@@ -293,6 +333,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                 bot.log("Initial bank deposit complete. Running initial banking hook.")
                 if (!awaitActionSafety(ActionSafety.NON_COMBAT)) return true
                 BotJungleCure.pack(bot, zones)
+                if (!fetchTripKit()) return true
                 onBankOpen(true)
                 bot.log("Initial banking hook complete.")
             } else {
@@ -408,6 +449,14 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         val zone = interruptedBankTrip ?: return
         interruptedBankTrip = null
         if (zone !in zones || zone.entryBlocker(bot) != null) return
+        // What interrupted the trip may have emptied the inventory, as a death or another script's bank visit does.
+        if (tripForFullInventory && tripNeeds.isEmpty() && !bot.inventory.isFull &&
+            !(tripKit() ?: TripKit.EMPTY).carriesDeposit(bot, setOfNotNull(zone.entryItem))) {
+            bot.log("Dropping the bank trip the pause interrupted: there is nothing left to put away. activeZone=$zone")
+            tripForFullInventory = false
+            forceBanking = false
+            return
+        }
         activeZone = zone
         bot.log("Resuming the bank trip the pause interrupted. activeZone=$zone")
     }
@@ -508,7 +557,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * override this rather than duplicating the zone lifecycle or bypassing their entrance on later bank trips.
      */
     protected open suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess = BankAccess.ALL): Boolean =
-        handler.webWalkTo(zone = zone, bank = bank)
+        handler.webWalkTo(zone.arrival, WEB_WALK_AREA_RADIUS, bank = bank)
 
     /**
      * Obtains the entry item through the ordinary supply flow before travelling to the zone.
@@ -622,6 +671,40 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      */
     open suspend fun onBankOpen(initial: Boolean) {
 
+    }
+
+    /**
+     * Runs instead of a bank trip asked for with [bankFor] when the bank doesn't hold what it was for and the bot has
+     * nothing to put away, and at the bank when it has none of a required [TripNeed] of the [tripKit]. The default does
+     * the need's [TripNeed.fallback]: it ends the script, and for food the brain gets food next the way the bot's kind
+     * does, then comes back to this activity (see [BotFood.ranOut]).
+     *
+     * @param need What the trip was for.
+     */
+    protected open suspend fun onBankCantHelp(need: TripNeed) {
+        if (need.fallback == TripNeed.Fallback.GET_FOOD) BotFood.ranOut(bot)
+        stop()
+    }
+
+    /**
+     * Tops up the [tripKit] at an open bank. A need the trip was made for counts as required for it.
+     *
+     * @return `false` if a required need couldn't be filled, after running [onBankCantHelp] for it.
+     */
+    private suspend fun fetchTripKit(): Boolean {
+        val kit = tripKit() ?: return true
+        for (need in kit.needs) {
+            if (!need.filled) continue
+            if (!awaitActionSafety(ActionSafety.NON_COMBAT)) return false
+            val filled = need.fetch(bot, handler) { !isPaused() && !isTerminated() }
+            if (isPaused() || isTerminated()) return false
+            if (!filled && (need.required || need in tripNeeds)) {
+                bot.log("The bank has no ${need.what} for this trip.")
+                onBankCantHelp(need)
+                return false
+            }
+        }
+        return true
     }
 
     /**
@@ -844,6 +927,16 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             return
         }
         if (!isActionSafe() || isTerminated() || isPaused()) return
+        if (tripNeeds.isNotEmpty() && !bot.inventory.isFull &&
+            !(tripKit() ?: TripKit.EMPTY).worthTrip(bot, tripNeeds, setOfNotNull(activeZone.entryItem))) {
+            val need = tripNeeds.first()
+            bot.log("Not going to the bank: it holds no ${tripNeeds.joinToString { it.what }}, and the bot carries " +
+                        "nothing to put away.")
+            tripNeeds.clear()
+            forceBanking = false
+            onBankCantHelp(need)
+            return
+        }
         if (!onBankRequested(false)) {
             bot.log(
                 "Banking request aborted by hook. inventoryFull=${bot.inventory.isFull}, " +
@@ -863,6 +956,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             return
         }
 
+        if (!forceBanking) tripForFullInventory = true
         forceBanking = true
         if (!awaitActionSafety()) return
         val parent = bankParent(activeZone)
@@ -997,16 +1091,22 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         if (!bankActionReady()) return
         bot.log("Running banking hook. initial=false")
         BotJungleCure.pack(bot, listOfNotNull(activeZone))
+        if (!fetchTripKit()) return
+        if (!bankActionReady()) return
         onBankOpen(false)
         bot.log("Banking hook complete. Returning to active zone. activeZone=$activeZone")
         if (!bankActionReady()) return
         forceBanking = false
+        tripNeeds.clear()
+        tripForFullInventory = false
         failedBankAttempts = 0
         leftBank = BankTripMark(bot)
         creditWork()
 
-        // Marketplace work tiles are rejoined before the next activity. Avoid a detour to the arrival anchor.
-        if (BotMarketplace.forZone(activeZone) == null && activeZone !in ProductionZones.PORTABLE)
+        // Marketplace work tiles are rejoined before the next activity. Avoid a detour to the arrival anchor, and to
+        // anywhere at all when the bank is in the zone: the bot finds its next target from where it stands.
+        if (BotMarketplace.forZone(activeZone) == null && activeZone !in ProductionZones.PORTABLE &&
+            (activeZone !in bot.subZones || bot.position.z != activeZone.inside.z))
             travelToZone(activeZone, BankAccess.COINS)
     }
 

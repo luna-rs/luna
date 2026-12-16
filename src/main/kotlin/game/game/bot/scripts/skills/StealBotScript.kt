@@ -1,5 +1,7 @@
 package game.bot.scripts.skills
 
+import api.bot.script.TripKit
+import api.bot.script.TripNeed
 import io.luna.game.model.mob.bot.memory.BotPlacesMemory
 import io.luna.game.model.mob.bot.Bot
 import api.bot.Suspendable.naturalDelay
@@ -235,19 +237,18 @@ class StealBotScript(
     override suspend fun onExecuteSkilling(searching: Boolean) {
         if (bot.emotions.isNervousAboutHp && !handler.inventory.eatAnyFood()) {
             bot.log("No food in inventory, banking for more.")
-            forceBanking = true
+            bankFor(TripNeed.Food())
         }
     }
     override suspend fun equipment(): BotGearLocator? {
         return BotGearSelector.find(bot, BotGearSet.ROGUE).fillAll(setOf(BotGearPurpose.SKILLING)).buildLocator()
     }
-    override suspend fun onBankOpenSkilling(initial: Boolean) {
-        val remainingSpace = bot.inventory.computeRemainingSize()
-        if (!handler.banking.withdrawAnyFood((remainingSpace * 0.15).toInt())) {
-            bot.log("No food left, ending script.")
-            stop()
-        }
-    }
+    /**
+     * Food for getting hurt, about a sixth of the free space. The bot steals without it when the bank has none,
+     * and only needs it once it is hurt ([bankFor]).
+     */
+    override fun tripKit() = TripKit(TripNeed.Food(fill = (bot.inventory.computeRemainingSize() * 0.15).toInt(),
+                                                   required = false))
 
     /**
      * Finds nearby full stalls. Whether a stall is watched is checked tile by tile, as the bot picks where to stand.

@@ -1,6 +1,7 @@
 
 package api.bot.skill
 
+import api.bot.script.TripNeed
 import api.attr.Attr
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotGearDemand
@@ -220,7 +221,7 @@ abstract class SkillingBotScript<E : Entity>(
             return false
         }
         if (!hasCarriedItem(usable.id)) {
-            forceBanking = true
+            bankFor(TripNeed.Items(toolIds(usable.id).toSet(), filled = false))
             return false
         }
         return true
