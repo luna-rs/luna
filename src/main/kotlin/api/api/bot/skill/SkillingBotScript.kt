@@ -1,6 +1,7 @@
 
 package api.bot.skill
 
+import api.bot.script.TripKit
 import api.bot.script.TripNeed
 import api.attr.Attr
 import api.bot.action.trading.BotTradeIntentions
@@ -221,11 +222,19 @@ abstract class SkillingBotScript<E : Entity>(
             return false
         }
         if (!hasCarriedItem(usable.id)) {
-            bankFor(TripNeed.Items(toolIds(usable.id).toSet(), filled = false))
+            bankFor(toolNeed(usable))
             return false
         }
         return true
     }
+
+    /**
+     * The selected tool, which [onBankOpen] withdraws and which the bot keeps at the bank. Subclasses add their own
+     * supplies with `super.tripKit() + ...`. `null` when no tool is selected.
+     */
+    override fun tripKit(): TripKit? = tool?.let { TripKit(toolNeed(it)) }
+
+    private fun toolNeed(tool: SkillingTool) = TripNeed.Items(toolIds(tool.id).toSet(), filled = false, kept = true)
 
     /**
      * Allows a skill to recover its real detached tool before replacement selection, shopping or emergency fallback.

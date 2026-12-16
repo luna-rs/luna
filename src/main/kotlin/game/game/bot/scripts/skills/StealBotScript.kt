@@ -1,6 +1,6 @@
 package game.bot.scripts.skills
 
-import api.bot.script.TripKit
+import api.bot.script.plus
 import api.bot.script.TripNeed
 import io.luna.game.model.mob.bot.memory.BotPlacesMemory
 import io.luna.game.model.mob.bot.Bot
@@ -249,8 +249,9 @@ class StealBotScript(
      * Food for getting hurt, about a sixth of the free space. The bot steals without it when the bank has none,
      * and only needs it once it is hurt ([bankFor]), or when it starts out hurt.
      */
-    override fun tripKit() = TripKit(TripNeed.Food(fill = (bot.inventory.computeRemainingSize() * 0.15).toInt(),
-                                                   required = bot.emotions.isNervousAboutHp))
+    override fun tripKit() = super.tripKit() + TripNeed.Food(
+        fill = (bot.inventory.computeRemainingSize() * 0.15).toInt(),
+        required = bot.emotions.isNervousAboutHp)
 
     /**
      * Finds nearby full stalls. Whether a stall is watched is checked tile by tile, as the bot picks where to stand.
