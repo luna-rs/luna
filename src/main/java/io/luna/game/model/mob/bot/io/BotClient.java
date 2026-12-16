@@ -106,6 +106,13 @@ public final class BotClient extends GameClient {
     }
 
     /**
+     * @return {@code true} if a simulated click or other input has been queued but not yet handled.
+     */
+    public boolean hasPendingSimulatedInput() {
+        return hasPendingReadMessages();
+    }
+
+    /**
      * Discards pending synthetic input and observations when human control resumes. Game-thread only.
      */
     public void clearAutomationMessages() {

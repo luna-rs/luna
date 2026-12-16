@@ -308,6 +308,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     }
 
     final override suspend fun run(): Boolean {
+        val passTick = world.currentTick
         if (!isActionSafe()) {
             bot.naturalMicroDelay()
             return false
@@ -380,7 +381,8 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
 
         if (!awaitActionSafety()) return true
         bankIfNeeded()
-        bot.naturalMicroDelay()
+        // Pause only after a pass that finished within one tick; one that walked, clicked or waited already paused.
+        if (world.currentTick == passTick) bot.naturalMicroDelay()
         return false
     }
 

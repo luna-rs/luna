@@ -2,12 +2,17 @@
 package api.bot
 
 import api.predef.*
+import io.luna.game.task.Task
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Delay
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.resume
 
 /**
  * A [CoroutineDispatcher] that schedules coroutine execution through Luna's game-thread services.
@@ -19,9 +24,63 @@ import kotlin.coroutines.CoroutineContext
  * Cancellation exceptions cancel the associated coroutine context and are logged. Other exceptions
  * are logged without explicitly cancelling the context.
  *
+ * Delays and timeouts are counted in whole game ticks, rounded up, and resume during the world's task
+ * phase. Without this, `delay` waits on a background timer and then for the start of the next tick, so the
+ * same delay can take one tick or two depending on when the timer fires.
+ *
  * @author lare96
  */
-object GameCoroutineDispatcher : CoroutineDispatcher() {
+@OptIn(InternalCoroutinesApi::class)
+object GameCoroutineDispatcher : CoroutineDispatcher(), Delay {
+
+    /**
+     * Resumes [continuation] after [timeMillis], rounded up to whole game ticks.
+     *
+     * @param timeMillis The delay in milliseconds.
+     * @param continuation The suspended coroutine to resume.
+     */
+    override fun scheduleResumeAfterDelay(timeMillis: Long, continuation: CancellableContinuation<Unit>) {
+        val handle = scheduleAfter(timeMillis) { continuation.resume(Unit) }
+        continuation.invokeOnCancellation { handle.dispose() }
+    }
+
+    /**
+     * Runs [block] after [timeMillis], rounded up to whole game ticks. Used by `withTimeout` and
+     * `withTimeoutOrNull`.
+     *
+     * @param timeMillis The timeout in milliseconds.
+     * @param block The timeout action.
+     * @param context The context of the coroutine that started the timeout.
+     * @return A handle that cancels the timeout.
+     */
+    override fun invokeOnTimeout(timeMillis: Long, block: Runnable, context: CoroutineContext): DisposableHandle =
+        scheduleAfter(timeMillis) { block.run() }
+
+    /**
+     * Schedules [action] to run once on the game thread after [timeMillis], rounded up to whole ticks.
+     * Scheduling from another thread hops onto the game thread first, since the task list is not thread-safe.
+     */
+    private fun scheduleAfter(timeMillis: Long, action: () -> Unit): DisposableHandle {
+        val ticks = ((timeMillis.coerceAtLeast(1) + TICK_MILLIS - 1) / TICK_MILLIS)
+            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val task = object : Task(false, ticks) {
+            override fun execute() {
+                cancel()
+                action()
+            }
+        }
+        if (Thread.currentThread() == gameService.thread) {
+            world.schedule(task)
+        } else {
+            gameService.gameExecutor.execute { world.schedule(task) }
+        }
+        return DisposableHandle { task.cancel() }
+    }
+
+    /**
+     * The length of one game tick in milliseconds.
+     */
+    private const val TICK_MILLIS = 600L
 
     /**
      * Schedules a coroutine continuation for execution on the game thread.

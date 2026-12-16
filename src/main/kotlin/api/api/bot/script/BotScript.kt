@@ -1,5 +1,6 @@
 package api.bot.script
 
+import api.bot.BotCoroutineContext
 import api.bot.GameCoroutineScope
 import api.bot.Suspendable.naturalMicroDelay
 import api.bot.action.BotCombatActionHandler
@@ -288,13 +289,16 @@ abstract class BotScript(bot: Bot) : AbstractBotScript(bot) {
              * Set progress before starting the job. On the game thread, the job runs up to its first suspension
              * inline, so stop() needs progress to already be set if it's called during init.
              */
-            val job = GameCoroutineScope.launch(start = CoroutineStart.LAZY) {
+            val job = GameCoroutineScope.launch(BotCoroutineContext(bot), start = CoroutineStart.LAZY) {
                 try {
                     if (!profitGatheringReady() || bot.state != EntityState.ACTIVE || !awaitActionSafety() || init(wasPaused)) {
                         return@launch
                     }
+                    var passTick = world.currentTick
                     while (bot.state == EntityState.ACTIVE && isActive) {
-                        yield()
+                        // A pass that already waited a tick needs no extra one; an instant pass still yields.
+                        if (world.currentTick == passTick) yield()
+                        passTick = world.currentTick
                             if (!profitGatheringReady()) {
                                 if (bot.scriptStack.current() === this@BotScript) bot.actions.interruptWeak()
                                 break
