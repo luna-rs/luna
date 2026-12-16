@@ -448,6 +448,12 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
     } == true
 
 
+    /**
+     * One of the spot's lane starts, so the bot arrives by the lanes.
+     */
+    override suspend fun arrivalFocus(zone: SubZone): Position? =
+        FiremakingSpot.ZONE_TO_SPOT[zone]?.lanes?.randomOrNull()?.start
+
     override suspend fun onBankCantHelp(need: TripNeed) {
         if (log.id in need.ids) restockLogs() else super.onBankCantHelp(need)
     }

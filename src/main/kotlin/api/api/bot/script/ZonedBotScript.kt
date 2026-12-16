@@ -12,6 +12,7 @@ import api.bot.webwalk.plan.BankAccess
 import api.bot.action.trading.BotMarketplace
 import api.bot.zone.SubZone
 import api.bot.zone.ProductionZones
+import api.bot.zone.ZoneArrival
 import io.luna.game.model.Position
 import api.predef.*
 import com.google.gson.JsonObject
@@ -71,6 +72,11 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     constructor(bot: Bot, data: ZonedBotScriptData) : this(bot, data.duration, data.zones)
 
     companion object {
+
+        /**
+         * How many arrival tiles a bot tries to reach before it walks to the zone's [SubZone.arrival] instead.
+         */
+        const val ARRIVAL_TRIES = 3
 
         /**
          * How many bank trips in a row, each with no work done since the one before, end a script.
@@ -596,8 +602,26 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             if (bot.bank.isOpen) bot.overlays.closeWindows()
             return true
         }
+        if (zone.arrivalSpread > 0) {
+            val tried = HashSet<Position>()
+            repeat(ARRIVAL_TRIES) {
+                val tile = ZoneArrival.pick(bot, zone, arrivalFocus(zone) ?: zone.arrival, tried) ?: return@repeat
+                tried += tile
+                if (handler.webWalkTo(tile, bank = bank)) return true
+                if (!isActionSafe()) return false
+                bot.log("Couldn't reach the arrival tile $tile in $zone. Drawing another.")
+            }
+        }
         return handler.webWalkTo(zone.arrival, WEB_WALK_AREA_RADIUS, bank = bank)
     }
+
+    /**
+     * What the bot works at in [zone], such as a target or an object, for a zone whose arrival tile is drawn near the
+     * work ([SubZone.arrivalSpread]). Asked on every arrival, so a different target can be chosen each time.
+     *
+     * @return Where it is, or `null` to arrive near [SubZone.arrival].
+     */
+    protected open suspend fun arrivalFocus(zone: SubZone): Position? = null
 
     /**
      * Obtains the entry item through the ordinary supply flow before travelling to the zone.
