@@ -360,10 +360,21 @@ class FishBotScript(
     }
 
     /**
-     * Asks for a bank trip for bait when the bot carries none it needs.
+     * Asks for a bank trip for bait when the bot carries none it needs. Once buying bait has failed and the bot owns none
+     * anywhere, it stops here instead: after the purchase pause it would otherwise walk back to the spot before the
+     * bank gate found nothing to fetch.
+     *
+     * @return `true` if the script stopped.
      */
-    private fun bankForBait() {
-        baitNeed()?.takeIf { it.required && it.isShort(bot) }?.let { bankFor(it) }
+    private suspend fun bankForBait(): Boolean {
+        val need = baitNeed()?.takeIf { it.required && it.isShort(bot) } ?: return false
+        val bait = need.ids.first()
+        if (attemptedBaitTrade && ProfitGatheringGoal.physical(bot, bait) == 0L) {
+            noBait(bait)
+            return true
+        }
+        bankFor(need)
+        return false
     }
 
     override fun allowsLoot(item: GroundItem): Boolean = item.id !in discardedCatchIds
@@ -409,8 +420,7 @@ class FishBotScript(
         }
         if (caveFishing && !GiantMoleTrip.lightCarried(bot) && !GiantMoleTrip.ensureLight(bot)) forceBanking = true
         if (caveFishing && !bot.swampCavesRoped && 954 !in bot.inventory) forceBanking = true
-        bankForBait()
-        return false
+        return bankForBait()
     }
 
     override fun selectWorkZone(): SubZone? {
