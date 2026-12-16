@@ -2,6 +2,7 @@
 package api.bot
 
 import api.predef.*
+import com.google.common.primitives.Ints
 import io.luna.game.task.Task
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
@@ -9,8 +10,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Delay
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.NonDisposableHandle
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
 
@@ -58,23 +61,33 @@ object GameCoroutineDispatcher : CoroutineDispatcher(), Delay {
 
     /**
      * Schedules [action] to run once on the game thread after [timeMillis], rounded up to whole ticks.
-     * Scheduling from another thread hops onto the game thread first, since the task list is not thread-safe.
+     * Measures elapsed ticks from game-thread scheduling because the task manager can visit a new task
+     * during the same tick. Disposing the handle signals cancellation without mutating a task off-thread.
      */
     private fun scheduleAfter(timeMillis: Long, action: () -> Unit): DisposableHandle {
-        val ticks = ((timeMillis.coerceAtLeast(1) + TICK_MILLIS - 1) / TICK_MILLIS)
-            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val task = object : Task(false, ticks) {
-            override fun execute() {
-                cancel()
-                action()
-            }
+        if (timeMillis == Long.MAX_VALUE) return NonDisposableHandle
+        val ticks = (timeMillis.coerceAtLeast(1) - 1) / TICK_MILLIS + 1
+        val disposed = AtomicBoolean()
+        gameService.gameExecutor.execute {
+            if (disposed.get()) return@execute
+            val startTick = world.currentTick
+            world.schedule(object : Task(Ints.saturatedCast(ticks)) {
+                override fun onProcess() {
+                    if (disposed.get()) cancel()
+                }
+
+                override fun execute() {
+                    val remaining = ticks - (world.currentTick - startTick)
+                    if (remaining > 0) {
+                        delay = Ints.saturatedCast(remaining)
+                        return
+                    }
+                    cancel()
+                    if (disposed.compareAndSet(false, true)) action()
+                }
+            })
         }
-        if (Thread.currentThread() == gameService.thread) {
-            world.schedule(task)
-        } else {
-            gameService.gameExecutor.execute { world.schedule(task) }
-        }
-        return DisposableHandle { task.cancel() }
+        return DisposableHandle { disposed.set(true) }
     }
 
     /**
