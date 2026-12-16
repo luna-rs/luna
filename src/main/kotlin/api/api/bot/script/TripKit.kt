@@ -166,7 +166,16 @@ sealed class TripNeed(val what: String,
         override fun banked(bot: Bot) = ids.sumOf { bot.bank.computeAmountForId(it) }
 
         override suspend fun withdraw(bot: Bot, handler: BotActionHandler, wanted: Int, allowed: () -> Boolean) {
-            handler.banking.withdrawAnyFood(wanted, minimumHeal, retry = false)
+            var remaining = wanted
+            val foodIds = bot.bank.mapNotNull { it?.id?.takeIf(ids::contains) }
+            for (id in foodIds) {
+                if (remaining <= 0 || !allowed()) return
+                val amount = minOf(remaining, bot.inventory.computeRemainingSize(), bot.bank.computeAmountForId(id))
+                if (amount <= 0) continue
+                val before = bot.inventory.computeAmountForId(id)
+                handler.banking.withdrawUnnoted(Item(id, amount), allowed)
+                remaining -= bot.inventory.computeAmountForId(id) - before
+            }
         }
     }
 

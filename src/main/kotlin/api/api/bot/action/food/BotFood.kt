@@ -10,6 +10,7 @@ import api.bot.action.PkLoadoutPreparation
 import api.bot.action.trading.BotFoodDemand
 import api.bot.action.trading.BotMarketExperience
 import api.bot.action.trading.BotTradePrice
+import api.bot.script.BotScript
 import api.bot.script.standing
 import api.predef.ext.totalItemAmount
 import api.predef.hitpoints
@@ -225,7 +226,7 @@ object BotFood {
     private class State {
 
         /**
-         * The fight, or the activity that ran out of food, to start once the food session before it ends.
+         * The fight to start once the food session before it ends.
          */
         var planned: BotActivity? = null
 
@@ -268,9 +269,9 @@ object BotFood {
         var ranOutAt = 0L
 
         /**
-         * The kind of activity that ran out of food, such as skilling, to start again once the bot has some, or `null`.
+         * Recreates the interrupted skilling script after its food errand.
          */
-        var ranOutOf: BotActivity? = null
+        var resumeSkilling: BotCoordinator? = null
 
         /**
          * Whether a hit has taught the hunger lesson in the open session.
@@ -388,11 +389,29 @@ object BotFood {
      * Called when the open session ends because the bot ran out of food it needs and its bank has none. The brain gets
      * food next, the way the bot's kind does, and then starts the same kind of activity again ([afterSession]).
      */
-    @JvmStatic
-    fun ranOut(bot: Bot) {
-        val food = bot.food
-        food.ranOutAt = System.currentTimeMillis()
-        food.ranOutOf = bot.memory.diary.openActivity()?.let { name -> BotActivity.entries.firstOrNull { it.name == name } }
+    internal fun ranOut(script: BotScript) {
+        val snapshot = script.snapshot() ?: return
+        val bot = script.bot
+        val diary = bot.memory.diary
+        val activity = diary.openActivity()
+        val skill = diary.openSkill()
+        val scriptName = script.javaClass.name
+        val trainingGoal = script.trainingGoal
+        val gathering = script.profitGathering
+        bot.food.ranOutAt = System.currentTimeMillis()
+        bot.food.resumeSkilling = BotCoordinator { owner ->
+            val continued = owner.world.botManager.scriptManager.loadScript(scriptName, owner, snapshot)
+                ?: return@BotCoordinator
+            continued.trainingGoal = trainingGoal
+            continued.profitGathering = gathering
+            if (activity != null) {
+                val resumedDiary = owner.memory.diary
+                resumedDiary.begin(activity, owner.standing())
+                resumedDiary.training(skill)
+                if (activity == BotActivity.GENERAL_PROFIT.name) resumedDiary.markJobSelected()
+            }
+            owner.scriptStack.push(continued)
+        }
     }
 
     /**
@@ -418,14 +437,10 @@ object BotFood {
         val food = bot.food
         if (food.ranOutAt > 0L) {
             val recent = System.currentTimeMillis() - food.ranOutAt <= RAN_OUT_MILLIS
-            val activity = food.ranOutOf ?: food.planned
             food.ranOutAt = 0L
-            food.ranOutOf = null
-            val trip = if (activity?.name in FIGHTS) MONSTER_TRIP else SKILLING_TRIP
-            if (recent && count(bot) < trip) errand(bot, kind(bot), trip, activity)?.let {
-                // This errand is the restock a fight that just ended would ask for.
-                food.fightEnded = null
-                return it
+            if (!recent) food.resumeSkilling = null
+            if (recent && count(bot) < SKILLING_TRIP) {
+                errand(bot, kind(bot), SKILLING_TRIP, null)?.let { return it }
             }
         }
         if (food.wayEnded) {
@@ -434,6 +449,12 @@ object BotFood {
             if (next != null) return next
             food.trip = 0
             food.tried.clear()
+        }
+        food.resumeSkilling?.let { resume ->
+            food.resumeSkilling = null
+            if (listOf(bot.inventory, bot.bank).any { container ->
+                    container.any { it != null && it.id in Food.ID_TO_FOOD }
+                }) return resume
         }
         val leftovers = food.catchEnded && food.planned == null
         if (leftovers) food.catchEnded = false

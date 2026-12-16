@@ -338,7 +338,11 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
         if (TINDERBOX !in bot.inventory || prepared == null && log.id !in bot.inventory) {
             bot.log("No ${itemName(log.id)} or tinderbox left in inventory; requesting bank trip.")
             lane = null
-            forceBanking = true
+            val missing = listOfNotNull(
+                TripNeed.Items(TINDERBOX, filled = false).takeIf { TINDERBOX !in bot.inventory },
+                TripNeed.Items(log.id, filled = false).takeIf { prepared == null && log.id !in bot.inventory }
+            )
+            bankFor(*missing.toTypedArray())
             return true
         }
 
@@ -444,9 +448,6 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
     } == true
 
 
-    /**
-     * Out of logs with none in the bank, the bot picks logs it can burn rather than walking to the bank to find out.
-     */
     override suspend fun onBankCantHelp(need: TripNeed) {
         if (log.id in need.ids) restockLogs() else super.onBankCantHelp(need)
     }
