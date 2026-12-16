@@ -58,6 +58,21 @@ fun withdraw(msg: WidgetItemClickEvent, amount: Int? = null) {
 
 
 /**
+ * Adds up to [amount] bank fillers for [plr], saying so when the bank had room for fewer.
+ */
+fun addFillers(plr: Player, amount: Int) {
+    if (amount < 1) {
+        return
+    }
+    val added = plr.bank.addFillers(amount)
+    if (added == 0) {
+        plr.sendMessage("Your bank has no room for a bank filler.")
+    } else if (added < amount) {
+        plr.sendMessage("Your bank only had room for $added more bank filler${if (added == 1) "" else "s"}.")
+    }
+}
+
+/**
  * Withdraw items as noted/unnoted.
  */
 button(5387) { setWithdrawMode(plr, false) }
@@ -133,6 +148,33 @@ button(Banking.RELEASE_PLACEHOLDERS_BUTTON) {
         val released = plr.bank.releasePlaceholders()
         plr.sendMessage(if (released == 0) "You have no placeholders to release." else
                             "You release $released placeholder${if (released == 1) "" else "s"}.")
+    }
+}
+
+/**
+ * Bank fillers, from the placeholder button's rows: add 1, 5, 10 or X to the tab shown, or clear them all.
+ */
+for ((offset, amount) in Banking.FILL_AMOUNTS.withIndex()) {
+    button(Banking.FILL_BUTTON + offset) {
+        if (plr.bank.isOpen) addFillers(plr, amount)
+    }
+}
+
+button(Banking.FILL_BUTTON + Banking.FILL_AMOUNTS.size) {
+    if (plr.bank.isOpen) {
+        plr.overlays.open(object : NumberInput() {
+            override fun input(player: Player, value: Int) {
+                if (player.bank.isOpen) addFillers(player, value)
+            }
+        })
+    }
+}
+
+button(Banking.CLEAR_FILLERS_BUTTON) {
+    if (plr.bank.isOpen) {
+        val cleared = plr.bank.clearFillers()
+        plr.sendMessage(if (cleared == 0) "You have no bank fillers to clear." else
+                            "You clear $cleared bank filler${if (cleared == 1) "" else "s"}.")
     }
 }
 

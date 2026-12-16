@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -52,9 +53,10 @@ import java.util.function.Predicate;
  * moves the entries after it up, as in the newer game, unless a withdrawal leaves a placeholder there. Tabs 1 to 9 are
  * runs of entries from the first slot on, one after the other, and the entries after the last tab are in no tab (the
  * main tab shows every entry). Placeholders count towards the bank's capacity, are refilled by a deposit of their
- * item, and are not items: every item query of {@link ItemContainer} ignores them. The client reads the tab layout
- * from {@link #LAYOUT_WIDGET} and shows a tab by picking its slots out of the whole bank, so every message keeps using
- * real bank slots.
+ * item, and are not items: every item query of {@link ItemContainer} ignores them. A bank filler is a placeholder of
+ * no item ({@link #FILLER}): it keeps its slot and takes bank space until it is cleared, and no deposit fills it. The
+ * client reads the tab layout from {@link #LAYOUT_WIDGET} and shows a tab by picking its slots out of the whole bank, so
+ * every message keeps using real bank slots.
  *
  * @author lare96
  */
@@ -96,6 +98,18 @@ public final class Bank extends ItemContainer {
      * click that arrives after its slot turned into a placeholder never releases it.
      */
     public static final int RELEASE_TARGET = 11;
+
+    /**
+     * The placeholder of a slot that holds a bank filler. Fillers are released like placeholders, one by one with
+     * {@link #RELEASE_TARGET} or all at once with {@link #clearFillers()}.
+     */
+    public static final int FILLER = -2;
+
+    /**
+     * The item id a bank filler is shown as, with an amount of 0. No item has it, so fillers are only sent to clients
+     * that draw bank tabs ({@link #setLayoutClient()}), which know it; other clients see an empty slot.
+     */
+    public static final int FILLER_DISPLAY_ID = 65534;
 
     /**
      * One entry of the bank layout while it is changed: an item, or a placeholder, and its tab (0 for none).
@@ -514,7 +528,8 @@ public final class Bank extends ItemContainer {
      *     <li>resets the viewed tab to the main tab</li>
      *     <li>closes the gaps between entries</li>
      *     <li>renders inventory as a secondary widget on the bank interface</li>
-     *     <li>refreshes both inventory overlay and bank item grid</li>
+     *     <li>refreshes both inventory overlay and bank item grid, then sends the bank fillers to a client that draws
+     *     tabs</li>
      *     <li>opens the overlay, then sends the tab layout to a client that draws tabs</li>
      *     <li>claims a pending trade refund into the inventory, then the bank</li>
      * </ul>
@@ -533,6 +548,7 @@ public final class Bank extends ItemContainer {
                 inventory.setSecondaryWidget(5064);
                 inventory.updateSecondaryWidget(player);
                 player.queue(new WidgetItemsMessageWriter(getPrimaryWidget(), displayItems()));
+                sendFillers();
                 refresh.dirty.clear();
 
                 player.getOverlays().open(bankInterface);
@@ -867,13 +883,14 @@ public final class Bank extends ItemContainer {
     }
 
     /**
-     * Removes every item and placeholder, and so every tab.
+     * Removes every item, placeholder and filler, and so every tab.
      */
     public void empty() {
         startBulkUpdate();
         try {
             clear();
             releasePlaceholders();
+            clearFillers();
             normalize();
         } finally {
             finishBulkUpdate();
@@ -881,10 +898,10 @@ public final class Bank extends ItemContainer {
     }
 
     /**
-     * Removes the placeholder in a slot, closing its gap.
+     * Removes the placeholder or filler in a slot, closing its gap.
      *
      * @param index The slot.
-     * @return {@code true} if the slot held a placeholder.
+     * @return {@code true} if the slot held a placeholder or a filler.
      */
     public boolean releasePlaceholder(int index) {
         if (!isPlaceholder(index)) {
@@ -897,14 +914,61 @@ public final class Bank extends ItemContainer {
     }
 
     /**
-     * Removes every placeholder.
+     * Removes every placeholder, keeping the fillers.
      *
      * @return The number removed.
      */
     public int releasePlaceholders() {
+        return releaseWhere(placeholder -> placeholder != FILLER);
+    }
+
+    /**
+     * Removes every filler.
+     *
+     * @return The number removed.
+     */
+    public int clearFillers() {
+        return releaseWhere(placeholder -> placeholder == FILLER);
+    }
+
+    /**
+     * Adds fillers at the end of the tab the player looks at while the bank is open, or at the end of the bank, as many
+     * as there is room for.
+     *
+     * @param count How many to add.
+     * @return The number added.
+     */
+    public int addFillers(int count) {
+        List<LayoutEntry> entries = entries();
+        int tab = isOpen() && viewTab >= 1 && viewTab <= tabCount() ? viewTab : 0;
+        int added = 0;
+        while (added < count && entries.size() < capacity()) {
+            entries.add(endOf(entries, tab), new LayoutEntry(null, FILLER, tab));
+            added++;
+        }
+        if (added > 0) {
+            change(entries);
+        }
+        return added;
+    }
+
+    /**
+     * @param index A slot.
+     * @return {@code true} if the slot holds a filler.
+     */
+    public boolean isFiller(int index) {
+        return isPlaceholder(index) && placeholders[index] == FILLER;
+    }
+
+    /**
+     * Removes the placeholders that {@code release} picks, closing their gaps.
+     *
+     * @return The number removed.
+     */
+    private int releaseWhere(IntPredicate release) {
         int released = 0;
         for (int index = 0; index < capacity(); index++) {
-            if (placeholders[index] != -1) {
+            if (placeholders[index] != -1 && release.test(placeholders[index])) {
                 placeholders[index] = -1;
                 refresh.mark(index);
                 released++;
@@ -933,7 +997,7 @@ public final class Bank extends ItemContainer {
 
     /**
      * @param index A slot.
-     * @return {@code true} if the slot holds a placeholder.
+     * @return {@code true} if the slot holds a placeholder or a filler.
      */
     public boolean isPlaceholder(int index) {
         return index >= 0 && index < capacity() && get(index) == null && placeholders[index] != -1;
@@ -941,14 +1005,14 @@ public final class Bank extends ItemContainer {
 
     /**
      * @param index A slot.
-     * @return The item id of the placeholder in the slot, or -1.
+     * @return The item id of the placeholder in the slot, {@link #FILLER} for a filler, or -1.
      */
     public int placeholderId(int index) {
         return isPlaceholder(index) ? placeholders[index] : -1;
     }
 
     /**
-     * @return The number of placeholders.
+     * @return The number of placeholders and fillers.
      */
     public int placeholderCount() {
         return placeholderCount;
@@ -1011,6 +1075,9 @@ public final class Bank extends ItemContainer {
     public void setLayoutClient() {
         layoutClient = true;
         sendLayout(true);
+        if (isOpen()) {
+            sendFillers();
+        }
     }
 
     /**
@@ -1061,7 +1128,7 @@ public final class Bank extends ItemContainer {
         if (savedPlaceholders != null) {
             for (int[] saved : savedPlaceholders) {
                 if (saved != null && saved.length >= 2 && saved[0] >= 0 && saved[0] < capacity()
-                        && get(saved[0]) == null && ItemDefinition.isIdValid(saved[1])) {
+                        && get(saved[0]) == null && (saved[1] == FILLER || ItemDefinition.isIdValid(saved[1]))) {
                     placeholders[saved[0]] = saved[1];
                 }
             }
@@ -1145,7 +1212,7 @@ public final class Bank extends ItemContainer {
 
     /**
      * Reads the entries in slot order with their tabs, skipping empty slots, and dropping placeholders whose item is
-     * back in the bank and repeated placeholders of one item.
+     * back in the bank and repeated placeholders of one item. Every filler is kept.
      */
     private List<LayoutEntry> entries() {
         Set<Integer> stacked = new HashSet<>();
@@ -1160,7 +1227,8 @@ public final class Bank extends ItemContainer {
         for (int index = 0; index < capacity(); index++) {
             Item item = get(index);
             int placeholder = item == null ? placeholders[index] : -1;
-            if (placeholder != -1 && (stacked.contains(placeholder) || !held.add(placeholder))) {
+            if (placeholder != -1 && placeholder != FILLER
+                    && (stacked.contains(placeholder) || !held.add(placeholder))) {
                 placeholder = -1;
             }
             if (item != null || placeholder != -1) {
@@ -1279,27 +1347,50 @@ public final class Bank extends ItemContainer {
     }
 
     /**
-     * What the client shows in a slot: the item, the placeholder's item with an amount of 0, or nothing.
+     * What the client shows in a slot: the item, the placeholder's item with an amount of 0, a filler as
+     * {@link #FILLER_DISPLAY_ID} with an amount of 0 to a client that draws tabs, or nothing.
      */
     private IndexedItem displayItem(int index) {
         Item item = get(index);
         if (item != null) {
             return new IndexedItem(index, item);
         }
+        if (placeholders[index] == FILLER) {
+            return new IndexedItem(index, layoutClient ? FILLER_DISPLAY_ID : -1, 0);
+        }
         return new IndexedItem(index, placeholders[index], 0);
     }
 
     /**
-     * What the client shows in every slot, see {@link #displayItem(int)}.
+     * What the client shows in every slot, see {@link #displayItem(int)}, with the fillers left empty: no item has the
+     * id they are shown as, so {@link #sendFillers()} sends them after.
      */
     private Item[] displayItems() {
         Item[] display = toArray();
         for (int index = 0; index < display.length; index++) {
-            if (display[index] == null && placeholders[index] != -1) {
+            if (display[index] == null && placeholders[index] >= 0) {
                 display[index] = new Item(placeholders[index], 0);
             }
         }
         return display;
+    }
+
+    /**
+     * Sends the fillers to a client that draws tabs, which the message of the whole bank showed as empty slots.
+     */
+    private void sendFillers() {
+        if (!layoutClient) {
+            return;
+        }
+        List<IndexedItem> fillers = new ArrayList<>();
+        for (int index = 0; index < capacity(); index++) {
+            if (isFiller(index)) {
+                fillers.add(displayItem(index));
+            }
+        }
+        if (!fillers.isEmpty()) {
+            player.queue(new WidgetIndexedItemsMessageWriter(getPrimaryWidget(), fillers));
+        }
     }
 
     /**

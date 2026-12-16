@@ -44,12 +44,14 @@ class BankTabsAndPlaceholdersTest {
         private const val RELEASE = 20041
         private const val TOGGLE = 20042
         private const val LAYOUT_CLIENT = 20049
+        private const val FILL = 20043
+        private const val CLEAR_FILLERS = 20047
         private lateinit var buttons: Map<Int, EventMatcherListener<ButtonClickEvent>>
 
         @JvmStatic @BeforeAll fun loadScript() {
             InventoryProductionFixtures.initializeCombat()
             buttons = ButtonScripts.load("engine.bank.BankInput", VIEW_TAB, VIEW_TAB + 1, VIEW_TAB + 2, RELEASE,
-                                         TOGGLE, LAYOUT_CLIENT)
+                                         TOGGLE, LAYOUT_CLIENT, FILL, FILL + 1, FILL + 2, CLEAR_FILLERS)
         }
     }
 
@@ -490,6 +492,133 @@ class BankTabsAndPlaceholdersTest {
         assertEquals(3, prepared.computeAddableAmount(Item(LOBSTER, 3)), "but all of the placeholder's item fits")
         assertTrue(prepared.addExactly(Item(LOBSTER, 3)))
         assertEquals(LOBSTER, prepared[0].id)
+    }
+
+    @Test fun fillersJoinTheViewedTabTakeSpaceAndAreNeverFilled() {
+        fill(Item(COINS, 100), Item(LOBSTER, 3), Item(TINDERBOX))
+        bank.arrange(1, Bank.TAB_TARGET + Bank.NEW_TAB, false)
+        buttons.click(bot, VIEW_TAB + 1)
+        val free = bank.computeRemainingSize()
+
+        buttons.click(bot, FILL + 1)
+        assertEquals(listOf(LOBSTER, Bank.FILLER, Bank.FILLER, Bank.FILLER, Bank.FILLER, Bank.FILLER, COINS, TINDERBOX),
+                     ids(), "five fillers go to the end of the tab shown")
+        assertEquals(6, bank.tabSize(1))
+        assertTrue(bank.isFiller(1) && bank.isPlaceholder(1))
+        assertEquals(free - 5, bank.computeRemainingSize(), "each filler takes a slot")
+        assertEquals(5, bank.placeholderCount())
+        assertEquals(3, bank.size(), "fillers are no items")
+
+        assertTrue(bank.add(Item(SHRIMPS)))
+        assertEquals(SHRIMPS, bank[6].id, "a new item goes after the fillers rather than into one")
+        buttons.click(bot, VIEW_TAB)
+        buttons.click(bot, FILL)
+        assertEquals(Bank.FILLER, ids().last(), "the main tab's fillers go to the end of the bank")
+    }
+
+    @Test fun fillersAreClearedOneByOneOrTogetherAndReleasingPlaceholdersKeepsThem() {
+        fill(Item(COINS, 100), Item(LOBSTER, 3), Item(TINDERBOX))
+        buttons.click(bot, TOGGLE)
+        bank.withdraw(1, 3)
+        buttons.click(bot, FILL + 2)
+        assertEquals(11, bank.placeholderCount())
+
+        buttons.click(bot, RELEASE)
+        verify(bot).sendMessage("You release 1 placeholder.")
+        assertEquals(listOf(COINS, TINDERBOX) + List(10) { Bank.FILLER }, ids(), "the fillers stay")
+
+        assertTrue(bank.arrange(2, Bank.TAB_TARGET + Bank.RELEASE_TARGET, false), "Clear removes one filler")
+        assertEquals(9, bank.placeholderCount())
+        assertTrue(bank.arrange(2, 0, false), "a filler is dragged like any entry")
+        assertEquals(listOf(Bank.FILLER, TINDERBOX, COINS), ids().take(3))
+
+        buttons.click(bot, CLEAR_FILLERS)
+        verify(bot).sendMessage("You clear 9 bank fillers.")
+        assertEquals(listOf(TINDERBOX, COINS), ids())
+        assertEquals(bank.capacity() - 2, bank.computeRemainingSize())
+        buttons.click(bot, CLEAR_FILLERS)
+        verify(bot).sendMessage("You have no bank fillers to clear.")
+    }
+
+    @Test fun fillersStopWhenTheBankIsFull() {
+        val items = ItemDefinition.ALL.lookupAll { !it.isNoted }.take(bank.capacity() - 3).map { Item(it.id()) }
+        fill(*items.toTypedArray())
+        buttons.click(bot, FILL + 1)
+        verify(bot).sendMessage("Your bank only had room for 3 more bank fillers.")
+        assertEquals(0, bank.computeRemainingSize())
+        buttons.click(bot, FILL)
+        verify(bot).sendMessage("Your bank has no room for a bank filler.")
+        assertEquals(3, bank.placeholderCount())
+    }
+
+    @Test fun fillersSurviveASave() {
+        fill(Item(COINS, 100), Item(LOBSTER, 3))
+        bank.arrange(1, Bank.TAB_TARGET + Bank.NEW_TAB, false)
+        buttons.click(bot, VIEW_TAB + 1)
+        bank.addFillers(2)
+        val before = ids()
+
+        val data = PlayerData("tester")
+        data.bank = bank.save()
+        data.bankTabs = bank.saveTabs()
+        data.bankPlaceholders = bank.savePlaceholders()
+        val json = Attribute.getGsonInstance().toJson(data)
+        val loaded = Attribute.getGsonInstance().fromJson(json, PlayerData::class.java)
+
+        val restored = InventoryProductionFixtures.bot().bank
+        restored.load(loaded.bank)
+        restored.loadLayout(loaded.bankTabs, loaded.bankPlaceholders, loaded.bankPlaceholdersEnabled)
+        assertEquals(before, (0 until restored.capacity()).mapNotNull {
+            restored[it]?.id ?: restored.placeholderId(it).takeIf { id -> id != -1 }
+        })
+        assertEquals(3, restored.tabSize(1))
+        assertTrue(restored.isFiller(2))
+    }
+
+    @Test fun onlyAClientThatDrawsTabsIsSentFillers() {
+        val player = InventoryProductionFixtures.bot()
+        val stock = Bank(player)
+        open(stock)
+        stock.add(Item(COINS, 100))
+        clearInvocations(player)
+        stock.addFillers(1)
+        val plain = sent(player).filter { widget(it) == 5382 }.flatMap { items(it) }.single { it.index == 1 }
+        assertEquals(-1, plain.id, "a stock client sees an empty slot, since no item has the filler's id")
+
+        stock.setLayoutClient()
+        clearInvocations(player)
+        stock.addFillers(1)
+        val shown = sent(player).filter { widget(it) == 5382 }.flatMap { items(it) }.single { it.index == 2 }
+        assertEquals(Bank.FILLER_DISPLAY_ID, shown.id)
+        assertEquals(0, shown.amount)
+    }
+
+    @Test fun openingSendsTheFillersAfterTheWholeBank() {
+        val player = InventoryProductionFixtures.bot()
+        val closed = Bank(player)
+        closed.add(Item(COINS, 100))
+        closed.addFillers(2)
+        closed.add(Item(LOBSTER, 3))
+        closed.setLayoutClient()
+        clearInvocations(player)
+
+        closed.open()
+        val captor = ArgumentCaptor.forClass(GameMessageWriter::class.java)
+        verify(player, atLeast(1)).queue(captor.capture())
+        val messages = captor.allValues
+        val whole = messages.indexOfFirst {
+            it is WidgetItemsMessageWriter && WidgetItemsMessageWriter::class.java.getDeclaredField("id")
+                .apply { isAccessible = true }.getInt(it) == 5382
+        }
+        @Suppress("UNCHECKED_CAST")
+        val wholeItems = (WidgetItemsMessageWriter::class.java.getDeclaredField("items").apply { isAccessible = true }
+            .get(messages[whole]) as Collection<Item?>).toList()
+        assertEquals(listOf(COINS, null, null, LOBSTER), wholeItems.take(4).map { it?.id },
+                     "the whole bank leaves the fillers empty")
+        val fillers = messages.drop(whole + 1).filterIsInstance<WidgetIndexedItemsMessageWriter>()
+            .filter { widget(it) == 5382 }.flatMap { items(it) }
+        assertEquals(listOf(1, 2), fillers.map { it.index })
+        assertTrue(fillers.all { it.id == Bank.FILLER_DISPLAY_ID && it.amount == 0 })
     }
 
     private fun sent(player: Bot): List<WidgetIndexedItemsMessageWriter> {

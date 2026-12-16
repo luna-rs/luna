@@ -70,6 +70,22 @@ object Banking {
     const val TOGGLE_PLACEHOLDERS_BUTTON = 20042
 
     /**
+     * The virtual button of the placeholder button's "Add 1 bank filler" row. "Add 5", "Add 10" and "Add X" follow
+     * it, in the order of [FILL_AMOUNTS] and then X.
+     */
+    const val FILL_BUTTON = 20043
+
+    /**
+     * How many bank fillers the rows before "Add X" add.
+     */
+    val FILL_AMOUNTS = listOf(1, 5, 10)
+
+    /**
+     * The virtual button of the placeholder button's "Clear bank fillers" row.
+     */
+    const val CLEAR_FILLERS_BUTTON = 20047
+
+    /**
      * The virtual button a client sends once after login when it draws bank tabs, so the server sends it the layout.
      */
     const val BANK_LAYOUT_CLIENT_BUTTON = 20049
