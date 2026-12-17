@@ -292,9 +292,16 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     private var interruptedAt: Position? = null
 
     /**
-     * The zone whose bank trip the last pause interrupted. The trip carries on for it when the script resumes.
+     * The zone whose bank trip the last pause interrupted. The trip carries on for it when the script resumes, or, when
+     * the resumed script can't go on, the bot finishes the walk to that zone's bank before the script ends.
      */
     private var interruptedBankTrip: SubZone? = null
+
+    /**
+     * The zone whose bank the bot walks out to while a resumed script ends ([endAtBank]), so that a pause on that walk
+     * records the trip again.
+     */
+    private var walkingOut: SubZone? = null
 
     /**
      * The original candidate-zone list used for one retry pass after travel-based selection failures.
@@ -315,16 +322,16 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         if (!awaitActionSafety()) return true
         if (!avoidRememberedPlaces()) {
             bot.log("Every candidate zone is one the bot stays away from after dying there. Choosing another activity.")
-            return true
+            return endAtBank(resumed)
         }
         if (!BotJungleCure.avoidWithoutCure(bot, zones)) {
             bot.log("Every candidate zone is in Karamja, and the bot owns no cure for the jungle's poison. Choosing another activity.")
-            return true
+            return endAtBank(resumed)
         }
-        if (duration <= Duration.ZERO) return true
+        if (duration <= Duration.ZERO) return endAtBank(resumed)
         if (!onInit(resumed)) {
             bot.log("Initialization hook returned false. Stopping script.")
-            return true
+            return endAtBank(resumed)
         }
 
         if (!awaitActionSafety()) return true
@@ -441,7 +448,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         if (this is InventoryBotScript) pausePlannedProduction()
         bot.log("Pausing script. Clearing cached bank and active zone.")
 
-        interruptedZone = activeZone ?: travelZone
+        interruptedZone = activeZone ?: travelZone ?: walkingOut
         interruptedAt = bot.position
         interruptedBankTrip = if (forceBanking) interruptedZone else null
         cachedBank = null
@@ -461,6 +468,28 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         if (zone !in zones || zone.entryBlocker(bot) != null || !trip.resumes(zone)) return
         activeZone = zone
         bot.log("Resuming the bank trip the pause interrupted. activeZone=$zone")
+    }
+
+    /**
+     * Ends a resumed script that can't go on for its own reasons. If a pause cut a bank trip short and the bot is still
+     * near that trip's zone, it first finishes the walk to the bank ([BankTrip.walkOut]), so that it doesn't end where
+     * it stopped, such as in the camp a combat bot was retreating from. A bot that has since gone far, by dying, a
+     * teleport or an escape, ends where it is.
+     *
+     * @return `true`, so that [init] ends the script.
+     */
+    private suspend fun endAtBank(resumed: Boolean): Boolean {
+        val zone = interruptedBankTrip
+        if (resumed && zone != null && forceBanking && zone.isWithinDistance(bot, 64) && trip.resumes(zone)) {
+            walkingOut = zone
+            try {
+                trip.walkOut(zone)
+            } finally {
+                walkingOut = null
+            }
+            if (!forceBanking) interruptedBankTrip = null
+        }
+        return true
     }
 
     /**

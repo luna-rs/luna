@@ -31,8 +31,9 @@ import io.luna.game.model.mob.bot.Bot
  *     has [BankWalk] reach a bank, has [BankInventory] put away all but the kit, runs the script's step before the
  *     top-up (where it may buy or change gear), has [BankInventory] top the kit up and runs the script's own bank hook.
  *     [first] makes the first trip of a session, before the bot has chosen a zone, at the nearest bank, with the same
- *     steps at the bank. [resumes] says whether a trip a pause cut short is still worth carrying on. The script
- *     answers through [Script]: its kit and its bank hooks.
+ *     steps at the bank. [resumes] says whether a trip a pause cut short is still worth carrying on, and [walkOut]
+ *     finishes its walk to the bank when the resumed script can't go on. The script answers through [Script]: its
+ *     kit and its bank hooks.
  *   - The steps at the bank: [decide], and [topUp] with the script's hooks around the kit's top-up.
  *   - The counts: attempts that failed and trips made with no work in between, which end the script after too many
  *     in a row.
@@ -188,11 +189,13 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         class Restock(val supplies: MutableSet<Supply>) : Reason
 
         /**
-         * The bot must leave: staying is unsafe, or the work is over. Always made.
+         * The bot must leave: staying is unsafe, the work is over, or a supply ran out with none in the bank. Always
+         * made.
          *
          * @property why Why the bot leaves, for the log.
+         * @property supply The supply that ran out, whose fallback runs at the bank, or `null`.
          */
-        class Retreat(val why: String) : Reason
+        class Retreat(val why: String, val supply: Supply? = null) : Reason
 
         /**
          * For room in the inventory or to put away what the bot gathered. Always made.
@@ -288,11 +291,12 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     /**
      * Turns the trip into a retreat.
      *
+     * @param supply The supply that ran out, if that is why.
      * @return Whether it wasn't one already.
      */
-    fun retreat(why: String): Boolean {
+    fun retreat(why: String, supply: Supply? = null): Boolean {
         val fresh = reason !is Reason.Retreat
-        reason = Reason.Retreat(why)
+        reason = Reason.Retreat(why, supply)
         return fresh
     }
 
@@ -415,7 +419,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
             val supply = decision.supplies.first()
             if (supply.whenNone is Supply.WhenNone.Retreat) {
                 val why = "out of ${supply.what}, and the bank holds none"
-                if (retreat(why)) bot.log("Retreating to the bank: $why. activeZone=$zone")
+                if (retreat(why, supply)) bot.log("Retreating to the bank: $why. activeZone=$zone")
             } else script.onBankCantHelp(supply)
             return Pass.NotMade
         }
@@ -493,6 +497,35 @@ class BankTrip(private val bot: Bot, private val script: Script) {
             return false
         }
         return true
+    }
+
+    /**
+     * Finishes the walk to the bank of a trip that a pause cut short, for a script that can't go on once it resumed, so
+     * the bot ends at the bank instead of where it stopped. One walk, never retried. At the bank a retreat for a supply
+     * runs that supply's fallback ([Script.onBankCantHelp]) when the bank still can't help, as an uninterrupted retreat
+     * ends there. A walk that fails ends the trip where the bot stands; one that a pause cuts short leaves the trip as
+     * it was, for the next resume.
+     *
+     * @param zone The zone whose bank the trip was for.
+     */
+    suspend fun walkOut(zone: SubZone) {
+        bot.log("Finishing the bank trip the pause interrupted before the script ends. activeZone=$zone")
+        if (!script.awaitSafe()) return
+        when (walk.reach(zone, script.bankParent(zone), bot.inWilderness())) {
+            BankWalk.Reached.Open -> {
+                val supply = (reason as? Reason.Retreat)?.supply
+                clear()
+                if (supply != null && !supply.bankCovers(bot)) {
+                    bot.log("The bank has no ${supply.what} for this trip.")
+                    script.onBankCantHelp(supply)
+                }
+            }
+            BankWalk.Reached.Interrupted -> {}
+            BankWalk.Reached.Retry, BankWalk.Reached.Stranded, BankWalk.Reached.NoBank -> {
+                bot.log("Couldn't reach the bank. The script ends where the bot stands. activeZone=$zone")
+                clear()
+            }
+        }
     }
 
     /**
