@@ -1,6 +1,8 @@
 package api.bot.action.trading
 
 import api.bot.Suspendable.waitFor
+import api.bot.action.trading.BotTradeManager.CONFIRM_WAIT_SECONDS
+import api.bot.action.trading.BotTradeManager.OFFER_WAIT_SECONDS
 import api.bot.script.BotScript.ActionSafety
 import api.predef.ext.*
 import engine.trade.ConfirmTradeInterface
@@ -12,6 +14,7 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -28,11 +31,13 @@ object RuneRunningTrade {
         give.isNotEmpty() && receive.isNotEmpty() && ExactBotTrade.exchange(bot, other, give, receive, onPaid, canContinue = canContinue)
 
     internal suspend fun deliver(bot: Bot, player: Player, stage: BotTradeOfferStage, essence: Item,
-                                 fee: Item, notePrice: Int? = null, canContinue: () -> Boolean): Boolean {
+                                 fee: Item, notePrice: Int?, deliveryWindow: Duration?, onPaid: () -> Unit,
+                                 canContinue: () -> Boolean): Boolean {
         val supplied = notePrice?.let { TradeNoteExchange(essence) }
         val give = if (supplied == null) listOf(essence) else emptyList()
-        return ExactBotTrade.exchange(bot, player, give, listOf(fee), offerStage = stage,
-            minimumFee = fee, supplied = supplied, notePrice = notePrice ?: 0, canContinue = canContinue)
+        return ExactBotTrade.exchange(bot, player, give, listOf(fee), onPaid, offerStage = stage,
+            minimumFee = fee, supplied = supplied, notePrice = notePrice ?: 0, deliveryWindow = deliveryWindow,
+            canContinue = canContinue)
     }
 
     internal fun feeAfterEssence(fee: Int, notePrice: Int, notes: Long): Int =
@@ -73,7 +78,7 @@ internal object ExactBotTrade {
     suspend fun exchange(bot: Bot, other: Player, give: List<Item>, receive: List<Item>,
                          onPaid: () -> Unit = {}, offerStage: BotTradeOfferStage? = null, minimumFee: Item? = null,
                          supplied: TradeNoteExchange? = null, notePrice: Int = 0,
-                         canContinue: () -> Boolean): Boolean {
+                         deliveryWindow: Duration? = null, canContinue: () -> Boolean): Boolean {
         if (bot === other || (give.isEmpty() && receive.isEmpty())) return false
         val outgoing = quantities(give) ?: return false
         if (quantities(receive) == null || outgoing.any { (id, amount) ->
@@ -87,7 +92,7 @@ internal object ExactBotTrade {
         var offer: OfferTradeInterface? = null
         var success = false
         try {
-            success = withTimeoutOrNull(if (offerStage != null) 4.minutes else 75.seconds) {
+            success = withTimeoutOrNull(deliveryWindow ?: if (offerStage != null) 4.minutes else 75.seconds) {
                 if (!ready()) return@withTimeoutOrNull false
                 val stage = offerStage ?: BotTradeRequestStage(bot, other).sendAndAwait(::ready)
                     ?: return@withTimeoutOrNull false
@@ -133,7 +138,7 @@ internal object ExactBotTrade {
                 } else if (!stage.offerAll(give)) return@withTimeoutOrNull false
                 suspend fun awaitConfirmation(): BotTradeConfirmStage? {
                     do {
-                        if (!waitFor(if (offerStage != null) 90.seconds else 20.seconds) {
+                        if (!waitFor(deliveryWindow ?: if (offerStage != null) 90.seconds else 20.seconds) {
                                 if (!offerOpen() || !ready() || valid()) true
                                 else {
                                     explainOffer()
@@ -141,7 +146,9 @@ internal object ExactBotTrade {
                                 }
                             } || !offerOpen() || !valid()) return null
                         val revision = partner.revision
-                        val confirmation = stage.offerAndAwait { partner.revision == revision && valid() }
+                        val confirmation = stage.offerAndAwait(deliveryWindow ?: OFFER_WAIT_SECONDS.seconds) {
+                            partner.revision == revision && valid()
+                        }
                         if (confirmation != null) return confirmation
                     } while (offerStage != null && offerOpen() && ready())
                     return null
@@ -151,7 +158,7 @@ internal object ExactBotTrade {
                 if (bot.overlays[ConfirmTradeInterface::class]?.offer !== screen ||
                     other.overlays[ConfirmTradeInterface::class]?.offer !== partner || !valid())
                     return@withTimeoutOrNull false
-                confirmation.confirmAndAwait()
+                confirmation.confirmAndAwait(deliveryWindow ?: CONFIRM_WAIT_SECONDS.seconds)
             } == true
             return success
         } finally {

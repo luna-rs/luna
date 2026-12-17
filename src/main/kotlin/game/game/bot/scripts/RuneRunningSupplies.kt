@@ -66,8 +66,10 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
             canContinue() && (accessItem != altar.tiara || handler.equipment.equip(altar.tiara))
         } == true
 
+    fun hasNotesForLoad(): Boolean = bot.inventory.computeAmountForId(notedId) >= BATCH
+
     suspend fun nextLoad(): Boolean = withTimeoutOrNull(tripTimeout) {
-        if (!ActionSafety.NON_COMBAT.allows(bot) || bot.inventory.computeAmountForId(notedId) < BATCH ||
+        if (!ActionSafety.NON_COMBAT.allows(bot) || !hasNotesForLoad() ||
             bot.inventory.computeAmountForId(essenceId) != 0) return@withTimeoutOrNull false
         if (altar == Altar.NATURE) {
             val shop = bot.world.shops.lookup("Karamja General Store").orElse(null) ?: return@withTimeoutOrNull false

@@ -48,12 +48,13 @@ internal object BotDirectedNotices {
         }
     }
 
-    fun white(bot: Bot, player: Player, text: String): Boolean {
+    fun white(bot: Bot, player: Player, text: String, red: List<String> = emptyList()): Boolean {
         val prefix = "${bot.username}: "
         val lines = BotNoticeLines.wrap(text, firstPrefix = prefix)
         return lines.isNotEmpty() && lines.withIndex().all { (index, line) ->
             val label = if (index == 0) prefix else ""
-            send(bot, player, "@whi@$label$line@bla@", line)
+            val colored = red.fold(line) { rendered, phrase -> rendered.replace(phrase, "@red@$phrase@whi@") }
+            send(bot, player, "@whi@$label$colored@bla@", line)
         }
     }
 

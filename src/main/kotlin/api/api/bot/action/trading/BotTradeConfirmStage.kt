@@ -7,6 +7,7 @@ import engine.trade.ConfirmTradeInterface
 import engine.trade.tradingWith
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -41,7 +42,7 @@ class BotTradeConfirmStage(
      *
      * @return `true` if the interface closes within the timeout and reports a completed trade.
      */
-    suspend fun confirmAndAwait(): Boolean {
+    suspend fun confirmAndAwait(responseWindow: Duration = CONFIRM_WAIT_SECONDS.seconds): Boolean {
         val confirm = bot.overlays[ConfirmTradeInterface::class]
             ?: return false
         if (confirm.offer.other !== other) return false
@@ -49,7 +50,7 @@ class BotTradeConfirmStage(
         bot.output.clickButton(3546)
         confirmed = true
 
-        val closed = waitFor(CONFIRM_WAIT_SECONDS.seconds) {
+        val closed = waitFor(responseWindow) {
             bot.overlays[ConfirmTradeInterface::class] !== confirm
         }
         return closed && confirm.completed
