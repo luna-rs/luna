@@ -249,7 +249,8 @@ class BankTrip {
         if (!handler.banking.depositInventory(keep + kept.flatMap { it.ids })) return false
         for (supply in kit()?.supplies.orEmpty().filter { it.kept }) {
             var excess = supply.carried(bot) - supply.fill
-            // The ids come in the order the bot takes them from the bank, so the spare it would take last goes first.
+            // An item supply lists its ids in the order the bot takes them from the bank, so the spare it would take
+            // last goes first. Food is taken in the bank's own order, so which spare food goes doesn't matter.
             for (id in supply.ids.reversed()) {
                 if (excess <= 0) break
                 val amount = minOf(excess, bot.inventory.computeAmountForId(id))
