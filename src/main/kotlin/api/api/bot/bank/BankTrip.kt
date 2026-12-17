@@ -342,7 +342,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
     /**
      * The first trip of a session, before the bot has chosen a zone to work in. It is made when the script asks for one
-     * or a required supply that the kit tops up is short, and only if the bank can help, at the nearest bank.
+     * or a required supply that the kit tops up is short, and only if the bank can help, at the nearest bank. It keeps
+     * the kit and the entry items of the candidate zones, as a later trip keeps the active zone's.
      *
      * @param zones The candidate zones.
      * @return `false` if the script ends here.
@@ -357,14 +358,15 @@ class BankTrip(private val bot: Bot, private val script: Script) {
             bot.log("Initial banking skipped. Banking request hook returned false.")
             return true
         }
-        if (kit != null && short.isNotEmpty() && !bot.inventory.isFull &&
-            !kit.worthTrip(bot, short, setOfNotNull(zones.firstOrNull()?.entryItem))) {
+        val keep = zones.mapNotNullTo(HashSet()) { it.entryItem }
+        if (kit != null && short.isNotEmpty() && !bot.inventory.isFull && !kit.worthTrip(bot, short, keep)) {
             bot.log("Not going to the bank first: it holds no ${short.joinToString { it.what }}.")
             script.onBankCantHelp(short.first())
             return false
         }
-        val deposited = if (kit?.supplies.orEmpty().none { it.kept }) handler.banking.travelToBankDepositAll()
-            else handler.banking.travelToBankOpen() && inventory.deposit(script::kit)
+        val keeps = kit?.supplies.orEmpty().any { it.kept } || keep.any { it in bot.inventory }
+        val deposited = if (!keeps) handler.banking.travelToBankDepositAll()
+            else handler.banking.travelToBankOpen() && inventory.deposit(script::kit, keep)
         if (!deposited) {
             bot.log("Initial banking failed. Could not travel to bank and deposit inventory.")
             return false
