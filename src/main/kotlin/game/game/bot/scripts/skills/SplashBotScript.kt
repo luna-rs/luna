@@ -8,6 +8,8 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.naturalDelay
+import api.bot.script.TripKit
+import api.bot.script.TripNeed
 import api.bot.script.ZonedBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -199,7 +201,8 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         val available = ownedSpell(true)
         if (available == null) {
             clearCombat()
-            forceBanking = true
+            // A spell can fail for more than its runes, and a trip for runes the bot has would be dropped.
+            bankFor(*tripKit()?.needs.orEmpty().filter { it.isShort(bot) }.toTypedArray())
             return true
         }
         spell = available
@@ -226,6 +229,22 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         bot.combat.attack(target)
         bot.naturalDelay()
         return true
+    }
+
+    /**
+     * The selected spell's runes stay in the inventory at the bank instead of being put away and taken out again.
+     * [onBankOpen] still withdraws them. When the bank holds none the bot buys them where it stands, as it would at the
+     * bank, and stops if it can't.
+     */
+    override fun tripKit(): TripKit? {
+        val selected = spell ?: return null
+        return TripKit(CombatLoadout.runeCosts(selected, usingStaff).map { (id, amount) ->
+            TripNeed.Items(id, fill = amount * RUNE_BATCH_CASTS, least = amount, required = false, filled = false,
+                kept = true, orElse = {
+                    // Runes counted as owned but neither carried nor banked would only send the bot back here.
+                    if (!prepareRunes() || bot.inventory.computeAmountForId(id) < amount && id !in bot.bank) stop()
+                })
+        })
     }
 
     override fun onPaused() {
