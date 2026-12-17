@@ -1,9 +1,9 @@
 package game.bot.scripts
 
+import api.bot.bank.Supplies
 import api.bot.Suspendable.waitFor
 import api.predef.*
 import game.player.item.consume.food.Food
-import game.player.item.consume.potion.Potion
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import kotlin.time.Duration.Companion.seconds
@@ -18,8 +18,7 @@ internal object YanilleDungeonBotSupplies {
     /**
      * Stronger protection first, retaining every native dose as usable stock.
      */
-    val antipoisons = listOf(Potion.ANTIDOTE_PLUS_PLUS, Potion.ANTIDOTE_PLUS,
-        Potion.SUPER_ANTIPOISON, Potion.ANTIPOISON_POTION).flatMap { it.doses.reversed() }
+    val antipoisons = Supplies.ANTIPOISONS
 
     /**
      * Whether the bank or inventory can supply a cure and useful food without purchasing anything.

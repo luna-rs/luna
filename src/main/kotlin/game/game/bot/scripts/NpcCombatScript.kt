@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.Supplies
 import game.content.demonSlayer.Delrith
 import game.content.dwarfMulticannon.DwarfMulticannon
 import api.predef.ext.totalItemAmount
@@ -325,8 +326,7 @@ open class NpcCombatScript(bot: Bot,
          * Owned cure doses for poisonous cave crawlers, strongest first. Active immunity can finish its remaining
          * duration, but a fresh unprotected visit must carry a real dose before any attack is allowed.
          */
-        private val SLAYER_ANTIPOISONS = listOf(Potion.ANTIDOTE_PLUS_PLUS, Potion.ANTIDOTE_PLUS,
-            Potion.SUPER_ANTIPOISON, Potion.ANTIPOISON_POTION).flatMap { it.doses.reversed() }
+        private val SLAYER_ANTIPOISONS = Supplies.ANTIPOISONS
 
         /**
          * Native cave-slime poison and cave darkness need the same owned cure and sealed-light lifecycle.

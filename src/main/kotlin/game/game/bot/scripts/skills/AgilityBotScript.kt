@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.bank.Supplies
 import api.bot.Suspendable.waitFor
 import api.bot.bank.TripKit
 import api.bot.bank.Supply
@@ -85,8 +86,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
         /**
          * Real carried cures protect the optional fall recovery through the poison-spider cave.
          */
-        internal val YANILLE_ANTIPOISONS = listOf(Potion.ANTIDOTE_PLUS_PLUS, Potion.ANTIDOTE_PLUS,
-            Potion.SUPER_ANTIPOISON, Potion.ANTIPOISON_POTION).flatMap { it.doses.reversed() }
+        internal val YANILLE_ANTIPOISONS = Supplies.ANTIPOISONS
 
         /**
          * Food a bot carries on dangerous courses.
