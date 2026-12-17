@@ -26,7 +26,6 @@ import engine.bot.gear.BotEquipmentPreferences
 import engine.controllers.Controllers.inWilderness
 import io.luna.game.model.item.Equipment.AMMUNITION
 import io.luna.game.model.item.Equipment.WEAPON
-import io.luna.game.model.item.Item
 import game.player.item.consume.food.Food
 import io.luna.game.action.ActionType
 import io.luna.game.model.Entity
@@ -757,52 +756,36 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     }
 
     /**
-     * Deposits the inventory at an open bank but for [keep] and the [Supply.kept] needs of the [tripKit], which stay up
-     * to their [Supply.fill] so they aren't banked and taken out again. With no such needs this deposits as before.
+     * Deposits the inventory at an open bank but for [keep] and the kit (see [BankTrip.deposit]).
      *
      * @return `true` if nothing is left to deposit.
      */
-    private suspend fun depositForTrip(keep: Set<Int> = emptySet()): Boolean {
-        val kept = tripKit()?.needs.orEmpty().filter { it.kept }
-        if (!handler.banking.depositInventory(keep + kept.flatMap { it.ids })) return false
-        // Asked again after depositing, since fills that follow the free space have grown.
-        for (need in tripKit()?.needs.orEmpty().filter { it.kept }) {
-            var excess = need.carried(bot) - need.fill
-            for (id in need.ids) {
-                if (excess <= 0) break
-                val amount = minOf(excess, bot.inventory.computeAmountForId(id))
-                if (amount <= 0 || id in keep) continue
-                if (!handler.banking.deposit(Item(id, amount))) return false
-                excess -= amount
-            }
-        }
-        return true
-    }
+    private suspend fun depositForTrip(keep: Set<Int> = emptySet()): Boolean =
+        trip.deposit(bot, handler, ::tripKit, keep)
 
     /**
-     * Tops up the [tripKit] at an open bank. A need the trip was made for counts as required for it.
+     * Tops up the [tripKit] at an open bank (see [BankTrip.fetch]).
      *
-     * @return `false` if a required need couldn't be filled, after running [onBankCantHelp] for it.
+     * @return `false` if the bot can't go on with this trip, after running [onBankCantHelp] for a need the bank has none
+     * of.
      */
     private suspend fun fetchTripKit(): Boolean {
         val kit = tripKit() ?: return true
-        for (need in kit.needs) {
-            if (!need.filled) continue
-            if (!awaitActionSafety(ActionSafety.NON_COMBAT)) return false
-            val filled = need.fetch(bot, handler) { !isPaused() && !isTerminated() }
-            if (isPaused() || isTerminated()) return false
-            if (!filled && (need.required || trip.isFor(need))) {
-                if (need.banked(bot) > 0) {
-                    bankAttemptFailed()
-                    return false
-                }
-                bot.log("The bank has no ${need.what} for this trip.")
+        val fetched = trip.fetch(bot, handler, kit, safe = { awaitActionSafety(ActionSafety.NON_COMBAT) },
+            allowed = { !isPaused() && !isTerminated() })
+        return when (fetched) {
+            BankTrip.Fetched.Done -> true
+            BankTrip.Fetched.Interrupted -> false
+            BankTrip.Fetched.BankFailed -> {
+                bankAttemptFailed()
+                false
+            }
+            is BankTrip.Fetched.CantHelp -> {
                 forceBanking = false
-                onBankCantHelp(need)
-                return false
+                onBankCantHelp(fetched.need)
+                false
             }
         }
-        return true
     }
 
     /**

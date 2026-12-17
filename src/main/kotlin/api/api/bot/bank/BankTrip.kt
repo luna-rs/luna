@@ -1,5 +1,7 @@
 package api.bot.bank
 
+import api.bot.action.BotActionHandler
+import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 
 /**
@@ -57,6 +59,32 @@ class BankTrip {
          * For room in the inventory or to put away what the bot gathered. Always made.
          */
         data object Space : Reason
+    }
+
+    /**
+     * How topping up the kit at the bank went ([fetch]).
+     */
+    sealed interface Fetched {
+
+        /**
+         * The kit is topped up as far as the bank could.
+         */
+        data object Done : Fetched
+
+        /**
+         * The script was paused or stopped, or the bot must wait before it can use the bank.
+         */
+        data object Interrupted : Fetched
+
+        /**
+         * The bank holds a need that the bot couldn't withdraw.
+         */
+        data object BankFailed : Fetched
+
+        /**
+         * The bank holds none of [need], which the bot can't go on without.
+         */
+        class CantHelp(val need: Supply) : Fetched
     }
 
     /**
@@ -197,6 +225,52 @@ class BankTrip {
         if (!bot.inventory.isFull && !(kit ?: TripKit.EMPTY).worthTrip(bot, restock.needs, keep))
             return Decision.CantHelp(restock.needs.toList())
         return Decision.Go
+    }
+
+    /**
+     * Deposits the inventory at an open bank but for [keep] and the kept needs of the kit ([Supply.kept]), which stay up
+     * to their [Supply.fill] so they aren't banked and taken out again. With no such needs this deposits as before.
+     *
+     * @param kit What the bot carries, asked again after depositing since fills that follow the free space have grown.
+     * @return `true` if nothing is left to deposit.
+     */
+    suspend fun deposit(bot: Bot, handler: BotActionHandler, kit: () -> TripKit?, keep: Set<Int> = emptySet()): Boolean {
+        val kept = kit()?.needs.orEmpty().filter { it.kept }
+        if (!handler.banking.depositInventory(keep + kept.flatMap { it.ids })) return false
+        for (need in kit()?.needs.orEmpty().filter { it.kept }) {
+            var excess = need.carried(bot) - need.fill
+            for (id in need.ids) {
+                if (excess <= 0) break
+                val amount = minOf(excess, bot.inventory.computeAmountForId(id))
+                if (amount <= 0 || id in keep) continue
+                if (!handler.banking.deposit(Item(id, amount))) return false
+                excess -= amount
+            }
+        }
+        return true
+    }
+
+    /**
+     * Tops up the kit's managed needs ([Supply.filled]) at an open bank. A need the trip was made for counts as required
+     * for it.
+     *
+     * @param safe Waits until the bot may use the bank, or says it can't.
+     * @param allowed Whether the script may still go on.
+     */
+    suspend fun fetch(bot: Bot, handler: BotActionHandler, kit: TripKit, safe: suspend () -> Boolean,
+                      allowed: () -> Boolean): Fetched {
+        for (need in kit.needs) {
+            if (!need.filled) continue
+            if (!safe()) return Fetched.Interrupted
+            val filled = need.fetch(bot, handler, allowed)
+            if (!allowed()) return Fetched.Interrupted
+            if (!filled && (need.required || isFor(need))) {
+                if (need.banked(bot) > 0) return Fetched.BankFailed
+                bot.log("The bank has no ${need.what} for this trip.")
+                return Fetched.CantHelp(need)
+            }
+        }
+        return Fetched.Done
     }
 
     /**
