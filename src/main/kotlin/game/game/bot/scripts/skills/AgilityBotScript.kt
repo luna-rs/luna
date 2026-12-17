@@ -23,7 +23,6 @@ import game.skill.agility.Agility.courseProgress
 import game.skill.agility.pyramid.AgilityPyramid
 import game.skill.agility.yanille.YanilleDungeon
 import game.player.item.consume.potion.Potion
-import game.player.item.consume.food.Food
 import game.skill.agility.skullball.Skullball
 import game.skill.agility.pyramid.AgilityPyramid.pyramidTopTaken
 import game.item.greegree.Greegree
@@ -250,10 +249,15 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
 
     /**
      * The Yanille courses carry food and a cure for the spider cave below them. Neither is asked for mid-obstacle or
-     * while climbing out of a fall, so the bot banks only once it is back on the course.
+     * while climbing out of a fall, so the bot banks only once it is back on the course. The other courses that hurt
+     * carry food, which [onBankOpen] ends the session without. The Gnome Stronghold course carries nothing.
      */
     override fun tripKit(): TripKit? {
-        if (!course.isYanille) return null
+        if (course == AgilityBotCourse.GNOME_STRONGHOLD) return null
+        if (!course.isYanille) {
+            // The bank hook also takes pies, potions and a greegree, which the kit doesn't list.
+            return TripKit(listOf(Supplies.food(fill = COURSE_FOOD, required = false)), coversRestock = false)
+        }
         val settled = !recovering && landing == null
         return YanilleDungeonBotSupplies.kit(Supplies.food(fill = COURSE_FOOD, required = settled), required = settled)
     }
@@ -296,13 +300,10 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
             return
         }
         summerPies.withdraw()
-        if (course != AgilityBotCourse.GNOME_STRONGHOLD && !course.isYanille) {
-            val remainingFood = COURSE_FOOD - bot.inventory.count { it != null && it.id in Food.ID_TO_FOOD }
-            if (remainingFood > 0 && !handler.banking.withdrawAnyFood(remainingFood) && !handler.inventory.hasAnyFood()) {
-                bot.preferences.allSuitableFood().forEach { bot.preferences.addWantedItem(it.id, 24) }
-                stop()
-                return
-            }
+        if (course != AgilityBotCourse.GNOME_STRONGHOLD && !course.isYanille && !handler.inventory.hasAnyFood()) {
+            bot.preferences.allSuitableFood().forEach { bot.preferences.addWantedItem(it.id, 24) }
+            stop()
+            return
         }
         runEnergy.prepare { !isPaused() && !isTerminated() }
         if (bot.inventory.computeRemainingSize() >= 4 && course.steps.any { it.obstacle?.failure != null } &&
@@ -628,7 +629,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
             if (restock) {
                 recovering = false
                 failures = 0
-                // Asked once out of the cave, where the kit counts its needs as required again.
+                // Asked once out of the cave, where the kit counts its supplies as required again.
                 bankFor()
                 return true
             }

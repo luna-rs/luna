@@ -11,6 +11,7 @@ import api.attr.setValue
 import api.bot.Suspendable.naturalDelay
 import api.bot.bank.TripKit
 import api.bot.bank.Supplies
+import api.bot.bank.Supply
 import api.bot.script.ZonedBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -65,6 +66,11 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
 
     companion object {
         const val RUNE_BATCH_CASTS = 100
+
+        /**
+         * How many pieces of food a splashing bot takes along.
+         */
+        private const val SPLASH_FOOD = 3
         const val MAX_SPLASH_MAGIC_BONUS = -64
         private const val RAT = 47
         private const val LESSER_DEMON = 82
@@ -181,7 +187,6 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
             val missing = amount * RUNE_BATCH_CASTS - bot.inventory.computeAmountForId(id)
             if (missing > 0 && id in bot.bank) handler.banking.withdraw(Item(id, missing))
         }
-        handler.banking.withdrawAnyFood(3)
         if (bot.combat.stance == CombatStance.DEFENSIVE) {
             val style = bot.combat.weapon.typeDef.styles.firstOrNull { it.stance != CombatStance.DEFENSIVE }
                 ?: run { stop(); return }
@@ -203,7 +208,7 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         if (available == null) {
             clearCombat()
             // A spell can fail for more than its runes, and a trip for runes the bot has would be dropped.
-            bankFor(*tripKit()?.supplies.orEmpty().filter { it.isShort(bot) }.toTypedArray())
+            bankFor(*runeSupplies().filter { it.isShort(bot) }.toTypedArray())
             return true
         }
         spell = available
@@ -235,17 +240,21 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
     /**
      * The selected spell's runes stay in the inventory at the bank instead of being put away and taken out again.
      * [onBankOpen] still withdraws them. When the bank holds none the bot buys them where it stands, as it would at the
-     * bank, and stops if it can't.
+     * bank, and stops if it can't. Three pieces of food come along when the bank has them.
      */
     override fun tripKit(): TripKit? {
-        val selected = spell ?: return null
-        val costs = CombatLoadout.runeCosts(selected, usingStaff)
-        return TripKit(Supplies.runes(costs, RUNE_BATCH_CASTS) { id ->
+        if (spell == null) return null
+        return TripKit(runeSupplies() + Supplies.food(fill = SPLASH_FOOD, required = false))
+    }
+
+    private fun runeSupplies(): List<Supply> {
+        val costs = CombatLoadout.runeCosts(spell ?: return emptyList(), usingStaff)
+        return Supplies.runes(costs, RUNE_BATCH_CASTS) { id ->
             WhenNone.Do {
                 // Runes counted as owned but neither carried nor banked would only send the bot back here.
                 if (!prepareRunes() || bot.inventory.computeAmountForId(id) < costs.getValue(id) && id !in bot.bank) stop()
             }
-        })
+        }
     }
 
     override fun onPaused() {
