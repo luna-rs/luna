@@ -19,7 +19,7 @@ import io.luna.game.model.mob.bot.Bot
 object Supplies {
 
     /**
-     * Every antipoison dose, strongest potion first and the fewest doses of each first.
+     * Every antipoison dose, strongest potion first and, of each, the most doses first.
      */
     val ANTIPOISONS: List<Int> = listOf(Potion.ANTIDOTE_PLUS_PLUS, Potion.ANTIDOTE_PLUS, Potion.SUPER_ANTIPOISON,
         Potion.ANTIPOISON_POTION).flatMap { it.doses.reversed() }
