@@ -1095,12 +1095,6 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
-        for ((slot, id) in requiredSlayerGear + requiredCampGear) {
-            if (bot.equipment[slot]?.id != id && id !in bot.inventory && !handler.banking.withdraw(Item(id))) {
-                stop()
-                return
-            }
-        }
         val selectedWeapon = selected.gear[Equipment.WEAPON]
         val weapon = selectedWeapon?.let { id ->
             if (canTreatWeapon()) BotWeaponPoison.preferredOwnedForm(bot, id) else id
@@ -2095,7 +2089,8 @@ open class NpcCombatScript(bot: Bot,
      */
     override fun tripKit(): TripKit? {
         val supplies = BotCombatKit.fixed(bot, shield = dragonTrip, tools = travelTools(bot, originalZones).map { it.id },
-            slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining) +
+            slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining,
+            gear = (requiredSlayerGear + requiredCampGear).values) +
             listOfNotNull(ammoSupply(), antipoisonSupply()) + runeSupplies()
         return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
     }

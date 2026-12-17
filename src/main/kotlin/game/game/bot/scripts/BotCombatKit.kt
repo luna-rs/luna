@@ -10,8 +10,9 @@ import io.luna.game.model.mob.bot.Bot
 
 /**
  * What a combat bot takes from the bank for its trip, whatever gear it fights in: the anti-dragon shield among dragons,
- * the tools that get it into its camp and a slayer task's finishing items. The trip kit tops these up after [NpcCombatScript.beforeKitTopUp] and before
- * [NpcCombatScript.onBankOpen], which still takes the weapon, ammunition, runes and food.
+ * the tools that get it into its camp, and a slayer task's finishing items and the gear its task or camp needs worn.
+ * The trip kit tops these up after [NpcCombatScript.beforeKitTopUp] and before [NpcCombatScript.onBankOpen], which
+ * still takes the weapon, ammunition, runes and food.
  *
  * How bot banking fits together: see [api.bot.bank.BankTrip].
  *
@@ -36,9 +37,11 @@ internal object BotCombatKit {
      * the gear the bot fights in may take the place of one it wields.
      * @param slayerItems The finishing items of the task, each with the least the bot fights with.
      * @param killsLeft The kills left on the task, or `null` without one.
+     * @param gear What the task or the camp needs worn, such as earmuffs or climbing boots.
      * @return The supplies, in the order the bank hook used to take them.
      */
-    fun fixed(bot: Bot, shield: Boolean, tools: List<Int>, slayerItems: Map<Int, Int>, killsLeft: Int?): List<Supply> =
+    fun fixed(bot: Bot, shield: Boolean, tools: List<Int>, slayerItems: Map<Int, Int>, killsLeft: Int?,
+              gear: Collection<Int>): List<Supply> =
         buildList {
             if (shield) add(Supplies.item(ANTI_DRAGON_SHIELD, whenNone = WhenNone.Want(3)))
             for (tool in tools) add(Supplies.item(tool, whenNone = WhenNone.Want(3), worn = false))
@@ -49,5 +52,6 @@ internal object BotCombatKit {
                 add(Supplies.item(id, fill = stock, least = least, whenNone = WhenNone.Want(if (usedUp) 500 else 3),
                     worn = false))
             }
+            for (id in gear) add(Supplies.item(id))
         }
 }
