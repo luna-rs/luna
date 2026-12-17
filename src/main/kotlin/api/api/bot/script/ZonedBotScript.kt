@@ -188,8 +188,9 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     /**
      * Asks for a bank trip because the bot ran out of [supplies], or with none given, of what its [tripKit] says is short.
      * The trip is only made if the bank holds some of one of them or the bot carries something to put away. Otherwise the
-     * supply's [Supply.whenNone] runs instead ([onBankCantHelp]), and the bot never walks to the bank to find out. With none at
-     * all, as for a full inventory, the trip is made as it always was.
+     * supply's [Supply.whenNone] runs instead ([onBankCantHelp]), and the bot never walks to the bank to find out, but for
+     * [Supply.WhenNone.Retreat], which walks out all the same. With none at all, as for a full inventory, the trip is made
+     * as it always was.
      */
     protected fun bankFor(vararg supplies: Supply) {
         val kit = tripKit()
@@ -778,7 +779,9 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * nothing to put away, and at the bank when it has none of a required [Supply] of the [tripKit]. The default does
      * the supply's [Supply.whenNone]: it ends the script, for food the brain gets food next the way the bot's kind
      * does, then resumes the interrupted script (see [BotFood.ranOut]), and for [Supply.WhenNone.Want] the bot wants
-     * the item. The trip is already called off when this runs, so an override that carries on doesn't retry it.
+     * the item, as it does for [Supply.WhenNone.Retreat] with an amount. A trip called off where the bot works for a
+     * [Supply.WhenNone.Retreat] supply becomes a retreat instead, and doesn't run this. The trip is already called off
+     * when this runs, so an override that carries on doesn't retry it.
      *
      * @param supply What the trip was for.
      */
@@ -790,6 +793,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             }
             Supply.WhenNone.GetFood -> if (remainingDuration() > Duration.ZERO) BotFood.ranOut(this)
             is Supply.WhenNone.Want -> bot.preferences.addWantedItem(supply.ids.first(), none.amount)
+            is Supply.WhenNone.Retreat -> none.want?.let { bot.preferences.addWantedItem(supply.ids.first(), it) }
             Supply.WhenNone.Stop -> {}
         }
         stop()
@@ -1054,7 +1058,10 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             bot.log("Not going to the bank: it holds no ${decision.supplies.joinToString { it.what }}, and the bot carries " +
                         "nothing to put away.")
             forceBanking = false
-            onBankCantHelp(decision.supplies.first())
+            val supply = decision.supplies.first()
+            if (supply.whenNone is Supply.WhenNone.Retreat) {
+                retreatToBank("out of ${supply.what}, and the bank holds none")
+            } else onBankCantHelp(supply)
             return
         }
         if (!onBankRequested(false)) {

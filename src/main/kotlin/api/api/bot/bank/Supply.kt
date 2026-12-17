@@ -88,6 +88,14 @@ sealed class Supply(val what: String,
         data class Want(val amount: Int) : WhenNone
 
         /**
+         * For a supply the script asks for where the bot works ([ZonedBotScript.bankFor]), where ending the script
+         * would leave the bot standing there. A trip for it that is called off there becomes a retreat
+         * ([ZonedBotScript.retreatToBank]): the bot walks to the bank all the same. At the bank, or before its first
+         * trip, it ends the script, and has the bot want [want] of the supply's first item if [want] is set.
+         */
+        data class Retreat(val want: Int? = null) : WhenNone
+
+        /**
          * Runs [block] instead, such as buying it somewhere. The trip is already called off when it runs, so it must
          * stop the script, pause it for another, or get the item: otherwise the script asks for the same trip again.
          */

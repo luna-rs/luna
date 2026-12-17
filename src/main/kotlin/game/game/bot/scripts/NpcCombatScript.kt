@@ -2066,8 +2066,8 @@ open class NpcCombatScript(bot: Bot,
      * The trip's own supplies ([BotCombatKit]) are topped up at each trip. Ranged ammunition, the selected spell's
      * runes and a slayer antipoison stay in the inventory at the bank instead of being put away and taken out again,
      * and [onBankOpen] still withdraws them. When the bank holds none the bot leaves the camp all the same and gives up
-     * at the bank, as it always has: stopping where it fights would leave it there. The kit is never the whole restock,
-     * since [onBankOpen] also takes the weapon and food.
+     * at the bank ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The kit is
+     * never the whole restock, since [onBankOpen] also takes the weapon and food.
      */
     override fun tripKit(): TripKit? {
         val supplies = BotCombatKit.fixed(bot, shield = dragonTrip,
@@ -2080,19 +2080,14 @@ open class NpcCombatScript(bot: Bot,
     }
 
     private fun ammoSupply(): Supply? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
-        Supplies.ammo(it, AMMO_STOCK, WhenNone.Do(leaveFor(it)))
+        Supplies.ammo(it, AMMO_STOCK, WhenNone.Retreat(want = 1000))
     }
 
     private fun runeSupplies(): List<Supply> =
-        Supplies.runes(loadout?.runes.orEmpty(), RUNE_CASTS) { WhenNone.Do(leaveFor(it)) }
+        Supplies.runes(loadout?.runes.orEmpty(), RUNE_CASTS) { WhenNone.Retreat(want = 1000) }
 
     private fun antipoisonSupply(): Supply? = if (!needsAntipoison) null else
-        Supplies.carried(SLAYER_ANTIPOISONS, required = false,
-            whenNone = WhenNone.Do(leaveFor(SLAYER_ANTIPOISONS.first())))
-
-    private fun leaveFor(id: Int): suspend () -> Unit = {
-        retreatToBank("out of ${itemName(id)}, and the bank holds none")
-    }
+        Supplies.carried(SLAYER_ANTIPOISONS, required = false, whenNone = WhenNone.Retreat())
 
     private fun configureCombat(): Boolean {
         val noAntipoison = needsAntipoison && !bot.status.isAntiPoison() &&
