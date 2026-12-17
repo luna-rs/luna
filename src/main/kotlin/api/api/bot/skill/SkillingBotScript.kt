@@ -2,7 +2,7 @@
 package api.bot.skill
 
 import api.bot.bank.TripKit
-import api.bot.bank.TripNeed
+import api.bot.bank.Supply
 import api.attr.Attr
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotGearDemand
@@ -234,7 +234,7 @@ abstract class SkillingBotScript<E : Entity>(
      */
     override fun tripKit(): TripKit? = tool?.let { TripKit(toolNeed(it)) }
 
-    private fun toolNeed(tool: SkillingTool) = TripNeed.Items(toolIds(tool.id).toSet(), filled = false, kept = true)
+    private fun toolNeed(tool: SkillingTool) = Supply.Items(toolIds(tool.id).toSet(), filled = false, kept = true)
 
     /**
      * Allows a skill to recover its real detached tool before replacement selection, shopping or emergency fallback.

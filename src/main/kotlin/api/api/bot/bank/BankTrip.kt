@@ -6,11 +6,11 @@ import io.luna.game.model.mob.bot.Bot
  * Why a bot of a [api.bot.script.ZonedBotScript] is going to the bank, and whether the trip is still worth making.
  *
  * How bot banking fits together:
- * - **What a bot carries.** A script's [TripKit] lists its [TripNeed]s: what each is, how much the bot works with, how
- *   much a trip tops it up to and what to do when the bank has none.
- * - **Why it banks.** The script asks for a trip with a [Reason]: supplies it ran short of ([Reason.Supply]), a retreat
- *   that is made whatever the bank holds ([Reason.Retreat]), room for what it gathered ([Reason.Space]), or a plain
- *   trip. A full inventory starts one by itself ([Reason.FullInventory]). This class holds the trip under way and
+ * - **What a bot carries.** A script's [TripKit] lists its supplies ([Supply]): what each is, how much the bot works
+ *   with, how much a trip tops it up to and what to do when the bank has none.
+ * - **Why it banks.** The script asks for a trip with a [Reason]: supplies it ran short of ([Reason.Restock]), a
+ *   retreat that is made whatever the bank holds ([Reason.Retreat]), room for what it gathered ([Reason.Space]), or a
+ *   plain trip. A full inventory starts one by itself ([Reason.FullInventory]). This class holds the trip under way and
  *   [decide]s whether it is still worth making.
  * - **Making the trip.** [api.bot.script.ZonedBotScript] walks to a bank, deposits all but the kit, tops the kit up,
  *   runs the script's own bank hook and walks back. It also counts failed and futile trips.
@@ -44,7 +44,7 @@ class BankTrip {
          *
          * @property needs What the trip is meant to get, until it is made or skipped.
          */
-        class Supply(val needs: MutableSet<TripNeed>) : Reason
+        class Restock(val needs: MutableSet<Supply>) : Reason
 
         /**
          * The bot must leave: staying is unsafe, or the work is over. Always made.
@@ -77,7 +77,7 @@ class BankTrip {
         /**
          * The bank holds none of [needs] and the bot has nothing to put away, so the trip would get it nothing.
          */
-        class CantHelp(val needs: List<TripNeed>) : Decision
+        class CantHelp(val needs: List<Supply>) : Decision
     }
 
     /**
@@ -105,9 +105,9 @@ class BankTrip {
     val active: Boolean get() = reason != null
 
     /**
-     * What a [Reason.Supply] trip is meant to get, or none for any other trip.
+     * What a [Reason.Restock] trip is meant to get, or none for any other trip.
      */
-    val needs: Set<TripNeed> get() = (reason as? Reason.Supply)?.needs.orEmpty()
+    val needs: Set<Supply> get() = (reason as? Reason.Restock)?.needs.orEmpty()
 
     /**
      * How the bank trip log line names the trip under way, or `null` when there is none.
@@ -131,12 +131,12 @@ class BankTrip {
      * Asks for a trip for [wanted]. A retreat or space trip is never gated, so supplies asked for during one don't get
      * a say in it.
      */
-    fun askFor(wanted: Collection<TripNeed>) {
+    fun askFor(wanted: Collection<Supply>) {
         when (val r = reason) {
             is Reason.Retreat, Reason.Space -> {}
-            is Reason.Supply -> r.needs += wanted
+            is Reason.Restock -> r.needs += wanted
             null, Reason.Plain, Reason.FullInventory ->
-                reason = if (wanted.isEmpty()) r ?: Reason.Plain else Reason.Supply(LinkedHashSet(wanted))
+                reason = if (wanted.isEmpty()) r ?: Reason.Plain else Reason.Restock(LinkedHashSet(wanted))
         }
     }
 
@@ -178,7 +178,7 @@ class BankTrip {
     /**
      * @return Whether the trip was asked for to get [need].
      */
-    fun isFor(need: TripNeed): Boolean = need in needs
+    fun isFor(need: Supply): Boolean = need in needs
 
     /**
      * Forgets the supplies the bot no longer runs short of, as after a pause in which it got some, then says whether
@@ -188,12 +188,14 @@ class BankTrip {
      * @param keep Items the bot carries for its work besides the kit, such as a zone's entry item.
      */
     fun decide(bot: Bot, kit: TripKit?, keep: Set<Int>): Decision {
-        val supply = reason as? Reason.Supply
-        if (restockPending || supply == null || supply.needs.isEmpty()) return Decision.Go
-        supply.needs.retainAll { it.isShort(bot) }
-        if (supply.needs.isEmpty()) return if (fromFullInventory || bot.inventory.isFull) Decision.Go else Decision.Drop
-        if (!bot.inventory.isFull && !(kit ?: TripKit.EMPTY).worthTrip(bot, supply.needs, keep))
-            return Decision.CantHelp(supply.needs.toList())
+        val restock = reason as? Reason.Restock
+        if (restockPending || restock == null || restock.needs.isEmpty()) return Decision.Go
+        restock.needs.retainAll { it.isShort(bot) }
+        if (restock.needs.isEmpty()) {
+            return if (fromFullInventory || bot.inventory.isFull) Decision.Go else Decision.Drop
+        }
+        if (!bot.inventory.isFull && !(kit ?: TripKit.EMPTY).worthTrip(bot, restock.needs, keep))
+            return Decision.CantHelp(restock.needs.toList())
         return Decision.Go
     }
 

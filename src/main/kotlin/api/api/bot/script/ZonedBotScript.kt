@@ -7,7 +7,7 @@ import api.bot.bank.BankChoice
 import api.bot.bank.BankScope
 import api.bot.bank.BankTrip
 import api.bot.bank.TripKit
-import api.bot.bank.TripNeed
+import api.bot.bank.Supply
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.naturalMicroDelay
@@ -191,7 +191,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * need's fallback runs instead ([onBankCantHelp]), and the bot never walks to the bank to find out. With no needs at
      * all, as for a full inventory, the trip is made as it always was.
      */
-    protected fun bankFor(vararg needs: TripNeed) {
+    protected fun bankFor(vararg needs: Supply) {
         val kit = tripKit()
         trip.askFor(if (needs.isEmpty()) kit?.short(bot).orEmpty() else needs.map { kit?.own(it) ?: it })
     }
@@ -217,7 +217,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
 
     /**
      * What the bot carries for this work (see [TripKit]): the one list that says what a bank trip is for. Each trip
-     * tops up its [TripNeed.filled] needs after depositing and before [onBankOpen], and a required need the bank can't
+     * tops up its [Supply.filled] needs after depositing and before [onBankOpen], and a required need the bank can't
      * give runs [onBankCantHelp]. Asked whenever it is needed, so amounts can follow the free space. `null`, the default,
      * leaves the script's supplies to [onBankOpen] and makes every trip as before.
      */
@@ -737,22 +737,22 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
 
     /**
      * Runs instead of a bank trip asked for with [bankFor] when the bank doesn't hold what it was for and the bot has
-     * nothing to put away, and at the bank when it has none of a required [TripNeed] of the [tripKit]. The default does
-     * the need's [TripNeed.fallback]: it ends the script, and for food the brain gets food next the way the bot's kind
+     * nothing to put away, and at the bank when it has none of a required [Supply] of the [tripKit]. The default does
+     * the need's [Supply.fallback]: it ends the script, and for food the brain gets food next the way the bot's kind
      * does, then resumes the interrupted script (see [BotFood.ranOut]). The trip is already called off when
      * this runs, so an override that carries on doesn't retry it.
      *
      * @param need What the trip was for.
      */
-    protected open suspend fun onBankCantHelp(need: TripNeed) {
+    protected open suspend fun onBankCantHelp(need: Supply) {
         need.orElse?.let { it(); return }
-        if (need.fallback == TripNeed.Fallback.GET_FOOD && remainingDuration() > Duration.ZERO) BotFood.ranOut(this)
+        if (need.fallback == Supply.Fallback.GET_FOOD && remainingDuration() > Duration.ZERO) BotFood.ranOut(this)
         stop()
     }
 
     /**
-     * Deposits the inventory at an open bank but for [keep] and the [TripNeed.kept] needs of the [tripKit], which stay up
-     * to their [TripNeed.fill] so they aren't banked and taken out again. With no such needs this deposits as before.
+     * Deposits the inventory at an open bank but for [keep] and the [Supply.kept] needs of the [tripKit], which stay up
+     * to their [Supply.fill] so they aren't banked and taken out again. With no such needs this deposits as before.
      *
      * @return `true` if nothing is left to deposit.
      */

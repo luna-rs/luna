@@ -10,7 +10,7 @@ import api.bot.script.BotAim
 import io.luna.game.model.mob.bot.Bot
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
-import api.bot.bank.TripNeed
+import api.bot.bank.Supply
 import api.bot.social.SocialBotScript
 import engine.bot.speech.BotConversationPool.ConversationSpeech
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
@@ -247,13 +247,13 @@ class CutTreeBotScript(bot: Bot, val trees: Set<Tree>, duration: Duration, zones
     /**
      * The grove's entry fee, paid in trading sticks or in gems. Either is enough for the trip.
      */
-    private fun groveFee(): Array<TripNeed> {
+    private fun groveFee(): Array<Supply> {
         val gems = if (bot.preferences.isMerchant) emptySet() else GROVE_GEMS.toSet()
         return listOfNotNull(
-            TripNeed.Items(HardwoodGrove.STICKS, fill = GROVE_STOCK_TARGET, least = HardwoodGrove.FEE, required = false,
+            Supply.Items(HardwoodGrove.STICKS, fill = GROVE_STOCK_TARGET, least = HardwoodGrove.FEE, required = false,
                 filled = false, orElse = ::missingGroveFee),
             gems.takeIf { it.isNotEmpty() }?.let {
-                TripNeed.Items(it, required = false, filled = false, orElse = ::missingGroveFee)
+                Supply.Items(it, required = false, filled = false, orElse = ::missingGroveFee)
             }
         ).toTypedArray()
     }

@@ -25,14 +25,14 @@ import io.luna.game.model.mob.bot.Bot
  * the script asks for the same trip again. A script that overrides [ZonedBotScript.onBankCantHelp] without calling
  * the parent skips it.
  */
-sealed class TripNeed(val what: String,
-                      val least: Int,
-                      fill: Int,
-                      val required: Boolean,
-                      val fallback: Fallback,
-                      val filled: Boolean,
-                      val kept: Boolean,
-                      val orElse: (suspend () -> Unit)?) {
+sealed class Supply(val what: String,
+                    val least: Int,
+                    fill: Int,
+                    val required: Boolean,
+                    val fallback: Fallback,
+                    val filled: Boolean,
+                    val kept: Boolean,
+                    val orElse: (suspend () -> Unit)?) {
 
     val fill: Int = maxOf(fill, least)
 
@@ -91,7 +91,7 @@ sealed class TripNeed(val what: String,
         return !isShort(bot)
     }
 
-    override fun equals(other: Any?): Boolean = other is TripNeed && other.javaClass == javaClass && other.ids == ids
+    override fun equals(other: Any?): Boolean = other is Supply && other.javaClass == javaClass && other.ids == ids
     override fun hashCode(): Int = ids.hashCode()
 
     /**
@@ -104,7 +104,7 @@ sealed class TripNeed(val what: String,
                filled: Boolean = true,
                kept: Boolean = filled,
                fallback: Fallback = Fallback.GET_FOOD) :
-        TripNeed("food", least, fill, required, fallback, filled, kept, null) {
+        Supply("food", least, fill, required, fallback, filled, kept, null) {
 
         companion object {
 
@@ -149,7 +149,7 @@ sealed class TripNeed(val what: String,
                 filled: Boolean = true,
                 kept: Boolean = filled,
                 orElse: (suspend () -> Unit)? = null) :
-        TripNeed(itemName(ids.first()), least, fill, required, fallback, filled, kept, orElse) {
+        Supply(itemName(ids.first()), least, fill, required, fallback, filled, kept, orElse) {
 
         constructor(id: Int, fill: Int = 1, least: Int = 1, required: Boolean = true, filled: Boolean = true,
                     kept: Boolean = filled, orElse: (suspend () -> Unit)? = null) :

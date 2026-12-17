@@ -1,7 +1,7 @@
 package game.bot.scripts.skills
 
 import api.bot.bank.plus
-import api.bot.bank.TripNeed
+import api.bot.bank.Supply
 import io.luna.game.model.mob.bot.memory.BotPlacesMemory
 import io.luna.game.model.mob.bot.Bot
 import api.bot.Suspendable.naturalDelay
@@ -237,7 +237,7 @@ class StealBotScript(
     override suspend fun onExecuteSkilling(searching: Boolean) {
         if (bot.emotions.isNervousAboutHp && !handler.inventory.eatAnyFood()) {
             bot.log("No food in inventory, banking for more.")
-            bankFor(TripNeed.Food())
+            bankFor(Supply.Food())
         }
     }
     override suspend fun equipment(): BotGearLocator? {
@@ -249,8 +249,8 @@ class StealBotScript(
      * Food for getting hurt, about a sixth of the free space. The bot steals without it when the bank has none,
      * and only needs it once it is hurt ([bankFor]), or when it starts out hurt.
      */
-    override fun tripKit() = super.tripKit() + TripNeed.Food(
-        fill = TripNeed.Food.spaceShare(bot, 0.15),
+    override fun tripKit() = super.tripKit() + Supply.Food(
+        fill = Supply.Food.spaceShare(bot, 0.15),
         required = bot.emotions.isNervousAboutHp)
 
     /**

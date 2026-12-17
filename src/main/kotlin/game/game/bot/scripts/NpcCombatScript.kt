@@ -36,7 +36,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.script.BotGoals
 import api.bot.script.TargetingZonedBotScript
 import api.bot.bank.TripKit
-import api.bot.bank.TripNeed
+import api.bot.bank.Supply
 import api.bot.social.CombatCampBehavior
 import api.bot.social.SocialBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
@@ -2115,17 +2115,17 @@ open class NpcCombatScript(bot: Bot,
         return if (needs.isEmpty()) null else TripKit(needs)
     }
 
-    private fun ammoNeed(): TripNeed? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
-        TripNeed.Items(it, fill = AMMO_STOCK, required = false, filled = false, kept = true, orElse = leaveFor(it))
+    private fun ammoNeed(): Supply? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
+        Supply.Items(it, fill = AMMO_STOCK, required = false, filled = false, kept = true, orElse = leaveFor(it))
     }
 
-    private fun runeNeeds(): List<TripNeed> = loadout?.runes.orEmpty().map { (id, amount) ->
-        TripNeed.Items(id, fill = amount * RUNE_CASTS, least = amount, required = false, filled = false, kept = true,
+    private fun runeNeeds(): List<Supply> = loadout?.runes.orEmpty().map { (id, amount) ->
+        Supply.Items(id, fill = amount * RUNE_CASTS, least = amount, required = false, filled = false, kept = true,
             orElse = leaveFor(id))
     }
 
-    private fun antipoisonNeed(): TripNeed? = if (!needsAntipoison) null else
-        TripNeed.Items(SLAYER_ANTIPOISONS.toSet(), required = false, filled = false, kept = true,
+    private fun antipoisonNeed(): Supply? = if (!needsAntipoison) null else
+        Supply.Items(SLAYER_ANTIPOISONS.toSet(), required = false, filled = false, kept = true,
             orElse = leaveFor(SLAYER_ANTIPOISONS.first()))
 
     private fun leaveFor(id: Int): suspend () -> Unit = {

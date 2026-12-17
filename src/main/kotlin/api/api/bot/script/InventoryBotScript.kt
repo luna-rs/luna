@@ -1,7 +1,7 @@
 package api.bot.script
 
 import api.bot.bank.TripKit
-import api.bot.bank.TripNeed
+import api.bot.bank.Supply
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.bot.action.trading.NativeOutputDemand
 import game.bot.scripts.trading.NativeProductionSaleScript
@@ -430,14 +430,14 @@ abstract class InventoryBotScript(
      * whether a trip is worth making, and keeps the tools from counting as something to put away.
      */
     override fun tripKit(): TripKit? = if (!restocksSameMaterials) null else
-        TripKit(withdraw.map { TripNeed.Items(it.id, fill = it.amount, least = 1, filled = false) },
+        TripKit(withdraw.map { Supply.Items(it.id, fill = it.amount, least = 1, filled = false) },
             coversRestock = true)
 
     /**
      * The bank holds none of a material that ran out, and there is nothing to put away. At the bank this session would
      * stop for the same reason ([onBankOpen]), so it stops here instead.
      */
-    override suspend fun onBankCantHelp(need: TripNeed) {
+    override suspend fun onBankCantHelp(need: Supply) {
         bot.log("The bank has no ${need.what} for another batch. Stopping script.")
         recordProductionOutcome(Reason.MATERIALS_UNAVAILABLE)
         stop()
