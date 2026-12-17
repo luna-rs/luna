@@ -35,6 +35,8 @@ import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.waitFor
 import api.bot.script.BotGoals
 import api.bot.script.TargetingZonedBotScript
+import api.bot.script.TripKit
+import api.bot.script.TripNeed
 import api.bot.social.CombatCampBehavior
 import api.bot.social.SocialBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
@@ -308,6 +310,16 @@ open class NpcCombatScript(bot: Bot,
             SlayerTaskType.DESERT_LIZARD to mapOf(6696 to 1),
             SlayerTaskType.MOGRE to mapOf(Mogres.EXPLOSIVE to 1)
         )
+
+        /**
+         * Ranged ammunition, or thrown weapons, carried out of the bank.
+         */
+        private const val AMMO_STOCK = 500
+
+        /**
+         * Casts of the selected spell carried out of the bank.
+         */
+        private const val RUNE_CASTS = 500
 
         /**
          * Owned cure doses for poisonous cave crawlers, strongest first. Active immunity can finish its remaining
@@ -1116,8 +1128,9 @@ open class NpcCombatScript(bot: Bot,
         val selectedAmmo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
         val thrown = selectedAmmo != null && selectedAmmo == selectedWeapon
         val ammo = if (thrown) weapon else selectedAmmo
+        val weaponWanted = if (thrown && weapon != null) AMMO_STOCK - bot.inventory.computeAmountForId(weapon) else 1
         if (weapon != null && bot.equipment.weapon?.id != weapon && (thrown || weapon !in bot.inventory) &&
-            !handler.banking.withdraw(Item(weapon, if (thrown) 500 else 1))) {
+            weaponWanted > 0 && !handler.banking.withdraw(Item(weapon, weaponWanted))) {
             bot.preferences.addWantedItem(weapon, if (thrown) 1000 else 3)
             stop()
             return
@@ -1127,7 +1140,7 @@ open class NpcCombatScript(bot: Bot,
             BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 1_000)
             if (trainingGoal != null) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
             val carried = bot.equipment.computeAmountForId(ammo) + bot.inventory.computeAmountForId(ammo)
-            val missing = 500 - carried
+            val missing = AMMO_STOCK - carried
             if (missing > 0 && ammo in bot.bank) handler.banking.withdraw(Item(ammo, missing))
             if (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory) {
                 bot.preferences.addWantedItem(ammo, 1000)
@@ -1136,7 +1149,9 @@ open class NpcCombatScript(bot: Bot,
             }
         }
         for ((id, amount) in selected.runes) {
-            if (!handler.banking.withdraw(Item(id, amount * 500)) || bot.inventory.computeAmountForId(id) < amount) {
+            val missing = amount * RUNE_CASTS - bot.inventory.computeAmountForId(id)
+            if (missing > 0 && id in bot.bank) handler.banking.withdraw(Item(id, missing))
+            if (bot.inventory.computeAmountForId(id) < amount) {
                 bot.preferences.addWantedItem(id, 1000)
                 stop()
                 return
@@ -2090,8 +2105,37 @@ open class NpcCombatScript(bot: Bot,
         return ready
     }
 
+    /**
+     * Ranged ammunition, the selected spell's runes and a slayer antipoison stay in the inventory at the bank instead of
+     * being put away and taken out again. [onBankOpen] still withdraws them. When the bank holds none the bot leaves the
+     * camp all the same and gives up at the bank, as it always has: stopping where it fights would leave it there.
+     */
+    override fun tripKit(): TripKit? {
+        val needs = listOfNotNull(ammoNeed(), antipoisonNeed()) + runeNeeds()
+        return if (needs.isEmpty()) null else TripKit(needs)
+    }
+
+    private fun ammoNeed(): TripNeed? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
+        TripNeed.Items(it, fill = AMMO_STOCK, required = false, filled = false, kept = true, orElse = leaveFor(it))
+    }
+
+    private fun runeNeeds(): List<TripNeed> = loadout?.runes.orEmpty().map { (id, amount) ->
+        TripNeed.Items(id, fill = amount * RUNE_CASTS, least = amount, required = false, filled = false, kept = true,
+            orElse = leaveFor(id))
+    }
+
+    private fun antipoisonNeed(): TripNeed? = if (!needsAntipoison) null else
+        TripNeed.Items(SLAYER_ANTIPOISONS.toSet(), required = false, filled = false, kept = true,
+            orElse = leaveFor(SLAYER_ANTIPOISONS.first()))
+
+    private fun leaveFor(id: Int): suspend () -> Unit = {
+        retreatToBank("out of ${itemName(id)}, and the bank holds none")
+    }
+
     private fun configureCombat(): Boolean {
-        if ((moleTrip && !GiantMoleTrip.carried(bot)) ||
+        val noAntipoison = needsAntipoison && !bot.status.isAntiPoison() &&
+            SLAYER_ANTIPOISONS.none { bot.inventory.contains(it) }
+        val missing = (moleTrip && !GiantMoleTrip.carried(bot)) ||
             (darkCaveTrip && !GiantMoleTrip.lightCarried(bot)) ||
             requiredSlayerGear.any { (slot, id) -> bot.equipment[slot]?.id != id } ||
             requiredCampGear.any { (slot, id) -> bot.equipment[slot]?.id != id } ||
@@ -2100,13 +2144,13 @@ open class NpcCombatScript(bot: Bot,
             requiredSlayerItems.any { (id, amount) -> bot.inventory.computeAmountForId(id) < amount &&
                 !(id == Mogres.EXPLOSIVE && encounterTask == SlayerTaskType.MOGRE &&
                     (Mogres.liveMogre(bot) != null || Mogres.pendingThrow(bot) != null)) } ||
-            (slayerTask == SlayerTaskType.ZYGOMITE && Zygomites.carriedSpray(bot) == null) ||
-            (needsAntipoison && !bot.status.isAntiPoison() &&
-                SLAYER_ANTIPOISONS.none { bot.inventory.contains(it) })) {
+            (slayerTask == SlayerTaskType.ZYGOMITE && Zygomites.carriedSpray(bot) == null)
+        if (missing || noAntipoison) {
             combatConfigured = false
             bot.combat.target = null
             clearMagic()
-            forceBanking = true
+            val cure = antipoisonNeed()
+            if (!missing && cure != null) bankFor(cure) else forceBanking = true
             return false
         }
         // Existing melee callers retain their click behavior before initialization.
@@ -2152,7 +2196,9 @@ open class NpcCombatScript(bot: Bot,
             if (Magic.checkRequirements(bot, definition, true) == null) {
                 combatConfigured = false
                 clearMagic()
-                forceBanking = true
+                // A spell can fail for more than its runes, and a trip for runes the bot has would be dropped.
+                val short = runeNeeds().filter { it.isShort(bot) }
+                if (short.isNotEmpty()) bankFor(*short.toTypedArray()) else forceBanking = true
                 return false
             }
             if (definition.button == -1) {
@@ -2169,7 +2215,9 @@ open class NpcCombatScript(bot: Bot,
         if (!combatConfigured) clearMagic()
         val ammo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
         if (ammo != null && bot.equipment.computeAmountForId(ammo) == 0) {
-            forceBanking = true
+            // Ammunition still in the inventory is wielded at the bank, which the kit can't tell is short.
+            val need = ammoNeed()
+            if (need != null && need.isShort(bot)) bankFor(need) else forceBanking = true
             return false
         }
         // Recheck after level changes as well as equipment changes.
