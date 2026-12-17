@@ -46,6 +46,11 @@ class TripKit(val needs: List<Supply>, val coversRestock: Boolean = needs.all { 
         if (need == null) this else TripKit(needs + need, coversRestock && need.filled)
 
     /**
+     * @return The kit with [other]'s needs added after its own, as a script carries a shared kit besides its own.
+     */
+    operator fun plus(other: TripKit): TripKit = TripKit(needs + other.needs, coversRestock && other.coversRestock)
+
+    /**
      * @param keep Items the bot carries for its work besides the kit, such as a zone's entry item.
      * @return Whether the bot carries something it would put in the bank: anything but coins, the kit and [keep].
      */
@@ -79,3 +84,8 @@ class TripKit(val needs: List<Supply>, val coversRestock: Boolean = needs.all { 
  * Adds [need] to a parent's kit, which may be `null` for a parent that declares none.
  */
 operator fun TripKit?.plus(need: Supply?): TripKit = (this ?: TripKit.EMPTY) + need
+
+/**
+ * Adds [other] to a parent's kit, which may be `null` for a parent that declares none.
+ */
+operator fun TripKit?.plus(other: TripKit): TripKit = (this ?: TripKit.EMPTY) + other

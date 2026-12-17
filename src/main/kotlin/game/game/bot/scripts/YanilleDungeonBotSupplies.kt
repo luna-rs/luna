@@ -6,7 +6,6 @@ import api.bot.bank.TripKit
 import api.bot.Suspendable.waitFor
 import api.predef.*
 import game.player.item.consume.food.Food
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import kotlin.time.Duration.Companion.seconds
 
@@ -34,15 +33,6 @@ internal object YanilleDungeonBotSupplies {
      */
     fun owned(bot: Bot): Boolean = antipoisons.any { it in bot.inventory || it in bot.bank } &&
         (bot.inventory + bot.bank).filterNotNull().any { (Food.ID_TO_FOOD[it.id]?.heal ?: 0) >= 10 }
-
-    /**
-     * Reserves a real antipoison before food fills the inventory.
-     */
-    suspend fun withdrawAntipoison(bot: Bot): Boolean {
-        if (antipoisons.any { it in bot.inventory }) return true
-        val id = antipoisons.firstOrNull { it in bot.bank } ?: return false
-        return bot.actionHandler.banking.withdraw(Item(id)) && antipoisons.any { it in bot.inventory }
-    }
 
     /**
      * Drinks through the normal item packet and verifies immunity, including native potion cooldowns.
