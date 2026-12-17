@@ -7,6 +7,7 @@ import api.bot.zone.SubZone
 import api.bot.zone.Zone
 import engine.controllers.Controllers.inWilderness
 import game.player.item.consume.food.Food
+import io.luna.game.model.Position
 import io.luna.game.model.mob.bot.Bot
 
 /**
@@ -70,6 +71,22 @@ class BankTrip(private val bot: Bot, private val script: Script) {
          * How many bank attempts in a row that fail outright end a script.
          */
         const val MAX_FAILED_BANK_ATTEMPTS = 5
+
+        /**
+         * How many times a walk out waits for peace at the bank and tries it again before it gives up.
+         */
+        const val MAX_WALK_OUT_RETRIES = 3
+
+        /**
+         * How many walk outs in a row that got nowhere give up the trip. A walk out got nowhere when the next one
+         * begins within [STALLED_WALK_OUT_TILES] of where it began.
+         */
+        const val MAX_STALLED_WALK_OUTS = 3
+
+        /**
+         * How near the start of the walk out before it the next one must begin for that one to have got nowhere.
+         */
+        const val STALLED_WALK_OUT_TILES = 2
     }
 
     /**
@@ -329,6 +346,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         reason = null
         fromFullInventory = false
         restockPending = false
+        walkOutFrom = null
+        stalledWalkOuts = 0
     }
 
 
@@ -501,29 +520,52 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
     /**
      * Finishes the walk to the bank of a trip that a pause cut short, for a script that can't go on once it resumed, so
-     * the bot ends at the bank instead of where it stopped. One walk, never retried. At the bank a retreat for a supply
-     * runs that supply's fallback ([Script.onBankCantHelp]) when the bank still can't help, as an uninterrupted retreat
-     * ends there. A walk that fails ends the trip where the bot stands; one that a pause cuts short leaves the trip as
-     * it was, for the next resume.
+     * the bot ends at the bank instead of where it stopped. At the bank a retreat for a supply runs that supply's
+     * fallback ([Script.onBankCantHelp]) when the bank still can't help, as an uninterrupted retreat ends there. A bank
+     * that isn't at peace yet, or that moved, is waited for and tried again, up to [MAX_WALK_OUT_RETRIES] times. A walk
+     * that fails ends the trip where the bot stands; one that a pause cuts short, or a pause during the wait, leaves the
+     * trip as it was, for the next resume. After [MAX_STALLED_WALK_OUTS] walk outs in a row that got nowhere, the bot
+     * gives up and ends where it stands.
      *
      * @param zone The zone whose bank the trip was for.
      */
     suspend fun walkOut(zone: SubZone) {
+        if (stalled()) {
+            bot.log("Giving up the bank trip: the last $stalledWalkOuts walks to the bank were cut short where they " +
+                "began. The script ends where the bot stands. activeZone=$zone")
+            clear()
+            return
+        }
         bot.log("Finishing the bank trip the pause interrupted before the script ends. activeZone=$zone")
         if (!script.awaitSafe()) return
-        when (walk.reach(zone, script.bankParent(zone), bot.inWilderness())) {
-            BankWalk.Reached.Open -> {
-                val supply = (reason as? Reason.Retreat)?.supply
-                clear()
-                if (supply != null && !supply.bankCovers(bot)) {
-                    bot.log("The bank has no ${supply.what} for this trip.")
-                    script.onBankCantHelp(supply)
+        var retries = 0
+        while (true) {
+            when (walk.reach(zone, script.bankParent(zone), bot.inWilderness())) {
+                BankWalk.Reached.Open -> {
+                    val supply = (reason as? Reason.Retreat)?.supply
+                    clear()
+                    if (supply != null && !supply.bankCovers(bot)) {
+                        bot.log("The bank has no ${supply.what} for this trip.")
+                        script.onBankCantHelp(supply)
+                    }
+                    return
                 }
-            }
-            BankWalk.Reached.Interrupted -> {}
-            BankWalk.Reached.Retry, BankWalk.Reached.Stranded, BankWalk.Reached.NoBank -> {
-                bot.log("Couldn't reach the bank. The script ends where the bot stands. activeZone=$zone")
-                clear()
+                BankWalk.Reached.Interrupted -> return
+                BankWalk.Reached.Retry -> {
+                    if (retries++ < MAX_WALK_OUT_RETRIES) {
+                        if (!script.awaitSafe(ActionSafety.NON_COMBAT) || !script.going) return
+                        continue
+                    }
+                    bot.log("Couldn't use the bank: it was never at peace. The script ends where the bot stands. " +
+                        "activeZone=$zone")
+                    clear()
+                    return
+                }
+                BankWalk.Reached.Stranded, BankWalk.Reached.NoBank -> {
+                    bot.log("Couldn't reach the bank. The script ends where the bot stands. activeZone=$zone")
+                    clear()
+                    return
+                }
             }
         }
     }
@@ -652,6 +694,33 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     // The counts.
+
+    /**
+     * Where the last walk out of the trip under way began.
+     */
+    private var walkOutFrom: Position? = null
+
+    /**
+     * Walk outs of the trip under way in a row that got nowhere: each one cut short within [STALLED_WALK_OUT_TILES]
+     * of where it began.
+     */
+    private var stalledWalkOuts = 0
+
+    /**
+     * Counts the walk out about to begin against the one before. A pause that cuts every walk out short at once, such
+     * as a reflex that keeps firing, gets the bot nowhere; a fight that pauses a bot again and again on its way out
+     * still takes it nearer the bank each time, so only walk outs that got nowhere count.
+     *
+     * @return `true` once [MAX_STALLED_WALK_OUTS] in a row got nowhere.
+     */
+    private fun stalled(): Boolean {
+        val here = bot.position
+        val from = walkOutFrom
+        val nowhere = from != null && here.isWithinDistance(from, STALLED_WALK_OUT_TILES)
+        stalledWalkOuts = if (nowhere) stalledWalkOuts + 1 else 0
+        walkOutFrom = here
+        return stalledWalkOuts >= MAX_STALLED_WALK_OUTS
+    }
 
     /**
      * What the bot had as it left the bank last time, to tell whether it worked before it needed the bank again.
