@@ -531,9 +531,10 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             return
         }
         val kit = tripKit()
-        // Only an unstarted, deposit-only trip with a known kit can be discarded. Legacy hooks may restock supplies
-        // that this class has no way to check.
-        if (kit != null && retreat == null && tripForFullInventory && !bankRestockPending && tripNeeds.isEmpty() &&
+        // Only an unstarted, deposit-only trip with a kit that covers the whole restock can be discarded. Needs the
+        // script withdraws itself, and legacy hooks, may restock supplies that this class has no way to check.
+        if (kit != null && kit.coversRestock && retreat == null && tripForFullInventory &&
+            !bankRestockPending && tripNeeds.isEmpty() &&
             !bot.inventory.isFull && !kit.carriesDeposit(bot, setOfNotNull(zone.entryItem)) &&
             kit.needs.none { it.isShort(bot) && (it.required || it.banked(bot) > 0) }) {
             bot.log("Dropping the bank trip the pause interrupted: there is nothing left to put away. activeZone=$zone")

@@ -18,9 +18,11 @@ import io.luna.game.model.mob.bot.Bot
  * Anything in the inventory that isn't part of the kit, other than coins, is something to put away ([carriesDeposit]).
  *
  * @property needs What the bot carries.
+ * @property coversRestock Whether the kit is all a bank trip restocks, so that a trip the kit has no use for can be
+ * dropped. By default only a kit that fills all its needs itself; a script that withdraws exactly its kit says so.
  * @author TheLining
  */
-class TripKit(val needs: List<TripNeed>) {
+class TripKit(val needs: List<TripNeed>, val coversRestock: Boolean = needs.all { it.filled }) {
 
     constructor(vararg needs: TripNeed) : this(needs.toList())
 
@@ -43,7 +45,8 @@ class TripKit(val needs: List<TripNeed>) {
     /**
      * @return The kit with [need] added, as a subclass adds its own needs to its parent's kit.
      */
-    operator fun plus(need: TripNeed?): TripKit = if (need == null) this else TripKit(needs + need)
+    operator fun plus(need: TripNeed?): TripKit =
+        if (need == null) this else TripKit(needs + need, coversRestock && need.filled)
 
     /**
      * @param keep Items the bot carries for its work besides the kit, such as a zone's entry item.
