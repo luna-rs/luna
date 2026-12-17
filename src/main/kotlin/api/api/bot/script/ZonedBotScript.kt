@@ -346,32 +346,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                 bot.naturalDelay()
             }
             if (!awaitActionSafety()) return true
-            bot.log("Starting initial banking.")
-            val bankRequested = onBankRequested(true)
-            if (!awaitActionSafety()) return true
-            val kit = tripKit()
-            val short = kit?.short(bot).orEmpty()
-            if (bankRequested || short.any { it.filled }) {
-                if (kit != null && short.isNotEmpty() && !bot.inventory.isFull &&
-                    !kit.worthTrip(bot, short, setOfNotNull(zones.firstOrNull()?.entryItem))) {
-                    bot.log("Not going to the bank first: it holds no ${short.joinToString { it.what }}.")
-                    onBankCantHelp(short.first())
-                    return true
-                }
-                val deposited = if (kit?.supplies.orEmpty().none { it.kept }) handler.banking.travelToBankDepositAll()
-                    else handler.banking.travelToBankOpen() && trip.deposit()
-                if (!deposited) {
-                    bot.log("Initial banking failed. Could not travel to bank and deposit inventory.")
-                    return true
-                }
-
-                bot.log("Initial bank deposit complete. Running initial banking hook.")
-                if (!awaitActionSafety(ActionSafety.NON_COMBAT)) return true
-                if (!trip.topUp(true, zones, null)) return true
-                bot.log("Initial banking hook complete.")
-            } else {
-                bot.log("Initial banking skipped. Banking request hook returned false.")
-            }
+            if (!trip.first(zones)) return true
 
             orderByRememberedPlaces()
             initialPreparationComplete = true

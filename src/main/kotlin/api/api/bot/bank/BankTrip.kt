@@ -28,8 +28,10 @@ import io.luna.game.model.mob.bot.Bot
  *     a plain trip. A full inventory starts one by itself ([Reason.FullInventory]).
  *   - Running it. [pass] makes a trip asked for while the bot works: it says whether the trip is still worth making,
  *     has [BankWalk] reach a bank, puts away all but the kit, runs the script's step before the top-up (where it may
- *     buy or change gear), tops the kit up and runs the script's own bank hook. [resumes] says whether a trip a pause
- *     cut short is still worth carrying on. The script answers through [Script]: its kit and its bank hooks.
+ *     buy or change gear), tops the kit up and runs the script's own bank hook. [first] makes the first trip of a
+ *     session, before the bot has chosen a zone, at the nearest bank, with the same steps at the bank. [resumes] says
+ *     whether a trip a pause cut short is still worth carrying on. The script answers through [Script]: its kit and
+ *     its bank hooks.
  *   - The steps at the bank: [decide], [deposit] and [topUp].
  *   - The counts: attempts that failed and trips made with no work in between, which end the script after too many
  *     in a row.
@@ -44,7 +46,7 @@ import io.luna.game.model.mob.bot.Bot
  * - A script says what it carries in its own `tripKit`. A long list has its own file beside the script, as combat's
  *   does in [game.bot.scripts.BotCombatKit].
  * - [api.bot.script.ZonedBotScript] says when the bot banks and what its hooks do, and walks back to its zone after a
- *   trip. It still makes the first trip of a session itself, at the nearest bank, with the steps here.
+ *   trip.
  * - [api.bot.action.BotBankingActionHandler] does the clicks: it opens banks, deposits and withdraws.
  *   [api.bot.action.BotBankSpace] frees bank slots for bots whose bank is full.
  *
@@ -364,6 +366,43 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     private val handler: BotActionHandler = bot.actionHandler
 
     /**
+     * The first trip of a session, before the bot has chosen a zone to work in. It is made when the script asks for one
+     * or a required supply that the kit tops up is short, and only if the bank can help, at the nearest bank.
+     *
+     * @param zones The candidate zones.
+     * @return `false` if the script ends here.
+     */
+    suspend fun first(zones: List<SubZone>): Boolean {
+        bot.log("Starting initial banking.")
+        val bankRequested = script.onBankRequested(true)
+        if (!script.awaitSafe()) return false
+        val kit = script.kit()
+        val short = kit?.short(bot).orEmpty()
+        if (!bankRequested && short.none { it.filled }) {
+            bot.log("Initial banking skipped. Banking request hook returned false.")
+            return true
+        }
+        if (kit != null && short.isNotEmpty() && !bot.inventory.isFull &&
+            !kit.worthTrip(bot, short, setOfNotNull(zones.firstOrNull()?.entryItem))) {
+            bot.log("Not going to the bank first: it holds no ${short.joinToString { it.what }}.")
+            script.onBankCantHelp(short.first())
+            return false
+        }
+        val deposited = if (kit?.supplies.orEmpty().none { it.kept }) handler.banking.travelToBankDepositAll()
+            else handler.banking.travelToBankOpen() && deposit()
+        if (!deposited) {
+            bot.log("Initial banking failed. Could not travel to bank and deposit inventory.")
+            return false
+        }
+
+        bot.log("Initial bank deposit complete. Running initial banking hook.")
+        if (!script.awaitSafe(ActionSafety.NON_COMBAT)) return false
+        if (!topUp(true, zones, null)) return false
+        bot.log("Initial banking hook complete.")
+        return true
+    }
+
+    /**
      * One pass of the trip asked for while the bot works in [zone]: whether it is still worth making, then the walk to
      * the bank and the visit, in order. A trip that isn't made on this pass stays asked for when it can be made later.
      */
@@ -496,7 +535,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
      *
      * @return `true` if nothing is left to deposit.
      */
-    internal suspend fun deposit(keep: Set<Int> = emptySet()): Boolean {
+    private suspend fun deposit(keep: Set<Int> = emptySet()): Boolean {
         val kept = script.kit()?.supplies.orEmpty().filter { it.kept }
         if (!handler.banking.depositInventory(keep + kept.flatMap { it.ids })) return false
         for (supply in script.kit()?.supplies.orEmpty().filter { it.kept }) {
@@ -522,7 +561,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
      * @param zone The zone the bot works in, for the log, or `null` before it has one.
      * @return `false` if the visit ends before the bank hook.
      */
-    internal suspend fun topUp(initial: Boolean, jungle: Collection<SubZone>, zone: SubZone?): Boolean {
+    private suspend fun topUp(initial: Boolean, jungle: Collection<SubZone>, zone: SubZone?): Boolean {
         if (!script.beforeKitTopUp(initial)) return true
         BotJungleCure.pack(bot, jungle)
         if (!fetchKit(zone)) return false
