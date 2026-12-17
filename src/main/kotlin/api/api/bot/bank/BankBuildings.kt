@@ -8,6 +8,8 @@ import api.bot.zone.Zone
  * One bank as a player sees it: the booths and bankers of the web that stand together, such as the six booths of Varrock
  * West. Varrock East, which is listed in the same zone, is a building of its own.
  *
+ * How bot banking fits together: see [BankTrip].
+ *
  * @property id The id of its first bank, in the order of the ids.
  * @property banks Its booths and bankers.
  * @property zones The zones that list its banks.

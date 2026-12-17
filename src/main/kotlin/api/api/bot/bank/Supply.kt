@@ -11,6 +11,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * One thing a bot carries for its work.
  *
+ * How bot banking fits together: see [BankTrip].
+ *
  * @property what What it is, for the log.
  * @property least The least the bot works with. Under it the supply is short, and a trip may be made for it.
  * @property fill How much a bank trip tops it up to, never under [least].

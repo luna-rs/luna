@@ -5,20 +5,33 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 
 /**
- * Why a bot of a [api.bot.script.ZonedBotScript] is going to the bank, and whether the trip is still worth making.
+ * Why a bot of a [api.bot.script.ZonedBotScript] is going to the bank, whether the trip is still worth making, and what
+ * the bot puts away and takes out once the bank is open. It never walks: getting to the bank is [BankWalk]'s.
  *
- * How bot banking fits together:
- * - **What a bot carries.** A script's [TripKit] lists its supplies ([Supply]): what each is, how much the bot works
- *   with, how much a trip tops it up to and what to do when the bank has none.
- * - **Why it banks.** The script asks for a trip with a [Reason]: supplies it ran short of ([Reason.Restock]), a
- *   retreat that is made whatever the bank holds ([Reason.Retreat]), room for what it gathered ([Reason.Space]), or a
- *   plain trip. A full inventory starts one by itself ([Reason.FullInventory]). This class holds the trip under way and
- *   [decide]s whether it is still worth making.
- * - **Making the trip.** [api.bot.script.ZonedBotScript] walks to a bank, deposits all but the kit, tops the kit up,
- *   runs the script's own bank hook and walks back. It also counts failed and futile trips.
- * - **Which bank.** [BankChoice] chooses the bank and the booth, within a [BankScope], swayed by the bot's [BankTaste],
- *   among the [BankBuildings].
- * - **Bank clicks.** [api.bot.action.BotBankingActionHandler] opens banks, deposits and withdraws.
+ * How bot banking fits together. This package answers three questions:
+ *
+ * **What does the bot carry?**
+ * - [Supply] is one thing it carries: how much it works with, how much a trip tops it up to and what to do when the
+ *   bank has none. [Supplies] names the usual ones.
+ * - [TripKit] is a script's list of them.
+ *
+ * **Why does it go, and what does it do there?**
+ * - [BankTrip], this class, holds the trip under way. The script asks for one with a [Reason]: supplies it ran short
+ *   of ([Reason.Restock]), a retreat that is made whatever the bank holds ([Reason.Retreat]), room for what it gathered
+ *   ([Reason.Space]), or a plain trip. A full inventory starts one by itself ([Reason.FullInventory]). [decide] says
+ *   whether it is still worth making. At the open bank [deposit] puts away all but the kit, and [fetch] tops the kit up.
+ *
+ * **Which bank, and how does it get there?**
+ * - [BankChoice] chooses the bank and the booth, within a [BankScope], swayed by the bot's [BankTaste], among the
+ *   [BankBuildings].
+ * - [BankWalk] takes the bot to an open bank for the zone it works in: the bank it remembers, one it chooses, and the
+ *   fallbacks when neither can be reached.
+ *
+ * Outside this package:
+ * - A script says what it carries in its own `tripKit`.
+ * - [api.bot.script.ZonedBotScript] runs the trip in order: it asks this class, has [BankWalk] reach a bank, deposits,
+ *   tops up, runs the script's own bank hook and walks back. It also counts failed and futile trips.
+ * - [api.bot.action.BotBankingActionHandler] does the clicks: it opens banks, deposits and withdraws.
  *   [api.bot.action.BotBankSpace] frees bank slots for bots whose bank is full.
  *
  * @author TheLining

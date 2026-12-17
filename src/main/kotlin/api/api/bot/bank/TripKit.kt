@@ -14,6 +14,8 @@ import io.luna.game.model.mob.bot.Bot
  *
  * Anything in the inventory that isn't part of the kit, other than coins, is something to put away ([carriesDeposit]).
  *
+ * How bot banking fits together: see [BankTrip].
+ *
  * @property supplies What the bot carries.
  * @property coversRestock Whether the kit is all a bank trip restocks, so that a trip the kit has no use for can be
  * dropped. By default only a kit that fills all its supplies itself; a script that withdraws exactly its kit says so.

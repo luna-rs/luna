@@ -17,6 +17,8 @@ import java.util.SplittableRandom
  * Some bots don't mind company. They go to their own spot even when someone is standing there, the way players crowd
  * one booth in a busy bank.
  *
+ * How bot banking fits together: see [BankTrip].
+ *
  * @property seed The seed of the bot's tastes.
  * @property loyal Whether the bot is loyal to a bank.
  * @property sharesBooths Whether the bot uses a booth that someone else is at.

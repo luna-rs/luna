@@ -12,6 +12,8 @@ import io.luna.game.model.mob.bot.Bot
  * Plain items come three ways, by who withdraws them ([Supply.Mode]): [item] is topped up at each trip, [carried] is
  * withdrawn by the script and kept at the bank, and [asked] is withdrawn by the script and deposited with the rest.
  *
+ * How bot banking fits together: see [BankTrip].
+ *
  * @author TheLining
  */
 object Supplies {

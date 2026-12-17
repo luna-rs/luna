@@ -31,6 +31,8 @@ import java.util.WeakHashMap
  *
  * Must be used on the game thread, apart from [claim], [release], [used] and [opened].
  *
+ * How bot banking fits together: see [BankTrip].
+ *
  * @author TheLining
  */
 object BankChoice {
