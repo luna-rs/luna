@@ -2,6 +2,7 @@ package game.bot.scripts
 
 import api.bot.Suspendable.waitFor
 import api.bot.bank.TripKit
+import api.bot.bank.Supplies
 import api.bot.bank.Supply
 import api.bot.script.ZonedBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
@@ -98,10 +99,10 @@ class SinisterChestBotScript(bot: Bot, duration: Duration,
      * of food. Without good food the script stops: a food errand would come back to the same short bank.
      */
     override fun tripKit() = TripKit(listOfNotNull(
-        Supply.Items(YanilleDoorAction.LOCKPICK).takeIf { bot.agility.staticLevel < 49 || bot.agility.level < 49 },
-        Supply.Items(YanilleDungeonBotSupplies.antipoisons.toSet()),
-        Supply.Items(SinisterChest.KEY),
-        Supply.Food(fill = 4, minimumHeal = 10, fallback = Supply.Fallback.STOP)))
+        Supplies.item(YanilleDoorAction.LOCKPICK).takeIf { bot.agility.staticLevel < 49 || bot.agility.level < 49 },
+        Supplies.antipoison(),
+        Supplies.item(SinisterChest.KEY),
+        Supplies.food(fill = 4, minimumHeal = 10, fallback = Supply.Fallback.STOP)))
 
     override suspend fun onBankOpen(initial: Boolean) {
         if (failures >= MAX_FAILURES || !accessReady(bot) || bot.inventory.computeRemainingSize() < 8) stop()
