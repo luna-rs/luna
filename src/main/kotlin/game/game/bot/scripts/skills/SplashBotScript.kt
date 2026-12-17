@@ -9,7 +9,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.naturalDelay
 import api.bot.bank.TripKit
-import api.bot.bank.Supply
+import api.bot.bank.Supplies
 import api.bot.script.ZonedBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -238,12 +238,12 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
      */
     override fun tripKit(): TripKit? {
         val selected = spell ?: return null
-        return TripKit(CombatLoadout.runeCosts(selected, usingStaff).map { (id, amount) ->
-            Supply.Items(id, fill = amount * RUNE_BATCH_CASTS, least = amount, required = false, filled = false,
-                kept = true, orElse = {
-                    // Runes counted as owned but neither carried nor banked would only send the bot back here.
-                    if (!prepareRunes() || bot.inventory.computeAmountForId(id) < amount && id !in bot.bank) stop()
-                })
+        val costs = CombatLoadout.runeCosts(selected, usingStaff)
+        return TripKit(Supplies.runes(costs, RUNE_BATCH_CASTS) { id ->
+            {
+                // Runes counted as owned but neither carried nor banked would only send the bot back here.
+                if (!prepareRunes() || bot.inventory.computeAmountForId(id) < costs.getValue(id) && id !in bot.bank) stop()
+            }
         })
     }
 
