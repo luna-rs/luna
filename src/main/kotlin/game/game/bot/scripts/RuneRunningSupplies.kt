@@ -32,7 +32,7 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
             RuneRunningCoordinator.owned(bot, id) > 0 || bot.equipment[Equipment.HEAD]?.id == id
         }
 
-    suspend fun prepare(accessItem: Int?, canContinue: () -> Boolean): Boolean =
+    suspend fun prepare(accessItem: Int?, loadEssence: Boolean = true, canContinue: () -> Boolean): Boolean =
         withTimeoutOrNull(tripTimeout) {
             if (notedId < 0 || !canContinue() || !openBank()) return@withTimeoutOrNull false
 
@@ -49,14 +49,15 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
                         (coins > 0 && !handler.banking.withdraw(Item(COINS, coins), canContinue)))
                         return@withTimeoutOrNull false
                 }
-                if (!handler.banking.withdraw(Item(essenceId, BATCH), canContinue) ||
-                    bot.inventory.computeAmountForId(essenceId) != BATCH) return@withTimeoutOrNull false
-
-                val notes = bot.bank.computeAmountForId(essenceId) / BATCH * BATCH
-                if (notes > 0) {
-                    handler.banking.clickBankingMode(true)
-                    if (!handler.banking.withdraw(Item(essenceId, notes), canContinue) ||
-                        bot.inventory.computeAmountForId(notedId) != notes) return@withTimeoutOrNull false
+                if (loadEssence) {
+                    if (!handler.banking.withdraw(Item(essenceId, BATCH), canContinue) ||
+                        bot.inventory.computeAmountForId(essenceId) != BATCH) return@withTimeoutOrNull false
+                    val notes = bot.bank.computeAmountForId(essenceId) / BATCH * BATCH
+                    if (notes > 0) {
+                        handler.banking.clickBankingMode(true)
+                        if (!handler.banking.withdraw(Item(essenceId, notes), canContinue) ||
+                            bot.inventory.computeAmountForId(notedId) != notes) return@withTimeoutOrNull false
+                    }
                 }
             } finally {
                 if (bot.bank.isOpen) handler.banking.clickBankingMode(previousMode != 0)

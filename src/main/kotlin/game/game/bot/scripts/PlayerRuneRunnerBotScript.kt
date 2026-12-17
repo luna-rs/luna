@@ -18,6 +18,7 @@ import engine.trade.OfferTradeInterface
 import engine.trade.canStartTrade
 import engine.trade.tradingWith
 import io.luna.game.model.Direction
+import io.luna.game.model.Position
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
@@ -33,7 +34,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Route) : BotScript(bot) {
+internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Route,
+                                         private var playerSuppliesEssence: Boolean) : BotScript(bot) {
     private companion object {
         val GREETINGS = listOf("Yo", "Hey", "Sup", "Hi", "Howdy", "Yoooo", "Lol", "Hiii", "Heyyy")
         val ROUTE_RETRY_LINES = listOf(
@@ -54,6 +56,9 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
     private val accessItem = supplies.ownedAccessItem()
     private val inside = accessItem != null
     private val fee = bot.personality.let { PlayerRuneRunningTerms.quote(altar, it.kindness, it.intelligence, inside) }
+    private val essenceName get() = itemDef(supplies.essenceId).name.lowercase()
+    private val supplyRequest get() = "You'll have to supply my essence. Bring at least $BATCH noted $essenceName."
+    private var noteCredit = 0
     private var waitingForReply = false
     private var addedAsFriend = false
     private var answer: Boolean? = null
@@ -73,6 +78,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
 
     override suspend fun init(resumed: Boolean): Boolean {
         if (resumed || shouldEnd() || !readyAfterReplyDelay()) return true
+        if (playerSuppliesEssence) setNoteCredit()
         addedAsFriend = isFriend()
         if (!canQuote()) {
             val message = if (addedAsFriend) "I can run essence for you at $altarName altar."
@@ -80,7 +86,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
             val privacy = if (player.privacyOptions.privateChat == PrivacyMode.OFF) {
                 " Set Private chat to Friends or On."
             } else ""
-            if (!BotDirectedNotices.white(bot, player, "$message$privacy I'll wait 30 seconds.")) return true
+            val supplyNotice = if (playerSuppliesEssence) " $supplyRequest I'll credit it against my fee." else ""
+            if (!BotDirectedNotices.white(bot, player, "$message$supplyNotice$privacy I'll wait 30 seconds.")) return true
             if (!waitFor(30.seconds) { shouldEnd() || canQuote() }) {
                 expireOffer()
                 return true
@@ -106,17 +113,19 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
             return true
         }
         if (!readyAfterReplyDelay()) return true
-        val stockedRoute = PlayerRuneRunning.stockedRoute(bot, altar)
-        if (stockedRoute == null) {
-            sendUpdate("I'm short on essence and can't take the job.")
-            return true
+        if (!playerSuppliesEssence) {
+            val stockedRoute = PlayerRuneRunning.stockedRoute(bot, altar)
+            if (stockedRoute == null) {
+                sendUpdate("I'm short on essence and can't take the job.")
+                return true
+            }
+            if (stockedRoute.essenceId != supplies.essenceId) supplies = suppliesFor(stockedRoute)
         }
 
-        if (stockedRoute.essenceId != supplies.essenceId) supplies = suppliesFor(stockedRoute)
         val meetingSpot = if (inside) "inside" else "outside"
         sendUpdate("Deal. Meet me $meetingSpot the $altarName altar.")
 
-        if (supplies.prepare(accessItem) { !shouldEnd() }) return false
+        if (supplies.prepare(accessItem, loadEssence = !playerSuppliesEssence) { !shouldEnd() }) return false
         if (!shouldEnd()) sendUpdate("I couldn't get my supplies ready. The run is off.")
         return true
     }
@@ -148,7 +157,12 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
                 return true
             }
 
-            val paid = RuneRunningTrade.deliver(bot, player, stage, Item(supplies.essenceId, BATCH), Item(COINS, fee)) {
+            if (playerSuppliesEssence) {
+                BotDirectedNotices.white(bot, player,
+                    "I don't have any more $essenceName. Please offer $essenceName along with your payment.")
+            }
+            val credit = noteCredit.takeIf { playerSuppliesEssence }
+            val paid = RuneRunningTrade.deliver(bot, player, stage, Item(supplies.essenceId, BATCH), Item(COINS, fee), credit) {
                 !shouldEnd() && canTradeHere()
             }
             if (!paid) {
@@ -160,18 +174,25 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
             closeTrade()
         }
         if (shouldEnd()) return true
+        if (playerSuppliesEssence) return true
         if (supplies.nextLoad()) return false
-        if (!shouldEnd()) sendUpdate("I couldn't get another load ready. I'm done for now.")
-        return true
+        if (shouldEnd()) return true
+        playerSuppliesEssence = true
+        setNoteCredit()
+        sendUpdate("$supplyRequest $suppliedTerms")
+        return false
+    }
+
+    private fun setNoteCredit() {
+        noteCredit = PlayerRuneRunningTerms.supplyUnitCredit(fee, bot.world.economy.getPrice(supplies.essenceId))
     }
 
     private fun readyToTrade(): Boolean =
         canTradeHere() && (bot.overlays[OfferTradeInterface::class]?.other === player ||
-            bot.canStartTrade() && player.canStartTrade() && standApart())
+            bot.canStartTrade() && player.canStartTrade() && standApart(::atMeetingSpot))
 
     private fun sendTradeTerms(awaitingReply: Boolean) {
-        val essence = itemDef(supplies.essenceId).name.lowercase()
-        val terms = "$BATCH $essence for $fee gp."
+        val terms = if (playerSuppliesEssence) suppliedTerms else "$BATCH $essenceName for $fee gp."
         sendUpdate(if (awaitingReply) "$terms I'll wait $TRADE_RESPONSE_SECONDS seconds." else terms)
     }
 
@@ -191,12 +212,22 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
     }
 
     private fun sendQuote(): Boolean {
-        val quote = "${GREETINGS.random()}, $altarName altar runs for $fee gp each."
+        val greeting = GREETINGS.random()
+        val quote = if (playerSuppliesEssence) {
+            "$greeting, I can do one $altarName run. $supplyRequest $suppliedTerms"
+        } else "$greeting, $altarName altar runs for $fee gp each."
         if (!privateMessage(quote)) return false
         waitingForReply = true
         BotDirectedNotices.white(bot, player, if (addedAsFriend) REPLY_PROMPT else ADD_AND_REPLY)
         return true
     }
+
+    private val suppliedTerms: String
+        get() {
+            val payment = RuneRunningTrade.feeAfterEssence(fee, noteCredit, BATCH.toLong())
+            return "With $BATCH notes it's $payment gp. Extra notes take $noteCredit gp each off the fee, down to 1 gp. " +
+                "I'll give you $BATCH loose essence and keep any extra notes."
+        }
 
     private fun expireOffer() {
         waitingForReply = false
@@ -214,19 +245,18 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
 
     private fun playerAtAltar(): Boolean = PlayerRuneRunningTerms.atAltar(altar, player.position)
 
-    private fun canTradeHere(): Boolean =
-        if (inside) PlayerRuneRunningTerms.inside(altar, player.position)
-        else PlayerRuneRunningTerms.outside(altar, player.position)
+    private fun canTradeHere(): Boolean = atMeetingSpot(player.position)
 
-    private fun standApart(): Boolean {
+    private fun atMeetingSpot(position: Position): Boolean =
+        if (inside) PlayerRuneRunningTerms.inside(altar, position) else PlayerRuneRunningTerms.outside(altar, position)
+
+    private fun standApart(canStandAt: (Position) -> Boolean): Boolean {
         val tile = bot.position
         if (tile != player.position) return true
         if (bot.walking.isEmpty && !bot.navigator.isActive) {
             Direction.NESW.any { direction ->
                 val next = tile.translate(1, direction)
-                val staysAtMeeting = if (inside) PlayerRuneRunningTerms.inside(altar, next)
-                    else PlayerRuneRunningTerms.outside(altar, next)
-                staysAtMeeting && bot.navigator.step(direction, false)
+                canStandAt(next) && bot.navigator.step(direction, false)
             }
         }
         return false

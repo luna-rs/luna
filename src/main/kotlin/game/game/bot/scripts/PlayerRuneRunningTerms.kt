@@ -58,6 +58,8 @@ internal object PlayerRuneRunningTerms {
         return fee.roundToInt().coerceAtLeast(if (altar == Altar.NATURE) 5_000 else 1)
     }
 
+    fun supplyUnitCredit(fee: Int, guidePrice: Long): Int = guidePrice.coerceIn(1L, fee.toLong()).toInt()
+
     fun inside(altar: Altar, position: Position): Boolean = position in altar.zone.area
 
     fun outside(altar: Altar, position: Position): Boolean =
