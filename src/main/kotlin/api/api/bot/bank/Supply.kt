@@ -178,6 +178,28 @@ sealed class Supply(val what: String,
                 val food = bot.inventory.sumOf { if (it != null && it.id in Foods.ID_TO_FOOD) it.amount else 0 }
                 return ((bot.inventory.computeRemainingSize() + food) * share).toInt()
             }
+
+            /**
+             * Withdraws up to [amount] pieces of the foods [ids] from the open bank, in the bank's order: unnoted,
+             * never more than fits, and counting what arrived, so a click that fails is made up from the next food.
+             *
+             * @param allowed Whether the script may still go on.
+             * @return How many pieces arrived.
+             */
+            suspend fun withdraw(bot: Bot, handler: BotActionHandler, ids: Set<Int>, amount: Int,
+                                 allowed: () -> Boolean = { true }): Int {
+                var remaining = amount
+                val foodIds = bot.bank.mapNotNull { it?.id?.takeIf(ids::contains) }
+                for (id in foodIds) {
+                    if (remaining <= 0 || !allowed()) break
+                    val take = minOf(remaining, bot.inventory.computeRemainingSize(), bot.bank.computeAmountForId(id))
+                    if (take <= 0) continue
+                    val before = bot.inventory.computeAmountForId(id)
+                    handler.banking.withdrawUnnoted(Item(id, take), allowed)
+                    remaining -= bot.inventory.computeAmountForId(id) - before
+                }
+                return amount - remaining
+            }
         }
 
         override val ids: Set<Int> = IDS.computeIfAbsent(minimumHeal) { heal ->
@@ -189,16 +211,7 @@ sealed class Supply(val what: String,
         override fun banked(bot: Bot) = bot.bank.sumOf { if (it != null && it.id in ids) it.amount else 0 }
 
         override suspend fun withdraw(bot: Bot, handler: BotActionHandler, wanted: Int, allowed: () -> Boolean) {
-            var remaining = wanted
-            val foodIds = bot.bank.mapNotNull { it?.id?.takeIf(ids::contains) }
-            for (id in foodIds) {
-                if (remaining <= 0 || !allowed()) return
-                val amount = minOf(remaining, bot.inventory.computeRemainingSize(), bot.bank.computeAmountForId(id))
-                if (amount <= 0) continue
-                val before = bot.inventory.computeAmountForId(id)
-                handler.banking.withdrawUnnoted(Item(id, amount), allowed)
-                remaining -= bot.inventory.computeAmountForId(id) - before
-            }
+            Food.withdraw(bot, handler, ids, wanted, allowed)
         }
     }
 

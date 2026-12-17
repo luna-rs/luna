@@ -5,6 +5,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.SuspendableCondition
 import api.bot.bank.BankChoice
 import api.bot.bank.BankScope
+import api.bot.bank.Supply
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.BankWithdrawal
 import api.bot.webwalk.walk.WebWalker
@@ -440,7 +441,9 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
      * Attempts to withdraw up to [amount] food items from the bot's bank.
      *
      * Food is selected in bank order when its heal amount is within [minimumHeal] and [maximumHeal]. Multiple food stacks may
-     * be selected until the requested amount is satisfied or no more matching food remains.
+     * be selected until the requested amount is satisfied or no more matching food remains. It is taken the way a kit
+     * takes its food ([Supply.Food.withdraw]): unnoted, no more than fits, and a click that fails is made up from the
+     * next food.
      *
      * When [retry] is enabled and no food matches the requested heal range, the bank is scanned again without heal
      * restrictions.
@@ -457,44 +460,13 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
         maximumHeal: Int = Int.MAX_VALUE,
         retry: Boolean = true
     ): Boolean {
-        var currentAmount = amount.coerceAtLeast(1)
-
-        fun resolveWithdrawList(min: Int, max: Int): List<Item> {
-            val withdraw = ArrayList<Item>()
-
-            for (item in bot.bank) {
-                if (currentAmount < 1) {
-                    break
-                }
-
-                if (item == null) {
-                    continue
-                }
-
-                val food = Food.ID_TO_FOOD[item.id]
-                if (food != null && food.heal >= min && food.heal <= max) {
-                    // Withdraw as much as possible from this stack, then keep searching if more food is still needed.
-                    val withdrawAmount = item.amount.coerceAtMost(currentAmount)
-                    currentAmount -= withdrawAmount
-                    withdraw += Item(item.id, withdrawAmount)
-                }
-            }
-            return withdraw
-        }
-
-        var withdraw = resolveWithdrawList(minimumHeal, maximumHeal)
-        if (retry && withdraw.isEmpty() && (minimumHeal != 0 || maximumHeal != Int.MAX_VALUE)) {
-            currentAmount = amount
-            withdraw = resolveWithdrawList(0, Int.MAX_VALUE)
-        }
-
-        var success = false
-        for (item in withdraw) {
-            if (withdraw(item)) {
-                success = true
-            }
-        }
-        return success
+        // The unnoted withdrawal below refuses while the bot fights instead of waiting, so the wait is made here.
+        if (!ActionSafety.NON_COMBAT.await(bot)) return false
+        fun foods(min: Int, max: Int): Set<Int> = Food.ID_TO_FOOD.filterValues { it.heal in min..max }.keys
+        var ids = foods(minimumHeal, maximumHeal)
+        val narrowed = minimumHeal != 0 || maximumHeal != Int.MAX_VALUE
+        if (retry && narrowed && bot.bank.none { it != null && it.id in ids }) ids = foods(0, Int.MAX_VALUE)
+        return Supply.Food.withdraw(bot, handler, ids, amount.coerceAtLeast(1)) > 0
     }
 
     /**
