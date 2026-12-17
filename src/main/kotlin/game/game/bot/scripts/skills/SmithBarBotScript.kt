@@ -161,7 +161,7 @@ class SmithBarBotScript(
         val bar = item.barType
         if (!bot.inventory.contains(Item(bar.id, table.bars)) && bot.actions.size(ActionType.WEAK) == 0) {
             bot.log("Not enough bars to continue smithing, forcing a bank run.")
-            forceBanking = true
+            bankFor()
             return true
         }
 
