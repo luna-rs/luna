@@ -1087,18 +1087,6 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return
         }
-        for ((id, amount) in requiredSlayerItems) {
-            val stock = if (id in setOf(4161, 6696, Mogres.EXPLOSIVE))
-                minOf(if (itemDef(id).isStackable) 50 else 3, assignment?.remaining ?: 1,
-                    bot.itemTracker.count(id)).coerceAtLeast(amount) else amount
-            val missing = stock - bot.inventory.computeAmountForId(id)
-            if (missing > 0 && (!handler.banking.withdraw(Item(id, missing)) ||
-                    bot.inventory.computeAmountForId(id) < amount)) {
-                bot.preferences.addWantedItem(id, if (id in setOf(4161, 6696, Mogres.EXPLOSIVE)) 500 else 3)
-                stop()
-                return
-            }
-        }
         if (needsAntipoison && !bot.status.isAntiPoison() &&
             SLAYER_ANTIPOISONS.none { bot.inventory.contains(it) }) {
             val cure = SLAYER_ANTIPOISONS.firstOrNull { bot.bank.contains(it) }
@@ -2106,7 +2094,8 @@ open class NpcCombatScript(bot: Bot,
      * since [onBankOpen] also takes the weapon and food.
      */
     override fun tripKit(): TripKit? {
-        val supplies = BotCombatKit.fixed(shield = dragonTrip, tools = travelTools(bot, originalZones).map { it.id }) +
+        val supplies = BotCombatKit.fixed(bot, shield = dragonTrip, tools = travelTools(bot, originalZones).map { it.id },
+            slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining) +
             listOfNotNull(ammoSupply(), antipoisonSupply()) + runeSupplies()
         return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
     }

@@ -3,10 +3,14 @@ package game.bot.scripts
 import api.bot.bank.Supplies
 import api.bot.bank.Supply
 import api.bot.bank.Supply.WhenNone
+import api.predef.itemDef
+import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.combat.npcHooks.mogre.Mogres
+import io.luna.game.model.mob.bot.Bot
 
 /**
- * What a combat bot takes from the bank for its trip, whatever gear it fights in: the anti-dragon shield among dragons
- * and the tools that get it into its camp. The trip kit tops these up after [NpcCombatScript.beforeKitTopUp] and before
+ * What a combat bot takes from the bank for its trip, whatever gear it fights in: the anti-dragon shield among dragons,
+ * the tools that get it into its camp and a slayer task's finishing items. The trip kit tops these up after [NpcCombatScript.beforeKitTopUp] and before
  * [NpcCombatScript.onBankOpen], which still takes the weapon, ammunition, runes and food.
  *
  * How bot banking fits together: see [api.bot.bank.BankTrip].
@@ -21,13 +25,29 @@ internal object BotCombatKit {
     private const val ANTI_DRAGON_SHIELD = 1540
 
     /**
+     * Finishing items that each kill uses up: salt, ice coolers and fishing explosives. They are stocked for the kills
+     * left on the task, up to 50 of one that stacks or 3 of one that doesn't, and never more than the bot owns.
+     */
+    private val USED_UP = setOf(4161, 6696, Mogres.EXPLOSIVE)
+
+    /**
      * @param shield Whether the trip goes among dragons, where the bot wears an anti-dragon shield.
      * @param tools The tools for getting into its camps ([NpcCombatScript.travelTools]). They must be in the inventory:
      * the gear the bot fights in may take the place of one it wields.
+     * @param slayerItems The finishing items of the task, each with the least the bot fights with.
+     * @param killsLeft The kills left on the task, or `null` without one.
      * @return The supplies, in the order the bank hook used to take them.
      */
-    fun fixed(shield: Boolean, tools: List<Int>): List<Supply> = buildList {
-        if (shield) add(Supplies.item(ANTI_DRAGON_SHIELD, whenNone = WhenNone.Want(3)))
-        for (tool in tools) add(Supplies.item(tool, whenNone = WhenNone.Want(3), worn = false))
-    }
+    fun fixed(bot: Bot, shield: Boolean, tools: List<Int>, slayerItems: Map<Int, Int>, killsLeft: Int?): List<Supply> =
+        buildList {
+            if (shield) add(Supplies.item(ANTI_DRAGON_SHIELD, whenNone = WhenNone.Want(3)))
+            for (tool in tools) add(Supplies.item(tool, whenNone = WhenNone.Want(3), worn = false))
+            for ((id, least) in slayerItems) {
+                val usedUp = id in USED_UP
+                val stock = if (!usedUp) least else
+                    minOf(if (itemDef(id).isStackable) 50 else 3, killsLeft ?: 1, bot.itemTracker.count(id))
+                add(Supplies.item(id, fill = stock, least = least, whenNone = WhenNone.Want(if (usedUp) 500 else 3),
+                    worn = false))
+            }
+        }
 }
