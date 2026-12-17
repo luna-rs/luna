@@ -10,17 +10,22 @@ import game.combat.npcHooks.mogre.Mogres
 import io.luna.game.model.mob.bot.Bot
 
 /**
- * What a combat bot takes from the bank for its trip, whatever gear it fights in: the anti-dragon shield among dragons,
- * the tools that get it into its camp, a slayer task's finishing items and the gear its task or camp needs worn, a
- * cure for the King Black Dragon's poison and the Kalphite Queen's supplies. The trip kit tops these up after
- * [NpcCombatScript.beforeKitTopUp] and before [NpcCombatScript.onBankOpen], which still takes the weapon, ammunition,
- * runes and food.
+ * What a combat bot takes from the bank for its trip: the anti-dragon shield among dragons, the tools that get it into
+ * its camp, a slayer task's finishing items and the gear its task or camp needs worn, a cure for the King Black
+ * Dragon's poison and the Kalphite Queen's supplies ([fixed]), and the whole outfit of a Chaos Elemental trip
+ * ([chaosGear]). The trip kit tops these up after [NpcCombatScript.beforeKitTopUp] and before
+ * [NpcCombatScript.onBankOpen], which still takes the weapon, ammunition, runes and food.
  *
  * How bot banking fits together: see [api.bot.bank.BankTrip].
  *
  * @author TheLining
  */
 internal object BotCombatKit {
+
+    /**
+     * Ranged ammunition, or thrown weapons, carried out of the bank.
+     */
+    const val AMMO_STOCK = 500
 
     /**
      * The anti-dragon shield.
@@ -64,4 +69,18 @@ internal object BotCombatKit {
                 add(Supplies.item(id, fill = amount, least = amount, whenNone = WhenNone.Want(amount), worn = false))
             }
         }
+
+    /**
+     * A Chaos Elemental trip's outfit: one of each item of its loadout, in slot order, worn or carried. Armour taken at
+     * the bank is put on in the Wilderness. The bot wants three of any it can't get.
+     *
+     * @param gear The loadout's gear, by equipment slot.
+     * @param ammunition The ranged ammunition, which is the weapon for a thrown weapon, or `null` when the bot doesn't
+     * fight with ranged. It is stocked to [AMMO_STOCK], and the bot asks for it in the Wilderness when it runs out
+     * ([WhenNone.Retreat]), so it leaves for the bank all the same.
+     */
+    fun chaosGear(gear: Array<Int?>, ammunition: Int?): List<Supply> = gear.filterNotNull().map { id ->
+        if (id == ammunition) Supplies.item(id, fill = AMMO_STOCK, whenNone = WhenNone.Retreat(want = 3))
+        else Supplies.item(id, whenNone = WhenNone.Want(3))
+    }
 }

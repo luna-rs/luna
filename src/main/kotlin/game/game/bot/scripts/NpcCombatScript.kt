@@ -314,11 +314,6 @@ open class NpcCombatScript(bot: Bot,
         )
 
         /**
-         * Ranged ammunition, or thrown weapons, carried out of the bank.
-         */
-        private const val AMMO_STOCK = 500
-
-        /**
          * Casts of the selected spell carried out of the bank.
          */
         private const val RUNE_CASTS = 500
@@ -1079,15 +1074,6 @@ open class NpcCombatScript(bot: Bot,
     override suspend fun onBankOpen(initial: Boolean) {
         val boss = bossTarget
         val selected = loadout ?: return
-        if (chaosTrip) for (slot in selected.gear.indices) {
-            val id = selected.gear[slot] ?: continue
-            if (bot.equipment[slot]?.id != id && id !in bot.inventory &&
-                (!handler.banking.withdraw(Item(id)) || id !in bot.inventory)) {
-                bot.preferences.addWantedItem(id, 3)
-                stop()
-                return
-            }
-        }
         if (slayerTask == SlayerTaskType.ZYGOMITE && !collectFungicide()) {
             stop()
             return
@@ -1116,7 +1102,7 @@ open class NpcCombatScript(bot: Bot,
         val selectedAmmo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
         val thrown = selectedAmmo != null && selectedAmmo == selectedWeapon
         val ammo = if (thrown) weapon else selectedAmmo
-        val weaponWanted = if (thrown && weapon != null) AMMO_STOCK - bot.inventory.computeAmountForId(weapon) else 1
+        val weaponWanted = if (thrown && weapon != null) BotCombatKit.AMMO_STOCK - bot.inventory.computeAmountForId(weapon) else 1
         if (weapon != null && bot.equipment.weapon?.id != weapon && (thrown || weapon !in bot.inventory) &&
             weaponWanted > 0 && !handler.banking.withdraw(Item(weapon, weaponWanted))) {
             bot.preferences.addWantedItem(weapon, if (thrown) 1000 else 3)
@@ -1125,7 +1111,7 @@ open class NpcCombatScript(bot: Bot,
         }
         if (ammo != null) {
             val carried = bot.equipment.computeAmountForId(ammo) + bot.inventory.computeAmountForId(ammo)
-            val missing = AMMO_STOCK - carried
+            val missing = BotCombatKit.AMMO_STOCK - carried
             if (missing > 0 && ammo in bot.bank) handler.banking.withdraw(Item(ammo, missing))
             if (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory) {
                 bot.preferences.addWantedItem(ammo, 1000)
@@ -2073,9 +2059,9 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
-     * The trip's own supplies ([BotCombatKit]) are topped up at each trip. Ranged ammunition, the selected spell's
-     * runes and a slayer antipoison stay in the inventory at the bank instead of being put away and taken out again,
-     * and [onBankOpen] still withdraws them. When the bank holds none the bot leaves the camp all the same and gives up
+     * The trip's own supplies ([BotCombatKit]) are topped up at each trip, a Chaos Elemental trip's outfit with them.
+     * Ranged ammunition, the selected spell's runes and a slayer antipoison stay in the inventory at the bank instead
+     * of being put away and taken out again, and [onBankOpen] still withdraws them. When the bank holds none the bot leaves the camp all the same and gives up
      * at the bank ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The kit is
      * never the whole restock, since [onBankOpen] also takes the weapon and food.
      */
@@ -2085,12 +2071,21 @@ open class NpcCombatScript(bot: Bot,
             slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining,
             gear = (requiredSlayerGear + requiredCampGear).values,
             kbdCure = bossTarget == BossTarget.KBD && !bot.status.isAntiPoison(), queen = queenTrip) +
-            listOfNotNull(ammoSupply(), antipoisonSupply()) + runeSupplies()
+            chaosOrAmmoSupplies() + listOfNotNull(antipoisonSupply()) + runeSupplies()
         return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
     }
 
     private fun ammoSupply(): Supply? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
-        Supplies.ammo(it, AMMO_STOCK, WhenNone.Retreat(want = 1000))
+        Supplies.ammo(it, BotCombatKit.AMMO_STOCK, WhenNone.Retreat(want = 1000))
+    }
+
+    /**
+     * A Chaos Elemental trip's outfit, whose ammunition entry is the trip's ammunition, or else the ammunition.
+     */
+    private fun chaosOrAmmoSupplies(): List<Supply> {
+        val selected = loadout
+        return if (chaosTrip && selected != null) BotCombatKit.chaosGear(selected.gear,
+            selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }) else listOfNotNull(ammoSupply())
     }
 
     private fun runeSupplies(): List<Supply> =
