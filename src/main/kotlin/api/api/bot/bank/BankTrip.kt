@@ -343,7 +343,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     /**
      * The first trip of a session, before the bot has chosen a zone to work in. It is made when the script asks for one
      * or a required supply that the kit tops up is short, and only if the bank can help, at the nearest bank. It keeps
-     * the kit and the entry items of the candidate zones, as a later trip keeps the active zone's.
+     * the kit and the entry items of the candidate zones, as a later trip keeps the active zone's, and it ends as a
+     * later trip ends: the trip asked for is done, and the counts start from it.
      *
      * @param zones The candidate zones.
      * @return `false` if the script ends here.
@@ -376,6 +377,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         if (!script.awaitSafe(ActionSafety.NON_COMBAT)) return false
         if (!topUp(true, zones, null)) return false
         bot.log("Initial banking hook complete.")
+        made()
         return true
     }
 
@@ -457,9 +459,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         if (!topUp(false, listOf(zone), zone)) return Pass.NotMade
         bot.log("Banking hook complete. Returning to active zone. activeZone=$zone")
         if (!ready()) return Pass.NotMade
-        clear()
-        failedAttempts = 0
-        leftBank = Mark(bot)
+        made()
         return Pass.Made
     }
 
@@ -565,6 +565,16 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         if (script.isSafe(ActionSafety.NON_COMBAT)) return true
         ask()
         return false
+    }
+
+    /**
+     * Ends a trip the bot made: it is no longer asked for, the failed attempts start again, and what the bot leaves
+     * with is marked so the next trip can tell whether it worked in between.
+     */
+    private fun made() {
+        clear()
+        failedAttempts = 0
+        leftBank = Mark(bot)
     }
 
     // The counts.
