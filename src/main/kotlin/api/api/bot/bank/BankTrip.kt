@@ -7,12 +7,12 @@ import api.bot.zone.SubZone
 import api.bot.zone.Zone
 import engine.controllers.Controllers.inWilderness
 import game.player.item.consume.food.Food
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 
 /**
  * The bank trips of a bot's [api.bot.script.ZonedBotScript]: why a trip is made, whether it is still worth making, and
- * the trip itself, run in order. Getting to the bank is [BankWalk]'s.
+ * the trip itself, run in order. Getting to the bank is [BankWalk]'s, and what goes in and out of the inventory there
+ * is [BankInventory]'s.
  *
  * How bot banking fits together. This package answers three questions:
  *
@@ -27,14 +27,15 @@ import io.luna.game.model.mob.bot.Bot
  *     retreat that is made whatever the bank holds ([Reason.Retreat]), room for what it gathered ([Reason.Space]), or
  *     a plain trip. A full inventory starts one by itself ([Reason.FullInventory]).
  *   - Running it. [pass] makes a trip asked for while the bot works: it says whether the trip is still worth making,
- *     has [BankWalk] reach a bank, puts away all but the kit, runs the script's step before the top-up (where it may
- *     buy or change gear), tops the kit up and runs the script's own bank hook. [first] makes the first trip of a
- *     session, before the bot has chosen a zone, at the nearest bank, with the same steps at the bank. [resumes] says
- *     whether a trip a pause cut short is still worth carrying on. The script answers through [Script]: its kit and
- *     its bank hooks.
- *   - The steps at the bank: [decide], [deposit] and [topUp].
+ *     has [BankWalk] reach a bank, has [BankInventory] put away all but the kit, runs the script's step before the
+ *     top-up (where it may buy or change gear), has [BankInventory] top the kit up and runs the script's own bank hook.
+ *     [first] makes the first trip of a session, before the bot has chosen a zone, at the nearest bank, with the same
+ *     steps at the bank. [resumes] says whether a trip a pause cut short is still worth carrying on. The script
+ *     answers through [Script]: its kit and its bank hooks.
+ *   - The steps at the bank: [decide], and [topUp] with the script's hooks around the kit's top-up.
  *   - The counts: attempts that failed and trips made with no work in between, which end the script after too many
  *     in a row.
+ * - [BankInventory] is the bot's inventory at the open bank: it puts away all but the kit and tops the kit up.
  *
  * **Which bank, and how does it get there?**
  * - [BankChoice] chooses the bank and the booth, within a [BankScope], swayed by the bot's [BankTaste], among the
@@ -199,32 +200,6 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * How topping up the kit at the bank went ([fetch]).
-     */
-    sealed interface Fetched {
-
-        /**
-         * The kit is topped up as far as the bank could.
-         */
-        data object Done : Fetched
-
-        /**
-         * The script was paused or stopped, or the bot must wait before it can use the bank.
-         */
-        data object Interrupted : Fetched
-
-        /**
-         * The bank holds a supply that the bot couldn't withdraw.
-         */
-        data object BankFailed : Fetched
-
-        /**
-         * The bank holds none of [supply], which the bot can't go on without.
-         */
-        class CantHelp(val supply: Supply) : Fetched
-    }
-
-    /**
      * What [decide] says of the trip under way.
      */
     sealed interface Decision {
@@ -350,11 +325,6 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         restockPending = false
     }
 
-    /**
-     * @return Whether the trip was asked for to get [supply].
-     */
-    fun isFor(supply: Supply): Boolean = supply in supplies
-
 
     // Running the trip.
 
@@ -364,6 +334,11 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     val walk = BankWalk(bot, allowed = { script.isSafe() }, safe = { script.awaitSafe() })
 
     private val handler: BotActionHandler = bot.actionHandler
+
+    /**
+     * What the bot puts away and takes out at the bank.
+     */
+    private val inventory = BankInventory(bot, handler)
 
     /**
      * The first trip of a session, before the bot has chosen a zone to work in. It is made when the script asks for one
@@ -389,7 +364,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
             return false
         }
         val deposited = if (kit?.supplies.orEmpty().none { it.kept }) handler.banking.travelToBankDepositAll()
-            else handler.banking.travelToBankOpen() && deposit()
+            else handler.banking.travelToBankOpen() && inventory.deposit(script::kit)
         if (!deposited) {
             bot.log("Initial banking failed. Could not travel to bank and deposit inventory.")
             return false
@@ -469,7 +444,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
         if (!ready()) return Pass.NotMade
         depositBegun()
-        if (script.depositsInventory && !deposit(setOfNotNull(zone.entryItem))) {
+        if (script.depositsInventory && !inventory.deposit(script::kit, setOfNotNull(zone.entryItem))) {
             bot.log("Auto-inventory deposit failed. Will retry banking next cycle. activeZone=$zone")
             ask()
             failed(zone)
@@ -529,31 +504,6 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * Deposits the inventory at an open bank but for [keep] and the kept supplies of the kit ([Supply.kept]), which stay
-     * up to their [Supply.fill] so they aren't banked and taken out again. With no such supplies this deposits as
-     * before. The kit is asked again after depositing, since fills that follow the free space have grown.
-     *
-     * @return `true` if nothing is left to deposit.
-     */
-    private suspend fun deposit(keep: Set<Int> = emptySet()): Boolean {
-        val kept = script.kit()?.supplies.orEmpty().filter { it.kept }
-        if (!handler.banking.depositInventory(keep + kept.flatMap { it.ids })) return false
-        for (supply in script.kit()?.supplies.orEmpty().filter { it.kept }) {
-            var excess = supply.carried(bot) - supply.fill
-            // An item supply lists its ids in the order the bot takes them from the bank, so the spare it would take
-            // last goes first. Food is taken in the bank's own order, so which spare food goes doesn't matter.
-            for (id in supply.ids.reversed()) {
-                if (excess <= 0) break
-                val amount = minOf(excess, bot.inventory.computeAmountForId(id))
-                if (amount <= 0 || id in keep) continue
-                if (!handler.banking.deposit(Item(id, amount))) return false
-                excess -= amount
-            }
-        }
-        return true
-    }
-
-    /**
      * After the deposit: runs the script's step before the top-up, then the jungle cure, the kit's top-up and the
      * script's own bank hook.
      *
@@ -571,49 +521,28 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * Tops up the kit at an open bank ([fetch]).
+     * Tops up the kit at an open bank ([BankInventory.fetch]).
      *
      * @return `false` if the bot can't go on with this trip, after running [Script.onBankCantHelp] for a supply the bank
      * has none of.
      */
     private suspend fun fetchKit(zone: SubZone?): Boolean {
         val kit = script.kit() ?: return true
-        val fetched = fetch(kit, safe = { script.awaitSafe(ActionSafety.NON_COMBAT) }, allowed = { script.going })
+        val fetched = inventory.fetch(kit, supplies, safe = { script.awaitSafe(ActionSafety.NON_COMBAT) },
+            allowed = { script.going })
         return when (fetched) {
-            Fetched.Done -> true
-            Fetched.Interrupted -> false
-            Fetched.BankFailed -> {
+            BankInventory.Fetched.Done -> true
+            BankInventory.Fetched.Interrupted -> false
+            BankInventory.Fetched.BankFailed -> {
                 failed(zone)
                 false
             }
-            is Fetched.CantHelp -> {
+            is BankInventory.Fetched.CantHelp -> {
                 clear()
                 script.onBankCantHelp(fetched.supply)
                 false
             }
         }
-    }
-
-    /**
-     * Tops up the kit's managed supplies ([Supply.filled]) at an open bank. A supply the trip was made for counts as
-     * required for it.
-     *
-     * @param safe Waits until the bot may use the bank, or says it can't.
-     * @param allowed Whether the script may still go on.
-     */
-    private suspend fun fetch(kit: TripKit, safe: suspend () -> Boolean, allowed: () -> Boolean): Fetched {
-        for (supply in kit.supplies) {
-            if (!supply.filled) continue
-            if (!safe()) return Fetched.Interrupted
-            val filled = supply.fetch(bot, handler, allowed)
-            if (!allowed()) return Fetched.Interrupted
-            if (!filled && (supply.required || isFor(supply))) {
-                if (supply.banked(bot) > 0) return Fetched.BankFailed
-                bot.log("The bank has no ${supply.what} for this trip.")
-                return Fetched.CantHelp(supply)
-            }
-        }
-        return Fetched.Done
     }
 
     /**

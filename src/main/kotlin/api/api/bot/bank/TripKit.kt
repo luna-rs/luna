@@ -1,6 +1,5 @@
 package api.bot.bank
 
-import api.bot.script.ZonedBotScript
 import io.luna.game.model.mob.bot.Bot
 
 /**
@@ -9,8 +8,9 @@ import io.luna.game.model.mob.bot.Bot
  * A player knows what they take on a trip and what their bank holds. When something runs out they bank if the bank has
  * more, and otherwise get it somewhere else or stop, without walking to the bank to find out. A bot does the same with a
  * kit: one list of supplies ([Supply]) per script, each saying how much the bot carries of it, how much its bank holds,
- * how to withdraw it and what to do when there is none. [ZonedBotScript] reads the kit to decide whether a trip is worth
- * making ([worthTrip]), fills it at the bank, and runs a supply's [Supply.whenNone] when the bank can't help.
+ * how to withdraw it and what to do when there is none. [BankTrip] reads the kit to decide whether a trip is worth
+ * making ([worthTrip]), [BankInventory] fills it at the bank, and the script runs a supply's [Supply.whenNone] when the
+ * bank can't help.
  *
  * Anything in the inventory that isn't part of the kit, other than coins, is something to put away ([carriesDeposit]).
  *

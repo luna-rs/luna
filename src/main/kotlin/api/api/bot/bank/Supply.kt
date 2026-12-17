@@ -33,7 +33,7 @@ sealed class Supply(val what: String,
     val fill: Int = maxOf(fill, least)
 
     /**
-     * Whether [ZonedBotScript] withdraws it at the bank.
+     * Whether each trip tops it up at the bank ([BankInventory.fetch]).
      */
     val filled: Boolean get() = mode == Mode.MANAGED
 
@@ -48,7 +48,7 @@ sealed class Supply(val what: String,
     enum class Mode {
 
         /**
-         * [ZonedBotScript] tops it up to [fill] at each trip, and the bot keeps it at the bank.
+         * Each trip tops it up to [fill] ([BankInventory.fetch]), and the bot keeps it at the bank.
          */
         MANAGED,
 
