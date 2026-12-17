@@ -156,7 +156,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * script for its kit and its bank hooks.
      */
     private val trip = BankTrip(bot, object : BankTrip.Script {
-        override fun kit() = tripKit()
+        override fun kit() = kitWithCure()
         override suspend fun onBankRequested(initial: Boolean) = this@ZonedBotScript.onBankRequested(initial)
         override suspend fun beforeKitTopUp(initial: Boolean) = this@ZonedBotScript.beforeKitTopUp(initial)
         override suspend fun onBankOpen(initial: Boolean) = this@ZonedBotScript.onBankOpen(initial)
@@ -238,9 +238,24 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * What the bot carries for this work (see [TripKit]): the one list that says what a bank trip is for. Each trip
      * tops up its [Supply.filled] supplies after depositing and [beforeKitTopUp], and before [onBankOpen], and a
      * required one the bank can't give runs [onBankCantHelp]. Asked whenever it is needed, so amounts can follow the
-     * free space. `null`, the default, leaves the script's supplies to [onBankOpen] and makes every trip as before.
+     * free space. `null`, the default, leaves the script's supplies to [onBankOpen] and makes every trip as before. For
+     * work in the jungle a trip carries the bot's cure at its head as well ([kitWithCure]).
      */
     protected open fun tripKit(): TripKit? = null
+
+    /**
+     * The [tripKit] with the jungle cure ([BotJungleCure.supply]) at its head, for work in [activeZone] or, before one
+     * is chosen, in any of the candidate [zones]. First, so the work's own supplies can't fill its place. A kit that
+     * already lists an antipoison carries that instead. A script without a kit gets one of the cure alone, which
+     * doesn't cover a trip's restock.
+     */
+    private fun kitWithCure(): TripKit? {
+        val kit = tripKit()
+        val cure = BotJungleCure.supply(bot, activeZone?.let { listOf(it) } ?: zones) { stop() } ?: return kit
+        if (kit == null) return TripKit(listOf(cure), coversRestock = false)
+        if (kit.supplies.any { supply -> supply.ids.any { it in cure.ids } }) return kit
+        return TripKit(listOf(cure) + kit.supplies, kit.coversRestock)
+    }
 
     /**
      * Forces the script to deposit the entire inventory whenever a banking trip is performed.
@@ -721,7 +736,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * leaves the bank opens one again before it returns.
      *
      * @param initial `true` when called during script initialization, or `false` during normal banking.
-     * @return `false` to skip the rest of this visit: the jungle cure, the kit top-up and [onBankOpen].
+     * @return `false` to skip the rest of this visit: the kit top-up and [onBankOpen].
      */
     open suspend fun beforeKitTopUp(initial: Boolean): Boolean = true
 

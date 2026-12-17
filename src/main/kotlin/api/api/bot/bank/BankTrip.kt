@@ -2,7 +2,6 @@ package api.bot.bank
 
 import api.bot.Suspendable.naturalMicroDelay
 import api.bot.action.BotActionHandler
-import api.bot.action.BotJungleCure
 import api.bot.script.BotScript.ActionSafety
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
@@ -48,8 +47,9 @@ import io.luna.game.model.mob.bot.Bot
  * Outside this package:
  * - A script says what it carries in its own `tripKit`. A long list has its own file beside the script, as combat's
  *   does in [game.bot.scripts.BotCombatKit].
- * - [api.bot.script.ZonedBotScript] says when the bot banks and what its hooks do, and walks back to its zone after a
- *   trip.
+ * - [api.bot.script.ZonedBotScript] says when the bot banks and what its hooks do, puts the jungle cure
+ *   ([api.bot.action.BotJungleCure.supply]) at the head of the kit for work in the jungle, and walks back to its zone
+ *   after a trip.
  * - [api.bot.action.BotBankingActionHandler] does the clicks: it opens banks, deposits and withdraws.
  *   [api.bot.action.BotBankSpace] frees bank slots for bots whose bank is full.
  *
@@ -79,7 +79,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     interface Script {
 
         /**
-         * What the bot carries for its work, or `null` for a script that declares no kit.
+         * What the bot carries for its work, the jungle cure included, or `null` when that is nothing.
          */
         fun kit(): TripKit?
 
@@ -386,7 +386,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
             bot.log("Initial bank deposit complete. Running initial banking hook.")
             if (!script.awaitSafe(ActionSafety.NON_COMBAT)) return false
-            when (topUp(true, zones, null)) {
+            when (topUp(true, null)) {
                 Visit.DONE -> break
                 Visit.FAILED -> if (!tryAgain()) return false
                 Visit.ENDED -> return false
@@ -472,7 +472,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         }
         if (!ready()) return Pass.NotMade
         bot.log("Running banking hook. initial=false")
-        if (topUp(false, listOf(zone), zone) != Visit.DONE) return Pass.NotMade
+        if (topUp(false, zone) != Visit.DONE) return Pass.NotMade
         bot.log("Banking hook complete. Returning to active zone. activeZone=$zone")
         if (!ready()) return Pass.NotMade
         made()
@@ -583,15 +583,13 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * After the deposit: runs the script's step before the top-up, then the jungle cure, the kit's top-up and the
-     * script's own bank hook.
+     * After the deposit: runs the script's step before the top-up, then the kit's top-up and the script's own bank
+     * hook.
      *
-     * @param jungle Where the bot is about to work, for the jungle cure.
      * @param zone The zone the bot works in, for the log, or `null` before it has one.
      */
-    private suspend fun topUp(initial: Boolean, jungle: Collection<SubZone>, zone: SubZone?): Visit {
+    private suspend fun topUp(initial: Boolean, zone: SubZone?): Visit {
         if (!script.beforeKitTopUp(initial)) return Visit.DONE
-        BotJungleCure.pack(bot, jungle)
         val fetched = fetchKit(zone)
         if (fetched != Visit.DONE) return fetched
         // The first trip has no later pass to come back on, so it waits for peace where a later trip waits for a pass.
