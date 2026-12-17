@@ -2116,17 +2116,13 @@ open class NpcCombatScript(bot: Bot,
     }
 
     private fun ammoNeed(): Supply? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
-        Supply.Items(it, fill = AMMO_STOCK, required = false, filled = false, kept = true, orElse = leaveFor(it))
+        Supplies.ammo(it, AMMO_STOCK, leaveFor(it))
     }
 
-    private fun runeNeeds(): List<Supply> = loadout?.runes.orEmpty().map { (id, amount) ->
-        Supply.Items(id, fill = amount * RUNE_CASTS, least = amount, required = false, filled = false, kept = true,
-            orElse = leaveFor(id))
-    }
+    private fun runeNeeds(): List<Supply> = Supplies.runes(loadout?.runes.orEmpty(), RUNE_CASTS, ::leaveFor)
 
     private fun antipoisonNeed(): Supply? = if (!needsAntipoison) null else
-        Supply.Items(SLAYER_ANTIPOISONS.toSet(), required = false, filled = false, kept = true,
-            orElse = leaveFor(SLAYER_ANTIPOISONS.first()))
+        Supplies.antipoison(required = false, filled = false, kept = true, orElse = leaveFor(SLAYER_ANTIPOISONS.first()))
 
     private fun leaveFor(id: Int): suspend () -> Unit = {
         retreatToBank("out of ${itemName(id)}, and the bank holds none")
