@@ -11,10 +11,10 @@ import io.luna.game.model.mob.bot.Bot
  * One thing a bot carries for its work.
  *
  * @property what What it is, for the log.
- * @property least The least the bot works with. Under it the need is short, and a trip may be made for it.
+ * @property least The least the bot works with. Under it the supply is short, and a trip may be made for it.
  * @property fill How much a bank trip tops it up to, never under [least].
  * @property required Whether the work can't go on without it: a trip that can't get it runs [whenNone]. An optional
- * need is topped up when the bank has some and otherwise left, as players take food when they have it. The kit is asked
+ * supply is topped up when the bank has some and otherwise left, as players take food when they have it. The kit is asked
  * for afresh each time, so this can follow the bot's state, as food is required once the bot is hurt.
  * @property mode Who withdraws it, and whether the bot keeps it at the bank.
  * @property whenNone What the bot does when the bank can't help. A script that overrides
@@ -40,7 +40,7 @@ sealed class Supply(val what: String,
     val kept: Boolean get() = mode != Mode.ASKED
 
     /**
-     * Who withdraws a need, and whether the bot keeps it at the bank.
+     * Who withdraws a supply, and whether the bot keeps it at the bank.
      */
     enum class Mode {
 
@@ -50,20 +50,20 @@ sealed class Supply(val what: String,
         MANAGED,
 
         /**
-         * The script withdraws it itself, and the bot keeps it at the bank up to [fill]. The need decides whether a
+         * The script withdraws it itself, and the bot keeps it at the bank up to [fill]. The supply decides whether a
          * trip is worth making.
          */
         CARRIED,
 
         /**
-         * The script withdraws it itself, and it is deposited with the rest. The need only decides whether a trip is
+         * The script withdraws it itself, and it is deposited with the rest. The supply only decides whether a trip is
          * worth making.
          */
         ASKED
     }
 
     /**
-     * What a bot does when the bank can't give it a need.
+     * What a bot does when the bank can't give it a supply.
      */
     sealed interface WhenNone {
 
@@ -86,7 +86,7 @@ sealed class Supply(val what: String,
     }
 
     /**
-     * The item ids that count as this need.
+     * The item ids that count as this supply.
      */
     abstract val ids: Set<Int>
 

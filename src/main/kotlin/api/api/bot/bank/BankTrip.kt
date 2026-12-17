@@ -44,9 +44,9 @@ class BankTrip {
          * For supplies the bot ran short of. Only made while the bank holds some of one of them or the bot has
          * something to put away.
          *
-         * @property needs What the trip is meant to get, until it is made or skipped.
+         * @property supplies What the trip is meant to get, until it is made or skipped.
          */
-        class Restock(val needs: MutableSet<Supply>) : Reason
+        class Restock(val supplies: MutableSet<Supply>) : Reason
 
         /**
          * The bot must leave: staying is unsafe, or the work is over. Always made.
@@ -77,14 +77,14 @@ class BankTrip {
         data object Interrupted : Fetched
 
         /**
-         * The bank holds a need that the bot couldn't withdraw.
+         * The bank holds a supply that the bot couldn't withdraw.
          */
         data object BankFailed : Fetched
 
         /**
-         * The bank holds none of [need], which the bot can't go on without.
+         * The bank holds none of [supply], which the bot can't go on without.
          */
-        class CantHelp(val need: Supply) : Fetched
+        class CantHelp(val supply: Supply) : Fetched
     }
 
     /**
@@ -103,9 +103,9 @@ class BankTrip {
         data object Drop : Decision
 
         /**
-         * The bank holds none of [needs] and the bot has nothing to put away, so the trip would get it nothing.
+         * The bank holds none of [supplies] and the bot has nothing to put away, so the trip would get it nothing.
          */
-        class CantHelp(val needs: List<Supply>) : Decision
+        class CantHelp(val supplies: List<Supply>) : Decision
     }
 
     /**
@@ -116,7 +116,7 @@ class BankTrip {
 
     /**
      * Whether the trip under way was started by a full inventory, so that a resumed one is only made if there is still
-     * something to put away. It stays when the trip gains supply needs or becomes a space trip.
+     * something to put away. It stays when the trip gains supplies or becomes a space trip.
      */
     var fromFullInventory = false
         private set
@@ -126,6 +126,7 @@ class BankTrip {
      * the script's withdrawal hook runs.
      */
     var restockPending = false
+        private set
 
     /**
      * Whether a trip is under way.
@@ -135,7 +136,7 @@ class BankTrip {
     /**
      * What a [Reason.Restock] trip is meant to get, or none for any other trip.
      */
-    val needs: Set<Supply> get() = (reason as? Reason.Restock)?.needs.orEmpty()
+    val supplies: Set<Supply> get() = (reason as? Reason.Restock)?.supplies.orEmpty()
 
     /**
      * How the bank trip log line names the trip under way, or `null` when there is none.
@@ -162,7 +163,7 @@ class BankTrip {
     fun askFor(wanted: Collection<Supply>) {
         when (val r = reason) {
             is Reason.Retreat, Reason.Space -> {}
-            is Reason.Restock -> r.needs += wanted
+            is Reason.Restock -> r.supplies += wanted
             null, Reason.Plain, Reason.FullInventory ->
                 reason = if (wanted.isEmpty()) r ?: Reason.Plain else Reason.Restock(LinkedHashSet(wanted))
         }
@@ -195,6 +196,13 @@ class BankTrip {
     }
 
     /**
+     * Marks that the bot has begun depositing at the bank, after which the trip is always finished.
+     */
+    fun depositBegun() {
+        restockPending = true
+    }
+
+    /**
      * Ends the trip under way, made or skipped.
      */
     fun clear() {
@@ -204,42 +212,44 @@ class BankTrip {
     }
 
     /**
-     * @return Whether the trip was asked for to get [need].
+     * @return Whether the trip was asked for to get [supply].
      */
-    fun isFor(need: Supply): Boolean = need in needs
+    fun isFor(supply: Supply): Boolean = supply in supplies
 
     /**
      * Forgets the supplies the bot no longer runs short of, as after a pause in which it got some, then says whether
      * the trip is still worth making. A trip whose deposit has begun is always finished.
      *
-     * @param kit What the bot carries, or `null` for a script that declares no kit.
+     * @param kit What the bot carries, or `null` for a script that declares no kit. Only asked for when the bank has to
+     * be checked, since most passes have no trip to decide.
      * @param keep Items the bot carries for its work besides the kit, such as a zone's entry item.
      */
-    fun decide(bot: Bot, kit: TripKit?, keep: Set<Int>): Decision {
+    fun decide(bot: Bot, kit: () -> TripKit?, keep: Set<Int>): Decision {
         val restock = reason as? Reason.Restock
-        if (restockPending || restock == null || restock.needs.isEmpty()) return Decision.Go
-        restock.needs.retainAll { it.isShort(bot) }
-        if (restock.needs.isEmpty()) {
+        if (restockPending || restock == null || restock.supplies.isEmpty()) return Decision.Go
+        restock.supplies.retainAll { it.isShort(bot) }
+        if (restock.supplies.isEmpty()) {
             return if (fromFullInventory || bot.inventory.isFull) Decision.Go else Decision.Drop
         }
-        if (!bot.inventory.isFull && !(kit ?: TripKit.EMPTY).worthTrip(bot, restock.needs, keep))
-            return Decision.CantHelp(restock.needs.toList())
+        if (!bot.inventory.isFull && !(kit() ?: TripKit.EMPTY).worthTrip(bot, restock.supplies, keep))
+            return Decision.CantHelp(restock.supplies.toList())
         return Decision.Go
     }
 
     /**
-     * Deposits the inventory at an open bank but for [keep] and the kept needs of the kit ([Supply.kept]), which stay up
-     * to their [Supply.fill] so they aren't banked and taken out again. With no such needs this deposits as before.
+     * Deposits the inventory at an open bank but for [keep] and the kept supplies of the kit ([Supply.kept]), which stay
+     * up to their [Supply.fill] so they aren't banked and taken out again. With no such supplies this deposits as
+     * before.
      *
      * @param kit What the bot carries, asked again after depositing since fills that follow the free space have grown.
      * @return `true` if nothing is left to deposit.
      */
     suspend fun deposit(bot: Bot, handler: BotActionHandler, kit: () -> TripKit?, keep: Set<Int> = emptySet()): Boolean {
-        val kept = kit()?.needs.orEmpty().filter { it.kept }
+        val kept = kit()?.supplies.orEmpty().filter { it.kept }
         if (!handler.banking.depositInventory(keep + kept.flatMap { it.ids })) return false
-        for (need in kit()?.needs.orEmpty().filter { it.kept }) {
-            var excess = need.carried(bot) - need.fill
-            for (id in need.ids) {
+        for (supply in kit()?.supplies.orEmpty().filter { it.kept }) {
+            var excess = supply.carried(bot) - supply.fill
+            for (id in supply.ids) {
                 if (excess <= 0) break
                 val amount = minOf(excess, bot.inventory.computeAmountForId(id))
                 if (amount <= 0 || id in keep) continue
@@ -251,23 +261,23 @@ class BankTrip {
     }
 
     /**
-     * Tops up the kit's managed needs ([Supply.filled]) at an open bank. A need the trip was made for counts as required
-     * for it.
+     * Tops up the kit's managed supplies ([Supply.filled]) at an open bank. A supply the trip was made for counts as
+     * required for it.
      *
      * @param safe Waits until the bot may use the bank, or says it can't.
      * @param allowed Whether the script may still go on.
      */
     suspend fun fetch(bot: Bot, handler: BotActionHandler, kit: TripKit, safe: suspend () -> Boolean,
                       allowed: () -> Boolean): Fetched {
-        for (need in kit.needs) {
-            if (!need.filled) continue
+        for (supply in kit.supplies) {
+            if (!supply.filled) continue
             if (!safe()) return Fetched.Interrupted
-            val filled = need.fetch(bot, handler, allowed)
+            val filled = supply.fetch(bot, handler, allowed)
             if (!allowed()) return Fetched.Interrupted
-            if (!filled && (need.required || isFor(need))) {
-                if (need.banked(bot) > 0) return Fetched.BankFailed
-                bot.log("The bank has no ${need.what} for this trip.")
-                return Fetched.CantHelp(need)
+            if (!filled && (supply.required || isFor(supply))) {
+                if (supply.banked(bot) > 0) return Fetched.BankFailed
+                bot.log("The bank has no ${supply.what} for this trip.")
+                return Fetched.CantHelp(supply)
             }
         }
         return Fetched.Done
@@ -275,11 +285,11 @@ class BankTrip {
 
     /**
      * Whether an interrupted full-inventory trip has nothing left to do, so a resumed script can skip it. Only a trip
-     * that hasn't started depositing, with a kit that covers the whole restock, can tell: needs the script withdraws
+     * that hasn't started depositing, with a kit that covers the whole restock, can tell: supplies the script withdraws
      * itself, and legacy hooks, may restock supplies that this class has no way to check.
      */
     fun nothingLeftOnResume(bot: Bot, kit: TripKit?, keep: Set<Int>): Boolean =
         kit != null && kit.coversRestock && reason !is Reason.Retreat && fromFullInventory && !restockPending &&
-            needs.isEmpty() && !bot.inventory.isFull && !kit.carriesDeposit(bot, keep) &&
-            kit.needs.none { it.isShort(bot) && (it.required || it.banked(bot) > 0) }
+            supplies.isEmpty() && !bot.inventory.isFull && !kit.carriesDeposit(bot, keep) &&
+            kit.supplies.none { it.isShort(bot) && (it.required || it.banked(bot) > 0) }
 }

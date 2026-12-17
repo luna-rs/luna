@@ -222,7 +222,7 @@ abstract class SkillingBotScript<E : Entity>(
             return false
         }
         if (!hasCarriedItem(usable.id)) {
-            bankFor(toolNeed(usable))
+            bankFor(toolSupply(usable))
             return false
         }
         return true
@@ -232,9 +232,9 @@ abstract class SkillingBotScript<E : Entity>(
      * The selected tool, which [onBankOpen] withdraws and which the bot keeps at the bank. Subclasses add their own
      * supplies with `super.tripKit() + ...`. `null` when no tool is selected.
      */
-    override fun tripKit(): TripKit? = tool?.let { TripKit(toolNeed(it)) }
+    override fun tripKit(): TripKit? = tool?.let { TripKit(toolSupply(it)) }
 
-    private fun toolNeed(tool: SkillingTool) = Supplies.tool(toolIds(tool.id))
+    private fun toolSupply(tool: SkillingTool) = Supplies.tool(toolIds(tool.id))
 
     /**
      * Allows a skill to recover its real detached tool before replacement selection, shopping or emergency fallback.

@@ -203,7 +203,7 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         if (available == null) {
             clearCombat()
             // A spell can fail for more than its runes, and a trip for runes the bot has would be dropped.
-            bankFor(*tripKit()?.needs.orEmpty().filter { it.isShort(bot) }.toTypedArray())
+            bankFor(*tripKit()?.supplies.orEmpty().filter { it.isShort(bot) }.toTypedArray())
             return true
         }
         spell = available

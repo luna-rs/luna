@@ -10,45 +10,45 @@ import io.luna.game.model.mob.bot.Bot
  * more, and otherwise get it somewhere else or stop, without walking to the bank to find out. A bot does the same with a
  * kit: one list of supplies ([Supply]) per script, each saying how much the bot carries of it, how much its bank holds,
  * how to withdraw it and what to do when there is none. [ZonedBotScript] reads the kit to decide whether a trip is worth
- * making ([worthTrip]), fills it at the bank, and runs a need's [Supply.whenNone] when the bank can't help.
+ * making ([worthTrip]), fills it at the bank, and runs a supply's [Supply.whenNone] when the bank can't help.
  *
  * Anything in the inventory that isn't part of the kit, other than coins, is something to put away ([carriesDeposit]).
  *
- * @property needs What the bot carries.
+ * @property supplies What the bot carries.
  * @property coversRestock Whether the kit is all a bank trip restocks, so that a trip the kit has no use for can be
- * dropped. By default only a kit that fills all its needs itself; a script that withdraws exactly its kit says so.
+ * dropped. By default only a kit that fills all its supplies itself; a script that withdraws exactly its kit says so.
  * @author TheLining
  */
-class TripKit(val needs: List<Supply>, val coversRestock: Boolean = needs.all { it.filled }) {
+class TripKit(val supplies: List<Supply>, val coversRestock: Boolean = supplies.all { it.filled }) {
 
-    constructor(vararg needs: Supply) : this(needs.toList())
+    constructor(vararg supplies: Supply) : this(supplies.toList())
 
     /**
-     * @return The needs the bot carries less than the least of, that it can't go on without.
+     * @return The supplies the bot carries less than the least of, that it can't go on without.
      */
-    fun short(bot: Bot): List<Supply> = needs.filter { it.required && it.isShort(bot) }
+    fun short(bot: Bot): List<Supply> = supplies.filter { it.required && it.isShort(bot) }
 
     /**
-     * @return The kit's own need of the same kind as [need] and sharing an item with it, which carries the kit's
+     * @return The kit's own supply of the same kind as [supply] and sharing an item with it, which carries the kit's
      * amounts and limits, or `null` if the kit has none.
      */
-    fun own(need: Supply): Supply? = needs.firstOrNull { it.javaClass == need.javaClass && it.ids.any { id -> id in need.ids } }
+    fun own(supply: Supply): Supply? = supplies.firstOrNull { it.javaClass == supply.javaClass && it.ids.any { id -> id in supply.ids } }
 
     /**
      * @return Whether an item is part of the kit, which the bot carries for its work and doesn't put away.
      */
-    fun keeps(id: Int): Boolean = needs.any { id in it.ids }
+    fun keeps(id: Int): Boolean = supplies.any { id in it.ids }
 
     /**
-     * @return The kit with [need] added, as a subclass adds its own needs to its parent's kit.
+     * @return The kit with [supply] added, as a subclass adds its own supplies to its parent's kit.
      */
-    operator fun plus(need: Supply?): TripKit =
-        if (need == null) this else TripKit(needs + need, coversRestock && need.filled)
+    operator fun plus(supply: Supply?): TripKit =
+        if (supply == null) this else TripKit(supplies + supply, coversRestock && supply.filled)
 
     /**
-     * @return The kit with [other]'s needs added after its own, as a script carries a shared kit besides its own.
+     * @return The kit with [other]'s supplies added after its own, as a script carries a shared kit besides its own.
      */
-    operator fun plus(other: TripKit): TripKit = TripKit(needs + other.needs, coversRestock && other.coversRestock)
+    operator fun plus(other: TripKit): TripKit = TripKit(supplies + other.supplies, coversRestock && other.coversRestock)
 
     /**
      * @param keep Items the bot carries for its work besides the kit, such as a zone's entry item.
@@ -81,9 +81,9 @@ class TripKit(val needs: List<Supply>, val coversRestock: Boolean = needs.all { 
 }
 
 /**
- * Adds [need] to a parent's kit, which may be `null` for a parent that declares none.
+ * Adds [supply] to a parent's kit, which may be `null` for a parent that declares none.
  */
-operator fun TripKit?.plus(need: Supply?): TripKit = (this ?: TripKit.EMPTY) + need
+operator fun TripKit?.plus(supply: Supply?): TripKit = (this ?: TripKit.EMPTY) + supply
 
 /**
  * Adds [other] to a parent's kit, which may be `null` for a parent that declares none.

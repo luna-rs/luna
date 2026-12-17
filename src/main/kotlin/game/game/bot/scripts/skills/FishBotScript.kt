@@ -325,11 +325,11 @@ class FishBotScript(
      * The tool, and bait topped up to 250 at each trip. A loaded karambwan vessel needs no more bait until it is cast.
      * Cave eel fishing also takes a rope until one is tied at the swamp cave entrance.
      */
-    override fun tripKit(): TripKit = super.tripKit() + baitNeed() + ropeNeed()
+    override fun tripKit(): TripKit = super.tripKit() + baitSupply() + ropeSupply()
 
-    private fun ropeNeed(): Supply? = if (!caveFishing || bot.swampCavesRoped) null else Supplies.item(954)
+    private fun ropeSupply(): Supply? = if (!caveFishing || bot.swampCavesRoped) null else Supplies.item(954)
 
-    private fun baitNeed(): Supply? = baitId?.let {
+    private fun baitSupply(): Supply? = baitId?.let {
         Supplies.item(it, fill = 250, whenNone = Supply.WhenNone.Do { noBait(it) },
             required = !(selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id in bot.inventory))
     }
@@ -370,7 +370,7 @@ class FishBotScript(
      * @return `true` if the script stopped.
      */
     private suspend fun bankForBait(): Boolean {
-        val need = baitNeed()?.takeIf { it.required && it.isShort(bot) } ?: return false
+        val need = baitSupply()?.takeIf { it.required && it.isShort(bot) } ?: return false
         val bait = need.ids.first()
         if (attemptedBaitTrade && ProfitGatheringGoal.physical(bot, bait) == 0L) {
             noBait(bait)
@@ -424,7 +424,7 @@ class FishBotScript(
         if (caveFishing && !GiantMoleTrip.lightCarried(bot) && !GiantMoleTrip.ensureLight(bot)) {
             bankToPrepare("no light for the cave")
         }
-        ropeNeed()?.takeIf { it.isShort(bot) }?.let { bankFor(it) }
+        ropeSupply()?.takeIf { it.isShort(bot) }?.let { bankFor(it) }
         return bankForBait()
     }
 

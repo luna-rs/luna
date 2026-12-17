@@ -133,9 +133,9 @@ class PickpocketBotScript(
      */
     override fun tripKit() = super.tripKit() + Supplies.spareFood(bot, 0.25, required = bot.emotions.isNervousAboutHp)
 
-    override suspend fun onBankCantHelp(need: Supply) {
-        if (need is Supply.Food) bot.preferences.allSuitableFood().forEach { bot.preferences.addWantedItem(it.id, 750) }
-        super.onBankCantHelp(need)
+    override suspend fun onBankCantHelp(supply: Supply) {
+        if (supply is Supply.Food) bot.preferences.allSuitableFood().forEach { bot.preferences.addWantedItem(it.id, 750) }
+        super.onBankCantHelp(supply)
     }
 
     override suspend fun equipment(): BotGearLocator {

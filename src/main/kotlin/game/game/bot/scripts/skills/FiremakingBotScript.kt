@@ -455,8 +455,8 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
     override suspend fun arrivalFocus(zone: SubZone): Position? =
         FiremakingSpot.ZONE_TO_SPOT[zone]?.lanes?.randomOrNull()?.start
 
-    override suspend fun onBankCantHelp(need: Supply) {
-        if (log.id in need.ids) restockLogs() else super.onBankCantHelp(need)
+    override suspend fun onBankCantHelp(supply: Supply) {
+        if (log.id in supply.ids) restockLogs() else super.onBankCantHelp(supply)
     }
 
     /**

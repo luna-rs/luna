@@ -260,8 +260,10 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
 
     override suspend fun onBankRequested(initial: Boolean): Boolean {
         if (course.isYanille) {
+            // A retreat with nothing short, as when eating didn't help, would otherwise wait here for good.
+            val settled = !recovering && landing == null
             return tripKit()!!.short(bot).isNotEmpty() ||
-                initial && !recovering && landing == null && (summerPies.canStock() || runEnergy.canStock())
+                settled && (retreating || initial && (summerPies.canStock() || runEnergy.canStock()))
         }
         if (!initial || recovering || landing != null || rewardPending || bot.position.z != 0) return false
         val requested = summerPies.canStock() || runEnergy.canStock() || when (course) {

@@ -2112,18 +2112,18 @@ open class NpcCombatScript(bot: Bot,
      * camp all the same and gives up at the bank, as it always has: stopping where it fights would leave it there.
      */
     override fun tripKit(): TripKit? {
-        val needs = listOfNotNull(ammoNeed(), antipoisonNeed()) + runeNeeds()
-        return if (needs.isEmpty()) null else TripKit(needs)
+        val supplies = listOfNotNull(ammoSupply(), antipoisonSupply()) + runeSupplies()
+        return if (supplies.isEmpty()) null else TripKit(supplies)
     }
 
-    private fun ammoNeed(): Supply? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
+    private fun ammoSupply(): Supply? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
         Supplies.ammo(it, AMMO_STOCK, WhenNone.Do(leaveFor(it)))
     }
 
-    private fun runeNeeds(): List<Supply> =
+    private fun runeSupplies(): List<Supply> =
         Supplies.runes(loadout?.runes.orEmpty(), RUNE_CASTS) { WhenNone.Do(leaveFor(it)) }
 
-    private fun antipoisonNeed(): Supply? = if (!needsAntipoison) null else
+    private fun antipoisonSupply(): Supply? = if (!needsAntipoison) null else
         Supplies.carried(SLAYER_ANTIPOISONS, required = false,
             whenNone = WhenNone.Do(leaveFor(SLAYER_ANTIPOISONS.first())))
 
@@ -2148,7 +2148,7 @@ open class NpcCombatScript(bot: Bot,
             combatConfigured = false
             bot.combat.target = null
             clearMagic()
-            val cure = antipoisonNeed()
+            val cure = antipoisonSupply()
             if (!missing && cure != null) bankFor(cure) else bankToPrepare("slayer gear or items are missing")
             return false
         }
@@ -2196,7 +2196,7 @@ open class NpcCombatScript(bot: Bot,
                 combatConfigured = false
                 clearMagic()
                 // A spell can fail for more than its runes, and a trip for runes the bot has would be dropped.
-                val short = runeNeeds().filter { it.isShort(bot) }
+                val short = runeSupplies().filter { it.isShort(bot) }
                 if (short.isNotEmpty()) bankFor(*short.toTypedArray()) else bankToPrepare("the spell can't be cast")
                 return false
             }
@@ -2215,7 +2215,7 @@ open class NpcCombatScript(bot: Bot,
         val ammo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
         if (ammo != null && bot.equipment.computeAmountForId(ammo) == 0) {
             // Ammunition still in the inventory is wielded at the bank, which the kit can't tell is short.
-            val need = ammoNeed()
+            val need = ammoSupply()
             if (need != null && need.isShort(bot)) bankFor(need) else bankToPrepare("ammunition to wield")
             return false
         }

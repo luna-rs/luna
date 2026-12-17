@@ -437,8 +437,8 @@ abstract class InventoryBotScript(
      * The bank holds none of a material that ran out, and there is nothing to put away. At the bank this session would
      * stop for the same reason ([onBankOpen]), so it stops here instead.
      */
-    override suspend fun onBankCantHelp(need: Supply) {
-        bot.log("The bank has no ${need.what} for another batch. Stopping script.")
+    override suspend fun onBankCantHelp(supply: Supply) {
+        bot.log("The bank has no ${supply.what} for another batch. Stopping script.")
         recordProductionOutcome(Reason.MATERIALS_UNAVAILABLE)
         stop()
     }

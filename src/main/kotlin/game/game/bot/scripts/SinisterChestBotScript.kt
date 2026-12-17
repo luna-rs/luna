@@ -148,7 +148,11 @@ class SinisterChestBotScript(bot: Bot, duration: Duration,
             } && herbs.all { (id, amount) -> bot.inventory.computeAmountForId(id) == previous.getValue(id) + amount }
         } == true
         if (opened) failures = 0 else if (isActionSafe()) failures++
-        bankFor()
+        if (!bot.status.isAntiPoison() && YanilleDungeonBotSupplies.antipoisons.none { it in bot.inventory }) {
+            retreatToBank("no antipoison left")
+        } else {
+            bankFor()
+        }
         return true
     }
 
