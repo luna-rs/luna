@@ -195,6 +195,16 @@ open class NpcCombatScript(bot: Bot,
     private var creditedLootPending = false
 
     /**
+     * The candidate zones this session dropped because they need a travel tool the bot owns nowhere ([dropToolless]).
+     */
+    private val toolless = HashSet<SubZone>()
+
+    /**
+     * The candidate zones the kit and the camp checks are for: all but the [toolless] ones.
+     */
+    private val toolReadyZones: List<SubZone> get() = originalZones.filterNot { it in toolless }
+
+    /**
      * Counts only an active, equipped and supplied encounter participant, excluding banking and defensive children.
      */
     internal fun countsForBossCompany(): Boolean {
@@ -922,7 +932,8 @@ open class NpcCombatScript(bot: Bot,
             BotLightSources.want(bot)
             return false
         }
-        if (originalZones.any { zone -> boss?.zone != zone && !campSuppliesOwned(bot, zone) }) return false
+        if (!dropToolless()) return false
+        if (toolReadyZones.any { zone -> boss?.zone != zone && !campSuppliesOwned(bot, zone) }) return false
         requiredCampGear.forEach { (slot, id) -> loadout!!.gear[slot] = id }
         if (queenTrip && (originalZones.size != 1 || purpose != BotGearPurpose.MELEE ||
                 !KalphiteQueenTrip.levelsReady(bot, groupBoss) || !KalphiteQueenTrip.gearReady(loadout!!.gear) ||
@@ -939,6 +950,31 @@ open class NpcCombatScript(bot: Bot,
         spell = loadout!!.spell?.spell
         if (resumed && !configureCombat()) bankToPrepare("combat isn't set up after resuming")
         return true
+    }
+
+    /**
+     * Drops the candidate zones that need a travel tool ([travelTools]) the bot owns nowhere, bank included, and has
+     * the bot want one of each such tool. The want is kept over logout, so that the bot's errands get the tool before a
+     * later session, whose candidates then include those zones again. This session carries on in the zones left.
+     *
+     * @return Whether a candidate zone is left.
+     */
+    private fun dropToolless(): Boolean {
+        val dropped = ArrayList<SubZone>()
+        val tools = LinkedHashSet<Int>()
+        for (zone in originalZones) {
+            val missing = travelTools(bot, listOf(zone)).map { it.id }.filterNot { bot.itemTracker.contains(it) }
+            if (missing.isEmpty()) continue
+            dropped += zone
+            tools += missing
+        }
+        if (dropped.isEmpty()) return true
+        tools.forEach { bot.preferences.raiseWantedItemTarget(it, 1) }
+        toolless += dropped
+        zones.removeAll(dropped)
+        bot.log("Dropping candidate zones that need a tool the bot owns nowhere. zones=$dropped, " +
+            "wanted=${tools.joinToString { itemName(it) }}, remainingCandidates=${zones.size}")
+        return zones.isNotEmpty()
     }
 
 
@@ -2026,7 +2062,7 @@ open class NpcCombatScript(bot: Bot,
      */
     override fun tripKit(): TripKit? {
         val fixed = BotCombatKit.fixed(bot, shield = dragonTrip,
-            tools = travelTools(bot, originalZones).map { it.id },
+            tools = travelTools(bot, toolReadyZones).map { it.id },
             slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining,
             gear = (requiredSlayerGear + requiredCampGear).values,
             kbdCure = bossTarget == BossTarget.KBD && !bot.status.isAntiPoison(), queen = queenTrip)
