@@ -28,7 +28,8 @@ import io.luna.game.model.mob.bot.Bot
  *   fallbacks when neither can be reached.
  *
  * Outside this package:
- * - A script says what it carries in its own `tripKit`.
+ * - A script says what it carries in its own `tripKit`. A long list has its own file beside the script, as combat's
+ *   does in [game.bot.scripts.BotCombatKit].
  * - [api.bot.script.ZonedBotScript] runs the trip in order: it asks this class, has [BankWalk] reach a bank, deposits,
  *   runs the script's step before the top-up (where it may buy or change gear), tops up, runs the script's own bank
  *   hook and walks back. It also counts failed and futile trips.
