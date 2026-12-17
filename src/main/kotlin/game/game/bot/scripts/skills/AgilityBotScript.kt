@@ -331,7 +331,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
                 }
                 return true
             }
-            bankFor()
+            retreatToBank("poisoned without a cure")
         }
         if (recovering) {
             if (course.isYanille && bot.healthPercent <= 50 && handler.inventory.hasAnyFood()) {
@@ -377,7 +377,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
             val health = bot.health
             if (!handler.inventory.eatAnyFood() || bot.health <= health) {
                 if (course.isYanille) {
-                    bankFor()
+                    retreatToBank("hurt without food")
                     return true
                 }
                 bot.log("Agility supplies exhausted; ending the session before another damaging obstacle.")

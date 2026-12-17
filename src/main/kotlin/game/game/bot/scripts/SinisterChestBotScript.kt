@@ -111,7 +111,7 @@ class SinisterChestBotScript(bot: Bot, duration: Duration,
         if (bot.overlays.hasWindow()) return false
         if (!YanilleDungeonBotSupplies.eatIfHurt(bot) ||
             (bot.status.isPoisoned() && !YanilleDungeonBotSupplies.protect(bot))) {
-            bankFor()
+            retreatToBank("hurt or poisoned without food or antipoison")
         }
         if (SinisterChest.KEY !in bot.inventory) bankFor()
         return false
@@ -119,9 +119,12 @@ class SinisterChestBotScript(bot: Bot, duration: Duration,
 
     override suspend fun executeInZone(): Boolean {
         if (bot.actions.size(ActionType.WEAK) > 0 || bot.isLocked) return true
-        if (SinisterChest.KEY !in bot.inventory || bot.inventory.computeRemainingSize() < 8 ||
-            !YanilleDungeonBotSupplies.eatIfHurt(bot)) {
+        if (SinisterChest.KEY !in bot.inventory || bot.inventory.computeRemainingSize() < 8) {
             bankFor()
+            return true
+        }
+        if (!YanilleDungeonBotSupplies.eatIfHurt(bot)) {
+            retreatToBank("hurt without food")
             return true
         }
         val opened = withTimeoutOrNull(90_000) {
