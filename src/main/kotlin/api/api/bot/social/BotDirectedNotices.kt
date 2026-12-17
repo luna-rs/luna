@@ -1,12 +1,15 @@
 package api.bot.social
 
 import api.bot.isRealBot
+import engine.player.chat.sendPrivateChat
 import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.BotLogManager.CommunicationType
+import io.luna.net.codec.ByteMessage
 import io.luna.net.msg.out.GameChatboxMessageWriter
+import io.luna.util.StringUtils
 import java.nio.charset.StandardCharsets
 
 /**
@@ -24,6 +27,26 @@ internal object BotDirectedNotices {
 
     private fun live(player: Player): Boolean = player.state == EntityState.ACTIVE &&
             player.world.getPlayer(player.usernameHash).orElse(null) === player
+
+    fun privateMessage(bot: Bot, player: Player, text: String, compactText: String? = null): Boolean {
+        if (!canContact(bot, player)) return false
+        // The native client adds a sender label, and the PM codec accepts at most 80 characters.
+        val prefix = "From ${bot.username}:  "
+        fun wrap(message: String) =
+            BotNoticeLines.wrap(message, firstPrefix = prefix, nextPrefix = prefix, maxCharacters = 80)
+
+        val fullLines = wrap(text)
+        val lines = if (compactText != null && fullLines.size > 1) wrap(compactText) else fullLines
+        return lines.isNotEmpty() && lines.all { line ->
+            val buffer = ByteMessage.raw()
+            try {
+                StringUtils.packText(line, buffer)
+                sendPrivateChat(bot, player, buffer.getBytes(buffer.content().readableBytes()), line)
+            } finally {
+                buffer.releaseAll()
+            }
+        }
+    }
 
     fun white(bot: Bot, player: Player, text: String): Boolean {
         val prefix = "${bot.username}: "

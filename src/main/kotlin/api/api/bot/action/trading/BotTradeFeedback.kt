@@ -21,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class BotTradeFeedback(private val bot: Bot, private val other: Player) {
+class BotTradeFeedback(private val bot: Bot, private val other: Player, private val privateWarnings: Boolean = false) {
 
     private val sent = HashSet<String>()
     private var sentRevision: Long? = null
@@ -71,7 +71,9 @@ class BotTradeFeedback(private val bot: Bot, private val other: Player) {
         if (!open() || responded()) return
 
         val warning = "$text I'll wait 30 seconds."
-        if (!PlayerTradeAdvertisementMessages.notice(bot, other, "@blu@${bot.username}: $warning@bla@")) {
+        val delivered = if (privateWarnings) BotDirectedNotices.privateMessage(bot, other, warning)
+            else PlayerTradeAdvertisementMessages.notice(bot, other, "@blu@${bot.username}: $warning@bla@")
+        if (!delivered) {
             other.sendMessage(warning)
             other.sendText("Trade paused. Check the chatbox.", if (confirmation == null) 3431 else 3535)
         }

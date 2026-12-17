@@ -100,7 +100,7 @@ object PlayerTradeScams {
         }) { actor.world.economy.getPrice(it) }.randomOrNull() ?: return false
         val session = Session(actor, victim, offer)
         if (!BotSocialInteractions.claim(listOf(actor), session)) return false
-        if (!PlayerTradeAdvertisementMessages.counteroffer(actor, victim,
+        if (!BotDirectedNotices.privateMessage(actor, victim,
                 "Selling ${offer.quantity} ${offer.description} for ${offer.coins} gp.")) {
             session.close()
             return false
@@ -139,7 +139,7 @@ object PlayerTradeScams {
         private val stock = Item(sale.actualId, sale.quantity)
         private val coins = Item(995, sale.coins)
         private val ownBasket = mapOf(stock.id to stock.amount)
-        private val feedback = BotTradeFeedback(actor, victim)
+        private val feedback = BotTradeFeedback(actor, victim, privateWarnings = true)
         private var ownScreen: OfferTradeInterface? = null
         private var otherScreen: OfferTradeInterface? = null
         private var started = false

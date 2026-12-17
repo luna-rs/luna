@@ -6,13 +6,11 @@ import api.bot.action.trading.BotTradeRequestStage
 import api.bot.action.trading.RuneRunningTrade
 import api.bot.script.BotScript
 import api.bot.social.BotDirectedNotices
-import api.bot.social.BotNoticeLines
 import api.predef.itemDef
 import api.predef.ext.*
 import engine.bot.coordinator.RuneRunningCoordinator.BATCH
 import engine.bot.coordinator.RuneRunningCoordinator.COINS
 import engine.bot.coordinator.RuneRunningCoordinator.Route
-import engine.player.chat.sendPrivateChat
 import engine.trade.ConfirmTradeInterface
 import engine.trade.OfferTradeInterface
 import engine.trade.canStartTrade
@@ -24,8 +22,6 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
 import io.luna.game.model.mob.bot.Bot
-import io.luna.net.codec.ByteMessage
-import io.luna.util.StringUtils
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -334,25 +330,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
 
     fun allowsTradeWith(other: Player): Boolean = trading && player === other && !shouldEnd() && canTradeHere()
 
-    private fun privateMessage(text: String, compactText: String? = null): Boolean {
-        if (!BotDirectedNotices.canContact(bot, player)) return false
-        // The native client adds a sender label, and the PM codec accepts at most 80 characters.
-        val prefix = "From ${bot.username}:  "
-        fun wrap(message: String) =
-            BotNoticeLines.wrap(message, firstPrefix = prefix, nextPrefix = prefix, maxCharacters = 80)
-
-        val fullLines = wrap(text)
-        val lines = if (compactText != null && fullLines.size > 1) wrap(compactText) else fullLines
-        return lines.isNotEmpty() && lines.all { line ->
-            val buffer = ByteMessage.raw()
-            try {
-                StringUtils.packText(line, buffer)
-                sendPrivateChat(bot, player, buffer.getBytes(buffer.content().readableBytes()), line)
-            } finally {
-                buffer.releaseAll()
-            }
-        }
-    }
+    private fun privateMessage(text: String, compactText: String? = null): Boolean =
+        BotDirectedNotices.privateMessage(bot, player, text, compactText)
 
     private fun closeTrade() {
         if (bot.overlays[OfferTradeInterface::class]?.other === player ||
