@@ -1087,13 +1087,6 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return
         }
-        for (tool in travelTools(bot, originalZones)) {
-            if (!bot.inventory.contains(tool) && (!handler.banking.withdraw(tool) || !bot.inventory.contains(tool))) {
-                bot.preferences.addWantedItem(tool.id, 3)
-                stop()
-                return
-            }
-        }
         for ((id, amount) in requiredSlayerItems) {
             val stock = if (id in setOf(4161, 6696, Mogres.EXPLOSIVE))
                 minOf(if (itemDef(id).isStackable) 50 else 3, assignment?.remaining ?: 1,
@@ -2113,7 +2106,7 @@ open class NpcCombatScript(bot: Bot,
      * since [onBankOpen] also takes the weapon and food.
      */
     override fun tripKit(): TripKit? {
-        val supplies = BotCombatKit.fixed(shield = dragonTrip) +
+        val supplies = BotCombatKit.fixed(shield = dragonTrip, tools = travelTools(bot, originalZones).map { it.id }) +
             listOfNotNull(ammoSupply(), antipoisonSupply()) + runeSupplies()
         return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
     }
