@@ -27,7 +27,6 @@ import kotlinx.coroutines.future.await
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
@@ -122,7 +121,8 @@ class BotInteractionActionHandler(private val bot: Bot, private val handler: Bot
                     while (!walk.isCompleted) {
                         // The walk's own teleport and climb legs lock the bot until it lands; judge it once it's free.
                         if (!bot.isLocked && !eligible()) { walk.cancelAndJoin(); return@coroutineScope false }
-                        delay(100)
+                        // Resumes as soon as the walk ends; otherwise rechecks eligibility next tick.
+                        withTimeoutOrNull(600) { walk.join() }
                     }
                     walk.await()
                 } finally { walk.cancel() }

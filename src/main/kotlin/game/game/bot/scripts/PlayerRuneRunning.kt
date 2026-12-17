@@ -2,8 +2,10 @@ package game.bot.scripts
 
 import api.bot.action.trading.BotMarketplace
 import api.bot.social.BotDirectedNotices
+import api.predef.itemDef
 import com.google.common.cache.CacheBuilder
 import engine.bot.coordinator.RuneRunningCoordinator
+import engine.bot.coordinator.RuneRunningCoordinator.BATCH
 import engine.bot.coordinator.RuneRunningCoordinator.Route
 import engine.bot.speech.BotChatHandler
 import engine.bot.speech.BotChatMessage
@@ -22,7 +24,7 @@ import java.util.concurrent.TimeUnit
  */
 internal object PlayerRuneRunning : BotChatHandler {
     private const val MAX_RUNNERS = 3
-    private const val MINIMUM_ESSENCE = 1_000
+    private const val MINIMUM_ESSENCE = 350
     const val COMBAT_LIMIT = 40
 
     private val byBot = HashMap<Long, PlayerRuneRunnerBotScript>()
@@ -34,6 +36,13 @@ internal object PlayerRuneRunning : BotChatHandler {
     override fun handle(message: BotChatMessage): Boolean {
         val player = message.speaker
         if (player.isBot) return false
+        if (PlayerRuneRunningTerms.isOutOfEssence(message.text)) {
+            var ended = false
+            for (script in byBot.values) {
+                if (script.player === player && script.endFromChat(atAltarOnly = true)) ended = true
+            }
+            return ended
+        }
         val altar = PlayerRuneRunningTerms.parse(message.text) ?: return false
         val market = BotMarketplace.entries.firstOrNull { it.contains(player.position) } ?: return false
         if (!BotDirectedNotices.acceptsTradingRequests(player)) {
@@ -42,16 +51,24 @@ internal object PlayerRuneRunning : BotChatHandler {
         if (byBot.values.count { it.player.usernameHash == player.usernameHash } >= MAX_RUNNERS) {
             return unavailable(player, altar, "You already have $MAX_RUNNERS rune runner offers or hires.")
         }
-        val route = Route(altar, RuneRunningCoordinator.essence(altar))
-        val runner = message.hearers.firstOrNull { bot ->
+        val candidates = message.hearers.filter { bot ->
             bot.combatLevel < COMBAT_LIMIT && RuneRunningCoordinator.runnerEligible(bot, altar) &&
                     market.contains(bot.position) && bot.usernameHash !in byBot && !bot.isMuted &&
                     cooldowns.getIfPresent(bot.usernameHash to player.usernameHash) == null &&
-                    hasStock(bot, route) && tradeResponder(bot, player) && canExchangeMessages(bot, player)
-        } ?: return unavailable(player, altar,
-            "No ${altar.name.lowercase().replaceFirstChar { it.uppercaseChar() }} altar runners are available right now.")
+                    tradeResponder(bot, player) && canExchangeMessages(bot, player)
+        }
+        val stocked = candidates.firstNotNullOfOrNull { bot -> stockedRoute(bot, altar)?.let { bot to it } }
+        val script = if (stocked != null) {
+            PlayerRuneRunnerBotScript(stocked.first, player, stocked.second, playerSuppliesEssence = false)
+        } else {
+            val runner = candidates.firstOrNull {
+                RuneRunningCoordinator.owned(it, RuneRunningCoordinator.COINS) >= RuneRunningCoordinator.fare(altar)
+            } ?: return noRunners(player, altar)
+            val route = suppliedRoute(player, altar)
+            PlayerRuneRunnerBotScript(runner, player, route, playerSuppliesEssence = true)
+        }
 
-        val script = PlayerRuneRunnerBotScript(runner, player, route)
+        val runner = script.bot
         byBot[runner.usernameHash] = script
         runner.scriptStack.pushHead(script)
         runner.world.schedule(object : Task(1) {
@@ -75,8 +92,30 @@ internal object PlayerRuneRunning : BotChatHandler {
         return true
     }
 
-    fun hasStock(bot: Bot, route: Route): Boolean =
-        RuneRunningCoordinator.ownedEssence(bot, route) >= MINIMUM_ESSENCE
+    private fun noRunners(player: Player, altar: Altar): Boolean {
+        val name = altar.name.lowercase().replaceFirstChar { it.uppercaseChar() }
+        return unavailable(player, altar, "@red@No $name altar runners are available right now.")
+    }
+
+    fun stockedRoute(bot: Bot, altar: Altar): Route? {
+        val stock = RuneRunningCoordinator.routesFor(altar).associateWith { RuneRunningCoordinator.ownedEssence(bot, it) }
+        if (stock.values.sum() < MINIMUM_ESSENCE) return null
+        return stock.maxByOrNull { it.value }?.takeIf { it.value >= BATCH }?.key
+    }
+
+    private fun suppliedRoute(player: Player, altar: Altar): Route {
+        val routes = RuneRunningCoordinator.routesFor(altar)
+        val carriedNotes = routes.associateWith { route ->
+            itemDef(route.essenceId).notedId.orElse(-1).takeIf { it >= 0 }
+                ?.let { player.inventory.computeAmountForId(it) } ?: 0
+        }
+        carriedNotes.entries.firstOrNull { it.value >= BATCH }?.let { return it.key }
+        return routes.firstOrNull { route ->
+            val id = route.essenceId
+            carriedNotes.getValue(route).toLong() +
+                player.inventory.computeAmountForId(id) + player.bank.computeAmountForId(id) >= BATCH
+        } ?: routes.first()
+    }
 
     private fun tradeResponder(bot: Bot, player: Player): Boolean =
         TradeBotScript.reactiveReady(bot, player) &&

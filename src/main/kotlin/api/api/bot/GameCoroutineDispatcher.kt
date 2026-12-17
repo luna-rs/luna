@@ -2,12 +2,20 @@
 package api.bot
 
 import api.predef.*
+import com.google.common.primitives.Ints
+import io.luna.game.task.Task
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Delay
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.NonDisposableHandle
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.resume
 
 /**
  * A [CoroutineDispatcher] that schedules coroutine execution through Luna's game-thread services.
@@ -19,9 +27,73 @@ import kotlin.coroutines.CoroutineContext
  * Cancellation exceptions cancel the associated coroutine context and are logged. Other exceptions
  * are logged without explicitly cancelling the context.
  *
+ * Delays and timeouts are counted in whole game ticks, rounded up, and resume during the world's task
+ * phase. Without this, `delay` waits on a background timer and then for the start of the next tick, so the
+ * same delay can take one tick or two depending on when the timer fires.
+ *
  * @author lare96
  */
-object GameCoroutineDispatcher : CoroutineDispatcher() {
+@OptIn(InternalCoroutinesApi::class)
+object GameCoroutineDispatcher : CoroutineDispatcher(), Delay {
+
+    /**
+     * Resumes [continuation] after [timeMillis], rounded up to whole game ticks.
+     *
+     * @param timeMillis The delay in milliseconds.
+     * @param continuation The suspended coroutine to resume.
+     */
+    override fun scheduleResumeAfterDelay(timeMillis: Long, continuation: CancellableContinuation<Unit>) {
+        val handle = scheduleAfter(timeMillis) { continuation.resume(Unit) }
+        continuation.invokeOnCancellation { handle.dispose() }
+    }
+
+    /**
+     * Runs [block] after [timeMillis], rounded up to whole game ticks. Used by `withTimeout` and
+     * `withTimeoutOrNull`.
+     *
+     * @param timeMillis The timeout in milliseconds.
+     * @param block The timeout action.
+     * @param context The context of the coroutine that started the timeout.
+     * @return A handle that cancels the timeout.
+     */
+    override fun invokeOnTimeout(timeMillis: Long, block: Runnable, context: CoroutineContext): DisposableHandle =
+        scheduleAfter(timeMillis) { block.run() }
+
+    /**
+     * Schedules [action] to run once on the game thread after [timeMillis], rounded up to whole ticks.
+     * Measures elapsed ticks from game-thread scheduling because the task manager can visit a new task
+     * during the same tick. Disposing the handle signals cancellation without mutating a task off-thread.
+     */
+    private fun scheduleAfter(timeMillis: Long, action: () -> Unit): DisposableHandle {
+        if (timeMillis == Long.MAX_VALUE) return NonDisposableHandle
+        val ticks = (timeMillis.coerceAtLeast(1) - 1) / TICK_MILLIS + 1
+        val disposed = AtomicBoolean()
+        gameService.gameExecutor.execute {
+            if (disposed.get()) return@execute
+            val startTick = world.currentTick
+            world.schedule(object : Task(Ints.saturatedCast(ticks)) {
+                override fun onProcess() {
+                    if (disposed.get()) cancel()
+                }
+
+                override fun execute() {
+                    val remaining = ticks - (world.currentTick - startTick)
+                    if (remaining > 0) {
+                        delay = Ints.saturatedCast(remaining)
+                        return
+                    }
+                    cancel()
+                    if (disposed.compareAndSet(false, true)) action()
+                }
+            })
+        }
+        return DisposableHandle { disposed.set(true) }
+    }
+
+    /**
+     * The length of one game tick in milliseconds.
+     */
+    private const val TICK_MILLIS = 600L
 
     /**
      * Schedules a coroutine continuation for execution on the game thread.

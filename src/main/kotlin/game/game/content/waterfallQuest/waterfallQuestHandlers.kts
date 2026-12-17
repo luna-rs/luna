@@ -35,8 +35,9 @@ npc1(Quest.HADLEY) {
 object1(Quest.BOOKCASE) { if (gameObject.position == Quest.bookcase) Quest.searchBookcase(plr) }
 item1(Quest.BOOK) { Quest.readBook(plr) }
 object1(Quest.GOLRIE_CRATE) { if (gameObject.position == Quest.golrieCrate) Quest.searchGolrieCrate(plr) }
+object1(Quest.GOLRIE_DOOR) { Quest.crossGolrieDoor(plr, gameObject, keyed = false) }
 useItem(Quest.GOLRIE_KEY).onObject(Quest.GOLRIE_DOOR) {
-    Quest.unlockGolrieDoor(plr, gameObject)
+    Quest.crossGolrieDoor(plr, gameObject, keyed = true)
 }
 
 object1(Quest.TOMBSTONE) { if (gameObject.position == Quest.tombstone) GlarialsTomb.read(plr) }

@@ -7,9 +7,9 @@ import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.PlayerAppearance.DesignPlayerInterface
 
 /**
- * Inventory starter items.
+ * Inventory starter items for newly created bots.
  */
-val starter = listOf(
+val botStarter = listOf(
     item("Coins", 10_000),
     item("Iron scimitar"),
     item("Shortbow"),
@@ -20,7 +20,9 @@ val starter = listOf(
  * Called when the player logs in for the first time.
  */
 fun firstLogin(plr: Player) {
-    plr.inventory.addAll(starter)
+    if (plr.isBot) {
+        plr.inventory.addAll(botStarter)
+    }
     plr.overlays.open(DesignPlayerInterface())
     plr.firstLogin = false
 }

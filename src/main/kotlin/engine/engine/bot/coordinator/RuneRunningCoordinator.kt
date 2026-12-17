@@ -66,9 +66,10 @@ object RuneRunningCoordinator : BotCoordinator {
     /**
      * Routes are fixed, independent of the player population. Hosts and requests are indexed within each route.
      */
-    private val routes = Altar.entries.flatMap { altar ->
+    private val routes = Altar.entries.flatMap(::routesFor)
+
+    internal fun routesFor(altar: Altar): List<Route> =
         listOf(essence(altar), PURE_ESSENCE).distinct().map { Route(altar, it) }
-    }
 
     /**
      * A host carries a finite number of paid loads. An equipped tiara leaves room for more consecutive trades.

@@ -1,6 +1,8 @@
 package api.bot.script
 
 import api.bot.action.BotJungleCure
+import api.bot.action.BotActionHandler.Companion.WEB_WALK_AREA_RADIUS
+import api.bot.action.food.BotFood
 import api.bot.bank.BankChoice
 import api.bot.bank.BankScope
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
@@ -10,6 +12,7 @@ import api.bot.webwalk.plan.BankAccess
 import api.bot.action.trading.BotMarketplace
 import api.bot.zone.SubZone
 import api.bot.zone.ProductionZones
+import api.bot.zone.ZoneArrival
 import io.luna.game.model.Position
 import api.predef.*
 import com.google.gson.JsonObject
@@ -69,6 +72,11 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     constructor(bot: Bot, data: ZonedBotScriptData) : this(bot, data.duration, data.zones)
 
     companion object {
+
+        /**
+         * How many arrival tiles a bot tries to reach before it walks to the zone's [SubZone.arrival] instead.
+         */
+        const val ARRIVAL_TRIES = 3
 
         /**
          * How many bank trips in a row, each with no work done since the one before, end a script.
@@ -159,9 +167,66 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * Forces the next script cycle to perform a banking trip.
      *
      * Subclasses can set this when the bot should bank before its inventory is full, such as when supplies are low,
-     * required tools are missing, loot should be deposited early, or the current activity cannot continue.
+     * required tools are missing, loot should be deposited early, or the current activity cannot continue. Clearing it
+     * also forgets what the trip was for ([bankFor]).
      */
     protected var forceBanking = false
+        set(value) {
+            field = value
+            if (!value) {
+                tripNeeds.clear()
+                tripForFullInventory = false
+                bankRestockPending = false
+            }
+        }
+
+    /**
+     * What the bank trip that [bankFor] asked for is meant to get, until that trip is made or skipped.
+     */
+    private val tripNeeds = LinkedHashSet<TripNeed>()
+
+    /**
+     * Whether the bank trip under way was started by a full inventory, so that a resumed one is only made if there
+     * is still something to put away.
+     */
+    private var tripForFullInventory = false
+
+    /**
+     * A bank visit has begun processing the inventory. A pause may happen after depositing some or all of it, before
+     * the script's withdrawal hook runs.
+     */
+    private var bankRestockPending = false
+
+    /**
+     * Asks for a bank trip because the bot ran out of [needs], or with none given, of what its [tripKit] says is short.
+     * The trip is only made if the bank holds some of one of them or the bot carries something to put away. Otherwise the
+     * need's fallback runs instead ([onBankCantHelp]), and the bot never walks to the bank to find out. With no needs at
+     * all, as for a full inventory, the trip is made as it always was.
+     */
+    protected fun bankFor(vararg needs: TripNeed) {
+        val kit = tripKit()
+        tripNeeds += if (needs.isEmpty()) kit?.short(bot).orEmpty() else needs.map { kit?.own(it) ?: it }
+        forceBanking = true
+    }
+
+    /**
+     * Forgets what the trip was for that the bot no longer runs short of, as after a pause in which it got some.
+     *
+     * @return `false` if the trip was only for such needs, which leaves no reason to make it.
+     */
+    private fun stillShort(): Boolean {
+        if (bankRestockPending || tripNeeds.isEmpty()) return true
+        tripNeeds.retainAll { it.isShort(bot) }
+        return tripNeeds.isNotEmpty() || tripForFullInventory || bot.inventory.isFull
+    }
+
+    /**
+     * What the bot carries for this work (see [TripKit]): the one list that says what a bank trip is for. Each trip
+     * tops up its [TripNeed.filled] needs after depositing and before [onBankOpen], and a required need the bank can't
+     * give runs [onBankCantHelp]. Asked whenever it is needed, so amounts can follow the free space. `null`, the default,
+     * leaves the script's supplies to [onBankOpen] and makes every trip as before.
+     */
+    protected open fun tripKit(): TripKit? = null
 
     /**
      * Forces the script to deposit the entire inventory whenever a banking trip is performed.
@@ -283,8 +348,17 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             }
             if (!awaitActionSafety()) return true
             bot.log("Starting initial banking.")
-            if (onBankRequested(true)) {
-                if (!awaitActionSafety()) return true
+            val bankRequested = onBankRequested(true)
+            if (!awaitActionSafety()) return true
+            val kit = tripKit()
+            val short = kit?.short(bot).orEmpty()
+            if (bankRequested || short.any { it.filled }) {
+                if (kit != null && short.isNotEmpty() && !bot.inventory.isFull &&
+                    !kit.worthTrip(bot, short, setOfNotNull(zones.firstOrNull()?.entryItem))) {
+                    bot.log("Not going to the bank first: it holds no ${short.joinToString { it.what }}.")
+                    onBankCantHelp(short.first())
+                    return true
+                }
                 if (!handler.banking.travelToBankDepositAll()) {
                     bot.log("Initial banking failed. Could not travel to bank and deposit inventory.")
                     return true
@@ -293,6 +367,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                 bot.log("Initial bank deposit complete. Running initial banking hook.")
                 if (!awaitActionSafety(ActionSafety.NON_COMBAT)) return true
                 BotJungleCure.pack(bot, zones)
+                if (!fetchTripKit()) return true
                 onBankOpen(true)
                 bot.log("Initial banking hook complete.")
             } else {
@@ -308,6 +383,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     }
 
     final override suspend fun run(): Boolean {
+        val passTick = world.currentTick
         if (!isActionSafe()) {
             bot.naturalMicroDelay()
             return false
@@ -380,7 +456,8 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
 
         if (!awaitActionSafety()) return true
         bankIfNeeded()
-        bot.naturalMicroDelay()
+        // Pause only after a pass that finished within one tick; one that walked, clicked or waited already paused.
+        if (world.currentTick == passTick) bot.naturalMicroDelay()
         return false
     }
 
@@ -408,6 +485,21 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         val zone = interruptedBankTrip ?: return
         interruptedBankTrip = null
         if (zone !in zones || zone.entryBlocker(bot) != null) return
+        if (!stillShort()) {
+            bot.log("Dropping the bank trip the pause interrupted: the bot has what it went for. activeZone=$zone")
+            forceBanking = false
+            return
+        }
+        val kit = tripKit()
+        // Only an unstarted, deposit-only trip with a known kit can be discarded. Legacy hooks may restock supplies
+        // that this class has no way to check.
+        if (kit != null && tripForFullInventory && !bankRestockPending && tripNeeds.isEmpty() &&
+            !bot.inventory.isFull && !kit.carriesDeposit(bot, setOfNotNull(zone.entryItem)) &&
+            kit.needs.none { it.isShort(bot) && (it.required || it.banked(bot) > 0) }) {
+            bot.log("Dropping the bank trip the pause interrupted: there is nothing left to put away. activeZone=$zone")
+            forceBanking = false
+            return
+        }
         activeZone = zone
         bot.log("Resuming the bank trip the pause interrupted. activeZone=$zone")
     }
@@ -507,8 +599,33 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * Reaches a work zone after selection, banking or displacement. Activities with native alternative entrances
      * override this rather than duplicating the zone lifecycle or bypassing their entrance on later bank trips.
      */
-    protected open suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess = BankAccess.ALL): Boolean =
-        handler.webWalkTo(zone = zone, bank = bank)
+    protected open suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess = BankAccess.ALL): Boolean {
+        if (bank == BankAccess.COINS && zone in bot.subZones && bot.position.z == zone.arrival.z) {
+            if (bot.bank.isOpen) bot.overlays.closeWindows()
+            return true
+        }
+        if (zone.arrivalSpread > 0) {
+            val focus = arrivalFocus(zone) ?: zone.arrival
+            if (!isActionSafe()) return false
+            val tried = HashSet<Position>()
+            for (attempt in 0 until ARRIVAL_TRIES) {
+                val tile = ZoneArrival.pick(bot, zone, focus, tried) ?: break
+                tried += tile
+                if (handler.webWalkTo(tile, bank = bank, fallback = false)) return true
+                if (!isActionSafe()) return false
+                bot.log("Couldn't reach the arrival tile $tile in $zone. Drawing another.")
+            }
+        }
+        return handler.webWalkTo(zone.arrival, WEB_WALK_AREA_RADIUS, bank = bank)
+    }
+
+    /**
+     * What the bot works at in [zone], such as a target or an object, for a zone whose arrival tile is drawn near the
+     * work ([SubZone.arrivalSpread]). Asked on every arrival, so a different target can be chosen each time.
+     *
+     * @return Where it is, or `null` to arrive near [SubZone.arrival].
+     */
+    protected open suspend fun arrivalFocus(zone: SubZone): Position? = null
 
     /**
      * Obtains the entry item through the ordinary supply flow before travelling to the zone.
@@ -622,6 +739,46 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      */
     open suspend fun onBankOpen(initial: Boolean) {
 
+    }
+
+    /**
+     * Runs instead of a bank trip asked for with [bankFor] when the bank doesn't hold what it was for and the bot has
+     * nothing to put away, and at the bank when it has none of a required [TripNeed] of the [tripKit]. The default does
+     * the need's [TripNeed.fallback]: it ends the script, and for food the brain gets food next the way the bot's kind
+     * does, then resumes the interrupted script (see [BotFood.ranOut]). The trip is already called off when
+     * this runs, so an override that carries on doesn't retry it.
+     *
+     * @param need What the trip was for.
+     */
+    protected open suspend fun onBankCantHelp(need: TripNeed) {
+        if (need.fallback == TripNeed.Fallback.GET_FOOD && remainingDuration() > Duration.ZERO) BotFood.ranOut(this)
+        stop()
+    }
+
+    /**
+     * Tops up the [tripKit] at an open bank. A need the trip was made for counts as required for it.
+     *
+     * @return `false` if a required need couldn't be filled, after running [onBankCantHelp] for it.
+     */
+    private suspend fun fetchTripKit(): Boolean {
+        val kit = tripKit() ?: return true
+        for (need in kit.needs) {
+            if (!need.filled) continue
+            if (!awaitActionSafety(ActionSafety.NON_COMBAT)) return false
+            val filled = need.fetch(bot, handler) { !isPaused() && !isTerminated() }
+            if (isPaused() || isTerminated()) return false
+            if (!filled && (need.required || need in tripNeeds)) {
+                if (need.banked(bot) > 0) {
+                    bankAttemptFailed()
+                    return false
+                }
+                bot.log("The bank has no ${need.what} for this trip.")
+                forceBanking = false
+                onBankCantHelp(need)
+                return false
+            }
+        }
+        return true
     }
 
     /**
@@ -827,6 +984,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     private suspend fun bankIfNeeded() {
         if (!awaitActionSafety()) return
         val activeZone = activeZone ?: return
+        if (!stillShort()) forceBanking = false
         if (!bot.inventory.isFull && !forceBanking) {
             if (!activeZone.isWithinDistance(bot, 64) && bot.walking.isEmpty) {
                 bot.log("Bot is outside active zone after activity cycle. Returning. activeZone=$activeZone")
@@ -844,6 +1002,15 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             return
         }
         if (!isActionSafe() || isTerminated() || isPaused()) return
+        if (!bankRestockPending && tripNeeds.isNotEmpty() && !bot.inventory.isFull &&
+            !(tripKit() ?: TripKit.EMPTY).worthTrip(bot, tripNeeds, setOfNotNull(activeZone.entryItem))) {
+            val need = tripNeeds.first()
+            bot.log("Not going to the bank: it holds no ${tripNeeds.joinToString { it.what }}, and the bot carries " +
+                        "nothing to put away.")
+            forceBanking = false
+            onBankCantHelp(need)
+            return
+        }
         if (!onBankRequested(false)) {
             bot.log(
                 "Banking request aborted by hook. inventoryFull=${bot.inventory.isFull}, " +
@@ -863,6 +1030,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             return
         }
 
+        if (!forceBanking) tripForFullInventory = true
         forceBanking = true
         if (!awaitActionSafety()) return
         val parent = bankParent(activeZone)
@@ -988,6 +1156,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         }
 
         if (!bankActionReady()) return
+        bankRestockPending = true
         if (depositInventoryWhenBanking && !handler.banking.depositInventory(setOfNotNull(activeZone.entryItem))) {
             bot.log("Auto-inventory deposit failed. Will retry banking next cycle. activeZone=$activeZone")
             forceBanking = true
@@ -997,6 +1166,8 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         if (!bankActionReady()) return
         bot.log("Running banking hook. initial=false")
         BotJungleCure.pack(bot, listOfNotNull(activeZone))
+        if (!fetchTripKit()) return
+        if (!bankActionReady()) return
         onBankOpen(false)
         bot.log("Banking hook complete. Returning to active zone. activeZone=$activeZone")
         if (!bankActionReady()) return
@@ -1005,7 +1176,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         leftBank = BankTripMark(bot)
         creditWork()
 
-        // Marketplace work tiles are rejoined before the next activity. Avoid a detour to the arrival anchor.
+        // Marketplace and portable work tiles are rejoined before the next activity by their own handlers.
         if (BotMarketplace.forZone(activeZone) == null && activeZone !in ProductionZones.PORTABLE)
             travelToZone(activeZone, BankAccess.COINS)
     }

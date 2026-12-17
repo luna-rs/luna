@@ -7,6 +7,7 @@ import api.predef.*
 import io.luna.game.model.mob.bot.io.BotInputMessageHandler
 import io.luna.net.msg.GameMessageWriter
 import kotlin.reflect.KClass
+import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -20,9 +21,14 @@ object Suspendable {
 
     /**
      * Suspends until [cond] is `true` or `duration` elapses. Returns `true` if [cond] was satisfied.
+     *
+     * In a bot script whose commands have all been handled, a condition that already holds returns at once
+     * instead of costing a tick.
      */
-    suspend fun waitFor(duration: Duration = 10.seconds, cond: () -> Boolean) =
-        SuspendableCondition(cond).submit(duration.inWholeSeconds.coerceAtLeast(1)).await()
+    suspend fun waitFor(duration: Duration = 10.seconds, cond: () -> Boolean): Boolean {
+        if (coroutineContext[BotCoroutineContext]?.isSettled() == true && cond()) return true
+        return SuspendableCondition(cond).submit(duration.inWholeSeconds.coerceAtLeast(1)).await()
+    }
 
     /**
      * Maybes runs [action] based on [prob]. Returns `true` if the action ran.

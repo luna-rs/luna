@@ -144,6 +144,13 @@ public class GameClient extends Client<GameMessage> {
     }
 
     /**
+     * @return {@code true} if queued input is still waiting for the next input phase.
+     */
+    protected final boolean hasPendingReadMessages() {
+        return !pendingReadMessages.isEmpty();
+    }
+
+    /**
      * Discards queued synthetic game messages while keeping the simulated client open.
      */
     protected final void clearSimulatedReadMessages() {
@@ -421,6 +428,10 @@ public class GameClient extends Client<GameMessage> {
                 bytes -= msg.getSize();
             }
             return msg;
+        }
+
+        synchronized boolean isEmpty() {
+            return messages.isEmpty();
         }
 
         synchronized void clear() {

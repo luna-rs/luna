@@ -9,6 +9,8 @@ import api.predef.strength
 import api.predef.ext.playJingle
 import api.predef.ext.scheduleOnce
 import api.quest.QuestProgress
+import game.obj.doors.DoorPassageAction
+import game.obj.doors.DoorType
 import game.obj.doors.QuestDoors
 import game.obj.entrances.Entrances
 import game.obj.entrances.WaterfallApproach
@@ -79,6 +81,7 @@ object WaterfallQuest {
     private const val REWARD_XP = 13_750.0
     private val reward = listOf(Item(DIAMOND, 2), Item(GOLD_BAR, 2), Item(MITHRIL_SEEDS, 40))
     private val progress = QuestProgress(PersistentVarp.WATERFALL_QUEST, COMPLETE, 1)
+    private val golrieDoorType = DoorType(GOLRIE_DOOR, 1543, null, null, null, 3)
 
     val almera = Position(2522, 3498)
     val hudon = Position(2511, 3484)
@@ -238,13 +241,33 @@ object WaterfallQuest {
         player.isAlive && npc.state == EntityState.ACTIVE && player.z == npc.z &&
             player.position.isWithinDistance(npc.position, distance)
 
-    fun unlockGolrieDoor(player: Player, door: GameObject) {
-        if (door.position != golrieDoor) return
-        val entering = player.y <= door.position.y
-        QuestDoors.cross(player, door) {
-            if (entering && player.inventory.contains(GOLRIE_KEY) && stage(player) in READ_BOOK until COMPLETE) {
-                setFlag(player, OPENED_GOLRIE_DOOR)
-                player.sendMessage("The key fits the gate.")
+    /**
+     * Lets players leave Golrie's room freely and requires each player entering to use their own key.
+     */
+    fun crossGolrieDoor(player: Player, door: GameObject, keyed: Boolean) {
+        if (door.position == golrieDoor && player.actions.first(GolrieCrossing::class.java) == null) {
+            player.submitAction(GolrieCrossing(player, door, keyed))
+        }
+    }
+
+    /**
+     * Keeps the passage blocked while the gate swings open for one player.
+     *
+     * @author lare96
+     */
+    private class GolrieCrossing(player: Player, door: GameObject,
+                                 private val keyed: Boolean) : DoorPassageAction(player, door, golrieDoorType) {
+        override fun checkAccess(entering: Boolean): Boolean {
+            if (!entering) return true
+            if (keyed && mob.inventory.contains(GOLRIE_KEY) && stage(mob) in READ_BOOK until COMPLETE) return true
+            mob.sendMessage("The gate is locked.")
+            return false
+        }
+
+        override fun onPassage(entering: Boolean) {
+            if (entering) {
+                setFlag(mob, OPENED_GOLRIE_DOOR)
+                mob.sendMessage("The key fits the gate.")
             }
         }
     }

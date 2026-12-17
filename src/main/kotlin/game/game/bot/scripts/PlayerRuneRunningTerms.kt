@@ -32,6 +32,11 @@ internal object PlayerRuneRunningTerms {
     )
     private val yes = Regex("""(?:yes+|ye+s*|y|yep+|yeah+|yup+|ya|sure|ok(?:ay)?|alright)[.!]*""")
     private val no = Regex("""(?:no+|n|nope+|nah+|naa+|na|not+)[.!]*""")
+    private val outOfEssence = Regex(
+        """(?:(?:(?:i (?:have|got)|i['’]?ve got) )?no (?:more )?|""" +
+                """(?:(?:i['’]?m|i am) )?(?:all )?out of |(?:i )?ran out of |""" +
+                """(?:i )?don['’]?t have any )(?:noted )?(?:(?:pure|rune) )?ess(?:ence)?(?: left)?[.!]*"""
+    )
 
     fun parse(text: String): Altar? {
         val normalized = BotRequestWords.normalize(text) ?: return null
@@ -49,6 +54,9 @@ internal object PlayerRuneRunningTerms {
         }
     }
 
+    fun isOutOfEssence(text: String): Boolean =
+        BotRequestWords.normalize(text)?.let(outOfEssence::matches) == true
+
     fun quote(altar: Altar, kindness: Double, intelligence: Double, inside: Boolean): Int {
         val range = fees.getValue(altar)
         val savvy = intelligence.coerceIn(0.0, 1.0)
@@ -57,6 +65,8 @@ internal object PlayerRuneRunningTerms {
         val fee = if (inside) base else base * (0.50 + 0.40 * savvy)
         return fee.roundToInt().coerceAtLeast(if (altar == Altar.NATURE) 5_000 else 1)
     }
+
+    fun supplyUnitCredit(fee: Int, guidePrice: Long): Int = guidePrice.coerceIn(1L, fee.toLong()).toInt()
 
     fun inside(altar: Altar, position: Position): Boolean = position in altar.zone.area
 
