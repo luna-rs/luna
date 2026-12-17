@@ -408,7 +408,7 @@ class FishBotScript(
     override suspend fun beforeZoneWork(): Boolean {
         if (powerFishing && !forceBanking && bot.inventory.isFull) {
             if (handleFullInventory()) return true
-            bankForSpace()
+            bankToUnload()
         }
         if (reserveCatchTarget > 0) {
             val catches = selectedTool.fish.asSequence().map { it.id }.toSet()

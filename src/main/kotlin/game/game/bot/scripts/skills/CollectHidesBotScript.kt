@@ -111,7 +111,7 @@ class CollectHidesBotScript(bot: Bot, duration: Duration, zones: MutableList<Sub
     override suspend fun onAssignFocus(newFocus: Npc): Boolean {
         if (bot.inventory.isFull) {
             // Bank before attacking another cow. A fight started now cancels the walk out of the field.
-            bankForSpace()
+            bankToUnload()
             return false
         }
         return super.onAssignFocus(newFocus)
@@ -125,7 +125,7 @@ class CollectHidesBotScript(bot: Bot, duration: Duration, zones: MutableList<Sub
     }
 
     override suspend fun beforeZoneWork(): Boolean {
-        if (stockTarget != null && goalReached()) bankForSpace()
+        if (stockTarget != null && goalReached()) bankToUnload()
         return super.beforeZoneWork()
     }
 

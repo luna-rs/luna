@@ -120,7 +120,7 @@ class HerbGatheringScript(
     override suspend fun onAssignFocus(newFocus: Npc): Boolean {
         val targetReached = bot.totalItemAmount(herb.id) >= IdentifyHerbBotScript.herbTarget(bot)
         if (bot.inventory.isFull || targetReached) {
-            if (targetReached) bankForSpace()
+            if (targetReached) bankToUnload()
             return false
         }
         return super.onAssignFocus(newFocus)

@@ -374,7 +374,7 @@ class TelegrabBotScript(bot: Bot, val itemId: Int, val profit: Boolean, duration
             return true
         }
         if (outputStock() >= collectionGoal()) {
-            if (herbloreContinuation) bankForSpace() else stop()
+            if (herbloreContinuation) bankToUnload() else stop()
             return true
         }
         if (bot.inWilderness() && !wildernessSafe()) {

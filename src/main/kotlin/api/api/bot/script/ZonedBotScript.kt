@@ -211,7 +211,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * Sends the bot to the bank to make room or to put away what it gathered, as when the inventory is full or the
      * bot has collected all it wanted. Unlike [bankFor] the trip is always made, as it was before the kit.
      */
-    protected fun bankForSpace() {
+    protected fun bankToUnload() {
         trip.forSpace()
     }
 
