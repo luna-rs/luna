@@ -1024,7 +1024,7 @@ open class NpcCombatScript(bot: Bot,
     /**
      * Gets what the trip may have to buy before the kit is topped up: a later boss visit's supplies, cannon hardware
      * and cannonballs, and a staff and runes for magic. Buying leaves the bank, and the bot puts its inventory away
-     * when it comes back.
+     * when it comes back. Then records what the settled loadout uses up ([recordSupplies]).
      */
     override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         val boss = bossTarget
@@ -1058,7 +1058,22 @@ open class NpcCombatScript(bot: Bot,
             if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) { stop(); return false }
             handler.banking.clickBankingMode(false)
         }
+        loadout?.let(::recordSupplies)
         return true
+    }
+
+    /**
+     * Records the runes of 28 casts and 100 rounds of ranged ammunition as supplies to trade for, and the rounds as
+     * training supplies when the bot trains. Before the kit is topped up, so a visit that ends at the bank for a
+     * missing supply still records them.
+     */
+    private fun recordSupplies(selected: CombatLoadout) {
+        BotTradeIntentions.recordSupplies(bot,
+            selected.runes.map { (id, amount) -> Item(id, amount * 28) }, stockTarget = 1_000)
+        val ammo = selected.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED } ?: return
+        val rounds = listOf(Item(ammo, 100))
+        BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 1_000)
+        if (trainingGoal != null) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
     }
 
     override suspend fun onBankOpen(initial: Boolean) {
@@ -1073,8 +1088,6 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
-        BotTradeIntentions.recordSupplies(bot,
-            selected.runes.map { (id, amount) -> Item(id, amount * 28) }, stockTarget = 1_000)
         if (slayerTask == SlayerTaskType.ZYGOMITE && !collectFungicide()) {
             stop()
             return
@@ -1111,9 +1124,6 @@ open class NpcCombatScript(bot: Bot,
             return
         }
         if (ammo != null) {
-            val rounds = listOf(Item(ammo, 100))
-            BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 1_000)
-            if (trainingGoal != null) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
             val carried = bot.equipment.computeAmountForId(ammo) + bot.inventory.computeAmountForId(ammo)
             val missing = AMMO_STOCK - carried
             if (missing > 0 && ammo in bot.bank) handler.banking.withdraw(Item(ammo, missing))
