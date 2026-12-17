@@ -7,6 +7,7 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.item.ItemContainer
 import io.luna.game.model.item.RefreshListener
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.overlay.AbstractOverlay
 import io.luna.game.model.mob.overlay.InventoryOverlayInterface
 import io.luna.game.persistence.PlayerData
@@ -80,6 +81,8 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
     private var nativeValidation: (() -> Boolean)? = null
     private var nativeSettlement: (() -> Unit)? = null
     private var nativeSnapshot: ((PlayerData) -> Unit)? = null
+    private var noteExchange: TradeNoteExchange? = null
+    internal val displayedItems: Iterable<Item?> get() = noteExchange?.displayedItems ?: items
     internal var keepOpenOnRejection = false
         private set
     private var declineObserver: ((Player) -> Unit)? = null
@@ -131,6 +134,28 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
         nativeSnapshot?.invoke(snapshot)
     }
 
+    internal fun offerNoteExchange(bot: Bot, exchange: TradeNoteExchange): Boolean {
+        if (bot.overlays[OfferTradeInterface::class] !== this || other.isBot || items.size() != 0 ||
+            noteExchange != null) return false
+        noteExchange = exchange
+        resetAccept(bot)
+        bot.queue(WidgetItemsMessageWriter(3415, exchange.displayedItems))
+        other.queue(WidgetItemsMessageWriter(3416, exchange.displayedItems))
+        updateTotalValue(bot)
+        return true
+    }
+
+    internal fun itemsForDelivery(against: OfferTradeInterface): Iterable<Item?>? {
+        val exchange = against.noteExchange ?: return displayedItems
+        return exchange.remainingPayment(items)
+    }
+
+    internal fun fitsIn(recipient: Player, against: OfferTradeInterface): Boolean {
+        if (noteExchange == null && against.noteExchange == null) return recipient.inventory.hasSpaceForAll(items)
+        val delivered = itemsForDelivery(against) ?: return false
+        return recipient.inventory.afterReceiving(delivered) != null
+    }
+
     /**
      * Settles exactly once, clearing captured state before calling its owner.
      */
@@ -172,6 +197,7 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
         if (!completed) {
             nativeValidation = null
             nativeSettlement = null
+            noteExchange = null
             declineObserver = null
             plr.tradingWith = -1
 
@@ -206,7 +232,7 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
      * @param amount The quantity to offer, or `-1` for all available.
      */
     fun add(plr: Player, index: Int, amount: Int) {
-        if (plr.isEventBot || other.isEventBot) return
+        if (plr.isEventBot || other.isEventBot || noteExchange != null) return
         val inv = plr.inventory
         val item = inv.get(index) ?: return
 
@@ -267,13 +293,12 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
             return
         }
 
-        if (!other.inventory.hasSpaceForAll(items)) {
+        if ((keepOpenOnRejection && !nativeTradeAllowed()) ||
+            (otherOffer.keepOpenOnRejection && !otherOffer.nativeTradeAllowed())) return
+        if (!fitsIn(other, otherOffer)) {
             plr.sendMessage("${other.username} does not have enough inventory space for your items.")
             return
         }
-        if ((keepOpenOnRejection && !nativeTradeAllowed()) ||
-            (otherOffer.keepOpenOnRejection && !otherOffer.nativeTradeAllowed())) return
-
         if (otherOffer.accepted) {
             completed = true
             otherOffer.completed = true
@@ -342,10 +367,8 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
      * @param plr The player whose offer value is being calculated.
      */
     private fun updateTotalValue(plr: Player) {
-        val text = if (items.size() == 0) "Current value ~ 0" else {
-            val value = items.filterNotNull().sumOf { world.economy.getTotalPrice(it) }
-            "Current value ~ ${NumberUtils.formatPrice(value)}"
-        }
+        val value = displayedItems.filterNotNull().sumOf { world.economy.getTotalPrice(it) }
+        val text = "Current value ~ ${NumberUtils.formatPrice(value)}"
         plr.sendText(text, 3419)
         other.sendText(text, 3418)
     }
