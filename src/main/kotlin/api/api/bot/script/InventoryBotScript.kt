@@ -1,5 +1,6 @@
 package api.bot.script
 
+import api.bot.bank.Supplies
 import api.bot.bank.TripKit
 import api.bot.bank.Supply
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
@@ -430,8 +431,7 @@ abstract class InventoryBotScript(
      * whether a trip is worth making, and keeps the tools from counting as something to put away.
      */
     override fun tripKit(): TripKit? = if (!restocksSameMaterials) null else
-        TripKit(withdraw.map { Supply.Items(it.id, fill = it.amount, least = 1, filled = false) },
-            coversRestock = true)
+        TripKit(withdraw.map { Supplies.item(it.id, fill = it.amount, filled = false) }, coversRestock = true)
 
     /**
      * The bank holds none of a material that ran out, and there is nothing to put away. At the bank this session would
