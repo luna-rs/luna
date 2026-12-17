@@ -36,6 +36,13 @@ internal object PlayerRuneRunning : BotChatHandler {
     override fun handle(message: BotChatMessage): Boolean {
         val player = message.speaker
         if (player.isBot) return false
+        if (PlayerRuneRunningTerms.isOutOfEssence(message.text)) {
+            var ended = false
+            for (script in byBot.values) {
+                if (script.player === player && script.endFromChat(atAltarOnly = true)) ended = true
+            }
+            return ended
+        }
         val altar = PlayerRuneRunningTerms.parse(message.text) ?: return false
         val market = BotMarketplace.entries.firstOrNull { it.contains(player.position) } ?: return false
         if (!BotDirectedNotices.acceptsTradingRequests(player)) {

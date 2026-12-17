@@ -57,13 +57,14 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
     private val inside = accessItem != null
     private val fee = bot.personality.let { PlayerRuneRunningTerms.quote(altar, it.kindness, it.intelligence, inside) }
     private val essenceName get() = itemDef(supplies.essenceId).name.lowercase()
-    private val supplyRequest get() = "You'll have to supply my essence. Bring at least $BATCH noted $essenceName."
+    private val supplyRequest get() = "Bring at least $BATCH noted $essenceName per run."
     private var noteCredit = 0
     private var waitingForReply = false
     private var addedAsFriend = false
     private var answer: Boolean? = null
     private var arrived = false
     private var met = false
+    private var playerEnded = false
     private var trading = false
     private var removalNotified = false
     private var routeRetryNotified = false
@@ -154,39 +155,11 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
             }
         }
 
-        trading = true
-        try {
-            if (!waitFor(10.minutes) { shouldEnd() || readyToTrade() }) {
-                if (!shouldEnd()) sendUpdate("We couldn't meet for the trade. I'm heading off.")
-                return true
-            }
-            if (shouldEnd()) return true
-            val stage = BotTradeRequestStage(bot, player).sendAndAwaitPlayer(TRADE_RESPONSE_SECONDS, ::sendTradeTerms) {
-                !shouldEnd() && canTradeHere()
-            }
-            if (stage == null) {
-                if (!shouldEnd()) sendUpdate("The trade request closed. I'm heading off.")
-                return true
-            }
-
-            if (playerSuppliesEssence) {
-                BotDirectedNotices.white(bot, player,
-                    "I don't have any more $essenceName. Please offer $essenceName along with your payment.")
-            }
-            val credit = noteCredit.takeIf { playerSuppliesEssence }
-            val paid = RuneRunningTrade.deliver(bot, player, stage, Item(supplies.essenceId, BATCH), Item(COINS, fee), credit) {
-                !shouldEnd() && canTradeHere()
-            }
-            if (!paid) {
-                if (!shouldEnd()) sendUpdate("The delivery trade ended. I'm heading off.")
-                return true
-            }
-        } finally {
-            trading = false
-            closeTrade()
+        if (playerSuppliesEssence) {
+            tradePlayerSuppliedLoads()
+            return true
         }
-        if (shouldEnd()) return true
-        if (playerSuppliesEssence) return true
+        if (!tradeLoad() || shouldEnd()) return true
         if (supplies.nextLoad()) return false
         if (shouldEnd()) return true
         playerSuppliesEssence = true
@@ -195,12 +168,65 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         return false
     }
 
+    private suspend fun tradePlayerSuppliedLoads() {
+        var firstLoad = true
+        var waitForPlayerRequest = false
+        while (!shouldEnd()) {
+            val paid = tradeLoad { !waitForPlayerRequest && (firstLoad || hasSuppliesForNextTrade()) }
+            if (!met || shouldEnd()) return
+            firstLoad = false
+            waitForPlayerRequest = !paid
+        }
+    }
+
+    private suspend fun tradeLoad(shouldRequest: () -> Boolean = { true }): Boolean {
+        trading = true
+        try {
+            if (!waitForTrade(shouldRequest)) return false
+            val stage = BotTradeRequestStage(bot, player).sendAndAwaitPlayer(TRADE_RESPONSE_SECONDS, ::sendTradeTerms) {
+                !shouldEnd() && canTradeHere()
+            }
+            val credit = noteCredit.takeIf { playerSuppliesEssence }
+            val paid = stage != null && RuneRunningTrade.deliver(bot, player, stage,
+                Item(supplies.essenceId, BATCH), Item(COINS, fee), credit) {
+                    !shouldEnd() && canTradeHere()
+                }
+            if (!paid && !shouldEnd()) {
+                sendUpdate(when {
+                    playerSuppliesEssence -> "Trade me when you're ready for another load."
+                    stage == null -> "The trade request closed. I'm heading off."
+                    else -> "The delivery trade ended. I'm heading off."
+                })
+            }
+            return paid
+        } finally {
+            trading = false
+            closeTrade()
+        }
+    }
+
+    private suspend fun waitForTrade(shouldRequest: () -> Boolean): Boolean {
+        do {
+            if (waitFor(10.minutes) { shouldEnd() || readyToTrade(shouldRequest) }) return !shouldEnd()
+        } while (playerSuppliesEssence && met)
+        if (!shouldEnd()) sendUpdate("We couldn't meet for the trade. I'm heading off.")
+        return false
+    }
+
+    private fun hasSuppliesForNextTrade(): Boolean {
+        val noteId = itemDef(supplies.essenceId).notedId.orElse(-1)
+        val inventory = player.inventory
+        return noteId >= 0 && inventory.computeAmountForId(noteId) >= BATCH &&
+                inventory.capacity() - inventory.size() >= BATCH
+    }
+
     private fun setNoteCredit() {
         noteCredit = PlayerRuneRunningTerms.supplyUnitCredit(fee, bot.world.economy.getPrice(supplies.essenceId))
     }
 
-    private fun readyToTrade(): Boolean =
+    private fun readyToTrade(shouldRequest: () -> Boolean): Boolean =
         canTradeHere() && (bot.overlays[OfferTradeInterface::class]?.other === player ||
+            (player.tradingWith == bot.index || shouldRequest()) &&
             bot.canStartTrade() && player.canStartTrade() && standApart(::atMeetingSpot))
 
     private fun sendTradeTerms(awaitingReply: Boolean) {
@@ -227,7 +253,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
     private fun sendQuote(): Boolean {
         val greeting = GREETINGS.random()
         val quote = if (playerSuppliesEssence) {
-            "$greeting, I can do one $altarName run. $supplyRequest $suppliedTerms"
+            "$greeting, I can run $altarName for you. $supplyRequest $suppliedTerms " +
+                    "Say 'no more essence' when you're done."
         } else "$greeting, $altarName altar runs for $fee gp each."
         if (!privateMessage(quote)) return false
         waitingForReply = true
@@ -276,7 +303,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
     }
 
     fun shouldEnd(): Boolean {
-        if (!BotDirectedNotices.canContact(bot, player) || !BotDirectedNotices.acceptsTradingRequests(player) ||
+        if (playerEnded || !BotDirectedNotices.canContact(bot, player) || !BotDirectedNotices.acceptsTradingRequests(player) ||
             !player.isAlive || bot.combatLevel >= PlayerRuneRunning.COMBAT_LIMIT || !bot.isAlive || bot.combat.inCombat()) return true
         if (addedAsFriend && !isFriend()) {
             if (!removalNotified) {
@@ -294,7 +321,15 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
     }
 
     fun reply(text: String) {
+        if (PlayerRuneRunningTerms.isOutOfEssence(text) && endFromChat(atAltarOnly = false)) return
         if (waitingForReply && answer == null && !shouldEnd()) answer = PlayerRuneRunningTerms.answer(text)
+    }
+
+    fun endFromChat(atAltarOnly: Boolean): Boolean {
+        if (answer != true || playerEnded || (atAltarOnly && !playerAtAltar())) return false
+        playerEnded = true
+        sendUpdate("Got it. I'm heading off.")
+        return true
     }
 
     fun allowsTradeWith(other: Player): Boolean = trading && player === other && !shouldEnd() && canTradeHere()
