@@ -1143,24 +1143,6 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return
         }
-        if (bossTarget == BossTarget.KBD && !bot.status.isAntiPoison() &&
-            BossReadiness.poisonCures.none { bot.inventory.contains(it) }) {
-            val cure = BossReadiness.poisonCures.firstOrNull { bot.bank.contains(it) }
-            if (cure == null || !handler.banking.withdraw(Item(cure)) || !bot.inventory.contains(cure)) {
-                stop()
-                return
-            }
-        }
-        if (queenTrip) {
-            for ((id, amount) in KalphiteQueenTrip.supplies) {
-                val missing = (amount - bot.inventory.computeAmountForId(id)).coerceAtLeast(0)
-                if (missing > 0 && (!handler.banking.withdraw(Item(id, missing)) || bot.inventory.computeAmountForId(id) < amount)) {
-                    bot.preferences.addWantedItem(id, amount)
-                    stop()
-                    return
-                }
-            }
-        }
         val foodTarget = bossTarget
         if (ownedCombatSuppliesOnly) {
             if (!withdrawBoundedFood()) { stop(); return }
@@ -2081,16 +2063,18 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
-     * The trip's own supplies ([BotCombatKit]) are topped up at each trip. Ranged ammunition, the selected spell's runes
-     * and a slayer antipoison stay in the inventory at the bank instead of being put away and taken out again, and
-     * [onBankOpen] still withdraws them. When the bank holds none the bot leaves the camp all the same and gives up at
-     * the bank, as it always has: stopping where it fights would leave it there. The kit is never the whole restock,
+     * The trip's own supplies ([BotCombatKit]) are topped up at each trip. Ranged ammunition, the selected spell's
+     * runes and a slayer antipoison stay in the inventory at the bank instead of being put away and taken out again,
+     * and [onBankOpen] still withdraws them. When the bank holds none the bot leaves the camp all the same and gives up
+     * at the bank, as it always has: stopping where it fights would leave it there. The kit is never the whole restock,
      * since [onBankOpen] also takes the weapon and food.
      */
     override fun tripKit(): TripKit? {
-        val supplies = BotCombatKit.fixed(bot, shield = dragonTrip, tools = travelTools(bot, originalZones).map { it.id },
+        val supplies = BotCombatKit.fixed(bot, shield = dragonTrip,
+            tools = travelTools(bot, originalZones).map { it.id },
             slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining,
-            gear = (requiredSlayerGear + requiredCampGear).values) +
+            gear = (requiredSlayerGear + requiredCampGear).values,
+            kbdCure = bossTarget == BossTarget.KBD && !bot.status.isAntiPoison(), queen = queenTrip) +
             listOfNotNull(ammoSupply(), antipoisonSupply()) + runeSupplies()
         return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
     }
