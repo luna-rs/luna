@@ -69,16 +69,21 @@ object Supplies {
 
     /**
      * An item, any of [ids] counting, topped up to [fill] at each trip.
+     *
+     * @param worn Whether one the bot wears counts (see [Supply.Items.worn]).
      */
     fun item(ids: Collection<Int>, fill: Int = 1, least: Int = 1, required: Boolean = true,
-             whenNone: WhenNone = WhenNone.Stop): Supply =
-        Supply.Items(ids.toSet(), fill, least, required, Mode.MANAGED, whenNone)
+             whenNone: WhenNone = WhenNone.Stop, worn: Boolean = true): Supply =
+        Supply.Items(ids.toSet(), fill, least, required, Mode.MANAGED, whenNone, worn)
 
     /**
      * An item, topped up to [fill] at each trip.
+     *
+     * @param worn Whether one the bot wears counts (see [Supply.Items.worn]).
      */
     fun item(id: Int, fill: Int = 1, least: Int = 1, required: Boolean = true,
-             whenNone: WhenNone = WhenNone.Stop): Supply = item(setOf(id), fill, least, required, whenNone)
+             whenNone: WhenNone = WhenNone.Stop, worn: Boolean = true): Supply =
+        item(setOf(id), fill, least, required, whenNone, worn)
 
     /**
      * An item, any of [ids] counting, that the script withdraws itself and the bot keeps at the bank up to [fill].

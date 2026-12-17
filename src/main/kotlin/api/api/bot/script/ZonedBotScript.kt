@@ -762,9 +762,9 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     /**
      * Runs instead of a bank trip asked for with [bankFor] when the bank doesn't hold what it was for and the bot has
      * nothing to put away, and at the bank when it has none of a required [Supply] of the [tripKit]. The default does
-     * the supply's [Supply.whenNone]: it ends the script, and for food the brain gets food next the way the bot's kind
-     * does, then resumes the interrupted script (see [BotFood.ranOut]). The trip is already called off when
-     * this runs, so an override that carries on doesn't retry it.
+     * the supply's [Supply.whenNone]: it ends the script, for food the brain gets food next the way the bot's kind
+     * does, then resumes the interrupted script (see [BotFood.ranOut]), and for [Supply.WhenNone.Want] the bot wants
+     * the item. The trip is already called off when this runs, so an override that carries on doesn't retry it.
      *
      * @param supply What the trip was for.
      */
@@ -775,6 +775,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                 return
             }
             Supply.WhenNone.GetFood -> if (remainingDuration() > Duration.ZERO) BotFood.ranOut(this)
+            is Supply.WhenNone.Want -> bot.preferences.addWantedItem(supply.ids.first(), none.amount)
             Supply.WhenNone.Stop -> {}
         }
         stop()

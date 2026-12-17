@@ -82,6 +82,12 @@ sealed class Supply(val what: String,
         data object GetFood : WhenNone
 
         /**
+         * Ends the script and has the bot want to own [amount] of the supply's first item, so that it gets some
+         * elsewhere before it comes back to this work.
+         */
+        data class Want(val amount: Int) : WhenNone
+
+        /**
          * Runs [block] instead, such as buying it somewhere. The trip is already called off when it runs, so it must
          * stop the script, pause it for another, or get the item: otherwise the script asks for the same trip again.
          */
@@ -181,16 +187,22 @@ sealed class Supply(val what: String,
 
     /**
      * An item, any of [ids] counting, as the forms of a tool do.
+     *
+     * @property worn Whether one the bot wears counts. Off for a tool it must carry in its inventory, as when the gear
+     * it wears may change.
      */
     class Items(override val ids: Set<Int>,
                 fill: Int = 1,
                 least: Int = 1,
                 required: Boolean = true,
                 mode: Mode = Mode.MANAGED,
-                whenNone: WhenNone = WhenNone.Stop) :
+                whenNone: WhenNone = WhenNone.Stop,
+                val worn: Boolean = true) :
         Supply(itemName(ids.first()), least, fill, required, mode, whenNone) {
 
-        override fun carried(bot: Bot) = ids.sumOf { bot.inventory.computeAmountForId(it) + bot.equipment.computeAmountForId(it) }
+        override fun carried(bot: Bot) = ids.sumOf {
+            bot.inventory.computeAmountForId(it) + if (worn) bot.equipment.computeAmountForId(it) else 0
+        }
 
         override fun banked(bot: Bot) = ids.sumOf { bot.bank.computeAmountForId(it) }
 
