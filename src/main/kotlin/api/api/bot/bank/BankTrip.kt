@@ -1,5 +1,6 @@
 package api.bot.bank
 
+import api.bot.Suspendable.naturalMicroDelay
 import api.bot.action.BotActionHandler
 import api.bot.action.BotJungleCure
 import api.bot.script.BotScript.ActionSafety
@@ -343,8 +344,9 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     /**
      * The first trip of a session, before the bot has chosen a zone to work in. It is made when the script asks for one
      * or a required supply that the kit tops up is short, and only if the bank can help, at the nearest bank. It keeps
-     * the kit and the entry items of the candidate zones, as a later trip keeps the active zone's, and it ends as a
-     * later trip ends: the trip asked for is done, and the counts start from it.
+     * the kit and the entry items of the candidate zones, as a later trip keeps the active zone's. An attempt that fails
+     * outright is made again, and [MAX_FAILED_BANK_ATTEMPTS] in a row end the script, as for a later trip. A first trip
+     * that is made ends as a later trip ends: the trip asked for is done, and the counts start from it.
      *
      * @param zones The candidate zones.
      * @return `false` if the script ends here.
@@ -365,17 +367,26 @@ class BankTrip(private val bot: Bot, private val script: Script) {
             script.onBankCantHelp(short.first())
             return false
         }
-        val keeps = kit?.supplies.orEmpty().any { it.kept } || keep.any { it in bot.inventory }
-        val deposited = if (!keeps) handler.banking.travelToBankDepositAll()
-            else handler.banking.travelToBankOpen() && inventory.deposit(script::kit, keep)
-        if (!deposited) {
-            bot.log("Initial banking failed. Could not travel to bank and deposit inventory.")
-            return false
-        }
+        while (true) {
+            val keeps = kit?.supplies.orEmpty().any { it.kept } || keep.any { it in bot.inventory }
+            val deposited = if (!keeps) handler.banking.travelToBankDepositAll()
+                else handler.banking.travelToBankOpen() && inventory.deposit(script::kit, keep)
+            if (!deposited) {
+                bot.log("Initial banking failed. Could not travel to bank and deposit inventory.")
+                if (!script.going) return false
+                failed(null)
+                if (!tryAgain()) return false
+                continue
+            }
 
-        bot.log("Initial bank deposit complete. Running initial banking hook.")
-        if (!script.awaitSafe(ActionSafety.NON_COMBAT)) return false
-        if (!topUp(true, zones, null)) return false
+            bot.log("Initial bank deposit complete. Running initial banking hook.")
+            if (!script.awaitSafe(ActionSafety.NON_COMBAT)) return false
+            when (topUp(true, zones, null)) {
+                Visit.DONE -> break
+                Visit.FAILED -> if (!tryAgain()) return false
+                Visit.ENDED -> return false
+            }
+        }
         bot.log("Initial banking hook complete.")
         made()
         return true
@@ -456,7 +467,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         }
         if (!ready()) return Pass.NotMade
         bot.log("Running banking hook. initial=false")
-        if (!topUp(false, listOf(zone), zone)) return Pass.NotMade
+        if (topUp(false, listOf(zone), zone) != Visit.DONE) return Pass.NotMade
         bot.log("Banking hook complete. Returning to active zone. activeZone=$zone")
         if (!ready()) return Pass.NotMade
         made()
@@ -483,7 +494,39 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         return true
     }
 
+    /**
+     * Waits before a first trip's next attempt, as the passes of a later trip wait between attempts.
+     *
+     * @return `false` if the script can't go on, or the last attempts failed too often ([failed]).
+     */
+    private suspend fun tryAgain(): Boolean {
+        if (!script.going || failedAttempts >= MAX_FAILED_BANK_ATTEMPTS) return false
+        bot.naturalMicroDelay()
+        return script.awaitSafe()
+    }
+
     // The steps at the bank.
+
+    /**
+     * How a visit to the open bank went ([topUp]).
+     */
+    private enum class Visit {
+
+        /**
+         * The visit is over: the script's step ended it, or the bank hook ran.
+         */
+        DONE,
+
+        /**
+         * The bank holds a supply that the bot couldn't withdraw, counted as a failed attempt.
+         */
+        FAILED,
+
+        /**
+         * The visit stops short: the script was paused or stopped, the bot must wait for peace, or the bank can't help.
+         */
+        ENDED
+    }
 
     /**
      * Forgets the supplies the bot no longer runs short of, as after a pause in which it got some, then says whether
@@ -511,38 +554,37 @@ class BankTrip(private val bot: Bot, private val script: Script) {
      *
      * @param jungle Where the bot is about to work, for the jungle cure.
      * @param zone The zone the bot works in, for the log, or `null` before it has one.
-     * @return `false` if the visit ends before the bank hook.
      */
-    private suspend fun topUp(initial: Boolean, jungle: Collection<SubZone>, zone: SubZone?): Boolean {
-        if (!script.beforeKitTopUp(initial)) return true
+    private suspend fun topUp(initial: Boolean, jungle: Collection<SubZone>, zone: SubZone?): Visit {
+        if (!script.beforeKitTopUp(initial)) return Visit.DONE
         BotJungleCure.pack(bot, jungle)
-        if (!fetchKit(zone)) return false
-        if (!initial && !ready()) return false
+        val fetched = fetchKit(zone)
+        if (fetched != Visit.DONE) return fetched
+        // The first trip has no later pass to come back on, so it waits for peace where a later trip waits for a pass.
+        if (if (initial) !script.awaitSafe(ActionSafety.NON_COMBAT) else !ready()) return Visit.ENDED
         script.onBankOpen(initial)
-        return true
+        return Visit.DONE
     }
 
     /**
-     * Tops up the kit at an open bank ([BankInventory.fetch]).
-     *
-     * @return `false` if the bot can't go on with this trip, after running [Script.onBankCantHelp] for a supply the bank
-     * has none of.
+     * Tops up the kit at an open bank ([BankInventory.fetch]). For a supply the bank has none of, it runs
+     * [Script.onBankCantHelp].
      */
-    private suspend fun fetchKit(zone: SubZone?): Boolean {
-        val kit = script.kit() ?: return true
+    private suspend fun fetchKit(zone: SubZone?): Visit {
+        val kit = script.kit() ?: return Visit.DONE
         val fetched = inventory.fetch(kit, supplies, safe = { script.awaitSafe(ActionSafety.NON_COMBAT) },
             allowed = { script.going })
         return when (fetched) {
-            BankInventory.Fetched.Done -> true
-            BankInventory.Fetched.Interrupted -> false
+            BankInventory.Fetched.Done -> Visit.DONE
+            BankInventory.Fetched.Interrupted -> Visit.ENDED
             BankInventory.Fetched.BankFailed -> {
                 failed(zone)
-                false
+                Visit.FAILED
             }
             is BankInventory.Fetched.CantHelp -> {
                 clear()
                 script.onBankCantHelp(fetched.supply)
-                false
+                Visit.ENDED
             }
         }
     }
