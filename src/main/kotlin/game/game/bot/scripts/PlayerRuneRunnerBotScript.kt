@@ -123,7 +123,11 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         }
 
         val meetingSpot = if (inside) "inside" else "outside"
-        sendUpdate("Deal. Meet me $meetingSpot the $altarName altar.")
+        if (playerSuppliesEssence) {
+            sendUpdate("Deal. Meet $meetingSpot $altarName altar. $BATCH notes + $suppliedPayment gp.")
+        } else {
+            sendUpdate("Deal. Meet me $meetingSpot the $altarName altar.")
+        }
 
         if (supplies.prepare(accessItem, loadEssence = !playerSuppliesEssence) { !shouldEnd() }) return false
         if (!shouldEnd()) sendUpdate("I couldn't get my supplies ready. The run is off.")
@@ -139,7 +143,11 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         if (shouldEnd()) return true
         if (!arrived) {
             arrived = true
-            sendUpdate("I'm here at the $altarName altar.")
+            if (playerSuppliesEssence) {
+                sendUpdate("Here. $BATCH loose. I keep extras: -$noteCredit gp ea, min 1 gp.")
+            } else {
+                sendUpdate("I'm here at the $altarName altar.")
+            }
         }
 
         trading = true
@@ -192,7 +200,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
             bot.canStartTrade() && player.canStartTrade() && standApart(::atMeetingSpot))
 
     private fun sendTradeTerms(awaitingReply: Boolean) {
-        val terms = if (playerSuppliesEssence) suppliedTerms else "$BATCH $essenceName for $fee gp."
+        if (playerSuppliesEssence) return
+        val terms = "$BATCH $essenceName for $fee gp."
         sendUpdate(if (awaitingReply) "$terms I'll wait $TRADE_RESPONSE_SECONDS seconds." else terms)
     }
 
@@ -222,12 +231,12 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         return true
     }
 
+    private val suppliedPayment: Int
+        get() = RuneRunningTrade.feeAfterEssence(fee, noteCredit, BATCH.toLong())
+
     private val suppliedTerms: String
-        get() {
-            val payment = RuneRunningTrade.feeAfterEssence(fee, noteCredit, BATCH.toLong())
-            return "With $BATCH notes it's $payment gp. Extra notes take $noteCredit gp each off the fee, down to 1 gp. " +
-                "I'll give you $BATCH loose essence and keep any extra notes."
-        }
+        get() = "With $BATCH notes it's $suppliedPayment gp. Extra notes take $noteCredit gp each off the fee, down to 1 gp. " +
+            "I'll give you $BATCH loose essence and keep any extra notes."
 
     private fun expireOffer() {
         waitingForReply = false
