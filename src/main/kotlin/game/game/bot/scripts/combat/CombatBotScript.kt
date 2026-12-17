@@ -1218,7 +1218,8 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
             it.isWithinDistance(bot, 10) &&
                     (handler.loot.isRecoveryOrSeasonalLoot(it) ||
                             Food.ID_TO_FOOD[it.id]?.let { food -> !afterVictory || food.heal > 0 } == true ||
-                            (if (npcFight) handler.loot.isPriorityNpcDrop(it) else it.id == Currency.COINS.id) ||
+                            (if (npcFight) handler.loot.isPriorityNpcDrop(it, includePublic = true)
+                             else it.id == Currency.COINS.id) ||
                             Potion.DOSE_TO_POTION.containsKey(it.id) ||
                             handler.loot.value(it) > BotLootActionHandler.VALUABLE_LOOT_VALUE)
         }

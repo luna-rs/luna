@@ -1773,9 +1773,15 @@ open class NpcCombatScript(bot: Bot,
         return handler.loot.isRecoveryOrSeasonalLoot(item) ||
             (slayerTask == SlayerTaskType.SHADE && item.id in ShadeRewards.remains) ||
             TreasureTrailBotScript.wantsClue(bot, item.id) || ChampionsChallengeBotScript.wantsScroll(bot, item.id) ||
-            (item.npcLootRecipient === bot && (!item.def().isStackable || item.id in ALL_LOOT_ITEMS.value ||
-                handler.loot.value(item) > BotLootActionHandler.VALUABLE_LOOT_VALUE))
+            ((item.npcLootRecipient === bot || handler.loot.isNearbyPublicNpcDrop(item)) &&
+                (!item.def().isStackable || item.id in ALL_LOOT_ITEMS.value))
     }
+
+    /**
+     * Applies the activity's post-fight item filters to private and nearby public monster drops.
+     */
+    protected fun eligibleCombatLoot(item: GroundItem): Boolean =
+        handler.loot.isPriorityNpcDrop(item, includePublic = true) || isLoot(item)
 
     /**
      * Lets resource-gathering combat sessions retain bones while ordinary combat keeps its prayer-training behavior.
@@ -1796,15 +1802,14 @@ open class NpcCombatScript(bot: Bot,
         } else if (!tactics.watch(2.seconds, 4.seconds)) {
             forceBanking = true
         }
-        fun eligible(item: GroundItem) = handler.loot.isPriorityNpcDrop(item) || isLoot(item)
-        val groundItems = world.locator.findViewableItems(bot) { it.isVisibleTo(bot) && eligible(it) }
+        val groundItems = world.locator.findViewableItems(bot) { it.isVisibleTo(bot) && eligibleCombatLoot(it) }
         val purpose = BotLootActionHandler.Purpose.NPC_COMBAT
         for (item in handler.loot.ordered(groundItems, purpose)) {
             if (!isActionSafe() || forceBanking || !assignmentActive()) return
-            if (!eligible(item)) continue
+            if (!eligibleCombatLoot(item)) continue
             if (!handler.loot.canPickup(item, purpose)) continue
             handler.loot.pickup(item, purpose) {
-                isActionSafe() && !forceBanking && assignmentActive() && eligible(item)
+                isActionSafe() && !forceBanking && assignmentActive() && eligibleCombatLoot(item)
             }
             attend()
             if (queenTrip && forceBanking) return
@@ -1823,7 +1828,7 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
-     * Gives earned coins and wanted items a chance before the next attack, restock or completed assignment exits.
+     * Gives priority drops a chance before the next attack, restock or completed assignment exit.
      */
     protected suspend fun collectCreditedLoot() {
         fun safe() = isActionSafe() && !isPaused() && !isTerminated() &&
@@ -1848,6 +1853,7 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
             if (bossTarget != null) attend()
+            if (!safe()) return
             handler.loot.pickup(item, purpose) { safe() && handler.loot.isPriorityNpcDrop(item) }
         }
     }
