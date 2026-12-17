@@ -13,8 +13,9 @@ import io.luna.game.model.mob.bot.Bot
  * What a combat bot takes from the bank for its trip: the anti-dragon shield among dragons, the tools that get it into
  * its camp, a slayer task's finishing items and the gear its task or camp needs worn, a cure for the King Black
  * Dragon's poison and the Kalphite Queen's supplies ([fixed]), an antipoison for a poisonous task or camp
- * ([antipoison]), and the whole outfit of a Chaos Elemental trip ([chaosGear]). The trip kit tops these up after [NpcCombatScript.beforeKitTopUp] and before
- * [NpcCombatScript.onBankOpen], which still takes the weapon, ammunition, runes and food.
+ * ([antipoison]), and the weapon and ranged ammunition it fights with ([weapon], [ammunition]), or the whole outfit
+ * of a Chaos Elemental trip ([chaosGear]). The trip kit tops these up after [NpcCombatScript.beforeKitTopUp] and
+ * before [NpcCombatScript.onBankOpen], which still takes the runes and food.
  *
  * How bot banking fits together: see [api.bot.bank.BankTrip].
  *
@@ -81,6 +82,25 @@ internal object BotCombatKit {
     fun antipoison(safe: Boolean): Supply =
         if (safe) Supplies.carried(Supplies.ANTIPOISONS, required = false, whenNone = WhenNone.Retreat())
         else Supplies.item(Supplies.ANTIPOISONS, whenNone = WhenNone.Retreat(), worn = false)
+
+    /**
+     * The weapon, worn or carried. The bot wants three when the bank holds none.
+     *
+     * @param id The weapon the bot takes from the bank, which may be a poisoned form of the loadout's.
+     * @param ammunition The trip's ranged ammunition: a thrown weapon is only that entry ([ammunition]).
+     * @param listed The items already on the kit. A weapon that is also a travel tool, as a pickaxe, is only the tool's
+     * entry, which keeps it in the inventory.
+     * @return The entry, or `null` when another entry covers the weapon.
+     */
+    fun weapon(id: Int, ammunition: Int?, listed: Set<Int>): Supply? =
+        if (id == ammunition || id in listed) null else Supplies.item(id, whenNone = WhenNone.Want(3))
+
+    /**
+     * Ranged ammunition, or a thrown weapon, worn or carried and stocked to [AMMO_STOCK]. The bot goes on with any it
+     * has. With none, and none in the bank, it wants a thousand at the bank, or leaves for the bank when it finds out
+     * where it fights ([WhenNone.Retreat]).
+     */
+    fun ammunition(id: Int): Supply = Supplies.item(id, fill = AMMO_STOCK, whenNone = WhenNone.Retreat(want = 1000))
 
     /**
      * A Chaos Elemental trip's outfit: one of each item of its loadout, in slot order, worn or carried. Armour taken at

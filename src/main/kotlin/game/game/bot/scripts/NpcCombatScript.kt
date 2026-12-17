@@ -1087,30 +1087,11 @@ open class NpcCombatScript(bot: Bot,
             return
         }
         val selectedWeapon = selected.gear[Equipment.WEAPON]
-        val weapon = selectedWeapon?.let { id ->
-            if (canTreatWeapon()) BotWeaponPoison.preferredOwnedForm(bot, id) else id
-        }
+        val weapon = bankWeapon(selected)
         selected.gear[Equipment.WEAPON] = weapon
         val selectedAmmo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
         val thrown = selectedAmmo != null && selectedAmmo == selectedWeapon
         val ammo = if (thrown) weapon else selectedAmmo
-        val weaponWanted = if (thrown && weapon != null) BotCombatKit.AMMO_STOCK - bot.inventory.computeAmountForId(weapon) else 1
-        if (weapon != null && bot.equipment.weapon?.id != weapon && (thrown || weapon !in bot.inventory) &&
-            weaponWanted > 0 && !handler.banking.withdraw(Item(weapon, weaponWanted))) {
-            bot.preferences.addWantedItem(weapon, if (thrown) 1000 else 3)
-            stop()
-            return
-        }
-        if (ammo != null) {
-            val carried = bot.equipment.computeAmountForId(ammo) + bot.inventory.computeAmountForId(ammo)
-            val missing = BotCombatKit.AMMO_STOCK - carried
-            if (missing > 0 && ammo in bot.bank) handler.banking.withdraw(Item(ammo, missing))
-            if (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory) {
-                bot.preferences.addWantedItem(ammo, 1000)
-                stop()
-                return
-            }
-        }
         for ((id, amount) in selected.runes) {
             val missing = amount * RUNE_CASTS - bot.inventory.computeAmountForId(id)
             if (missing > 0 && id in bot.bank) handler.banking.withdraw(Item(id, missing))
@@ -2051,33 +2032,48 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
-     * The trip's own supplies ([BotCombatKit]) are topped up at each trip, a slayer antipoison and a Chaos Elemental
-     * trip's outfit with them. Ranged ammunition and the selected spell's runes stay in the inventory at the bank
-     * instead of being put away and taken out again, and [onBankOpen] still withdraws them. When the bank holds none the bot leaves the camp all the same and gives up
-     * at the bank ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The kit is
-     * never the whole restock, since [onBankOpen] also takes the weapon and food.
+     * The trip's own supplies ([BotCombatKit]) are topped up at each trip: a slayer antipoison, the weapon and
+     * ammunition, or a Chaos Elemental trip's outfit. The selected spell's runes stay in the inventory at the bank
+     * instead of being put away and taken out again, and [onBankOpen] still withdraws them. When the bank holds none
+     * of the ammunition, the runes or the antipoison the bot leaves the camp all the same and gives up at the bank
+     * ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The kit is never the whole
+     * restock, since [onBankOpen] also takes food.
      */
     override fun tripKit(): TripKit? {
-        val supplies = BotCombatKit.fixed(bot, shield = dragonTrip,
+        val fixed = BotCombatKit.fixed(bot, shield = dragonTrip,
             tools = travelTools(bot, originalZones).map { it.id },
             slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining,
             gear = (requiredSlayerGear + requiredCampGear).values,
-            kbdCure = bossTarget == BossTarget.KBD && !bot.status.isAntiPoison(), queen = queenTrip) +
-            listOfNotNull(antipoisonSupply()) + chaosOrAmmoSupplies() + runeSupplies()
+            kbdCure = bossTarget == BossTarget.KBD && !bot.status.isAntiPoison(), queen = queenTrip)
+        val supplies = fixed + listOfNotNull(antipoisonSupply()) + loadoutSupplies(fixed) + runeSupplies()
         return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
     }
 
-    private fun ammoSupply(): Supply? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
-        Supplies.ammo(it, BotCombatKit.AMMO_STOCK, WhenNone.Retreat(want = 1000))
+    private fun ammoSupply(): Supply? =
+        loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let(BotCombatKit::ammunition)
+
+    /**
+     * What the loadout fights with: a Chaos Elemental trip's whole outfit, or else the weapon and the ranged
+     * ammunition.
+     *
+     * @param listed The kit's other entries, which may already have the weapon.
+     */
+    private fun loadoutSupplies(listed: List<Supply>): List<Supply> {
+        val selected = loadout ?: return emptyList()
+        val ammunition = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
+        if (chaosTrip) return BotCombatKit.chaosGear(selected.gear, ammunition)
+        val listedIds = listed.flatMapTo(mutableSetOf()) { it.ids }
+        val weapon = bankWeapon(selected)?.let { BotCombatKit.weapon(it, ammunition, listedIds) }
+        return listOfNotNull(weapon, ammunition?.let(BotCombatKit::ammunition))
     }
 
     /**
-     * A Chaos Elemental trip's outfit, whose ammunition entry is the trip's ammunition, or else the ammunition.
+     * The weapon the bot takes from the bank: the strongest poisoned form of the loadout's weapon the account owns,
+     * when it may poison it ([canTreatWeapon]), or else the loadout's own. It reads only the loadout and what the
+     * account owns, so the kit and [onBankOpen] agree on it.
      */
-    private fun chaosOrAmmoSupplies(): List<Supply> {
-        val selected = loadout
-        return if (chaosTrip && selected != null) BotCombatKit.chaosGear(selected.gear,
-            selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }) else listOfNotNull(ammoSupply())
+    private fun bankWeapon(selected: CombatLoadout): Int? = selected.gear[Equipment.WEAPON]?.let { id ->
+        if (canTreatWeapon()) BotWeaponPoison.preferredOwnedForm(bot, id) else id
     }
 
     private fun runeSupplies(): List<Supply> =

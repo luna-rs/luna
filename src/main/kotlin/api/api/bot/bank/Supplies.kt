@@ -62,12 +62,6 @@ object Supplies {
         }
 
     /**
-     * Ranged ammunition, topped up to [stock]. The script withdraws it itself, and the bot keeps it at the bank.
-     */
-    fun ammo(id: Int, stock: Int, whenNone: WhenNone): Supply =
-        carried(id, fill = stock, required = false, whenNone = whenNone)
-
-    /**
      * An item, any of [ids] counting, topped up to [fill] at each trip.
      *
      * @param worn Whether one the bot wears counts (see [Supply.Items.worn]).
