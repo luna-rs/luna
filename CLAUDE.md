@@ -112,6 +112,8 @@ More docs: `docs/DEVELOPMENT.md`, `docs/GETTING_STARTED.md`, `docker/README.md`,
 ## Instructions
 
 It is okay to commit and push directly to master in this specific project. Do not create feature branches for things unless specifically asked to do so.
+When launching the client to test with always turn all the sound off both at the login screen and in game before running your tests.
+
 
 ### Project board
 
