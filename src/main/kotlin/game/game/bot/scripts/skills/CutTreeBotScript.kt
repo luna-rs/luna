@@ -245,9 +245,6 @@ class CutTreeBotScript(bot: Bot, val trees: Set<Tree>, duration: Duration, zones
     }
 
     /**
-     * Keeps admission requests bounded and lets another activity run when no owned fee source remains.
-     */
-    /**
      * The grove's entry fee, paid in trading sticks or in gems. Either is enough for the trip.
      */
     private fun groveFee(): Array<TripNeed> {
@@ -261,6 +258,9 @@ class CutTreeBotScript(bot: Bot, val trees: Set<Tree>, duration: Duration, zones
         ).toTypedArray()
     }
 
+    /**
+     * Keeps admission requests bounded and lets another activity run when no owned fee source remains.
+     */
     private fun missingGroveFee() {
         bot.preferences.addWantedItem(HardwoodGrove.STICKS, GROVE_STOCK_TARGET)
         stop()
