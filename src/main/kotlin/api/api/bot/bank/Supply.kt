@@ -13,44 +13,76 @@ import io.luna.game.model.mob.bot.Bot
  * @property what What it is, for the log.
  * @property least The least the bot works with. Under it the need is short, and a trip may be made for it.
  * @property fill How much a bank trip tops it up to, never under [least].
- * @property required Whether the work can't go on without it: a trip that can't get it runs [fallback]. An optional
+ * @property required Whether the work can't go on without it: a trip that can't get it runs [whenNone]. An optional
  * need is topped up when the bank has some and otherwise left, as players take food when they have it. The kit is asked
  * for afresh each time, so this can follow the bot's state, as food is required once the bot is hurt.
- * @property fallback What the bot does when the bank can't help.
- * @property filled Whether [ZonedBotScript] withdraws it. A script that withdraws a need itself sets this to `false`,
- * and the need then only decides whether a trip is worth making.
- * @property kept Whether the bot keeps it at the bank, up to [fill], instead of depositing it with the rest.
- * @property orElse What the bot does instead of [fallback] when the bank can't help, such as buying it somewhere. The
- * trip is already called off when it runs, so it must stop the script, pause it for another, or get the item: otherwise
- * the script asks for the same trip again. A script that overrides [ZonedBotScript.onBankCantHelp] without calling
- * the parent skips it.
+ * @property mode Who withdraws it, and whether the bot keeps it at the bank.
+ * @property whenNone What the bot does when the bank can't help. A script that overrides
+ * [ZonedBotScript.onBankCantHelp] without calling the parent skips it.
  */
 sealed class Supply(val what: String,
                     val least: Int,
                     fill: Int,
                     val required: Boolean,
-                    val fallback: Fallback,
-                    val filled: Boolean,
-                    val kept: Boolean,
-                    val orElse: (suspend () -> Unit)?) {
+                    val mode: Mode,
+                    val whenNone: WhenNone) {
 
     val fill: Int = maxOf(fill, least)
 
     /**
+     * Whether [ZonedBotScript] withdraws it at the bank.
+     */
+    val filled: Boolean get() = mode == Mode.MANAGED
+
+    /**
+     * Whether the bot keeps it at the bank, up to [fill], instead of depositing it with the rest.
+     */
+    val kept: Boolean get() = mode != Mode.ASKED
+
+    /**
+     * Who withdraws a need, and whether the bot keeps it at the bank.
+     */
+    enum class Mode {
+
+        /**
+         * [ZonedBotScript] tops it up to [fill] at each trip, and the bot keeps it at the bank.
+         */
+        MANAGED,
+
+        /**
+         * The script withdraws it itself, and the bot keeps it at the bank up to [fill]. The need decides whether a
+         * trip is worth making.
+         */
+        CARRIED,
+
+        /**
+         * The script withdraws it itself, and it is deposited with the rest. The need only decides whether a trip is
+         * worth making.
+         */
+        ASKED
+    }
+
+    /**
      * What a bot does when the bank can't give it a need.
      */
-    enum class Fallback {
+    sealed interface WhenNone {
 
         /**
          * Ends the script, as when there is no other way to get it.
          */
-        STOP,
+        data object Stop : WhenNone
 
         /**
          * Ends the script and gets food next the way the bot's kind does, then comes back to the activity (see
          * [api.bot.action.food.BotFood.ranOut]).
          */
-        GET_FOOD
+        data object GetFood : WhenNone
+
+        /**
+         * Runs [block] instead, such as buying it somewhere. The trip is already called off when it runs, so it must
+         * stop the script, pause it for another, or get the item: otherwise the script asks for the same trip again.
+         */
+        class Do(val block: suspend () -> Unit) : WhenNone
     }
 
     /**
@@ -101,10 +133,8 @@ sealed class Supply(val what: String,
                private val minimumHeal: Int = 0,
                least: Int = 1,
                required: Boolean = true,
-               filled: Boolean = true,
-               kept: Boolean = filled,
-               fallback: Fallback = Fallback.GET_FOOD) :
-        Supply("food", least, fill, required, fallback, filled, kept, null) {
+               whenNone: WhenNone = WhenNone.GetFood) :
+        Supply("food", least, fill, required, Mode.MANAGED, whenNone) {
 
         companion object {
 
@@ -145,15 +175,9 @@ sealed class Supply(val what: String,
                 fill: Int = 1,
                 least: Int = 1,
                 required: Boolean = true,
-                fallback: Fallback = Fallback.STOP,
-                filled: Boolean = true,
-                kept: Boolean = filled,
-                orElse: (suspend () -> Unit)? = null) :
-        Supply(itemName(ids.first()), least, fill, required, fallback, filled, kept, orElse) {
-
-        constructor(id: Int, fill: Int = 1, least: Int = 1, required: Boolean = true, filled: Boolean = true,
-                    kept: Boolean = filled, orElse: (suspend () -> Unit)? = null) :
-            this(setOf(id), fill, least, required, Fallback.STOP, filled, kept, orElse)
+                mode: Mode = Mode.MANAGED,
+                whenNone: WhenNone = WhenNone.Stop) :
+        Supply(itemName(ids.first()), least, fill, required, mode, whenNone) {
 
         override fun carried(bot: Bot) = ids.sumOf { bot.inventory.computeAmountForId(it) + bot.equipment.computeAmountForId(it) }
 

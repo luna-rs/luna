@@ -102,7 +102,7 @@ class SinisterChestBotScript(bot: Bot, duration: Duration,
         Supplies.item(YanilleDoorAction.LOCKPICK).takeIf { bot.agility.staticLevel < 49 || bot.agility.level < 49 },
         Supplies.antipoison(),
         Supplies.item(SinisterChest.KEY),
-        Supplies.food(fill = 4, minimumHeal = 10, fallback = Supply.Fallback.STOP)))
+        Supplies.food(fill = 4, minimumHeal = 10, whenNone = Supply.WhenNone.Stop)))
 
     override suspend fun onBankOpen(initial: Boolean) {
         if (failures >= MAX_FAILURES || !accessReady(bot) || bot.inventory.computeRemainingSize() < 8) stop()

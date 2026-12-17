@@ -10,7 +10,7 @@ import io.luna.game.model.mob.bot.Bot
  * more, and otherwise get it somewhere else or stop, without walking to the bank to find out. A bot does the same with a
  * kit: one list of supplies ([Supply]) per script, each saying how much the bot carries of it, how much its bank holds,
  * how to withdraw it and what to do when there is none. [ZonedBotScript] reads the kit to decide whether a trip is worth
- * making ([worthTrip]), fills it at the bank, and runs a need's [Supply.fallback] when the bank can't help.
+ * making ([worthTrip]), fills it at the bank, and runs a need's [Supply.whenNone] when the bank can't help.
  *
  * Anything in the inventory that isn't part of the kit, other than coins, is something to put away ([carriesDeposit]).
  *

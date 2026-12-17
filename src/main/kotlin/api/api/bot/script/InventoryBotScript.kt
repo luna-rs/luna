@@ -431,7 +431,7 @@ abstract class InventoryBotScript(
      * whether a trip is worth making, and keeps the tools from counting as something to put away.
      */
     override fun tripKit(): TripKit? = if (!restocksSameMaterials) null else
-        TripKit(withdraw.map { Supplies.item(it.id, fill = it.amount, filled = false) }, coversRestock = true)
+        TripKit(withdraw.map { Supplies.asked(it.id, fill = it.amount) }, coversRestock = true)
 
     /**
      * The bank holds none of a material that ran out, and there is nothing to put away. At the bank this session would

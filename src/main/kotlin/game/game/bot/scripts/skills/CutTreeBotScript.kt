@@ -251,10 +251,10 @@ class CutTreeBotScript(bot: Bot, val trees: Set<Tree>, duration: Duration, zones
     private fun groveFee(): Array<Supply> {
         val gems = if (bot.preferences.isMerchant) emptySet() else GROVE_GEMS.toSet()
         return listOfNotNull(
-            Supplies.item(HardwoodGrove.STICKS, fill = GROVE_STOCK_TARGET, least = HardwoodGrove.FEE, required = false,
-                filled = false, orElse = ::missingGroveFee),
+            Supplies.asked(HardwoodGrove.STICKS, fill = GROVE_STOCK_TARGET, least = HardwoodGrove.FEE, required = false,
+                whenNone = Supply.WhenNone.Do(::missingGroveFee)),
             gems.takeIf { it.isNotEmpty() }?.let {
-                Supplies.item(it, required = false, filled = false, orElse = ::missingGroveFee)
+                Supplies.asked(it, required = false, whenNone = Supply.WhenNone.Do(::missingGroveFee))
             }
         ).toTypedArray()
     }

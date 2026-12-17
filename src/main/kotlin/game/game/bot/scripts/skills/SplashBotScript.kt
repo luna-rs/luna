@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.bank.Supply.WhenNone
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.CombatLoadout
 import api.bot.action.MagicOnlyCombat
@@ -240,7 +241,7 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         val selected = spell ?: return null
         val costs = CombatLoadout.runeCosts(selected, usingStaff)
         return TripKit(Supplies.runes(costs, RUNE_BATCH_CASTS) { id ->
-            {
+            WhenNone.Do {
                 // Runes counted as owned but neither carried nor banked would only send the bot back here.
                 if (!prepareRunes() || bot.inventory.computeAmountForId(id) < costs.getValue(id) && id !in bot.bank) stop()
             }

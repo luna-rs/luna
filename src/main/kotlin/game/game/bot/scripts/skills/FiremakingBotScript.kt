@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.bank.Supplies
 import api.bot.bank.Supply
 import api.bot.Suspendable.naturalMicroDelay
 import api.bot.Suspendable.waitFor
@@ -339,8 +340,8 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
             bot.log("No ${itemName(log.id)} or tinderbox left in inventory; requesting bank trip.")
             lane = null
             val missing = listOfNotNull(
-                Supply.Items(TINDERBOX, filled = false).takeIf { TINDERBOX !in bot.inventory },
-                Supply.Items(log.id, filled = false).takeIf { prepared == null && log.id !in bot.inventory }
+                Supplies.asked(TINDERBOX).takeIf { TINDERBOX !in bot.inventory },
+                Supplies.asked(log.id).takeIf { prepared == null && log.id !in bot.inventory }
             )
             bankFor(*missing.toTypedArray())
             return true

@@ -86,7 +86,7 @@ class SalarinBotScript(bot: Bot, duration: Duration, val strike: CombatSpell,
      * the bank the script stops there.
      */
     override fun tripKit(): TripKit = super.tripKit() +
-        YanilleDungeonBotSupplies.kit(Supplies.food(fill = 4, minimumHeal = 10, fallback = Supply.Fallback.STOP))
+        YanilleDungeonBotSupplies.kit(Supplies.food(fill = 4, minimumHeal = 10, whenNone = Supply.WhenNone.Stop))
 
     override suspend fun onBankOpen(initial: Boolean) {
         handler.banking.clickBankingMode(false)

@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.Supply.WhenNone
 import api.bot.bank.Supplies
 import game.content.demonSlayer.Delrith
 import game.content.dwarfMulticannon.DwarfMulticannon
@@ -2116,13 +2117,15 @@ open class NpcCombatScript(bot: Bot,
     }
 
     private fun ammoNeed(): Supply? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
-        Supplies.ammo(it, AMMO_STOCK, leaveFor(it))
+        Supplies.ammo(it, AMMO_STOCK, WhenNone.Do(leaveFor(it)))
     }
 
-    private fun runeNeeds(): List<Supply> = Supplies.runes(loadout?.runes.orEmpty(), RUNE_CASTS, ::leaveFor)
+    private fun runeNeeds(): List<Supply> =
+        Supplies.runes(loadout?.runes.orEmpty(), RUNE_CASTS) { WhenNone.Do(leaveFor(it)) }
 
     private fun antipoisonNeed(): Supply? = if (!needsAntipoison) null else
-        Supplies.antipoison(required = false, filled = false, kept = true, orElse = leaveFor(SLAYER_ANTIPOISONS.first()))
+        Supplies.carried(SLAYER_ANTIPOISONS, required = false,
+            whenNone = WhenNone.Do(leaveFor(SLAYER_ANTIPOISONS.first())))
 
     private fun leaveFor(id: Int): suspend () -> Unit = {
         retreatToBank("out of ${itemName(id)}, and the bank holds none")

@@ -330,7 +330,7 @@ class FishBotScript(
     private fun ropeNeed(): Supply? = if (!caveFishing || bot.swampCavesRoped) null else Supplies.item(954)
 
     private fun baitNeed(): Supply? = baitId?.let {
-        Supplies.item(it, fill = 250, orElse = { noBait(it) },
+        Supplies.item(it, fill = 250, whenNone = Supply.WhenNone.Do { noBait(it) },
             required = !(selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id in bot.inventory))
     }
 
