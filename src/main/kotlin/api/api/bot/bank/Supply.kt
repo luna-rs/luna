@@ -6,6 +6,7 @@ import api.predef.itemName
 import game.player.item.consume.food.Food as Foods
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One thing a bot carries for its work.
@@ -139,20 +140,28 @@ sealed class Supply(val what: String,
         companion object {
 
             /**
+             * The food ids for each minimum heal asked for so far. The food table never changes, and kits are built
+             * often.
+             */
+            private val IDS = ConcurrentHashMap<Int, Set<Int>>()
+
+            /**
              * @return [share] of the space food can take: the free slots and the food already carried, which the bot
              * keeps at the bank.
              */
             fun spaceShare(bot: Bot, share: Double): Int {
-                val food = Foods.ID_TO_FOOD.keys.sumOf { bot.inventory.computeAmountForId(it) }
+                val food = bot.inventory.sumOf { if (it != null && it.id in Foods.ID_TO_FOOD) it.amount else 0 }
                 return ((bot.inventory.computeRemainingSize() + food) * share).toInt()
             }
         }
 
-        override val ids: Set<Int> = Foods.ID_TO_FOOD.filterValues { it.heal >= minimumHeal }.keys
+        override val ids: Set<Int> = IDS.computeIfAbsent(minimumHeal) { heal ->
+            Foods.ID_TO_FOOD.filterValues { it.heal >= heal }.keys
+        }
 
-        override fun carried(bot: Bot) = ids.sumOf { bot.inventory.computeAmountForId(it) }
+        override fun carried(bot: Bot) = bot.inventory.sumOf { if (it != null && it.id in ids) it.amount else 0 }
 
-        override fun banked(bot: Bot) = ids.sumOf { bot.bank.computeAmountForId(it) }
+        override fun banked(bot: Bot) = bot.bank.sumOf { if (it != null && it.id in ids) it.amount else 0 }
 
         override suspend fun withdraw(bot: Bot, handler: BotActionHandler, wanted: Int, allowed: () -> Boolean) {
             var remaining = wanted
