@@ -1061,18 +1061,8 @@ open class NpcCombatScript(bot: Bot,
         return true
     }
 
-    /**
-     * Dragon protection is withdrawn from owned stock rather than generated during banking.
-     */
-    private val antiDragonShield = item("Anti-dragon shield")
     override suspend fun onBankOpen(initial: Boolean) {
         val boss = bossTarget
-        if (dragonTrip && 1540 !in bot.equipment &&
-            !handler.banking.withdraw(antiDragonShield)) {
-            bot.preferences.addWantedItem(1540, 3)
-            stop()
-            return
-        }
         val selected = loadout ?: return
         if (chaosTrip) for (slot in selected.gear.indices) {
             val id = selected.gear[slot] ?: continue
@@ -2116,13 +2106,16 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
-     * Ranged ammunition, the selected spell's runes and a slayer antipoison stay in the inventory at the bank instead of
-     * being put away and taken out again. [onBankOpen] still withdraws them. When the bank holds none the bot leaves the
-     * camp all the same and gives up at the bank, as it always has: stopping where it fights would leave it there.
+     * The trip's own supplies ([BotCombatKit]) are topped up at each trip. Ranged ammunition, the selected spell's runes
+     * and a slayer antipoison stay in the inventory at the bank instead of being put away and taken out again, and
+     * [onBankOpen] still withdraws them. When the bank holds none the bot leaves the camp all the same and gives up at
+     * the bank, as it always has: stopping where it fights would leave it there. The kit is never the whole restock,
+     * since [onBankOpen] also takes the weapon and food.
      */
     override fun tripKit(): TripKit? {
-        val supplies = listOfNotNull(ammoSupply(), antipoisonSupply()) + runeSupplies()
-        return if (supplies.isEmpty()) null else TripKit(supplies)
+        val supplies = BotCombatKit.fixed(shield = dragonTrip) +
+            listOfNotNull(ammoSupply(), antipoisonSupply()) + runeSupplies()
+        return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
     }
 
     private fun ammoSupply(): Supply? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
