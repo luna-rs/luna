@@ -179,6 +179,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                 tripForFullInventory = false
                 bankRestockPending = false
                 retreat = null
+                spaceTrip = false
             }
         }
 
@@ -186,6 +187,11 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * Why the bank trip under way is a retreat ([retreatToBank]), or `null` when it isn't one.
      */
     private var retreat: String? = null
+
+    /**
+     * Whether the bank trip under way is for room in the inventory or to put loot away ([bankForSpace]).
+     */
+    private var spaceTrip = false
 
     /**
      * What the bank trip that [bankFor] asked for is meant to get, until that trip is made or skipped.
@@ -212,8 +218,8 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      */
     protected fun bankFor(vararg needs: TripNeed) {
         val kit = tripKit()
-        // A retreat is never gated, so a supply need asked for during one doesn't get a say in it.
-        if (retreat == null) tripNeeds += if (needs.isEmpty()) kit?.short(bot).orEmpty() else needs.map { kit?.own(it) ?: it }
+        // A retreat or space trip is never gated, so a supply need asked for during one doesn't get a say in it.
+        if (retreat == null && !spaceTrip) tripNeeds += if (needs.isEmpty()) kit?.short(bot).orEmpty() else needs.map { kit?.own(it) ?: it }
         forceBanking = true
     }
 
@@ -227,6 +233,16 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     protected fun retreatToBank(reason: String) {
         if (retreat == null) bot.log("Retreating to the bank: $reason. activeZone=$activeZone")
         retreat = reason
+        tripNeeds.clear()
+        forceBanking = true
+    }
+
+    /**
+     * Sends the bot to the bank to make room or to put away what it gathered, as when the inventory is full or the
+     * bot has collected all it wanted. Unlike [bankFor] the trip is always made, as it was before the kit.
+     */
+    protected fun bankForSpace() {
+        spaceTrip = true
         tripNeeds.clear()
         forceBanking = true
     }
@@ -1068,7 +1084,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         }
 
         bot.log(
-            "Banking required. reason=${retreat?.let { "retreat ($it)" } ?: if (forceBanking) "forceBanking" else "inventoryFull"}, " +
+            "Banking required. reason=${retreat?.let { "retreat ($it)" } ?: if (spaceTrip) "space" else if (forceBanking) "forceBanking" else "inventoryFull"}, " +
                     "activeZone=$activeZone"
         )
         if (futileTrip()) {

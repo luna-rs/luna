@@ -233,7 +233,7 @@ open class NpcDropGatheringScript(
                 plan.engagements >= EquipmentDropPlan.MAX_KILLS) return false
         }
         if (bot.inventory.isFull || goalReached()) {
-            forceBanking = true
+            bankForSpace()
             return false
         }
         return super.onAssignFocus(newFocus)
@@ -258,7 +258,7 @@ open class NpcDropGatheringScript(
         if (goalReached()) {
             collectCreditedLoot()
             if (carryingResource()) {
-                forceBanking = true
+                bankForSpace()
             } else {
                 queueSale()
                 stop()

@@ -150,7 +150,7 @@ class CollectGroundItemBotScript(
     override suspend fun beforeZoneWork(): Boolean {
         if (!goalReached()) return false
         if (carryingResource()) {
-            forceBanking = true
+            bankForSpace()
             return false
         }
         queueSale()
@@ -174,7 +174,7 @@ class CollectGroundItemBotScript(
 
     override suspend fun onAssignFocus(newFocus: GroundItem): Boolean {
         if (bot.inventory.isFull || goalReached()) {
-            if (goalReached()) forceBanking = true
+            if (goalReached()) bankForSpace()
             return false
         }
         return newFocus.position in activeZone!!.area && handler.loot.canPickup(newFocus)
