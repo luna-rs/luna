@@ -10,6 +10,7 @@ import api.bot.script.BotAim
 import io.luna.game.model.mob.bot.Bot
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
+import api.bot.script.TripNeed
 import api.bot.social.SocialBotScript
 import engine.bot.speech.BotConversationPool.ConversationSpeech
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
@@ -198,7 +199,7 @@ class CutTreeBotScript(bot: Bot, val trees: Set<Tree>, duration: Duration, zones
         if (hardwood && !SubZone.TAI_BWO_WANNAI_HARDWOOD_GROVE.area.contains(bot.position) &&
             bot.inventory.computeAmountForId(HardwoodGrove.STICKS) < HardwoodGrove.FEE &&
             GROVE_GEMS.none { it in bot.inventory }) {
-            if (groveSuppliesOwned(bot)) forceBanking = true else missingGroveFee()
+            if (groveSuppliesOwned(bot)) bankFor(*groveFee()) else missingGroveFee()
         }
         return false
     }
@@ -246,6 +247,20 @@ class CutTreeBotScript(bot: Bot, val trees: Set<Tree>, duration: Duration, zones
     /**
      * Keeps admission requests bounded and lets another activity run when no owned fee source remains.
      */
+    /**
+     * The grove's entry fee, paid in trading sticks or in gems. Either is enough for the trip.
+     */
+    private fun groveFee(): Array<TripNeed> {
+        val gems = if (bot.preferences.isMerchant) emptySet() else GROVE_GEMS.toSet()
+        return listOfNotNull(
+            TripNeed.Items(HardwoodGrove.STICKS, fill = GROVE_STOCK_TARGET, least = HardwoodGrove.FEE, required = false,
+                filled = false, orElse = ::missingGroveFee),
+            gems.takeIf { it.isNotEmpty() }?.let {
+                TripNeed.Items(it, required = false, filled = false, orElse = ::missingGroveFee)
+            }
+        ).toTypedArray()
+    }
+
     private fun missingGroveFee() {
         bot.preferences.addWantedItem(HardwoodGrove.STICKS, GROVE_STOCK_TARGET)
         stop()
