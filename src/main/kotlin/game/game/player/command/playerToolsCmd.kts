@@ -6,6 +6,7 @@ import api.attr.setValue
 import api.drops.DropTableHandler
 import api.predef.*
 import engine.controllers.WildernessLocatableController.wildernessLevel
+import engine.player.equipment.ItemsKeptOnDeath
 import game.player.QuestJournalInterface
 import game.skill.magic.Magic.teleport
 import game.skill.magic.teleportSpells.TeleportStyle
@@ -133,6 +134,11 @@ cmd("price") {
         }
     }
 }
+
+/**
+ * Shows which items a death would keep and which it would lose: `::kept`. The equipment tab has a button for it too.
+ */
+cmd("kept") { plr.overlays.open(ItemsKeptOnDeath.journal(plr, Luna.settings().game().betaMode())) }
 
 /**
  * Ranks everyone online by a skill, or by total level: `::top [skill]`.

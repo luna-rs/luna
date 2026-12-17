@@ -73,6 +73,15 @@ object DeathHookHandler {
     }
 
     /**
+     * Whether a death of [player] now would run the hook of their primary controller instead of the default one, by
+     * the same rule [onDeath] uses.
+     */
+    fun hasControllerHook(player: Player): Boolean {
+        val type = player.controllers.primary.javaClass
+        return type != PlayerController::class.java && playerHooks.containsKey(type)
+    }
+
+    /**
      * Registers an NPC death hook.
      *
      * @param id The  NPC identifier that this hook applies to.
