@@ -241,13 +241,19 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
     private fun hasDragonShield(bot: Bot, loadout: CombatLoadout): Boolean =
         bot.itemTracker.contains(1540) && loadout.gear[Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true
 
-    private fun exactCamps(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose, loadout: CombatLoadout?, readyOnly: Boolean)
+    /**
+     * @param wantTools Whether the bot wants the travel tools a camp needs that it owns nowhere, once the camp's level,
+     * entry and supply checks pass, so that its errands get them ([NpcCombatScript.missingTravelTools]). Only an actual
+     * dispatch asks for this, never the preflight.
+     */
+    private fun exactCamps(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose, loadout: CombatLoadout?, readyOnly: Boolean,
+                           wantTools: Boolean = false)
         : List<Pair<SlayerTargetCamp, CombatLoadout>> {
         val readiness = CombatCoordinator.combatReadiness(bot, purpose)
         return SlayerTargetCamp.byTask[task].orEmpty().mapNotNull { camp ->
             if (camp.minimum > readiness || camp.projectileOnly && purpose == BotGearPurpose.MELEE ||
                 camp.zone.entryBlocker(bot) != null || !NpcCombatScript.campSuppliesOwned(bot, camp.zone) ||
-                NpcCombatScript.travelTools(bot, listOf(camp.zone)).any { !bot.itemTracker.contains(it.id) }) {
+                NpcCombatScript.missingTravelTools(bot, camp.zone, wantTools).isNotEmpty()) {
                 return@mapNotNull null
             }
             val kit = if (camp.encounter == null) loadout else {
@@ -271,12 +277,13 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         val available get() = ordinary.isNotEmpty() || exact.isNotEmpty()
     }
 
-    private fun campOptions(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose, readyOnly: Boolean): CampOptions {
+    private fun campOptions(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose, readyOnly: Boolean,
+                            wantTools: Boolean = false): CampOptions {
         val loadout = campLoadout(bot, purpose, task, readyOnly)
         val ordinary = loadout?.let { camps(bot, purpose, it) }.orEmpty()
             .let { choices -> if (readyOnly) choices.filterKeys { travelReady(bot, it) } else choices }
         val exact = if (SubZone.KALPHITE_QUEEN in ordinary) emptyList()
-                    else exactCamps(bot, task, purpose, loadout, readyOnly)
+                    else exactCamps(bot, task, purpose, loadout, readyOnly, wantTools)
         return CampOptions(loadout, ordinary,
             if (readyOnly) exact.filter { (camp, _) -> travelReady(bot, camp.zone) } else exact)
     }
@@ -301,7 +308,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         if (task.remaining <= 0 || bot.slayer.level < task.task.level) return null
         if (!readyOnly && !NpcCombatScript.prepareSlayerSupplies(bot, task.task)) return null
         for (purpose in disciplines.shuffled()) {
-            val (loadout, camps, exact) = campOptions(bot, task.task, purpose, readyOnly)
+            val (loadout, camps, exact) = campOptions(bot, task.task, purpose, readyOnly, wantTools = !readyOnly)
             if (exact.isNotEmpty()) {
                 val choice = rand(exact.size + camps.size - 1)
                 if (choice < exact.size) {

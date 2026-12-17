@@ -131,7 +131,9 @@ internal object EquipmentDropJobs {
     }
 
     /**
-     * Uses actual native capability and owned protection independently of any Slayer assignment the bot may hold.
+     * Uses actual native capability and owned protection independently of any Slayer assignment the bot may hold. Asked
+     * only while the bot picks a job for an item it wants for itself, so it also wants each travel tool of the source's
+     * camp that it owns nowhere, and its errands get it ([NpcCombatScript.missingTravelTools]).
      */
     internal fun loadout(bot: Bot, source: EquipmentDropSources.Source): CombatLoadout? {
         if (!bot.isAlive || source.zone.entryBlocker(bot) != null ||
@@ -142,7 +144,7 @@ internal object EquipmentDropJobs {
             nativeRules = true) ?: return null
         val weapon = selected.gear[Equipment.WEAPON] ?: return null
         if (!bot.itemTracker.contains(weapon) ||
-            NpcCombatScript.travelTools(bot, listOf(source.zone)).any { !bot.itemTracker.contains(it.id) }) return null
+            NpcCombatScript.missingTravelTools(bot, source.zone, want = true).isNotEmpty()) return null
         if (source.itemId == EquipmentDropSources.ANCIENT_STAFF && !mummyProtectionReady(bot, selected)) return null
         return selected
     }

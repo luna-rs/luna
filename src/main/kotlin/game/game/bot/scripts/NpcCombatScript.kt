@@ -416,6 +416,18 @@ open class NpcCombatScript(bot: Bot,
         }
 
         /**
+         * The travel tools of [zone] ([travelTools]) that the bot owns nowhere, bank included.
+         *
+         * @param want Whether the bot wants one of each, kept over logout, so that its errands get them. A want never
+         * lowers one the bot already has.
+         */
+        internal fun missingTravelTools(bot: Bot, zone: SubZone, want: Boolean = false): List<Int> {
+            val missing = travelTools(bot, listOf(zone)).map { it.id }.filterNot { bot.itemTracker.contains(it) }
+            if (want) missing.forEach { bot.preferences.raiseWantedItemTarget(it, 1) }
+            return missing
+        }
+
+        /**
          * These stronger ordinary assignments retain the existing boss-food withdrawal policy.
          */
         private val STRONG_FOOD_ZONES = setOf(SubZone.BRIMHAVEN_METAL, SubZone.ASGARNIAN_WYVERNS,
@@ -963,13 +975,12 @@ open class NpcCombatScript(bot: Bot,
         val dropped = ArrayList<SubZone>()
         val tools = LinkedHashSet<Int>()
         for (zone in originalZones) {
-            val missing = travelTools(bot, listOf(zone)).map { it.id }.filterNot { bot.itemTracker.contains(it) }
+            val missing = missingTravelTools(bot, zone, want = true)
             if (missing.isEmpty()) continue
             dropped += zone
             tools += missing
         }
         if (dropped.isEmpty()) return true
-        tools.forEach { bot.preferences.raiseWantedItemTarget(it, 1) }
         toolless += dropped
         zones.removeAll(dropped)
         bot.log("Dropping candidate zones that need a tool the bot owns nowhere. zones=$dropped, " +
