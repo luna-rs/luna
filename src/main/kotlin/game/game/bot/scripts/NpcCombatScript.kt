@@ -1086,14 +1086,6 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return
         }
-        if (needsAntipoison && !bot.status.isAntiPoison() &&
-            SLAYER_ANTIPOISONS.none { bot.inventory.contains(it) }) {
-            val cure = SLAYER_ANTIPOISONS.firstOrNull { bot.bank.contains(it) }
-            if (cure == null || !handler.banking.withdraw(Item(cure)) || !bot.inventory.contains(cure)) {
-                stop()
-                return
-            }
-        }
         val selectedWeapon = selected.gear[Equipment.WEAPON]
         val weapon = selectedWeapon?.let { id ->
             if (canTreatWeapon()) BotWeaponPoison.preferredOwnedForm(bot, id) else id
@@ -2059,9 +2051,9 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
-     * The trip's own supplies ([BotCombatKit]) are topped up at each trip, a Chaos Elemental trip's outfit with them.
-     * Ranged ammunition, the selected spell's runes and a slayer antipoison stay in the inventory at the bank instead
-     * of being put away and taken out again, and [onBankOpen] still withdraws them. When the bank holds none the bot leaves the camp all the same and gives up
+     * The trip's own supplies ([BotCombatKit]) are topped up at each trip, a slayer antipoison and a Chaos Elemental
+     * trip's outfit with them. Ranged ammunition and the selected spell's runes stay in the inventory at the bank
+     * instead of being put away and taken out again, and [onBankOpen] still withdraws them. When the bank holds none the bot leaves the camp all the same and gives up
      * at the bank ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The kit is
      * never the whole restock, since [onBankOpen] also takes the weapon and food.
      */
@@ -2071,7 +2063,7 @@ open class NpcCombatScript(bot: Bot,
             slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining,
             gear = (requiredSlayerGear + requiredCampGear).values,
             kbdCure = bossTarget == BossTarget.KBD && !bot.status.isAntiPoison(), queen = queenTrip) +
-            chaosOrAmmoSupplies() + listOfNotNull(antipoisonSupply()) + runeSupplies()
+            listOfNotNull(antipoisonSupply()) + chaosOrAmmoSupplies() + runeSupplies()
         return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
     }
 
@@ -2091,8 +2083,8 @@ open class NpcCombatScript(bot: Bot,
     private fun runeSupplies(): List<Supply> =
         Supplies.runes(loadout?.runes.orEmpty(), RUNE_CASTS) { WhenNone.Retreat(want = 1000) }
 
-    private fun antipoisonSupply(): Supply? = if (!needsAntipoison) null else
-        Supplies.carried(SLAYER_ANTIPOISONS, required = false, whenNone = WhenNone.Retreat())
+    private fun antipoisonSupply(): Supply? =
+        if (needsAntipoison) BotCombatKit.antipoison(safe = bot.status.isAntiPoison()) else null
 
     private fun configureCombat(): Boolean {
         val noAntipoison = needsAntipoison && !bot.status.isAntiPoison() &&
