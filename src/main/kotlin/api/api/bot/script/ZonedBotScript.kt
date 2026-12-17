@@ -774,8 +774,8 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                 return
             }
             Supply.WhenNone.GetFood -> if (remainingDuration() > Duration.ZERO) BotFood.ranOut(this)
-            is Supply.WhenNone.Want -> bot.preferences.addWantedItem(supply.ids.first(), none.amount)
-            is Supply.WhenNone.Retreat -> none.want?.let { bot.preferences.addWantedItem(supply.ids.first(), it) }
+            is Supply.WhenNone.Want -> supply.want(bot, none.amount)
+            is Supply.WhenNone.Retreat -> none.want?.let { supply.want(bot, it) }
             Supply.WhenNone.Stop -> {}
         }
         stop()

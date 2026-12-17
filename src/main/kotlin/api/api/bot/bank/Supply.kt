@@ -83,7 +83,8 @@ sealed class Supply(val what: String,
 
         /**
          * Ends the script and has the bot want to own [amount] of the supply's first item, so that it gets some
-         * elsewhere before it comes back to this work.
+         * elsewhere before it comes back to this work. A bot that already wants as many or more keeps its want
+         * ([Supply.want]).
          */
         data class Want(val amount: Int) : WhenNone
 
@@ -91,7 +92,8 @@ sealed class Supply(val what: String,
          * For a supply the script asks for where the bot works ([ZonedBotScript.bankFor]), where ending the script
          * would leave the bot standing there. A trip for it that is called off there becomes a retreat
          * ([ZonedBotScript.retreatToBank]): the bot walks to the bank all the same. At the bank, or before its first
-         * trip, it ends the script, and has the bot want [want] of the supply's first item if [want] is set.
+         * trip, it ends the script, and has the bot want [want] of the supply's first item if [want] is set, unless it
+         * already wants as many or more ([Supply.want]).
          */
         data class Retreat(val want: Int? = null) : WhenNone
 
@@ -128,6 +130,16 @@ sealed class Supply(val what: String,
      * @return Whether the bot carries less than [least].
      */
     fun isShort(bot: Bot): Boolean = carried(bot) < least
+
+    /**
+     * Has the bot want to own [amount] of the supply's first item, unless it already wants as many or more. A fallback
+     * never lowers a want the bot has, such as an item's default target, which is what bots buy and trade toward.
+     */
+    fun want(bot: Bot, amount: Int) {
+        val id = ids.first()
+        val wanted = bot.preferences.getWantedItem(id)
+        if (wanted == null || wanted.target < amount) bot.preferences.addWantedItem(id, amount)
+    }
 
     /**
      * @return Whether a bank trip can bring the bot up to [least]: the bank holds some, and with what the bot carries,
