@@ -316,7 +316,7 @@ abstract class InventoryBotScript(
             }
         }
         startupSupplies = StartupSupplies(items, tools.toSet(), requestMissing && !ownedSuppliesOnly, prepareMissing)
-        forceBanking = true
+        bankToPrepare("taking the startup supplies")
         return items
     }
 
@@ -634,7 +634,7 @@ abstract class InventoryBotScript(
         if (withdraw.isEmpty()) {
             // Some harvesting visits need only empty inventory space after depositing their produce.
             bankFailures = 0
-            if (verifiedProductionWithdrawals) forceBanking = false
+            if (verifiedProductionWithdrawals) cancelBankTrip()
             return
         }
         if (!bot.bank.containsAll(withdraw)) {
@@ -652,7 +652,7 @@ abstract class InventoryBotScript(
             stop()
         } else {
             bankFailures = 0
-            if (verifiedProductionWithdrawals) forceBanking = false
+            if (verifiedProductionWithdrawals) cancelBankTrip()
             if (productionPlan != null) capturePlannedBatch()
         }
     }

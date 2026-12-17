@@ -157,7 +157,7 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         if (!prepareRunes()) return false
         if (resumed) {
             if (!validEquipment() && !BotGearLocator(bot, equipment.copyOf(), clearUnselected = true).locateAndEquip()) return false
-            forceBanking = true
+            bankToPrepare("setting up again after resuming")
         }
         return true
     }
@@ -258,7 +258,7 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         val ready = validEquipment() && BotCombatActionHandler.isNativeMagicAttack(bot, attack)
         if (!ready) {
             clearCombat()
-            forceBanking = true
+            bankToPrepare("not set up for a magic attack")
         }
         return ready
     }

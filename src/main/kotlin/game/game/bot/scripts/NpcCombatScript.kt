@@ -947,7 +947,7 @@ open class NpcCombatScript(bot: Bot,
             loadout!!.gear[Equipment.SHIELD] = 1540
         }
         spell = loadout!!.spell?.spell
-        if (resumed && !configureCombat()) forceBanking = true
+        if (resumed && !configureCombat()) bankToPrepare("combat isn't set up after resuming")
         return true
     }
 
@@ -1523,7 +1523,7 @@ open class NpcCombatScript(bot: Bot,
     override suspend fun onPrepareTargeting(): Boolean {
         if (WineTheftLesson.attempt(bot) { isRunning() && !forceBanking && isActionSafe() }) return false
         if (slayerTask == SlayerTaskType.ZYGOMITE && !refillFungicide()) {
-            forceBanking = true
+            bankToPrepare("the fungicide spray is empty")
             bot.combat.target = null
             return false
         }
@@ -1543,7 +1543,7 @@ open class NpcCombatScript(bot: Bot,
             return
         }
         if (!bot.inventory.contains(Mogres.EXPLOSIVE)) {
-            forceBanking = true
+            bankToPrepare("out of fishing explosives")
             return
         }
         for ((id, position) in Mogres.SPOTS.entries.shuffled()) {
@@ -1582,7 +1582,7 @@ open class NpcCombatScript(bot: Bot,
         if (cannonPrepared && !forceBanking && (cannonRangedTraining || !safespotCombat.isHolding)) {
             val zone = activeZone
             if (zone != null && !CannonBotSupport.maintain(bot, zone)) {
-                forceBanking = true
+                bankToPrepare("the cannon can't be kept up")
                 return true
             }
         }
@@ -1966,7 +1966,7 @@ open class NpcCombatScript(bot: Bot,
             return true
         }
         if (missing.any { slot -> gear[slot]?.let { it !in bot.inventory } == true }) {
-            forceBanking = true
+            bankToPrepare("Chaos Elemental gear is missing")
             return false
         }
         val now = bot.world.currentTick
@@ -2101,7 +2101,7 @@ open class NpcCombatScript(bot: Bot,
             bot.combat.target = null
             combatConfigured = false
             clearMagic()
-            forceBanking = true
+            bankToPrepare("not set up for a magic attack")
         }
         return ready
     }
@@ -2149,7 +2149,7 @@ open class NpcCombatScript(bot: Bot,
             bot.combat.target = null
             clearMagic()
             val cure = antipoisonNeed()
-            if (!missing && cure != null) bankFor(cure) else forceBanking = true
+            if (!missing && cure != null) bankFor(cure) else bankToPrepare("slayer gear or items are missing")
             return false
         }
         // Existing melee callers retain their click behavior before initialization.
@@ -2158,7 +2158,7 @@ open class NpcCombatScript(bot: Bot,
         if (weapon == null && bot.equipment.weapon != null) {
             if (trainingStyleSkill != null) {
                 combatConfigured = false
-                forceBanking = true
+                bankToPrepare("the weapon comes off for an unarmed style")
                 bot.combat.target = null
             } else stop()
             return false
@@ -2170,7 +2170,7 @@ open class NpcCombatScript(bot: Bot,
             combatConfigured = false
             clearMagic()
             if (chaosTrip && weapon in bot.inventory) return false
-            forceBanking = true
+            bankToPrepare("the wrong weapon is wielded")
             return false
         }
         if (purpose == BotGearPurpose.MAGIC) {
@@ -2197,7 +2197,7 @@ open class NpcCombatScript(bot: Bot,
                 clearMagic()
                 // A spell can fail for more than its runes, and a trip for runes the bot has would be dropped.
                 val short = runeNeeds().filter { it.isShort(bot) }
-                if (short.isNotEmpty()) bankFor(*short.toTypedArray()) else forceBanking = true
+                if (short.isNotEmpty()) bankFor(*short.toTypedArray()) else bankToPrepare("the spell can't be cast")
                 return false
             }
             if (definition.button == -1) {
@@ -2216,7 +2216,7 @@ open class NpcCombatScript(bot: Bot,
         if (ammo != null && bot.equipment.computeAmountForId(ammo) == 0) {
             // Ammunition still in the inventory is wielded at the bank, which the kit can't tell is short.
             val need = ammoNeed()
-            if (need != null && need.isShort(bot)) bankFor(need) else forceBanking = true
+            if (need != null && need.isShort(bot)) bankFor(need) else bankToPrepare("ammunition to wield")
             return false
         }
         // Recheck after level changes as well as equipment changes.

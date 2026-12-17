@@ -336,7 +336,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
             if (course.isYanille && bot.healthPercent <= 50 && handler.inventory.hasAnyFood()) {
                 val health = bot.health
                 if (handler.inventory.eatAnyFood() && bot.health > health) return true
-                forceBanking = true
+                bankToPrepare("hurt while recovering, and eating didn't help")
             }
             if (!recover()) {
                 if (!failedAttempt()) stop()

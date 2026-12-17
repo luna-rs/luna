@@ -482,7 +482,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
                 return false
             }
             cachedBank = null
-            forceBanking = true
+            bankToPrepare("taking the essence just prepared")
             return requestProductionBank(false)
         }
         return requestProductionBank(hasEssence())
@@ -523,7 +523,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
             val pouch = pouches.firstOrNull { bot.attributes()[it.essence] > 0 &&
                     bot.attributes()[it.essenceId] == essence && it.ids.any { id -> bot.inventory.contains(id) } }
             if (pouch == null) {
-                forceBanking = true
+                bankToPrepare("out of essence")
                 return true
             }
             val pouchId = pouch.ids.first { bot.inventory.contains(it) }

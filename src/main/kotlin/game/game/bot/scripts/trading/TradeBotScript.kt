@@ -680,7 +680,7 @@ class TradeBotScript(bot: Bot,
         previousBankMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
         bot.speechStack.suppressGeneral(this)
         // Zoned scripts skip initial banking on resume; explicitly prepare again in that case.
-        forceBanking = resumed
+        if (resumed) bankToPrepare("setting up again after resuming") else cancelBankTrip()
         return true
     }
 
@@ -767,7 +767,7 @@ class TradeBotScript(bot: Bot,
         carriedOffer = stock
         expected = emptyList()
         prepared = stock.isNotEmpty()
-        forceBanking = false
+        cancelBankTrip()
         return prepared
     }
 
@@ -883,7 +883,7 @@ class TradeBotScript(bot: Bot,
         if (playerCoins() == 0) return false
         tradePrice = resolveTradePrice()
         prepared = true
-        forceBanking = false
+        cancelBankTrip()
         return true
     }
 
@@ -917,7 +917,7 @@ class TradeBotScript(bot: Bot,
         bot.overlays.closeWindows()
         if (browsing) {
             prepared = true
-            forceBanking = false
+            cancelBankTrip()
             return
         }
         val tile = reserveTradingSpot()
@@ -1128,7 +1128,7 @@ class TradeBotScript(bot: Bot,
         if (ordinaryVisit && prepared) visitBudget.ready(System.currentTimeMillis())
         sampleMarketExperience()
         if (!prepared) {
-            forceBanking = true
+            bankToPrepare("not ready to trade")
             return true
         }
         if (considerPlayerScam()) return true
@@ -1223,7 +1223,11 @@ class TradeBotScript(bot: Bot,
         marketExperience.clear()
         prepared = false
         prepared = reactivePlayer == null && computeOfferAndExpected() && refreshCarriedStock()
-        forceBanking = !prepared || bot.inventory.computeRemainingSize() <= 1
+        if (!prepared || bot.inventory.computeRemainingSize() <= 1) {
+            bankToPrepare("restocking what it trades")
+        } else {
+            cancelBankTrip()
+        }
     }
 
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean =
@@ -1951,7 +1955,11 @@ class TradeBotScript(bot: Bot,
                 if (reactivePlayer == null && computeOfferAndExpected()) {
                     // Keep the market position while carried supplies can fund another exchange.
                     prepared = refreshCarriedStock()
-                    forceBanking = !prepared || bot.inventory.computeRemainingSize() <= 1
+                    if (!prepared || bot.inventory.computeRemainingSize() <= 1) {
+                        bankToPrepare("restocking what it trades")
+                    } else {
+                        cancelBankTrip()
+                    }
                 }
             }
         } finally {

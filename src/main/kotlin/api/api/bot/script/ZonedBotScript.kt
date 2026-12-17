@@ -172,15 +172,13 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     private val trip = BankTrip()
 
     /**
-     * Forces the next script cycle to perform a banking trip.
-     *
-     * Subclasses can set this when the bot should bank before its inventory is full, such as when supplies are low,
-     * required tools are missing, loot should be deposited early, or the current activity cannot continue. Setting it
-     * keeps the reason of a trip already asked for; clearing it ends the trip and forgets what it was for ([bankFor]).
+     * Whether a bank trip is under way. Scripts ask for one with [bankFor], [retreatToBank], [bankToUnload] or
+     * [bankToPrepare], and call it off with [cancelBankTrip]. Inside this class, setting it keeps the reason of a trip
+     * already asked for, as a retry does, and clearing it ends the trip.
      */
     protected var forceBanking: Boolean
         get() = trip.active
-        set(value) {
+        private set(value) {
             if (value) trip.ask() else trip.clear()
         }
 
@@ -212,6 +210,25 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      */
     protected fun bankToUnload() {
         trip.forSpace()
+    }
+
+    /**
+     * Sends the bot to the bank to get ready in the script's own bank hook ([onBankOpen]): to change gear, restock what
+     * the kit doesn't cover, or set up again after buying. Like [retreatToBank] the trip is always made. It keeps the
+     * reason of a trip already asked for.
+     *
+     * @param reason Why the bot goes, for the log.
+     */
+    protected fun bankToPrepare(reason: String) {
+        if (!trip.active) bot.log("Going to the bank to prepare: $reason. activeZone=$activeZone")
+        trip.ask()
+    }
+
+    /**
+     * Calls off the bank trip under way, as when the script got what it went for some other way.
+     */
+    protected fun cancelBankTrip() {
+        trip.clear()
     }
 
     /**

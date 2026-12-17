@@ -620,7 +620,7 @@ class FarmingBotScript(
             handler.farming.noteProduce(SITES.getValue(location), output) {
                 isActionSafe() && !isPaused() && !isTerminated()
             }) {
-            forceBanking = false
+            cancelBankTrip()
         }
         val next = withPortableSupplies { nextWork() } ?: return false
         return !isPaused() && !isTerminated() && requestProductionBank(canWork(next))

@@ -421,7 +421,9 @@ class FishBotScript(
                 return true
             }
         }
-        if (caveFishing && !GiantMoleTrip.lightCarried(bot) && !GiantMoleTrip.ensureLight(bot)) forceBanking = true
+        if (caveFishing && !GiantMoleTrip.lightCarried(bot) && !GiantMoleTrip.ensureLight(bot)) {
+            bankToPrepare("no light for the cave")
+        }
         ropeNeed()?.takeIf { it.isShort(bot) }?.let { bankFor(it) }
         return bankForBait()
     }
