@@ -10,7 +10,7 @@ import api.bot.script.BotAim
 import io.luna.game.model.mob.bot.Bot
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
-import api.bot.script.TripNeed
+import api.bot.bank.TripNeed
 import api.bot.social.SocialBotScript
 import engine.bot.speech.BotConversationPool.ConversationSpeech
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData

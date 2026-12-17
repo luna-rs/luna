@@ -6,6 +6,8 @@ import api.bot.action.food.BotFood
 import api.bot.bank.BankChoice
 import api.bot.bank.BankScope
 import api.bot.bank.BankTrip
+import api.bot.bank.TripKit
+import api.bot.bank.TripNeed
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.naturalMicroDelay

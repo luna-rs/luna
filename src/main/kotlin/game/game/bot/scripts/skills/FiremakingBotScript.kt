@@ -1,6 +1,6 @@
 package game.bot.scripts.skills
 
-import api.bot.script.TripNeed
+import api.bot.bank.TripNeed
 import api.bot.Suspendable.naturalMicroDelay
 import api.bot.Suspendable.waitFor
 import api.bot.script.BotScriptData

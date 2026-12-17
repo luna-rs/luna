@@ -12,9 +12,9 @@ import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
-import api.bot.script.TripKit
-import api.bot.script.TripNeed
-import api.bot.script.plus
+import api.bot.bank.TripKit
+import api.bot.bank.TripNeed
+import api.bot.bank.plus
 import api.bot.social.SocialBotScript
 import engine.bot.speech.BotConversationPool.ConversationSpeech
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData

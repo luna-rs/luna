@@ -8,8 +8,8 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.naturalDelay
-import api.bot.script.TripKit
-import api.bot.script.TripNeed
+import api.bot.bank.TripKit
+import api.bot.bank.TripNeed
 import api.bot.script.ZonedBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.webwalk.plan.BankAccess

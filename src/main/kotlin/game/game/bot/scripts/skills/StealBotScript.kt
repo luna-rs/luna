@@ -1,7 +1,7 @@
 package game.bot.scripts.skills
 
-import api.bot.script.plus
-import api.bot.script.TripNeed
+import api.bot.bank.plus
+import api.bot.bank.TripNeed
 import io.luna.game.model.mob.bot.memory.BotPlacesMemory
 import io.luna.game.model.mob.bot.Bot
 import api.bot.Suspendable.naturalDelay

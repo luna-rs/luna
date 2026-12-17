@@ -1,7 +1,5 @@
 package api.bot.bank
 
-import api.bot.script.TripKit
-import api.bot.script.TripNeed
 import io.luna.game.model.mob.bot.Bot
 
 /**

@@ -1,8 +1,8 @@
 package game.bot.scripts
 
 import api.bot.Suspendable.waitFor
-import api.bot.script.TripKit
-import api.bot.script.TripNeed
+import api.bot.bank.TripKit
+import api.bot.bank.TripNeed
 import api.bot.script.ZonedBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.webwalk.plan.BankAccess

@@ -35,8 +35,8 @@ import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.waitFor
 import api.bot.script.BotGoals
 import api.bot.script.TargetingZonedBotScript
-import api.bot.script.TripKit
-import api.bot.script.TripNeed
+import api.bot.bank.TripKit
+import api.bot.bank.TripNeed
 import api.bot.social.CombatCampBehavior
 import api.bot.social.SocialBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData

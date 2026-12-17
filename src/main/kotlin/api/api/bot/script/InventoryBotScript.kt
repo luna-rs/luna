@@ -1,5 +1,7 @@
 package api.bot.script
 
+import api.bot.bank.TripKit
+import api.bot.bank.TripNeed
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.bot.action.trading.NativeOutputDemand
 import game.bot.scripts.trading.NativeProductionSaleScript

@@ -1,8 +1,8 @@
 
 package api.bot.skill
 
-import api.bot.script.TripKit
-import api.bot.script.TripNeed
+import api.bot.bank.TripKit
+import api.bot.bank.TripNeed
 import api.attr.Attr
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotGearDemand
