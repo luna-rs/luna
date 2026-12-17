@@ -13,9 +13,10 @@ import io.luna.game.model.mob.bot.Bot
  * What a combat bot takes from the bank for its trip: the anti-dragon shield among dragons, the tools that get it into
  * its camp, a slayer task's finishing items and the gear its task or camp needs worn, a cure for the King Black
  * Dragon's poison and the Kalphite Queen's supplies ([fixed]), an antipoison for a poisonous task or camp
- * ([antipoison]), and the weapon and ranged ammunition it fights with ([weapon], [ammunition]), or the whole outfit
- * of a Chaos Elemental trip ([chaosGear]). The trip kit tops these up after [NpcCombatScript.beforeKitTopUp] and
- * before [NpcCombatScript.onBankOpen], which still takes the runes and food.
+ * ([antipoison]), the weapon and ranged ammunition it fights with ([weapon], [ammunition]), or the whole outfit of a
+ * Chaos Elemental trip ([chaosGear]), and the runes of its spell ([runes]). The trip kit tops these up after
+ * [NpcCombatScript.beforeKitTopUp] and before [NpcCombatScript.onBankOpen], which still takes food, the antifire and
+ * the spare runes of other spells.
  *
  * How bot banking fits together: see [api.bot.bank.BankTrip].
  *
@@ -27,6 +28,11 @@ internal object BotCombatKit {
      * Ranged ammunition, or thrown weapons, carried out of the bank.
      */
     const val AMMO_STOCK = 500
+
+    /**
+     * Casts of the selected spell carried out of the bank.
+     */
+    const val RUNE_CASTS = 500
 
     /**
      * The anti-dragon shield.
@@ -101,6 +107,18 @@ internal object BotCombatKit {
      * where it fights ([WhenNone.Retreat]).
      */
     fun ammunition(id: Int): Supply = Supplies.item(id, fill = AMMO_STOCK, whenNone = WhenNone.Retreat(want = 1000))
+
+    /**
+     * The runes of the selected spell, in the inventory: one cast at least, topped up to [RUNE_CASTS] casts. With less
+     * than one cast of a rune, and none in the bank, the bot wants a thousand at the bank, or leaves for the bank when
+     * it finds out where it fights ([WhenNone.Retreat]).
+     *
+     * @param costs How many of each rune one cast takes, without the runes the staff stands in for.
+     */
+    fun runes(costs: Map<Int, Int>): List<Supply> = costs.map { (id, cost) ->
+        Supplies.item(id, fill = cost * RUNE_CASTS, least = cost, whenNone = WhenNone.Retreat(want = 1000),
+            worn = false)
+    }
 
     /**
      * A Chaos Elemental trip's outfit: one of each item of its loadout, in slot order, worn or carried. Armour taken at

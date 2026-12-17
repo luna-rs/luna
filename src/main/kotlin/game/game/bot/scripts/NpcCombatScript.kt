@@ -314,11 +314,6 @@ open class NpcCombatScript(bot: Bot,
         )
 
         /**
-         * Casts of the selected spell carried out of the bank.
-         */
-        private const val RUNE_CASTS = 500
-
-        /**
          * Owned cure doses for poisonous cave crawlers, strongest first. Active immunity can finish its remaining
          * duration, but a fresh unprotected visit must carry a real dose before any attack is allowed.
          */
@@ -1092,15 +1087,6 @@ open class NpcCombatScript(bot: Bot,
         val selectedAmmo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
         val thrown = selectedAmmo != null && selectedAmmo == selectedWeapon
         val ammo = if (thrown) weapon else selectedAmmo
-        for ((id, amount) in selected.runes) {
-            val missing = amount * RUNE_CASTS - bot.inventory.computeAmountForId(id)
-            if (missing > 0 && id in bot.bank) handler.banking.withdraw(Item(id, missing))
-            if (bot.inventory.computeAmountForId(id) < amount) {
-                bot.preferences.addWantedItem(id, 1000)
-                stop()
-                return
-            }
-        }
         if (purpose == BotGearPurpose.MAGIC) {
             for ((id, amount) in BotCombatMagic.optionalRuneStock(bot, selected.gear[Equipment.WEAPON], selected.gear)) {
                 if (id !in bot.inventory && bot.inventory.computeRemainingSize() <= 20) continue
@@ -2033,9 +2019,8 @@ open class NpcCombatScript(bot: Bot,
 
     /**
      * The trip's own supplies ([BotCombatKit]) are topped up at each trip: a slayer antipoison, the weapon and
-     * ammunition, or a Chaos Elemental trip's outfit. The selected spell's runes stay in the inventory at the bank
-     * instead of being put away and taken out again, and [onBankOpen] still withdraws them. When the bank holds none
-     * of the ammunition, the runes or the antipoison the bot leaves the camp all the same and gives up at the bank
+     * ammunition, or a Chaos Elemental trip's outfit, and the selected spell's runes. When the bank holds none of the
+     * ammunition, the runes or the antipoison the bot leaves the camp all the same and gives up at the bank
      * ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The kit is never the whole
      * restock, since [onBankOpen] also takes food.
      */
@@ -2076,8 +2061,7 @@ open class NpcCombatScript(bot: Bot,
         if (canTreatWeapon()) BotWeaponPoison.preferredOwnedForm(bot, id) else id
     }
 
-    private fun runeSupplies(): List<Supply> =
-        Supplies.runes(loadout?.runes.orEmpty(), RUNE_CASTS) { WhenNone.Retreat(want = 1000) }
+    private fun runeSupplies(): List<Supply> = BotCombatKit.runes(loadout?.runes.orEmpty())
 
     private fun antipoisonSupply(): Supply? =
         if (needsAntipoison) BotCombatKit.antipoison(safe = bot.status.isAntiPoison()) else null
