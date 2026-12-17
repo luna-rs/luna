@@ -10,6 +10,7 @@ import api.bot.script.BotAim
 import io.luna.game.model.mob.bot.Bot
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
+import api.bot.bank.Supplies
 import api.bot.bank.Supply
 import api.bot.social.SocialBotScript
 import engine.bot.speech.BotConversationPool.ConversationSpeech
@@ -250,10 +251,10 @@ class CutTreeBotScript(bot: Bot, val trees: Set<Tree>, duration: Duration, zones
     private fun groveFee(): Array<Supply> {
         val gems = if (bot.preferences.isMerchant) emptySet() else GROVE_GEMS.toSet()
         return listOfNotNull(
-            Supply.Items(HardwoodGrove.STICKS, fill = GROVE_STOCK_TARGET, least = HardwoodGrove.FEE, required = false,
+            Supplies.item(HardwoodGrove.STICKS, fill = GROVE_STOCK_TARGET, least = HardwoodGrove.FEE, required = false,
                 filled = false, orElse = ::missingGroveFee),
             gems.takeIf { it.isNotEmpty() }?.let {
-                Supply.Items(it, required = false, filled = false, orElse = ::missingGroveFee)
+                Supplies.item(it, required = false, filled = false, orElse = ::missingGroveFee)
             }
         ).toTypedArray()
     }
