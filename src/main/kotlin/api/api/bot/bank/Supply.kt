@@ -130,6 +130,15 @@ sealed class Supply(val what: String,
     fun isShort(bot: Bot): Boolean = carried(bot) < least
 
     /**
+     * @return Whether a bank trip can bring the bot up to [least]: the bank holds some, and with what the bot carries,
+     * enough for one use. A bank with too few for a use helps no more than an empty one.
+     */
+    fun bankCovers(bot: Bot): Boolean {
+        val banked = banked(bot)
+        return banked > 0 && carried(bot) + banked >= least
+    }
+
+    /**
      * Tops it up to [fill] from the open bank.
      *
      * @return Whether the bot now carries at least [least].

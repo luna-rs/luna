@@ -181,10 +181,10 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
 
     /**
      * Asks for a bank trip because the bot ran out of [supplies], or with none given, of what its [tripKit] says is short.
-     * The trip is only made if the bank holds some of one of them or the bot carries something to put away. Otherwise the
-     * supply's [Supply.whenNone] runs instead ([onBankCantHelp]), and the bot never walks to the bank to find out, but for
-     * [Supply.WhenNone.Retreat], which walks out all the same. With none at all, as for a full inventory, the trip is made
-     * as it always was.
+     * The trip is only made if the bank holds enough of one of them for a use or the bot carries something to put away.
+     * Otherwise the supply's [Supply.whenNone] runs instead ([onBankCantHelp]), and the bot never walks to the bank to
+     * find out, but for [Supply.WhenNone.Retreat], which walks out all the same. With none at all, as for a full
+     * inventory, the trip is made as it always was.
      */
     protected fun bankFor(vararg supplies: Supply) {
         val kit = tripKit()

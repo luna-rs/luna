@@ -180,8 +180,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         data object FullInventory : Reason
 
         /**
-         * For supplies the bot ran short of. Only made while the bank holds some of one of them or the bot has
-         * something to put away.
+         * For supplies the bot ran short of. Only made while the bank holds enough of one of them for a use or the bot
+         * has something to put away.
          *
          * @property supplies What the trip is meant to get, until it is made or skipped.
          */
@@ -216,7 +216,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         data object Drop : Decision
 
         /**
-         * The bank holds none of [supplies] and the bot has nothing to put away, so the trip would get it nothing.
+         * The bank holds too few of each of [supplies] for a use and the bot has nothing to put away, so the trip would
+         * get it nothing.
          */
         class CantHelp(val supplies: List<Supply>) : Decision
     }
@@ -597,7 +598,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     private fun nothingLeftOnResume(kit: TripKit?, keep: Set<Int>): Boolean =
         kit != null && kit.coversRestock && reason !is Reason.Retreat && fromFullInventory && !restockPending &&
             supplies.isEmpty() && !bot.inventory.isFull && !kit.carriesDeposit(bot, keep) &&
-            kit.supplies.none { it.isShort(bot) && (it.required || it.banked(bot) > 0) }
+            kit.supplies.none { it.isShort(bot) && (it.required || it.bankCovers(bot)) }
 
     /**
      * Whether the bot may use the bank now. Combat scripts may walk away from an attacker, but bank clicks and hooks

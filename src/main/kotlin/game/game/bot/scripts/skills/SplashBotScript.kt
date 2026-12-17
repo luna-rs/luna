@@ -239,8 +239,8 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
 
     /**
      * The selected spell's runes stay in the inventory at the bank instead of being put away and taken out again.
-     * [onBankOpen] still withdraws them. When the bank holds none the bot buys them where it stands, as it would at the
-     * bank, and stops if it can't. Three pieces of food come along when the bank has them.
+     * [onBankOpen] still withdraws them. When the bank holds too few for a cast the bot buys them where it stands, as
+     * it would at the bank, and stops if it can't. Three pieces of food come along when the bank has them.
      */
     override fun tripKit(): TripKit? {
         if (spell == null) return null

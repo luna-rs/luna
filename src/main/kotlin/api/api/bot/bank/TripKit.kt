@@ -62,11 +62,11 @@ class TripKit(val supplies: List<Supply>, val coversRestock: Boolean = supplies.
 
     /**
      * @param wanted What the trip is for.
-     * @return Whether a trip for [wanted] gets the bot anything: the bank holds some of one, or the bot has something to
-     * put away.
+     * @return Whether a trip for [wanted] gets the bot anything: the bank holds enough of one for a use
+     * ([Supply.bankCovers]), or the bot has something to put away.
      */
     fun worthTrip(bot: Bot, wanted: Collection<Supply>, keep: Set<Int> = emptySet()): Boolean =
-        wanted.any { it.banked(bot) > 0 } || carriesDeposit(bot, keep)
+        wanted.any { it.bankCovers(bot) } || carriesDeposit(bot, keep)
 
     companion object {
 

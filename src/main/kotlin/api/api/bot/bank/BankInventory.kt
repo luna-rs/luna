@@ -35,12 +35,12 @@ class BankInventory(private val bot: Bot, private val handler: BotActionHandler)
         data object Interrupted : Fetched
 
         /**
-         * The bank holds a supply that the bot couldn't withdraw.
+         * The bank holds enough of a supply for a use, but the bot couldn't withdraw it.
          */
         data object BankFailed : Fetched
 
         /**
-         * The bank holds none of [supply], which the bot can't go on without.
+         * The bank holds too few of [supply] for a use ([Supply.bankCovers]), and the bot can't go on without it.
          */
         class CantHelp(val supply: Supply) : Fetched
     }
@@ -85,7 +85,7 @@ class BankInventory(private val bot: Bot, private val handler: BotActionHandler)
             val filled = supply.fetch(bot, handler, allowed)
             if (!allowed()) return Fetched.Interrupted
             if (!filled && (supply.required || supply in madeFor)) {
-                if (supply.banked(bot) > 0) return Fetched.BankFailed
+                if (supply.bankCovers(bot)) return Fetched.BankFailed
                 bot.log("The bank has no ${supply.what} for this trip.")
                 return Fetched.CantHelp(supply)
             }

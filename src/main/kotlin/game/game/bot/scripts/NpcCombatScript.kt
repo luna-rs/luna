@@ -2019,10 +2019,10 @@ open class NpcCombatScript(bot: Bot,
 
     /**
      * The trip's own supplies ([BotCombatKit]) are topped up at each trip: a slayer antipoison, the weapon and
-     * ammunition, or a Chaos Elemental trip's outfit, and the selected spell's runes. When the bank holds none of the
-     * ammunition, the runes or the antipoison the bot leaves the camp all the same and gives up at the bank
-     * ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The kit is never the whole
-     * restock, since [onBankOpen] also takes food.
+     * ammunition, or a Chaos Elemental trip's outfit, and the selected spell's runes. When the bank holds too few of
+     * the ammunition, the runes or the antipoison for a use, the bot leaves the camp all the same and gives up at the
+     * bank ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The kit is never the
+     * whole restock, since [onBankOpen] also takes food.
      */
     override fun tripKit(): TripKit? {
         val fixed = BotCombatKit.fixed(bot, shield = dragonTrip,

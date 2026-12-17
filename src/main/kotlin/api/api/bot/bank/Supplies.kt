@@ -54,7 +54,7 @@ object Supplies {
      * itself, and the bot keeps them at the bank.
      *
      * @param costs How many of each rune one cast takes.
-     * @param whenNone What the bot does when the bank holds none of a rune.
+     * @param whenNone What the bot does when the bank holds too few of a rune for a cast.
      */
     fun runes(costs: Map<Int, Int>, casts: Int, whenNone: (Int) -> WhenNone): List<Supply> =
         costs.map { (id, amount) ->
