@@ -13,6 +13,7 @@ import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.bank.TripKit
+import api.bot.bank.Supplies
 import api.bot.bank.Supply
 import api.bot.bank.plus
 import api.bot.social.SocialBotScript
@@ -326,11 +327,11 @@ class FishBotScript(
      */
     override fun tripKit(): TripKit = super.tripKit() + baitNeed() + ropeNeed()
 
-    private fun ropeNeed(): Supply? = if (!caveFishing || bot.swampCavesRoped) null else Supply.Items(954)
+    private fun ropeNeed(): Supply? = if (!caveFishing || bot.swampCavesRoped) null else Supplies.item(954)
 
     private fun baitNeed(): Supply? = baitId?.let {
-        Supply.Items(it, fill = 250, required = !(selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id in bot.inventory),
-                       orElse = { noBait(it) })
+        Supplies.item(it, fill = 250, orElse = { noBait(it) },
+            required = !(selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id in bot.inventory))
     }
 
     /**
