@@ -30,7 +30,8 @@ import io.luna.game.model.mob.bot.Bot
  * Outside this package:
  * - A script says what it carries in its own `tripKit`.
  * - [api.bot.script.ZonedBotScript] runs the trip in order: it asks this class, has [BankWalk] reach a bank, deposits,
- *   tops up, runs the script's own bank hook and walks back. It also counts failed and futile trips.
+ *   runs the script's step before the top-up (where it may buy or change gear), tops up, runs the script's own bank
+ *   hook and walks back. It also counts failed and futile trips.
  * - [api.bot.action.BotBankingActionHandler] does the clicks: it opens banks, deposits and withdraws.
  *   [api.bot.action.BotBankSpace] frees bank slots for bots whose bank is full.
  *

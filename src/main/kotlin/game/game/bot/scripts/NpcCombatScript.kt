@@ -1022,16 +1022,17 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
-     * Dragon protection is withdrawn from owned stock rather than generated during banking.
+     * Gets what the trip may have to buy before the kit is topped up: a later boss visit's supplies, cannon hardware
+     * and cannonballs, and a staff and runes for magic. Buying leaves the bank, and the bot puts its inventory away
+     * when it comes back.
      */
-    private val antiDragonShield = item("Anti-dragon shield")
-    override suspend fun onBankOpen(initial: Boolean) {
+    override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         val boss = bossTarget
         if (!initial && boss != null && BossTripSupplies.supports(boss) &&
             !BossReadiness.ready(bot, boss, groupBoss, purpose)) {
             if (!stockBossSupplies(boss) || (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll())) {
                 if (!isPaused()) stop()
-                return
+                return false
             }
             loadout = BossReadiness.loadout(bot, boss, groupBoss, purpose)
         }
@@ -1042,7 +1043,7 @@ open class NpcCombatScript(bot: Bot,
             }
             if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) {
                 stop()
-                return
+                return false
             }
         } else if (allowsCannon && CannonBotSupport.canPrepare(bot, originalZones, purpose) &&
             bot.totalItemAmount(DwarfMulticannon.CANNONBALL) < DwarfMulticannon.MAX_AMMO) {
@@ -1052,12 +1053,20 @@ open class NpcCombatScript(bot: Bot,
         if (purpose == BotGearPurpose.MAGIC && slayerTask == null) {
             if (!prepareMagicSupplies()) {
                 if (!isPaused()) stop()
-                return
+                return false
             }
-            if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) { stop(); return }
+            if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) { stop(); return false }
             handler.banking.clickBankingMode(false)
         }
+        return true
+    }
 
+    /**
+     * Dragon protection is withdrawn from owned stock rather than generated during banking.
+     */
+    private val antiDragonShield = item("Anti-dragon shield")
+    override suspend fun onBankOpen(initial: Boolean) {
+        val boss = bossTarget
         if (dragonTrip && 1540 !in bot.equipment &&
             !handler.banking.withdraw(antiDragonShield)) {
             bot.preferences.addWantedItem(1540, 3)

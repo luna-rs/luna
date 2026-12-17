@@ -139,13 +139,13 @@ class CollectHidesBotScript(bot: Bot, duration: Duration, zones: MutableList<Sub
         return super.beforeZoneWork()
     }
 
-    override suspend fun onBankOpen(initial: Boolean) {
+    override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         if (pickUpHides && goalReached()) {
             bot.log("Collected ${stockTarget ?: hideTarget(bot)} cowhides. Ending script.")
             stop()
-            return
+            return false
         }
-        super.onBankOpen(initial)
+        return super.beforeKitTopUp(initial)
     }
 
     override suspend fun onBankRequestedTargeting(initial: Boolean): Boolean {

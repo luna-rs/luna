@@ -241,9 +241,9 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
 
     /**
      * What the bot carries for this work (see [TripKit]): the one list that says what a bank trip is for. Each trip
-     * tops up its [Supply.filled] supplies after depositing and before [onBankOpen], and a required one the bank can't
-     * give runs [onBankCantHelp]. Asked whenever it is needed, so amounts can follow the free space. `null`, the default,
-     * leaves the script's supplies to [onBankOpen] and makes every trip as before.
+     * tops up its [Supply.filled] supplies after depositing and [beforeKitTopUp], and before [onBankOpen], and a
+     * required one the bank can't give runs [onBankCantHelp]. Asked whenever it is needed, so amounts can follow the
+     * free space. `null`, the default, leaves the script's supplies to [onBankOpen] and makes every trip as before.
      */
     protected open fun tripKit(): TripKit? = null
 
@@ -387,9 +387,11 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
 
                 bot.log("Initial bank deposit complete. Running initial banking hook.")
                 if (!awaitActionSafety(ActionSafety.NON_COMBAT)) return true
-                BotJungleCure.pack(bot, zones)
-                if (!fetchTripKit()) return true
-                onBankOpen(true)
+                if (beforeKitTopUp(true)) {
+                    BotJungleCure.pack(bot, zones)
+                    if (!fetchTripKit()) return true
+                    onBankOpen(true)
+                }
                 bot.log("Initial banking hook complete.")
             } else {
                 bot.log("Initial banking skipped. Banking request hook returned false.")
@@ -745,7 +747,19 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     protected open fun wildernessNotingItems(): Set<Int> = emptySet()
 
     /**
-     * Runs after the bot has opened a bank and deposited its inventory during a banking cycle.
+     * Runs at the open bank after the deposit and before the [tripKit] is topped up, for what changes the bank or the
+     * kit first: buying supplies, choosing gear, or ending the session at the bank. The kit takes its supplies after
+     * this, so a step that leaves the bank, and deposits again when it comes back, loses none of them. A step that
+     * leaves the bank opens one again before it returns.
+     *
+     * @param initial `true` when called during script initialization, or `false` during normal banking.
+     * @return `false` to skip the rest of this visit: the jungle cure, the kit top-up and [onBankOpen].
+     */
+    open suspend fun beforeKitTopUp(initial: Boolean): Boolean = true
+
+    /**
+     * Runs after the bot has opened a bank and deposited its inventory during a banking cycle, after [beforeKitTopUp]
+     * and the [tripKit] top-up.
      *
      * Subclasses can override this to withdraw tools, food, runes, ammo, potions, teleport items, or any other supplies
      * required before returning to the active zone.
@@ -1012,7 +1026,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * If the inventory is full [forceBanking] is set, this method calls [onBankRequested]. Subclasses
      * can return `false` there to delay banking, such as while combat, death, or another action state is still
      * resolving. When banking is allowed, the script gets the bot to an open bank ([BankWalk.reach]), deposits the
-     * inventory, runs [onBankOpen], then travels back to the active zone.
+     * inventory, runs [beforeKitTopUp], tops up the [tripKit], runs [onBankOpen], then travels back to the active zone.
      */
     private suspend fun bankIfNeeded() {
         if (!awaitActionSafety()) return
@@ -1092,10 +1106,12 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         }
         if (!bankActionReady()) return
         bot.log("Running banking hook. initial=false")
-        BotJungleCure.pack(bot, listOfNotNull(activeZone))
-        if (!fetchTripKit()) return
-        if (!bankActionReady()) return
-        onBankOpen(false)
+        if (beforeKitTopUp(false)) {
+            BotJungleCure.pack(bot, listOfNotNull(activeZone))
+            if (!fetchTripKit()) return
+            if (!bankActionReady()) return
+            onBankOpen(false)
+        }
         bot.log("Banking hook complete. Returning to active zone. activeZone=$activeZone")
         if (!bankActionReady()) return
         forceBanking = false
