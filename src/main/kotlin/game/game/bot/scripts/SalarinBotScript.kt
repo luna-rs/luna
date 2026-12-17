@@ -104,7 +104,7 @@ class SalarinBotScript(bot: Bot, duration: Duration, val strike: CombatSpell,
         bot.combat.magic.selectedSpell = CombatSpellDefinition.NONE
         if (!YanilleDungeonBotSupplies.eatIfHurt(bot) || !YanilleDungeonBotSupplies.protect(bot)) {
             bot.combat.target = null
-            forceBanking = true
+            retreatToBank("hurt or poisoned without food or antipoison")
             return false
         }
         return super.onPrepareTargeting()

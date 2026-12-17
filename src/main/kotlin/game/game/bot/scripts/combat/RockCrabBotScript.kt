@@ -317,7 +317,7 @@ class RockCrabBotScript(bot: Bot,
         while (System.currentTimeMillis() < end && isActionSafe() && !bot.combat.inCombat() &&
             rocks.none { it.combat.target == bot }) {
             if (!tactics.watch()) {
-                forceBanking = true
+                retreatToBank("unsafe to keep fighting")
                 return
             }
         }
