@@ -122,10 +122,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
             if (stockedRoute.essenceId != supplies.essenceId) supplies = suppliesFor(stockedRoute)
         }
 
-        val meetingSpot = if (inside) "inside" else "outside"
-        if (playerSuppliesEssence) {
-            sendUpdate("Deal. Meet $meetingSpot $altarName altar. $BATCH notes + $suppliedPayment gp.")
-        } else {
+        if (!playerSuppliesEssence) {
+            val meetingSpot = if (inside) "inside" else "outside"
             sendUpdate("Deal. Meet me $meetingSpot the $altarName altar.")
         }
 
@@ -144,7 +142,13 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         if (!arrived) {
             arrived = true
             if (playerSuppliesEssence) {
-                sendUpdate("Here. $BATCH loose. I keep extras: -$noteCredit gp ea, min 1 gp.")
+                val meetingSpot = if (inside) "inside" else "outside"
+                val altar = altarName.lowercase()
+                sendUpdate(
+                    "I'm $meetingSpot the $altar altar. Give me $BATCH noted essence and $suppliedPayment gp.",
+                    "I'm $meetingSpot $altar altar. Bring $BATCH notes + $suppliedPayment gp."
+                )
+                sendUpdate("I'll give you $BATCH loose essence.")
             } else {
                 sendUpdate("I'm here at the $altarName altar.")
             }
@@ -211,8 +215,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         }
     }
 
-    private fun sendUpdate(message: String) {
-        if (!privateMessage(message)) BotDirectedNotices.white(bot, player, message)
+    private fun sendUpdate(message: String, compactMessage: String? = null) {
+        if (!privateMessage(message, compactMessage)) BotDirectedNotices.white(bot, player, message)
     }
 
     private suspend fun readyAfterReplyDelay(): Boolean {
@@ -295,11 +299,15 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
 
     fun allowsTradeWith(other: Player): Boolean = trading && player === other && !shouldEnd() && canTradeHere()
 
-    private fun privateMessage(text: String): Boolean {
+    private fun privateMessage(text: String, compactText: String? = null): Boolean {
         if (!BotDirectedNotices.canContact(bot, player)) return false
         // The native client adds a sender label, and the PM codec accepts at most 80 characters.
         val prefix = "From ${bot.username}:  "
-        val lines = BotNoticeLines.wrap(text, firstPrefix = prefix, nextPrefix = prefix, maxCharacters = 80)
+        fun wrap(message: String) =
+            BotNoticeLines.wrap(message, firstPrefix = prefix, nextPrefix = prefix, maxCharacters = 80)
+
+        val fullLines = wrap(text)
+        val lines = if (compactText != null && fullLines.size > 1) wrap(compactText) else fullLines
         return lines.isNotEmpty() && lines.all { line ->
             val buffer = ByteMessage.raw()
             try {
