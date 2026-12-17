@@ -1423,8 +1423,7 @@ open class NpcCombatScript(bot: Bot,
      */
     private suspend fun checkMorttonArrival() {
         if (MorttonSlayerSupplies.readyOnArrival(bot)) return
-        bot.log("Arrived in Mort'ton without enough health or food to start fighting.")
-        forceBanking = true
+        retreatToBank("arrived in Mort'ton without enough health or food to start fighting")
     }
     // todo auto bury bones after each kill
     // todo use potions, etc. when available and needed
@@ -1447,7 +1446,7 @@ open class NpcCombatScript(bot: Bot,
             if (queenTrip) {
                 bot.naturalDelay()
             } else if (!tactics.watch()) {
-                forceBanking = true
+                retreatToBank("unsafe to keep fighting")
             }
         } else if (focus?.isAlive != true) {
             lootItems()
@@ -1794,7 +1793,7 @@ open class NpcCombatScript(bot: Bot,
         if (queenTrip) {
             delay(2.seconds, 4.seconds)
         } else if (!tactics.watch(2.seconds, 4.seconds)) {
-            forceBanking = true
+            retreatToBank("unsafe to wait for the drop")
         }
         fun eligible(item: GroundItem) = handler.loot.isPriorityNpcDrop(item) || isLoot(item)
         val groundItems = world.locator.findViewableItems(bot) { it.isVisibleTo(bot) && eligible(it) }
@@ -1844,7 +1843,7 @@ open class NpcCombatScript(bot: Bot,
         for (item in handler.loot.ordered(items, purpose)) {
             if (!safe()) return
             if (!tactics.check()) {
-                forceBanking = true
+                retreatToBank("unsafe to pick up the loot")
                 return
             }
             if (bossTarget != null) attend()
@@ -1858,16 +1857,18 @@ open class NpcCombatScript(bot: Bot,
     private suspend fun attend() {
         if (queenTrip) {
             if (bot.health <= 65) BossFood.eat(bot, BossTarget.KALPHITE_QUEEN, groupBoss)
-            if (!KalphiteQueenTrip.canContinue(bot, groupBoss)) forceBanking = true
+            if (!KalphiteQueenTrip.canContinue(bot, groupBoss)) retreatToBank("can't keep fighting the Kalphite Queen")
             return
         }
         if (activeZone == SubZone.KBD_LAIR &&
             (bot.equipment.shield?.id != 1540 ||
                 BossFood.carriedHealing(bot, BossTarget.KBD, groupBoss) <= 0)) {
-            forceBanking = true
+            retreatToBank("no anti-dragon shield or food left at the King Black Dragon")
         }
-        if (!tactics.check() || activeZone == SubZone.MORTTON_SURFACE && !MorttonSlayerSupplies.hasCombatFood(bot)) {
-            forceBanking = true
+        if (!tactics.check()) {
+            retreatToBank("unsafe to keep fighting")
+        } else if (activeZone == SubZone.MORTTON_SURFACE && !MorttonSlayerSupplies.hasCombatFood(bot)) {
+            retreatToBank("out of food in Mort'ton")
         }
         if (!ownedCombatSuppliesOnly && !forceBanking) {
             val target = focus ?: bot.combat.target as? Npc
@@ -1895,8 +1896,7 @@ open class NpcCombatScript(bot: Bot,
 
             bot.reflex.isDisableCombatReflex = true
             if (!leavingUnsupportedBoss && bossCompanyEstablished && activeZone == boss.zone) {
-                forceBanking = true
-                bot.log("Boss group fell below its fight quorum. Restocking to regroup.")
+                retreatToBank("boss group fell below its fight quorum")
                 if (bot.combat.inCombat()) handler.combat.fleeCombat()
                 return true
             }
@@ -1923,7 +1923,7 @@ open class NpcCombatScript(bot: Bot,
         bot.reflex.isDisableCombatReflex = inChamber
         if (bot.health <= 65) BossFood.eat(bot, BossTarget.KALPHITE_QUEEN, groupBoss)
         handler.potions.drink(fighting = bot.combat.inCombat(), dragons = false, prayerBelow = 31)
-        if (!KalphiteQueenTrip.canContinue(bot, groupBoss) || bot.inventory.isFull) forceBanking = true
+        if (!KalphiteQueenTrip.canContinue(bot, groupBoss) || bot.inventory.isFull) retreatToBank("leaving the Kalphite Queen")
         if (forceBanking) {
             bot.combat.target = null
             if (inChamber) {
@@ -2057,13 +2057,14 @@ open class NpcCombatScript(bot: Bot,
                 } != false)) {
             bot.combat.target = null
             clearMagic()
-            forceBanking = true
+            retreatToBank("no anti-dragon shield or one-handed melee weapon among dragons")
             bot.reflex.isDisableCombatReflex = false
             return false
         }
-        if (queenTrip && (forceBanking || !KalphiteQueenTrip.canContinue(bot, groupBoss))) {
+        val queenLost = queenTrip && !KalphiteQueenTrip.canContinue(bot, groupBoss)
+        if (queenTrip && (forceBanking || queenLost)) {
             bot.combat.target = null
-            forceBanking = true
+            if (queenLost) retreatToBank("can't keep fighting the Kalphite Queen")
             bot.reflex.isDisableCombatReflex = true
             return false
         }
