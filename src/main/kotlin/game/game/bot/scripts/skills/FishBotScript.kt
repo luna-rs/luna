@@ -306,8 +306,7 @@ class FishBotScript(
     override suspend fun onBankOpenSkilling(initial: Boolean) {
         dropFailures = 0
         if (caveFishing) {
-            if (!GiantMoleTrip.collectLight(bot) || !bot.swampCavesRoped &&
-                (!handler.banking.withdraw(Item(954)) || 954 !in bot.inventory)) {
+            if (!GiantMoleTrip.collectLight(bot) || !bot.swampCavesRoped && 954 !in bot.inventory) {
                 stop()
                 return
             }
@@ -323,8 +322,11 @@ class FishBotScript(
 
     /**
      * The tool, and bait topped up to 250 at each trip. A loaded karambwan vessel needs no more bait until it is cast.
+     * Cave eel fishing also takes a rope until one is tied at the swamp cave entrance.
      */
-    override fun tripKit(): TripKit = super.tripKit() + baitNeed()
+    override fun tripKit(): TripKit = super.tripKit() + baitNeed() + ropeNeed()
+
+    private fun ropeNeed(): TripNeed? = if (!caveFishing || bot.swampCavesRoped) null else TripNeed.Items(954)
 
     private fun baitNeed(): TripNeed? = baitId?.let {
         TripNeed.Items(it, fill = 250, required = !(selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id in bot.inventory),
@@ -419,7 +421,7 @@ class FishBotScript(
             }
         }
         if (caveFishing && !GiantMoleTrip.lightCarried(bot) && !GiantMoleTrip.ensureLight(bot)) forceBanking = true
-        if (caveFishing && !bot.swampCavesRoped && 954 !in bot.inventory) forceBanking = true
+        ropeNeed()?.takeIf { it.isShort(bot) }?.let { bankFor(it) }
         return bankForBait()
     }
 
