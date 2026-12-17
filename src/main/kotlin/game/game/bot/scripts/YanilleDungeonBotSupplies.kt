@@ -1,6 +1,8 @@
 package game.bot.scripts
 
 import api.bot.bank.Supplies
+import api.bot.bank.Supply
+import api.bot.bank.TripKit
 import api.bot.Suspendable.waitFor
 import api.predef.*
 import game.player.item.consume.food.Food
@@ -19,6 +21,13 @@ internal object YanilleDungeonBotSupplies {
      * Stronger protection first, retaining every native dose as usable stock.
      */
     val antipoisons = Supplies.ANTIPOISONS
+
+    /**
+     * What a bot takes into the dungeon: [food], then a cure for its poison spiders.
+     *
+     * @param required Whether the bot can't go on without them.
+     */
+    fun kit(food: Supply, required: Boolean = true): TripKit = TripKit(food, Supplies.antipoison(required = required))
 
     /**
      * Whether the bank or inventory can supply a cure and useful food without purchasing anything.

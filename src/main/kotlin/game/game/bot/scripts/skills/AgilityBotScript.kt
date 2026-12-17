@@ -1,9 +1,9 @@
 package game.bot.scripts.skills
 
 import api.bot.bank.Supplies
+import game.bot.scripts.YanilleDungeonBotSupplies
 import api.bot.Suspendable.waitFor
 import api.bot.bank.TripKit
-import api.bot.bank.Supply
 import api.bot.script.ZonedBotScript
 import api.bot.action.BotPotionSupport
 import api.bot.action.BotPotionTrip
@@ -255,8 +255,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
     override fun tripKit(): TripKit? {
         if (!course.isYanille) return null
         val settled = !recovering && landing == null
-        return TripKit(Supply.Food(fill = COURSE_FOOD, required = settled),
-            Supply.Items(YANILLE_ANTIPOISONS.toSet(), required = settled))
+        return YanilleDungeonBotSupplies.kit(Supplies.food(fill = COURSE_FOOD, required = settled), required = settled)
     }
 
     override suspend fun onBankRequested(initial: Boolean): Boolean {
