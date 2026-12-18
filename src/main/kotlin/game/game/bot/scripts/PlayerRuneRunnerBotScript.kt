@@ -40,7 +40,6 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         val logger = LogManager.getLogger(PlayerRuneRunnerBotScript::class.java)
         val GREETINGS = listOf("Yo", "Hey", "Sup", "Hi", "Howdy", "Yoooo", "Lol", "Hiii", "Heyyy")
         const val OFFER_SECONDS = 60
-        const val FIRST_TRADE_RESPONSE_SECONDS = 60
         const val ADD_AND_REPLY = "Add me, then PM yes or no. I'll wait $OFFER_SECONDS seconds."
         const val REPLY_PROMPT = "PM yes or no. I'll wait $OFFER_SECONDS seconds."
         const val WAIT_WARNING = "If you don't interact with me, I'll assume you don't need my services anymore."
@@ -54,11 +53,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         SUPPLIES_FAILED("I've ended the running trip because I couldn't get my supplies ready."),
         ROUTE_FAILED("I've ended the running trip because I couldn't reach the altar."),
         RELOAD_FAILED("I've ended the running trip because I couldn't prepare another load."),
-        FIRST_TRADE_TIMEOUT("I've ended the running trip because we didn't trade in time."),
-        FIRST_TRADE_DECLINED("I've ended the running trip because you declined our first trade."),
-        FIRST_TRADE_INTERRUPTED("I've ended the running trip because we couldn't finish our first trade."),
-        FIRST_MEETING_LEFT("I've ended the running trip because you left before our first trade."),
-        REPEAT_TRADE_TIMEOUT("I've ended the running trip because you took too long to trade me back."),
+        TRADE_TIMEOUT("I've ended the running trip because you took too long to trade me."),
         FRIEND_REMOVED("I've ended the running trip because you removed me from your friends list."),
         PLAYER_OUT_OF_ESSENCE("I've ended the running trip because you're out of essence."),
         TRADE_OFF("I've ended the running trip because your trade requests were turned off."),
@@ -81,10 +76,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
     private var addedAsFriend = false
     private var answer: Boolean? = null
     private var arrived = false
-    private var metBeforeFirstTrade = false
-    private var completedFirstTrade = false
     private var returningWithLoad = false
-    private var repeatWait: PlayerRuneRunWait? = null
+    private var tradeWait: PlayerRuneRunWait? = null
     private var endReason: EndReason? = null
     private var trading = false
     private var routeRetryNotified = false
@@ -148,7 +141,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
             if (shouldEnd()) return true
         }
         returningWithLoad = false
-        val paid = if (completedFirstTrade) repeatTrade(returning) else firstTrade()
+        val paid = awaitTrade(returning)
         if (!paid || shouldEnd()) return true
 
         if (playerSuppliesEssence) {
@@ -173,33 +166,19 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         return false
     }
 
-    private suspend fun firstTrade(): Boolean {
-        arrived = true
-        white("I'm at the altar, please trade me in 600 seconds or I'll leave.")
-        trading = true
-        try {
-            if (!waitFor(10.minutes) { shouldEnd() || readyToTrade(acceptPlayerRequestOnly = false) }) {
-                end(EndReason.FIRST_TRADE_TIMEOUT)
-                return false
-            }
-            if (shouldEnd()) return false
-            return tradeLoad().also { paid ->
-                if (!paid && !shouldEnd()) end(EndReason.FIRST_TRADE_INTERRUPTED)
-            }
-        } finally {
-            trading = false
-            closeTrade()
-        }
-    }
-
-    private suspend fun repeatTrade(returning: Boolean): Boolean {
+    private suspend fun awaitTrade(returning: Boolean): Boolean {
         val window = PlayerRuneRunWait()
-        repeatWait = window
-        if (returning) white("I'm back with another load. Please trade me within 600 seconds.")
+        tradeWait = window
+        if (!arrived) {
+            arrived = true
+            white("I'm at the altar. Please trade me within 600 seconds.")
+        } else if (returning) {
+            white("I'm back with another load. Please trade me within 600 seconds.")
+        }
         trading = true
         try {
             while (!shouldEnd()) {
-                if (readyToTrade(acceptPlayerRequestOnly = true) && tradeLoad(window)) return true
+                if (readyToTrade() && tradeLoad(window)) return true
                 delay(1.seconds)
             }
             return false
@@ -209,25 +188,19 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         }
     }
 
-    private suspend fun tradeLoad(window: PlayerRuneRunWait? = null): Boolean {
+    private suspend fun tradeLoad(window: PlayerRuneRunWait): Boolean {
         fun open() = bot.overlays[OfferTradeInterface::class]?.other === player
         fun canTrade() = !shouldEnd() && canTradeHere()
         var settled = false
         try {
-            val requestWindow = window?.remaining() ?: FIRST_TRADE_RESPONSE_SECONDS.seconds
-            val stage = BotTradeRequestStage(bot, player).sendAndAwaitPlayer(requestWindow) {
-                canTrade() && (window == null || open() || player.tradingWith == bot.index)
-            }
-            if (stage == null) {
-                if (window == null && !shouldEnd()) end(EndReason.FIRST_TRADE_TIMEOUT)
-                return false
-            }
+            val stage = BotTradeRequestStage(bot, player).sendAndAwaitPlayer(window.remaining()) {
+                canTrade() && (open() || player.tradingWith == bot.index)
+            } ?: return false
             RuneRunningTrade.deliver(bot, player, stage, Item(supplies.essenceId, BATCH), Item(COINS, fee),
-                noteCredit.takeIf { playerSuppliesEssence }, window?.remaining(),
+                noteCredit.takeIf { playerSuppliesEssence }, window.remaining(),
                 onPaid = {
                     settled = true
-                    completedFirstTrade = true
-                    repeatWait = null
+                    tradeWait = null
                 }, canContinue = ::canTrade)
             return settled
         } finally {
@@ -236,9 +209,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
     }
 
     fun playerDeclinedTrade() {
-        if (!completedFirstTrade) {
-            end(EndReason.FIRST_TRADE_DECLINED)
-        } else if (!shouldEnd() && repeatWait?.enterStandby() == true) {
+        if (!shouldEnd() && tradeWait?.enterStandby() == true) {
             white("Trade me again when you're ready.")
         }
     }
@@ -247,10 +218,10 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         noteCredit = PlayerRuneRunningTerms.supplyUnitCredit(fee, bot.world.economy.getPrice(supplies.essenceId))
     }
 
-    private fun readyToTrade(acceptPlayerRequestOnly: Boolean): Boolean =
+    private fun readyToTrade(): Boolean =
         canTradeHere() && (bot.overlays[OfferTradeInterface::class]?.other === player ||
-            (player.tradingWith == bot.index || !acceptPlayerRequestOnly) &&
-            bot.canStartTrade() && player.canStartTrade() && standApart(::atMeetingSpot))
+            (bot.canStartTrade() && player.canStartTrade() && standApart(::atMeetingSpot) &&
+                player.tradingWith == bot.index))
 
     private fun notifyRouteRetry() {
         if (!routeRetryNotified && !shouldEnd()) {
@@ -312,7 +283,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
 
     fun tick(): Boolean {
         if (shouldEnd()) return true
-        if (repeatWait?.takeWarning() == true) white(WAIT_WARNING)
+        if (tradeWait?.takeWarning() == true) white(WAIT_WARNING)
         return false
     }
 
@@ -334,11 +305,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         if (!BotDirectedNotices.acceptsTradingRequests(player)) return end(EndReason.TRADE_OFF)
         if (bot.combat.inCombat()) return end(EndReason.RUNNER_IN_COMBAT)
         if (answer == false) return end(EndReason.OFFER_DECLINED)
-        if (arrived && !completedFirstTrade) {
-            if (playerAtAltar()) metBeforeFirstTrade = true
-            else if (metBeforeFirstTrade) return end(EndReason.FIRST_MEETING_LEFT)
-        }
-        if (repeatWait?.remaining() == Duration.ZERO) return end(EndReason.REPEAT_TRADE_TIMEOUT)
+        if (tradeWait?.remaining() == Duration.ZERO) return end(EndReason.TRADE_TIMEOUT)
         return false
     }
 
@@ -389,7 +356,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
 }
 
 /**
- * Tracks the shared deadline while waiting for another settled trade.
+ * Tracks the shared deadline while waiting for a settled trade.
  *
  * @author lare96
  */
