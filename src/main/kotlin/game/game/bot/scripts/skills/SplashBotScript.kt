@@ -4,6 +4,10 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.CombatLoadout
 import api.bot.action.MagicOnlyCombat
 import api.bot.action.MagicSupplyPreparation
+import api.bot.action.MagicSpellPolicy
+import api.bot.action.trading.BotCashBudget
+import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTradePurpose
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -38,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Trains with native failed casts and an equipment-validated Magic attack bonus of at most -64.
- * Missing bronze equipment and small rune batches use normal wanted-item acquisition. Low-level accounts
+ * Missing armour and duration-sized rune batches use normal wanted-item acquisition. Low-level accounts
  * manually cast without a staff when its positive bonus would prevent guaranteed splashes.
  * New sessions run for one to six hours, with banking and bounded replenishment when supplies run out.
  *
@@ -59,15 +63,28 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
     private var searchingZone: SubZone? = null
     private var searchStartedAt: Long? = null
     private var started = false
+    private var runeBatchCasts = 0
 
     companion object {
-        const val RUNE_BATCH_CASTS = 100
+        private const val CAST_MILLIS = 3_000L
+        private const val MAX_BATCH_CASTS = 7_200
+        private const val MIN_PREFERRED_CASTS = 100
         const val MAX_SPLASH_MAGIC_BONUS = -64
         private const val RAT = 47
         private const val LESSER_DEMON = 82
         private const val CAST_RANGE = 10
-        private val SPLASH_ZONES = listOf(SubZone.LUMBRIDGE_COURTYARD_RATS, SubZone.WIZARDS_TOWER_SPLASHING)
+        private val RAT_ZONES = listOf(SubZone.LUMBRIDGE_COURTYARD_RATS, SubZone.LUMBRIDGE_WEST_RATS,
+            SubZone.RIMMINGTON_RATS, SubZone.DRAYNOR_SEWER_RATS, SubZone.VARROCK_SEWER_RATS)
+        private val SPLASH_ZONES = RAT_ZONES + SubZone.WIZARDS_TOWER_SPLASHING
+        private val ORIGINAL_ZONES = setOf(SubZone.LUMBRIDGE_COURTYARD_RATS, SubZone.WIZARDS_TOWER_SPLASHING)
         private val STARTER_ARMOUR = setOf(1155, 1117, 1075, 1189)
+        /**
+         * Budgets one cast per native five-tick attack cycle, up to six hours of continuous work.
+         */
+        internal fun castsFor(duration: Duration): Int =
+            ((duration.inWholeMilliseconds + CAST_MILLIS - 1) / CAST_MILLIS)
+                .coerceIn(1, MAX_BATCH_CASTS.toLong()).toInt()
+
         private var Bot.splashSessions by Attr.long().persist("splash_sessions")
         private var Bot.splashCasts by Attr.long().persist("splash_casts")
         private val SPLASH_SPELLS = listOf(
@@ -117,7 +134,7 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
             var started = false
             override fun load(data: JsonObject) {
                 super.load(data)
-                if (zones.isEmpty() || zones.any { it !in SPLASH_ZONES }) {
+                if (zones.isEmpty() || zones.any { it !in SPLASH_ZONES } || zones.toSet() == ORIGINAL_ZONES) {
                     zones = SPLASH_ZONES.toMutableList()
                 }
                 supplyDeadline = data.get("supply_deadline")?.asLong ?: 0L
@@ -145,13 +162,19 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         if (!handler.combat.switchSpellbook(Spellbook.REGULAR)) return false
         var equipment = chooseEquipment(bot)
         if (equipment == null) {
-            if (!supplies.obtain(STARTER_ARMOUR.associateWith { 1 })) return false
+            val missing = STARTER_ARMOUR.filter { id ->
+                val definition = equipDef(id)
+                BotGearSelector.ALL_GEAR.value[definition.index].none { candidate ->
+                    candidate.id in bot.itemTracker && equipDef(candidate.id).meetsAllRequirements(bot) &&
+                        equipDef(candidate.id).getBonus(MAGIC_ATTACK.index) <= definition.getBonus(MAGIC_ATTACK.index)
+                }
+            }
+            if (!supplies.obtain(missing.associateWith { 1 })) return false
             equipment = chooseEquipment(bot) ?: return false
         }
         splashEquipment = equipment
         usingStaff = equipment[WEAPON]
-        spell = ownedSpell(false) ?: CombatSpell.WIND_STRIKE.def
-        if (!prepareRunes()) return false
+        spell = ownedSpell(false)
         if (resumed) {
             if (!validEquipment() && !BotGearLocator(bot, equipment.copyOf(), clearUnselected = true).locateAndEquip()) return false
             forceBanking = true
@@ -175,8 +198,9 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         handler.banking.clickBankingMode(false)
         val selected = spell ?: return
         for ((id, amount) in CombatLoadout.runeCosts(selected, usingStaff)) {
-            val missing = amount * RUNE_BATCH_CASTS - bot.inventory.computeAmountForId(id)
-            if (missing > 0 && id in bot.bank) handler.banking.withdraw(Item(id, missing))
+            val missing = (amount * runeBatchCasts - bot.inventory.computeAmountForId(id))
+                .coerceIn(0, bot.bank.computeAmountForId(id))
+            if (missing > 0) handler.banking.withdraw(Item(id, missing))
         }
         handler.banking.withdrawAnyFood(3)
         if (bot.combat.stance == CombatStance.DEFENSIVE) {
@@ -184,7 +208,7 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
                 ?: run { stop(); return }
             bot.combat.weapon.changeStyle(style.button)
         }
-        if (ownedSpell(true) == null || usingStaff != null && !handler.combat.setAutocastSpell(selected)) {
+        if (!hasRunes(selected, inventoryOnly = true) || usingStaff != null && !handler.combat.setAutocastSpell(selected)) {
             stop()
             return
         }
@@ -196,7 +220,7 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
 
     override suspend fun executeInZone(): Boolean {
         if (!BotCombatActionHandler.wantsToTrain(bot, SKILL_MAGIC) || !validEquipment()) { stop(); return true }
-        val available = ownedSpell(true)
+        val available = spell?.takeIf { hasRunes(it, inventoryOnly = true) } ?: ownedSpell(true)
         if (available == null) {
             clearCombat()
             forceBanking = true
@@ -219,7 +243,17 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
             bot.combat.target = null
             val now = System.nanoTime()
             val started = searchStartedAt ?: now.also { searchStartedAt = it }
-            return now - started < 180.seconds.inWholeNanoseconds
+            if (now - started >= 180.seconds.inWholeNanoseconds) return false
+            if (zone in RAT_ZONES && !bot.combat.inCombat()) {
+                val next = world.locator.findNpcs(zone.area.centerPosition, zone.area.tileRadius) {
+                    matchesTarget(it, zone) && it.isAlive && it.combat.isAttackable &&
+                        bot.combat.checkMultiCombat(it)
+                }.filter { !bot.isWithinDistance(it, CAST_RANGE) ||
+                    !world.collisionManager.raycast(bot.position, it.position) }
+                    .minByOrNull { bot.position.computeLongestDistance(it.position) }
+                if (next != null) handler.webWalkTo(next.position, radius = 2, bank = BankAccess.NONE)
+            }
+            return true
         }
         searchStartedAt = null
         if (usingStaff == null && !handler.combat.selectAndUseSpell(available.spell)) return true
@@ -269,24 +303,72 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
     private fun validEquipment(): Boolean = splashEquipment != null &&
         bot.equipment.weapon?.id == usingStaff && bot.equipment.getBonus(MAGIC_ATTACK) <= MAX_SPLASH_MAGIC_BONUS
 
-    private suspend fun prepareRunes(): Boolean {
-        val costs = CombatLoadout.runeCosts(spell ?: return false, usingStaff)
-        return supplies.obtain(costs.mapValues { it.value * RUNE_BATCH_CASTS }, costs)
+    private fun spells() = SPLASH_SPELLS.asSequence().map { it.def }
+        .filter { it.spellbook == bot.spellbook && bot.magic.level >= it.level }
+
+    private fun affordableCasts(selected: CombatSpellDefinition, desired: Int, budget: Long): Int {
+        val costs = CombatLoadout.runeCosts(selected, usingStaff)
+        val prices = costs.mapValues { (id, _) -> world.economy.getPrice(id).coerceAtLeast(1) }
+        val stock = costs.mapValues { (id, _) -> bot.totalItemAmount(id) }
+        var low = 0
+        var high = desired
+        while (low < high) {
+            val middle = (low + high + 1) / 2
+            val price = costs.entries.sumOf { (id, amount) ->
+                (amount * middle - stock.getValue(id)).coerceAtLeast(0).toDouble() * prices.getValue(id)
+            }
+            if (price <= budget.toDouble()) low = middle else high = middle - 1
+        }
+        return low
     }
 
-    private fun ownedSpell(inventoryOnly: Boolean): CombatSpellDefinition? = SPLASH_SPELLS.asSequence()
-        .map { it.def }.filter { it.spellbook == bot.spellbook && bot.magic.level >= it.level }
-        .filter { selected -> CombatLoadout.runeCosts(selected, usingStaff).all { (id, amount) ->
-            (if (inventoryOnly) bot.inventory.computeAmountForId(id) else bot.itemTracker.count(id)) >= amount
-        } }.maxByOrNull { it.level }
+    private suspend fun prepareRunes(): Boolean {
+        val desired = castsFor(remainingDuration())
+        val cash = bot.inventory.computeAmountForId(995).toLong() + bot.bank.computeAmountForId(995)
+        val budget = minOf(BotCashBudget.optionalCoins(bot),
+            (cash * BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)).toLong())
+        val options = spells().map { it to affordableCasts(it, desired, budget) }.filter { it.second > 0 }.toList()
+        val preferred = options.filter { it.second >= minOf(MIN_PREFERRED_CASTS, desired) }.ifEmpty { options }
+        val plan = preferred.maxByOrNull { (selected, casts) ->
+            val score = MagicSpellPolicy.trainingScore(bot, selected, usingStaff, splash = true)
+            if (bot.personality.isDextrous) score else score * (casts.toDouble() / desired).coerceAtLeast(0.1)
+        }
+        if (plan != null) {
+            val (selected, casts) = plan
+            val costs = CombatLoadout.runeCosts(selected, usingStaff)
+            spell = selected
+            runeBatchCasts = casts
+            if (supplies.obtain(costs.mapValues { it.value * casts }, costs, replenish = true)) {
+                runeBatchCasts = minOf(casts, costs.minOf { (id, amount) -> bot.totalItemAmount(id) / amount })
+                return runeBatchCasts > 0
+            }
+        }
+        // If shopping could not supply the plan, use the best remaining physical stock.
+        val fallback = ownedSpell(false) ?: return false
+        spell = fallback
+        runeBatchCasts = minOf(desired, CombatLoadout.runeCosts(fallback, usingStaff).minOf { (id, amount) ->
+            bot.totalItemAmount(id) / amount
+        })
+        return runeBatchCasts > 0
+    }
+
+    private fun hasRunes(selected: CombatSpellDefinition, inventoryOnly: Boolean): Boolean =
+        CombatLoadout.runeCosts(selected, usingStaff).all { (id, amount) ->
+            (if (inventoryOnly) bot.inventory.computeAmountForId(id) else bot.totalItemAmount(id)) >= amount
+        }
+
+    private fun ownedSpell(inventoryOnly: Boolean): CombatSpellDefinition? = spells()
+        .filter { hasRunes(it, inventoryOnly) }
+        .maxByOrNull { MagicSpellPolicy.trainingScore(bot, it, usingStaff, splash = true) }
+
+    private fun matchesTarget(npc: Npc, zone: SubZone): Boolean = npc.position in zone.area && when (zone) {
+        in RAT_ZONES -> npc.id == RAT && npc.combatLevel == 1
+        SubZone.WIZARDS_TOWER_SPLASHING -> npc.id == LESSER_DEMON
+        else -> false
+    }
 
     private fun canSplash(npc: Npc, zone: SubZone): Boolean {
-        val matches = when (zone) {
-            SubZone.LUMBRIDGE_COURTYARD_RATS -> npc.id == RAT && npc.combatLevel == 1
-            SubZone.WIZARDS_TOWER_SPLASHING -> npc.id == LESSER_DEMON
-            else -> false
-        }
-        return matches && npc.position in zone.area && npc.isAlive && npc.combat.isAttackable &&
+        return matchesTarget(npc, zone) && npc.isAlive && npc.combat.isAttackable &&
             bot.isWithinDistance(npc, CAST_RANGE) && world.collisionManager.raycast(bot.position, npc.position) &&
             bot.combat.checkMultiCombat(npc)
     }

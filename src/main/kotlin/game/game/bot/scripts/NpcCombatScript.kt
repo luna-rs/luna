@@ -23,6 +23,7 @@ import api.bot.action.BotLootActionHandler
 import api.bot.action.BotPyramidTravel
 import api.bot.action.MagicOnlyCombat
 import api.bot.action.MagicSupplyPreparation
+import api.bot.action.MagicSpellPolicy
 import api.bot.action.PvmTactics
 import api.bot.action.BotPotionActionHandler
 import api.bot.action.BotPotionSupport
@@ -108,6 +109,7 @@ import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
+import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType
 import io.luna.game.model.mob.combat.CombatAction
@@ -882,7 +884,7 @@ open class NpcCombatScript(bot: Bot,
             bot.combat.autoRetaliateTarget = null
             bot.combat.setFirstAttack(null)
             clearMagic()
-            if (purpose != BotGearPurpose.MAGIC || spell == null || bot.preferences.isSkiller ||
+            if (purpose != BotGearPurpose.MAGIC || bot.preferences.isSkiller ||
                 !BotCombatActionHandler.mayGainExperience(bot, SKILL_MAGIC)) return false
         }
         if (!assignmentActive()) return false
@@ -903,6 +905,15 @@ open class NpcCombatScript(bot: Bot,
         if (boss != null && !BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
 
         if (purpose == BotGearPurpose.MAGIC) {
+            if (usesOrdinaryMagicPolicy()) {
+                var planned = ordinaryMagicLoadout()
+                if (planned == null) {
+                    if (!magicSupplies.obtain(mapOf(1381 to 1))) return false
+                    planned = ordinaryMagicLoadout() ?: return false
+                }
+                loadout = planned
+                spell = planned.spell?.spell ?: return false
+            }
             val spellbook = spell?.def?.spellbook ?: bot.spellbook
             if (!handler.combat.switchSpellbook(spellbook)) return false
             if (slayerTask == null && !prepareMagicSupplies()) return false
@@ -912,8 +923,10 @@ open class NpcCombatScript(bot: Bot,
             bossSuppliesPrepared = true
         }
         loadout = (boss?.let { BossReadiness.loadout(bot, it, groupBoss, purpose) }
-            ?: if (boss == null) slayerLoadout(bot, purpose, encounterTask, spell,
-                nativeMonsterRules, trainingStyleSkill) else null) ?: return false
+            ?: if (boss == null) {
+                if (purpose == BotGearPurpose.MAGIC && usesOrdinaryMagicPolicy()) loadout
+                else slayerLoadout(bot, purpose, encounterTask, spell, nativeMonsterRules, trainingStyleSkill)
+            } else null) ?: return false
         if (!resumed && boss != null && !BossReadiness.ready(bot, boss, groupBoss, purpose)) return false
         if (darkCaveTrip && !GiantMoleTrip.lightOwned(bot)) {
             BotLightSources.want(bot)
@@ -1142,7 +1155,7 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
-        if (purpose == BotGearPurpose.MAGIC) {
+        if (purpose == BotGearPurpose.MAGIC && !usesOrdinaryMagicPolicy()) {
             for ((id, amount) in BotCombatMagic.optionalRuneStock(bot, selected.gear[Equipment.WEAPON], selected.gear)) {
                 if (id !in bot.inventory && bot.inventory.computeRemainingSize() <= 20) continue
                 val missing = amount - bot.inventory.computeAmountForId(id)
@@ -1273,6 +1286,30 @@ open class NpcCombatScript(bot: Bot,
             !handler.banking.travelToBankOpen()) return
         BotPotionTrip.prepare(bot, supports + boosts, budget, slots,
             allowed = { !isPaused() && !isTerminated() })
+    }
+
+    private fun usesOrdinaryMagicPolicy(): Boolean = bossTarget == null && encounterTask == null &&
+        !ownedCombatSuppliesOnly && this !is SalarinBotScript
+
+    /**
+     * The camp roster is known before supplying its kit, so profit can price a spell against its strongest camp.
+     */
+    private fun ordinaryMagicLoadout(): CombatLoadout? {
+        val training = trainingGoal != null
+        val readiness = CombatCoordinator.camps.filter { it.zone in originalZones }.maxOfOrNull { it.minimum } ?: 0
+        val score: (CombatSpellDefinition, Int) -> Double = { selected, staff ->
+            if (training) MagicSpellPolicy.trainingScore(bot, selected, staff)
+            else MagicSpellPolicy.profitScore(bot, selected, staff)
+        }
+        val minimum = if (training) 0 else MagicSpellPolicy.profitMinimumHit(readiness)
+        val maximum = if (training) Int.MAX_VALUE else MagicSpellPolicy.profitMaximumHit(readiness)
+        val books = if (training || readiness >= 85) listOf(bot.spellbook, Spellbook.REGULAR, Spellbook.ANCIENT).distinct()
+            else listOf(Spellbook.REGULAR)
+        fun candidates(owned: Boolean, minHit: Int) = books.mapNotNull { book ->
+            CombatLoadout.find(bot, BotGearPurpose.MAGIC, spellbook = book, requireRunes = owned,
+                minimumSpellHit = minHit, maximumSpellHit = maximum, magicScore = score)
+        }.maxByOrNull { score(it.spell!!, it.gear[Equipment.WEAPON]!!) }
+        return candidates(true, minimum) ?: candidates(false, minimum)
     }
 
     /**
@@ -1631,7 +1668,7 @@ open class NpcCombatScript(bot: Bot,
         if (purpose == BotGearPurpose.MAGIC && !needsFinishingReach(target)) {
             val selected = loadout?.spell ?: return null
             if (!magicTactics.prepare(target, selected,
-                    tactical = slayerTask !in setOf(SlayerTaskType.TUROTH, SlayerTaskType.KURASK))) return null
+                    tactical = !usesOrdinaryMagicPolicy() && slayerTask !in setOf(SlayerTaskType.TUROTH, SlayerTaskType.KURASK))) return null
         }
         return 3
     }

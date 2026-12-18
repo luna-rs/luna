@@ -18,6 +18,7 @@ import game.bot.scripts.skills.TeleportTrainingBotScript
 import game.bot.scripts.skills.TeleOtherBotScript
 import game.skill.magic.teleOther.TeleOtherType
 import game.skill.magic.telekineticGrab.TelekineticGrabAction
+import game.bot.scripts.skills.TelegrabBotScript
 import game.skill.magic.bonesToItems.BonesToItemsType
 import game.skill.magic.chargeOrb.ChargeOrbType
 import game.skill.magic.lowHighAlch.AlchemyType
@@ -82,7 +83,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
         if (level >= AlchemyType.HIGH.level ||
             !profit && level >= AlchemyType.LOW.level && AlchemyBotScript.lowTrainingAllowed(bot))
             put(Method.ALCHEMY, if (profit) 10.0 else 12.0)
-        if (profit && level >= TelekineticGrabAction.LEVEL) put(Method.TELEGRAB, 4.0)
+        if (level >= TelekineticGrabAction.LEVEL) put(Method.TELEGRAB, if (profit) 4.0 else 3.0)
         if (level >= 56) put(Method.ORBS, 2.0)
         if (level >= 7) put(Method.ENCHANTING, 1.0)
         if (level >= SuperheatItemAction.LEVEL) put(Method.SUPERHEAT, 1.0)
@@ -111,7 +112,9 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
                 Method.COMBAT -> CombatCoordinator.magicTrainingScript(bot, !profit, getDuration(bot, skillId))
                 Method.SPLASH -> SplashBotScript(bot)
                 Method.ALCHEMY -> getAlchemyScript(bot, level, profit)
-                Method.TELEGRAB -> TelegrabProfit.select(bot, getDuration(bot, skillId))
+                Method.TELEGRAB -> if (profit) TelegrabProfit.select(bot, getDuration(bot, skillId))
+                else TelegrabBotScript(bot, TelegrabBotScript.WINE, false, getDuration(bot, skillId),
+                    TelegrabBotScript.wineZones(bot)).takeIf { it.zones.isNotEmpty() && it.isEligible() }
                 Method.ORBS -> BotProductionPlanner.select(bot, SKILL_MAGIC, level, !profit,
                     getDuration(bot, skillId), "charge-orb:")
                 Method.ENCHANTING -> BotProductionPlanner.select(bot, SKILL_MAGIC, level, !profit,
