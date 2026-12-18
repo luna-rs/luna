@@ -1,6 +1,5 @@
 package api.bot.bank
 
-import api.bot.script.ZonedBotScript
 import io.luna.game.model.mob.bot.Bot
 
 /**
@@ -9,10 +8,13 @@ import io.luna.game.model.mob.bot.Bot
  * A player knows what they take on a trip and what their bank holds. When something runs out they bank if the bank has
  * more, and otherwise get it somewhere else or stop, without walking to the bank to find out. A bot does the same with a
  * kit: one list of supplies ([Supply]) per script, each saying how much the bot carries of it, how much its bank holds,
- * how to withdraw it and what to do when there is none. [ZonedBotScript] reads the kit to decide whether a trip is worth
- * making ([worthTrip]), fills it at the bank, and runs a supply's [Supply.whenNone] when the bank can't help.
+ * how to withdraw it and what to do when there is none. [BankTrip] reads the kit to decide whether a trip is worth
+ * making ([worthTrip]), [BankInventory] fills it at the bank, and the script runs a supply's [Supply.whenNone] when the
+ * bank can't help.
  *
  * Anything in the inventory that isn't part of the kit, other than coins, is something to put away ([carriesDeposit]).
+ *
+ * How bot banking fits together: see [BankTrip].
  *
  * @property supplies What the bot carries.
  * @property coversRestock Whether the kit is all a bank trip restocks, so that a trip the kit has no use for can be
@@ -60,18 +62,18 @@ class TripKit(val supplies: List<Supply>, val coversRestock: Boolean = supplies.
 
     /**
      * @param wanted What the trip is for.
-     * @return Whether a trip for [wanted] gets the bot anything: the bank holds some of one, or the bot has something to
-     * put away.
+     * @return Whether a trip for [wanted] gets the bot anything: the bank holds enough of one for a use
+     * ([Supply.bankCovers]), or the bot has something to put away.
      */
     fun worthTrip(bot: Bot, wanted: Collection<Supply>, keep: Set<Int> = emptySet()): Boolean =
-        wanted.any { it.banked(bot) > 0 } || carriesDeposit(bot, keep)
+        wanted.any { it.bankCovers(bot) } || carriesDeposit(bot, keep)
 
     companion object {
 
         /**
          * Coins aren't a reason to bank: players carry them about.
          */
-        private const val COINS = 995
+        const val COINS = 995
 
         /**
          * The kit of a script that declares none: everything the bot carries but coins can be put away.

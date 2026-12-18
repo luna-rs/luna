@@ -7,6 +7,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
 import api.bot.action.CombatLoadout
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.bot.webwalk.generate.EntranceStands
@@ -91,7 +92,7 @@ class ChampionsChallengeBotScript private constructor(bot: Bot, private val trip
                 ChampionRule.UNARMED -> 240
                 else -> maxOf(80, opponent.hitpoints)
             }
-            val food = BossFood.Policy(minimumBiteHealing = 8, requiredHealing = healing)
+            val food = BankFood.Budget(minimumBiteHealing = 8, requiredHealing = healing)
             val minimumLevel = when (champion.rule) {
                 ChampionRule.UNARMED -> 75
                 ChampionRule.WEAPON_ONLY, ChampionRule.EMPTY_INVENTORY -> 65
@@ -99,7 +100,7 @@ class ChampionsChallengeBotScript private constructor(bot: Bot, private val trip
             }
             if (bot.totalHealth < maxOf(minimumLevel, opponent.maximumHit * 3) ||
                 bot.health < bot.totalHealth * 3 / 4 || bot.defence.staticLevel < minimumLevel) return null
-            if (healing > 0 && BossFood.plan(BossFood.stock(bot.inventory, bot.bank), food) == null) return null
+            if (healing > 0 && BankFood.plan(BankFood.stock(bot.inventory, bot.bank), food) == null) return null
 
             val purposes = when (champion.rule) {
                 ChampionRule.MAGIC_ONLY -> listOf(BotGearPurpose.MAGIC)
@@ -139,7 +140,7 @@ class ChampionsChallengeBotScript private constructor(bot: Bot, private val trip
      * @author lare96
      */
     private data class Trip(val champion: Champion, val outfit: CombatLoadout, val ammo: Item?,
-                            val runes: List<Item>, val food: BossFood.Policy, val maxHit: Int) {
+                            val runes: List<Item>, val food: BankFood.Budget, val maxHit: Int) {
         val scroll = champion.scroll.takeIf { it >= 0 }
         val stripsGear = champion.rule == ChampionRule.WEAPON_ONLY || champion.rule == ChampionRule.UNARMED
         val foodAllowed = food.requiredHealing > 0
@@ -196,7 +197,7 @@ class ChampionsChallengeBotScript private constructor(bot: Bot, private val trip
             plan.outfit.gear.withIndex().all { (slot, id) -> id == null || bot.equipment[slot]?.id == id } &&
             (plan.ammo?.let { bot.equipment.computeAmountForId(it.id) >= it.amount } != false) &&
             bot.inventory.containsAll(plan.runes) &&
-            (!plan.foodAllowed || BossFood.carriedHealing(bot, plan.food) >= plan.food.requiredHealing)
+            (!plan.foodAllowed || BankFood.carriedHealing(bot, plan.food) >= plan.food.requiredHealing)
 
     private suspend fun prepare(plan: Trip): Boolean {
         if (ready(plan)) return true
@@ -217,7 +218,7 @@ class ChampionsChallengeBotScript private constructor(bot: Bot, private val trip
                 val missing = item.amount - bot.inventory.computeAmountForId(item.id)
                 if (missing > 0 && !handler.banking.withdrawUnnoted(Item(item.id, missing))) return false
             }
-            if (plan.foodAllowed && !BossFood.withdraw(bot, plan.food)) return false
+            if (plan.foodAllowed && !BankFood.takeHealing(bot, plan.food)) return false
             val wanted = plan.outfit.gear.withIndex().mapNotNull { (slot, id) ->
                 id?.let { plan.ammo?.takeIf { supply -> supply.id == id } ?: Item(it) }
                     ?.takeUnless { bot.equipment[slot]?.id == id &&

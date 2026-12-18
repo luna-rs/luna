@@ -317,16 +317,6 @@ open class NpcCombatScript(bot: Bot,
         )
 
         /**
-         * Ranged ammunition, or thrown weapons, carried out of the bank.
-         */
-        private const val AMMO_STOCK = 500
-
-        /**
-         * Casts of the selected spell carried out of the bank.
-         */
-        private const val RUNE_CASTS = 500
-
-        /**
          * Owned cure doses for poisonous cave crawlers, strongest first. Active immunity can finish its remaining
          * duration, but a fresh unprotected visit must carry a real dose before any attack is allowed.
          */
@@ -1041,16 +1031,17 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
-     * Dragon protection is withdrawn from owned stock rather than generated during banking.
+     * Gets what the trip may have to buy before the kit is topped up: a later boss visit's supplies, cannon hardware
+     * and cannonballs, and a staff and runes for magic. Buying leaves the bank, and the bot puts its inventory away
+     * when it comes back. Then records what the settled loadout uses up ([recordSupplies]).
      */
-    private val antiDragonShield = item("Anti-dragon shield")
-    override suspend fun onBankOpen(initial: Boolean) {
+    override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         val boss = bossTarget
         if (!initial && boss != null && BossTripSupplies.supports(boss) &&
             !BossReadiness.ready(bot, boss, groupBoss, purpose)) {
             if (!stockBossSupplies(boss) || (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll())) {
                 if (!isPaused()) stop()
-                return
+                return false
             }
             loadout = BossReadiness.loadout(bot, boss, groupBoss, purpose)
         }
@@ -1061,7 +1052,7 @@ open class NpcCombatScript(bot: Bot,
             }
             if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) {
                 stop()
-                return
+                return false
             }
         } else if (allowsCannon && CannonBotSupport.canPrepare(bot, originalZones, purpose) &&
             bot.totalItemAmount(DwarfMulticannon.CANNONBALL) < DwarfMulticannon.MAX_AMMO) {
@@ -1071,30 +1062,32 @@ open class NpcCombatScript(bot: Bot,
         if (purpose == BotGearPurpose.MAGIC && slayerTask == null) {
             if (!prepareMagicSupplies()) {
                 if (!isPaused()) stop()
-                return
+                return false
             }
-            if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) { stop(); return }
+            if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) { stop(); return false }
             handler.banking.clickBankingMode(false)
         }
+        loadout?.let(::recordSupplies)
+        return true
+    }
 
-        if (dragonTrip && 1540 !in bot.equipment &&
-            !handler.banking.withdraw(antiDragonShield)) {
-            bot.preferences.addWantedItem(1540, 3)
-            stop()
-            return
-        }
-        val selected = loadout ?: return
-        if (chaosTrip) for (slot in selected.gear.indices) {
-            val id = selected.gear[slot] ?: continue
-            if (bot.equipment[slot]?.id != id && id !in bot.inventory &&
-                (!handler.banking.withdraw(Item(id)) || id !in bot.inventory)) {
-                bot.preferences.addWantedItem(id, 3)
-                stop()
-                return
-            }
-        }
+    /**
+     * Records the runes of 28 casts and 100 rounds of ranged ammunition as supplies to trade for, and the rounds as
+     * training supplies when the bot trains. Before the kit is topped up, so a visit that ends at the bank for a
+     * missing supply still records them.
+     */
+    private fun recordSupplies(selected: CombatLoadout) {
         BotTradeIntentions.recordSupplies(bot,
             selected.runes.map { (id, amount) -> Item(id, amount * 28) }, stockTarget = 1_000)
+        val ammo = selected.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED } ?: return
+        val rounds = listOf(Item(ammo, 100))
+        BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 1_000)
+        if (trainingGoal != null) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
+    }
+
+    override suspend fun onBankOpen(initial: Boolean) {
+        val boss = bossTarget
+        val selected = loadout ?: return
         if (slayerTask == SlayerTaskType.ZYGOMITE && !collectFungicide()) {
             stop()
             return
@@ -1107,76 +1100,12 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return
         }
-        for (tool in travelTools(bot, originalZones)) {
-            if (!bot.inventory.contains(tool) && (!handler.banking.withdraw(tool) || !bot.inventory.contains(tool))) {
-                bot.preferences.addWantedItem(tool.id, 3)
-                stop()
-                return
-            }
-        }
-        for ((id, amount) in requiredSlayerItems) {
-            val stock = if (id in setOf(4161, 6696, Mogres.EXPLOSIVE))
-                minOf(if (itemDef(id).isStackable) 50 else 3, assignment?.remaining ?: 1,
-                    bot.itemTracker.count(id)).coerceAtLeast(amount) else amount
-            val missing = stock - bot.inventory.computeAmountForId(id)
-            if (missing > 0 && (!handler.banking.withdraw(Item(id, missing)) ||
-                    bot.inventory.computeAmountForId(id) < amount)) {
-                bot.preferences.addWantedItem(id, if (id in setOf(4161, 6696, Mogres.EXPLOSIVE)) 500 else 3)
-                stop()
-                return
-            }
-        }
-        if (needsAntipoison && !bot.status.isAntiPoison() &&
-            SLAYER_ANTIPOISONS.none { bot.inventory.contains(it) }) {
-            val cure = SLAYER_ANTIPOISONS.firstOrNull { bot.bank.contains(it) }
-            if (cure == null || !handler.banking.withdraw(Item(cure)) || !bot.inventory.contains(cure)) {
-                stop()
-                return
-            }
-        }
-        for ((slot, id) in requiredSlayerGear + requiredCampGear) {
-            if (bot.equipment[slot]?.id != id && id !in bot.inventory && !handler.banking.withdraw(Item(id))) {
-                stop()
-                return
-            }
-        }
         val selectedWeapon = selected.gear[Equipment.WEAPON]
-        val weapon = selectedWeapon?.let { id ->
-            if (canTreatWeapon()) BotWeaponPoison.preferredOwnedForm(bot, id) else id
-        }
+        val weapon = bankWeapon(selected)
         selected.gear[Equipment.WEAPON] = weapon
         val selectedAmmo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
         val thrown = selectedAmmo != null && selectedAmmo == selectedWeapon
         val ammo = if (thrown) weapon else selectedAmmo
-        val weaponWanted = if (thrown && weapon != null) AMMO_STOCK - bot.inventory.computeAmountForId(weapon) else 1
-        if (weapon != null && bot.equipment.weapon?.id != weapon && (thrown || weapon !in bot.inventory) &&
-            weaponWanted > 0 && !handler.banking.withdraw(Item(weapon, weaponWanted))) {
-            bot.preferences.addWantedItem(weapon, if (thrown) 1000 else 3)
-            stop()
-            return
-        }
-        if (ammo != null) {
-            val rounds = listOf(Item(ammo, 100))
-            BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 1_000)
-            if (trainingGoal != null) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
-            val carried = bot.equipment.computeAmountForId(ammo) + bot.inventory.computeAmountForId(ammo)
-            val missing = AMMO_STOCK - carried
-            if (missing > 0 && ammo in bot.bank) handler.banking.withdraw(Item(ammo, missing))
-            if (bot.equipment.computeAmountForId(ammo) == 0 && ammo !in bot.inventory) {
-                bot.preferences.addWantedItem(ammo, 1000)
-                stop()
-                return
-            }
-        }
-        for ((id, amount) in selected.runes) {
-            val missing = amount * RUNE_CASTS - bot.inventory.computeAmountForId(id)
-            if (missing > 0 && id in bot.bank) handler.banking.withdraw(Item(id, missing))
-            if (bot.inventory.computeAmountForId(id) < amount) {
-                bot.preferences.addWantedItem(id, 1000)
-                stop()
-                return
-            }
-        }
         if (purpose == BotGearPurpose.MAGIC && !usesOrdinaryMagicPolicy()) {
             for ((id, amount) in BotCombatMagic.optionalRuneStock(bot, selected.gear[Equipment.WEAPON], selected.gear)) {
                 if (id !in bot.inventory && bot.inventory.computeRemainingSize() <= 20) continue
@@ -1187,24 +1116,6 @@ open class NpcCombatScript(bot: Bot,
         if (dragonTrip && !handler.potions.withdrawAntifire() && needsAntifire && !bot.status.isAntiFire()) {
             stop()
             return
-        }
-        if (bossTarget == BossTarget.KBD && !bot.status.isAntiPoison() &&
-            BossReadiness.poisonCures.none { bot.inventory.contains(it) }) {
-            val cure = BossReadiness.poisonCures.firstOrNull { bot.bank.contains(it) }
-            if (cure == null || !handler.banking.withdraw(Item(cure)) || !bot.inventory.contains(cure)) {
-                stop()
-                return
-            }
-        }
-        if (queenTrip) {
-            for ((id, amount) in KalphiteQueenTrip.supplies) {
-                val missing = (amount - bot.inventory.computeAmountForId(id)).coerceAtLeast(0)
-                if (missing > 0 && (!handler.banking.withdraw(Item(id, missing)) || bot.inventory.computeAmountForId(id) < amount)) {
-                    bot.preferences.addWantedItem(id, amount)
-                    stop()
-                    return
-                }
-            }
         }
         val foodTarget = bossTarget
         if (ownedCombatSuppliesOnly) {
@@ -1223,16 +1134,10 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         } else {
-            val strongFood = originalZones.any { it in STRONG_FOOD_ZONES }
-            if (strongFood) {
-                val carried = strongFoodCount()
-                if (carried < 20 && (!handler.banking.withdrawAnyFood(amount = 20 - carried,
-                        minimumHeal = 16, retry = false) || strongFoodCount() < 20)) {
-                    stop()
-                    return
-                }
-            } else if (!handler.inventory.hasAnyFood()) {
-                handler.banking.withdrawAnyFood(amount = restockFood())
+            val stocked = tripFood()?.fetch(bot, handler) { !isPaused() && !isTerminated() }
+            if (stocked == false && originalZones.any { it in STRONG_FOOD_ZONES }) {
+                stop()
+                return
             }
             if (!handler.inventory.hasAnyFood() && tactics.needsFood()) {
                 // Without food it would turn back for the bank as soon as it arrived.
@@ -1357,13 +1262,6 @@ open class NpcCombatScript(bot: Bot,
         val heal = bot.bank.firstNotNullOfOrNull { it?.let { item -> Food.ID_TO_FOOD[item.id]?.heal } } ?: 0
         return tactics.foodToCarry(heal, fighting = 8)
     }
-
-    /**
-     * Counts physically carried food meeting the shared boss-trip healing threshold; withdrawal success alone may
-     * represent a partial transfer and cannot prove that the required reserve arrived.
-     */
-    private fun strongFoodCount(): Int = bot.inventory.filterNotNull()
-        .filter { (Food.ID_TO_FOOD[it.id]?.heal ?: 0) >= 16 }.sumOf { it.amount }
 
     private fun canTreatWeapon(): Boolean {
         if (purpose != BotGearPurpose.MELEE || bossTarget != null || ownedCombatSuppliesOnly ||
@@ -2158,29 +2056,64 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
-     * Ranged ammunition, the selected spell's runes and a slayer antipoison stay in the inventory at the bank instead of
-     * being put away and taken out again. [onBankOpen] still withdraws them. When the bank holds none the bot leaves the
-     * camp all the same and gives up at the bank, as it always has: stopping where it fights would leave it there.
+     * The trip's own supplies ([BotCombatKit]) are topped up at each trip: a slayer antipoison, the weapon and
+     * ammunition, or a Chaos Elemental trip's outfit, and the selected spell's runes. When the bank holds too few of
+     * the ammunition, the runes or the antipoison for a use, the bot leaves the camp all the same and gives up at the
+     * bank ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The trip's food is
+     * on the kit so the bot keeps it at the bank, and [onBankOpen] tops it up ([tripFood]). The kit is never the whole
+     * restock, since [onBankOpen] also takes the antifire, spare runes and potions.
      */
     override fun tripKit(): TripKit? {
-        val supplies = listOfNotNull(ammoSupply(), antipoisonSupply()) + runeSupplies()
-        return if (supplies.isEmpty()) null else TripKit(supplies)
+        val fixed = BotCombatKit.fixed(bot, shield = dragonTrip,
+            tools = travelTools(bot, originalZones).map { it.id },
+            slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining,
+            gear = (requiredSlayerGear + requiredCampGear).values,
+            kbdCure = bossTarget == BossTarget.KBD && !bot.status.isAntiPoison(), queen = queenTrip)
+        val supplies = fixed + listOfNotNull(antipoisonSupply()) + loadoutSupplies(fixed) + runeSupplies() +
+            listOfNotNull(tripFood())
+        return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
     }
 
-    private fun ammoSupply(): Supply? = loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let {
-        Supplies.ammo(it, AMMO_STOCK, WhenNone.Do(leaveFor(it)))
+    /**
+     * The food of an ordinary trip ([BotCombatKit.food]): strong food for the camps that need it, or else as many
+     * pieces as the bot's eating asks for. `null` for a trip that takes its food its own way: one on owned supplies
+     * only, a boss trip or Mort'ton.
+     */
+    protected open fun tripFood(): Supply? =
+        if (ownedCombatSuppliesOnly || bossTarget != null || SubZone.MORTTON_SURFACE in zones) null
+        else BotCombatKit.food(strong = originalZones.any { it in STRONG_FOOD_ZONES }, pieces = restockFood())
+
+    private fun ammoSupply(): Supply? =
+        loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let(BotCombatKit::ammunition)
+
+    /**
+     * What the loadout fights with: a Chaos Elemental trip's whole outfit, or else the weapon and the ranged
+     * ammunition.
+     *
+     * @param listed The kit's other entries, which may already have the weapon.
+     */
+    private fun loadoutSupplies(listed: List<Supply>): List<Supply> {
+        val selected = loadout ?: return emptyList()
+        val ammunition = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
+        if (chaosTrip) return BotCombatKit.chaosGear(selected.gear, ammunition)
+        val listedIds = listed.flatMapTo(mutableSetOf()) { it.ids }
+        val weapon = bankWeapon(selected)?.let { BotCombatKit.weapon(it, ammunition, listedIds) }
+        return listOfNotNull(weapon, ammunition?.let(BotCombatKit::ammunition))
     }
 
-    private fun runeSupplies(): List<Supply> =
-        Supplies.runes(loadout?.runes.orEmpty(), RUNE_CASTS) { WhenNone.Do(leaveFor(it)) }
-
-    private fun antipoisonSupply(): Supply? = if (!needsAntipoison) null else
-        Supplies.carried(SLAYER_ANTIPOISONS, required = false,
-            whenNone = WhenNone.Do(leaveFor(SLAYER_ANTIPOISONS.first())))
-
-    private fun leaveFor(id: Int): suspend () -> Unit = {
-        retreatToBank("out of ${itemName(id)}, and the bank holds none")
+    /**
+     * The weapon the bot takes from the bank: the strongest poisoned form of the loadout's weapon the account owns,
+     * when it may poison it ([canTreatWeapon]), or else the loadout's own. It reads only the loadout and what the
+     * account owns, so the kit and [onBankOpen] agree on it.
+     */
+    private fun bankWeapon(selected: CombatLoadout): Int? = selected.gear[Equipment.WEAPON]?.let { id ->
+        if (canTreatWeapon()) BotWeaponPoison.preferredOwnedForm(bot, id) else id
     }
+
+    private fun runeSupplies(): List<Supply> = BotCombatKit.runes(loadout?.runes.orEmpty())
+
+    private fun antipoisonSupply(): Supply? =
+        if (needsAntipoison) BotCombatKit.antipoison(safe = bot.status.isAntiPoison()) else null
 
     private fun configureCombat(): Boolean {
         val noAntipoison = needsAntipoison && !bot.status.isAntiPoison() &&

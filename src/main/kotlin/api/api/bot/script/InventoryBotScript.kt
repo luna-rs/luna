@@ -435,9 +435,11 @@ abstract class InventoryBotScript(
 
     /**
      * The bank holds none of a material that ran out, and there is nothing to put away. At the bank this session would
-     * stop for the same reason ([onBankOpen]), so it stops here instead.
+     * stop for the same reason ([onBankOpen]), so it stops here instead. A supply that isn't part of the batch, such as
+     * the jungle cure, is left to the parent.
      */
     override suspend fun onBankCantHelp(supply: Supply) {
+        if (supply !in tripKit()?.supplies.orEmpty()) return super.onBankCantHelp(supply)
         bot.log("The bank has no ${supply.what} for another batch. Stopping script.")
         recordProductionOutcome(Reason.MATERIALS_UNAVAILABLE)
         stop()

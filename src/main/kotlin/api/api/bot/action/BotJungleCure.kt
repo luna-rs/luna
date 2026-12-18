@@ -1,10 +1,11 @@
 package api.bot.action
 
+import api.bot.bank.Supplies
+import api.bot.bank.Supply
 import api.bot.webwalk.plan.AvoidedGround
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
 import game.player.item.consume.potion.Potion
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.memory.BotKnowHowMemory.Lesson
@@ -14,9 +15,10 @@ import java.util.concurrent.ConcurrentHashMap
  * What a bot learns from the poison of the Karamja jungle, and what it does about it.
  *
  * A tribesman's poison starts at 11 damage and runs for a quarter of an hour, so a bot that can't cure it dies. A bot
- * that a poisonous monster hurts in Karamja learns [Lesson.JUNGLE_POISON]. From then on it packs a dose of antipoison
- * whenever it banks for work in Karamja, and while it owns none it leaves that work to others and wants one. A bot
- * that has not been poisoned there yet goes as it always did, so each bot finds out for itself.
+ * that a poisonous monster hurts in Karamja learns [Lesson.JUNGLE_POISON]. From then on it carries a dose of antipoison
+ * for work in Karamja: every bank trip for that work tops one up ([supply]), and a trip that finds none in the bank or
+ * the pack ends the work there, with the bot wanting one. While it owns none it leaves that work to others and wants
+ * one. A bot that has not been poisoned there yet goes as it always did, so each bot finds out for itself.
  *
  * Most bots are poisoned passing through, on the walk to the glider at the shipyard, not working there. So a bot that
  * knows the lesson and carries no cure also walks around the reach of the jungle's poisonous monsters when there is
@@ -37,7 +39,7 @@ object BotJungleCure {
     private val grounds = ConcurrentHashMap<Int, AvoidedGround>()
 
     /**
-     * Every dose that cures poison, the weakest potion and the fewest doses first, so a bot packs what it can best
+     * Every dose that cures poison, the weakest potion and the fewest doses first, so a bot takes what it can best
      * spare.
      */
     private val cures by lazy {
@@ -132,23 +134,22 @@ object BotJungleCure {
     }
 
     /**
-     * Withdraws one dose from the open bank before work in the jungle, ahead of the activity's own supplies so they
-     * cannot fill its place.
+     * The dose of a bot that knows the jungle's poison, as an entry of the kit ([api.bot.bank.TripKit]) for work in the
+     * jungle: one dose of any cure, topped up at each bank trip. When the bank and the pack have none, the bot wants
+     * one and the work ends.
      *
      * @param zones Where the bot is about to work.
+     * @param end Ends the work.
+     * @return The entry, or `null` if the bot doesn't know the poison or none of [zones] is in the jungle.
      */
-    suspend fun pack(bot: Bot, zones: Collection<SubZone>) {
-        if (!knows(bot) || zones.none { isJungle(bot, it) } || cures.any { it in bot.inventory }) {
-            return
+    fun supply(bot: Bot, zones: Collection<SubZone>, end: () -> Unit): Supply? {
+        if (!knows(bot) || zones.none { isJungle(bot, it) }) {
+            return null
         }
-        val id = cures.firstOrNull { it in bot.bank }
-        if (id == null) {
+        return Supplies.item(cures, worn = false, whenNone = Supply.WhenNone.Do {
             want(bot)
-            return
-        }
-        if (bot.actionHandler.banking.withdraw(Item(id))) {
-            bot.log("Packed a cure for the jungle's poison.")
-        }
+            end()
+        })
     }
 
     /**

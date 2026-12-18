@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFood
 import api.bot.isRealBot
 
 import api.bot.Suspendable.delay
@@ -295,7 +296,7 @@ class WildernessScavengeBotScript(bot: Bot, data: ScavengeData) : BotScript(bot)
             if (!handler.banking.depositInventory() || !ActionSafety.NON_COMBAT.allows(bot)) return false
             if (!handler.equipment.unequipAll() || !ActionSafety.NON_COMBAT.allows(bot)) return false
             if (!handler.banking.depositInventory() || !ActionSafety.NON_COMBAT.allows(bot)) return false
-            if (!ending()) handler.banking.withdrawAnyFood(4, minimumHeal = 1, retry = false)
+            if (!ending()) BankFood.take(bot, 4, minimumHeal = 1, orAny = false)
             // A nearly penniless account must not endlessly repack the same unaffordable food risk.
             if (!withinRiskBudget() && !handler.banking.depositInventory()) return false
             return ActionSafety.NON_COMBAT.allows(bot)

@@ -269,13 +269,13 @@ open class NpcDropGatheringScript(
         return super.beforeZoneWork()
     }
 
-    override suspend fun onBankOpen(initial: Boolean) {
+    override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         if (goalReached()) {
             queueSale()
             stop()
-            return
+            return false
         }
-        super.onBankOpen(initial)
+        return super.beforeKitTopUp(initial)
     }
 
     override suspend fun completed() {

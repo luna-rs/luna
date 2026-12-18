@@ -5,6 +5,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotCombatMagic
 import api.bot.action.CombatLoadout
+import api.bot.bank.BankFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -203,10 +204,14 @@ class FightPitBotScript(bot: Bot, private var entered: Boolean = false, private 
         val selected = DuelBotPolicy.loadout(bot, purpose) ?: return false
         if (!BotGearLocator(bot, selected.gear, clearUnselected = true).locateAndEquip()) return false
         val supplies = selected.runes.map { (id, amount) -> Item(id, amount * 50) }.toMutableList()
-        val food = Food.ID_TO_FOOD.entries.filter { bot.bank.computeAmountForId(it.key) > 0 && it.value.heal > 0 }
-            .maxByOrNull { it.value.heal }?.key
-        if (food != null) supplies += Item(food, minOf(8, bot.bank.computeAmountForId(food)))
-        if (supplies.isNotEmpty() && !handler.banking.travelToBankWithdraw(supplies)) return false
+        val food = BankFood.strongest(bot, 8)
+        val wanted = supplies + listOfNotNull(food)
+        if (wanted.isNotEmpty()) {
+            if (!handler.banking.travelToBankOpen()) return false
+            if (!bot.inventory.hasSpaceForAll(wanted)) handler.banking.depositInventory()
+            val withdrawn = supplies.map { handler.banking.withdraw(it) }.all { it }
+            if (!withdrawn || food != null && BankFood.take(bot, setOf(food.id), food.amount) < food.amount) return false
+        }
         return DuelBotPolicy.loadout(bot, purpose, true) != null
     }
 

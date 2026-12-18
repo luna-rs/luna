@@ -7,6 +7,8 @@ import api.bot.zone.Zone
 /**
  * Which banks a bank trip may use. [BankChoice] chooses among them.
  *
+ * How bot banking fits together: see [BankTrip].
+ *
  * @author TheLining
  */
 sealed interface BankScope {

@@ -3,13 +3,13 @@ package api.bot.bank
 import api.bot.action.BotActionHandler
 import api.bot.script.ZonedBotScript
 import api.predef.itemName
-import game.player.item.consume.food.Food as Foods
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One thing a bot carries for its work.
+ *
+ * How bot banking fits together: see [BankTrip].
  *
  * @property what What it is, for the log.
  * @property least The least the bot works with. Under it the supply is short, and a trip may be made for it.
@@ -31,7 +31,7 @@ sealed class Supply(val what: String,
     val fill: Int = maxOf(fill, least)
 
     /**
-     * Whether [ZonedBotScript] withdraws it at the bank.
+     * Whether each trip tops it up at the bank ([BankInventory.fetch]).
      */
     val filled: Boolean get() = mode == Mode.MANAGED
 
@@ -46,7 +46,7 @@ sealed class Supply(val what: String,
     enum class Mode {
 
         /**
-         * [ZonedBotScript] tops it up to [fill] at each trip, and the bot keeps it at the bank.
+         * Each trip tops it up to [fill] ([BankInventory.fetch]), and the bot keeps it at the bank.
          */
         MANAGED,
 
@@ -78,6 +78,22 @@ sealed class Supply(val what: String,
          * [api.bot.action.food.BotFood.ranOut]).
          */
         data object GetFood : WhenNone
+
+        /**
+         * Ends the script and has the bot want to own [amount] of the supply's first item, so that it gets some
+         * elsewhere before it comes back to this work. A bot that already wants as many or more keeps its want
+         * ([Supply.want]).
+         */
+        data class Want(val amount: Int) : WhenNone
+
+        /**
+         * For a supply the script asks for where the bot works ([ZonedBotScript.bankFor]), where ending the script
+         * would leave the bot standing there. A trip for it that is called off there becomes a retreat
+         * ([ZonedBotScript.retreatToBank]): the bot walks to the bank all the same. At the bank, or before its first
+         * trip, it ends the script, and has the bot want [want] of the supply's first item if [want] is set, unless it
+         * already wants as many or more ([Supply.want]).
+         */
+        data class Retreat(val want: Int? = null) : WhenNone
 
         /**
          * Runs [block] instead, such as buying it somewhere. The trip is already called off when it runs, so it must
@@ -114,6 +130,25 @@ sealed class Supply(val what: String,
     fun isShort(bot: Bot): Boolean = carried(bot) < least
 
     /**
+     * Has the bot want to own [amount] of the supply's first item, unless it already wants as many or more. A fallback
+     * never lowers a want the bot has, such as an item's default target, which is what bots buy and trade toward.
+     */
+    fun want(bot: Bot, amount: Int) {
+        val id = ids.first()
+        val wanted = bot.preferences.getWantedItem(id)
+        if (wanted == null || wanted.target < amount) bot.preferences.addWantedItem(id, amount)
+    }
+
+    /**
+     * @return Whether a bank trip can bring the bot up to [least]: the bank holds some, and with what the bot carries,
+     * enough for one use. A bank with too few for a use helps no more than an empty one.
+     */
+    fun bankCovers(bot: Bot): Boolean {
+        val banked = banked(bot)
+        return banked > 0 && carried(bot) + banked >= least
+    }
+
+    /**
      * Tops it up to [fill] from the open bank.
      *
      * @return Whether the bot now carries at least [least].
@@ -128,67 +163,45 @@ sealed class Supply(val what: String,
     override fun hashCode(): Int = ids.hashCode()
 
     /**
-     * Food that heals at least [minimumHeal], counted in pieces.
+     * Food that heals at least [minimumHeal], counted in pieces and taken from the bank by [BankFood].
      */
     class Food(fill: Int = 1,
                private val minimumHeal: Int = 0,
                least: Int = 1,
                required: Boolean = true,
-               whenNone: WhenNone = WhenNone.GetFood) :
-        Supply("food", least, fill, required, Mode.MANAGED, whenNone) {
+               whenNone: WhenNone = WhenNone.GetFood,
+               mode: Mode = Mode.MANAGED) :
+        Supply("food", least, fill, required, mode, whenNone) {
 
-        companion object {
+        override val ids: Set<Int> = BankFood.ids(minimumHeal)
 
-            /**
-             * The food ids for each minimum heal asked for so far. The food table never changes, and kits are built
-             * often.
-             */
-            private val IDS = ConcurrentHashMap<Int, Set<Int>>()
+        override fun carried(bot: Bot) = BankFood.carried(bot, ids)
 
-            /**
-             * @return [share] of the space food can take: the free slots and the food already carried, which the bot
-             * keeps at the bank.
-             */
-            fun spaceShare(bot: Bot, share: Double): Int {
-                val food = bot.inventory.sumOf { if (it != null && it.id in Foods.ID_TO_FOOD) it.amount else 0 }
-                return ((bot.inventory.computeRemainingSize() + food) * share).toInt()
-            }
-        }
-
-        override val ids: Set<Int> = IDS.computeIfAbsent(minimumHeal) { heal ->
-            Foods.ID_TO_FOOD.filterValues { it.heal >= heal }.keys
-        }
-
-        override fun carried(bot: Bot) = bot.inventory.sumOf { if (it != null && it.id in ids) it.amount else 0 }
-
-        override fun banked(bot: Bot) = bot.bank.sumOf { if (it != null && it.id in ids) it.amount else 0 }
+        override fun banked(bot: Bot) = BankFood.banked(bot, ids)
 
         override suspend fun withdraw(bot: Bot, handler: BotActionHandler, wanted: Int, allowed: () -> Boolean) {
-            var remaining = wanted
-            val foodIds = bot.bank.mapNotNull { it?.id?.takeIf(ids::contains) }
-            for (id in foodIds) {
-                if (remaining <= 0 || !allowed()) return
-                val amount = minOf(remaining, bot.inventory.computeRemainingSize(), bot.bank.computeAmountForId(id))
-                if (amount <= 0) continue
-                val before = bot.inventory.computeAmountForId(id)
-                handler.banking.withdrawUnnoted(Item(id, amount), allowed)
-                remaining -= bot.inventory.computeAmountForId(id) - before
-            }
+            BankFood.take(bot, ids, wanted, allowed)
         }
     }
 
     /**
      * An item, any of [ids] counting, as the forms of a tool do.
+     *
+     * @property worn Whether one the bot wears counts. Off for a tool it must carry in its inventory, as when the gear
+     * it wears may change.
      */
     class Items(override val ids: Set<Int>,
                 fill: Int = 1,
                 least: Int = 1,
                 required: Boolean = true,
                 mode: Mode = Mode.MANAGED,
-                whenNone: WhenNone = WhenNone.Stop) :
+                whenNone: WhenNone = WhenNone.Stop,
+                val worn: Boolean = true) :
         Supply(itemName(ids.first()), least, fill, required, mode, whenNone) {
 
-        override fun carried(bot: Bot) = ids.sumOf { bot.inventory.computeAmountForId(it) + bot.equipment.computeAmountForId(it) }
+        override fun carried(bot: Bot) = ids.sumOf {
+            bot.inventory.computeAmountForId(it) + if (worn) bot.equipment.computeAmountForId(it) else 0
+        }
 
         override fun banked(bot: Bot) = ids.sumOf { bot.bank.computeAmountForId(it) }
 

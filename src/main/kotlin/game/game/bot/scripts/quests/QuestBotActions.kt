@@ -1,6 +1,7 @@
 package game.bot.scripts.quests
 
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -25,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 internal class QuestBotActions(private val bot: Bot) {
     private val handler = bot.actionHandler
-    private val food = BossFood.Policy(minimumBiteHealing = 5, requiredHealing = 24)
+    private val food = BankFood.Budget(minimumBiteHealing = 5, requiredHealing = 24)
 
     fun live(): Boolean = bot.state == EntityState.ACTIVE && bot.isAlive
 

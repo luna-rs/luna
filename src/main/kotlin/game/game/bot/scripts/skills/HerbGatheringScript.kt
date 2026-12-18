@@ -126,7 +126,7 @@ class HerbGatheringScript(
         return super.onAssignFocus(newFocus)
     }
 
-    override suspend fun onBankOpen(initial: Boolean) {
+    override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         val targetReached = bot.totalItemAmount(herb.id) >= IdentifyHerbBotScript.herbTarget(bot)
         if (!initial || targetReached) {
             val remaining = remainingDuration()
@@ -140,10 +140,10 @@ class HerbGatheringScript(
                     bot.scriptStack.softPushHead(identification)
                 }
                 stop()
-                return
+                return false
             }
         }
-        super.onBankOpen(initial)
+        return super.beforeKitTopUp(initial)
     }
 
     override fun snapshot(): GatheringData = GatheringData().also {

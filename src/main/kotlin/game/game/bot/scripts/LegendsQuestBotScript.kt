@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFood
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -722,7 +723,7 @@ class LegendsQuestBotScript(bot: Bot) : BotScript(bot) {
             val foodToWithdraw = minOf(missingFood, bot.inventory.computeRemainingSize() - 4)
             if (!needsFood || foodToWithdraw <= 0) return true
             handler.banking.clickBankingMode(false)
-            handler.banking.withdrawAnyFood(foodToWithdraw, minimumHeal = 5, retry = false)
+            BankFood.take(bot, foodToWithdraw, minimumHeal = 5, orAny = false) > 0
         } finally {
             handler.widgets.clickCloseInterface()
         }

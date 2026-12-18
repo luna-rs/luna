@@ -3,7 +3,7 @@ package game.bot.scripts.quests
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
-import api.bot.boss.BossFood
+import api.bot.bank.BankFood
 import api.bot.script.BotScript
 import com.google.gson.JsonObject
 import game.content.templeOfIkov.IkovDialogue
@@ -32,7 +32,7 @@ class TempleOfIkovBotScript(bot: Bot, private val data: Data = Data()) : BotScri
         private val guardian = Position(2638, 9901)
         private val bows = listOf(857, 855, 861, 859)
         private val ordinaryArrows = listOf(892, 890, 888, 886, 884, 882)
-        private val food = BossFood.Policy(minimumBiteHealing = 5, requiredHealing = 60)
+        private val food = BankFood.Budget(minimumBiteHealing = 5, requiredHealing = 60)
         private var Bot.ikovRetryAt by Attr.long().persist("ikov_bot_retry_at")
 
         fun eligible(bot: Bot): Boolean {
@@ -143,8 +143,8 @@ class TempleOfIkovBotScript(bot: Bot, private val data: Data = Data()) : BotScri
     private suspend fun prepareSupplies(): Boolean {
         if (!equipBow() || !IkovDialogue.crossingPaid(bot) &&
             !supply(IkovDialogue.LIMPWURT_ROOTS, IkovDialogue.ROOT_FEE)) return false
-        if (BossFood.carriedHealing(bot, food) >= food.requiredHealing) return true
-        return bank { BossFood.withdraw(bot, food) }
+        if (BankFood.carriedHealing(bot, food) >= food.requiredHealing) return true
+        return bank { BankFood.takeHealing(bot, food) }
     }
 
     private suspend fun pendantOfLucien(): Boolean = ensurePendant(Quest.LUCIEN_PENDANT) {
