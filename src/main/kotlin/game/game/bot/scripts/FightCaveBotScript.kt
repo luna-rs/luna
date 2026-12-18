@@ -2,7 +2,7 @@ package game.bot.scripts
 
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.CombatLoadout
-import api.bot.bank.BankFood
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -173,14 +173,15 @@ class FightCaveBotScript(bot: Bot, private val data: FightCaveData = FightCaveDa
         val outfit = loadout(bot) ?: return false
         val ammo = outfit.gear[Equipment.AMMUNITION]!!
         return withTimeoutOrNull(240_000) {
-            if (!BotGearLocator(bot, outfit.gear, clearUnselected = true).locateAndEquip() || !handler.banking.travelToBankDepositAll())
-                return@withTimeoutOrNull false
+            if (!BotGearLocator(bot, outfit.gear, clearUnselected = true).locateAndEquip()) return@withTimeoutOrNull false
             val extraAmmo = AMMO_COUNT - bot.equipment.computeAmountForId(ammo)
             val supplies = listOf(Item(PRAYER, POTION_COUNT), Item(995, 3000)) +
                 if (extraAmmo > 0) listOf(Item(ammo, extraAmmo)) else emptyList()
-            val food = BankFood.take(bot, setOf(FOOD), FOOD_COUNT)
-            if (!handler.banking.withdrawAll(supplies) || food < FOOD_COUNT || !handler.widgets.clickCloseInterface())
-                return@withTimeoutOrNull false
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+                take(supplies)
+                food(FOOD_COUNT, least = FOOD_COUNT, only = setOf(FOOD))
+                bankRest()
+            }.fetched) return@withTimeoutOrNull false
             if (extraAmmo > 0 && !handler.equipment.equip(ammo)) return@withTimeoutOrNull false
             bot.inventory.computeAmountForId(FOOD) >= FOOD_COUNT &&
                 bot.inventory.computeAmountForId(PRAYER) >= POTION_COUNT &&

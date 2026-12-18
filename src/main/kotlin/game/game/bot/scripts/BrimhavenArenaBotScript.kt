@@ -1,6 +1,6 @@
 package game.bot.scripts
 
-import api.bot.bank.BankFood
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -183,12 +183,16 @@ class BrimhavenArenaBotScript(bot: Bot, private val data: ArenaData = ArenaData(
     }
 
     private suspend fun prepareVisit(): Boolean {
-        if (!handler.banking.travelToBankDepositAll() ||
-            BankFood.take(bot, 12, minimumHeal = 6, orAny = false) == 0 ||
-            !handler.banking.withdraw(Item(995, coins(bot)))) return false
-        val savedTickets = bot.bank.computeAmountForId(BrimhavenArena.TICKET)
-        if (savedTickets > 0 && !handler.banking.withdraw(Item(BrimhavenArena.TICKET, savedTickets))) return false
-        return handler.widgets.clickCloseInterface() &&
+        fun owned(id: Int) = bot.bank.computeAmountForId(id) + bot.inventory.computeAmountForId(id)
+        // As much of the fare as the bot owns, and every saved ticket.
+        if (owned(995) == 0) return false
+        val items = listOf(Item(995, minOf(coins(bot), owned(995)))) +
+            listOfNotNull(owned(BrimhavenArena.TICKET).takeIf { it > 0 }?.let { Item(BrimhavenArena.TICKET, it) })
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+            take(items)
+            food(12, minimumHeal = 6, orAny = false)
+            bankRest()
+        }.fetched &&
             handler.webWalkTo(BrimhavenArena.ENTRANCE, bank = BankAccess.NONE)
     }
 

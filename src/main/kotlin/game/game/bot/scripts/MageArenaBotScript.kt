@@ -7,6 +7,7 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotSupplySources
 import api.bot.action.PkRiskBudget
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
@@ -179,8 +180,7 @@ class MageArenaBotScript(bot: Bot, private val data: ArenaData = ArenaData()) : 
      * A trading child may pause preparation. On return, only quantities still missing are requested.
      */
     private suspend fun prepare(): Boolean {
-        if (!handler.banking.travelToBankDepositAll() || !handler.equipment.unequipAll() ||
-            !handler.banking.depositInventory()) return false
+        if (!BankFetch.depositAll(bot, worn = true).fetched) return false
         val stage = MageArena.stage(bot)
         val supplies = buildMap {
             put(PRAYER_POTION, 3)
@@ -192,19 +192,19 @@ class MageArenaBotScript(bot: Bot, private val data: ArenaData = ArenaData()) : 
         }
         if (!obtainSupplies(supplies)) return false
         val food = foodPurchases() ?: return false
-        if (!obtainSupplies(food) || !handler.banking.travelToBankDepositAll()) return false
-        handler.banking.clickBankingMode(noted = false)
+        if (!obtainSupplies(food)) return false
 
         val cape = MageArena.ownedGod(bot)?.cape
         val equipment = listOfNotNull(
             AIR_STAFF.takeIf { stage < MageArena.COMPLETE },
             cape,
             god.staff.takeIf { stage >= MageArena.STAFF_GIVEN })
-        val loadout = supplies + equipment.associateWith { 1 }
-        for ((id, amount) in loadout) {
-            if (!handler.banking.withdraw(Item(id, amount)) || bot.inventory.computeAmountForId(id) < amount) return false
-        }
-        return BankFood.takeHealing(bot, foodPolicy) && handler.widgets.clickCloseInterface() &&
+        val loadout = (supplies + equipment.associateWith { 1 }).map { (id, amount) -> Item(id, amount) }
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+            take(loadout)
+            healing(foodPolicy)
+            bankRest()
+        }.fetched &&
             equipment.all { equip(it) } && live() && !bot.combat.inCombat() && !bot.inWilderness()
     }
 

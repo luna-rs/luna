@@ -2,6 +2,7 @@ package game.bot.scripts
 
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.DynamicBotScript
 import api.bot.script.productionRuneCosts
 import api.bot.webwalk.plan.BankAccess
@@ -165,21 +166,9 @@ internal class MageTrainingArenaBotScript(bot: Bot) : DynamicBotScript(bot) {
         if (bankedHat == null && supplied && !blocked && hasWorkSpace(visit)) return true
         if (onRewardsFloor() && !stairs(false)) return false
         if (inHall() && !doorway(false)) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank)) return false
-        try {
-            val keep = supplies.mapTo(mutableSetOf()) { it.id }
-            keep.addAll(MageTrainingArena.HATS)
-            if (!handler.banking.depositInventory(keep)) return false
-            if (bankedHat != null && !handler.banking.withdrawUnnoted(Item(bankedHat))) return false
-            for (item in supplies) {
-                val needed = item.amount - bot.inventory.computeAmountForId(item.id)
-                if (needed > 0 && !handler.banking.withdrawUnnoted(item.withAmount(needed))) return false
-            }
-            return hasWorkSpace(visit)
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        val items = supplies + listOfNotNull(bankedHat?.let { Item(it) })
+        return BankFetch.fetch(bot) { take(items); keep(MageTrainingArena.HATS.toSet()); bankRest() }.fetched &&
+            hasWorkSpace(visit)
     }
 
     private fun hasWorkSpace(visit: Visit?): Boolean {

@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -147,7 +148,7 @@ class RoguesDenBotScript(bot: Bot, private val data: MazeData) : BotScript(bot) 
             }
             if (data.attempts >= attemptLimit || System.currentTimeMillis() >= data.deadline) data.leaving = true
             if (data.leaving) {
-                if (!bot.isEventBot && ordinary()) handler.banking.travelToBankDepositAll()
+                if (!bot.isEventBot && ordinary()) BankFetch.depositAll(bot)
                 return true
             }
             if (!ordinary() || !prepareAndEnter()) return record(false)
@@ -211,9 +212,7 @@ class RoguesDenBotScript(bot: Bot, private val data: MazeData) : BotScript(bot) 
         if (!ordinary() || !eligible(bot)) return@withTimeoutOrNull false
         if (bot.equipment.size() > 0 || bot.inventory.any { it != null && it.id != RoguesDen.JEWEL }) {
             if (bot.isEventBot) return@withTimeoutOrNull false
-            if (!handler.banking.travelToBankDepositAll() || !handler.widgets.clickCloseInterface() ||
-                !handler.equipment.unequipAll() || !handler.banking.travelToBankDepositAll() ||
-                !handler.widgets.clickCloseInterface()) return@withTimeoutOrNull false
+            if (!BankFetch.depositAll(bot, worn = true).fetched) return@withTimeoutOrNull false
         }
         if (!bot.isEventBot && !handler.webWalkTo(RoguesDen.START, bank = BankAccess.NONE, fallback = false))
             return@withTimeoutOrNull false

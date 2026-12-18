@@ -7,6 +7,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
 import api.bot.action.CombatLoadout
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
@@ -201,36 +202,26 @@ class ChampionsChallengeBotScript private constructor(bot: Bot, private val trip
 
     private suspend fun prepare(plan: Trip): Boolean {
         if (ready(plan)) return true
-        if (!handler.banking.travelToBankOpen()) return false
-        val keep = plan.scroll?.takeIf { plan.foodAllowed || bot.inventory.computeAmountForId(it) <= 1 }
-        val retained = setOfNotNull(keep)
-        try {
-            if (!handler.banking.depositInventory(retained)) return false
-            if (plan.stripsGear) {
-                for (slot in plan.outfit.gear.indices) {
-                    if (bot.equipment[slot]?.id != plan.outfit.gear[slot] && !handler.equipment.unequip(slot)) return false
-                }
-                if (!handler.banking.depositInventory(retained)) return false
-            }
-            if (plan.scroll != null && !bot.inventory.contains(plan.scroll) &&
-                !handler.banking.withdrawUnnoted(Item(plan.scroll))) return false
-            for (item in plan.runes) {
-                val missing = item.amount - bot.inventory.computeAmountForId(item.id)
-                if (missing > 0 && !handler.banking.withdrawUnnoted(Item(item.id, missing))) return false
-            }
-            if (plan.foodAllowed && !BankFood.takeHealing(bot, plan.food)) return false
-            val wanted = plan.outfit.gear.withIndex().mapNotNull { (slot, id) ->
-                id?.let { plan.ammo?.takeIf { supply -> supply.id == id } ?: Item(it) }
-                    ?.takeUnless { bot.equipment[slot]?.id == id &&
-                        (plan.ammo?.id != id || bot.equipment.computeAmountForId(id) >= plan.ammo.amount) }
-            }
-            for (item in wanted) {
-                val owned = if (item.id == plan.ammo?.id) bot.equipment.computeAmountForId(item.id) else 0
-                if (!handler.banking.withdrawUnnoted(Item(item.id, item.amount - owned))) return false
-            }
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
+        val strip = if (!plan.stripsGear) emptyList() else plan.outfit.gear.indices.filter { slot ->
+            bot.equipment[slot] != null && bot.equipment[slot]?.id != plan.outfit.gear[slot]
         }
+        val gear = plan.outfit.gear.withIndex().mapNotNull { (slot, id) ->
+            id?.let { plan.ammo?.takeIf { supply -> supply.id == id } ?: Item(it) }
+                ?.takeUnless { bot.equipment[slot]?.id == id &&
+                    (plan.ammo?.id != id || bot.equipment.computeAmountForId(id) >= plan.ammo.amount) }
+                ?.let { item ->
+                    val worn = if (item.id == plan.ammo?.id) bot.equipment.computeAmountForId(item.id) else 0
+                    Item(item.id, item.amount - worn)
+                }
+        }
+        if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+            // Without food, spare scrolls go back down to the one the challenge takes.
+            plan.scroll?.let { if (plan.foodAllowed) take(it) else exactly(it, 1) }
+            take(plan.runes + gear)
+            takeOff(strip)
+            if (plan.foodAllowed) healing(plan.food)
+            bankRest()
+        }.fetched) return false
         for (id in plan.outfit.gear.filterNotNull()) {
             if (bot.inventory.contains(id) && !handler.equipment.equip(id)) return false
         }

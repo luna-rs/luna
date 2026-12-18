@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.DynamicBotScript
 import api.bot.zone.SubZone
@@ -61,8 +62,11 @@ object PartyRoomEntertainment {
                 if (attempted) return true
                 withTimeoutOrNull(120.seconds) {
                     if (!isActionSafe() || PartyRoom.locked || PartyRoom.option != null || selected !in affordable(bot) ||
-                        !handler.banking.travelToBankDepositAll() || !isActionSafe() || selected !in affordable(bot) ||
-                        !handler.banking.withdraw(Item(995, selected.cost)) || !handler.widgets.clickCloseInterface() ||
+                        !BankFetch.fetch(bot, BankFetch.Route.OrHome,
+                                         allowed = { isActionSafe() && selected in affordable(bot) }) {
+                            take(995, selected.cost)
+                            bankRest()
+                        }.fetched ||
                         !handler.webWalkTo(SubZone.PARTY_ROOM)) return@withTimeoutOrNull
                     if (!isActionSafe() || PartyRoom.locked || PartyRoom.option != null || selected !in affordable(bot))
                         return@withTimeoutOrNull

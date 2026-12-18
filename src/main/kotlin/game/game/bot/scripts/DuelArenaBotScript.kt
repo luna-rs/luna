@@ -5,6 +5,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotCombatMagic
 import api.bot.action.CombatLoadout
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
@@ -255,13 +256,16 @@ class DuelArenaBotScript(bot: Bot, private var attempted: Boolean = false,
         }
         val supplies = runeStock.map { (id, amount) -> Item(id, amount) }.toMutableList()
         if (stakeBudget > 0) supplies += Item(995, stakeBudget)
-        val food = BankFood.strongest(bot, 8)
-        val wanted = supplies + listOfNotNull(food)
+        val strongest = BankFood.strongest(bot, 8)
+        val wanted = supplies + listOfNotNull(strongest)
         if (wanted.isNotEmpty()) {
-            if (!handler.banking.travelToBankOpen()) return false
-            if (!bot.inventory.hasSpaceForAll(wanted)) handler.banking.depositInventory()
-            val withdrawn = supplies.map { handler.banking.withdraw(it) }.all { it }
-            if (!withdrawn || food != null && BankFood.take(bot, setOf(food.id), food.amount) < food.amount) return false
+            // Everything goes back only if the supplies don't fit as is.
+            val fetched = BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+                for (supply in supplies) more(supply.id, supply.amount)
+                if (strongest != null) food(strongest.amount, least = strongest.amount, only = setOf(strongest.id))
+                if (!bot.inventory.hasSpaceForAll(wanted)) bankRest()
+            }
+            if (!fetched.fetched) return false
         }
         if (selected.runes.any { (id, amount) -> bot.inventory.computeAmountForId(id) < amount } ||
             bot.inventory.computeAmountForId(995) < stakeBudget) return false

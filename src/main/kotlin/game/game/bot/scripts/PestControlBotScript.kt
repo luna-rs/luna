@@ -3,6 +3,7 @@ package game.bot.scripts
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -116,10 +117,7 @@ class PestControlBotScript(bot: Bot, private var boarded: Boolean = false,
                 if (owned(2347) > 0 && logs > 0) supplies += listOf(Item(2347), Item(1511, logs))
                 Food.ID_TO_FOOD.entries.filter { it.value.heal > 0 && owned(it.key) > 0 }
                     .maxByOrNull { it.value.heal }?.let { supplies += Item(it.key, owned(it.key).coerceAtMost(8).toInt()) }
-                if (!handler.banking.travelToBankDepositAll()) return@withTimeoutOrNull true
-                if (supplies.isNotEmpty() && !handler.retrieveAll(supplies))
-                    return@withTimeoutOrNull true
-                if (!handler.widgets.clickCloseInterface() ||
+                if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) { take(supplies); bankRest() }.fetched ||
                     !handler.webWalkTo(PestControl.SARIM, radius = 3)) return@withTimeoutOrNull true
                 val squire = world.locator.findNpcs(PestControl.SARIM, 12) { it.id == 3801 }.firstOrNull()
                     ?: return@withTimeoutOrNull true
@@ -252,7 +250,7 @@ class PestControlBotScript(bot: Bot, private var boarded: Boolean = false,
             bot.commendations <= 0 && bot.unclaimedPestCoins <= 0) return
         withTimeoutOrNull(60_000) {
             if (bot.unclaimedPestCoins > 0 && bot.inventory.isFull &&
-                (!handler.banking.travelToBankDepositAll() || !handler.widgets.clickCloseInterface()))
+                !BankFetch.depositAll(bot).fetched)
                 return@withTimeoutOrNull
             // Knights wander around the outpost; approach the village before requiring a viewable NPC.
             if (!handler.webWalkTo(PestControl.OUTPOST.translate(0, -15), radius = 4, bank = BankAccess.NONE))
