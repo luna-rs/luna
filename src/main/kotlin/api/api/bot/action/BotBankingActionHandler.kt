@@ -414,29 +414,6 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
     }
 
     /**
-     * Attempts to withdraw each item in [items].
-     *
-     * If the inventory cannot currently hold all requested items, it is deposited first. Every item is attempted regardless
-     * of whether another withdrawal succeeds or fails.
-     *
-     * @param items The items and amounts to attempt to withdraw.
-     * @return `true` if at least one withdrawal succeeds.
-     */
-    suspend fun withdrawAny(items: List<Item>): Boolean {
-        if (!bot.inventory.hasSpaceForAll(items)) {
-            depositInventory()
-        }
-
-        var success = false
-        for (it in items) {
-            if (withdraw(it)) {
-                success = true
-            }
-        }
-        return success
-    }
-
-    /**
      * Sets whether bank withdrawals should produce noted items.
      *
      * The setting is only changed while the bank is open.
@@ -608,54 +585,6 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
     private fun bankerAvailable(npc: Npc, requireReach: Boolean = false): Boolean =
         npc.world === bot.world && BankWithdrawal.isBanker(npc) && bot.world.npcs[npc.index] === npc &&
             (!requireReach || bot.world.collisionManager.reached(bot, npc, Banking.BANKER_POLICY))
-
-    /**
-     * Travels to a bank, opens it, and withdraws every item in [items].
-     *
-     * If the inventory cannot hold all requested items, its current contents are deposited first. All requested withdrawals
-     * are attempted even if one fails.
-     *
-     * @param items The items and amounts to withdraw.
-     * @return `true` if the bank opens and every requested withdrawal succeeds.
-     */
-    suspend fun travelToBankWithdraw(items: List<Item>): Boolean {
-        if (travelToBankOpen()) {
-            if (!bot.inventory.hasSpaceForAll(items)) {
-                depositInventory()
-            }
-
-            var success = true
-            for (it in items) {
-                if (!withdraw(it)) {
-                    success = false
-                }
-            }
-            return success
-        }
-        return false
-    }
-
-    /**
-     * Travels to a bank, opens it, and deposits every item in [items].
-     *
-     * All requested deposits are attempted even if one fails.
-     *
-     * @param items The items and amounts to deposit.
-     * @return `true` if the bank opens and every requested deposit succeeds.
-     */
-    suspend fun travelToBankDeposit(items: List<Item>): Boolean {
-        if (travelToBankOpen()) {
-            var success = true
-
-            for (it in items) {
-                if (!deposit(it)) {
-                    success = false
-                }
-            }
-            return success
-        }
-        return false
-    }
 
     /**
      * Travels to a bank, opens it, and deposits the bot's entire inventory.

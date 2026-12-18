@@ -243,61 +243,12 @@ class BotActionHandler(val bot: Bot) {
         }
         // Then look at bank.
         for (it in items) {
-            val withdrawItem = listOf(it)
-            if (bot.bank.contains(it) && banking.travelToBankWithdraw(withdrawItem)) {
-                return it
-            }
+            if (!bot.bank.contains(it) || !banking.travelToBankOpen()) continue
+            if (!bot.inventory.hasSpaceFor(it)) banking.depositInventory()
+            if (banking.withdraw(it)) return it
         }
         bot.log("Couldn't find any items.")
         return null
-    }
-
-    /**
-     * Retrieves all requested items into the bot's inventory when possible.
-     *
-     * This method first ensures there is enough inventory space, depositing all carried items if required. It then removes
-     * already-held inventory items from the remaining requirement list, attempts to unequip equipped requirements, and
-     * finally travels to a bank to withdraw anything still missing.
-     *
-     * @param items The required items to retrieve.
-     * @return `true` if every requested item was moved into the inventory.
-     */
-    suspend fun retrieveAll(items: Iterable<Item>): Boolean {
-        bot.log("Trying to retrieve all items.")
-        if (!bot.inventory.hasSpaceForAll(items)) {
-            bot.log("No space for the items.")
-            banking.travelToBankDepositAll()
-            if (!bot.inventory.hasSpaceForAll(items)) {
-                bot.log("Still no space.")
-                return false
-            }
-        }
-
-        // Try inventory and equipment first.
-        val remaining = items.toMutableList()
-        var it = remaining.iterator()
-        while (it.hasNext()) {
-            val item = it.next()
-            bot.log("Trying to retrieve ${name(item)}.")
-            if (bot.inventory.contains(item)) {
-                // We already have one of the items in our inventory.
-                it.remove()
-            } else if (bot.equipment.contains(item) && equipment.unequip(item.equipDef.index)) {
-                it.remove()
-            }
-        }
-
-        // Then look at bank.
-        it = remaining.iterator()
-        while (it.hasNext()) {
-            val item = it.next()
-            val withdraw = listOf(item)
-            bot.log("Trying to retrieve ${name(item)}.")
-            if (bot.bank.contains(item) && banking.travelToBankWithdraw(withdraw)) {
-                it.remove()
-            }
-        }
-        return remaining.isEmpty()
     }
 
     /**

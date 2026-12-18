@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript.ActionSafety
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.obj.doors.TaverleyJailDoor
@@ -64,16 +65,14 @@ object BotTaverleyKeys {
         val keyInBank = !inCell(bot) && !hasJailKey() && bot.bank.contains(JAIL_KEY)
         if (keyInBank || bot.inventory.computeRemainingSize() < requiredSlots()) {
             if (!leaveCell(bot, ::safe)) return VisitResult.UNAVAILABLE
-            if (!bot.bank.isOpen) {
-                val bank = handler.webWalkToNearestBank(fallback = false) ?: return VisitResult.UNAVAILABLE
-                if (!safe() || !handler.banking.open(bank)) return VisitResult.UNAVAILABLE
-            }
-            if (!safe()) return VisitResult.UNAVAILABLE
-            if (bot.inventory.computeRemainingSize() < requiredSlots() &&
-                (!handler.banking.depositInventory(basket + JAIL_KEY + DUSTY_KEY) ||
-                    bot.inventory.computeRemainingSize() < requiredSlots())) return VisitResult.UNAVAILABLE
-            if (!hasJailKey() && bot.bank.contains(JAIL_KEY) &&
-                (!handler.banking.withdraw(Item(JAIL_KEY), ::safe) || !hasJailKey())) return VisitResult.UNAVAILABLE
+            val key = if (!hasJailKey() && bot.bank.contains(JAIL_KEY)) listOf(Item(JAIL_KEY)) else emptyList()
+            // requiredSlots counts before the key comes out.
+            if (!BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 1), allowed = ::safe) {
+                take(key)
+                keep(basket + JAIL_KEY + DUSTY_KEY)
+                spare = requiredSlots() - key.size
+                if (bot.inventory.computeRemainingSize() < requiredSlots()) bankRest()
+            }.fetched) return VisitResult.UNAVAILABLE
         }
         if (!safe() || !handler.widgets.clickCloseInterface() || !safe()) return VisitResult.UNAVAILABLE
 

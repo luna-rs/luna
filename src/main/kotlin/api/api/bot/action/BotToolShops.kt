@@ -1,5 +1,6 @@
 package api.bot.action
 
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript.ActionSafety
 import api.bot.webwalk.walk.WebWalker
 import engine.controllers.WildernessLocatableController
@@ -86,14 +87,14 @@ internal class BotToolShops(private val bot: Bot, private val handler: BotAction
             bot.inventory.hasSpaceFor(Item(visit.shop.stockIdFor(visit.id)))
 
     private suspend fun stage(visit: Visit, coins: Int): Boolean {
-        if (!handler.banking.travelToBankOpen() || !ActionSafety.NON_COMBAT.await(bot)) return false
-        handler.banking.clickBankingMode(false)
         val tool = Item(visit.shop.stockIdFor(visit.id))
-        if (!bot.inventory.hasSpaceForAll(listOf(tool, Item(COINS))) &&
-            !handler.banking.depositInventory(setOf(visit.id, COINS))) return false
         val held = bot.inventory.computeAmountForId(COINS)
         val wallet = minOf(coins.toLong(), held.toLong() + bot.bank.computeAmountForId(COINS))
         val missing = (wallet - held).coerceAtLeast(0L).toInt()
-        return missing == 0 || handler.banking.withdraw(Item(COINS, missing))
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+            more(COINS, missing)
+            keep(visit.id)
+            if (!bot.inventory.hasSpaceForAll(listOf(tool, Item(COINS)))) bankRest()
+        }.fetched
     }
 }

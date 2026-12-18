@@ -4,6 +4,7 @@ import api.bot.SuspendableCondition
 import api.bot.Suspendable.delay
 import api.bot.SuspendableFuture
 import api.bot.SuspendableFuture.SuspendableFutureFailed
+import api.bot.bank.BankFetch
 import api.bot.zone.SubZone
 import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotGearDemand
@@ -420,7 +421,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         if (note >= 0 && bot.inventory.contains(note) && bankTime > 0L) {
             try {
                 withTimeoutOrNull(bankTime) {
-                    if (ActionSafety.NON_COMBAT.await(bot)) handler.banking.travelToBankDepositAll()
+                    if (ActionSafety.NON_COMBAT.await(bot)) BankFetch.depositAll(bot)
                 }
             } finally {
                 if (bot.bank.isOpen) bot.overlays.closeWindows()
@@ -563,7 +564,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
                 val note = ItemDefinition.ALL.get(id).map { it.notedId.orElse(-1) }.orElse(-1)
                 note >= 0 && (bot.inventory.contains(note) || bot.bank.contains(note))
             }
-            if (hasNotes && !handler.banking.travelToBankDepositAll())
+            if (hasNotes && !BankFetch.depositAll(bot).fetched)
                 return@withTimeoutOrNull emptySet()
             obtainWantedItems(amounts, null, deadlineMillis)
             amounts.filter { (id, amount) -> bot.inventory.computeAmountForId(id).toLong() +

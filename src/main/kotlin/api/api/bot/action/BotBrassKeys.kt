@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript.ActionSafety
 import engine.spawn.PersistentGroundItem
 import game.obj.doors.BrassKeyDoor
@@ -45,12 +46,12 @@ object BotBrassKeys {
         bot.nextBrassKeyTrip = now + 180.seconds.inWholeMilliseconds
 
         if (!bot.inventory.hasSpaceFor(key)) {
-            if (!bot.bank.isOpen) {
-                val bank = handler.webWalkToNearestBank(fallback = false) ?: return@withTimeoutOrNull false
-                if (!safe() || !handler.banking.open(bank)) return@withTimeoutOrNull false
-            }
-            if (!safe() || !handler.banking.depositInventory(basket + key.id) ||
-                !bot.inventory.hasSpaceFor(key)) return@withTimeoutOrNull false
+            if (!BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 1), allowed = ::safe) {
+                keep(basket + key.id)
+                spare = 1
+                bankRest()
+            }.fetched || !bot.inventory.hasSpaceFor(key))
+                return@withTimeoutOrNull false
         }
         if (!safe() || !handler.widgets.clickCloseInterface() || !safe()) return@withTimeoutOrNull false
         if (!bot.position.isWithinDistance(spawn, 2) && !handler.webWalkToAny(listOf(spawn)))

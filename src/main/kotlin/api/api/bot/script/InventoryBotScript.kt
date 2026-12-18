@@ -1,5 +1,6 @@
 package api.bot.script
 
+import api.bot.bank.BankFetch
 import api.bot.bank.Supplies
 import api.bot.bank.TripKit
 import api.bot.bank.Supply
@@ -819,7 +820,7 @@ abstract class InventoryBotScript(
             if (!hasNotes) return true
             val remaining = minOf(plan.deadline - System.currentTimeMillis(), SUPPLY_TRIP_TIMEOUT.inWholeMilliseconds)
             val normalized = withTimeoutOrNull(remaining.coerceAtLeast(1L)) {
-                handler.banking.travelToBankDepositAll()
+                BankFetch.depositAll(bot).fetched
             } == true
             if (normalized && awaitActionSafety()) return true
             stopPlannedProduction()
@@ -903,7 +904,7 @@ abstract class InventoryBotScript(
             if (note < 0 || !bot.inventory.contains(note)) return true
             val remaining = plan.deadline - System.currentTimeMillis()
             if (remaining <= 0L) return false
-            return withTimeoutOrNull(remaining) { handler.banking.travelToBankDepositAll() } == true
+            return withTimeoutOrNull(remaining) { BankFetch.depositAll(bot).fetched } == true
         }
         if (!ready()) {
             val allowance = minOf(60_000L, plan.deadline - System.currentTimeMillis()).coerceAtLeast(0L)

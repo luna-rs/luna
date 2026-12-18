@@ -3,6 +3,7 @@ package game.bot.scripts.trading
 import api.bot.action.trading.BotShopResale
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.action.trading.NativeShopOpportunities
+import api.bot.bank.BankFetch
 import api.bot.script.DynamicBotScript
 import api.bot.script.ProductionSaleGuard
 import api.predef.ext.get
@@ -47,11 +48,11 @@ internal class NativeShopProfitScript(bot: Bot, private val deal: NativeShopOppo
             if (bot.preferences.isMerchant) {
                 NativeOutputDemand.release(quote.identity)
                 if (!ShopPurchaseOffers.queue(bot, listOf(BotShopResale.Batch(quote.id, acquired, spent))))
-                    handler.banking.travelToBankDepositAll()
+                    BankFetch.depositAll(bot)
                 return@withTimeoutOrNull
             }
             if (!quote.funded) {
-                handler.banking.travelToBankDepositAll()
+                BankFetch.depositAll(bot)
                 return@withTimeoutOrNull
             }
             val floor = maxOf(quote.floor, (spent.toLong() + acquired - 1L) / acquired)
@@ -71,12 +72,13 @@ internal class NativeShopProfitScript(bot: Bot, private val deal: NativeShopOppo
         val coins = Currency.COINS.id
         val item = Item(quote.stockId, quote.quantity)
         if (wallet() >= quote.cost && bot.inventory.hasSpaceFor(item)) return true
-        if (!handler.banking.travelToBankOpen() || !current()) return false
         bankMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-        if (!handler.banking.depositInventory(setOf(coins)) || !current()) return false
-        handler.banking.clickBankingMode(false)
-        val missing = quote.cost - wallet()
-        if (missing > 0 && !handler.banking.withdraw(Item(coins, missing))) return false
+        // The wallet leaves out dynamic coins; BankFetch counts every carried coin.
+        val dynamic = bot.inventory.computeAmountForId(coins) - wallet()
+        if (!BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = ::current) {
+            take(coins, quote.cost + dynamic)
+            bankRest()
+        }.fetched) return false
         return current() && wallet() >= quote.cost && bot.inventory.hasSpaceFor(item)
     }
 
