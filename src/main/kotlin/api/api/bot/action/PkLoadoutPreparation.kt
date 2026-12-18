@@ -1,5 +1,6 @@
 package api.bot.action
 
+import api.bot.action.trading.BotGearDemand
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.food.BotFood
 import api.bot.script.BotScript.ActionSafety
@@ -508,7 +509,12 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
             if (!handler.banking.depositInventory() || !safe() || !handler.equipment.unequipAll() || !safe() ||
                 !handler.banking.depositInventory() || !safe()) return false
             if (!clan.ensureCape()) return false
-            if (plan(allowFoodless = allowFoodless) == null) {
+            val initialKit = plan(allowFoodless = allowFoodless)
+            if (initialKit != null && obtainAffordableUpgrade(safe)) {
+                if (!safe() || !handler.banking.travelToBankOpen() || !safe() ||
+                    !handler.banking.depositInventory() || !safe()) return false
+            }
+            if (initialKit == null) {
                 val required = supplyRequirements() ?: run {
                     requestMissingFood()
                     return false
@@ -524,6 +530,7 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
                 requestMissingFood()
                 return false
             }
+            recordEquipmentNeeds(plan)
             if (optionalPotions) {
                 // Reserve the planned essentials, then shop before withdrawing anything travel could consume.
                 if (!preparePotions(plan, potionShopUntil, safe) || !safe() ||
@@ -577,6 +584,78 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
                 counts(supplies) == counts(plan.inventory) && handler.combat.pkRiskBudget().withinBudget
         } finally {
             bot.overlays.closeWindows()
+        }
+    }
+
+    /**
+     * Makes at most one reachable and funded equipment purchase before re-planning an otherwise viable outing.
+     * The ordinary purchasing ceiling is enforced by the shop handler, and a failed purchase leaves the old kit usable.
+     */
+    private suspend fun obtainAffordableUpgrade(safe: () -> Boolean): Boolean {
+        if (!safe()) return false
+        val cash = BotGearDemand.equipmentAllowance(bot)
+        if (cash <= 0) return false
+        val risk = PkRiskBudget.assess(bot, PlayerDeathItems.losesItems(bot, Luna.settings().game().betaMode()))
+        val usefulSlots = setOf(Equipment.WEAPON, Equipment.CHEST, Equipment.LEGS, Equipment.HEAD,
+            Equipment.SHIELD, Equipment.AMULET)
+        val targets = BotTradeIntentions.generatedEquipmentTargets(bot).mapNotNull { id ->
+            val gear = BotGearSelector.ALL_GEAR_IDS.value[id] ?: return@mapNotNull null
+            if (gear.index !in usefulSlots || BotGearDemand.forItem(bot, id)?.key?.startsWith("gear:") != true ||
+                selection.owned(id) > 0 || Item(id).itemDef.isStackable) return@mapNotNull null
+            gear
+        }.sortedByDescending { it.index == Equipment.WEAPON }
+        for (gear in targets) {
+            val id = gear.id
+            val quote = BotSupplySources.reachableQuote(bot, id, 1) ?: continue
+            val maximum = minOf(cash.toLong(), BotGearDemand.priceCeiling(bot, id),
+                risk.maximumLoss.min(BigInteger.valueOf(Long.MAX_VALUE)).toLong())
+            if (quote.totalCoins !in 1..maximum || !safe()) continue
+            handler.shop.obtainWantedItems(mapOf(id to 1), quote.totalCoins.toInt(),
+                mapOf(id to quote.maximumUnitPrice))
+            return true
+        }
+        return false
+    }
+
+    /**
+     * Keeps improvements and one affordable replacement on the ordinary supply list. A weak viable kit can
+     * still leave while production, shops and trading work toward its next upgrade.
+     */
+    private fun recordEquipmentNeeds(plan: Plan) {
+        val allowance = BotGearDemand.equipmentAllowance(bot)
+        val risk = PkRiskBudget.assess(bot, PlayerDeathItems.losesItems(bot, Luna.settings().game().betaMode()))
+        var remaining = minOf(allowance.toLong(), risk.maximumLoss.min(BigInteger.valueOf(Long.MAX_VALUE)).toLong())
+        for (purpose in purposes()) {
+            val current = selection.select(purpose)
+            val desired = selection.select(purpose, desired = true, spellbook = bot.spellbook,
+                maximumWeaponPrice = risk.maximumLoss) ?: continue
+            val weapon = desired.gear[Equipment.WEAPON] ?: continue
+            val actual = current?.gear?.get(Equipment.WEAPON)
+            if (actual != weapon && selection.owned(weapon) == 0 &&
+                (actual == null || BotCombatGearScore.weapon(bot, weapon, purpose, ammo = desired.gear[Equipment.AMMUNITION]) >
+                    BotCombatGearScore.weapon(bot, actual, purpose, ammo = current?.gear?.get(Equipment.AMMUNITION)))) {
+                val price = BotGearDemand.sourcePrice(bot, weapon, remaining.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                val target = if (WeaponDefinition.ALL.retrieve(weapon).type in CombatLoadout.thrown)
+                    PkLoadoutSelection.MIN_AMMUNITION else 1
+                if (price != null && price <= remaining / target) {
+                    BotTradeIntentions.recordStockTarget(bot, weapon, target)
+                    remaining -= price * target
+                }
+            }
+        }
+        if (!bot.preferences.isPker) return
+        val essentialSlots = setOf(Equipment.WEAPON, Equipment.CHEST, Equipment.LEGS, Equipment.SHIELD, Equipment.AMULET)
+        for (item in (plan.equipment + plan.inventory).distinctBy { it.id }.sortedByDescending {
+            EquipmentDefinition.ALL.get(it.id).map { definition -> definition.index == Equipment.WEAPON }.orElse(false)
+        }) {
+            val definition = EquipmentDefinition.ALL.get(item.id).orElse(null) ?: continue
+            if (definition.index !in essentialSlots || item.isDynamic || item.itemDef.isStackable ||
+                !item.itemDef.isTradeable || selection.owned(item.id) >= 2) continue
+            val price = bot.world.economy.getPrice(item.id)
+            if (price in 1..remaining) {
+                BotTradeIntentions.recordStockTarget(bot, item.id, 2)
+                remaining -= price
+            }
         }
     }
 

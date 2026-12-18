@@ -407,7 +407,8 @@ object BotTradeIntentions {
             if (BotTradeBuyingPolicy.satisfiedEquipment(bot, id)) continue
             val cosmetic = BotEquipmentPreferences.isCosmetic(id)
             val urgentUpgrade = id in progression &&
-                bot.preferences.getWantedItem(id)?.priority == WantedItemPriority.URGENT
+                (bot.preferences.getWantedItem(id)?.priority == WantedItemPriority.URGENT ||
+                    equipDef(id).index == Equipment.WEAPON && BotGearDemand.forItem(bot, id)?.fallback == null)
             result.putIfAbsent(id, definition(id, -1, 1,
                 if (urgentUpgrade) WantedItemPriority.URGENT
                 else if (id in completion && id !in progression) WantedItemPriority.STANDARD

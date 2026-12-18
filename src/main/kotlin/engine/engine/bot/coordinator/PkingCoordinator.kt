@@ -4,6 +4,7 @@ import api.bot.action.PkClanPolicy
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.BotScript
 import api.predef.rand
+import engine.bot.gear.BotGearProgression
 import game.bot.scripts.combat.PkBotScript
 import io.luna.game.model.EntityState
 import io.luna.game.model.mob.bot.Bot
@@ -25,7 +26,7 @@ import kotlin.time.Duration.Companion.minutes
  */
 object PkingCoordinator : BotCoordinator {
     override fun accept(bot: Bot) {
-        getScript(bot)?.let { bot.scriptStack.push(it) }
+        (BotGearProgression.activityErrand(bot) ?: getScript(bot))?.let { bot.scriptStack.push(it) }
     }
 
     /**

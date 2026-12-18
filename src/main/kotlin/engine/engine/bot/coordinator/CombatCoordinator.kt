@@ -14,6 +14,7 @@ import api.predef.ext.totalItemAmount
 import com.google.common.collect.HashMultimap
 import engine.bot.coordinator.skill.SkillingCoordinator
 import engine.bot.coordinator.skill.SlayerScriptFactory
+import engine.bot.gear.BotGearProgression
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import api.bot.action.CombatLoadout
@@ -454,6 +455,10 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             return
         }
         if (training && BotCombatActionHandler.wantedCombatSkills(bot).isEmpty()) return
+        BotGearProgression.activityErrand(bot)?.let {
+            bot.scriptStack.push(it)
+            return
+        }
         if (training && BotCombatActionHandler.wantsToTrain(bot, SKILL_STRENGTH)) {
             BlastFurnaceBotScript.select(bot, SKILL_STRENGTH, 45.minutes.inWholeMilliseconds)?.let {
                 it.trainingGoal = SKILL_STRENGTH
@@ -465,7 +470,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             bot.scriptStack.push(it)
             return
         }
-        EquipmentDropJobs.candidate(bot)?.let {
+        EquipmentDropJobs.candidate(bot, personalOnly = training)?.let {
             bot.scriptStack.push(it)
             return
         }

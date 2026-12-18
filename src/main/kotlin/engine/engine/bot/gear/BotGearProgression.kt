@@ -1,9 +1,17 @@
 package engine.bot.gear
 
 import api.attr.Attr
+import api.bot.action.BotSupplySources
+import api.bot.action.trading.BotGearDemand
+import api.bot.action.trading.BotTradeIntentions
+import api.bot.script.BotScript
 import api.predef.*
+import api.predef.ext.totalItemAmount
 import com.google.common.collect.ImmutableSet
+import engine.bot.coordinator.GeneralProfitCoordinator
+import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.trading.ObtainGearBotScript
+import game.bot.scripts.trading.TradeBotScript
 import io.luna.game.model.def.WantedItemDefinition
 import io.luna.game.model.def.WantedItemDefinition.WantedItemPriority
 import io.luna.game.model.def.WantedItemDefinition.WantedItemTag
@@ -24,6 +32,51 @@ object BotGearProgression {
      * The last reviewed level of each skill, held only for the current bot session.
      */
     private val Bot.reviewedGearLevels by Attr.map<Int, Int>()
+    private val nextEquipmentVisit = Attr.long()
+
+    /**
+     * Schedules one attainable upgrade or a requested spare before a normal combat activity.
+     * The cooldown applies to unsuccessful visits as well; an unavailable upgrade cannot starve gameplay.
+     */
+    fun activityErrand(bot: Bot): BotScript? {
+        if (bot.preferences.isSkiller || bot.isTemporary || bot.isEventBot || bot.inWilderness() ||
+            bot.scriptStack.size() > 0 || !BotScript.ActionSafety.NON_COMBAT.allows(bot)) return null
+        val now = System.currentTimeMillis()
+        val attrs = bot.attributes()
+        if (attrs.has(nextEquipmentVisit.attr) && now < attrs[nextEquipmentVisit.attr]) return null
+        attrs[nextEquipmentVisit.attr] = now + 10 * 60_000L
+        val targets = BotTradeIntentions.generatedEquipmentTargets(bot)
+            .filter { BotGearDemand.forItem(bot, it)?.key?.startsWith("gear:") == true }
+            .associateWith { 1 }.toMutableMap()
+        for (id in BotTradeIntentions.supplyDemandIds(bot, now)) {
+            val gear = BotGearSelector.ALL_GEAR_IDS.value[id] ?: continue
+            if (gear.index !in setOf(Equipment.WEAPON, Equipment.CHEST, Equipment.LEGS, Equipment.SHIELD,
+                    Equipment.AMULET, Equipment.HEAD) || itemDef(id).isStackable) continue
+            val target = BotTradeIntentions.supplyDemand(bot, id, now)?.target ?: continue
+            if (target in 1..2 && bot.totalItemAmount(id) < target) targets.merge(id, target, ::maxOf)
+        }
+        fun fundingErrand(): BotScript? =
+            if (BotGearDemand.needsFunding(bot) &&
+                bot.preferences.canChooseActivity(BotActivity.GENERAL_PROFIT) &&
+                (bot.preferences.activities[BotActivity.GENERAL_PROFIT] ?: 0.0) > 0.0)
+                GeneralProfitCoordinator.getScript(bot) else null
+        val budget = BotGearDemand.equipmentAllowance(bot)
+        if (budget <= 0) return fundingErrand()
+        for ((id, target) in targets.entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> {
+            BotGearSelector.ALL_GEAR_IDS.value[it.key]?.index == Equipment.WEAPON
+        }.thenBy { it.key })) {
+            if (bot.totalItemAmount(id) >= target || !BotGearDemand.usableNow(bot, id)) continue
+            val missing = target - bot.totalItemAmount(id)
+            val ceiling = minOf(budget.toLong(), BotGearDemand.priceCeiling(bot, id))
+            if (ceiling <= 0) continue
+            val shop = BotSupplySources.reachableQuote(bot, id, missing)
+            if (shop != null && shop.quantity >= missing && shop.maximumUnitPrice <= ceiling &&
+                shop.totalCoins <= budget) return ObtainGearBotScript(bot, listOf(id), target)
+            TradeBotScript.buySpecific(bot, id, target, now + 120_000L,
+                maximumCoins = budget)?.let { return it }
+        }
+        return fundingErrand()
+    }
 
     /**
      * Progression requests and the subset created here, so superseded temporary wants can be removed safely.

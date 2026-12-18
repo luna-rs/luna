@@ -1,5 +1,6 @@
 package engine.bot.coordinator
 
+import api.bot.action.trading.BotGearDemand
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotStoreSales
 import api.bot.action.trading.NativeOutputDemand
@@ -27,7 +28,7 @@ import kotlin.time.Duration.Companion.minutes
 internal object GoldAcquisitionCoordinator {
 
     fun needsCoins(bot: Bot): Boolean =
-        BotStoreSales.isDesperate(bot)
+        BotGearDemand.needsFunding(bot) || BotStoreSales.isDesperate(bot)
 
     /**
      * Liquidates profitable surplus throughout the ordinary profit outing, independently of the coin balance.

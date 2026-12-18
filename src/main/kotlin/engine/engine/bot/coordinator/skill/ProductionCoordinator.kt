@@ -1,6 +1,7 @@
 package engine.bot.coordinator.skill
 
 import api.bot.action.BotCombatActionHandler
+import api.bot.action.trading.BotGearDemand
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotGoals
@@ -152,6 +153,19 @@ object ProductionCoordinator : BotCoordinator {
         for (id in BotTradeIntentions.supplyDemandIds(bot, now)) {
             val supply = BotTradeIntentions.supplyDemand(bot, id, now) ?: continue
             desired.merge(id, supply.target.toLong(), ::maxOf)
+        }
+        for (aspiration in BotTradeIntentions.generatedEquipmentAspirations(bot)) {
+            val need = BotGearDemand.forItem(bot, aspiration) ?: continue
+            if (BotGearDemand.deficit(bot, aspiration) == 0) continue
+            val craftable = (listOf(need.aspiration, need.selected) + need.alternatives).distinct().firstOrNull { id ->
+                id >= 0 && owned(id) == 0L && bot.canUseWantedItem(id) &&
+                    ProductionCatalogue.byOutput[id].orEmpty().any { entry ->
+                        val recipe = entry.describe(bot) ?: return@any false
+                        bot.skill(recipe.skill).staticLevel >= recipe.level &&
+                            BotCombatActionHandler.mayGainExperience(bot, recipe.skill)
+                    }
+            } ?: continue
+            desired.merge(craftable, 1L, ::maxOf)
         }
         val deficits = HashMap<Int, Int>()
         for ((id, target) in desired) {

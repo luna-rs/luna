@@ -7,11 +7,16 @@ import com.google.common.cache.CacheBuilder
 import engine.bot.gear.BotItemTracker.Companion.itemOwnershipRevision
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.NpcCombatScript
+import game.bot.scripts.combat.PkBotScript
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.EquipmentDefinition
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.item.Equipment.AMMUNITION
 import io.luna.game.model.item.Equipment.AMULET
+import io.luna.game.model.item.Equipment.BOOTS
+import io.luna.game.model.item.Equipment.CAPE
+import io.luna.game.model.item.Equipment.HANDS
+import io.luna.game.model.item.Equipment.RING
 import io.luna.game.model.item.Equipment.CHEST
 import io.luna.game.model.item.Equipment.EquipmentBonus
 import io.luna.game.model.item.Equipment.HEAD
@@ -105,7 +110,7 @@ object BotEquipmentPreferences {
         result
     }
     private val armourSlots = setOf(HEAD, CHEST, LEGS, SHIELD)
-    private val progressionSlots = armourSlots + AMULET + WEAPON
+    private val progressionSlots = armourSlots + setOf(AMULET, WEAPON, BOOTS, CAPE, HANDS, RING)
     private val combatStyles = listOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC)
     private val progressionCatalogue by lazy(LazyThreadSafetyMode.NONE) {
         combatStyles.associateWith { style ->
@@ -418,11 +423,19 @@ object BotEquipmentPreferences {
         val melee = maxOf(bot.skill(SKILL_ATTACK).staticLevel, bot.skill(SKILL_STRENGTH).staticLevel)
         val ranged = bot.skill(SKILL_RANGED).staticLevel
         val magic = bot.skill(SKILL_MAGIC).staticLevel
-        return when {
-            magic > melee && magic >= ranged -> BotGearPurpose.MAGIC
-            ranged > melee -> BotGearPurpose.RANGED
-            else -> BotGearPurpose.MELEE
+        val profile = bot.preferences.pk
+        val pkCommitment = bot.preferences.isPker || bot.scriptStack?.scripts.orEmpty().any {
+            it is PkBotScript && !it.isFinished() && !it.isTerminated()
         }
+        val purposes = listOf(BotGearPurpose.MELEE to SKILL_ATTACK, BotGearPurpose.RANGED to SKILL_RANGED,
+            BotGearPurpose.MAGIC to SKILL_MAGIC).filter { !pkCommitment || profile == null || profile.styles().uses(it.second) }
+        return purposes.maxByOrNull { (purpose, _) ->
+            when (purpose) {
+                BotGearPurpose.MELEE -> melee
+                BotGearPurpose.RANGED -> ranged
+                else -> magic
+            }
+        }?.first ?: BotGearPurpose.MELEE
     }
 
     private fun owns(bot: Bot, id: Int): Boolean {
