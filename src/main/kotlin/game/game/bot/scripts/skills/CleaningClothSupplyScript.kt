@@ -6,6 +6,7 @@ import api.bot.action.BotSupplySources
 import api.bot.action.BotSupplySources.VisitQuote
 import api.bot.action.stockIdFor
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.DynamicBotScript
 import api.bot.script.ProfitGatheringGoal
@@ -103,13 +104,12 @@ internal class CleaningClothSupplyScript private constructor(
             inventory.hasSpaceForAll(listOfNotNull(Item(SILK).takeIf { SILK !in inventory },
                 Item(KARAMJAN_RUM).takeIf { KARAMJAN_RUM !in inventory }))
         if (ready()) return true
-        if (!handler.banking.travelToBankOpen() || !current() ||
-            !handler.banking.depositInventory(setOf(coins, SILK, KARAMJAN_RUM))) return false
-        val missing = price - inventory.computeAmountForId(coins)
-        if (missing > 0 && !handler.banking.withdrawUnnoted(Item(coins, missing), ::current)) return false
-        if (silk == null && SILK !in inventory &&
-            !handler.banking.withdrawUnnoted(Item(SILK), ::current)) return false
-        return ready()
+        val items = listOfNotNull(Item(coins, price), Item(SILK).takeIf { silk == null })
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = ::current) {
+            take(items)
+            keep(SILK, KARAMJAN_RUM)
+            bankRest()
+        }.fetched && ready()
     }
 
     private suspend fun buy(item: Int, source: VisitQuote?): Boolean {

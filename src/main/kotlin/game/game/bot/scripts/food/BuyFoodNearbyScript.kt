@@ -6,11 +6,11 @@ import api.bot.action.food.BotFood
 import api.bot.action.trading.BotFoodDemand
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTradePurpose
+import api.bot.bank.BankFetch
 import api.bot.script.DynamicBotScript
 import api.bot.webwalk.walk.WebWalker
 import game.player.item.consume.food.Food
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.item.shop.Shop
 import io.luna.game.model.mob.bot.Bot
@@ -135,12 +135,12 @@ class BuyFoodNearbyScript(bot: Bot, private val needed: Int, private val bulk: B
             val wanted = minOf(budget, cost(shop, offers(bot, shop, ids, budget), needed))
             val carried = bot.inventory.computeAmountForId(Currency.COINS.id).toLong()
             if (carried < wanted || bot.inventory.computeRemainingSize() < minOf(needed, 27)) {
-                if (!handler.banking.travelToBankOpen() || !safe()) return false
-                handler.banking.clickBankingMode(false)
-                if (!handler.banking.depositInventory(setOf(Currency.COINS.id)) || !safe()) return false
-                val missing = minOf(wanted - bot.inventory.computeAmountForId(Currency.COINS.id),
-                    bot.bank.computeAmountForId(Currency.COINS.id).toLong())
-                if ((missing > 0 && !handler.banking.withdraw(Item(Currency.COINS.id, missing.toInt()))) || !safe()) return false
+                // As many of the coins wanted as the bot owns.
+                val coins = minOf(wanted, carried + bot.bank.computeAmountForId(Currency.COINS.id)).toInt()
+                if (!BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = ::safe) {
+                    take(Currency.COINS.id, coins)
+                    bankRest()
+                }.fetched || !safe()) return false
             }
             if (handler.shop.travelToShop(shop, ::safe) == null) return false
             var got = 0

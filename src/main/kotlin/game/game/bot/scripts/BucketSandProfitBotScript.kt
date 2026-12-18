@@ -9,6 +9,7 @@ import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotTradePrice
 import api.bot.action.trading.BotTradePurpose
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.predef.ext.get
@@ -187,7 +188,7 @@ class BucketSandProfitBotScript private constructor(
             if (guide <= 0 || saleUnit(bot, guide) <= world.economy.getPrice(EMPTY_BUCKET)) return true
             val note = stockForms(EMPTY_BUCKET).getOrNull(1)
             if (note != null && bot.inventory.computeNonDynamicAmountForId(note) > 0 &&
-                (!handler.banking.travelToBankOpen() || !handler.banking.depositInventory() || !active())) return true
+                (!BankFetch.depositAll(bot).fetched || !active())) return true
             val amount = minOf(MAX_BATCH, availableEmpties(bot))
             val unnotedFilled = bot.bank.computeAmountForId(SAND_BUCKET).toLong() +
                 bot.inventory.computeAmountForId(SAND_BUCKET)
@@ -207,14 +208,14 @@ class BucketSandProfitBotScript private constructor(
         if (guide <= 0 || saleUnit(bot, guide) <= world.economy.getPrice(EMPTY_BUCKET)) return false
         val minimum = minimumBatch(bot, saleUnit(bot, guide))
         val initial = findPurchase(bot, guide, minimum) ?: return false
-        if (!handler.banking.travelToBankOpen() || !active()) return false
         if (previousBankMode == null) previousBankMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
         handler.banking.clickBankingMode(false)
-        if (!handler.banking.depositInventory(setOf(Currency.COINS.id)) || !active()) return false
         val budget = minOf(bot.totalItemAmount(Currency.COINS.id).toLong(),
             guide * MAX_BATCH - 1L, Int.MAX_VALUE.toLong()).coerceAtLeast(0L).toInt()
-        val missing = (budget - bot.inventory.computeAmountForId(Currency.COINS.id)).coerceAtLeast(0)
-        if (missing > 0 && !handler.banking.withdraw(Item(Currency.COINS.id, missing))) return false
+        if (!BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = ::active) {
+            take(Currency.COINS.id, budget)
+            bankRest()
+        }.fetched || !active()) return false
         ownOverlay = handler.shop.travelToShop(initial.shop, ::active) ?: return false
         if (!active() || bot.inventory.computeAmountForId(Currency.COINS.id) < 1) return false
         val current = findPurchase(bot, world.economy.getPrice(SAND_BUCKET), minimum,

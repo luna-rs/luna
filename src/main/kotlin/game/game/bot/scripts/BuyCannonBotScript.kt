@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.action.trading.BotCashBudget
+import api.bot.bank.BankFetch
 import api.bot.isRealBot
 import api.bot.script.DynamicBotScript
 import api.bot.webwalk.plan.BankAccess
@@ -157,11 +158,14 @@ internal class BuyCannonBotScript private constructor(bot: Bot) : DynamicBotScri
         if (missing <= 0 && bot.inventory.hasSpaceForAll(basket)) {
             return true
         }
-        if (!handler.banking.travelToBankOpen() || !canShop(bot)) return false
-        if (!bot.inventory.hasSpaceForAll(basket) && !handler.banking.depositInventory(setOf(COINS))) return false
-        handler.banking.clickBankingMode(noted = false)
-        val withdraw = cost - bot.inventory.computeNonDynamicAmountForId(COINS)
-        return withdraw <= 0 || handler.banking.withdraw(Item(COINS, withdraw)) { canShop(bot) }
+        val banked = bot.bank.computeAmountForId(COINS)
+        if (missing > 0 && banked == 0) return false
+        // Everything but the coins goes back only if the basket doesn't fit as is; as much of the cost as is owned.
+        val coins = minOf(cost.toLong(), bot.inventory.computeAmountForId(COINS).toLong() + banked).toInt()
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = { canShop(bot) }) {
+            take(COINS, coins)
+            if (!bot.inventory.hasSpaceForAll(basket)) bankRest()
+        }.fetched
     }
 
     private suspend fun buySet() {

@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.script.DynamicBotScript
 import api.bot.webwalk.plan.BankAccess
@@ -94,22 +95,28 @@ internal class DruidPouchBotScript private constructor(bot: Bot, duration: Durat
         val sickle = SICKLES.firstOrNull { bot.totalItemAmount(it) > 0 }
         if (!fillAtBank && sickle == null) return false
         if (sickle != null && sickle in bot.equipment && !handler.retrieve(sickle)) return false
-        if (!handler.banking.travelToBankDepositAll()) return false
-        if (sickle != null && !handler.banking.withdrawUnnoted(Item(sickle))) return false
-        val charges = bot.bank.computeAmountForId(DRUID_POUCH)
+        fun owned(id: Int) = bot.bank.computeAmountForId(id) + bot.inventory.computeAmountForId(id)
+        val items = mutableListOf<Item>()
+        if (sickle != null) items += Item(sickle)
         when {
-            charges > 0 -> if (!handler.banking.withdrawUnnoted(Item(DRUID_POUCH, charges))) return false
-            EMPTY_POUCH in bot.bank -> if (!handler.banking.withdrawUnnoted(Item(EMPTY_POUCH))) return false
+            owned(DRUID_POUCH) > 0 -> items += Item(DRUID_POUCH, owned(DRUID_POUCH))
+            owned(EMPTY_POUCH) > 0 -> items += Item(EMPTY_POUCH)
         }
         var slots = 9
         for (blossom in Blossom.entries.asReversed()) {
-            val amount = minOf(slots, bot.bank.computeAmountForId(blossom.item))
+            val amount = minOf(slots, owned(blossom.item))
             if (amount == 0) continue
-            if (!handler.banking.withdrawUnnoted(Item(blossom.item, amount))) return false
+            items += Item(blossom.item, amount)
             slots -= amount
         }
-        val travelReady = sickle != null && BankFood.takeHealing(bot, TRAVEL_FOOD)
-        return (travelReady || hasPouch() && blossomCount() >= 3) && handler.widgets.clickCloseInterface()
+        val result = BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+            take(items)
+            if (sickle != null) healing(TRAVEL_FOOD)
+            bankRest()
+        }
+        // Without travel food, a filled pouch can still be made at the bank.
+        return result.fetched && sickle != null ||
+            (result.fetched || result == BankFetch.Result.NoFood) && hasPouch() && blossomCount() >= 3
     }
 
     private suspend fun stockPouch(): Boolean {
@@ -132,7 +139,7 @@ internal class DruidPouchBotScript private constructor(bot: Bot, duration: Durat
     }
 
     private suspend fun bankPouch(): Boolean =
-        returnToSwamp() && handler.banking.travelToBankDepositAll() && MorttonSlayerSupplies.hasPouchCharges(bot)
+        returnToSwamp() && BankFetch.depositAll(bot).fetched && MorttonSlayerSupplies.hasPouchCharges(bot)
 
     private suspend fun collectPouch(): Boolean {
         if (hasPouch()) return true

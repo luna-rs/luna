@@ -1,6 +1,7 @@
 package game.bot.scripts
 
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.bank.TripKit
 import api.bot.bank.Supplies
 import api.bot.bank.Supply
@@ -158,7 +159,7 @@ class SinisterChestBotScript(bot: Bot, duration: Duration,
 
     override suspend fun beforeLeavingZone(): Boolean {
         if (bot.actions.first(OpenSinisterChestAction::class.java) != null || bot.isLocked) return false
-        return SinisterChest.HERBS.none { it in bot.inventory } || handler.banking.travelToBankDepositAll()
+        return SinisterChest.HERBS.none { it in bot.inventory } || BankFetch.depositAll(bot).fetched
     }
 
     override fun snapshot(): ChestData = ChestData().also {

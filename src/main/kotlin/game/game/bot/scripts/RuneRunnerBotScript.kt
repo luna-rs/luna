@@ -1,7 +1,9 @@
 package game.bot.scripts
 
 import api.bot.Suspendable.delay
+import api.bot.action.BotActionHandler.Companion.WEB_WALK_ATTEMPTS
 import api.bot.action.trading.RuneRunningTrade
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.social.SocialBotScript
@@ -132,11 +134,7 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
     private suspend fun bankEarnings() {
         if (!isActionSafe(ActionSafety.NON_COMBAT)) return
         withTimeoutOrNull(2.minutes) {
-            try {
-                if (supplies.openBank()) handler.banking.depositInventory()
-            } finally {
-                bot.overlays.closeWindows()
-            }
+            BankFetch.depositAll(bot, route = BankFetch.Route.Nearest(attempts = WEB_WALK_ATTEMPTS))
         }
     }
 

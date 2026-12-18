@@ -8,6 +8,7 @@ import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotTradePrice
 import api.bot.action.trading.BotTradePurpose
 import api.bot.Suspendable.delay
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionSaleGuard
@@ -17,7 +18,6 @@ import com.google.gson.JsonObject
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.trading.TradeBotScript
 import io.luna.game.model.EntityState
-import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.item.shop.Shop
 import io.luna.game.model.item.shop.ShopInterface
@@ -231,7 +231,7 @@ class VialWaterProfitBotScript private constructor(
             val guide = bot.world.economy.getPrice(WATER_VIAL)
             if (guide <= 0 || saleUnit(bot, guide) <= bot.world.economy.getPrice(EMPTY_VIAL)) return true
             if (bot.inventory.computeAmountForId(EMPTY_VIAL_NOTE) > 0 &&
-                (!handler.banking.travelToBankOpen() || !handler.banking.depositInventory() || !active())) return true
+                (!BankFetch.depositAll(bot).fetched || !active())) return true
             val amount = minOf(batchSize, ownedEmpties(bot))
             val unnotedFilled = bot.bank.computeAmountForId(WATER_VIAL).toLong() +
                 bot.inventory.computeAmountForId(WATER_VIAL)
@@ -252,10 +252,9 @@ class VialWaterProfitBotScript private constructor(
         if (guide <= 0 || !active()) return false
         val profitablePrice = saleUnit(bot, guide)
         if (profitablePrice <= bot.world.economy.getPrice(EMPTY_VIAL)) return false
-        if (!handler.banking.travelToBankOpen() || !active()) return false
         if (previousBankMode == null) previousBankMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-        handler.banking.clickBankingMode(false)
-        if (!handler.banking.depositInventory(setOf(Currency.COINS.id)) || !active()) return false
+        if (!BankFetch.depositAll(bot, setOf(Currency.COINS.id), allowed = ::active).fetched || !active()) return false
+        // The shop is chosen standing at the bank, with the inventory in it.
         val remaining = batchSize - ownedEmpties(bot)
         val wallet = bot.totalItemAmount(Currency.COINS.id)
         val initial = shopQuotes(bot, profitablePrice, remaining, wallet).mapNotNull { purchase ->
@@ -270,8 +269,10 @@ class VialWaterProfitBotScript private constructor(
             val quote = shop.computeBuyValue(id, planned).orElse(initial.cost)
             minOf(wallet.toLong(), quote.toLong() + rounds).toInt()
         } else initial.cost
-        val missing = (budget - bot.inventory.computeAmountForId(Currency.COINS.id)).coerceAtLeast(0)
-        if (missing > 0 && !handler.banking.withdraw(Item(Currency.COINS.id, missing))) return false
+        val funded = BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = ::active) {
+            take(Currency.COINS.id, budget)
+        }
+        if (!funded.fetched || !active()) return false
         ownOverlay = handler.shop.travelToShop(shop, ::active) ?: return false
         var bought = 0
         var spendingLeft = budget
