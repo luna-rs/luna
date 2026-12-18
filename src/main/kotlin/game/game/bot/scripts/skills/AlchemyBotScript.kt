@@ -79,7 +79,8 @@ class AlchemyBotScript(
     val type: AlchemyType,
     duration: Duration,
     zones: MutableList<SubZone> = StationaryInventoryBotScript.zonesForSkill(SKILL_MAGIC),
-    val profit: Boolean = false
+    val profit: Boolean = false,
+    private val cashRecovery: Boolean = false
 ) : ZonedBotScript(bot, duration, (listOf(SubZone.VARROCK_HOME_GATHERING) + zones).distinct().toMutableList()),
     SocialBotScript {
 
@@ -190,6 +191,7 @@ class AlchemyBotScript(
              * Legacy snapshots describe Magic training rather than a guaranteed profit activity.
              */
             var profit = false
+            var cashRecovery = false
             var castsRemaining = MAX_HIGH_CASTS
             var batchItem = -1
             var batchRemaining = 0
@@ -227,7 +229,8 @@ class AlchemyBotScript(
                 super.load(data)
                 type = AlchemyType.valueOf(data.get("type").asString)
                 profit = data.get("profit")?.asBoolean ?: false
-                castsRemaining = (data.get("casts_remaining")?.asInt ?: 100)
+                cashRecovery = profit && data.get("cash_recovery")?.asBoolean == true
+                castsRemaining = if (cashRecovery) Int.MAX_VALUE else (data.get("casts_remaining")?.asInt ?: 100)
                     .coerceIn(0, if (type == AlchemyType.HIGH) MAX_HIGH_CASTS else MAX_LOW_CASTS)
                 batchItem = data.get("batch_item")?.asInt ?: -1
                 batchRemaining = (data.get("batch_remaining")?.asInt ?: 0).coerceIn(0, castsRemaining)
@@ -248,6 +251,7 @@ class AlchemyBotScript(
                 super.save(data)
                 data.addProperty("type", type.name)
                 data.addProperty("profit", profit)
+                if (cashRecovery) data.addProperty("cash_recovery", true)
                 data.addProperty("casts_remaining", castsRemaining)
                 data.addProperty("batch_item", batchItem)
                 data.addProperty("batch_remaining", batchRemaining)
@@ -330,7 +334,8 @@ class AlchemyBotScript(
     /**
      * Recreates an alchemy script from persisted data.
      */
-    constructor(bot: Bot, data: AlchemyData) : this(bot, data.type, data.duration, data.zones, data.profit) {
+    constructor(bot: Bot, data: AlchemyData) : this(bot, data.type, data.duration, data.zones, data.profit,
+        data.cashRecovery) {
         supplyDeadline = data.supplyDeadline
         tradedRunes.addAll(data.tradedRunes)
         runePrices.putAll(data.runePrices)
@@ -342,7 +347,7 @@ class AlchemyBotScript(
         castsRemaining = data.castsRemaining
         batchItem = data.batchItem.takeIf { ItemDefinition.isIdValid(it) && supportsOwnedTarget(it, type) } ?: -1
         batchRemaining = data.batchRemaining.takeIf { batchItem >= 0 } ?: 0
-        marketPlan = data.marketPlan.takeIf { type == AlchemyType.HIGH }
+        marketPlan = data.marketPlan.takeIf { type == AlchemyType.HIGH && !cashRecovery }
     }
 
     /**
@@ -350,7 +355,9 @@ class AlchemyBotScript(
      */
     private var marketPlan: ProductionPlan? = null
     private var targetId: Int? = null
-    private var castsRemaining = castLimit(type, duration)
+    private var castsRemaining = if (cashRecovery) Int.MAX_VALUE else castLimit(type, duration)
+    internal var successfulCasts = 0
+        private set
     private var batchItem = -1
     private var batchRemaining = 0
 
@@ -367,6 +374,7 @@ class AlchemyBotScript(
         check(batchItem == baseId(id) && batchRemaining > 0 && castsRemaining > 0)
         batchRemaining--
         castsRemaining--
+        successfulCasts++
         marketPlan?.recordProduction(1)
     }
 
@@ -455,6 +463,10 @@ class AlchemyBotScript(
      */
     fun isEligible(): Boolean {
         if (!BotCombatActionHandler.mayGainExperience(bot, SKILL_MAGIC) || bot.magic.staticLevel < type.level) return false
+        if (cashRecovery) {
+            val staff = resolveFireStaff()
+            return profit && ownsCast(staff, level = bot.magic.staticLevel) && eligibleTargets(staff).isNotEmpty()
+        }
         if (type == AlchemyType.LOW)
             return !profit && lowTrainingAllowed(bot) && ownsCast(resolveFireStaff(), level = bot.magic.staticLevel) &&
                 hasAlchableItems(bot, type, false)
@@ -481,7 +493,7 @@ class AlchemyBotScript(
         if (startupDeadline > 0L) chargeStartupTime()
         startupDeadline = System.currentTimeMillis() + duration.inWholeMilliseconds.coerceAtLeast(0)
         if (duration <= Duration.ZERO || castsRemaining == 0 ||
-            type == AlchemyType.LOW && (profit || !lowTrainingAllowed(bot))) return false
+            type == AlchemyType.LOW && !cashRecovery && (profit || !lowTrainingAllowed(bot))) return false
         marketPlan?.let { plan ->
             if (!validMarketPlan(plan, type)) return false
             if (type == AlchemyType.HIGH) {
@@ -669,6 +681,7 @@ class AlchemyBotScript(
         data.zones = originalZones.toMutableList()
         data.type = type
         data.profit = profit
+        data.cashRecovery = cashRecovery
         data.castsRemaining = castsRemaining
         data.batchItem = batchItem
         data.batchRemaining = batchRemaining
@@ -724,8 +737,7 @@ class AlchemyBotScript(
             .filter(::isValidInventoryTarget).toMutableList()
 
         val retained = retainedStock()
-        candidates.removeAll { !marketTargetAllowed(it) ||
-            !eligibleTarget(bot, it, type, profit, staff, runePrices, retained, acquisitionPrices()) }
+        candidates.removeAll { !eligible(it, staff, retained = retained) }
         if (candidates.isEmpty()) {
             return null
         }
@@ -932,7 +944,7 @@ class AlchemyBotScript(
      */
     internal suspend fun prepareSupplies(staffId: Int? = fireStaffId): Boolean {
         if (!supplySafe() || eligibleTargets(staffId).isEmpty()) return false
-        if (type == AlchemyType.LOW || marketPlan != null) return ownsCast(staffId)
+        if (type == AlchemyType.LOW || marketPlan != null || cashRecovery) return ownsCast(staffId)
         if (ownsCast(staffId)) return true
         val now = System.currentTimeMillis()
         if (supplyDeadline == 0L) supplyDeadline = now + minOf(120_000L, duration.inWholeMilliseconds)
@@ -1098,9 +1110,14 @@ class AlchemyBotScript(
         return if (noted.isPresent) noted.asInt else null
     }
 
-    private fun eligible(baseId: Int, staffId: Int? = null, prices: Map<Int, Long> = emptyMap()): Boolean =
-        marketTargetAllowed(baseId) &&
-            eligibleTarget(bot, baseId, type, profit, staffId, priceFloors(prices), retainedStock(), acquisitionPrices())
+    private fun eligible(id: Int, staffId: Int? = null, prices: Map<Int, Long> = emptyMap(),
+                         retained: Map<Int, Int> = retainedStock()): Boolean {
+        if (!marketTargetAllowed(id) || !supportsOwnedTarget(baseId(id), type)) return false
+        if (cashRecovery && (!supportsLiquidation(id) || EquipmentDefinition.ALL.get(baseId(id)).isEmpty)) return false
+        if (cashRecovery && AlchemyPolicy.margin(bot, id, type, staffId, priceFloors(prices), acquisitionPrices()) <= 0L)
+            return false
+        return eligibleTarget(bot, id, type, profit, staffId, priceFloors(prices), retained, acquisitionPrices())
+    }
 
     private fun initializeSupplyBudget() {
         if (supplyBudget >= 0L) return
@@ -1152,8 +1169,7 @@ class AlchemyBotScript(
 
     private fun eligibleTargets(staffId: Int? = null, prices: Map<Int, Long> = emptyMap(),
                                 retained: Map<Int, Int> = retainedStock()): List<Int> =
-        ownedTargets(bot, type).filter { marketTargetAllowed(it) &&
-            eligibleTarget(bot, it, type, profit, staffId, priceFloors(prices), retained, acquisitionPrices()) }
+        ownedTargets(bot, type).filter { eligible(it, staffId, prices, retained) }
 
     /**
      * Buys the selected target and its rune basket through the existing trade and quoted shop tiers.

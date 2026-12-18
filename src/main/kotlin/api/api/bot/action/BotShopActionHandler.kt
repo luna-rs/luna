@@ -78,6 +78,12 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         visits.open(shop, canContinue)
 
     /**
+     * Allows an activity fleeing combat to approach the shop before waiting for a safe native interaction.
+     */
+    internal suspend fun travelToShopDuringCombat(shop: Shop): ShopInterface? =
+        visits.open(shop, { true }, travelSafety = ActionSafety.COMBAT)
+
+    /**
      * Opens the expected shop through [seller] only, never travelling on to another of its NPCs.
      */
     suspend fun travelToShop(shop: Shop, seller: Npc, canContinue: () -> Boolean = { true }): ShopInterface? =

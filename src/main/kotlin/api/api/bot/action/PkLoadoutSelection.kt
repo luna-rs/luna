@@ -101,6 +101,7 @@ internal class PkLoadoutSelection(private val bot: Bot) {
             BotCombatActionHandler.mayGainExperience(bot, Skill.MAGIC)) {
             CombatSpellDefinition.getSpells().values.filter {
                 it.spellbook == spellbook && it.level <= bot.skill(Skill.MAGIC).level && it.maxHit > 0 &&
+                    it.maxHit >= MagicSpellPolicy.pkMinimumHit(bot.skill(Skill.MAGIC).level) &&
                     BotCombatMagic.supportedDamage(bot, it.spell) &&
                     (it.spell != io.luna.game.model.mob.combat.CombatSpell.IBAN_BLAST ||
                         IbanStaff.remaining(bot) >= minimumCasts * 2)

@@ -174,8 +174,11 @@ object RuneRunningCoordinator : BotCoordinator {
 
     internal fun runnerLevelEligible(bot: Bot): Boolean = bot.combatLevel < 50 || bot.personality.isDextrous
 
-    internal fun runnerEligible(bot: Bot, altar: Altar? = null): Boolean = availableBot(bot) &&
-        runnerLevelEligible(bot) && (!bot.inWilderness() || altar == Altar.CHAOS)
+    internal fun runnerEligible(bot: Bot, altar: Altar? = null): Boolean =
+        runnerLevelEligible(bot) && runnerAvailable(bot, altar)
+
+    internal fun runnerAvailable(bot: Bot, altar: Altar?): Boolean =
+        availableBot(bot) && (!bot.inWilderness() || altar == Altar.CHAOS)
 
     internal fun crafterEligible(bot: Bot, route: Route): Boolean = availableBot(bot) &&
         validEssence(route.altar, route.essenceId) && bot.runecrafting.level >= route.rune.level &&

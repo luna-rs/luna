@@ -173,17 +173,15 @@ class ConfirmTradeInterface(val offer: OfferTradeInterface) : InventoryOverlayIn
      * Returns the text of the items that will be displayed on confirmation screens.
      */
     private fun computeItemsText(): String {
-        val size = tradingItems.size()
-        if (size == 0) {
+        val displayed = tradingItems.filterNotNull()
+        if (displayed.isEmpty()) {
             // Size is 0, lookup not needed.
             return "Absolutely nothing!"
         }
 
         // Otherwise, iterate through items.
-        val text = StringBuilder(size * 16 + 3)
-        for (item in tradingItems) {
-            item ?: continue
-
+        val text = StringBuilder(displayed.size * 16 + 3)
+        for (item in displayed) {
             if (text.isNotEmpty()) {
                 // Newline if we're not on the first item.
                 text.append("\\n")

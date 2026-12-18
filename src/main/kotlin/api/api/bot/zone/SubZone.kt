@@ -1543,6 +1543,40 @@ enum class SubZone(
         parent = { LUMBRIDGE }),
 
     /**
+     * Level-one rats west of Lumbridge Castle.
+     */
+    LUMBRIDGE_WEST_RATS(
+        inside = Position(3205, 3206),
+        area = SimpleBoxArea.of(3200, 3197, 3212, 3214),
+        parent = { LUMBRIDGE }),
+
+    /**
+     * Level-one rat spawns in Rimmington.
+     */
+    RIMMINGTON_RATS(
+        inside = Position(2931, 3249),
+        area = SimpleBoxArea.of(2918, 3238, 2944, 3256),
+        parent = { RIMMINGTON }, bankZone = { FALADOR }),
+
+    /**
+     * The eastern rat passage in Draynor Sewers.
+     */
+    DRAYNOR_SEWER_RATS(
+        inside = Position(3118, 9671),
+        entrance = { Position(3085, 3271) },
+        area = SimpleBoxArea.of(3112, 9663, 3126, 9679),
+        parent = { DRAYNOR }),
+
+    /**
+     * The eastern rat passage in Varrock Sewers.
+     */
+    VARROCK_SEWER_RATS(
+        inside = Position(3243, 9885),
+        entrance = { Position(3238, 3458) },
+        area = SimpleBoxArea.of(3236, 9871, 3245, 9898),
+        parent = { VARROCK }),
+
+    /**
      * A four-story tower south of Seers' Village.
      * - 4 magic trees
      * - Normal trees

@@ -56,9 +56,11 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
      */
     fun sellers(shop: Shop): List<Npc> = findSellers(shop).map { it.first }.distinct()
 
-    suspend fun open(shop: Shop, canContinue: () -> Boolean, onlySeller: Npc? = null): ShopInterface? {
+    suspend fun open(shop: Shop, canContinue: () -> Boolean, onlySeller: Npc? = null,
+                     travelSafety: ActionSafety = ActionSafety.NON_COMBAT): ShopInterface? {
         fun eligible() = bot.state == EntityState.ACTIVE && ActionSafety.NON_COMBAT.allows(bot) && canContinue()
-        if (!eligible()) return null
+        fun canTravel() = bot.state == EntityState.ACTIVE && travelSafety.allows(bot) && canContinue()
+        if (!canTravel()) return null
         if (canTradeWith(shop) && (onlySeller == null || visit?.npc === onlySeller)) return visit?.overlay
 
         visit = null
@@ -69,12 +71,14 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
         return withTimeoutOrNull(SUPPLY_TRIP_TIMEOUT) {
             for ((npc, seller) in candidates) {
                 for (attempt in 0 until MAX_OPEN_ATTEMPTS) {
-                    if (!eligible()) return@withTimeoutOrNull null
+                    if (!canTravel()) return@withTimeoutOrNull null
                     if (!seller.matches(npc) || !npc.isAlive || npc.state != EntityState.ACTIVE) break
                     val travelTime = (bot.position.computeLongestDistance(npc.position).toLong() + 45)
                         .coerceIn(60L, 240L).seconds
                     if (!handler.interactions.approach(npc, timeout = travelTime, allowOutOfView = true,
-                            canContinue = ::eligible)) break
+                            canContinue = ::canTravel)) break
+                    if (travelSafety == ActionSafety.COMBAT && !ActionSafety.NON_COMBAT.await(bot)) return@withTimeoutOrNull null
+                    if (!eligible()) return@withTimeoutOrNull null
                     val overlay = openAtNpc(shop, npc, seller, ::eligible) ?: continue
                     if (!eligible() || !near(npc)) {
                         if (bot.overlays[ShopInterface::class] === overlay) bot.overlays.closeWindows()

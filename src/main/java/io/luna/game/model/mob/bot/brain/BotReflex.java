@@ -121,7 +121,7 @@ public final class BotReflex {
             for (ReflexBotScript script : reflexes) {
                 if (script.shouldReact()) {
                     // Reflex script was triggered, start it.
-                    if (!travelling || !script.getKeepsWalking()) {
+                    if ((!travelling && !BotCombatActionHandler.isRuneRunner(bot)) || !script.getKeepsWalking()) {
                         bot.getScriptStack().pause();
                     }
                     activeReflex = script;
@@ -156,6 +156,14 @@ public final class BotReflex {
 
         if (!bot.isEventBot() && BotCombatActionHandler.respondToWitnessedPvp(bot)) {
             return false;
+        }
+
+        if (bot.getCombat().inCombat() && BotCombatActionHandler.isRuneRunner(bot)) {
+            bot.getCombat().setAutoRetaliateTarget(null);
+            if (!bot.getWalking().isEmpty()) {
+                BotRoadDanger.INSTANCE.runOn(bot);
+            }
+            return true;
         }
 
         // Automatically respond to combat if we aren't already. A player attacking the bot in the Wilderness is

@@ -7,6 +7,7 @@ import engine.trade.OfferTradeInterface
 import engine.trade.tradingWith
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -46,7 +47,7 @@ class BotTradeRequestStage(
     suspend fun sendAndAwait(beforeRequest: () -> Boolean, canContinue: () -> Boolean): BotTradeOfferStage? =
         awaitRequest(canContinue, beforeRequest)
 
-    internal suspend fun sendAndAwaitPlayer(responseSeconds: Int, onReady: (awaitingReply: Boolean) -> Unit,
+    internal suspend fun sendAndAwaitPlayer(responseWindow: Duration,
                                             canContinue: () -> Boolean): BotTradeOfferStage? {
         fun opened() = bot.overlays[OfferTradeInterface::class]?.other === other
         fun pending() = bot.tradingWith == other.index
@@ -57,12 +58,8 @@ class BotTradeRequestStage(
             if (!waitFor(5.seconds) { opened() || pending() || !canContinue() }) return null
         }
         if (!canContinue()) return null
-        when {
-            opened() -> onReady(false)
-            pending() -> {
-                onReady(true)
-                waitFor(responseSeconds.seconds) { opened() || !pending() || !canContinue() }
-            }
+        if (!opened() && pending()) {
+            waitFor(responseWindow) { opened() || !pending() || !canContinue() }
         }
         return if (canContinue() && opened()) BotTradeOfferStage(bot, other, this) else null
     }
