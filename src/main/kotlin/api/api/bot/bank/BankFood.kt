@@ -52,15 +52,13 @@ object BankFood {
 
     /**
      * Takes food from the open bank for a script that banks by hand: up to [pieces] pieces that heal from
-     * [minimumHeal] to [maximumHeal]. It waits until the bot is left in peace first, since a withdrawal is refused
-     * while the bot fights.
+     * [minimumHeal] to [maximumHeal].
      *
      * @param orAny Whether any food will do when the bank holds none that heals that much.
      * @return How many pieces arrived.
      */
     suspend fun take(bot: Bot, pieces: Int, minimumHeal: Int = 0, maximumHeal: Int = Int.MAX_VALUE,
                      orAny: Boolean = true): Int {
-        if (!ActionSafety.NON_COMBAT.await(bot)) return 0
         var ids = ids(minimumHeal, maximumHeal)
         val narrowed = minimumHeal != 0 || maximumHeal != Int.MAX_VALUE
         if (orAny && narrowed && bot.bank.none { it != null && it.id in ids }) ids = ids()
@@ -69,12 +67,14 @@ object BankFood {
 
     /**
      * Takes up to [pieces] pieces of the foods [ids] from the open bank, in the bank's order: unnoted, never more
-     * than fits, and counting what arrived, so a click that fails is made up from the next food.
+     * than fits, and counting what arrived, so a click that fails is made up from the next food. It waits until the
+     * bot is left in peace first, since a withdrawal is refused while the bot fights.
      *
      * @param allowed Whether the script may still go on.
      * @return How many pieces arrived.
      */
     suspend fun take(bot: Bot, ids: Set<Int>, pieces: Int, allowed: () -> Boolean = { true }): Int {
+        if (!ActionSafety.NON_COMBAT.await(bot)) return 0
         val banking = bot.actionHandler.banking
         var remaining = pieces
         val foodIds = bot.bank.mapNotNull { it?.id?.takeIf(ids::contains) }

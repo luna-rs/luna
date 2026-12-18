@@ -169,8 +169,9 @@ sealed class Supply(val what: String,
                private val minimumHeal: Int = 0,
                least: Int = 1,
                required: Boolean = true,
-               whenNone: WhenNone = WhenNone.GetFood) :
-        Supply("food", least, fill, required, Mode.MANAGED, whenNone) {
+               whenNone: WhenNone = WhenNone.GetFood,
+               mode: Mode = Mode.MANAGED) :
+        Supply("food", least, fill, required, mode, whenNone) {
 
         override val ids: Set<Int> = BankFood.ids(minimumHeal)
 

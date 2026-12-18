@@ -1,6 +1,5 @@
 package game.bot.scripts
 
-import api.bot.bank.BankFood
 import api.bot.bank.Supply.WhenNone
 import api.bot.bank.Supplies
 import game.content.demonSlayer.Delrith
@@ -1116,16 +1115,10 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         } else {
-            val strongFood = originalZones.any { it in STRONG_FOOD_ZONES }
-            if (strongFood) {
-                val carried = strongFoodCount()
-                if (carried < 20 && (BankFood.take(bot, 20 - carried, minimumHeal = 16, orAny = false) == 0 ||
-                        strongFoodCount() < 20)) {
-                    stop()
-                    return
-                }
-            } else if (!handler.inventory.hasAnyFood()) {
-                BankFood.take(bot, restockFood())
+            val stocked = tripFood()?.fetch(bot, handler) { !isPaused() && !isTerminated() }
+            if (stocked == false && originalZones.any { it in STRONG_FOOD_ZONES }) {
+                stop()
+                return
             }
             if (!handler.inventory.hasAnyFood() && tactics.needsFood()) {
                 // Without food it would turn back for the bank as soon as it arrived.
@@ -1226,13 +1219,6 @@ open class NpcCombatScript(bot: Bot,
         val heal = bot.bank.firstNotNullOfOrNull { it?.let { item -> Food.ID_TO_FOOD[item.id]?.heal } } ?: 0
         return tactics.foodToCarry(heal, fighting = 8)
     }
-
-    /**
-     * Counts physically carried food meeting the shared boss-trip healing threshold; withdrawal success alone may
-     * represent a partial transfer and cannot prove that the required reserve arrived.
-     */
-    private fun strongFoodCount(): Int = bot.inventory.filterNotNull()
-        .filter { (Food.ID_TO_FOOD[it.id]?.heal ?: 0) >= 16 }.sumOf { it.amount }
 
     private fun canTreatWeapon(): Boolean {
         if (purpose != BotGearPurpose.MELEE || bossTarget != null || ownedCombatSuppliesOnly ||
@@ -2022,8 +2008,9 @@ open class NpcCombatScript(bot: Bot,
      * The trip's own supplies ([BotCombatKit]) are topped up at each trip: a slayer antipoison, the weapon and
      * ammunition, or a Chaos Elemental trip's outfit, and the selected spell's runes. When the bank holds too few of
      * the ammunition, the runes or the antipoison for a use, the bot leaves the camp all the same and gives up at the
-     * bank ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The kit is never the
-     * whole restock, since [onBankOpen] also takes food.
+     * bank ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The trip's food is
+     * on the kit so the bot keeps it at the bank, and [onBankOpen] tops it up ([tripFood]). The kit is never the whole
+     * restock, since [onBankOpen] also takes the antifire, spare runes and potions.
      */
     override fun tripKit(): TripKit? {
         val fixed = BotCombatKit.fixed(bot, shield = dragonTrip,
@@ -2031,9 +2018,19 @@ open class NpcCombatScript(bot: Bot,
             slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining,
             gear = (requiredSlayerGear + requiredCampGear).values,
             kbdCure = bossTarget == BossTarget.KBD && !bot.status.isAntiPoison(), queen = queenTrip)
-        val supplies = fixed + listOfNotNull(antipoisonSupply()) + loadoutSupplies(fixed) + runeSupplies()
+        val supplies = fixed + listOfNotNull(antipoisonSupply()) + loadoutSupplies(fixed) + runeSupplies() +
+            listOfNotNull(tripFood())
         return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
     }
+
+    /**
+     * The food of an ordinary trip ([BotCombatKit.food]): strong food for the camps that need it, or else as many
+     * pieces as the bot's eating asks for. `null` for a trip that takes its food its own way: one on owned supplies
+     * only, a boss trip or Mort'ton.
+     */
+    protected open fun tripFood(): Supply? =
+        if (ownedCombatSuppliesOnly || bossTarget != null || SubZone.MORTTON_SURFACE in zones) null
+        else BotCombatKit.food(strong = originalZones.any { it in STRONG_FOOD_ZONES }, pieces = restockFood())
 
     private fun ammoSupply(): Supply? =
         loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let(BotCombatKit::ammunition)

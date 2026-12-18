@@ -88,6 +88,11 @@ class SalarinBotScript(bot: Bot, duration: Duration, val strike: CombatSpell,
     override fun tripKit(): TripKit = super.tripKit() +
         YanilleDungeonBotSupplies.kit(Supplies.food(fill = 4, minimumHeal = 10, whenNone = Supply.WhenNone.Stop))
 
+    /**
+     * The dungeon kit lists this trip's food, four good pieces, so combat adds none of its own.
+     */
+    override fun tripFood(): Supply? = null
+
     override suspend fun onBankOpen(initial: Boolean) {
         handler.banking.clickBankingMode(false)
         super.onBankOpen(initial)
