@@ -39,7 +39,6 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
                                          private var playerSuppliesEssence: Boolean) : BotScript(bot) {
     private companion object {
         val logger = LogManager.getLogger(PlayerRuneRunnerBotScript::class.java)
-        val GREETINGS = listOf("Yo", "Hey", "Sup", "Hi", "Howdy", "Yoooo", "Lol", "Hiii", "Heyyy")
         const val OFFER_SECONDS = 60
         const val ADD_AND_REPLY = "Add me, then PM yes or no. I'll wait $OFFER_SECONDS seconds."
         const val REPLY_PROMPT = "PM yes or no. I'll wait $OFFER_SECONDS seconds."
@@ -218,6 +217,10 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
             RuneRunningTrade.deliver(bot, partner, stage, Item(supplies.essenceId, BATCH), Item(COINS, fee),
                 noteCredit.takeIf { playerSuppliesEssence }, prepaidLoad, !finishAfterDelivery, window.remaining(),
                 onPaid = { nextLoadPaid ->
+                    // A supplied order pays in advance. Count it only when its loose load is delivered.
+                    if (!playerSuppliesEssence || prepaidLoad) {
+                        bot.preferences.runeRunning.recordPaidRun(partner.username, altar)
+                    }
                     settled = true
                     prepaidLoad = nextLoadPaid
                     tradeWait = null
@@ -254,12 +257,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
         return !shouldEnd()
     }
 
-    private fun sendQuote(): Boolean {
-        val greeting = GREETINGS.random()
-        val quote = if (playerSuppliesEssence) "$greeting, I can run $altarName for you, but you'll need to supply essence."
-            else "$greeting, I can run $altarName altar for you."
-        return BotDirectedNotices.privateMessage(bot, player, quote)
-    }
+    private fun sendQuote(): Boolean =
+        BotDirectedNotices.privateMessage(bot, player, PlayerRuneRunningTerms.hireQuote(altar, playerSuppliesEssence))
 
     private fun sendTerms() {
         if (playerSuppliesEssence) {
@@ -345,9 +344,18 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
         return true
     }
 
-    fun reply(text: String) {
-        if (PlayerRuneRunningTerms.isOutOfEssence(text) && endFromChat(atAltarOnly = false)) return
-        if (waitingForReply && answer == null && !shouldEnd()) answer = PlayerRuneRunningTerms.answer(text)
+    fun reply(text: String): Boolean {
+        if (PlayerRuneRunningTerms.isOutOfEssence(text) && endFromChat(atAltarOnly = false)) return true
+        if (answer == true && PlayerRuneRunningTerms.isStatusQuestion(text) && !shouldEnd()) {
+            BotDirectedNotices.privateMessage(bot, player, supplies.statusMessage())
+            return true
+        }
+        if (waitingForReply && answer == null && !shouldEnd()) {
+            val response = PlayerRuneRunningTerms.answer(text) ?: return false
+            answer = response
+            return true
+        }
+        return false
     }
 
     fun endFromChat(atAltarOnly: Boolean): Boolean {

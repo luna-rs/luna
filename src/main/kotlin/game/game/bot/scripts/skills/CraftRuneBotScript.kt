@@ -552,7 +552,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
         val input = essence!!
         val before = bot.inventory.computeAmountForId(input)
         val plan = productionPlan
-        val offer = if (!viaAbyss && plan?.saleGuard == null && plan?.hasNextStage() != true && bot.scriptStack.size() == 1 &&
+        val offer = if (!viaAbyss && plan?.saleGuard == null && plan?.hasNextStage() != true &&
             (plan?.remainingOperations ?: 0) <= before) Route(altar, input) else null
         if (offer != null) {
             runnerOffer = offer

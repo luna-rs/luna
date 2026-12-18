@@ -30,15 +30,36 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
     private val handler = bot.actionHandler
     private val notedId get() = itemDef(essenceId).notedId.orElse(-1)
 
+    private enum class Phase { PREPARING, BANK, TO_STORE, AT_STORE, OUTBOUND, RETURNING, AT_ALTAR }
+
+    private var phase = Phase.PREPARING
+    private val altarName = altar.name.lowercase().replaceFirstChar { it.uppercaseChar() }
+
+    fun statusMessage(): String = when (phase) {
+        Phase.PREPARING -> "I'm getting my supplies ready."
+        Phase.BANK -> if (bot.bank.isOpen) "I'm at the bank getting my supplies ready."
+            else "I'm still on my way to the bank."
+        Phase.TO_STORE -> "I'm on my way to the general store."
+        Phase.AT_STORE -> "I'm getting the essence at the general store."
+        Phase.OUTBOUND, Phase.RETURNING, Phase.AT_ALTAR -> when {
+            PlayerRuneRunningTerms.inside(altar, bot.position) -> "I'm here inside the $altarName altar."
+            PlayerRuneRunningTerms.outside(altar, bot.position) -> "I'm here outside the $altarName altar."
+            phase == Phase.OUTBOUND -> "I'm heading to the $altarName altar."
+            else -> "I'm heading back to you now."
+        }
+    }
+
     fun ownedAccessItem(): Int? =
         listOf(altar.tiara, altar.talisman).firstOrNull { id ->
             RuneRunningCoordinator.owned(bot, id) > 0 || bot.equipment[Equipment.HEAD]?.id == id
         }
 
-    suspend fun prepare(accessItem: Int?, loadEssence: Boolean = true, canContinue: () -> Boolean): Boolean =
-        withTimeoutOrNull(tripTimeout) {
+    suspend fun prepare(accessItem: Int?, loadEssence: Boolean = true, canContinue: () -> Boolean): Boolean {
+        phase = Phase.BANK
+        return (withTimeoutOrNull(tripTimeout) {
             retryAfterCombat(canContinue) { prepareAtBank(accessItem, loadEssence, canContinue) }
-        } == true
+        } == true).also { if (it) phase = Phase.OUTBOUND }
+    }
 
     private suspend fun prepareAtBank(accessItem: Int?, loadEssence: Boolean, canContinue: () -> Boolean): Boolean {
         if (notedId < 0 || !canContinue()) return false
@@ -71,17 +92,20 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
     suspend fun nextLoad(): Boolean = withTimeoutOrNull(tripTimeout) {
         if (!hasNotesForLoad() ||
             bot.inventory.computeAmountForId(essenceId) != 0) return@withTimeoutOrNull false
+        phase = if (altar == Altar.NATURE) Phase.TO_STORE else Phase.BANK
         val remainingNotes = bot.inventory.computeAmountForId(notedId) - BATCH
         retryAfterCombat {
             if (bot.inventory.computeAmountForId(essenceId) == BATCH) true
             else if (altar == Altar.NATURE) unnoteAtStore()
             else unnoteAtBank(remainingNotes)
         }
-    } == true && bot.inventory.computeAmountForId(essenceId) == BATCH
+    }.let { it == true && bot.inventory.computeAmountForId(essenceId) == BATCH }
+        .also { if (it) phase = Phase.RETURNING }
 
     private suspend fun unnoteAtStore(): Boolean {
         val shop = bot.world.shops.lookup("Karamja General Store").orElse(null) ?: return false
         if (handler.shop.travelToShopDuringCombat(shop) == null) return false
+        phase = Phase.AT_STORE
         try {
             return shop.unnote(bot, notedId, BATCH)
         } finally {
@@ -112,8 +136,9 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
         return false
     }
 
-    suspend fun walkToAltar(inside: Boolean): Boolean =
-        withTimeoutOrNull(tripTimeout) {
+    suspend fun walkToAltar(inside: Boolean): Boolean {
+        if (phase != Phase.RETURNING && phase != Phase.AT_ALTAR) phase = Phase.OUTBOUND
+        return (withTimeoutOrNull(tripTimeout) {
             retryAfterCombat {
                 val target = if (inside) altar.zone.inside else altar.exit
                 val radius = if (inside) 3 else 2
@@ -122,7 +147,8 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
                 reached && if (inside) PlayerRuneRunningTerms.inside(altar, bot.position)
                 else PlayerRuneRunningTerms.outside(altar, bot.position)
             }
-        } == true
+        } == true).also { if (it) phase = Phase.AT_ALTAR }
+    }
 
     private val bankRoute = BankFetch.Route.At {
         handler.webWalkToNearestBank(attempts = walkAttempts, fallback = false, onRetry = onRouteRetry)

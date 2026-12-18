@@ -20,16 +20,19 @@ import java.nio.charset.StandardCharsets
 internal object BotDirectedNotices {
     fun acceptsTradingRequests(player: Player): Boolean = player.privacyOptions.trade != PrivacyMode.OFF
 
-    fun canContact(bot: Bot, player: Player): Boolean =
-        bot !== player && bot.usernameHash != player.usernameHash && bot.isRealBot() && !player.isBot && live(bot) && live(player) &&
+    fun canContact(bot: Bot, player: Player, allowBotRecipient: Boolean = false): Boolean =
+        bot !== player && bot.usernameHash != player.usernameHash && bot.isRealBot() &&
+                (!player.isBot || allowBotRecipient && player.isRealBot() && !player.isTemporary && !player.isEventBot) &&
+                live(bot) && live(player) &&
                 bot.world === player.world && player.usernameHash !in bot.ignores &&
                 bot.usernameHash !in player.ignores
 
     private fun live(player: Player): Boolean = player.state == EntityState.ACTIVE &&
             player.world.getPlayer(player.usernameHash).orElse(null) === player
 
-    fun privateMessage(bot: Bot, player: Player, text: String, compactText: String? = null): Boolean {
-        if (!canContact(bot, player)) return false
+    fun privateMessage(bot: Bot, player: Player, text: String, compactText: String? = null,
+                       allowBotRecipient: Boolean = false): Boolean {
+        if (!canContact(bot, player, allowBotRecipient)) return false
         // The native client adds a sender label, and the PM codec accepts at most 80 characters.
         val prefix = "From ${bot.username}:  "
         fun wrap(message: String) =

@@ -11,6 +11,7 @@ import kotlin.math.roundToInt
  * @author lare96
  */
 internal object PlayerRuneRunningTerms {
+    private val greetings = listOf("Yo", "Hey", "Sup", "Hi", "Howdy", "Yoooo", "Lol", "Hiii", "Heyyy")
     private val fees = mapOf(
         Altar.AIR to 600..1_000,
         Altar.MIND to 800..1_400,
@@ -30,6 +31,29 @@ internal object PlayerRuneRunningTerms {
     private val request = Regex(
         """^(?:(?:an?|one|[1-3])\s+)?(?:rune\s+)?runners?\s+(?:@\s*|(?:at|in|for)\s+)?(?:the\s+)?($altar)(?:\s+altar)?[.!?]*$"""
     )
+    private val rehire = Regex(
+        """^(?:(?:can|could|cud|would|wud|will) (?:you|u|yu) |(?:need|want) (?:you|u) to )?(?:(?:please|pls|plz) )?(?:rune )?(?:run|runn|rn)\b(.*)$"""
+    )
+    private val rehireFiller = Regex(
+        """\b(?:(?:for|4|fr) (?:me|m)|again|agin|agn|please|pls|plz)\b"""
+    )
+    private val rehireAltar = Regex("""^(?:(?:at|in|for) |@\s*)?(?:the )?([a-z]+)(?: (?:altar|alter|altr))?$""")
+    private val altarAliases = altars + mapOf(
+        "airs" to Altar.AIR,
+        "minds" to Altar.MIND,
+        "waters" to Altar.WATER, "watr" to Altar.WATER,
+        "earths" to Altar.EARTH, "erth" to Altar.EARTH,
+        "fires" to Altar.FIRE, "fir" to Altar.FIRE,
+        "bodies" to Altar.BODY, "bdy" to Altar.BODY,
+        "cosmics" to Altar.COSMIC, "cos" to Altar.COSMIC, "cosmik" to Altar.COSMIC,
+        "chao" to Altar.CHAOS,
+        "nats" to Altar.NATURE, "nat" to Altar.NATURE, "natur" to Altar.NATURE, "natre" to Altar.NATURE,
+        "laws" to Altar.LAW,
+        "deaths" to Altar.DEATH, "dth" to Altar.DEATH
+    )
+    private val statusQuestion = Regex(
+        """(?:where (?:(?:are|r) )?(?:you|u)(?: at| now)?|wru|wyd|what (?:(?:are|r) )?(?:you|u) (?:doing|doin)|why (?:(?:(?:are|r) )?(?:you|u) taking |(?:is it|it is) taking |taking )?(?:so )?long)"""
+    )
     private val yes = Regex("""(?:yes+|ye+s*|y|yep+|yeah+|yup+|ya|sure|ok(?:ay)?|alright)[.!]*""")
     private val no = Regex("""(?:no+|n|nope+|nah+|naa+|na|not+)[.!]*""")
     private val outOfEssence = Regex(
@@ -45,6 +69,30 @@ internal object PlayerRuneRunningTerms {
         return altars[match.groupValues[1]]
     }
 
+    /**
+     * Matches a direct re-hire or the existing marketplace pitch. An omitted altar may use a known route.
+     */
+    fun parseRehire(text: String, impliedAltar: Altar?): Altar? {
+        parse(text)?.let { return it }
+        val normalized = BotRequestWords.normalize(text.replace(',', ' '))?.trimEnd('.', '!', '?') ?: return null
+        val match = rehire.matchEntire(normalized) ?: return null
+        val tail = match.groupValues[1].trim()
+        val remainder = rehireFiller.replace(tail, "").trim().replace(Regex("""\s+"""), " ")
+        if (remainder.isEmpty()) {
+            return impliedAltar.takeIf { normalized !in setOf("run", "runn", "rn", "rune run") }
+        }
+        if (remainder in setOf("here", "there", "at the altar", "at altar", "same altar", "at the same altar"))
+            return impliedAltar
+        val requested = rehireAltar.matchEntire(remainder)?.groupValues?.get(1) ?: return null
+        return altarAliases[requested]
+    }
+
+    fun isStatusQuestion(text: String): Boolean {
+        val normalized = BotRequestWords.normalize(text) ?: return false
+        return Regex("""\?{2,}""").matches(normalized) ||
+            statusQuestion.matches(normalized.trimEnd('?', '!', '.', ' '))
+    }
+
     fun answer(text: String): Boolean? {
         val normalized = BotRequestWords.normalize(text) ?: return null
         return when {
@@ -56,6 +104,13 @@ internal object PlayerRuneRunningTerms {
 
     fun isOutOfEssence(text: String): Boolean =
         BotRequestWords.normalize(text)?.let(outOfEssence::matches) == true
+
+    fun hireQuote(altar: Altar, playerSuppliesEssence: Boolean): String {
+        val greeting = greetings.random()
+        val name = altar.name.lowercase().replaceFirstChar { it.uppercaseChar() }
+        return if (playerSuppliesEssence) "$greeting, I can run $name for you, but you'll need to supply essence."
+            else "$greeting, I can run $name altar for you."
+    }
 
     fun quote(altar: Altar, kindness: Double, intelligence: Double, inside: Boolean): Int {
         val range = fees.getValue(altar)

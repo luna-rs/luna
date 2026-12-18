@@ -116,6 +116,9 @@ object GeneralProfitCoordinator : BotCoordinator {
         if (allowRunecrafting) candidates += { RunecraftingScriptFactory.highRuneProfitScript(bot, duration) }
         if (!needsCoins) candidates += sell
         if (includeSlayer) candidates += { SlayerScriptFactory.generalOuting(bot, duration) }
+        if (!needsCoins && !bot.isEarlyGame()) {
+            candidates += { RuneRunningCoordinator.profitScript(bot, prioritize = true) }
+        }
         if (bot.isEarlyGame()) {
             candidates += listOf(
                 { RuneRunningCoordinator.profitScript(bot) },

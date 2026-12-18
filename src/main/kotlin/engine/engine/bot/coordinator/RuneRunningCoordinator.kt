@@ -17,6 +17,7 @@ import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
+import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotActivity
 import io.luna.game.model.mob.bot.brain.BotBrain.BotCoordinator
@@ -84,7 +85,8 @@ object RuneRunningCoordinator : BotCoordinator {
      *
      * @author lare96
      */
-    private class Request(val owner: RuneRunningWaitBotScript, val route: Route, val minimumFee: Int, val start: Long) {
+    private class Request(val owner: RuneRunningWaitBotScript, val route: Route, val minimumFee: Int, val start: Long,
+                          val employer: Bot? = null) {
         val bot get() = owner.bot
         var expires = start + SEARCH_MILLIS
         var preparation: RuneCrafterBotScript? = null
@@ -226,6 +228,7 @@ object RuneRunningCoordinator : BotCoordinator {
     internal fun submit(owner: RuneRunningWaitBotScript): Boolean {
         val bot = owner.bot
         val now = System.currentTimeMillis()
+        if (owner.directHire) return requests[bot]?.takeIf { it.owner === owner }?.let { requestLive(it, now) } == true
         if (requests.containsKey(bot) || partnerships.containsKey(bot) || hosts.containsKey(bot) ||
             owner.introductory && (bot.combatLevel >= 50 || !bot.preferences.runeRunning.isIntroductory) ||
             !bot.preferences.runeRunning.trySession(now, 45.minutes.inWholeMilliseconds)) return false
@@ -270,7 +273,7 @@ object RuneRunningCoordinator : BotCoordinator {
             remove(request)
             return null
         }
-        val host = chooseHost(request.bot, request.route, request.minimumFee, now) ?: return null
+        val host = chooseHost(request.bot, request.route, request.minimumFee, now, request.employer) ?: return null
         val runner = RuneRunnerBotScript(request.bot, request.route.altar, owner.introductory,
             owner.runnerDuration, request.route.essenceId, request.minimumFee)
         reserve(runner, host, now)
@@ -278,10 +281,51 @@ object RuneRunningCoordinator : BotCoordinator {
         return runner
     }
 
+    /**
+     * Admits a bot's explicit hire to the same funded request queue and host preparation as autonomous matching.
+     * The request is reserved for the named employer, and neither participant can accept a second job during it.
+     */
+    internal fun hireDirect(employer: Bot, runner: Bot, altar: Altar, repeatEmployer: Boolean): Boolean {
+        val now = System.currentTimeMillis()
+        if (employer === runner || employer.isEventBot || runner.isEventBot ||
+            requests.containsKey(runner) || partnerships.containsKey(runner) ||
+            hosts.containsKey(runner) || requests.containsKey(employer) || partnerships.containsKey(employer) ||
+            requests.values.any { it.employer === employer && requestLive(it, now) } ||
+            !compatiblePartners(runner, employer) ||
+            !repeatEmployer && !runner.preferences.runeRunning.canStartSession(now)) return false
+
+        val existing = hosts[employer]
+        for (route in routesFor(altar)) {
+            if (!canRun(runner, route) || !crafterEligible(employer, route)) continue
+            trimRequests(route, now)
+            if (waiting.getValue(route).size >= MAX_REQUESTS) continue
+            val minimum = RuneRunningEconomics.minimumFee(runner, altar, introductory = false)
+            val ready = existing?.takeIf {
+                it.route == route && chooseHost(runner, route, minimum, now, employer) === it
+            }
+            if (existing != null && ready == null) continue
+            val owner = RuneRunningWaitBotScript(runner, introductory = false, directHire = true)
+            val request = Request(owner, route, minimum, now, employer)
+            val hostScript = if (ready == null) {
+                val terms = terms(employer, route, minimum, training = true) ?: continue
+                prepare(request, employer, terms, active = true, now = now) ?: continue
+            } else null
+
+            runner.preferences.runeRunning.trySession(now, 45.minutes.inWholeMilliseconds)
+            requests[runner] = request
+            waiting.getValue(route)[runner] = request
+            if (hostScript != null) employer.scriptStack.pushHead(hostScript)
+            runner.scriptStack.pushHead(owner)
+            return true
+        }
+        return false
+    }
+
     internal fun waiting(owner: RuneRunningWaitBotScript): Boolean {
         val request = requests[owner.bot]?.takeIf { it.owner === owner } ?: return false
         val preparation = request.preparation
         if (preparation != null && hosts[preparation.bot]?.script !== preparation) {
+            if (request.employer != null) return false
             request.expires = request.start + SEARCH_MILLIS
             request.preparation = null
         }
@@ -359,7 +403,7 @@ object RuneRunningCoordinator : BotCoordinator {
             return null
         val interest = bot.preferences.activities[BotActivity.TRAINING_SKILLS] ?: 0.0
         val preferred = SKILL_RUNECRAFTING in bot.preferences.skills
-        if (!interest.isFinite() || interest <= 0.0 || !bot.preferences.isSkiller && !preferred ||
+        if (!interest.isFinite() || interest <= 0.0 ||
             !BotCombatActionHandler.wantsToTrain(bot, SKILL_RUNECRAFTING)) return null
         var considered = false
         for (offset in routes.indices) {
@@ -390,7 +434,7 @@ object RuneRunningCoordinator : BotCoordinator {
         trimRequests(route, now)
         val indexed = liveHosts(route, now)
         if (indexed.values.any { !it.ready }) return null
-        return waiting.getValue(route).values.firstOrNull { it.preparation == null && matches(it) }
+        return waiting.getValue(route).values.firstOrNull { it.employer == null && it.preparation == null && matches(it) }
     }
 
     private fun terms(bot: Bot, route: Route, minimum: Int, training: Boolean): HostTerms? {
@@ -480,11 +524,14 @@ object RuneRunningCoordinator : BotCoordinator {
         runner.preferences.getFeelingsToward(crafter.username) >= 0.20 &&
             crafter.preferences.getFeelingsToward(runner.username) >= 0.20
 
-    private fun chooseHost(bot: Bot, route: Route, minimum: Int, now: Long): Host? =
+    private fun chooseHost(bot: Bot, route: Route, minimum: Int, now: Long, employer: Bot? = null): Host? =
         liveHosts(route, now).values.asSequence().filter {
-            it.ready && it.script.bot !== bot && it.terms.fee >= minimum && freeLoads(it) > 0 &&
+            it.ready && it.script.bot !== bot && (employer == null || it.script.bot === employer) &&
+                it.terms.fee >= minimum && freeLoads(it) > 0 &&
                 it.partnerships.size < it.terms.capacity && crafterEligible(it.script.bot, route) &&
-                compatiblePartners(bot, it.script.bot) && admitting(it, now)
+                compatiblePartners(bot, it.script.bot) && waiting.getValue(route).values.none { request ->
+                    request.employer === it.script.bot && request.bot !== bot && requestLive(request, now)
+                } && admitting(it, now)
         }.maxByOrNull {
             (if (it.active) 8.0 else 0.0) + (if (prefers(bot, it.script.bot) ||
                 prefers(it.script.bot, bot)) 4.0 else 0.0) +
@@ -542,6 +589,15 @@ object RuneRunningCoordinator : BotCoordinator {
         return lease.loads > 0
     }
 
+    internal fun activeRunnerFor(bot: Bot, employer: Player): RuneRunnerBotScript? {
+        val lease = partnerships[bot] ?: return null
+        return lease.runner.takeIf {
+            lease.host.script.bot === employer && bot.scriptStack.current() === it &&
+                lease.host.script.bot.scriptStack.current() === lease.host.script &&
+                (lease.loads > 0 || freeLoads(lease.host) > 0) && System.currentTimeMillis() < lease.expires
+        }
+    }
+
     internal fun partnerWithinLimit(runner: RuneRunnerBotScript): Boolean =
         partnerships[runner.bot]?.takeIf { it.runner === runner }?.host?.script?.limitReached() == false
 
@@ -556,7 +612,9 @@ object RuneRunningCoordinator : BotCoordinator {
         expirePartnerships(host, now)
         if (host.partnerships.isNotEmpty()) return true
         trimRequests(host.route, now)
-        return waiting.getValue(host.route).values.any { host.terms.fee >= it.minimumFee }
+        return waiting.getValue(host.route).values.any {
+            (it.employer == null || it.employer === script.bot) && host.terms.fee >= it.minimumFee
+        }
     }
 
     internal fun requestDelivery(runner: RuneRunnerBotScript): Delivery? {
@@ -603,6 +661,7 @@ object RuneRunningCoordinator : BotCoordinator {
         lease.loads--
         lease.host.unspentLoads--
         lease.runner.paidTrips++
+        delivery.runner.preferences.runeRunning.recordPaidRun(delivery.crafter.username, delivery.route.altar)
         val now = System.currentTimeMillis()
         lease.expires = tripDeadline(delivery.route, now)
         delivery.runner.memory.people.remember(delivery.crafter.username, Event.PARTNERED)

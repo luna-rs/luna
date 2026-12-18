@@ -55,6 +55,8 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
 
     override fun allowsLoot(item: GroundItem): Boolean = false
 
+    internal fun statusMessage(): String = supplies.statusMessage()
+
     override fun canSocialize(): Boolean = delivery?.dialogue?.canSocialize(bot) == true
 
     override suspend fun init(resumed: Boolean): Boolean {
