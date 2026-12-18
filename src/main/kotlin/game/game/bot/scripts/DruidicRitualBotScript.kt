@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
@@ -156,13 +157,7 @@ class DruidicRitualBotScript(bot: Bot, private val data: Data = Data()) : BotScr
             }
         }
         if (banked.isEmpty()) return true
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank)) return false
-        return try {
-            handler.banking.withdrawAll(banked)
-        } finally {
-            bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, allowed = ::live) { take(banked); makeRoom() }.fetched
     }
 
     private suspend fun hunt(raw: Int): Boolean {

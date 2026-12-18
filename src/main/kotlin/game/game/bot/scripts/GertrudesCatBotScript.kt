@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -13,7 +14,6 @@ import game.content.gertrudesCat.GertrudesCat as Quest
 import game.skill.agility.LumberYardFence
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -245,29 +245,14 @@ class GertrudesCatBotScript(bot: Bot) : BotScript(bot) {
     private suspend fun ensure(item: Int, amount: Int = 1): Boolean {
         val missing = amount - bot.inventory.computeAmountForId(item)
         if (missing <= 0) return true
-        if (!owns(bot, item, amount) || !openBank()) return false
-        try {
-            return handler.banking.withdraw(Item(item, missing)) &&
-                waitFor(8.seconds) { bot.inventory.computeAmountForId(item) >= amount }
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        if (!owns(bot, item, amount)) return false
+        return BankFetch.fetch(bot, allowed = ::live) { take(item, amount) }.fetched
     }
 
     private suspend fun makeRoom(slots: Int): Boolean {
         if (bot.inventory.computeRemainingSize() >= slots) return true
-        if (!openBank()) return false
-        try {
-            return handler.banking.depositInventory(setOf(Quest.COINS, Quest.MILK, Quest.RAW_SARDINE,
-                Quest.SEASONED_SARDINE, Quest.DOOGLE_LEAVES, Quest.LOST_KITTEN)) &&
-                bot.inventory.computeRemainingSize() >= slots
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
-    }
-
-    private suspend fun openBank(): Boolean {
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        return handler.banking.open(bank, allowed = ::live)
+        val keep = setOf(Quest.COINS, Quest.MILK, Quest.RAW_SARDINE, Quest.SEASONED_SARDINE, Quest.DOOGLE_LEAVES,
+                         Quest.LOST_KITTEN)
+        return BankFetch.fetch(bot, allowed = ::live) { keep(keep); spare = slots; bankRest() }.fetched
     }
 }

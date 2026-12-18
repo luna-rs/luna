@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -14,7 +15,6 @@ import game.content.restlessGhost.RestlessGhost as Quest
 import game.content.restlessGhost.RestlessGhostDialogue as Dialogue
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -161,18 +161,11 @@ class RestlessGhostBotScript(bot: Bot, private val data: RestlessGhostData = Res
         val banked = item in bot.bank
         if (!banked && !bot.inventory.isFull) return true
         if (!leaveBasement() || !awaitActionSafety()) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = ::safe)) return false
-        try {
-            if (bot.inventory.isFull) {
-                val spare = bot.inventory.filterNotNull().firstOrNull { it.id != Quest.SKULL && it.id != Quest.AMULET }
-                    ?: return false
-                if (!handler.banking.deposit(spare)) return false
-            }
-            return if (banked) handler.banking.withdrawUnnoted(Item(item), ::safe) else !bot.inventory.isFull
-        } finally {
-            if (bot.bank.isOpen) handler.widgets.clickCloseInterface()
-        }
+        return BankFetch.fetch(bot, allowed = ::safe) {
+            if (banked) more(item) else spare = 1
+            keep(Quest.SKULL, Quest.AMULET)
+            makeRoom()
+        }.fetched
     }
 
     private suspend fun callGhost(): Boolean {

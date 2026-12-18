@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
@@ -20,7 +21,6 @@ import game.content.grandTree.GrandTreeScenes
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
@@ -314,24 +314,12 @@ class GrandTreeBotScript(bot: Bot, private val data: GrandTreeData = GrandTreeDa
 
     private suspend fun restock(): Boolean {
         if (BankFood.plan(BankFood.stock(bot.inventory, bot.bank), food) == null) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!live() || !handler.banking.open(bank)) return false
-        return try {
-            BankFood.takeHealing(bot, food)
-        } finally {
-            bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, allowed = ::live) { healing(food) }.fetched
     }
 
     private suspend fun withdraw(id: Int): Boolean {
         if (!bot.bank.contains(id)) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!live() || !handler.banking.open(bank)) return false
-        return try {
-            handler.banking.withdrawUnnoted(Item(id), ::live)
-        } finally {
-            bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, allowed = ::live) { more(id) }.fetched
     }
 
     private suspend fun click(id: Int, at: Position, option: Int = 1, done: () -> Boolean): Boolean {

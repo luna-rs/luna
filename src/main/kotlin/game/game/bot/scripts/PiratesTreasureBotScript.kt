@@ -6,6 +6,7 @@ import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
 import api.bot.action.stockIdFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.zone.Zone
@@ -16,7 +17,6 @@ import game.npc.spawn.karamja.bananaCrateBananas
 import game.npc.spawn.karamja.bananaCrateJob
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.ShopInterface
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -299,14 +299,7 @@ class PiratesTreasureBotScript(bot: Bot) : BotScript(bot) {
 
     private suspend fun withdraw(id: Int): Boolean {
         if (id !in bot.bank) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = ::live)) return false
-        try {
-            handler.banking.withdraw(Item(id))
-            return waitFor(8.seconds) { has(id) }
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        return BankFetch.fetch(bot, allowed = ::live) { more(id) }.fetched
     }
 
     private suspend fun walk(position: Position, radius: Int) =

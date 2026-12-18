@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -178,13 +179,9 @@ class PrinceAliRescueBotScript(bot: Bot, private val data: Data = Data()) : BotS
         }
         if (missing.isEmpty()) return true
         if (!handler.hasAll(missing) || !bot.inventory.hasSpaceForAll(missing) || !leaveCell()) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.openNative(bank, allowed = ::live)) return false
-        return try {
-            handler.banking.withdrawAll(missing)
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(native = true), allowed = ::live) {
+            take(supplies(bot))
+        }.fetched
     }
 
     private suspend fun startQuest() = talk(Quest.HASSAN, hassanTile, PrinceAliContacts.OFFER_HELP) {

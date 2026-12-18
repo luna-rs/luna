@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -14,7 +15,6 @@ import game.obj.resource.fillable.WaterResource
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.GroundItem
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.interact.InteractionPolicy
@@ -245,23 +245,13 @@ class ClockTowerBotScript(bot: Bot, private val data: ClockTowerData = ClockTowe
     private suspend fun makeSpace(): Boolean {
         if (!bot.inventory.isFull) return true
         if (!surface(0)) return false
-        val spare = bot.inventory.filterNotNull().firstOrNull {
-            it.id !in ignoredLoot && it.id != Quest.WATER && it.id != Quest.BUCKET
-        } ?: return false
-        return withBank { handler.banking.deposit(Item(spare.id)) }
+        val keep = ignoredLoot + Quest.WATER + Quest.BUCKET
+        if (bot.inventory.none { it != null && it.id !in keep }) return false
+        return BankFetch.makeRoom(bot, 1, keep, allowed = ::live).fetched
     }
 
-    private suspend fun withdraw(id: Int): Boolean = withBank { handler.banking.withdrawUnnoted(Item(id), ::live) }
-
-    private suspend fun withBank(action: suspend () -> Boolean): Boolean {
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!live() || !handler.banking.open(bank)) return false
-        return try {
-            action()
-        } finally {
-            bot.overlays.closeWindows()
-        }
-    }
+    private suspend fun withdraw(id: Int): Boolean =
+        BankFetch.fetch(bot, allowed = ::live) { more(id) }.fetched
 
     private suspend fun collect(id: Int, at: Position, local: Boolean = true): Boolean {
         val item = findGround(id, at) ?: run {

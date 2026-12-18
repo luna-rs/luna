@@ -7,6 +7,7 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
 import api.bot.action.stockForms
 import api.bot.action.stockIdFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -166,31 +167,28 @@ class WitchsPotionBotScript(bot: Bot, private val data: Data = Data()) : BotScri
             (if (!has(COINS) && coinsNeeded > 0) 1 else 0)
         if (take.isEmpty() && bot.inventory.computeRemainingSize() >= slots) return true
 
-        return withBank {
-            val keep = (Quest.ingredients + COINS + listOfNotNull(availableMeat)).flatMap { stockForms(it).toList() }.toSet()
-            for (item in bot.inventory.filterNotNull()) {
-                if (bot.inventory.computeRemainingSize() >= slots) break
-                if (item.id !in keep && !handler.banking.deposit(item)) return@withBank false
+        val keep = (Quest.ingredients + COINS + listOfNotNull(availableMeat)).flatMap { stockForms(it).toList() }.toSet()
+        val targets = take.map {
+            if (it.id == COINS) Item(COINS, bot.inventory.computeAmountForId(COINS) + it.amount) else it
+        }
+        // slots counts before the withdrawal.
+        return fetch(targets, keep, free = maxOf(0, slots - BankFetch.slots(bot, take)))
+    }
+
+    /**
+     * Fetches [items] unnoted, putting away any notes of them the bot carries first. With [keep], anything else may
+     * be put away to make room for them and [free] more slots.
+     */
+    private suspend fun fetch(items: List<Item>, keep: Set<Int>? = null, free: Int = 0): Boolean =
+        BankFetch.fetch(bot, allowed = ::peaceful) {
+            take(items)
+            putAway(items.mapNotNull { carriedNote(it.id) })
+            spare = free
+            if (keep != null) {
+                keep(keep)
+                makeRoom()
             }
-            bot.inventory.computeRemainingSize() >= slots && take.all { withdraw(it) }
-        }
-    }
-
-    private suspend fun withBank(action: suspend () -> Boolean): Boolean {
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank)) return false
-        return try {
-            action()
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
-    }
-
-    private suspend fun withdraw(item: Item): Boolean {
-        val note = carriedNote(item.id)
-        return (note == null || handler.banking.deposit(Item(note))) &&
-            handler.banking.withdrawUnnoted(item, ::peaceful)
-    }
+        }.fetched
 
     private fun carriedNote(id: Int): Int? = stockForms(id).firstOrNull { it != id && has(it) }
 
@@ -266,7 +264,7 @@ class WitchsPotionBotScript(bot: Bot, private val data: Data = Data()) : BotScri
                 if (bot.overlays.getOverlay(ShopInterface::class.java) === window) bot.overlays.closeWindows()
             }
         }
-        return has(item) || owned(bot, item) && withBank { withdraw(Item(item)) }
+        return has(item) || owned(bot, item) && fetch(listOf(Item(item)))
     }
 
     private suspend fun drink(): Boolean {

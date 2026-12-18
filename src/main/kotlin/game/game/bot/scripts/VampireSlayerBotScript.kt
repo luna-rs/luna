@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
@@ -135,15 +136,10 @@ class VampireSlayerBotScript(bot: Bot, private val data: VampireSlayerData = Vam
         }
         if (!handler.hasAll(needed) || !inventory.hasSpaceForAll(needed)) return false
         if (needed.isEmpty() && BankFood.carriedHealing(bot, food) >= food.requiredHealing) return true
-        if (!bot.bank.isOpen) {
-            val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            if (!handler.banking.openNative(bank)) return false
-        }
-        return try {
-            handler.banking.withdrawAll(needed) && BankFood.takeHealing(bot, food)
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(native = true)) {
+            for (item in needed) more(item.id, item.amount)
+            healing(food)
+        }.fetched
     }
 
     private suspend fun startQuest() =

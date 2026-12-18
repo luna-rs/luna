@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.predef.fishing
@@ -15,7 +16,6 @@ import game.content.fishingContest.HemensterContest as Contest
 import game.content.vampireSlayer.VampireProps
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -163,18 +163,14 @@ class FishingContestBotScript(bot: Bot) : BotScript(bot) {
 
     private suspend fun prepare(missing: Map<Int, Int>): Boolean {
         if (missing.any { (id, amount) -> bot.bank.computeAmountForId(id) < amount }) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = ::live)) return false
-        try {
-            if (bot.inventory.computeRemainingSize() < maxOf(1, missing.size)) {
-                handler.banking.depositInventory(except = setOf(Quest.PASS, Quest.TROPHY, Contest.ROD, Contest.SPADE,
-                    Contest.WORM, Contest.GARLIC, coins))
-            }
-            if (missing.isEmpty()) return !bot.inventory.isFull
-            return missing.all { (id, amount) -> handler.banking.withdrawUnnoted(Item(id, amount), ::live) }
-        } finally {
-            if (live()) handler.widgets.clickCloseInterface()
-        }
+        val keep = setOf(Quest.PASS, Quest.TROPHY, Contest.ROD, Contest.SPADE, Contest.WORM, Contest.GARLIC, coins)
+        // Short of room, everything but the contest kit goes.
+        val fetched = BankFetch.fetch(bot, allowed = ::live) {
+            for ((id, amount) in missing) more(id, amount)
+            keep(keep)
+            if (bot.inventory.computeRemainingSize() < maxOf(1, missing.size)) bankRest()
+        }.fetched
+        return fetched && (missing.isNotEmpty() || !bot.inventory.isFull)
     }
 
     private suspend fun returnTrophy(): Boolean = when {

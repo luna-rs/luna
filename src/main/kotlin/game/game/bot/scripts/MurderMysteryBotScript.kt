@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -132,11 +133,7 @@ class MurderMysteryBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         val missing = ids.distinct().filter { !has(it) && bot.bank.contains(it) }.map { Item(it) }
         if (missing.isEmpty()) return true
         if (!bot.inventory.hasSpaceForAll(missing) || !reachFloor(0)) return false
-        return try {
-            handler.banking.travelToBankWithdraw(missing)
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome) { take(missing) }.fetched
     }
 
     private suspend fun findThread(): Boolean {

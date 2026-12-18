@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
@@ -227,13 +228,9 @@ class DemonSlayerBotScript(bot: Bot, private val data: DemonSlayerData = DemonSl
 
     private suspend fun withdraw(item: Item): Boolean {
         if (!bot.inventory.hasSpaceFor(item)) return false
-        if (!bot.bank.isOpen) {
-            val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            if (!handler.banking.openNative(bank)) return false
-        }
-        val result = handler.banking.withdrawAll(listOf(item))
-        bot.overlays.closeWindows()
-        return result
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(native = true), allowed = ::live) {
+            more(item.id, item.amount)
+        }.fetched
     }
 
     private suspend fun talk(id: Int, at: Position, vararg options: String, done: () -> Boolean): Boolean {

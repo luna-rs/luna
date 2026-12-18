@@ -3,6 +3,7 @@ package game.bot.scripts
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.combat.death.DeathHookHandler.deathItems
@@ -173,13 +174,7 @@ class ShiloVillageBotScript(bot: Bot, private val data: Data = Data()) : BotScri
         val missing = amount - bot.inventory.computeAmountForId(id)
         if (missing <= 0) return true
         if (bot.bank.contains(Item(id, missing))) {
-            val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            if (!handler.banking.open(bank)) return false
-            return try {
-                handler.banking.withdrawUnnoted(Item(id, missing), ::live)
-            } finally {
-                bot.overlays.closeWindows()
-            }
+            return BankFetch.fetch(bot, allowed = ::live) { take(id, amount) }.fetched
         }
         return handler.shop.obtainWantedItem(id, amount)
     }
