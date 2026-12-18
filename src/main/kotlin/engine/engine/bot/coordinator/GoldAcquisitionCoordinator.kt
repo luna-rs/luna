@@ -58,12 +58,12 @@ internal object GoldAcquisitionCoordinator {
             .filter { (id, quantity) -> BotTradeManager.hasNativeSaleStock(bot, id, quantity) }
             .sortedByDescending { (id, quantity) -> NativeOutputDemand.peakPrice(bot.world, id) * quantity }
         for ((id, available) in candidates) {
-            val bid = NativeOutputDemand.depth(bot, id).firstOrNull {
-                it.unitPrice in 1L..Int.MAX_VALUE.toLong() && BotStoreSales.acceptsPayout(bot, id, 1, it.unitPrice.toInt())
-            } ?: continue
             val guide = bot.world.economy.getPrice(id)
-            val maximum = if (bot.personality.isDumb || BotStoreSales.meetsGuideFloor(bid.unitPrice.toInt(), guide, 1,
-                    BotStoreSales.MINIMUM_GUIDE_PERCENT)) (Int.MAX_VALUE / bid.unitPrice).toInt() else 1
+            val bid = NativeOutputDemand.depth(bot, id).firstOrNull {
+                it.unitPrice in 1L..Int.MAX_VALUE.toLong() && BotStoreSales.meetsGuideFloor(
+                    it.unitPrice.toInt(), guide, 1, BotStoreSales.MINIMUM_GUIDE_PERCENT)
+            } ?: continue
+            val maximum = (Int.MAX_VALUE / bid.unitPrice).toInt()
             val amount = minOf(available, bid.quantity, maximum)
             if (amount < 1 || !BotTradeManager.hasNativeSaleStock(bot, id, amount) ||
                 bid.unitPrice * amount < BotTradeManager.MINIMUM_OFFER_VALUE) continue

@@ -4,7 +4,6 @@ import api.bot.script.ProductionPlan
 import api.bot.action.BotActionHandler
 import api.bot.script.BotScript.ActionSafety
 import api.predef.ext.get
-import api.predef.ext.totalItemAmount
 import api.predef.world
 import io.luna.game.model.EntityState
 import io.luna.game.model.def.ItemDefinition
@@ -95,12 +94,19 @@ class BotStoreSales(private val bot: Bot, private val handler: BotActionHandler)
     /**
      * Prefers bank notes when a shop accepts them, otherwise keeps the ordinary item form.
      */
-    fun saleId(id: Int): Int {
+    fun saleId(id: Int, fairOnly: Boolean = false): Int {
         val definition = ItemDefinition.ALL.retrieve(id)
         if (definition.isStackable) return id
         val noted = definition.notedId.orElse(id)
-        return if (noted != id && hasValuableShop(noted, 1)) noted else id
+        if (noted == id) return id
+        if (hasValuableShop(noted, 1, fairOnly = true)) return noted
+        if (fairOnly || hasValuableShop(id, 1, fairOnly = true)) return id
+        return if (bestUnitPayout(noted) >= bestUnitPayout(id) && hasValuableShop(noted, 1)) noted else id
     }
+
+    internal fun bestUnitPayout(id: Int): Int = shopsFor(id)
+        .filter { handler.shop.shopDistance(it) != null }
+        .maxOfOrNull { it.quoteSale(id, 1) } ?: 0
 
     /**
      * Counts actual transferable surplus using the current batch's equipment and the latest supply reservations.
@@ -111,11 +117,7 @@ class BotStoreSales(private val bot: Bot, private val handler: BotActionHandler)
         val explicit = if (BotReusableItems.isReusable(id)) BotTradeIntentions.reusableReserve(bot, id)
             else if (wanted != null) maxOf(wanted.min(), wanted.target(), 0) else 0
         val reserve = maxOf(retained[id] ?: 0, BotTradeIntentions.saleSupplyTarget(bot, id), explicit)
-        val transferable = (bot.inventory.filterNotNull() + bot.bank.filterNotNull()).asSequence()
-            .filter { !it.isDynamic && it.itemDef.unnotedId.orElse(it.id) == id }
-            .sumOf { it.amount.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        return minOf(transferable,
-            (bot.totalItemAmount(id).toLong() - reserve).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
+        return BotTradeManager.saleableAmount(bot, id, emptyList(), mapOf(id to reserve))
     }
 
     /**
@@ -132,28 +134,30 @@ class BotStoreSales(private val bot: Bot, private val handler: BotActionHandler)
     /**
      * Ranks specialists by current batch payout per estimated travel time. General stores come last.
      */
-    fun rankedShops(id: Int, amount: Int): List<Shop> {
+    fun rankedShops(id: Int, amount: Int, fairOnly: Boolean = false): List<Shop> {
+        val emergency = !fairOnly && !bot.personality.isDumb && isDesperate(bot)
         return shopsFor(id).mapNotNull { shop ->
-            val payout = quotedPayout(shop, id, amount)
+            val payout = quotedPayout(shop, id, amount, fairOnly)
             if (payout == 0) return@mapNotNull null
             val distance = handler.shop.shopDistance(shop) ?: return@mapNotNull null
-            shop to payout.toDouble() / (25 + distance)
-        }.sortedWith(compareBy<Pair<Shop, Double>> { it.first.isGeneralStore }
+            shop to if (emergency) shop.quoteSale(id, 1).toDouble() else payout.toDouble() / (25 + distance)
+        }.sortedWith(compareBy<Pair<Shop, Double>> { !emergency && it.first.isGeneralStore }
             .thenByDescending { it.second }.thenBy { it.first.name }).map { it.first }
     }
 
-    internal fun hasValuableShop(id: Int, amount: Int): Boolean =
-        shopsFor(id).any { quotedPayout(it, id, amount) > 0 }
+    internal fun hasValuableShop(id: Int, amount: Int, fairOnly: Boolean = false): Boolean =
+        shopsFor(id).any { quotedPayout(it, id, amount, fairOnly) > 0 && handler.shop.shopDistance(it) != null }
 
-    private fun quotedPayout(shop: Shop, id: Int, amount: Int): Int {
-        val quantity = quotedQuantity(shop, id, amount)
+    private fun quotedPayout(shop: Shop, id: Int, amount: Int, fairOnly: Boolean): Int {
+        val quantity = quotedQuantity(shop, id, amount, fairOnly)
         return if (quantity > 0) shop.quoteSale(id, quantity) else 0
     }
 
-    private fun quotedQuantity(shop: Shop, id: Int, amount: Int): Int {
+    private fun quotedQuantity(shop: Shop, id: Int, amount: Int, fairOnly: Boolean): Int {
         val base = ItemDefinition.ALL.retrieve(id).unnotedId.orElse(id)
         val guide = bot.world.economy.getPrice(base)
-        return saleQuantity(amount, guide, bot.personality.isDumb, isDesperate(bot)) { shop.quoteSale(id, it) }
+        return saleQuantity(amount, guide, !fairOnly && bot.personality.isDumb,
+            !fairOnly && isDesperate(bot)) { shop.quoteSale(id, it) }
     }
 
     /**
@@ -167,7 +171,8 @@ class BotStoreSales(private val bot: Bot, private val handler: BotActionHandler)
      * The caller may impose stricter retention or session bounds through [canContinue].
      */
     suspend fun sellItem(shop: Shop, id: Int, maxAmount: Int, maximumActions: Int = Int.MAX_VALUE,
-                         canContinue: () -> Boolean = { true }, beforeAction: () -> Unit = {}): Int {
+                         canContinue: () -> Boolean = { true }, beforeAction: () -> Unit = {},
+                         fairOnly: Boolean = false, afterSale: (Int) -> Unit = {}): Int {
         var sold = 0
         var actions = 0
         while (safe() && canContinue() && actions < maximumActions &&
@@ -178,16 +183,17 @@ class BotStoreSales(private val bot: Bot, private val handler: BotActionHandler)
             val held = bot.inventory.computeAmountForId(id)
             val available = minOf(maxAmount - sold, sellableAmount(baseId), held)
             if (available < 1 || !bot.inventory.hasSpaceFor(Item(995))) break
-            val quantity = quotedQuantity(shop, id, available)
+            val quantity = quotedQuantity(shop, id, available, fairOnly)
             if (quantity == 0) break
             val before = bot.inventory.computeAmountForId(id)
             actions++
             beforeAction()
             val success = shop.sell(bot, bot.inventory.computeIndexForId(id), quantity)
-            if (!safe()) break
             val decrease = before - bot.inventory.computeAmountForId(id)
             if (!success || decrease < 1) break
             sold += decrease
+            afterSale(decrease)
+            if (!safe()) break
             delay(600.milliseconds)
         }
         return sold

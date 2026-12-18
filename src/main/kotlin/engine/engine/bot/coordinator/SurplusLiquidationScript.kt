@@ -14,7 +14,7 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * Continues liquidating actual surplus across funded sales, owned-supply alchemy and fair shop sales.
- * Failed opportunities are skipped for the visit; all children share its deadline.
+ * Failed opportunities are skipped until a successful sale changes the account; all children share its deadline.
  *
  * @author lare96
  */
@@ -41,8 +41,12 @@ internal class SurplusLiquidationScript(bot: Bot, duration: Duration,
                 is SellToStoreBotScript -> previous.soldUnits > 0L
                 else -> id != null && BotTradeManager.transferableAmount(bot, id) < marketStock
             }
-            if (progressed) madeProgress = true
-            else when {
+            if (progressed) {
+                madeProgress = true
+                failedMarketItems.clear()
+                alchemyFailed = false
+                shopFailed = false
+            } else when {
                 id != null -> failedMarketItems += id
                 previous is AlchemyBotScript -> alchemyFailed = true
                 previous is SellToStoreBotScript -> shopFailed = true

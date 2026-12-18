@@ -640,7 +640,7 @@ object BotTradeManager {
         }
     }
 
-    private fun saleableAmount(bot: Bot, id: Int, offered: Collection<Item>, reserves: Map<Int, Int>,
+    internal fun saleableAmount(bot: Bot, id: Int, offered: Collection<Item>, reserves: Map<Int, Int>,
                                minedFireEssenceReserve: Int? = null): Int {
         val definition = ItemDefinition.ALL.get(id).orElse(null) ?: return 0
         val base = definition.unnotedId.orElse(id)
