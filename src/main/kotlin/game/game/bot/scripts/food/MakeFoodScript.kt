@@ -2,6 +2,7 @@ package game.bot.scripts.food
 
 import api.bot.action.FoodSupplyAcquisition
 import api.bot.action.food.BotFood
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonArray
@@ -125,7 +126,7 @@ class MakeFoodScript(bot: Bot, private val needed: Int) : BotScript(bot) {
             }
         }
         if (allowed() && bot.inventory.any { it?.id in ids }) {
-            withTimeoutOrNull(2.minutes) { handler.banking.travelToBankDepositAll() }
+            withTimeoutOrNull(2.minutes) { BankFetch.depositAll(bot) }
         }
         return true
     }

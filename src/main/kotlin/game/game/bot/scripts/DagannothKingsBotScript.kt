@@ -3,6 +3,7 @@ package game.bot.scripts
 import api.bot.Suspendable.delay
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotLootActionHandler
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -218,7 +219,7 @@ class DagannothKingsBotScript(bot: Bot, private var attempted: Boolean = false,
             clearMagic()
             // The return reserve is spent on leaving by the ladder, never on another kill.
             if (inside(bot.position) && !guardedTravel(OUTSIDE_LAIR, 60_000)) return true
-            if (guardedTravel(RETURN_BANK, 480_000) && isActionSafe()) handler.banking.travelToBankDepositAll()
+            if (guardedTravel(RETURN_BANK, 480_000) && isActionSafe()) BankFetch.depositAll(bot).fetched
             return true
         }
         val kings = world.locator.findNpcs(bot, 20) {

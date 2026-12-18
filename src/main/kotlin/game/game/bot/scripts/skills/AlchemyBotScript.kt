@@ -8,6 +8,7 @@ import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotMarketplace
 import api.bot.action.trading.BotTradePrice
 import api.bot.action.trading.BotTradePurpose
+import api.bot.bank.BankFetch
 import api.bot.Suspendable.naturalDexterityDelay
 import api.bot.Suspendable.waitFor
 import api.bot.script.BotScriptData
@@ -1186,7 +1187,7 @@ class AlchemyBotScript(
         val remainingAtStart = plan.supplyDeadline - System.currentTimeMillis()
         if (note >= 0 && bot.inventory.contains(note) &&
             (remainingAtStart <= 0L || withTimeoutOrNull(remainingAtStart) {
-                handler.banking.travelToBankDepositAll()
+                BankFetch.depositAll(bot).fetched
             } != true)) return false
         if (remainingAlchableCount() > 0L && ownsCast(fireStaffId)) return true
         val targets = plan.targets()

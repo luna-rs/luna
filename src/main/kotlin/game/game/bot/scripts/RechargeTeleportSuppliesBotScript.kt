@@ -2,6 +2,7 @@ package game.bot.scripts
 
 import api.bot.action.BotNpcDialogues
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.StationaryInventoryBotScript
@@ -106,7 +107,7 @@ class RechargeTeleportSuppliesBotScript(bot: Bot, val type: SpecialTeleport, dur
         if (!isEligible()) return false
         if (type == SpecialTeleport.CAMULET && !bot.inventory.contains(Camulet.CAMULET) &&
             !bot.bank.contains(Camulet.CAMULET) && bot.equipment[Equipment.AMULET]?.id == Camulet.CAMULET) {
-            if (bot.inventory.isFull && !handler.banking.travelToBankDepositAll()) return false
+            if (bot.inventory.isFull && !BankFetch.depositAll(bot).fetched) return false
             if (bot.bank.isOpen && !handler.widgets.clickCloseInterface()) return false
             if (!isActionSafe() || isPaused() || isTerminated() ||
                 !handler.equipment.unequip(Equipment.AMULET) || !bot.inventory.contains(Camulet.CAMULET)) return false

@@ -7,6 +7,7 @@ import api.bot.Suspendable.naturalDecisionDelay
 import api.bot.Suspendable.waitFor
 import api.bot.Suspendable.delay
 import api.bot.action.PkRiskBudget
+import api.bot.bank.BankFetch
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.crossing.AbyssCrossing
 import api.bot.webwalk.walk.crossing.AltarCrossing
@@ -334,8 +335,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
 
     override suspend fun equipment(): BotGearLocator? {
         if (viaAbyss) {
-            if (!handler.banking.travelToBankOpen() || !handler.banking.depositInventory() ||
-                !handler.equipment.unequipAll() || !handler.banking.depositInventory()) stop()
+            if (!BankFetch.depositAll(bot, worn = true).fetched) stop()
             return null
         }
         return super.equipment()?.also {

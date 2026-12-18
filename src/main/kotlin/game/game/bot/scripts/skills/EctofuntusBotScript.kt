@@ -7,6 +7,7 @@ import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.trading.BotTrainingSupplies
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.predef.*
@@ -21,7 +22,6 @@ import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.MakeItemDialogue
-import io.luna.game.model.mob.varp.PersistentVarp
 import io.luna.game.model.`object`.GameObject
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -321,14 +321,10 @@ class EctofuntusBotScript(
      * Consolidates the exact owned batch at a native bank and verifies every unnoted withdrawal.
      */
     private suspend fun bank(plan: List<Item>): Boolean {
-        val bank = handler.webWalkToNearestBank(fallback = false) ?: return false
-        if (!valid() || !handler.banking.openNative(bank) { valid() } || !handler.banking.depositInventory()) return false
-        if (!handler.widgets.clickButton(5292, 5387) ||
-            !waitFor(5.seconds) { bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE) == 0 }) return false
-        for (item in plan) {
-            if (!valid() || !handler.banking.withdraw(item) || !bot.inventory.contains(item)) return false
-        }
-        return bot.inventory.containsAll(plan) && handler.widgets.clickCloseInterface()
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 1, native = true), allowed = ::valid) {
+            take(plan)
+            bankRest()
+        }.fetched && bot.inventory.containsAll(plan)
     }
 
     override suspend fun finish() {

@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.zone.SubZone
@@ -18,7 +19,6 @@ import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotActivity
-import io.luna.game.model.mob.varp.PersistentVarp
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
@@ -140,18 +140,15 @@ class DepositPartyRoomItemBotScript(
     override suspend fun run(): Boolean {
         if (attempted || System.currentTimeMillis() >= deadline || amount <= 0 || bot.depositItems.size() != 0) return true
         withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(1)) {
-            if (!handler.banking.travelToBankDepositAll()) return@withTimeoutOrNull
             val surplus = PartyRoomDonations.candidates(bot).firstOrNull { it.id == itemId }?.amount ?: return@withTimeoutOrNull
             val quantity = minOf(amount, surplus)
             val depositId = PartyRoomDonations.depositDefinition(itemDef(itemId)).id()
-            val originalMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-            try {
-                handler.banking.clickBankingMode(depositId != itemId)
-                if (!handler.banking.withdraw(Item(itemId, quantity))) return@withTimeoutOrNull
-            } finally {
-                handler.banking.clickBankingMode(originalMode != 0)
-            }
-            if (!handler.widgets.clickCloseInterface() || !handler.webWalkTo(SubZone.PARTY_ROOM)) return@withTimeoutOrNull
+            // The chest takes exactly the quantity, in the form it is given in.
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome, restoreNoteMode = true) {
+                if (depositId != itemId) notes(itemId, quantity) else exactly(itemId, quantity)
+                bankRest()
+            }.fetched) return@withTimeoutOrNull
+            if (!handler.webWalkTo(SubZone.PARTY_ROOM)) return@withTimeoutOrNull
             val chest = world.locator.findObjects(PartyRoom.TELEPORT_POSITIONS.first(), 20) { it.id == 2417 }
                 .firstOrNull() ?: return@withTimeoutOrNull
             if (!handler.interactions.interact(1, chest) ||

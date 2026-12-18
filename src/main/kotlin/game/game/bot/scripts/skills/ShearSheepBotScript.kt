@@ -1,6 +1,7 @@
 package game.bot.scripts.skills
 
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.TargetingZonedBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.zone.SubZone
@@ -44,7 +45,7 @@ class ShearSheepBotScript(bot: Bot, duration: Duration) :
 
     override suspend fun onInit(resumed: Boolean): Boolean {
         if (hasStock(bot)) return false
-        if (bot.inventory.isFull && !handler.banking.travelToBankDepositAll()) return false
+        if (bot.inventory.isFull && !BankFetch.depositAll(bot).fetched) return false
         if (SHEARS !in bot.inventory) handler.shop.obtainWantedItem(SHEARS)
         return SHEARS in bot.inventory
     }

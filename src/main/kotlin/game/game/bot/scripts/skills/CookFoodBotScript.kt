@@ -1,6 +1,7 @@
 package game.bot.scripts.skills
 
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import io.luna.game.model.mob.bot.Bot
 import api.bot.script.InventoryBotScript
 import api.bot.action.BotPieMaintenance
@@ -157,7 +158,7 @@ class CookFoodBotScript(
 
     override suspend fun beforeInventoryInit(): Boolean {
         if (mealBatch == 0 || unfinishedMealPortions(carriedMealRaw()) > 0) return true
-        handler.banking.travelToBankDepositAll()
+        BankFetch.depositAll(bot)
         return false
     }
 
@@ -261,7 +262,7 @@ class CookFoodBotScript(
             mealRawAtLastCheck = carriedRaw
             if (mealsRemaining > 0 || carriedRaw > 0 ||
                 bot.actions.first(CookFoodActionItem::class.java) != null) return
-            if (isActionSafe()) handler.banking.travelToBankDepositAll()
+            if (isActionSafe()) BankFetch.depositAll(bot)
             stop()
             return
         }

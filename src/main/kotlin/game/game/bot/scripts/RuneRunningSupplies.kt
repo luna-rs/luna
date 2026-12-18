@@ -2,6 +2,7 @@ package game.bot.scripts
 
 import api.bot.Suspendable.delay
 import api.bot.action.BotActionHandler.Companion.WEB_WALK_ATTEMPTS
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript.ActionSafety
 import api.bot.webwalk.plan.BankAccess
 import api.predef.itemDef
@@ -13,7 +14,6 @@ import io.luna.game.model.EntityState
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.varp.PersistentVarp
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -41,36 +41,29 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
         } == true
 
     private suspend fun prepareAtBank(accessItem: Int?, loadEssence: Boolean, canContinue: () -> Boolean): Boolean {
-        if (notedId < 0 || !canContinue() || !openBank()) return false
-
-        val previousMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-        try {
-            if (!handler.banking.depositInventory() || !handler.equipment.unequipAll() ||
-                !handler.banking.depositInventory() || !canContinue()) return false
-            handler.banking.clickBankingMode(false)
-            if (accessItem != null && !handler.banking.withdraw(Item(accessItem), canContinue))
-                return false
-            if (altar == Altar.NATURE || altar == Altar.LAW) {
-                val coins = bot.bank.computeAmountForId(COINS).coerceAtMost(1_000)
-                if (coins < RuneRunningCoordinator.fare(altar) ||
-                    (coins > 0 && !handler.banking.withdraw(Item(COINS, coins), canContinue)))
-                    return false
+        if (notedId < 0 || !canContinue()) return false
+        val loaded = BankFetch.visit(bot, bankRoute, restoreNoteMode = true, allowed = canContinue) {
+            val emptied = fetch { takeOffAll(); bankRest() }
+            if (!emptied.fetched) return@visit emptied
+            // The coins and the notes follow what the bank holds once everything carried and worn is in it.
+            val paysFare = altar == Altar.NATURE || altar == Altar.LAW
+            val coins = if (paysFare) bot.bank.computeAmountForId(COINS).coerceAtMost(1_000) else 0
+            val fare = RuneRunningCoordinator.fare(altar)
+            if (paysFare && coins < fare) return@visit BankFetch.Result.NotBanked(listOf(Item(COINS, fare - coins)))
+            val load = fetch {
+                if (accessItem != null) take(accessItem)
+                if (coins > 0) take(COINS, coins)
+                if (loadEssence) take(essenceId, BATCH)
             }
-            if (loadEssence) {
-                if (!handler.banking.withdraw(Item(essenceId, BATCH), canContinue) ||
-                    bot.inventory.computeAmountForId(essenceId) != BATCH) return false
-                val notes = bot.bank.computeAmountForId(essenceId) / BATCH * BATCH
-                if (notes > 0) {
-                    handler.banking.clickBankingMode(true)
-                    if (!handler.banking.withdraw(Item(essenceId, notes), canContinue) ||
-                        bot.inventory.computeAmountForId(notedId) != notes) return false
-                }
-            }
-        } finally {
-            if (bot.bank.isOpen) handler.banking.clickBankingMode(previousMode != 0)
-            bot.overlays.closeWindows()
+            val notes = if (loadEssence) bot.bank.computeAmountForId(essenceId) / BATCH * BATCH else 0
+            if (!load.fetched || notes == 0) return@visit load
+            // The notes ride beside the unnoted load, which an order's notes would put away.
+            handler.banking.clickBankingMode(true)
+            if (handler.banking.withdraw(Item(essenceId, notes), canContinue) &&
+                bot.inventory.computeAmountForId(notedId) == notes) load
+            else BankFetch.Result.NotBanked(listOf(Item(essenceId, notes)))
         }
-        return canContinue() && (accessItem != altar.tiara || handler.equipment.equip(altar.tiara))
+        return loaded.fetched && canContinue() && (accessItem != altar.tiara || handler.equipment.equip(altar.tiara))
     }
 
     fun hasNotesForLoad(): Boolean = bot.inventory.computeAmountForId(notedId) >= BATCH
@@ -97,19 +90,14 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
     }
 
     private suspend fun unnoteAtBank(remainingNotes: Int): Boolean {
-        if (!openBank()) return false
-        val previousMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-        try {
-            val toDeposit = bot.inventory.computeAmountForId(notedId) - remainingNotes
-            if (toDeposit > 0 && !handler.banking.deposit(Item(notedId, toDeposit))) return false
-            if (bot.inventory.computeAmountForId(notedId) != remainingNotes) return false
-            val toWithdraw = BATCH - bot.inventory.computeAmountForId(essenceId)
-            if (toWithdraw > 0) handler.banking.withdrawUnnoted(Item(essenceId, toWithdraw))
-            return bot.inventory.computeAmountForId(essenceId) == BATCH
-        } finally {
-            if (bot.bank.isOpen) handler.banking.clickBankingMode(previousMode != 0)
-            bot.overlays.closeWindows()
+        // The notes past the remaining ones go back for the unnoted load; the access item and fare never do.
+        val loaded = BankFetch.fetch(bot, bankRoute, restoreNoteMode = true) {
+            exactly(notedId, remainingNotes)
+            take(essenceId, BATCH)
+            keep(altar.talisman, altar.tiara, COINS)
+            makeRoom()
         }
+        return loaded.fetched && bot.inventory.computeAmountForId(essenceId) == BATCH
     }
 
     private suspend fun retryAfterCombat(canContinue: () -> Boolean = { true }, action: suspend () -> Boolean): Boolean {
@@ -136,10 +124,7 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
             }
         } == true
 
-    suspend fun openBank(): Boolean {
-        if (bot.bank.isOpen) return true
-        val bank = handler.webWalkToNearestBank(attempts = walkAttempts, fallback = false,
-            onRetry = onRouteRetry) ?: return false
-        return handler.banking.open(bank)
+    private val bankRoute = BankFetch.Route.At {
+        handler.webWalkToNearestBank(attempts = walkAttempts, fallback = false, onRetry = onRouteRetry)
     }
 }

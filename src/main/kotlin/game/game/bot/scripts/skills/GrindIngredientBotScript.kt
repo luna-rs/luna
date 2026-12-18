@@ -1,6 +1,7 @@
 package game.bot.scripts.skills
 
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.InventoryBotScript
 import api.bot.script.StationaryInventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
@@ -159,7 +160,7 @@ class GrindIngredientBotScript(
 
     override suspend fun beforeInventoryInit(): Boolean {
         if (remainingWork() == 0) {
-            if (produced && ingredient.newId in bot.inventory) handler.banking.travelToBankDepositAll()
+            if (produced && ingredient.newId in bot.inventory) BankFetch.depositAll(bot)
             return false
         }
         if (produced && HerbloreProduction.owned(bot, ingredient.id) < 1) {

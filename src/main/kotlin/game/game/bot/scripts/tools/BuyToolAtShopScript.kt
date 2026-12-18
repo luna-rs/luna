@@ -4,12 +4,12 @@ import api.bot.action.BotSupplyPurchase
 import api.bot.action.BotSupplySources
 import api.bot.action.tools.BotTools
 import api.bot.action.trading.BotGearDemand
+import api.bot.bank.BankFetch
 import api.bot.script.DynamicBotScript
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.WebWalker
 import engine.controllers.WildernessLocatableController
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.item.shop.Shop
 import io.luna.game.model.mob.bot.Bot
@@ -128,16 +128,13 @@ class BuyToolAtShopScript(bot: Bot, private val tool: Int, private val walk: Dou
         chosen = stall
         val carried = bot.inventory.computeAmountForId(Currency.COINS.id).toLong()
         if (carried < stall.price || bot.inventory.computeRemainingSize() < 1) {
-            if (!handler.banking.travelToBankOpen() || !safe()) return false
-            handler.banking.clickBankingMode(false)
-            if (!handler.banking.depositInventory(setOf(Currency.COINS.id)) || !safe()) return false
-            val missing = minOf(stall.price - bot.inventory.computeAmountForId(Currency.COINS.id),
-                bot.bank.computeAmountForId(Currency.COINS.id).toLong())
-            if ((missing > 0 && !handler.banking.withdraw(Item(Currency.COINS.id, missing.toInt()))) || !safe()) {
-                return false
-            }
+            // As much of the price as the bot owns.
+            val coins = minOf(stall.price, carried + bot.bank.computeAmountForId(Currency.COINS.id)).toInt()
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = ::safe) {
+                take(Currency.COINS.id, coins)
+                bankRest()
+            }.fetched || !safe()) return false
             // The bank detour changes the available routes and the buyer's position.
-            bot.overlays.closeWindows()
             stall = choose() ?: return false
             chosen = stall
         }

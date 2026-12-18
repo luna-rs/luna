@@ -6,6 +6,7 @@ import api.bot.action.trading.BotMarketplace
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotTradePrice
 import api.bot.action.trading.BotTradePurpose
+import api.bot.bank.BankFetch
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.ProfitGatheringGoal
@@ -109,7 +110,7 @@ class JoinDragonShieldBotScript(
             if (RIGHT_HALF !in handler.shop.obtainWantedItems(mapOf(RIGHT_HALF to 1), limit,
                     mapOf(RIGHT_HALF to limit.toLong()))) return false
         }
-        return bot.ownsProductionSupplies(materials, tools) || handler.banking.travelToBankDepositAll()
+        return bot.ownsProductionSupplies(materials, tools) || BankFetch.depositAll(bot).fetched
     }
 
     override fun withdraw(): List<Item> =

@@ -1,10 +1,10 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.action.BotJungleCure
 import api.bot.script.DynamicBotScript
 import game.player.item.consume.food.Food
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 
 /**
@@ -40,23 +40,25 @@ class FetchCureBotScript(bot: Bot) : DynamicBotScript(bot) {
             return true
         }
         bot.log("Poisoned with no cure, and the poison would outlast the bot's health and food. Going to the bank for a cure.")
-        if (!handler.banking.travelToBankOpen()) {
-            bot.log("Could not reach a bank for a cure.")
-            return true
-        }
-        val cure = BotJungleCure.banked(bot)
-        if (cure != null && handler.banking.withdraw(Item(cure))) {
-            bot.log("Took a cure from the bank.")
-        } else {
+        val visit = BankFetch.visit(bot, BankFetch.Route.OrHome) {
+            val cure = BotJungleCure.banked(bot)
+            // Room for the cure never comes from the food that keeps the bot alive.
+            if (cure != null && fetch { take(cure); keep(BankFood.ids()); makeRoom() }.fetched) {
+                bot.log("Took a cure from the bank.")
+                return@visit BankFetch.Result.Fetched
+            }
             BotJungleCure.want(bot)
             val short = bot.status.poisonDamageLeft() - bot.health - foodHeal(bot) + 1
-            if (short > 0 && BankFood.take(bot, (short + AVERAGE_HEAL - 1) / AVERAGE_HEAL) > 0) {
+            // Food that can't fit counts as none taken.
+            if (short > 0 && bot.inventory.computeRemainingSize() > 0 &&
+                fetch { food((short + AVERAGE_HEAL - 1) / AVERAGE_HEAL) }.fetched) {
                 bot.log("No cure in the bank, so the bot took food to see the poison out.")
             } else {
                 bot.log("No cure or food in the bank for the poison.")
             }
+            BankFetch.Result.Fetched
         }
-        bot.overlays.closeWindows()
+        if (visit == BankFetch.Result.NoBank) bot.log("Could not reach a bank for a cure.")
         return true
     }
 }

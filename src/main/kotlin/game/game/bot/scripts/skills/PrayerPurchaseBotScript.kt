@@ -3,6 +3,7 @@ package game.bot.scripts.skills
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTrainingSupplies
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
@@ -95,7 +96,7 @@ internal class PrayerPurchaseBotScript private constructor(
             else if (attempted) PrayerBonePurchases.recordMiss(bot, id, listed)
         }
         if (PrayerBoneStock.hasNotes(bot) &&
-            withTimeoutOrNull(120_000L) { handler.banking.travelToBankDepositAll() } != true) return true
+            withTimeoutOrNull(120_000L) { BankFetch.depositAll(bot).fetched } != true) return true
         if (!awaitActionSafety()) return true
         val preferred = id?.let(Bone.ID_TO_BONE::get)?.takeIf { PrayerBoneStock.owned(bot, it.id) > initialStock }
         PrayerScriptFactory.ownedTraining(bot, duration, preferred)?.let { next ->

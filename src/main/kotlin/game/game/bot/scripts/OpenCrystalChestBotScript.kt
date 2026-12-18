@@ -1,6 +1,7 @@
 package game.bot.scripts
 
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -9,7 +10,6 @@ import com.google.gson.JsonObject
 import game.content.crystalChest.OpenCrystalChestAction
 import io.luna.game.action.ActionType
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -88,11 +88,11 @@ class OpenCrystalChestBotScript(
         if (failures >= MAX_FAILURES || started.elapsedNow() >= duration || keys() == 0L) return true
         if (!isActionSafe() || bot.actions.size(ActionType.WEAK) > 0) return false
         val success = withTimeoutOrNull(300_000) {
-            val banking = bot.actionHandler.banking
-            if (!banking.travelToBankDepositAll() || !isActionSafe()) return@withTimeoutOrNull false
-            banking.clickBankingMode(false)
-            if (!isActionSafe() || !banking.withdrawAll(listOf(Item(KEY))) || !bot.inventory.contains(KEY)) return@withTimeoutOrNull false
-            if (!bot.actionHandler.widgets.clickCloseInterface() || !isActionSafe()) return@withTimeoutOrNull false
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = { isActionSafe() }) {
+                take(KEY)
+                bankRest()
+            }.fetched ||
+                !bot.inventory.contains(KEY) || !isActionSafe()) return@withTimeoutOrNull false
             if (!handler.webWalkTo(chestPosition.translate(0, -1), bank = BankAccess.NONE) ||
                 !isActionSafe()) return@withTimeoutOrNull false
             val chest = world.locator.findObjectsOnTile(chestPosition) { it.id == CHEST }.firstOrNull()
@@ -101,7 +101,7 @@ class OpenCrystalChestBotScript(
             if (!waitFor(15.seconds) {
                 KEY !in bot.inventory && !bot.isLocked && bot.actions.first(OpenCrystalChestAction::class.java) == null
             }) return@withTimeoutOrNull false
-            isActionSafe() && banking.travelToBankDepositAll()
+            isActionSafe() && BankFetch.depositAll(bot).fetched
         } == true
         if (success) failures = 0 else if (isActionSafe()) failures++
         return failures >= MAX_FAILURES || (success && keys() == 0L)
