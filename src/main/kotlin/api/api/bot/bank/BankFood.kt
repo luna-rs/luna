@@ -61,6 +61,16 @@ object BankFood {
         ((bot.inventory.computeRemainingSize() + carried(bot, Food.ID_TO_FOOD.keys)) * share).toInt()
 
     /**
+     * @return Up to [pieces] pieces of the one food in the bot's bank that heals most, to take with [take], or `null`
+     * if its bank holds no food.
+     */
+    fun strongest(bot: Bot, pieces: Int): Item? {
+        val id = Food.ID_TO_FOOD.entries.filter { it.value.heal > 0 && bot.bank.computeAmountForId(it.key) > 0 }
+            .maxByOrNull { it.value.heal }?.key ?: return null
+        return Item(id, minOf(pieces, bot.bank.computeAmountForId(id)))
+    }
+
+    /**
      * Takes food from the open bank for a script that banks by hand: up to [pieces] pieces that heal from
      * [minimumHeal] to [maximumHeal].
      *

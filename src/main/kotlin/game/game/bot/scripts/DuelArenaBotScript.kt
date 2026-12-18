@@ -5,6 +5,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotCombatMagic
 import api.bot.action.CombatLoadout
+import api.bot.bank.BankFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.predef.*
@@ -254,10 +255,14 @@ class DuelArenaBotScript(bot: Bot, private var attempted: Boolean = false,
         }
         val supplies = runeStock.map { (id, amount) -> Item(id, amount) }.toMutableList()
         if (stakeBudget > 0) supplies += Item(995, stakeBudget)
-        val food = Food.ID_TO_FOOD.entries.filter { it.key in bot.bank && it.value.heal > 0 }
-            .maxByOrNull { it.value.heal }?.key
-        if (food != null) supplies += Item(food, minOf(8, bot.bank.computeAmountForId(food)))
-        if (supplies.isNotEmpty() && !handler.banking.travelToBankWithdraw(supplies)) return false
+        val food = BankFood.strongest(bot, 8)
+        val wanted = supplies + listOfNotNull(food)
+        if (wanted.isNotEmpty()) {
+            if (!handler.banking.travelToBankOpen()) return false
+            if (!bot.inventory.hasSpaceForAll(wanted)) handler.banking.depositInventory()
+            val withdrawn = supplies.map { handler.banking.withdraw(it) }.all { it }
+            if (!withdrawn || food != null && BankFood.take(bot, setOf(food.id), food.amount) < food.amount) return false
+        }
         if (selected.runes.any { (id, amount) -> bot.inventory.computeAmountForId(id) < amount } ||
             bot.inventory.computeAmountForId(995) < stakeBudget) return false
         loadout = DuelBotPolicy.loadout(bot, purpose, true) ?: return false

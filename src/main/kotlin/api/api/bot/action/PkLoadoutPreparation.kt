@@ -2,6 +2,7 @@ package api.bot.action
 
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.food.BotFood
+import api.bot.bank.BankFood
 import api.bot.script.BotScript.ActionSafety
 import api.combat.death.PlayerDeathItems
 import engine.bot.coordinator.EquipmentDropSources
@@ -496,7 +497,9 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
             handler.banking.clickBankingMode(noted = false)
             val withdraw = plan.inventory.groupBy { it.id }.map { (id, items) -> Item(id, items.sumOf { it.amount }) }
             for (item in withdraw) {
-                if (!safe() || !bot.bank.isOpen || !handler.banking.withdraw(item) || !safe() ||
+                val taken = if (item.id in Food.ID_TO_FOOD) BankFood.take(bot, setOf(item.id), item.amount, safe) == item.amount
+                    else handler.banking.withdraw(item)
+                if (!safe() || !bot.bank.isOpen || !taken || !safe() ||
                     bot.inventory.computeAmountForId(item.id) < item.amount) {
                     bot.log("PK preparation failed while withdrawing supplies ${item.id}.")
                     return false
