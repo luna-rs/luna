@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
@@ -46,7 +47,7 @@ class VampireSlayerBotScript(bot: Bot, private val data: VampireSlayerData = Vam
         private val morganUpperStairs = Position(3100, 3266, 1)
         private val manorStairs = Position(3115, 3357)
         private val blueMoon = Position(3222, 3397)
-        private val food = BossFood.Policy(minimumBiteHealing = 5, requiredHealing = 24)
+        private val food = BankFood.Budget(minimumBiteHealing = 5, requiredHealing = 24)
         private var Bot.vampireSlayerRetryAt by Attr.long().persist("vampire_slayer_bot_retry_at")
 
         fun eligible(bot: Bot): Boolean {
@@ -59,7 +60,7 @@ class VampireSlayerBotScript(bot: Bot, private val data: VampireSlayerData = Vam
             return bot.actionHandler.has(Item(Quest.HAMMER)) &&
                 (bot.actionHandler.has(Item(Quest.STAKE)) || bot.actionHandler.has(Item(Quest.BEER)) ||
                     bot.actionHandler.has(Item(COINS, BEER_PRICE))) &&
-                BossFood.plan(BossFood.stock(bot.inventory, bot.bank), food) != null
+                BankFood.plan(BankFood.stock(bot.inventory, bot.bank), food) != null
         }
     }
 
@@ -133,13 +134,13 @@ class VampireSlayerBotScript(bot: Bot, private val data: VampireSlayerData = Vam
             }
         }
         if (!handler.hasAll(needed) || !inventory.hasSpaceForAll(needed)) return false
-        if (needed.isEmpty() && BossFood.carriedHealing(bot, food) >= food.requiredHealing) return true
+        if (needed.isEmpty() && BankFood.carriedHealing(bot, food) >= food.requiredHealing) return true
         if (!bot.bank.isOpen) {
             val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
             if (!handler.banking.openNative(bank)) return false
         }
         return try {
-            handler.banking.withdrawAll(needed) && BossFood.withdraw(bot, food)
+            handler.banking.withdrawAll(needed) && BankFood.takeHealing(bot, food)
         } finally {
             if (bot.bank.isOpen) bot.overlays.closeWindows()
         }

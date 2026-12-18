@@ -8,7 +8,7 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
 import api.bot.action.PvmFight
 import api.bot.action.eating.PvmEating
-import api.bot.boss.BossFood
+import api.bot.bank.BankFood
 import api.bot.script.BotScript
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.WebWalker
@@ -62,7 +62,7 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
     companion object {
         private val villagers = Position(3481, 3241)
         private val banker = QuestBank.BURGH_DE_ROTT.anchor
-        private val foodPolicy = BossFood.Policy(minimumBiteHealing = 8, requiredHealing = 90)
+        private val foodPolicy = BankFood.Budget(minimumBiteHealing = 8, requiredHealing = 90)
         private val chat = GameChatboxMessageWriter::class.java
         private const val SPARE_SLOTS = 12
         private const val CONTINUE = 13832
@@ -97,9 +97,9 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
             } ?: return null
             val logs = Puzzles.LOGS.flatMap { id -> List(minOf(6L, owned(bot, id)).toInt()) { id } }.take(6)
             if (logs.size < 3) return null
-            val stock = BossFood.stock(bot.inventory, bot.bank)
+            val stock = BankFood.stock(bot.inventory, bot.bank)
             val foodSlots = bot.inventory.capacity() - SPARE_SLOTS - logs.size - 2 // Knife and any replaced weapon.
-            val food = BossFood.plan(stock, foodPolicy, slots = foodSlots) ?: return null
+            val food = BankFood.plan(stock, foodPolicy, slots = foodSlots) ?: return null
             val toPack = (6 - TrekEvents.food(bot).size).coerceAtLeast(0)
             val villagerFood = TrekEvents.FOODS.firstNotNullOfOrNull { id ->
                 val surplus = owned(bot, id) - food.filter { it.id == id }.sumOf { it.amount }

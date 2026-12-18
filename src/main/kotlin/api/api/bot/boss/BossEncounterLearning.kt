@@ -2,6 +2,7 @@ package api.bot.boss
 
 import api.attr.Attr
 import api.attr.getValue
+import api.bot.bank.BankFood
 import api.bot.isRealBot
 import api.predef.hitpoints
 import io.luna.game.model.item.Equipment
@@ -142,7 +143,7 @@ object BossEncounterLearning {
         if (availableHealth >= incomingRate * ticks) return true
         val foodPolicy = BossFood.policy(target, true)
         val food = bot.inventory.filterNotNull().mapNotNull { item ->
-            BossFood.portion(item.id)?.takeIf { it.biteHealing >= foodPolicy.minimumBiteHealing }?.let {
+            BankFood.portion(item.id)?.takeIf { it.biteHealing >= foodPolicy.minimumBiteHealing }?.let {
                 Triple(it, item.amount.coerceIn(0, 28), maxOf(4, it.delay))
             }
         }.sortedByDescending { it.first.biteHealing }

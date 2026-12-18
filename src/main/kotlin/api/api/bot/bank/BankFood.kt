@@ -14,9 +14,9 @@ import java.util.concurrent.ConcurrentHashMap
  * that banks by hand asks for it ([take]).
  *
  * Food is asked for in one of two ways. In pieces: so many pieces, each healing at least so much ([take]). Or by
- * healing: enough to heal so much in all, in bites that each heal at least so much ([takeHealing]), which counts a
- * half-eaten pie for the one bite left in it and packs the food that heals most first. How much a piece of work needs
- * is that work's to say. Eating, and getting food when the bank has none, are not banking
+ * healing: enough to heal so much in all, in bites that each heal at least so much ([Budget], [takeHealing]), which
+ * counts a half-eaten pie for the one bite left in it and packs the food that heals most first. How much a piece of
+ * work needs is that work's to say. Eating, and getting food when the bank has none, are not banking
  * ([api.bot.action.food.BotFood]).
  *
  * How bot banking fits together: see [BankTrip].
@@ -102,6 +102,15 @@ object BankFood {
     // By healing.
 
     /**
+     * One trip's healing budget and minimum useful bite, independent of item names or ownership location.
+     *
+     * @property minimumBiteHealing Smallest individual heal accepted for this trip.
+     * @property requiredHealing Total remaining healing needed before departure.
+     * @author lare96
+     */
+    data class Budget(val minimumBiteHealing: Int, val requiredHealing: Int)
+
+    /**
      * What is left to eat of one item.
      *
      * @property food The food it is.
@@ -144,16 +153,17 @@ object BankFood {
     }
 
     /**
-     * Chooses what to take from [stock] to heal [healing] in all with bites of at least [minimumBite]: the food that
-     * heals most a piece first, then the stronger bite, then the lower id. It never changes [stock].
+     * Chooses what to take from [stock] to meet [budget]: the food that heals most a piece first, then the stronger
+     * bite, then the lower id. It never changes [stock].
      *
      * @param slots The inventory slots the food may take, never more than [HEALING_SLOTS].
      * @return What to take, or `null` when [stock] can't heal that much in those slots.
      */
-    fun plan(stock: Map<Int, Int>, healing: Int, minimumBite: Int, slots: Int = HEALING_SLOTS): List<Item>? {
+    fun plan(stock: Map<Int, Int>, budget: Budget, slots: Int = HEALING_SLOTS): List<Item>? {
+        val healing = budget.requiredHealing
         if (healing <= 0) return emptyList()
         var remainingSlots = slots.coerceIn(0, HEALING_SLOTS)
-        val candidates = suitable(stock, minimumBite)
+        val candidates = suitable(stock, budget.minimumBiteHealing)
         val result = ArrayList<Item>()
         var planned = 0L
         for ((id, available, portion) in candidates) {
@@ -170,12 +180,12 @@ object BankFood {
     }
 
     /**
-     * @return The most healing [stock] can give in [HEALING_SLOTS] slots with bites of at least [minimumBite].
+     * @return The most healing [stock] can give in [HEALING_SLOTS] slots with bites of at least [budget]'s minimum.
      */
-    fun availableHealing(stock: Map<Int, Int>, minimumBite: Int): Int {
+    fun availableHealing(stock: Map<Int, Int>, budget: Budget): Int {
         var slots = HEALING_SLOTS
         var healing = 0
-        for ((_, amount, portion) in suitable(stock, minimumBite)) {
+        for ((_, amount, portion) in suitable(stock, budget.minimumBiteHealing)) {
             val packed = minOf(slots, amount)
             healing += packed * portion.healing
             slots -= packed
@@ -190,34 +200,35 @@ object BankFood {
         .thenByDescending { it.third.biteHealing }.thenBy { it.first })
 
     /**
-     * @return How much the food the bot carries heals, counting only bites of at least [minimumBite].
+     * @return How much the food the bot carries heals, counting only bites of at least [budget]'s minimum.
      */
-    fun carriedHealing(bot: Bot, minimumBite: Int): Int =
+    fun carriedHealing(bot: Bot, budget: Budget): Int =
         stock(bot.inventory).entries.sumOf { (id, amount) ->
             val portion = portion(id)!!
-            if (portion.biteHealing >= minimumBite) portion.healing.toLong() * amount else 0L
+            if (portion.biteHealing >= budget.minimumBiteHealing) portion.healing.toLong() * amount else 0L
         }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
     /**
-     * Takes from the open bank the food the bot is missing to carry [healing] in all, in bites of at least
-     * [minimumBite] ([plan]). A withdrawal that falls short ends it, and the bot keeps what arrived.
+     * Takes from the open bank the food the bot is missing to carry [budget] ([plan]). A withdrawal that falls short
+     * ends it, and the bot keeps what arrived.
      *
      * @return Whether the bot now carries that much healing.
      */
-    suspend fun takeHealing(bot: Bot, healing: Int, minimumBite: Int): Boolean {
-        val carried = carriedHealing(bot, minimumBite)
-        if (carried >= healing) return true
+    suspend fun takeHealing(bot: Bot, budget: Budget): Boolean {
+        val carried = carriedHealing(bot, budget)
+        if (carried >= budget.requiredHealing) return true
         if (!bot.bank.isOpen) return false
         val carriedSlots = stock(bot.inventory).entries.sumOf { (id, amount) ->
-            if (portion(id)!!.biteHealing >= minimumBite) amount.coerceAtMost(28) else 0
+            if (portion(id)!!.biteHealing >= budget.minimumBiteHealing) amount.coerceAtMost(28) else 0
         }
         val freeSlots = minOf(HEALING_SLOTS - carriedSlots, bot.inventory.computeRemainingSize()).coerceAtLeast(0)
-        val plan = plan(stock(bot.bank), healing - carried, minimumBite, freeSlots) ?: return false
+        val plan = plan(stock(bot.bank), budget.copy(requiredHealing = budget.requiredHealing - carried), freeSlots)
+            ?: return false
         for (item in plan) {
             val before = bot.inventory.computeAmountForId(item.id)
             if (!bot.actionHandler.banking.withdraw(item) ||
                 bot.inventory.computeAmountForId(item.id) - before < item.amount) return false
         }
-        return carriedHealing(bot, minimumBite) >= healing
+        return carriedHealing(bot, budget) >= budget.requiredHealing
     }
 }
