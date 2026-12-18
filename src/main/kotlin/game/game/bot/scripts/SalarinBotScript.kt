@@ -1,6 +1,10 @@
 package game.bot.scripts
 
 import api.bot.action.CombatLoadout
+import api.bot.bank.Supplies
+import api.bot.bank.Supply
+import api.bot.bank.TripKit
+import api.bot.bank.plus
 import api.bot.webwalk.plan.BankAccess
 import api.bot.zone.SubZone
 import api.predef.*
@@ -77,17 +81,15 @@ class SalarinBotScript(bot: Bot, duration: Duration, val strike: CombatSpell,
         bot.agility.staticLevel >= 67 && bot.magic.staticLevel >= strike.def.level &&
         bot.hitpoints.staticLevel >= 40 && YanilleDungeonBotSupplies.owned(bot) && super.onInit(resumed)
 
+    /**
+     * The strike's runes, then the dungeon kit: four pieces of good food and an antipoison. Without food or a cure in
+     * the bank the script stops there.
+     */
+    override fun tripKit(): TripKit = super.tripKit() +
+        YanilleDungeonBotSupplies.kit(Supplies.food(fill = 4, minimumHeal = 10, whenNone = Supply.WhenNone.Stop))
+
     override suspend fun onBankOpen(initial: Boolean) {
         handler.banking.clickBankingMode(false)
-        if (!YanilleDungeonBotSupplies.withdrawAntipoison(bot)) {
-            stop()
-            return
-        }
-        if (!handler.banking.withdrawAnyFood(amount = 4, minimumHeal = 10, retry = false) ||
-            !handler.inventory.hasAnyFood(minimumHeal = 10)) {
-            stop()
-            return
-        }
         super.onBankOpen(initial)
     }
 
@@ -104,7 +106,7 @@ class SalarinBotScript(bot: Bot, duration: Duration, val strike: CombatSpell,
         bot.combat.magic.selectedSpell = CombatSpellDefinition.NONE
         if (!YanilleDungeonBotSupplies.eatIfHurt(bot) || !YanilleDungeonBotSupplies.protect(bot)) {
             bot.combat.target = null
-            forceBanking = true
+            retreatToBank("hurt or poisoned without food or antipoison")
             return false
         }
         return super.onPrepareTargeting()

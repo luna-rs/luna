@@ -199,7 +199,7 @@ class SmeltOreBotScript(
         }
 
         if (!bot.inventory.containsAll(bar.oreList) && bot.actions.size(ActionType.WEAK) == 0) {
-            forceBanking = true
+            bankFor()
             return true
         }
 

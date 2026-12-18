@@ -12,6 +12,10 @@ import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.bank.TripKit
+import api.bot.bank.Supplies
+import api.bot.bank.Supply
+import api.bot.bank.plus
 import api.bot.social.SocialBotScript
 import engine.bot.speech.BotConversationPool.ConversationSpeech
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
@@ -303,55 +307,77 @@ class FishBotScript(
     override suspend fun onBankOpenSkilling(initial: Boolean) {
         dropFailures = 0
         if (caveFishing) {
-            if (!GiantMoleTrip.collectLight(bot) || !bot.swampCavesRoped &&
-                (!handler.banking.withdraw(Item(954)) || 954 !in bot.inventory)) {
+            if (!GiantMoleTrip.collectLight(bot) || !bot.swampCavesRoped && 954 !in bot.inventory) {
                 stop()
                 return
             }
         }
-        val baitId = baitId
         if (trainingGoal == SKILL_FISHING)
             BotTrainingSupplies.remember(bot, SKILL_FISHING, listOfNotNull(baitId?.let { Item(it, 50) }))
-        val needsBait = baitId != null && !(selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id in bot.inventory)
-        if (baitId != null && needsBait && ProfitGatheringGoal.physical(bot, baitId) == 0L) {
-            if (!attemptedBaitTrade && profitGathering == null && reserveCatchTarget == 0) {
-                attemptedBaitTrade = true
-                val deadline = System.currentTimeMillis() + 60_000L
-                TradeBotScript.buySpecific(bot, baitId, 100, deadline)?.let {
-                    bot.scriptStack.pushHead(it)
-                    return
-                }
-            }
-            bot.log("We do not have the required bait to use this tool.")
-            stop()
-            if (profitGathering != null || reserveCatchTarget > 0) return
-            if (selectedTool == Tool.KARAMBWAN_VESSEL) {
-                queueBaitGathering()
-                return
-            }
-            bot.preferences.addWantedItem(baitId, 1_000)
-            BotTradeIntentions.recordSupplies(bot,
-                listOf(Item(baitId, 28)), stockTarget = 1_000)
-            return
-        }
-
-        if (baitId != null && needsBait && baitId !in bot.inventory) {
-            val note = itemDef(baitId).notedId.orElse(-1)
-            if (note >= 0 && note in bot.inventory && !handler.banking.deposit(Item(note, bot.inventory.computeAmountForId(note)))) {
-                stop()
-                return
-            }
-            val amount = minOf(250, bot.bank.computeAmountForId(baitId))
-            if (amount < 1 || !handler.banking.withdrawUnnoted(Item(baitId, amount)) || baitId !in bot.inventory) {
-                stop()
-                return
-            }
-        }
         if (usefulFishingPotion() && bot.inventory.computeRemainingSize() >= 8) {
             val budget = BotPotionSupport.skillingBudget(bot)
             val needs = listOf(BotPotionSupport.skillingNeed(Potion.FISHING_POTION, 1, budget))
             BotPotionTrip.prepare(bot, needs, budget, 1, allowed = { !isPaused() && !isTerminated() })
         }
+    }
+
+    /**
+     * The tool, and bait topped up to 250 at each trip. A loaded karambwan vessel needs no more bait until it is cast.
+     * Cave eel fishing also takes a rope until one is tied at the swamp cave entrance.
+     */
+    override fun tripKit(): TripKit = super.tripKit() + baitSupply() + ropeSupply()
+
+    private fun ropeSupply(): Supply? = if (!caveFishing || bot.swampCavesRoped) null else Supplies.item(954)
+
+    private fun baitSupply(): Supply? = baitId?.let {
+        Supplies.item(it, fill = 250, whenNone = Supply.WhenNone.Do { noBait(it) },
+            required = !(selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id in bot.inventory))
+    }
+
+    /**
+     * The bank has no bait. With none anywhere else either, buys some once, or for the karambwan vessel nets karambwanji
+     * first. Otherwise stops.
+     */
+    private suspend fun noBait(baitId: Int) {
+        if (ProfitGatheringGoal.physical(bot, baitId) > 0L) {
+            stop()
+            return
+        }
+        if (!attemptedBaitTrade && profitGathering == null && reserveCatchTarget == 0) {
+            attemptedBaitTrade = true
+            val deadline = System.currentTimeMillis() + 60_000L
+            TradeBotScript.buySpecific(bot, baitId, 100, deadline)?.let {
+                bot.scriptStack.pushHead(it)
+                return
+            }
+        }
+        bot.log("We do not have the required bait to use this tool.")
+        stop()
+        if (profitGathering != null || reserveCatchTarget > 0) return
+        if (selectedTool == Tool.KARAMBWAN_VESSEL) {
+            queueBaitGathering()
+            return
+        }
+        bot.preferences.addWantedItem(baitId, 1_000)
+        BotTradeIntentions.recordSupplies(bot, listOf(Item(baitId, 28)), stockTarget = 1_000)
+    }
+
+    /**
+     * Asks for a bank trip for bait when the bot carries none it needs. Once buying bait has failed and the bot owns none
+     * anywhere, it stops here instead: after the purchase pause it would otherwise walk back to the spot before the
+     * bank gate found nothing to fetch.
+     *
+     * @return `true` if the script stopped.
+     */
+    private suspend fun bankForBait(): Boolean {
+        val need = baitSupply()?.takeIf { it.required && it.isShort(bot) } ?: return false
+        val bait = need.ids.first()
+        if (attemptedBaitTrade && ProfitGatheringGoal.physical(bot, bait) == 0L) {
+            noBait(bait)
+            return true
+        }
+        bankFor(need)
+        return false
     }
 
     override fun allowsLoot(item: GroundItem): Boolean = item.id !in discardedCatchIds
@@ -383,7 +409,7 @@ class FishBotScript(
     override suspend fun beforeZoneWork(): Boolean {
         if (powerFishing && !forceBanking && bot.inventory.isFull) {
             if (handleFullInventory()) return true
-            forceBanking = true
+            bankToUnload()
         }
         if (reserveCatchTarget > 0) {
             val catches = selectedTool.fish.asSequence().map { it.id }.toSet()
@@ -395,11 +421,11 @@ class FishBotScript(
                 return true
             }
         }
-        if (caveFishing && !GiantMoleTrip.lightCarried(bot) && !GiantMoleTrip.ensureLight(bot)) forceBanking = true
-        if (caveFishing && !bot.swampCavesRoped && 954 !in bot.inventory) forceBanking = true
-        if (baitId != null && baitId !in bot.inventory &&
-            !(selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id in bot.inventory)) forceBanking = true
-        return false
+        if (caveFishing && !GiantMoleTrip.lightCarried(bot) && !GiantMoleTrip.ensureLight(bot)) {
+            bankToPrepare("no light for the cave")
+        }
+        ropeSupply()?.takeIf { it.isShort(bot) }?.let { bankFor(it) }
+        return bankForBait()
     }
 
     override fun selectWorkZone(): SubZone? {
@@ -423,11 +449,7 @@ class FishBotScript(
             stop()
             return
         }
-        val bait = baitId
-        if (bait != null && bait !in bot.inventory &&
-            !(selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id in bot.inventory)) {
-            forceBanking = true
-        }
+        bankForBait()
     }
 
     override suspend fun find(searchBase: Position, searchRadius: Int): MutableCollection<Npc> {
@@ -446,7 +468,7 @@ class FishBotScript(
         if (!canFishSpot(target)) return null
         if (selectedTool == Tool.KARAMBWAN_VESSEL && selectedTool.id !in bot.inventory) {
             if (Fish.KARAMBWANJI.id !in bot.inventory || Tool.EMPTY_KARAMBWAN_VESSEL !in bot.inventory) {
-                forceBanking = true
+                bankFor()
                 return null
             }
             if (!handler.inventory.useItem(Fish.KARAMBWANJI.id).onItem(Tool.EMPTY_KARAMBWAN_VESSEL)) return null

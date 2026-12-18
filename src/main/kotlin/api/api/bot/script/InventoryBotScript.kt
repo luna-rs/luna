@@ -1,5 +1,8 @@
 package api.bot.script
 
+import api.bot.bank.Supplies
+import api.bot.bank.TripKit
+import api.bot.bank.Supply
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.bot.action.trading.NativeOutputDemand
 import game.bot.scripts.trading.NativeProductionSaleScript
@@ -313,7 +316,7 @@ abstract class InventoryBotScript(
             }
         }
         startupSupplies = StartupSupplies(items, tools.toSet(), requestMissing && !ownedSuppliesOnly, prepareMissing)
-        forceBanking = true
+        bankToPrepare("taking the startup supplies")
         return items
     }
 
@@ -428,14 +431,14 @@ abstract class InventoryBotScript(
      * whether a trip is worth making, and keeps the tools from counting as something to put away.
      */
     override fun tripKit(): TripKit? = if (!restocksSameMaterials) null else
-        TripKit(withdraw.map { TripNeed.Items(it.id, fill = it.amount, least = 1, filled = false) })
+        TripKit(withdraw.map { Supplies.asked(it.id, fill = it.amount) }, coversRestock = true)
 
     /**
      * The bank holds none of a material that ran out, and there is nothing to put away. At the bank this session would
      * stop for the same reason ([onBankOpen]), so it stops here instead.
      */
-    override suspend fun onBankCantHelp(need: TripNeed) {
-        bot.log("The bank has no ${need.what} for another batch. Stopping script.")
+    override suspend fun onBankCantHelp(supply: Supply) {
+        bot.log("The bank has no ${supply.what} for another batch. Stopping script.")
         recordProductionOutcome(Reason.MATERIALS_UNAVAILABLE)
         stop()
     }
@@ -631,7 +634,7 @@ abstract class InventoryBotScript(
         if (withdraw.isEmpty()) {
             // Some harvesting visits need only empty inventory space after depositing their produce.
             bankFailures = 0
-            if (verifiedProductionWithdrawals) forceBanking = false
+            if (verifiedProductionWithdrawals) cancelBankTrip()
             return
         }
         if (!bot.bank.containsAll(withdraw)) {
@@ -649,7 +652,7 @@ abstract class InventoryBotScript(
             stop()
         } else {
             bankFailures = 0
-            if (verifiedProductionWithdrawals) forceBanking = false
+            if (verifiedProductionWithdrawals) cancelBankTrip()
             if (productionPlan != null) capturePlannedBatch()
         }
     }

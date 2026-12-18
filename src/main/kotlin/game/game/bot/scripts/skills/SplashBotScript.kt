@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.bank.Supply.WhenNone
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.CombatLoadout
 import api.bot.action.MagicOnlyCombat
@@ -12,6 +13,9 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.naturalDelay
+import api.bot.bank.TripKit
+import api.bot.bank.Supplies
+import api.bot.bank.Supply
 import api.bot.script.ZonedBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -69,6 +73,11 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         private const val CAST_MILLIS = 3_000L
         private const val MAX_BATCH_CASTS = 7_200
         private const val MIN_PREFERRED_CASTS = 100
+
+        /**
+         * How many pieces of food a splashing bot takes along.
+         */
+        private const val SPLASH_FOOD = 3
         const val MAX_SPLASH_MAGIC_BONUS = -64
         private const val RAT = 47
         private const val LESSER_DEMON = 82
@@ -177,7 +186,7 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         spell = ownedSpell(false)
         if (resumed) {
             if (!validEquipment() && !BotGearLocator(bot, equipment.copyOf(), clearUnselected = true).locateAndEquip()) return false
-            forceBanking = true
+            bankToPrepare("setting up again after resuming")
         }
         return true
     }
@@ -202,7 +211,6 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
                 .coerceIn(0, bot.bank.computeAmountForId(id))
             if (missing > 0) handler.banking.withdraw(Item(id, missing))
         }
-        handler.banking.withdrawAnyFood(3)
         if (bot.combat.stance == CombatStance.DEFENSIVE) {
             val style = bot.combat.weapon.typeDef.styles.firstOrNull { it.stance != CombatStance.DEFENSIVE }
                 ?: run { stop(); return }
@@ -223,7 +231,8 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         val available = spell?.takeIf { hasRunes(it, inventoryOnly = true) } ?: ownedSpell(true)
         if (available == null) {
             clearCombat()
-            forceBanking = true
+            // A spell can fail for more than its runes, and a trip for runes the bot has would be dropped.
+            bankFor(*runeSupplies().filter { it.isShort(bot) }.toTypedArray())
             return true
         }
         spell = available
@@ -262,6 +271,37 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         return true
     }
 
+    /**
+     * The selected spell's runes stay in the inventory at the bank instead of being put away and taken out again.
+     * [onBankOpen] still withdraws them. When the bank holds none the bot buys them where it stands, as it would at the
+     * bank, and stops if it can't. Three pieces of food come along when the bank has them.
+     */
+    override fun tripKit(): TripKit? {
+        if (spell == null) return null
+        return TripKit(runeSupplies() + Supplies.food(fill = SPLASH_FOOD, required = false))
+    }
+
+    private fun runeSupplies(): List<Supply> {
+        val costs = CombatLoadout.runeCosts(spell ?: return emptyList(), usingStaff)
+        return Supplies.runes(costs, runeBatchCasts) {
+            WhenNone.Do {
+                // Runes counted as owned but neither carried nor banked would only send the bot back here.
+                if (!prepareRunes() || !runesAtHand()) stop()
+            }
+        }
+    }
+
+    /**
+     * Whether the bot carries or banks the runes for one cast of the spell it settled on, which [prepareRunes] may
+     * change.
+     */
+    private fun runesAtHand(): Boolean {
+        val selected = spell ?: return false
+        return CombatLoadout.runeCosts(selected, usingStaff).all { (id, amount) ->
+            bot.inventory.computeAmountForId(id) >= amount || id in bot.bank
+        }
+    }
+
     override fun onPaused() {
         searchStartedAt = null
         clearCombat()
@@ -272,7 +312,7 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         val ready = validEquipment() && BotCombatActionHandler.isNativeMagicAttack(bot, attack)
         if (!ready) {
             clearCombat()
-            forceBanking = true
+            bankToPrepare("not set up for a magic attack")
         }
         return ready
     }

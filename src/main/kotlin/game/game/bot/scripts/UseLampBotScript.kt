@@ -43,6 +43,7 @@ class UseLampBotScript(
 ) : InventoryBotScript(bot, duration, zones) {
     override val trainingSkill get() = selectSkill(bot)?.skill
     override val verifiedProductionWithdrawals = true
+    override val restocksSameMaterials = true
 
     companion object {
         /** Experience lamp item registered by the existing player handler. */

@@ -527,7 +527,7 @@ class AlchemyBotScript(
         val prepared = prepareSupplies(fireStaffId)
         chargeStartupTime()
         if (!prepared || !supplySafe() || remainingAlchableCount() == 0L) return false
-        forceBanking = true
+        bankToPrepare("setting up the supplies prepared at the start")
         return true
     }
 
@@ -612,7 +612,7 @@ class AlchemyBotScript(
 
         if (target == null) {
             if (hasBankedAlchableItems()) {
-                forceBanking = true
+                bankToPrepare("more items to alch in the bank")
             } else {
                 bot.log("No alchable items remain. Ending script.")
                 stop()
@@ -663,7 +663,7 @@ class AlchemyBotScript(
 
             if (currentInventoryTarget() == null) {
                 if (hasBankedAlchableItems()) {
-                    forceBanking = true
+                    bankToPrepare("more items to alch in the bank")
                 } else {
                     bot.log("Finished all available alchable items.")
                     stop()
@@ -754,7 +754,7 @@ class AlchemyBotScript(
      */
     private suspend fun prepareRunesForCast(): Boolean {
         if (!hasEquippedFireStaff() && resolveFireStaff() != null) {
-            forceBanking = true
+            bankToPrepare("a fire staff to wield")
             return false
         }
         if (Magic.spellCost(bot, type.level, type.requirements) is SpellCost.Castable) return true
@@ -767,7 +767,7 @@ class AlchemyBotScript(
             return false
         }
         // Acquisition may have travelled or deposited targets. Always complete normal banking before another cast.
-        forceBanking = true
+        bankToPrepare("setting up again after getting supplies")
         return false
     }
 

@@ -1,5 +1,6 @@
 package api.bot.boss
 
+import api.bot.bank.Supplies
 import api.bot.action.CombatLoadout
 import api.predef.*
 import engine.bot.gear.BotGearPurpose
@@ -7,7 +8,6 @@ import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.ChaosElementalTrip
 import game.bot.scripts.GiantMoleTrip
 import game.bot.scripts.KalphiteQueenTrip
-import game.player.item.consume.potion.Potion
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.mob.bot.Bot
@@ -22,8 +22,7 @@ internal object BossReadiness {
     /**
      * Real cure doses accepted for a dragon trip, strongest families first.
      */
-    val poisonCures = listOf(Potion.ANTIDOTE_PLUS_PLUS, Potion.ANTIDOTE_PLUS,
-        Potion.SUPER_ANTIPOISON, Potion.ANTIPOISON_POTION).flatMap { it.doses.reversed() }
+    val poisonCures = Supplies.ANTIPOISONS
 
     /**
      * Higher confidence accepts one companion; cautious bots require three. Humans never count.
