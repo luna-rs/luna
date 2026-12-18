@@ -51,9 +51,29 @@ internal object BotDirectedNotices {
     fun white(bot: Bot, player: Player, text: String, red: List<String> = emptyList()): Boolean {
         val prefix = "${bot.username}: "
         val lines = BotNoticeLines.wrap(text, firstPrefix = prefix)
+        val normalized = text.trim().split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+        val highlights = red.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
+        val ranges = if (highlights.isEmpty()) emptyList() else {
+            Regex(highlights.joinToString("|") { Regex.escape(it) }).findAll(normalized).map { it.range }.toList()
+        }
+        var offset = 0
         return lines.isNotEmpty() && lines.withIndex().all { (index, line) ->
             val label = if (index == 0) prefix else ""
-            val colored = red.fold(line) { rendered, phrase -> rendered.replace(phrase, "@red@$phrase@whi@") }
+            if (normalized.getOrNull(offset) == ' ') offset++
+            val lineEnd = offset + line.length
+            val colored = buildString {
+                var cursor = 0
+                for (range in ranges) {
+                    val start = maxOf(range.first, offset) - offset
+                    val end = minOf(range.last + 1, lineEnd) - offset
+                    if (start >= end) continue
+                    append(line, cursor, start)
+                    append("@red@").append(line, start, end).append("@whi@")
+                    cursor = end
+                }
+                append(line, cursor, line.length)
+            }
+            offset = lineEnd
             send(bot, player, "@whi@$label$colored@bla@", line)
         }
     }

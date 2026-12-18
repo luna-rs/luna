@@ -1,6 +1,7 @@
 package game.bot.scripts
 
 import api.bot.action.trading.BotFoodDemand
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import game.content.mortMyre.MortMyre.DRUID_POUCH
 import io.luna.game.model.item.Item
@@ -19,13 +20,13 @@ internal object MorttonSlayerSupplies {
     private const val ARRIVAL_HEALING = 42
     private const val LEAVE_HEALING = 14
 
-    private val combatFood = BossFood.Policy(BITE_HEALING, COMBAT_HEALING)
+    private val combatFood = BankFood.Budget(BITE_HEALING, COMBAT_HEALING)
 
-    private fun departurePolicy(charges: Int): BossFood.Policy =
+    private fun departurePolicy(charges: Int): BankFood.Budget =
         if (charges >= POUCH_CHARGES) combatFood else combatFood.copy(requiredHealing = COMBAT_HEALING + SWAMP_RESERVE)
 
     fun ownedReady(bot: Bot): Boolean =
-        BossFood.plan(BossFood.stock(bot.inventory, bot.bank), departurePolicy(ownedCharges(bot))) != null
+        BankFood.plan(BankFood.stock(bot.inventory, bot.bank), departurePolicy(ownedCharges(bot))) != null
 
     fun hasPouchCharges(bot: Bot): Boolean = ownedCharges(bot) >= POUCH_CHARGES
 
@@ -40,7 +41,7 @@ internal object MorttonSlayerSupplies {
     suspend fun withdraw(bot: Bot): Boolean {
         val missingCharges = minOf(POUCH_CHARGES - carriedCharges(bot), bot.bank.computeAmountForId(DRUID_POUCH))
         if (missingCharges > 0) bot.actionHandler.banking.withdrawUnnoted(Item(DRUID_POUCH, missingCharges))
-        return BossFood.withdraw(bot, departurePolicy(carriedCharges(bot)))
+        return BankFood.takeHealing(bot, departurePolicy(carriedCharges(bot)))
     }
 
     fun hasArrivalFood(bot: Bot): Boolean = carriedHealing(bot) >= ARRIVAL_HEALING
@@ -62,5 +63,5 @@ internal object MorttonSlayerSupplies {
 
     private fun carriedCharges(bot: Bot): Int = bot.inventory.computeAmountForId(DRUID_POUCH).coerceAtMost(POUCH_CHARGES)
 
-    private fun carriedHealing(bot: Bot): Int = BossFood.carriedHealing(bot, combatFood)
+    private fun carriedHealing(bot: Bot): Int = BankFood.carriedHealing(bot, combatFood)
 }

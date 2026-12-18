@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.bot.webwalk.plan.BankAccess
@@ -43,7 +44,7 @@ class KnightsSwordBotScript(bot: Bot, private val data: Data = Data()) : BotScri
         private val caveEntrance = Position(3008, 3150)
         private val caveExit = Position(3008, 9550)
         private val iceChamber = SubZone.ASGARNIAN_ICE.inside
-        private val food = BossFood.Policy(minimumBiteHealing = 5, requiredHealing = 24)
+        private val food = BankFood.Budget(minimumBiteHealing = 5, requiredHealing = 24)
         private val rockIds = Ore.BLURITE.rocks.map { it.first }.toSet()
         private var Bot.knightsSwordRetryAt by Attr.long().persist("knights_sword_bot_retry_at")
 

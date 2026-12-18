@@ -25,6 +25,7 @@ import api.bot.action.BotLootActionHandler
 import api.bot.action.BotPyramidTravel
 import api.bot.action.MagicOnlyCombat
 import api.bot.action.MagicSupplyPreparation
+import api.bot.action.MagicSpellPolicy
 import api.bot.action.PvmTactics
 import api.bot.action.BotPotionActionHandler
 import api.bot.action.BotPotionSupport
@@ -112,6 +113,7 @@ import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
+import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType
 import io.luna.game.model.mob.combat.CombatAction
@@ -907,7 +909,7 @@ open class NpcCombatScript(bot: Bot,
             bot.combat.autoRetaliateTarget = null
             bot.combat.setFirstAttack(null)
             clearMagic()
-            if (purpose != BotGearPurpose.MAGIC || spell == null || bot.preferences.isSkiller ||
+            if (purpose != BotGearPurpose.MAGIC || bot.preferences.isSkiller ||
                 !BotCombatActionHandler.mayGainExperience(bot, SKILL_MAGIC)) return false
         }
         if (!assignmentActive()) return false
@@ -928,6 +930,15 @@ open class NpcCombatScript(bot: Bot,
         if (boss != null && !BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
 
         if (purpose == BotGearPurpose.MAGIC) {
+            if (usesOrdinaryMagicPolicy()) {
+                var planned = ordinaryMagicLoadout()
+                if (planned == null) {
+                    if (!magicSupplies.obtain(mapOf(1381 to 1))) return false
+                    planned = ordinaryMagicLoadout() ?: return false
+                }
+                loadout = planned
+                spell = planned.spell?.spell ?: return false
+            }
             val spellbook = spell?.def?.spellbook ?: bot.spellbook
             if (!handler.combat.switchSpellbook(spellbook)) return false
             if (slayerTask == null && !prepareMagicSupplies()) return false
@@ -937,8 +948,10 @@ open class NpcCombatScript(bot: Bot,
             bossSuppliesPrepared = true
         }
         loadout = (boss?.let { BossReadiness.loadout(bot, it, groupBoss, purpose) }
-            ?: if (boss == null) slayerLoadout(bot, purpose, encounterTask, spell,
-                nativeMonsterRules, trainingStyleSkill) else null) ?: return false
+            ?: if (boss == null) {
+                if (purpose == BotGearPurpose.MAGIC && usesOrdinaryMagicPolicy()) loadout
+                else slayerLoadout(bot, purpose, encounterTask, spell, nativeMonsterRules, trainingStyleSkill)
+            } else null) ?: return false
         if (!resumed && boss != null && !BossReadiness.ready(bot, boss, groupBoss, purpose)) return false
         if (darkCaveTrip && !GiantMoleTrip.lightOwned(bot)) {
             BotLightSources.want(bot)
@@ -1134,7 +1147,7 @@ open class NpcCombatScript(bot: Bot,
         val selectedAmmo = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
         val thrown = selectedAmmo != null && selectedAmmo == selectedWeapon
         val ammo = if (thrown) weapon else selectedAmmo
-        if (purpose == BotGearPurpose.MAGIC) {
+        if (purpose == BotGearPurpose.MAGIC && !usesOrdinaryMagicPolicy()) {
             for ((id, amount) in BotCombatMagic.optionalRuneStock(bot, selected.gear[Equipment.WEAPON], selected.gear)) {
                 if (id !in bot.inventory && bot.inventory.computeRemainingSize() <= 20) continue
                 val missing = amount - bot.inventory.computeAmountForId(id)
@@ -1162,16 +1175,10 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         } else {
-            val strongFood = originalZones.any { it in STRONG_FOOD_ZONES }
-            if (strongFood) {
-                val carried = strongFoodCount()
-                if (carried < 20 && (!handler.banking.withdrawAnyFood(amount = 20 - carried,
-                        minimumHeal = 16, retry = false) || strongFoodCount() < 20)) {
-                    stop()
-                    return
-                }
-            } else if (!handler.inventory.hasAnyFood()) {
-                handler.banking.withdrawAnyFood(amount = restockFood())
+            val stocked = tripFood()?.fetch(bot, handler) { !isPaused() && !isTerminated() }
+            if (stocked == false && originalZones.any { it in STRONG_FOOD_ZONES }) {
+                stop()
+                return
             }
             if (!handler.inventory.hasAnyFood() && tactics.needsFood()) {
                 // Without food it would turn back for the bank as soon as it arrived.
@@ -1249,6 +1256,30 @@ open class NpcCombatScript(bot: Bot,
             allowed = { !isPaused() && !isTerminated() })
     }
 
+    private fun usesOrdinaryMagicPolicy(): Boolean = bossTarget == null && encounterTask == null &&
+        !ownedCombatSuppliesOnly && this !is SalarinBotScript
+
+    /**
+     * The camp roster is known before supplying its kit, so profit can price a spell against its strongest camp.
+     */
+    private fun ordinaryMagicLoadout(): CombatLoadout? {
+        val training = trainingGoal != null
+        val readiness = CombatCoordinator.camps.filter { it.zone in originalZones }.maxOfOrNull { it.minimum } ?: 0
+        val score: (CombatSpellDefinition, Int) -> Double = { selected, staff ->
+            if (training) MagicSpellPolicy.trainingScore(bot, selected, staff)
+            else MagicSpellPolicy.profitScore(bot, selected, staff)
+        }
+        val minimum = if (training) 0 else MagicSpellPolicy.profitMinimumHit(readiness)
+        val maximum = if (training) Int.MAX_VALUE else MagicSpellPolicy.profitMaximumHit(readiness)
+        val books = if (training || readiness >= 85) listOf(bot.spellbook, Spellbook.REGULAR, Spellbook.ANCIENT).distinct()
+            else listOf(Spellbook.REGULAR)
+        fun candidates(owned: Boolean, minHit: Int) = books.mapNotNull { book ->
+            CombatLoadout.find(bot, BotGearPurpose.MAGIC, spellbook = book, requireRunes = owned,
+                minimumSpellHit = minHit, maximumSpellHit = maximum, magicScore = score)
+        }.maxByOrNull { score(it.spell!!, it.gear[Equipment.WEAPON]!!) }
+        return candidates(true, minimum) ?: candidates(false, minimum)
+    }
+
     /**
      * Prepares an ordinary staff and the chosen spell's actual rune costs before resolving or refilling a camp kit.
      * Specialty Slayer equipment retains its separate admission rules.
@@ -1272,13 +1303,6 @@ open class NpcCombatScript(bot: Bot,
         val heal = bot.bank.firstNotNullOfOrNull { it?.let { item -> Food.ID_TO_FOOD[item.id]?.heal } } ?: 0
         return tactics.foodToCarry(heal, fighting = 8)
     }
-
-    /**
-     * Counts physically carried food meeting the shared boss-trip healing threshold; withdrawal success alone may
-     * represent a partial transfer and cannot prove that the required reserve arrived.
-     */
-    private fun strongFoodCount(): Int = bot.inventory.filterNotNull()
-        .filter { (Food.ID_TO_FOOD[it.id]?.heal ?: 0) >= 16 }.sumOf { it.amount }
 
     private fun canTreatWeapon(): Boolean {
         if (purpose != BotGearPurpose.MELEE || bossTarget != null || ownedCombatSuppliesOnly ||
@@ -1604,7 +1628,7 @@ open class NpcCombatScript(bot: Bot,
         if (purpose == BotGearPurpose.MAGIC && !needsFinishingReach(target)) {
             val selected = loadout?.spell ?: return null
             if (!magicTactics.prepare(target, selected,
-                    tactical = slayerTask !in setOf(SlayerTaskType.TUROTH, SlayerTaskType.KURASK))) return null
+                    tactical = !usesOrdinaryMagicPolicy() && slayerTask !in setOf(SlayerTaskType.TUROTH, SlayerTaskType.KURASK))) return null
         }
         return 3
     }
@@ -2074,8 +2098,9 @@ open class NpcCombatScript(bot: Bot,
      * The trip's own supplies ([BotCombatKit]) are topped up at each trip: a slayer antipoison, the weapon and
      * ammunition, or a Chaos Elemental trip's outfit, and the selected spell's runes. When the bank holds too few of
      * the ammunition, the runes or the antipoison for a use, the bot leaves the camp all the same and gives up at the
-     * bank ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The kit is never the
-     * whole restock, since [onBankOpen] also takes food.
+     * bank ([WhenNone.Retreat]), as it always has: stopping where it fights would leave it there. The trip's food is
+     * on the kit so the bot keeps it at the bank, and [onBankOpen] tops it up ([tripFood]). The kit is never the whole
+     * restock, since [onBankOpen] also takes the antifire, spare runes and potions.
      */
     override fun tripKit(): TripKit? {
         val fixed = BotCombatKit.fixed(bot, shield = dragonTrip,
@@ -2083,9 +2108,19 @@ open class NpcCombatScript(bot: Bot,
             slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining,
             gear = (requiredSlayerGear + requiredCampGear).values,
             kbdCure = bossTarget == BossTarget.KBD && !bot.status.isAntiPoison(), queen = queenTrip)
-        val supplies = fixed + listOfNotNull(antipoisonSupply()) + loadoutSupplies(fixed) + runeSupplies()
+        val supplies = fixed + listOfNotNull(antipoisonSupply()) + loadoutSupplies(fixed) + runeSupplies() +
+            listOfNotNull(tripFood())
         return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
     }
+
+    /**
+     * The food of an ordinary trip ([BotCombatKit.food]): strong food for the camps that need it, or else as many
+     * pieces as the bot's eating asks for. `null` for a trip that takes its food its own way: one on owned supplies
+     * only, a boss trip or Mort'ton.
+     */
+    protected open fun tripFood(): Supply? =
+        if (ownedCombatSuppliesOnly || bossTarget != null || SubZone.MORTTON_SURFACE in zones) null
+        else BotCombatKit.food(strong = originalZones.any { it in STRONG_FOOD_ZONES }, pieces = restockFood())
 
     private fun ammoSupply(): Supply? =
         loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let(BotCombatKit::ammunition)

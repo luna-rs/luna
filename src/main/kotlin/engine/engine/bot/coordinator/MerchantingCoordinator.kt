@@ -15,6 +15,7 @@ import io.luna.game.model.mob.bot.brain.BotActivity
 import api.bot.script.BotScript.ActionSafety
 import api.predef.*
 import api.bot.action.trading.BotMarketplace
+import api.bot.action.trading.BotStoreSales
 import api.predef.ext.*
 import game.bot.scripts.trading.BuyFromStoreBotScript
 import game.bot.scripts.trading.BuyStoreBargainBotScript
@@ -178,12 +179,12 @@ object MerchantingCoordinator : BotCoordinator {
             }
         }
         val needsItems = canMarketBuy || canShopBuy
-        val store = if (canMarketSell && bot.personality.isDumb) SellToStoreBotScript(bot) else null
+        val desperate = BotStoreSales.isDesperate(bot)
+        val store = if (canMarketSell && (bot.personality.isDumb || desperate)) SellToStoreBotScript(bot) else null
         val storeOnly = store?.takeIf { selling == null && it.saleCandidates().isNotEmpty() }
         if (chooseSelling(selling != null || storeOnly != null, needsItems)) {
-            val desperate = bot.totalItemAmount(995) < 1_000
             val shopSale = storeOnly ?: store?.takeIf {
-                (desperate || randBoolean()) && it.saleCandidates().isNotEmpty()
+                bot.personality.isDumb && (desperate || randBoolean()) && it.saleCandidates().isNotEmpty()
             }
             if (shopSale != null) {
                 bot.scriptStack.push(shopSale)

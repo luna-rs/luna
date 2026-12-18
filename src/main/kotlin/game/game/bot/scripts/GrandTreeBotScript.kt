@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
@@ -43,7 +44,7 @@ class GrandTreeBotScript(bot: Bot, private val data: GrandTreeData = GrandTreeDa
         private const val RETRY_MS = 30 * 60_000L
         private val pilot = Position(2464, 3501, 3)
         private val treeLadder = Position(2466, 3495)
-        private val food = BossFood.Policy(minimumBiteHealing = 8, requiredHealing = 48)
+        private val food = BankFood.Budget(minimumBiteHealing = 8, requiredHealing = 48)
         private var Bot.retryAt by Attr.long().persist("grand_tree_bot_retry_at")
 
         fun eligible(bot: Bot): Boolean {
@@ -54,7 +55,7 @@ class GrandTreeBotScript(bot: Bot, private val data: GrandTreeData = GrandTreeDa
                 System.currentTimeMillis() >= bot.retryAt &&
                 (stage > 0 || (bot.position.computeLongestDistance(Quest.surfaceKing) < 100 &&
                     bot.skill(Skill.AGILITY).staticLevel >= 25 && bot.combatLevel >= 55 && bot.equipment[Equipment.WEAPON] != null &&
-                    BossFood.plan(BossFood.stock(bot.inventory, bot.bank), food) != null))
+                    BankFood.plan(BankFood.stock(bot.inventory, bot.bank), food) != null))
         }
     }
 
@@ -222,7 +223,7 @@ class GrandTreeBotScript(bot: Bot, private val data: GrandTreeData = GrandTreeDa
             GrandTreeScenes.actor(bot, Quest.DEMON) == null && GrandTreeScenes.actor(bot, Quest.GLOUGH) == null &&
             !click(1755, Quest.foundationLadder) { bot.y < 6400 }) return false
         if (!bot.position.isWithinDistance(Quest.tunnelLanding, 25)) {
-            if (BossFood.carriedHealing(bot, food) < food.requiredHealing && !restock()) return false
+            if (BankFood.carriedHealing(bot, food) < food.requiredHealing && !restock()) return false
             if (bot.z != 2 || !bot.position.isWithinDistance(Quest.trapdoor, 8)) {
                 if (!click(Quest.CLIMB_TREE, Quest.climbTree) { bot.position.isWithinDistance(Quest.trapdoor, 8) }) return false
             }
@@ -312,11 +313,11 @@ class GrandTreeBotScript(bot: Bot, private val data: GrandTreeData = GrandTreeDa
     }
 
     private suspend fun restock(): Boolean {
-        if (BossFood.plan(BossFood.stock(bot.inventory, bot.bank), food) == null) return false
+        if (BankFood.plan(BankFood.stock(bot.inventory, bot.bank), food) == null) return false
         val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
         if (!live() || !handler.banking.open(bank)) return false
         return try {
-            BossFood.withdraw(bot, food)
+            BankFood.takeHealing(bot, food)
         } finally {
             bot.overlays.closeWindows()
         }

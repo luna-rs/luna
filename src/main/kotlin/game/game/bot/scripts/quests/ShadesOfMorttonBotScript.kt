@@ -1,5 +1,6 @@
 package game.bot.scripts.quests
 
+import api.bot.bank.BankFood
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -320,7 +321,7 @@ class ShadesOfMorttonBotScript(bot: Bot, private val data: MorttonData = Mortton
         val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
         if (!handler.banking.open(bank, allowed = actions::live)) return false
         return try {
-            handler.banking.withdrawAnyFood(5, retry = false)
+            BankFood.take(bot, 5, orAny = false)
             handler.inventory.eatAnyFood()
         } finally {
             handler.widgets.clickCloseInterface()

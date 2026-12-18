@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -183,7 +184,7 @@ class BrimhavenArenaBotScript(bot: Bot, private val data: ArenaData = ArenaData(
 
     private suspend fun prepareVisit(): Boolean {
         if (!handler.banking.travelToBankDepositAll() ||
-            !handler.banking.withdrawAnyFood(12, minimumHeal = 6, retry = false) ||
+            BankFood.take(bot, 12, minimumHeal = 6, orAny = false) == 0 ||
             !handler.banking.withdraw(Item(995, coins(bot)))) return false
         val savedTickets = bot.bank.computeAmountForId(BrimhavenArena.TICKET)
         if (savedTickets > 0 && !handler.banking.withdraw(Item(BrimhavenArena.TICKET, savedTickets))) return false

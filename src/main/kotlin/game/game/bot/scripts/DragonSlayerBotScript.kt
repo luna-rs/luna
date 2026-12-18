@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
@@ -52,7 +53,7 @@ class DragonSlayerBotScript(bot: Bot, private val data: DragonSlayerData = Drago
         private const val QUEST_REWARD_XP = 18_650.0
         private const val ATTEMPT_MS = 18 * 60_000L
         private const val COOLDOWN_MS = 60 * 60_000L
-        private val food = BossFood.Policy(minimumBiteHealing = 10, requiredHealing = 120)
+        private val food = BankFood.Budget(minimumBiteHealing = 10, requiredHealing = 120)
         private var Bot.dragonSlayerRetryAt by Attr.long().persist("dragon_slayer_bot_retry_at")
 
         private val guild = Position(3191, 3362)
@@ -77,7 +78,7 @@ class DragonSlayerBotScript(bot: Bot, private val data: DragonSlayerData = Drago
                 bot.controllers.primary.javaClass != PlayerController::class.java ||
                 System.currentTimeMillis() < bot.dragonSlayerRetryAt || bot.equipment[Equipment.WEAPON] == null ||
                 bot.skill(Skill.ATTACK).staticLevel < 45 || bot.skill(Skill.HITPOINTS).staticLevel < 45 ||
-                BossFood.carriedHealing(bot, food) < food.requiredHealing) return false
+                BankFood.carriedHealing(bot, food) < food.requiredHealing) return false
             if (listOf(Skill.STRENGTH, Skill.DEFENCE).any {
                     BotCombatActionHandler.limitExperience(bot, bot.skill(it), QUEST_REWARD_XP) < QUEST_REWARD_XP
                 }) return false

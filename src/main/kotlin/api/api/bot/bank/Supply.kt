@@ -3,10 +3,8 @@ package api.bot.bank
 import api.bot.action.BotActionHandler
 import api.bot.script.ZonedBotScript
 import api.predef.itemName
-import game.player.item.consume.food.Food as Foods
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One thing a bot carries for its work.
@@ -165,65 +163,24 @@ sealed class Supply(val what: String,
     override fun hashCode(): Int = ids.hashCode()
 
     /**
-     * Food that heals at least [minimumHeal], counted in pieces.
+     * Food that heals at least [minimumHeal], counted in pieces and taken from the bank by [BankFood].
      */
     class Food(fill: Int = 1,
                private val minimumHeal: Int = 0,
                least: Int = 1,
                required: Boolean = true,
-               whenNone: WhenNone = WhenNone.GetFood) :
-        Supply("food", least, fill, required, Mode.MANAGED, whenNone) {
+               whenNone: WhenNone = WhenNone.GetFood,
+               mode: Mode = Mode.MANAGED) :
+        Supply("food", least, fill, required, mode, whenNone) {
 
-        companion object {
+        override val ids: Set<Int> = BankFood.ids(minimumHeal)
 
-            /**
-             * The food ids for each minimum heal asked for so far. The food table never changes, and kits are built
-             * often.
-             */
-            private val IDS = ConcurrentHashMap<Int, Set<Int>>()
+        override fun carried(bot: Bot) = BankFood.carried(bot, ids)
 
-            /**
-             * @return [share] of the space food can take: the free slots and the food already carried, which the bot
-             * keeps at the bank.
-             */
-            fun spaceShare(bot: Bot, share: Double): Int {
-                val food = bot.inventory.sumOf { if (it != null && it.id in Foods.ID_TO_FOOD) it.amount else 0 }
-                return ((bot.inventory.computeRemainingSize() + food) * share).toInt()
-            }
-
-            /**
-             * Withdraws up to [amount] pieces of the foods [ids] from the open bank, in the bank's order: unnoted,
-             * never more than fits, and counting what arrived, so a click that fails is made up from the next food.
-             *
-             * @param allowed Whether the script may still go on.
-             * @return How many pieces arrived.
-             */
-            suspend fun withdraw(bot: Bot, handler: BotActionHandler, ids: Set<Int>, amount: Int,
-                                 allowed: () -> Boolean = { true }): Int {
-                var remaining = amount
-                val foodIds = bot.bank.mapNotNull { it?.id?.takeIf(ids::contains) }
-                for (id in foodIds) {
-                    if (remaining <= 0 || !allowed()) break
-                    val take = minOf(remaining, bot.inventory.computeRemainingSize(), bot.bank.computeAmountForId(id))
-                    if (take <= 0) continue
-                    val before = bot.inventory.computeAmountForId(id)
-                    handler.banking.withdrawUnnoted(Item(id, take), allowed)
-                    remaining -= bot.inventory.computeAmountForId(id) - before
-                }
-                return amount - remaining
-            }
-        }
-
-        override val ids: Set<Int> = IDS.computeIfAbsent(minimumHeal) { heal ->
-            Foods.ID_TO_FOOD.filterValues { it.heal >= heal }.keys
-        }
-
-        override fun carried(bot: Bot) = bot.inventory.sumOf { if (it != null && it.id in ids) it.amount else 0 }
-
-        override fun banked(bot: Bot) = bot.bank.sumOf { if (it != null && it.id in ids) it.amount else 0 }
+        override fun banked(bot: Bot) = BankFood.banked(bot, ids)
 
         override suspend fun withdraw(bot: Bot, handler: BotActionHandler, wanted: Int, allowed: () -> Boolean) {
-            Food.withdraw(bot, handler, ids, wanted, allowed)
+            BankFood.take(bot, ids, wanted, allowed)
         }
     }
 

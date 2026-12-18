@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFood
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -202,7 +203,7 @@ class TreasureTrailBotScript(bot: Bot, private val data: TrailData = TrailData()
         val optional = (TrailNavigation.equipment + listOf(current.key, current.auxiliary))
             .filter { it > 0 && bot.bank.contains(it) }
         if (!handler.banking.withdrawAll((listOf(id, SPADE) + optional).distinct().map { Item(it) })) return@withTimeoutOrNull false
-        if (combat && (!handler.banking.withdrawAnyFood(8, minimumHeal = 12, retry = false) ||
+        if (combat && (BankFood.take(bot, 8, minimumHeal = 12, orAny = false) == 0 ||
                 bot.inventory.filterNotNull().count { (Food.ID_TO_FOOD[it.id]?.heal ?: 0) >= 12 } < 4)) return@withTimeoutOrNull false
         if (combat) combatPreparedFor = current.id
         bot.inventory.contains(id) && bot.inventory.contains(SPADE) && handler.widgets.clickCloseInterface()

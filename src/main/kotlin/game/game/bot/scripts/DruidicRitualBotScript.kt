@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
@@ -32,7 +33,7 @@ class DruidicRitualBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         private const val ATTEMPT_MS = 25 * 60_000L
         private const val RETRY_MS = 30 * 60_000L
         private val approachTimeout = 180.seconds
-        private val food = BossFood.Policy(minimumBiteHealing = 3, requiredHealing = 0)
+        private val food = BankFood.Budget(minimumBiteHealing = 3, requiredHealing = 0)
         private val sources = mapOf(
             2132 to Source(81, Position(2917, 3289)),
             2134 to Source(2723, Position(2925, 3256)),

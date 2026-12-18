@@ -120,14 +120,16 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                 val id = item.element
                 WeaponDefinition.ALL.get(id).orElse(null)?.type == Weapon.STAFF &&
                     EquipmentDefinition.ALL.get(id).orElse(null)?.meetsAllRequirements(bot) == true &&
-                    bestSpell(bot, id, spellbook, null, Int.MAX_VALUE, 1) { bot.itemTracker.count(it) } != null
+                    bestSpell(bot, id, spellbook, null, Int.MAX_VALUE, 1, { bot.itemTracker.count(it) }) != null
             }
         }
 
         private fun bestSpell(bot: Bot, weapon: Int, spellbook: Spellbook, requested: CombatSpell?,
-                              maximumHit: Int, minimumCasts: Int, available: ((Int) -> Int)?): CombatSpellDefinition? =
+                              maximumHit: Int, minimumCasts: Int, available: ((Int) -> Int)?,
+                              minimumHit: Int = 0,
+                              score: ((CombatSpellDefinition, Int) -> Double)? = null): CombatSpellDefinition? =
             CombatSpellDefinition.getSpells().values.filter { definition ->
-                definition.spellbook == spellbook && definition.level <= bot.magic.level && definition.maxHit <= maximumHit &&
+                definition.spellbook == spellbook && definition.level <= bot.magic.level && definition.maxHit in minimumHit..maximumHit &&
                     ((definition.spell.name.substringAfterLast('_') in setOf("STRIKE", "BOLT", "BLAST", "WAVE") &&
                         definition.spell.name.substringBefore('_') in setOf("WIND", "WATER", "EARTH", "FIRE")) ||
                         (definition.spellbook == Spellbook.ANCIENT && definition.maxHit > 0 &&
@@ -143,7 +145,8 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                     (available == null || runeCosts(definition, weapon).all { (id, amount) ->
                         available(id).toLong() >= amount.toLong() * minimumCasts
                     })
-            }.maxByOrNull { it.maxHit }
+            }.maxWithOrNull(compareBy<CombatSpellDefinition> { score?.invoke(it, weapon) ?: it.maxHit.toDouble() }
+                .thenBy { it.maxHit })
 
         /**
          * Selects usable owned gear without creating supplies or silently changing combat purpose.
@@ -159,7 +162,8 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                  maximumSpellHit: Int = Int.MAX_VALUE, requiredEquipment: Map<Int, Int> = emptyMap(),
                  requiredAmmo: Int? = null, allowedWeapons: Set<Int> = emptySet(),
                  spellbook: Spellbook = bot.spellbook, minimumCasts: Int = 1,
-                 requireRunes: Boolean = true, trainingSkill: Int? = null): CombatLoadout? {
+                 requireRunes: Boolean = true, trainingSkill: Int? = null, minimumSpellHit: Int = 0,
+                 magicScore: ((CombatSpellDefinition, Int) -> Double)? = null): CombatLoadout? {
             if (minimumCasts < 1) return null
             if (purpose !in setOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC)) return null
             if (bot.preferences.isSkiller) return null
@@ -174,7 +178,8 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                 if (carriedOnly) bot.inventory.computeAmountForId(id) else bot.itemTracker.count(id)
             }
             fun spellFor(weapon: Int): CombatSpellDefinition? = spellChoices.getOrPut(weapon) {
-                bestSpell(bot, weapon, spellbook, requested, maximumSpellHit, minimumCasts, availableRunes)
+                bestSpell(bot, weapon, spellbook, requested, maximumSpellHit, minimumCasts, availableRunes,
+                    minimumSpellHit, magicScore)
             }
             val preferredStaff = if (purpose == BotGearPurpose.MAGIC) {
                 val stock = bot.inventory.filterNotNull() + bot.equipment.filterNotNull() +
@@ -187,7 +192,8 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                             definition.meetsAllRequirements(bot) &&
                                 (Equipment.SHIELD !in requiredEquipment || !definition.isTwoHanded)
                         } == true && spellFor(id) != null
-                }.maxWithOrNull(compareBy<Int> { spellFor(it)!!.maxHit }
+                }.maxWithOrNull(compareBy<Int> { magicScore?.invoke(spellFor(it)!!, it) ?: spellFor(it)!!.maxHit.toDouble() }
+                    .thenBy { spellFor(it)!!.maxHit }
                     .thenBy { equipDef(it).getBonus(EquipmentBonus.MAGIC_ATTACK.index) })
             } else null
             val selected = BotGearSelector.find(bot, setOf(purpose)) reject@{ item ->

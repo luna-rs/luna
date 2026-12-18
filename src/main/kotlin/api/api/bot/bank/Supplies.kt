@@ -37,12 +37,12 @@ object Supplies {
         Supply.Food(fill, minimumHeal, required = required, whenNone = whenNone)
 
     /**
-     * Food for getting hurt, topped up to [share] of the space food can take (see [Supply.Food.spaceShare]).
+     * Food for getting hurt, topped up to [share] of the space food can take (see [BankFood.spaceShare]).
      *
      * @param required Whether the bot can't go on without it, as once it is hurt.
      */
     fun spareFood(bot: Bot, share: Double, required: Boolean): Supply =
-        Supply.Food(fill = Supply.Food.spaceShare(bot, share), required = required)
+        Supply.Food(fill = BankFood.spaceShare(bot, share), required = required)
 
     /**
      * One dose of any antipoison ([ANTIPOISONS]), topped up at each trip.

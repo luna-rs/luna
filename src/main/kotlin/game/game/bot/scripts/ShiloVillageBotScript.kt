@@ -3,6 +3,7 @@ package game.bot.scripts
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.combat.death.DeathHookHandler.deathItems
 import api.bot.script.BotScript
@@ -56,7 +57,7 @@ class ShiloVillageBotScript(bot: Bot, private val data: Data = Data()) : BotScri
     companion object {
         private const val ATTEMPT_MS = 45 * 60_000L
         private const val RETRY_MS = 30 * 60_000L
-        private val food = BossFood.Policy(minimumBiteHealing = 5, requiredHealing = 0)
+        private val food = BankFood.Budget(minimumBiteHealing = 5, requiredHealing = 0)
         private var Bot.shiloRetryAt by Attr.long().persist("shilo_village_bot_retry_at")
         private val lightSources = Quest.lights + Quest.UNLIT_TORCH
         private val berviriusEntranceOptions = listOf(Tombs.ENTER_BERVIRIUS)

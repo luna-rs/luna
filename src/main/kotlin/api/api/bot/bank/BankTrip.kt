@@ -6,6 +6,7 @@ import api.bot.script.BotScript.ActionSafety
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
 import engine.controllers.Controllers.inWilderness
+import engine.controllers.WildernessLocatableController
 import game.player.item.consume.food.Food
 import io.luna.game.model.Position
 import io.luna.game.model.mob.bot.Bot
@@ -21,6 +22,8 @@ import io.luna.game.model.mob.bot.Bot
  * - [Supply] is one thing it carries: how much it works with, how much a trip tops it up to and what to do when the
  *   bank has none. [Supplies] names the usual ones.
  * - [TripKit] is a script's list of them.
+ * - [BankFood] is the food it takes from its bank: which food counts, how much of it the bot carries and banks, and
+ *   the withdrawal. A kit's food ([Supply.Food]) and the scripts that bank by hand both take food through it.
  *
  * **Why does it go, and what does it do there?**
  * - [BankTrip], this class, in four parts:
@@ -364,6 +367,23 @@ class BankTrip(private val bot: Bot, private val script: Script) {
      * What the bot puts away and takes out at the bank.
      */
     private val inventory = BankInventory(bot, handler)
+
+    /**
+     * What the bot carries for its work before it has chosen a zone: the supplies its kit keeps at the bank and the
+     * entry items of the candidate zones, as [first] keeps them, and its coins, unless one of the zones is in the
+     * Wilderness, where a bot takes none along. The script's gear step, which comes before the first trip, leaves these
+     * in the inventory instead of putting them away for the trip to take out again, and makes no bank visit of its own
+     * for a bot that already wears its gear and carries nothing else
+     * ([engine.bot.gear.BotGearLocator.locateAndEquip]).
+     *
+     * @param zones The candidate zones.
+     */
+    fun carried(zones: List<SubZone>): Set<Int> {
+        val kept = script.kit()?.supplies.orEmpty().filter { it.kept }.flatMapTo(HashSet()) { it.ids }
+        zones.mapNotNullTo(kept) { it.entryItem }
+        if (zones.none { WildernessLocatableController.levelAt(it.inside) > 0 }) kept += TripKit.COINS
+        return kept
+    }
 
     /**
      * The first trip of a session, before the bot has chosen a zone to work in. It is made when the script asks for one

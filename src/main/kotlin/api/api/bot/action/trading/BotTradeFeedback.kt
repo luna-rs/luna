@@ -41,8 +41,8 @@ class BotTradeFeedback(private val bot: Bot, private val other: Player, private 
     /**
      * Sends the notice through ordinary white game chat for clients that lack the trade-notice suffix.
      */
-    internal fun sendWhite(text: String, revision: Long): Boolean = send(text, revision) {
-        PlayerTradeAdvertisementMessages.allowsTrade(bot, other) && BotDirectedNotices.white(bot, other, text)
+    internal fun sendWhite(text: String, revision: Long, red: List<String> = emptyList()): Boolean = send(text, revision) {
+        PlayerTradeAdvertisementMessages.allowsTrade(bot, other) && BotDirectedNotices.white(bot, other, text, red)
     }
 
     private fun send(text: String, revision: Long, deliver: () -> Boolean): Boolean {

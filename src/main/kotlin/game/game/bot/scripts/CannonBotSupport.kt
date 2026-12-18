@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFood
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -260,7 +261,7 @@ object CannonBotSupport {
             if (bot.emotions.isNervousAboutHp) {
                 if (!handler.inventory.eatAnyFood()) {
                     if (!handler.banking.travelToBankDepositAll()) return@withTimeoutOrNull false
-                    handler.banking.withdrawAnyFood(amount = 8)
+                    BankFood.take(bot, 8)
                 }
                 return@withTimeoutOrNull false
             }

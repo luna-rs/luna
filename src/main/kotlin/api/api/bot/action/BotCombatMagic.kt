@@ -147,6 +147,7 @@ internal class BotCombatMagic(private val bot: Bot, private val handler: BotActi
     private fun castable(spell: CombatSpellDefinition, target: Mob): Boolean =
         spell.spellbook == bot.spellbook && BotCombatActionHandler.canUseSpellbook(bot, spell.spellbook) &&
             bot.magic.level >= spell.level &&
+            (target !is Player || spell.maxHit <= 0 || spell.maxHit >= MagicSpellPolicy.pkMinimumHit(bot.magic.level)) &&
             (spell.spell != CombatSpell.CRUMBLE_UNDEAD || CrumbleUndead.eligibleTarget(target)) &&
             (spell.spell != CombatSpell.IBAN_BLAST || IbanStaff.remaining(bot) >= if (target is Player) 2 else 1) &&
             supportedOrUtility(spell.spell) &&

@@ -15,8 +15,9 @@ import io.luna.game.model.mob.bot.Bot
  * Dragon's poison and the Kalphite Queen's supplies ([fixed]), an antipoison for a poisonous task or camp
  * ([antipoison]), the weapon and ranged ammunition it fights with ([weapon], [ammunition]), or the whole outfit of a
  * Chaos Elemental trip ([chaosGear]), and the runes of its spell ([runes]). The trip kit tops these up after
- * [NpcCombatScript.beforeKitTopUp] and before [NpcCombatScript.onBankOpen], which still takes food, the antifire and
- * the spare runes of other spells.
+ * [NpcCombatScript.beforeKitTopUp] and before [NpcCombatScript.onBankOpen], which still takes the antifire and the
+ * spare runes of other spells. The food of an ordinary trip is on the kit too ([food]), so the bot keeps it at the
+ * bank; the hook tops it up, and takes the food of a boss trip or Mort'ton its own way.
  *
  * How bot banking fits together: see [api.bot.bank.BankTrip].
  *
@@ -33,6 +34,16 @@ internal object BotCombatKit {
      * Casts of the selected spell carried out of the bank.
      */
     const val RUNE_CASTS = 500
+
+    /**
+     * Pieces of strong food a camp that needs it is fought with.
+     */
+    const val STRONG_FOOD = 20
+
+    /**
+     * The least a piece of strong food heals.
+     */
+    const val STRONG_FOOD_HEAL = 16
 
     /**
      * The anti-dragon shield.
@@ -107,6 +118,20 @@ internal object BotCombatKit {
      * where it fights ([WhenNone.Retreat]).
      */
     fun ammunition(id: Int): Supply = Supplies.item(id, fill = AMMO_STOCK, whenNone = WhenNone.Retreat(want = 1000))
+
+    /**
+     * The food of an ordinary trip, which the bot keeps at the bank instead of putting it away and taking it out
+     * again. The bank hook tops it up itself ([NpcCombatScript.onBankOpen]), after the antifire and the spare runes
+     * have had their room, and decides there whether the bot can fight without it.
+     *
+     * @param strong Whether a camp of the trip needs strong food: [STRONG_FOOD] pieces that heal [STRONG_FOOD_HEAL] or
+     * more each, without which the bot doesn't go.
+     * @param pieces How many pieces of any food the bot takes otherwise.
+     */
+    fun food(strong: Boolean, pieces: Int): Supply =
+        if (strong) Supply.Food(fill = STRONG_FOOD, minimumHeal = STRONG_FOOD_HEAL, least = STRONG_FOOD,
+            required = false, whenNone = WhenNone.Stop, mode = Supply.Mode.CARRIED)
+        else Supply.Food(fill = pieces, required = false, whenNone = WhenNone.Stop, mode = Supply.Mode.CARRIED)
 
     /**
      * The runes of the selected spell, in the inventory: one cast at least, topped up to [RUNE_CASTS] casts. With less
