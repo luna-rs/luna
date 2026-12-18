@@ -1,8 +1,10 @@
 package api.bot.bank
 
 import api.bot.script.BotScript.ActionSafety
+import game.player.Sound
 import game.player.item.consume.food.Food
 import io.luna.game.model.item.Item
+import io.luna.game.model.item.ItemContainer
 import io.luna.game.model.mob.bot.Bot
 import java.util.concurrent.ConcurrentHashMap
 
@@ -11,15 +13,23 @@ import java.util.concurrent.ConcurrentHashMap
  * withdrawal itself. Every bot that banks for food takes it here, whether a kit tops it up ([Supply.Food]) or a script
  * that banks by hand asks for it ([take]).
  *
- * Food is asked for in pieces: so many pieces, each healing at least so much. How many pieces a piece of work needs is
- * that work's to say. Eating, and getting food when the bank has none, are not banking
+ * Food is asked for in one of two ways. In pieces: so many pieces, each healing at least so much ([take]). Or by
+ * healing: enough to heal so much in all, in bites that each heal at least so much ([takeHealing]), which counts a
+ * half-eaten pie for the one bite left in it and packs the food that heals most first. How much a piece of work needs
+ * is that work's to say. Eating, and getting food when the bank has none, are not banking
  * ([api.bot.action.food.BotFood]).
  *
  * How bot banking fits together: see [BankTrip].
  *
  * @author TheLining
+ * @author lare96
  */
 object BankFood {
+
+    /**
+     * The most inventory slots that food counted by healing takes up.
+     */
+    const val HEALING_SLOTS = 20
 
     /**
      * The food ids for each minimum heal asked for so far. The food table never changes, and kits are built often.
@@ -87,5 +97,127 @@ object BankFood {
             remaining -= bot.inventory.computeAmountForId(id) - before
         }
         return pieces - remaining
+    }
+
+    // By healing.
+
+    /**
+     * What is left to eat of one item.
+     *
+     * @property food The food it is.
+     * @property biteHealing What one bite heals.
+     * @property remainingBites How many bites are left in it.
+     * @property healing What all its bites heal together.
+     * @property delay The delay between bites.
+     */
+    data class Portion(val food: Food, val biteHealing: Int, val remainingBites: Int, val healing: Int, val delay: Int)
+
+    /**
+     * @return What is left to eat of the item [id], following the food's own chain of portions, or `null` for what
+     * isn't food to count by healing: drinks, notes and empty dishes.
+     */
+    fun portion(id: Int): Portion? {
+        val food = Food.ID_TO_FOOD[id] ?: return null
+        if (food.heal <= 0 || food.sound == Sound.LIQUID) return null
+        var current: Int? = id
+        var bites = 0
+        while (current != null && bites < 4) {
+            if (Food.ID_TO_FOOD[current] !== food) return null
+            bites++
+            current = food.getNextId(current)
+        }
+        if (current != null) return null
+        return Portion(food, food.heal, bites, food.heal * bites, food.delay)
+    }
+
+    /**
+     * @return How many of each food the [containers] hold, counting only what is really there.
+     */
+    fun stock(vararg containers: ItemContainer): Map<Int, Int> {
+        val result = HashMap<Int, Int>()
+        for (container in containers) for (item in container) {
+            if (item == null || item.amount <= 0 || portion(item.id) == null) continue
+            result[item.id] = ((result[item.id] ?: 0).toLong() + item.amount)
+                .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+        return result
+    }
+
+    /**
+     * Chooses what to take from [stock] to heal [healing] in all with bites of at least [minimumBite]: the food that
+     * heals most a piece first, then the stronger bite, then the lower id. It never changes [stock].
+     *
+     * @param slots The inventory slots the food may take, never more than [HEALING_SLOTS].
+     * @return What to take, or `null` when [stock] can't heal that much in those slots.
+     */
+    fun plan(stock: Map<Int, Int>, healing: Int, minimumBite: Int, slots: Int = HEALING_SLOTS): List<Item>? {
+        if (healing <= 0) return emptyList()
+        var remainingSlots = slots.coerceIn(0, HEALING_SLOTS)
+        val candidates = suitable(stock, minimumBite)
+        val result = ArrayList<Item>()
+        var planned = 0L
+        for ((id, available, portion) in candidates) {
+            val needed = ((healing.toLong() - planned + portion.healing - 1) / portion.healing)
+                .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val count = minOf(available, remainingSlots, needed)
+            if (count <= 0) continue
+            result += Item(id, count)
+            planned += portion.healing.toLong() * count
+            remainingSlots -= count
+            if (planned >= healing) return result
+        }
+        return null
+    }
+
+    /**
+     * @return The most healing [stock] can give in [HEALING_SLOTS] slots with bites of at least [minimumBite].
+     */
+    fun availableHealing(stock: Map<Int, Int>, minimumBite: Int): Int {
+        var slots = HEALING_SLOTS
+        var healing = 0
+        for ((_, amount, portion) in suitable(stock, minimumBite)) {
+            val packed = minOf(slots, amount)
+            healing += packed * portion.healing
+            slots -= packed
+            if (slots == 0) break
+        }
+        return healing
+    }
+
+    private fun suitable(stock: Map<Int, Int>, minimumBite: Int) = stock.entries.mapNotNull { (id, amount) ->
+        if (amount <= 0) null else portion(id)?.takeIf { it.biteHealing >= minimumBite }?.let { Triple(id, amount, it) }
+    }.sortedWith(compareByDescending<Triple<Int, Int, Portion>> { it.third.healing }
+        .thenByDescending { it.third.biteHealing }.thenBy { it.first })
+
+    /**
+     * @return How much the food the bot carries heals, counting only bites of at least [minimumBite].
+     */
+    fun carriedHealing(bot: Bot, minimumBite: Int): Int =
+        stock(bot.inventory).entries.sumOf { (id, amount) ->
+            val portion = portion(id)!!
+            if (portion.biteHealing >= minimumBite) portion.healing.toLong() * amount else 0L
+        }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+    /**
+     * Takes from the open bank the food the bot is missing to carry [healing] in all, in bites of at least
+     * [minimumBite] ([plan]). A withdrawal that falls short ends it, and the bot keeps what arrived.
+     *
+     * @return Whether the bot now carries that much healing.
+     */
+    suspend fun takeHealing(bot: Bot, healing: Int, minimumBite: Int): Boolean {
+        val carried = carriedHealing(bot, minimumBite)
+        if (carried >= healing) return true
+        if (!bot.bank.isOpen) return false
+        val carriedSlots = stock(bot.inventory).entries.sumOf { (id, amount) ->
+            if (portion(id)!!.biteHealing >= minimumBite) amount.coerceAtMost(28) else 0
+        }
+        val freeSlots = minOf(HEALING_SLOTS - carriedSlots, bot.inventory.computeRemainingSize()).coerceAtLeast(0)
+        val plan = plan(stock(bot.bank), healing - carried, minimumBite, freeSlots) ?: return false
+        for (item in plan) {
+            val before = bot.inventory.computeAmountForId(item.id)
+            if (!bot.actionHandler.banking.withdraw(item) ||
+                bot.inventory.computeAmountForId(item.id) - before < item.amount) return false
+        }
+        return carriedHealing(bot, minimumBite) >= healing
     }
 }
