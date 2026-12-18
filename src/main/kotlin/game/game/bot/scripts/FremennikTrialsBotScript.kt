@@ -702,7 +702,7 @@ class FremennikTrialsBotScript(bot: Bot, private val data: TrialsData = TrialsDa
     }
 
     private suspend fun withdraw(id: Int, amount: Int = 1): Boolean =
-        BankFetch.fetch(bot, allowed = ::live) { more(id, amount) }.fetched
+        BankFetch.fetch(bot, allowed = ::live) { more(id, amount, least = 1) }.fetched
 
     private fun live(): Boolean = bot.state == EntityState.ACTIVE && bot.isAlive
 }
