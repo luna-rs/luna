@@ -4,6 +4,7 @@ import api.predef.*
 import api.predef.ext.canUseWantedItem
 import api.predef.ext.totalItemAmount
 
+import engine.bot.gear.BotCombatGearScore
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
@@ -197,7 +198,12 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                     .thenBy { spellFor(it)!!.maxHit }
                     .thenBy { equipDef(it).getBonus(EquipmentBonus.MAGIC_ATTACK.index) })
             } else null
-            val selected = BotGearSelector.find(bot, setOf(purpose)) reject@{ item ->
+            val selected = BotGearSelector.find(bot, setOf(purpose), scoreOverride = { item ->
+                if (item.index == Equipment.WEAPON && purpose != BotGearPurpose.MAGIC)
+                    BotCombatGearScore.weapon(bot, item.id, purpose, trainingSkill,
+                        if (purpose == BotGearPurpose.RANGED) ammunition(bot, item.id, carriedOnly, requiredAmmo) else null)
+                else BotEquipmentPreferences.score(bot, item, purpose)
+            }) reject@{ item ->
                 if (carriedOnly && carried(bot, item.id) == 0) true
                 else if (requiredEquipment[item.index]?.let { it != item.id } == true) true
                 else if (item.index != Equipment.WEAPON) false else {
@@ -216,7 +222,7 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                         }
                         BotGearPurpose.MAGIC -> type != Weapon.STAFF || spellFor(item.id) == null ||
                             preferredStaff != null && item.id != preferredStaff
-                        else -> type in bows || type in thrown
+                        else -> type in bows || type in thrown || type in setOf(Weapon.UNARMED, Weapon.PICKAXE, Weapon.SICKLE)
                     }
                 }
             }

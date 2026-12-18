@@ -494,8 +494,8 @@ object BotTradeIntentions {
             val best = BotGearSelector.ALL_GEAR.value[candidate.index].asSequence().filter {
                 ItemDefinition.ALL.get(it.id).isPresent && bot.totalItemAmount(it.id) > 0 &&
                     bot.canUseWantedItem(it.id) && BotEquipmentPreferences.supports(it, setOf(purpose))
-            }.maxOfOrNull { it.calculateScore() }
-            best == null || candidate.calculateScore() >= best
+            }.maxOfOrNull { BotEquipmentPreferences.score(bot, it, purpose) }
+            best == null || BotEquipmentPreferences.score(bot, candidate, purpose) >= best
         }
     }
 

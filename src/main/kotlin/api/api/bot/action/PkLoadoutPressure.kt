@@ -1,5 +1,6 @@
 package api.bot.action
 
+import engine.bot.gear.BotCombatGearScore
 import engine.bot.gear.BotGearPurpose
 import game.combat.BarrowsEquipmentSet
 import game.item.degradable.DegradableEquipmentHandler.CRYSTAL_ITEMS_CHARGES
@@ -7,15 +8,12 @@ import game.item.degradable.DegradableEquipmentHandler.charges
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.CombatStyleDefinition
 import io.luna.game.model.def.EquipmentDefinition
-import io.luna.game.model.def.WeaponDefinition
-import io.luna.game.model.def.WeaponTypeDefinition
 import io.luna.game.model.item.DynamicItem
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Equipment.EquipmentBonus
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PrayerIcon
-import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.combat.AmmoType
@@ -40,10 +38,8 @@ internal data class PkLoadoutPressure(
 /**
  * Resolves the physical stance that the switcher applies for the chosen discipline.
  */
-internal fun pkPhysicalStyle(bot: Bot, purpose: BotGearPurpose, weapon: WeaponTypeDefinition): CombatStyleDefinition? =
-    BotCombatActionHandler.allowedStyles(bot, weapon.styles).firstOrNull {
-        Skill.MAGIC !in it.exp && (Skill.RANGED in it.exp) == (purpose == BotGearPurpose.RANGED)
-    }
+internal fun pkPhysicalStyle(bot: Bot, purpose: BotGearPurpose, weapon: Int, ammo: Int? = null): CombatStyleDefinition? =
+    BotCombatGearScore.bestStyle(bot, weapon, purpose, ammo)
 
 /**
  * Estimates direct damage without applying a switch, spending supplies, or rolling RNG. The prospective outfit
@@ -79,9 +75,8 @@ internal fun pkLoadoutPressure(bot: Bot, target: Player, purpose: BotGearPurpose
 
     val ranged = purpose == BotGearPurpose.RANGED
     if (!ranged && purpose != BotGearPurpose.MELEE) return null
-    val style = if (current) bot.combat.weapon.styleDef else WeaponDefinition.ALL.get(weapon).orElse(null)?.let {
-        pkPhysicalStyle(bot, purpose, it.typeDef)
-    }
+    val style = if (current) bot.combat.weapon.styleDef else
+        pkPhysicalStyle(bot, purpose, weapon, loadout.gear[Equipment.AMMUNITION])
     if (style == null || style.speed < 1 || style.range < 1 || (style.range > 2) != ranged) return null
     val type = if (ranged) CombatDamageType.RANGED else CombatDamageType.MELEE
     val accuracyBonus = if (ranged) EquipmentBonus.RANGED_ATTACK else style.bonus

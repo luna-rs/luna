@@ -46,6 +46,7 @@ import com.google.common.collect.SetMultimap
 import com.google.gson.JsonObject
 import engine.bot.coordinator.CombatCoordinator
 import engine.bot.gear.BotGearLocator
+import engine.bot.gear.BotCombatGearScore
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
@@ -2266,15 +2267,22 @@ open class NpcCombatScript(bot: Bot,
     }
 
     private fun selectCombatStyle(styles: List<CombatStyleDefinition>): CombatStyleDefinition {
+        val weaponId = bot.equipment.weapon?.id
+        val ammoId = bot.equipment[Equipment.AMMUNITION]?.id
         trainingStyleSkill?.let { skill ->
-            styles.firstOrNull { it.exp.size == 1 && skill in it.exp }?.let { return it }
+            val focused = styles.filter { it.exp.size == 1 && skill in it.exp }
+            if (focused.isNotEmpty()) {
+                return weaponId?.let { BotCombatGearScore.bestStyle(bot, it, purpose, ammoId, focused) }
+                    ?: focused.first()
+            }
         }
         if (queenTrip) {
             val weapon = bot.equipment.weapon?.id?.let(::equipDef)
             return styles.maxBy { weapon?.getBonus(it.bonus.index) ?: 0 }
         }
         if (purpose == BotGearPurpose.RANGED) {
-            return styles.firstOrNull { Skill.RANGED in it.exp } ?: styles.first()
+            return weaponId?.let { BotCombatGearScore.bestStyle(bot, it, purpose, ammoId, styles) }
+                ?: styles.first()
         }
 
         fun getDefaultStyle(): CombatStyleDefinition {

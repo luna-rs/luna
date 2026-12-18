@@ -286,6 +286,7 @@ object BotGearSelector {
     fun find(
         bot: Bot,
         purposes: Set<BotGearPurpose>,
+        scoreOverride: ((BotGearItem) -> Int)? = null,
         excluding: (BotGearItem) -> Boolean = { false }
     ): BotGearSelectorFill {
         require(purposes.isNotEmpty()) { "Must have at least one purpose." }
@@ -355,7 +356,7 @@ object BotGearSelector {
         for (index in equipment.indices) {
             val items = selection[index]
             // A coordinated outfit cannot bypass the same progression checks used for individual favourites.
-            equipment[index] = BotEquipmentPreferences.select(bot, items, purposes, equipment[index])?.id
+            equipment[index] = BotEquipmentPreferences.select(bot, items, purposes, equipment[index], scoreOverride)?.id
         }
         val keepSetHead = equipment[HEAD] in completeSet && completeSet.all { it in equipment }
         if (BotGearPurpose.SHOW_OFF in purposes && !keepSetHead) {

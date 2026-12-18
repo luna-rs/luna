@@ -39,7 +39,6 @@ class BotGearUnlocks internal constructor(gear: Collection<BotGearItem>) {
      */
     private class Candidate(val gear: BotGearItem) {
         val requirements = gear.def.value.requirements
-        val score = gear.calculateScore()
         val purposes = gear.purposes.filterTo(HashSet()) {
             // The gear registry assigns MELEE to every equipment definition as a fallback. An explicit ranged or
             // magic requirement identifies that style even when the fallback metadata is also present.
@@ -99,13 +98,19 @@ class BotGearUnlocks internal constructor(gear: Collection<BotGearItem>) {
         val ownedIds = owned.mapTo(HashSet()) { it.gear.id }
         val wanted = LinkedHashSet<Int>()
         for (purpose in purposes) {
-            val candidates = eligible.filter { purpose in it.purposes }.groupBy { it.gear.index }
+            val candidates = eligible.filter { purpose in it.purposes &&
+                BotEquipmentPreferences.supports(it.gear, setOf(purpose)) }.groupBy { it.gear.index }
             for ((slot, alternatives) in candidates) {
-                val best = alternatives.sortedWith(compareByDescending<Candidate> { it.score }.thenBy { it.gear.id }).first()
+                val best = alternatives.sortedWith(compareByDescending<Candidate> {
+                    BotEquipmentPreferences.score(bot, it.gear, purpose)
+                }.thenBy { it.gear.id }).first()
+                val bestScore = BotEquipmentPreferences.score(bot, best.gear, purpose)
+                if (bestScore <= 0) continue
                 if (best.gear.id in ownedIds) continue
-                val ownedScore = owned.asSequence().filter { it.gear.index == slot && purpose in it.purposes }
-                    .maxOfOrNull { it.score }
-                if (ownedScore == null || best.score > ownedScore) wanted += best.gear.id
+                val ownedScore = owned.asSequence().filter { it.gear.index == slot && purpose in it.purposes &&
+                    BotEquipmentPreferences.supports(it.gear, setOf(purpose)) }
+                    .maxOfOrNull { BotEquipmentPreferences.score(bot, it.gear, purpose) }
+                if (ownedScore == null || bestScore > ownedScore) wanted += best.gear.id
             }
         }
         return wanted

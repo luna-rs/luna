@@ -1,6 +1,7 @@
 package api.bot.action
 
 import api.combat.death.PlayerDeathItems
+import engine.bot.gear.BotCombatGearScore
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
 import engine.bot.gear.BotEquipmentPreferences
@@ -151,7 +152,7 @@ internal class PkLoadoutSelection(private val bot: Bot) {
                     (id in AmmoDefinition.NO_AMMO_WEAPONS || ammunition(id) != null) &&
                     BotCombatActionHandler.allowedStyles(bot, definition.typeDef.styles).isNotEmpty()
                 else -> definition.type !in BOWS && definition.type !in CombatLoadout.thrown &&
-                    definition.type != Weapon.UNARMED &&
+                    definition.type !in setOf(Weapon.UNARMED, Weapon.PICKAXE, Weapon.SICKLE) &&
                     BotCombatActionHandler.allowedStyles(bot, definition.typeDef.styles).any { style ->
                         style.exp.none { it == Skill.RANGED || it == Skill.MAGIC }
                     }
@@ -186,8 +187,8 @@ internal class PkLoadoutSelection(private val bot: Bot) {
             if (purpose == BotGearPurpose.MAGIC) spellFor(it.id())?.maxHit ?: 0 else 0
         }.thenBy {
             when (purpose) {
-                BotGearPurpose.MELEE -> bonus(it.id(), EquipmentBonus.STRENGTH)
-                BotGearPurpose.RANGED -> bonus(it.id(), EquipmentBonus.RANGED_ATTACK)
+                BotGearPurpose.MELEE -> BotCombatGearScore.weapon(bot, it.id(), purpose)
+                BotGearPurpose.RANGED -> BotCombatGearScore.weapon(bot, it.id(), purpose, ammo = ammunition(it.id()))
                 else -> bonus(it.id(), EquipmentBonus.MAGIC_ATTACK)
             }
         }.thenBy { if (it.type == Weapon.SHORTBOW) 1 else 0 }
