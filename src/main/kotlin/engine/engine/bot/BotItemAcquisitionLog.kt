@@ -5,6 +5,9 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.isRealBot
 import com.google.common.cache.CacheBuilder
+import com.google.common.collect.EvictingQueue
+import com.google.common.collect.ImmutableList
+import com.google.common.collect.Queues
 import engine.trade.ConfirmTradeInterface
 import game.content.treasureTrails.TrailRewards
 import game.content.treasureTrails.TrailTier
@@ -23,13 +26,16 @@ import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.interact.InteractionAction
 import io.luna.util.logging.LoggingSettings.FileOutputType
 import org.apache.logging.log4j.LogManager
+import java.time.Instant
 import java.util.BitSet
+import java.util.Queue
 
 /**
  * Observes notable item gains without changing the functions that award or transfer items.
  * Equipment, rare clue rewards and items worth at least 10,000 intrinsic GP are included.
  * The synchronous callback captures the actual awarding call site; available interaction details
  * supplement it. A pickup without retained origin information is explicitly marked unknown.
+ * The last [RECENT_CAPACITY] gains of each bot are kept in memory, whether or not the acquisition file is enabled.
  *
  * @author lare96
  */
@@ -39,7 +45,12 @@ class BotItemAcquisitionLog private constructor(private val bot: Bot) : ItemCont
         private const val TRADE = 2
         private const val PICKUP = 3
         private const val SHOP = 4
-        private var Bot.acquisitionLogAttached by Attr.boolean { false }
+
+        /**
+         * The most gains kept in memory for one bot.
+         */
+        const val RECENT_CAPACITY = 50
+        private var Bot.acquisitionLog by Attr.nullableObj(BotItemAcquisitionLog::class)
         private val walker = StackWalker.getInstance()
         private val logger = LogManager.getLogger(BotItemAcquisitionLog::class.java)
         private val acquisitionLogger = FileOutputType.ITEM_ACQUISITION.logger
@@ -56,17 +67,37 @@ class BotItemAcquisitionLog private constructor(private val bot: Bot) : ItemCont
          * Registers one observer after login while preserving every existing container listener.
          */
         fun attach(player: Player) {
-            if (!player.isRealBot() || player.isEventBot || player.acquisitionLogAttached) return
+            if (!player.isRealBot() || player.isEventBot || player.acquisitionLog != null) return
             val observer = BotItemAcquisitionLog(player)
             player.inventory.addListener(observer)
             player.bank.addListener(observer)
             player.equipment.addListener(observer)
-            player.acquisitionLogAttached = true
+            player.acquisitionLog = observer
         }
+
+        /**
+         * Copies the bot's most recent notable gains, oldest first. Empty for a bot that is not observed. Game thread
+         * only.
+         */
+        fun recent(bot: Bot): List<Acquisition> = bot.acquisitionLog?.let { ImmutableList.copyOf(it.recent) } ?: emptyList()
 
         private fun field(value: String) = value.replace("\\", "\\\\").replace("\"", "\\\"")
             .replace('\r', ' ').replace('\n', ' ').replace('\t', ' ')
     }
+
+    /**
+     * One notable item gain.
+     *
+     * @property itemId The item's id as it arrived, so a noted item keeps its noted id.
+     * @property source Where it came from, in the words of the acquisition file, such as `TRADE partner=bob`.
+     * @author cbartram
+     */
+    data class Acquisition(val timestamp: Instant, val itemId: Int, val amount: Int, val source: String)
+
+    /**
+     * The most recent gains. Drops the oldest when full, and is safe to use from any thread.
+     */
+    private val recent: Queue<Acquisition> = Queues.synchronizedQueue(EvictingQueue.create(RECENT_CAPACITY))
 
     override fun onSingleUpdate(index: Int, items: ItemContainer, oldItem: Item?, newItem: Item?) {
         observe(items, oldItem, newItem)
@@ -85,7 +116,6 @@ class BotItemAcquisitionLog private constructor(private val bot: Bot) : ItemCont
         val gained = item.amount - if (old?.id == item.id) old.amount else 0
         if (gained <= 0 || item.id == 995) return
         try {
-            if (!acquisitionLogger.isEnabled(acquisitionLevel)) return
             val definition = item.itemDef
             val base = definition.unnotedId.orElse(item.id)
             if (definition.value < 10_000 && !clueRares[base] && EquipmentDefinition.ALL.get(base).isEmpty) return
@@ -103,6 +133,8 @@ class BotItemAcquisitionLog private constructor(private val bot: Bot) : ItemCont
                 }
                 else -> origin.caller.source
             }
+            recent.add(Acquisition(Instant.now(), item.id, gained, source))
+            if (!acquisitionLogger.isEnabled(acquisitionLevel)) return
             val destination = when (items) { bot.inventory -> "inventory"; bot.bank -> "bank"; else -> "equipment" }
             val tile = bot.position
             acquisitionLogger.log(acquisitionLevel,

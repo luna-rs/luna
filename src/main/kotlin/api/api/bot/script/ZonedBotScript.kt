@@ -256,6 +256,12 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         }
 
     /**
+     * The zone this script works in, for code that only observes it. `null` while it is paused, travelling to its first
+     * zone or choosing one.
+     */
+    val workingZone: SubZone? get() = activeZone
+
+    /**
      * When the bot started its current stretch of work in [activeZone], or `0` while it isn't working there.
      */
     private var workingSince = 0L

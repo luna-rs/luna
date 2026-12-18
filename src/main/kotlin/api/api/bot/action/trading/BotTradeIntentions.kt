@@ -21,6 +21,7 @@ import game.player.item.consume.potion.Potion
 import game.player.item.consume.potion.PotionFamily
 import game.skill.smithing.BarType
 import game.skill.smithing.Smithing.DRAGON_SQUARE_SHIELD
+import com.google.common.collect.ImmutableList
 import com.google.common.collect.ImmutableSet
 import engine.bot.gear.BotEquipmentPreferences
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
@@ -161,6 +162,44 @@ object BotTradeIntentions {
     private data class ToolUpgradePlan(val expires: Long, val satisfying: List<Int>, val fallback: Int?)
 
     private val toolUpgrades = Attr.map<Int, ToolUpgradePlan>()
+
+    /**
+     * A copy of one activity's supply plan, for code that only observes the bot.
+     *
+     * @property minimum The least the activity needs to start, as total ownership.
+     * @property target The stock the bot wants, as total ownership.
+     * @property expires When the bot drops the plan, in milliseconds since the epoch.
+     * @author cbartram
+     */
+    data class RecordedSupplyPlan(val itemId: Int, val minimum: Int, val target: Int, val expires: Long)
+
+    /**
+     * A copy of one tool upgrade plan, for code that only observes the bot.
+     *
+     * @property itemId The tool the bot wants one of.
+     * @property satisfying The tools that make the purchase unnecessary, best first and ending with [itemId].
+     * @property fallback The owned tool the bot keeps until then, if any.
+     * @property expires When the bot drops the plan, in milliseconds since the epoch.
+     * @author cbartram
+     */
+    data class RecordedToolUpgrade(val itemId: Int, val satisfying: List<Int>, val fallback: Int?, val expires: Long)
+
+    /**
+     * Copies the bot's unexpired activity supply plans, ordered by item id. Nothing is changed or removed. Game thread
+     * only.
+     */
+    fun recordedSupplyPlans(bot: Bot, now: Long = System.currentTimeMillis()): List<RecordedSupplyPlan> =
+        ImmutableList.copyOf(bot.attributes()[plans.attr].entries.filter { it.value.expires > now }
+            .map { (id, plan) -> RecordedSupplyPlan(id, plan.minimum, plan.target, plan.expires) }
+            .sortedBy { it.itemId })
+
+    /**
+     * Copies the bot's unexpired tool upgrade plans, ordered by item id. Nothing is changed or removed. Game thread only.
+     */
+    fun recordedToolUpgrades(bot: Bot, now: Long = System.currentTimeMillis()): List<RecordedToolUpgrade> =
+        ImmutableList.copyOf(bot.attributes()[toolUpgrades.attr].entries.filter { it.value.expires > now }
+            .map { (id, plan) -> RecordedToolUpgrade(id, ImmutableList.copyOf(plan.satisfying), plan.fallback, plan.expires) }
+            .sortedBy { it.itemId })
 
     /**
      * Replaces this tool family's upgrade request without removing independent activity supplies.

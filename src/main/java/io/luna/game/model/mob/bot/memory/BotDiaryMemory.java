@@ -15,6 +15,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
@@ -70,6 +71,17 @@ public final class BotDiaryMemory implements BotMemoryPart {
         public Closed(String activity, int skill, boolean started, double wealth, boolean jobSelected) {
             this(activity, skill, started, wealth, jobSelected, 0L);
         }
+    }
+
+    /**
+     * The session a bot is in, as it was when it was read.
+     *
+     * @param activity The name of the activity the bot chose.
+     * @param skill The skill it is about, or {@link #NO_SKILL}.
+     * @param startedAt When it began, in the bot's time online in milliseconds.
+     * @param elapsedMillis How much time the bot has spent online since it began.
+     */
+    public record Current(String activity, int skill, long startedAt, long elapsedMillis) {
     }
 
     /**
@@ -466,6 +478,19 @@ public final class BotDiaryMemory implements BotMemoryPart {
      */
     public boolean isOpen() {
         return open != null;
+    }
+
+    /**
+     * Copies the open session. Game thread only.
+     *
+     * @return The session the bot is in, or empty between sessions.
+     */
+    public Optional<Current> current() {
+        if (open == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new Current(open.activity, open.skill, open.startedAt,
+                Math.max(0, memory.now() - open.startedAt)));
     }
 
     /**

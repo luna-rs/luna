@@ -1,5 +1,7 @@
 package io.luna.game.model.mob.bot;
 
+import com.google.common.collect.EvictingQueue;
+import com.google.common.collect.Queues;
 import io.luna.game.model.mob.Player;
 import io.luna.util.logging.LoggingSettings.FileOutputType;
 import org.apache.logging.log4j.LogManager;
@@ -10,6 +12,7 @@ import java.nio.file.Paths;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -132,35 +135,17 @@ public final class BotLogManager {
 
     /**
      * Represents a single timestamped bot log entry.
+     *
+     * @param timestamp The time the log entry was created.
+     * @param text The raw log message text.
      */
-    private static final class BotLogEntry {
+    public record BotLogEntry(Instant timestamp, String text) {
 
         /**
          * Formats log timestamps using UTC so bot logs are consistent across server environments.
          */
         private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("MMM d, hh:mm:ss a")
                 .withZone(ZoneId.of("UTC"));
-
-        /**
-         * The time this log entry was created.
-         */
-        private final Instant timestamp;
-
-        /**
-         * The raw text recorded for this log entry.
-         */
-        private final String text;
-
-        /**
-         * Creates a new timestamped log entry.
-         *
-         * @param timestamp The time the log entry was created.
-         * @param text The raw log message text.
-         */
-        public BotLogEntry(Instant timestamp, String text) {
-            this.timestamp = timestamp;
-            this.text = text;
-        }
 
         /**
          * Formats this log entry for persistent file output.
@@ -183,6 +168,17 @@ public final class BotLogManager {
     }
 
     /**
+     * Represents a single timestamped message sent by the bot.
+     *
+     * @param timestamp The time the message was sent.
+     * @param type The channel through which the bot sent the message.
+     * @param text The text sent by the bot.
+     * @param recipient The username a directed message was sent to, or {@code null} for public chat.
+     */
+    public record BotMessage(Instant timestamp, CommunicationType type, String text, String recipient) {
+    }
+
+    /**
      * Logger used for reporting internal {@code BotLogManager} errors.
      */
     private static final Logger logger = LogManager.getLogger();
@@ -198,6 +194,11 @@ public final class BotLogManager {
     private static final int BUFFER_CAPACITY = 100;
 
     /**
+     * The maximum number of recently sent messages retained in memory.
+     */
+    private static final int MESSAGE_CAPACITY = 50;
+
+    /**
      * Writes this bot's persistent log output, in the order it was requested.
      */
     private final BotLogFileWriter fileWriter;
@@ -206,6 +207,11 @@ public final class BotLogManager {
      * The bounded queue containing the bot's most recent log entries.
      */
     private final Queue<BotLogEntry> buffer;
+
+    /**
+     * The bot's most recently sent messages. Drops the oldest when full, and is safe to use from any thread.
+     */
+    private final Queue<BotMessage> messages = Queues.synchronizedQueue(EvictingQueue.create(MESSAGE_CAPACITY));
 
     /**
      * The bot that owns this log manager.
@@ -235,13 +241,15 @@ public final class BotLogManager {
     }
 
     /**
-     * Records a sent message in the opt-in bot communication file.
+     * Records a sent message in memory, and in the opt-in bot communication file when that is enabled.
      *
      * @param type The channel through which the bot sent the message.
      * @param text The text sent by the bot.
      * @param recipient The recipient of a directed message, or null for public chat.
      */
     public void logCommunication(CommunicationType type, String text, Player recipient) {
+        messages.add(new BotMessage(Instant.now(), type, text, recipient == null ? null : recipient.getUsername()));
+
         var level = FileOutputType.BOT_COMMUNICATION.getLevel();
         if (level == null || !communicationLogger.isEnabled(level)) return;
 
@@ -276,6 +284,25 @@ public final class BotLogManager {
         if (streamType.isFileStream()) {
             fileWriter.append(entry.getFormattedMessage());
         }
+    }
+
+    /**
+     * Copies the in-memory log buffer. Safe to call from any thread.
+     *
+     * @return An immutable list of the bot's most recent log entries, oldest first.
+     */
+    public List<BotLogEntry> recentEntries() {
+        return List.copyOf(buffer);
+    }
+
+    /**
+     * Copies the bot's recently sent messages, which are kept whether or not the communication file is enabled. Safe
+     * to call from any thread.
+     *
+     * @return An immutable list of the bot's most recently sent messages, oldest first.
+     */
+    public List<BotMessage> recentMessages() {
+        return List.copyOf(messages);
     }
 
     /**
