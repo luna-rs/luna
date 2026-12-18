@@ -8,6 +8,7 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
 import api.bot.action.PvmFight
 import api.bot.action.eating.PvmEating
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.script.BotScript
 import api.bot.webwalk.plan.BankAccess
@@ -167,15 +168,8 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
         val axeReady = bot.equipment[Equipment.WEAPON]?.id == plan.axe
         val required = if (axeReady) supplies else supplies + Item(plan.axe)
         if (!bot.inventory.containsAll(required) || bot.inventory.computeRemainingSize() < SPARE_SLOTS) {
-            if (!handler.banking.travelToBankOpen()) return false
-            try {
-                if (!handler.banking.depositInventory()) return false
-                for (item in required) {
-                    if (!handler.banking.withdrawUnnoted(item)) return false
-                }
-            } finally {
-                if (bot.bank.isOpen) bot.overlays.closeWindows()
-            }
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) { take(required); bankRest() }.fetched)
+                return false
         }
         if (!axeReady && !handler.equipment.equip(plan.axe)) return false
         val weapon = bot.combat.weapon
@@ -187,12 +181,8 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
 
     private suspend fun packVillagerFood(food: Item): Boolean {
         if (bot.inventory.computeAmountForId(food.id) != food.amount) {
-            if (!handler.banking.travelToBankOpen()) return false
-            try {
-                if (!handler.banking.depositInventory() || !handler.banking.withdrawUnnoted(food)) return false
-            } finally {
-                if (bot.bank.isOpen) bot.overlays.closeWindows()
-            }
+            val packed = BankFetch.fetch(bot, BankFetch.Route.OrHome) { exactly(food.id, food.amount); bankRest() }
+            if (!packed.fetched) return false
         }
         val npc = reachVillager() ?: return false
         val villager = TrekVillager.of(npc.id) ?: return false

@@ -3,6 +3,7 @@ package game.bot.scripts
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.social.BotConversations
@@ -164,10 +165,10 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
             return !entered
         }
         val banked = withTimeoutOrNull(180_000) {
-            if (!handler.banking.travelToBankDepositAll()) return@withTimeoutOrNull false
-            handler.widgets.clickCloseInterface() && handler.equipment.unequip(Equipment.HEAD) &&
-                handler.equipment.unequip(Equipment.CAPE) && handler.banking.travelToBankOpen() &&
-                handler.banking.depositInventory() && handler.widgets.clickCloseInterface()
+            BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+                takeOff(listOf(Equipment.HEAD, Equipment.CAPE))
+                bankRest()
+            }.fetched
         } ?: false
         if (!banked) return true
         // The walk from the bank can take longer than the banking steps, so it gets its own limit.
@@ -382,11 +383,10 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
                     val chest = world.locator.findObjects(CastleWarsGame.LOBBY, 16) { it.id == 4483 }.firstOrNull()
                         ?: return@withTimeoutOrNull
                     if (!handler.interactions.interact(1, chest) { isActionSafe(ActionSafety.NON_COMBAT) } ||
-                        !waitFor(3.seconds) { bot.bank.isOpen } || !handler.banking.depositInventory(setOf(4067))) return@withTimeoutOrNull
-                    handler.banking.clickBankingMode(false)
-                    val missing = cost - bot.inventory.computeAmountForId(4067)
-                    if (missing > 0 && !handler.banking.withdraw(Item(4067, missing))) return@withTimeoutOrNull
-                    if (!handler.widgets.clickCloseInterface()) return@withTimeoutOrNull
+                        !waitFor(3.seconds) { bot.bank.isOpen }) return@withTimeoutOrNull
+                    // The fetch banks at the lobby chest, which is open now.
+                    if (!BankFetch.fetch(bot) { take(4067, cost); bankRest() }.fetched)
+                        return@withTimeoutOrNull
                 }
                 if (!isActionSafe(ActionSafety.NON_COMBAT) || bot.inventory.computeAmountForId(4067) < cost) return@withTimeoutOrNull
                 val lanthus = world.locator.findNpcs(CastleWarsGame.LOBBY, 16) { it.id == 1526 }.firstOrNull()

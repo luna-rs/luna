@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.predef.*
@@ -124,9 +125,8 @@ class FishingTrawlerBotScript(bot: Bot, private var boarded: Boolean = false,
                 return@withTimeoutOrNull !handler.webWalkTo(FishingTrawler.DOCK, radius = 3)
             }
             val supplies = supplies(bot) ?: return@withTimeoutOrNull true
-            // retrieveAll requires each requested quantity in one container. Consolidate split stacks first.
-            if (!handler.banking.travelToBankDepositAll() || !handler.retrieveAll(supplies) ||
-                !handler.widgets.clickCloseInterface() || !handler.webWalkTo(FishingTrawler.DOCK, radius = 3)) return@withTimeoutOrNull true
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) { take(supplies); bankRest() }.fetched ||
+                !handler.webWalkTo(FishingTrawler.DOCK, radius = 3)) return@withTimeoutOrNull true
             if (bot.inventory.contains(585)) {
                 if (!handler.inventory.clickItem(1, 585) ||
                     !waitFor(5.seconds) { bot.inventory.contains(583) }) return@withTimeoutOrNull true
@@ -168,8 +168,7 @@ class FishingTrawlerBotScript(bot: Bot, private var boarded: Boolean = false,
             if (bot.catchRolls <= 0 && bot.unclaimedCatch.isEmpty()) return true
             return withTimeoutOrNull(120_000) {
                 if (bot.inventory.isFull) {
-                    if (!handler.banking.travelToBankOpen() || !handler.banking.depositInventory() ||
-                        !handler.widgets.clickCloseInterface()) return@withTimeoutOrNull true
+                    if (!BankFetch.depositAll(bot).fetched) return@withTimeoutOrNull true
                 }
                 if (!handler.webWalkTo(FishingTrawler.DOCK, radius = 3)) return@withTimeoutOrNull true
                 val net = world.locator.findObjects(FishingTrawler.DOCK, 25) { it.id == 2166 }.firstOrNull()

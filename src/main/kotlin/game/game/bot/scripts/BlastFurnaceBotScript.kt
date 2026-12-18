@@ -4,6 +4,7 @@ import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotSupplySources
+import api.bot.bank.BankFetch
 import api.bot.isRealBot
 import api.bot.zone.SubZone
 import api.bot.script.BotScript
@@ -924,11 +925,12 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
      */
     private suspend fun bank(plan: List<Item>, ending: Boolean = false): Boolean {
         BlastFurnaceCrew.refresh(bot, this, travelling = true)
-        val bank = handler.webWalkToNearestBank(fallback = false) ?: return false
-        if ((!ending && System.currentTimeMillis() >= deadline) || bot.inWilderness() || !isActionSafe()) return false
-        if (!handler.banking.openNative(bank) || !handler.banking.depositInventory()) return false
-        for (item in plan) if (!handler.banking.withdrawUnnoted(item)) return false
-        return handler.widgets.clickCloseInterface() && bot.inventory.containsAll(plan)
+        val allowed = { (ending || System.currentTimeMillis() < deadline) && !bot.inWilderness() && isActionSafe() }
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 1, native = true), allowed = allowed) {
+            take(plan)
+            bankRest()
+        }.fetched &&
+            bot.inventory.containsAll(plan)
     }
 
     override suspend fun finish() {

@@ -5,6 +5,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotCombatMagic
 import api.bot.action.CombatLoadout
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
@@ -204,13 +205,17 @@ class FightPitBotScript(bot: Bot, private var entered: Boolean = false, private 
         val selected = DuelBotPolicy.loadout(bot, purpose) ?: return false
         if (!BotGearLocator(bot, selected.gear, clearUnselected = true).locateAndEquip()) return false
         val supplies = selected.runes.map { (id, amount) -> Item(id, amount * 50) }.toMutableList()
-        val food = BankFood.strongest(bot, 8)
-        val wanted = supplies + listOfNotNull(food)
+        val strongest = BankFood.strongest(bot, 8)
+        val wanted = supplies + listOfNotNull(strongest)
         if (wanted.isNotEmpty()) {
-            if (!handler.banking.travelToBankOpen()) return false
-            if (!bot.inventory.hasSpaceForAll(wanted)) handler.banking.depositInventory()
-            val withdrawn = supplies.map { handler.banking.withdraw(it) }.all { it }
-            if (!withdrawn || food != null && BankFood.take(bot, setOf(food.id), food.amount) < food.amount) return false
+            // Everything goes back only if the supplies don't fit as is.
+            val fetched = BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+                // The bank gives what it has of each: the loadout below says whether that is enough.
+                for (supply in supplies) more(supply.id, supply.amount, least = 1)
+                if (strongest != null) food(strongest.amount, least = strongest.amount, only = setOf(strongest.id))
+                if (!bot.inventory.hasSpaceForAll(wanted)) bankRest()
+            }
+            if (!fetched.fetched) return false
         }
         return DuelBotPolicy.loadout(bot, purpose, true) != null
     }
