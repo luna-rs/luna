@@ -3,6 +3,7 @@ package game.bot.scripts.trading
 import api.bot.action.BotSupplySources
 import api.bot.action.stockIdFor
 import api.bot.action.trading.ProfitGatheringDemand
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.script.ProfitGatheringGoal
@@ -100,7 +101,7 @@ class BuyHerbloreSecondaryBotScript(bot: Bot, private val data: SecondaryPurchas
                 val shop = bot.world.shops.lookup(data.shopName).orElse(null)
                 if (shop != null && shop.currency == Currency.COINS) purchase(shop)
             }
-            if (data.needsBanking && handler.banking.travelToBankDepositAll()) data.needsBanking = false
+            if (data.needsBanking && BankFetch.depositAll(bot).fetched) data.needsBanking = false
         }
         return true
     }
@@ -115,14 +116,13 @@ class BuyHerbloreSecondaryBotScript(bot: Bot, private val data: SecondaryPurchas
         val stockId = shop.stockIdFor(data.itemId)
         if (bot.inventory.computeAmountForId(coins) < data.remainingCoins ||
             !bot.inventory.hasSpaceFor(Item(stockId))) {
-            if (!handler.banking.travelToBankOpen() || !isActionSafe()) return
             previousBankMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-            handler.banking.clickBankingMode(false)
-            if (!bot.inventory.hasSpaceForAll(listOf(Item(coins), Item(stockId))) &&
-                !handler.banking.depositInventory(setOf(coins))) return
             val withdraw = minOf(data.remainingCoins - bot.inventory.computeAmountForId(coins),
-                bot.bank.computeAmountForId(coins))
-            if (withdraw > 0 && !handler.banking.withdraw(Item(coins, withdraw))) return
+                                 bot.bank.computeAmountForId(coins)).coerceAtLeast(0)
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = { isActionSafe() }) {
+                more(coins, withdraw)
+                if (!bot.inventory.hasSpaceForAll(listOf(Item(coins), Item(stockId)))) bankRest()
+            }.fetched) return
         }
         shopWindow = handler.shop.travelToShop(shop) { isActionSafe() && !bot.inWilderness() && shortfall() > 0 }
             ?: return

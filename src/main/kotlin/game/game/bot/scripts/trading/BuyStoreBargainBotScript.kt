@@ -2,6 +2,7 @@ package game.bot.scripts.trading
 
 import api.bot.action.trading.BotShopResale
 import api.bot.action.trading.MerchantStoreBargains
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.predef.ext.get
@@ -99,14 +100,14 @@ class BuyStoreBargainBotScript private constructor(
         val carried = bot.inventory.computeAmountForId(Currency.COINS.id)
         if (carried > 0 && bot.inventory.hasSpaceFor(Item(itemId, deal.quantity)) &&
             currentDeal(deal.shop, minOf(carried, remainingBudget)) != null) return true
-        if (!handler.banking.travelToBankOpen() || !usable()) return false
         if (previousBankMode == null) previousBankMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-        handler.banking.clickBankingMode(false)
-        if (!handler.banking.depositInventory(setOf(Currency.COINS.id)) || !usable()) return false
-        val missing = (remainingBudget - bot.inventory.computeAmountForId(Currency.COINS.id)).coerceAtLeast(0)
-        if (missing > 0 && bot.bank.contains(Currency.COINS.id)) {
-            handler.banking.withdraw(Item(Currency.COINS.id, missing))
+        val missing = minOf(remainingBudget - carried, bot.bank.computeAmountForId(Currency.COINS.id)).coerceAtLeast(0)
+        val fetched = BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = ::usable) {
+            more(Currency.COINS.id, missing)
+            bankRest()
         }
+        // A short withdrawal still lets the bot buy with what it carries.
+        if (!fetched.fetched && fetched !is BankFetch.Result.NotBanked) return false
         return usable() && bot.inventory.computeAmountForId(Currency.COINS.id) > 0 &&
             bot.inventory.hasSpaceFor(Item(itemId))
     }

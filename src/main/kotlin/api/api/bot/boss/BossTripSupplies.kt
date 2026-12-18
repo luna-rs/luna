@@ -6,6 +6,7 @@ import api.bot.action.BotSupplyPurchase
 import api.bot.action.BotSupplySources
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTradePurpose
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.isRealBot
 import api.predef.firemaking
@@ -190,7 +191,7 @@ internal class BossTripSupplies(private val bot: Bot) {
     }
 
     private suspend fun bankNotes(notes: Set<Int>) {
-        if (bot.inventory.any { it != null && it.id in notes }) bot.actionHandler.banking.travelToBankDepositAll()
+        if (bot.inventory.any { it != null && it.id in notes }) BankFetch.depositAll(bot)
     }
 
     private fun quote(id: Int, quantity: Int, alternate: Boolean): BotSupplyPurchase.Quote? {

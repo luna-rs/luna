@@ -6,6 +6,7 @@ import engine.controllers.Controllers.inWilderness
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.action.trading.*
+import api.bot.bank.BankFetch
 import game.player.item.consume.food.Food
 import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotTradeManager.tradeRequests
@@ -797,35 +798,41 @@ class TradeBotScript(bot: Bot,
         val desired = minOf(available, context.plan?.quantity ?: 0,
             context.entry.remainingQuantity(context.offer) ?: Int.MAX_VALUE)
         if (desired <= 0) return null
-        var carried = reactiveSaleStock(id).values.sumOf { it.toLong() }
+        val carried = reactiveSaleStock(id).values.sumOf { it.toLong() }
         if (carried < desired) {
             if (bot.inventory.computeRemainingSize() <= 1) return null
             val banks = PlayerTradeArea.fetchBanks(buyer)
             if (banks.isEmpty()) return null
             val name = itemName(id)
             if (!PlayerTradeAdvertisementMessages.counteroffer(bot, buyer, "I'll fetch $name from my bank.")) return null
-            previousBankMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-            if (!banks.any { handler.banking.open(it, local = true, allowed = ::current) } || !current()) return null
-            handler.banking.clickBankingMode(true)
-            PlayerTradeSaleStock.refresh(bot)
-            val physicalIds = listOf(id, itemDef(id).notedId.orElse(-1)).filter { it >= 0 }
-            for (physicalId in physicalIds) {
-                if (!current()) return null
-                if (bot.bank.any { it != null && it.id == physicalId && it.isDynamic }) continue
-                val safe = minOf(desired, PlayerTradeSaleStock.available(bot, id))
-                carried = reactiveSaleStock(id).values.sumOf { it.toLong() }
-                val missing = (safe.toLong() - carried).coerceAtLeast(0).toInt()
-                if (missing <= 0) break
-                val definition = itemDef(physicalId)
-                val capacity = if (definition.isStackable || definition.notedId.isPresent)
-                    if (bot.inventory.computeRemainingSize() > 1 ||
-                        bot.inventory.computeAmountForId(definition.notedId.orElse(physicalId)) > 0) Int.MAX_VALUE else 0
-                else (bot.inventory.computeRemainingSize() - 1).coerceAtLeast(0)
-                val amount = minOf(missing, bot.bank.computeAmountForId(physicalId), capacity)
-                if (amount > 0 && !handler.banking.withdraw(Item(physicalId, amount), ::current)) return null
-                if (!current()) return null
+            var fetched: BankFetch.Result = BankFetch.Result.NoBank
+            for (bank in banks) {
+                fetched = BankFetch.visit(bot, BankFetch.Route.At(local = true) { bank }, restoreNoteMode = true,
+                                          allowed = ::current) {
+                    PlayerTradeSaleStock.refresh(bot)
+                    // Bank.withdraw selects by id, so a mixed stack could hand over dynamic instances.
+                    if (bot.bank.any { it != null && it.id == id && it.isDynamic }) {
+                        return@visit BankFetch.Result.Fetched
+                    }
+                    val safe = minOf(desired, PlayerTradeSaleStock.available(bot, id))
+                    val missing = (safe.toLong() - reactiveSaleStock(id).values.sumOf { it.toLong() })
+                        .coerceAtLeast(0).toInt()
+                    val definition = itemDef(id)
+                    val capacity = if (definition.isStackable || definition.notedId.isPresent)
+                        if (bot.inventory.computeRemainingSize() > 1 ||
+                            bot.inventory.computeAmountForId(definition.notedId.orElse(id)) > 0) Int.MAX_VALUE else 0
+                    else (bot.inventory.computeRemainingSize() - 1).coerceAtLeast(0)
+                    val amount = minOf(missing, bot.bank.computeAmountForId(id), capacity)
+                    // Banks hold no notes, so the unnoted id is withdrawn, as notes when it has them.
+                    handler.banking.clickBankingMode(true)
+                    if (amount <= 0 || handler.banking.withdraw(Item(id, amount), ::current)) BankFetch.Result.Fetched
+                    else BankFetch.Result.NotBanked(listOf(Item(id, amount)))
+                }
+                if (fetched != BankFetch.Result.NoBank) break
             }
-            closePurchaseBank()
+            // The visit puts the note mode back itself; a reactive fetch has always cleared the saved mode.
+            previousBankMode = null
+            if (!fetched.fetched || !current()) return null
             if (!current() || !handler.interactions.approachLocally(buyer,
                     handler.interactions.interactionPolicy(TRADE.index, buyer)) || !current()) return null
         }

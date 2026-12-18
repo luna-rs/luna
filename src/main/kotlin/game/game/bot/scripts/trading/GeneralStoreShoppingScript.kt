@@ -11,6 +11,7 @@ import api.bot.action.trading.BotShopResale
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.NativeOutputDemand
+import api.bot.bank.BankFetch
 import api.bot.script.DynamicBotScript
 import api.predef.ext.rebalanceWantedItems
 import api.predef.ext.totalItemAmount
@@ -70,9 +71,9 @@ class GeneralStoreShoppingScript private constructor(
         if (budget < 1 || handler.shop.shopDistance(shop) == null) return
         bot.preferences.rebalanceWantedItems()
         if (wantedHere().none() && surplusQuote(budget) == null) return
-        if (!handler.banking.travelToBankOpen() || !handler.banking.depositInventory(setOf(coins))) return
-        val needed = budget - bot.inventory.computeAmountForId(coins)
-        if (needed > 0 && !handler.banking.withdraw(Item(coins, needed))) return
+        val carried = bot.inventory.computeAmountForId(coins)
+        val needed = minOf(budget - carried, bot.bank.computeAmountForId(coins)).coerceAtLeast(0)
+        if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) { more(coins, needed); bankRest() }.fetched) return
         overlay = handler.shop.travelToShop(shop) { isActionSafe() } ?: return
         val startingCoins = bot.inventory.computeAmountForId(coins)
         fun remainingBudget() = budget - (startingCoins - bot.inventory.computeAmountForId(coins))
@@ -160,7 +161,7 @@ class GeneralStoreShoppingScript private constructor(
             NativeOutputDemand.release(identity)
             val spent = coinsBefore - bot.inventory.computeNonDynamicAmountForId(coins)
             if (spent <= 0 || !ShopPurchaseOffers.queue(bot, listOf(BotShopResale.Batch(quote.id, acquired, spent))))
-                handler.banking.travelToBankDepositAll()
+                BankFetch.depositAll(bot)
             return
         }
         if (acquired > 0) {
@@ -172,7 +173,7 @@ class GeneralStoreShoppingScript private constructor(
             }
         }
         NativeOutputDemand.release(identity)
-        if (acquired > 0) handler.banking.travelToBankDepositAll()
+        if (acquired > 0) BankFetch.depositAll(bot)
     }
 
     override suspend fun finish() {

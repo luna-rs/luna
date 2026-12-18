@@ -2,18 +2,19 @@ package api.bot.boss
 
 import api.bot.action.BotSupplySources
 import api.bot.action.stockIdFor
+import api.bot.bank.BankFetch
 import api.bot.webwalk.plan.BankAccess
 import api.predef.firemaking
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.GiantMoleTrip
 import game.skill.firemaking.Firemaking
 import game.skill.firemaking.lightSource.LightSource
+import io.luna.game.model.Entity
 import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.item.shop.Shop
 import io.luna.game.model.item.shop.ShopInterface
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.varp.PersistentVarp
 
 /**
  * Sources the spade and enclosed light for a Mole trip from owned stock or ordinary GP shops.
@@ -38,7 +39,11 @@ internal object MoleTravelSupplies {
         if (GiantMoleTrip.ensureLit(bot)) return true
         if (!buyMissing(bot, Long.MAX_VALUE, allowed)) return false
         if (GiantMoleTrip.ensureLit(bot)) return true
-        return atBank(bot, allowed) { GiantMoleTrip.collect(bot) } && GiantMoleTrip.ensureLit(bot)
+        return BankFetch.visit(bot, BankFetch.Route.At { meetingBank(bot, allowed) }, restoreNoteMode = true,
+                               allowed = allowed) {
+            bot.actionHandler.banking.clickBankingMode(false)
+            if (GiantMoleTrip.collect(bot)) BankFetch.Result.Fetched else BankFetch.Result.NotBanked(emptyList())
+        }.fetched && GiantMoleTrip.ensureLit(bot)
     }
 
     /**
@@ -82,8 +87,10 @@ internal object MoleTravelSupplies {
         val items = orders.map { Item(it.id) }.toMutableList()
         if (shortfall > 0) items += Item(coins, shortfall)
         if (!allowed() || !bot.inventory.hasSpaceForAll(items)) return false
-        if (shortfall > 0 && !atBank(bot, allowed) { handler.banking.withdraw(Item(coins, shortfall), allowed) })
-            return false
+        if (shortfall > 0 && !BankFetch.fetch(bot, BankFetch.Route.At { meetingBank(bot, allowed) },
+                                              restoreNoteMode = true, allowed = allowed) {
+                more(coins, shortfall)
+            }.fetched) return false
         try {
             for ((id, shop, ceiling) in orders) {
                 if (!allowed() || handler.shop.travelToShop(shop, allowed) == null ||
@@ -96,20 +103,17 @@ internal object MoleTravelSupplies {
         }
     }
 
-    private suspend fun atBank(bot: Bot, allowed: () -> Boolean, action: suspend () -> Boolean): Boolean {
+    /**
+     * Walks to the mole team's meeting point and its nearest bank.
+     *
+     * @return The booth or banker there, or `null` if the bot couldn't get there or the nearest bank is elsewhere.
+     */
+    private suspend fun meetingBank(bot: Bot, allowed: () -> Boolean): Entity? {
         val handler = bot.actionHandler
         val meeting = BossRecruitment.meetingBank(bot, BossTarget.MOLE)
         if (!allowed() || !handler.webWalkTo(meeting, radius = 4, bank = BankAccess.NONE, fallback = false))
-            return false
-        val bank = handler.webWalkToNearestBank(fallback = false) ?: return false
-        if (!allowed() || !meeting.area.contains(bank.position) || !handler.banking.open(bank)) return false
-        val originalMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-        return try {
-            handler.banking.clickBankingMode(false)
-            allowed() && action()
-        } finally {
-            handler.banking.clickBankingMode(originalMode != 0)
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+            return null
+        val bank = handler.webWalkToNearestBank(fallback = false) ?: return null
+        return bank.takeIf { allowed() && meeting.area.contains(it.position) }
     }
 }

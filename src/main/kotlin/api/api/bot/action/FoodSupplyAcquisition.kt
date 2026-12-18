@@ -2,6 +2,7 @@ package api.bot.action
 
 import api.bot.action.food.BotFood
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.bank.BankFetch
 import api.bot.zone.ProductionZones
 import api.bot.zone.SubZone
 import api.predef.ext.totalItemAmount
@@ -54,7 +55,7 @@ internal class FoodSupplyAcquisition(private val bot: Bot, private val handler: 
                                         allowed: () -> Boolean): CookFoodBotScript? {
         if (limit <= 0 || time <= Duration.ZERO) return null
         val started = TimeSource.Monotonic.markNow()
-        if (!allowed() || !purchase.safe() || !handler.banking.travelToBankDepositAll() ||
+        if (!allowed() || !purchase.safe() || !BankFetch.depositAll(bot).fetched ||
             !allowed() || !purchase.safe() || recipe !in recipes(bot)) return null
         val amount = minOf(limit, bot.bank.computeAmountForId(recipe.raw))
         val remaining = time - started.elapsedNow()

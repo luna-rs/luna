@@ -1,5 +1,6 @@
 package api.bot.action
 
+import api.bot.bank.BankFetch
 import api.bot.webwalk.plan.BankAccess
 import api.predef.ext.totalItemAmount
 import game.npc.spawn.shantayPass.ShantayPass
@@ -49,9 +50,9 @@ internal object BotPyramidTravel {
         if (!allowed() || ShantayPass.PASS in bot.inventory) return false
         if (bank != BankAccess.NONE && (ShantayPass.PASS in bot.bank ||
                 bot.inventory.computeAmountForId(COINS) < PASS_BUDGET)) {
-            if (!canSupplyPass(bot) || !handler.banking.travelToBankOpen() || !allowed() ||
-                !withdrawPassOrFare(bot, handler, allowed)) return false
-            handler.widgets.clickCloseInterface()
+            if (!canSupplyPass(bot)) return false
+            val fare = if (ShantayPass.PASS in bot.bank) Item(ShantayPass.PASS) else Item(COINS, PASS_BUDGET)
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = allowed) { take(fare) }.fetched) return false
         }
         if (ShantayPass.PASS !in bot.inventory) {
             val shop = bot.world.shops.lookup(SHOP).orElse(null) ?: return false
