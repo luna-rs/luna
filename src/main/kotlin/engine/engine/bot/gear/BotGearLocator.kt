@@ -44,7 +44,8 @@ class BotGearLocator @JvmOverloads constructor(
 
     /**
      * Applies the layout for an activity that says what it carries for its work besides its gear. The bot keeps those
-     * items in its inventory at the bank while that leaves room to change.
+     * items in its inventory at the bank while that leaves room to change. It makes no bank visit at all when it
+     * already wears the layout and carries nothing else: the visit would fetch nothing and put nothing away.
      *
      * @param carried The items the activity carries, or `null` to put away everything but the gear.
      */
@@ -55,6 +56,10 @@ class BotGearLocator @JvmOverloads constructor(
         if (equipment.all { it == null } && purposes.isEmpty() && !clearUnselected) return true
         val requested = equipment.withIndex().filter { it.value != null }
         val ids = requested.mapNotNull { it.value }.toSet()
+        if (carried != null && settled(requested, ids + carried)) {
+            bot.log("Already wearing this gear, with nothing to put away. No bank visit.")
+            return true
+        }
         return withTimeoutOrNull(120.seconds) {
             val banking = bot.actionHandler.banking
             if (!banking.travelToBankOpen() || !permitted() || !bot.bank.isOpen) return@withTimeoutOrNull false
@@ -125,6 +130,15 @@ class BotGearLocator @JvmOverloads constructor(
             success && permitted() && requested.all { (slot, id) -> bot.equipment[slot]?.id == id }
         } == true
     }
+
+    /**
+     * Whether a bank visit would change nothing: every requested piece is worn in full, no worn piece comes off, and
+     * the inventory holds only [kept].
+     */
+    private fun settled(requested: List<IndexedValue<Int?>>, kept: Set<Int>): Boolean =
+        requested.all { (slot, id) ->
+            worn(slot, id!!) && EquipmentDefinition.ALL.get(id).map { it.meetsAllRequirements(bot) }.orElse(false)
+        } && displaced() == 0 && bot.inventory.none { it != null && it.id !in kept }
 
     /**
      * Whether the piece for [slot] is worn with nothing to add to it from the bank.

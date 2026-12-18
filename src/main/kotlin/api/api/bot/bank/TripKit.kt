@@ -73,7 +73,7 @@ class TripKit(val supplies: List<Supply>, val coversRestock: Boolean = supplies.
         /**
          * Coins aren't a reason to bank: players carry them about.
          */
-        private const val COINS = 995
+        const val COINS = 995
 
         /**
          * The kit of a script that declares none: everything the bot carries but coins can be put away.

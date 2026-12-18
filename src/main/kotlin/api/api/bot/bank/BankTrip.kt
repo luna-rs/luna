@@ -6,6 +6,7 @@ import api.bot.script.BotScript.ActionSafety
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
 import engine.controllers.Controllers.inWilderness
+import engine.controllers.WildernessLocatableController
 import game.player.item.consume.food.Food
 import io.luna.game.model.Position
 import io.luna.game.model.mob.bot.Bot
@@ -367,15 +368,19 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
     /**
      * What the bot carries for its work before it has chosen a zone: the supplies its kit keeps at the bank and the
-     * entry items of the candidate zones, as [first] keeps them. The script's gear step, which comes before the first
-     * trip, leaves these in the inventory instead of putting them away for the trip to take out again
+     * entry items of the candidate zones, as [first] keeps them, and its coins, unless one of the zones is in the
+     * Wilderness, where a bot takes none along. The script's gear step, which comes before the first trip, leaves these
+     * in the inventory instead of putting them away for the trip to take out again, and makes no bank visit of its own
+     * for a bot that already wears its gear and carries nothing else
      * ([engine.bot.gear.BotGearLocator.locateAndEquip]).
      *
      * @param zones The candidate zones.
      */
     fun carried(zones: List<SubZone>): Set<Int> {
         val kept = script.kit()?.supplies.orEmpty().filter { it.kept }.flatMapTo(HashSet()) { it.ids }
-        return zones.mapNotNullTo(kept) { it.entryItem }
+        zones.mapNotNullTo(kept) { it.entryItem }
+        if (zones.none { WildernessLocatableController.levelAt(it.inside) > 0 }) kept += TripKit.COINS
+        return kept
     }
 
     /**
