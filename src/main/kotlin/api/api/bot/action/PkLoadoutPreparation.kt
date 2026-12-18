@@ -5,7 +5,11 @@ import api.bot.action.food.BotFood
 import api.bot.script.BotScript.ActionSafety
 import api.combat.death.PlayerDeathItems
 import engine.bot.coordinator.EquipmentDropSources
+import engine.bot.gear.BotCombatGearScore
+import engine.bot.gear.BotEquipmentPreferences
+import engine.bot.gear.BotGearItem
 import engine.bot.gear.BotGearPurpose
+import engine.bot.gear.BotGearSelector
 import engine.controllers.Controllers.inWilderness
 import game.item.degradable.jewellery.TeleportJewellery
 import game.player.item.consume.food.Food
@@ -53,7 +57,9 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
      * @author lare96
      */
     data class Plan(val equipment: List<Item>, val inventory: List<Item>, val potionSlots: Int,
-                    val melee: Boolean = false, val prayerBonus: Int = 0)
+                    val melee: Boolean = false, val prayerBonus: Int = 0, val disciplines: Int = 1,
+                    val quality: Long = 0, val loss: BigInteger = BigInteger.ZERO,
+                    val targetLoss: BigInteger = BigInteger.ZERO)
 
     /**
      * Tests for any permanently assigned discipline with a carried weapon and its actual ammunition or spell cast.
@@ -158,7 +164,9 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
         val purposes = departurePurposes(spellbook).takeIf { it.isNotEmpty() } ?: return null
         fun requirements(outfit: CombatLoadout): LinkedHashMap<Int, Int>? {
             val required = linkedMapOf<Int, Int>()
-            required[outfit.gear[Equipment.WEAPON] ?: return null] = 1
+            val weapon = outfit.gear[Equipment.WEAPON] ?: return null
+            required[weapon] = if (WeaponDefinition.ALL.retrieve(weapon).type in CombatLoadout.thrown)
+                PkLoadoutSelection.MIN_AMMUNITION else 1
             outfit.gear[Equipment.AMMUNITION]?.let { required[it] = PkLoadoutSelection.MIN_AMMUNITION }
             for ((id, amount) in outfit.runes) {
                 required[id] = maxOf(required[id] ?: 0, amount * PkLoadoutSelection.MIN_CASTS)
@@ -231,6 +239,20 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
         val available = purposes.mapNotNull { purpose ->
             selection.select(purpose, spellbook = spellbook)?.let { purpose to it }
         }.toMap()
+        val armourChoices = HashMap<Triple<Int, BotGearPurpose, Boolean>, List<Int>>()
+        fun alternatives(slot: Int, style: BotGearPurpose, neutral: Boolean): List<Int> =
+            armourChoices.getOrPut(Triple(slot, style, neutral)) {
+                val roles = setOf(style, BotGearPurpose.PKING)
+                BotGearSelector.ALL_GEAR.value[slot].asSequence().filter { item ->
+                    (stock[item.id] ?: 0) > 0 && item.def.value.meetsAllRequirements(bot) &&
+                        BotEquipmentPreferences.supports(item, roles) && !BotEquipmentPreferences.isCosmetic(item.id) &&
+                        BotEquipmentPreferences.score(bot, item, style) > 0 &&
+                        (!neutral || item.def.value.getBonus(Equipment.EquipmentBonus.MAGIC_ATTACK.index) >= 0)
+                }.map { it to BotEquipmentPreferences.score(bot, it, style) }
+                    .sortedWith(compareByDescending<Pair<BotGearItem, Int>> { it.second }
+                        .thenBy { bot.world.economy.getPrice(it.first.id) })
+                    .map { it.first.id }.toList()
+            }
         fun build(selected: Map<BotGearPurpose, CombatLoadout>): Plan? {
             val purposes = selected.keys.toList()
             val quantities = linkedMapOf<Int, Int>()
@@ -246,6 +268,7 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
             }
             if (quantities.any { (id, amount) -> (stock[id] ?: 0) < amount }) return null
             val starting = arrayOfNulls<Int>(14)
+            val bodySwitches = purposes.associateWith { hashMapOf<Int, Int>() }
             starting[Equipment.CAPE] = clan.cape
             starting[Equipment.WEAPON] = selected.values.first().gear[Equipment.WEAPON]
             starting[Equipment.AMMUNITION] = ranged?.gear?.get(Equipment.AMMUNITION)
@@ -254,7 +277,7 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
                 val outfit = selected.getValue(purpose)
                 layout[Equipment.WEAPON] = outfit.gear[Equipment.WEAPON]
                 for (slot in listOf(Equipment.CHEST, Equipment.LEGS)) {
-                    outfit.gear[slot]?.takeIf { it in quantities }?.let { layout[slot] = it }
+                    bodySwitches.getValue(purpose)[slot]?.let { layout[slot] = it }
                 }
                 if (purpose == BotGearPurpose.MAGIC) {
                     for (slot in layout.indices.filter { it != Equipment.WEAPON && it != Equipment.AMMUNITION }) {
@@ -280,8 +303,9 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
                 val spare = inventory.computeRemainingSize() - 2
                 if (spare < 0) return null
                 val carried = inventory.filterNotNull()
-                if (!assess(carried, worn, true).withinBudget) return null
-                return Plan(worn, carried, spare)
+                val risk = assess(carried, worn, true)
+                if (!risk.withinBudget) return null
+                return Plan(worn, carried, spare, loss = risk.deathLoss, targetLoss = risk.targetLoss)
             }
             fun fits(): Boolean = quantities.all { (id, amount) -> amount <= (stock[id] ?: 0) } &&
                 purposes.all { snapshot(layout(it)) != null }
@@ -296,28 +320,44 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
             val firstFood = foods.firstOrNull { add(it) }
             if (firstFood == null && !allowFoodless) return null
             var foodCount = if (firstFood == null) 0 else BotFood.bites(firstFood)
-            for (id in foods) {
-                while (foodCount < FOOD_TARGET && (quantities[id] ?: 0) < stock.getValue(id) && add(id)) {
-                    foodCount += BotFood.bites(id)
+            fun fillFood(target: Int) {
+                for (id in foods) {
+                    val owned = stock.getValue(id)
+                    val reserve = if (owned >= 2 * FOOD_TARGET) FOOD_TARGET else 0
+                    while (foodCount < target && (quantities[id] ?: 0) < owned - reserve && add(id)) {
+                        foodCount += BotFood.bites(id)
+                    }
                 }
             }
-
+            // Take enough food to fight, then complete the basic armour before filling the rest of the pack.
+            fillFood(FOOD_TARGET / 2)
             escapeItems.firstOrNull { it in quantities || add(it) }
 
-            // Shared slots use the primary outfit, with neutral magic-compatible alternatives where possible.
-            for (slot in starting.indices.filter { it !in setOf(Equipment.WEAPON, Equipment.AMMUNITION) &&
-                    !(it == Equipment.CAPE && clan.enabled) }) {
-                val id = selected.values.mapNotNull { it.gear[slot] }.firstOrNull { id ->
-                    BotGearPurpose.MAGIC !in purposes || slot in setOf(Equipment.CHEST, Equipment.LEGS) ||
-                        EquipmentDefinition.ALL.retrieve(id).getBonus(Equipment.EquipmentBonus.MAGIC_ATTACK.index) >= 0
-                } ?: continue
-                starting[slot] = id
-                if (id !in quantities && !add(id)) starting[slot] = null
-                else if (!fits()) starting[slot] = null
+            val primary = purposes.first()
+            val bodySlots = setOf(Equipment.CHEST, Equipment.LEGS)
+            val sharedSlots = (listOf(Equipment.CHEST, Equipment.LEGS, Equipment.HEAD, Equipment.AMULET,
+                Equipment.SHIELD, Equipment.HANDS, Equipment.BOOTS, Equipment.RING, Equipment.CAPE))
+                .filterNot { it == Equipment.CAPE && clan.enabled }
+            for (slot in sharedSlots) {
+                if (slot == Equipment.SHIELD && selected.values.all {
+                        EquipmentDefinition.ALL.retrieve(it.gear[Equipment.WEAPON]!!).isTwoHanded }) continue
+                val neutral = BotGearPurpose.MAGIC in purposes && slot !in bodySlots
+                val candidates = alternatives(slot, primary, neutral)
+                for (id in candidates) {
+                    starting[slot] = id
+                    if (id in quantities && fits() || id !in quantities && add(id)) break
+                    starting[slot] = null
+                }
             }
-            for (outfit in selected.values.drop(1)) for (slot in listOf(Equipment.CHEST, Equipment.LEGS)) {
-                outfit.gear[slot]?.takeIf { it !in quantities }?.let { add(it) }
+            for (style in purposes.drop(1)) for (slot in bodySlots) {
+                val switches = bodySwitches.getValue(style)
+                for (id in alternatives(slot, style, false)) {
+                    switches[slot] = id
+                    if (id in quantities && fits() || id !in quantities && add(id)) break
+                    switches.remove(slot)
+                }
             }
+            fillFood(FOOD_TARGET)
             if (BotGearPurpose.MELEE in purposes) {
                 for (weapon in listOf(PkFinisher.WHIP, PkFinisher.DRAGON_DAGGER_S)) {
                     if (weapon !in quantities && (stock[weapon] ?: 0) > 0 &&
@@ -333,7 +373,12 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
                 if (costs.isEmpty()) return
                 val baseline = quantities.toMap()
                 var low = costs.minOf { (id, cost) -> (baseline[id] ?: 0) / cost }
-                var high = minOf(limit, costs.minOf { (id, cost) -> stock.getValue(id) / cost })
+                val reserveRounds = if (costs.size == 1 && ammunition != null && ammunition in costs.keys) PkLoadoutSelection.MIN_AMMUNITION
+                    else PkLoadoutSelection.MIN_CASTS
+                var high = minOf(limit, costs.minOf { (id, cost) ->
+                    val rounds = stock.getValue(id) / cost
+                    if (rounds >= reserveRounds * 2) rounds - reserveRounds else rounds
+                })
                 while (low < high) {
                     val middle = low + (high - low + 1) / 2
                     val before = quantities.toMap()
@@ -357,24 +402,46 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
             val prayerBonus = layouts.minOf { outfit -> outfit.equipment.sumOf {
                 EquipmentDefinition.ALL.retrieve(it.id).getBonus(Equipment.EquipmentBonus.PRAYER.index)
             } }
+            val quality = purposes.zip(layouts).sumOf { (style, plan) ->
+                plan.equipment.sumOf itemScore@{ item ->
+                    val gear = BotGearSelector.ALL_GEAR_IDS.value[item.id] ?: return@itemScore 0L
+                    if (gear.index == Equipment.WEAPON) {
+                        val ammo = plan.equipment.firstOrNull { it.equipDef.index == Equipment.AMMUNITION }?.id
+                        val weaponQuality = BotCombatGearScore.weapon(bot, item.id, style, ammo = ammo)
+                        weaponQuality.toLong() + (selected.getValue(style).spell?.maxHit ?: 0) * 40L
+                    } else BotEquipmentPreferences.score(bot, gear, style).coerceAtLeast(0).toLong()
+                }
+            } / purposes.size + foodCount * 10L
             return layouts.first().copy(potionSlots = layouts.minOf { it.potionSlots },
-                melee = BotGearPurpose.MELEE in purposes, prayerBonus = prayerBonus)
+                melee = BotGearPurpose.MELEE in purposes, prayerBonus = prayerBonus,
+                disciplines = purposes.size, quality = quality)
         }
         // There are at most three assigned disciplines. Try supplied switches together, then smaller usable kits.
         val choices = available.entries.toList()
         val combinations = (1 until (1 shl choices.size)).sortedByDescending { Integer.bitCount(it) }
+        val candidates = ArrayList<Plan>()
         for (mask in combinations) {
             val selected = choices.filterIndexed { index, _ -> mask and (1 shl index) != 0 }
                 .associate { it.key to it.value }
-            build(selected)?.let { return it }
+            build(selected)?.let(candidates::add)
         }
-        // A strongest weapon can consume the remaining allowance before food or runes. One cheapest essential kit
-        // per assigned style bounds fallback work while preserving an affordable owned outing.
-        for (purpose in available.keys) {
-            val fallback = selection.select(purpose, spellbook = spellbook, preferCheapest = true) ?: continue
-            build(mapOf(purpose to fallback))?.let { return it }
+        // Compare intermediate weapon costs as well as the cheapest viable kit. A cheaper weapon can fund useful armour.
+        val budget = assess(emptyList(), emptyList(), true)
+        for ((purpose, strongest) in available) {
+            val alternatives = listOfNotNull(
+                selection.select(purpose, spellbook = spellbook, maximumWeaponPrice = budget.maximumLoss / BigInteger.TWO),
+                selection.select(purpose, spellbook = spellbook, maximumWeaponPrice = budget.maximumLoss / BigInteger.valueOf(4)),
+                selection.select(purpose, spellbook = spellbook, preferCheapest = true)
+            ).distinctBy { it.gear[Equipment.WEAPON] to it.spell }
+            for (alternative in alternatives) if (alternative.gear[Equipment.WEAPON] != strongest.gear[Equipment.WEAPON] ||
+                alternative.spell != strongest.spell) build(mapOf(purpose to alternative))?.let(candidates::add)
         }
-        return null
+        fun utility(plan: Plan) = plan.quality + (plan.disciplines - 1) * plan.quality / 8
+        val best = candidates.maxByOrNull(::utility) ?: return null
+        // Prefer the target among comparable performing outfits while retaining a viable cheap fallback.
+        return candidates.filter { utility(it) * 10 >= utility(best) * 9 }
+            .minWithOrNull(compareBy<Plan> { (it.loss - it.targetLoss).abs() }
+                .thenByDescending(::utility).thenByDescending { it.disciplines })
     }
 
     /**

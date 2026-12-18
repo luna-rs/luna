@@ -71,7 +71,8 @@ internal class PkLoadoutSelection(private val bot: Bot) {
                spellbook: Spellbook = bot.spellbook, preferOwned: Boolean = false,
                preferCheapest: Boolean = false,
                minimumCasts: Int = if (carriedOnly) 1 else MIN_CASTS,
-               purchasePlanning: Boolean = false, purchaseCost: ((Map<Int, Int>) -> Long?)? = null): CombatLoadout? {
+               purchasePlanning: Boolean = false, purchaseCost: ((Map<Int, Int>) -> Long?)? = null,
+               maximumWeaponPrice: BigInteger? = null): CombatLoadout? {
         if (minimumCasts < 1 || purpose !in purposes() || purchasePlanning && (!desired || carriedOnly)) return null
         // One synchronous stock snapshot avoids rescanning every bank slot for every weapon candidate.
         val carried = bot.inventory.filterNotNull() + bot.equipment.filterNotNull()
@@ -83,7 +84,7 @@ internal class PkLoadoutSelection(private val bot: Bot) {
         fun price(id: Int) = prices.getOrPut(id) { economy.getPrice(id).coerceAtLeast(0) }
         val risk = if (carriedOnly || purchasePlanning && purchaseCost == null) null else PkRiskBudget.assess(bot,
             PlayerDeathItems.losesItems(bot, Luna.settings().game().betaMode()))
-        val weaponAllowance = risk?.maximumLoss
+        val weaponAllowance = listOfNotNull(risk?.maximumLoss, maximumWeaponPrice).minOrNull()
         fun purchasable(id: Int): Boolean {
             val definition = ItemDefinition.ALL.get(id).orElse(null) ?: return false
             return definition.isTradeable && definition.unnotedId.isEmpty &&
@@ -150,6 +151,8 @@ internal class PkLoadoutSelection(private val bot: Bot) {
                     (spellbook != Spellbook.ANCIENT || id in Staff.AUTOCAST_ANCIENTS) && spellFor(id) != null
                 BotGearPurpose.RANGED -> definition.type in BOWS + CombatLoadout.thrown &&
                     (id in AmmoDefinition.NO_AMMO_WEAPONS || ammunition(id) != null) &&
+                    (definition.type !in CombatLoadout.thrown || desired ||
+                        (stock[id] ?: 0) >= if (carriedOnly) 1 else MIN_AMMUNITION) &&
                     BotCombatActionHandler.allowedStyles(bot, definition.typeDef.styles).isNotEmpty()
                 else -> definition.type !in BOWS && definition.type !in CombatLoadout.thrown &&
                     definition.type !in setOf(Weapon.UNARMED, Weapon.PICKAXE, Weapon.SICKLE) &&
@@ -160,9 +163,11 @@ internal class PkLoadoutSelection(private val bot: Bot) {
         }
         fun bonus(id: Int, bonus: EquipmentBonus) = EquipmentDefinition.ALL.retrieve(id).getBonus(bonus.index)
         fun essentialSupplies(weapon: Int): Map<Int, Int> {
-            val supplies = linkedMapOf(weapon to 1)
+            val thrown = purpose == BotGearPurpose.RANGED &&
+                WeaponDefinition.ALL.retrieve(weapon).type in CombatLoadout.thrown
+            val supplies = linkedMapOf(weapon to if (thrown) MIN_AMMUNITION else 1)
             if (purpose == BotGearPurpose.RANGED && weapon !in AmmoDefinition.NO_AMMO_WEAPONS) {
-                ammunition(weapon)?.let { supplies[it] = 1 }
+                ammunition(weapon)?.let { supplies[it] = MIN_AMMUNITION }
             }
             if (purpose == BotGearPurpose.MAGIC) CombatLoadout.runeCosts(spellFor(weapon), weapon).forEach { (id, amount) ->
                 supplies[id] = amount * minimumCasts
@@ -209,7 +214,7 @@ internal class PkLoadoutSelection(private val bot: Bot) {
 
     companion object {
         const val MIN_CASTS = 50
-        const val MIN_AMMUNITION = 1
+        const val MIN_AMMUNITION = 20
         private val BOWS = setOf(Weapon.SHORTBOW, Weapon.LONGBOW, Weapon.CROSSBOW)
     }
 }
