@@ -1005,7 +1005,8 @@ class TradeBotScript(bot: Bot,
         }
         if (purchaseTarget == null && !bot.preferences.isMerchant) {
             if (buying) bot.scriptStack.push(BuyFromStoreBotScript(bot))
-            else if (bot.personality.isDumb) bot.scriptStack.push(SellToStoreBotScript(bot))
+            else if (bot.personality.isDumb || BotStoreSales.isDesperate(bot))
+                bot.scriptStack.push(SellToStoreBotScript(bot, afterMarketAttempt = true))
             else storeOverflow()?.let { bot.scriptStack.push(it) }
         }
     }
@@ -1015,7 +1016,7 @@ class TradeBotScript(bot: Bot,
      */
     private fun storeOverflow(): SellToStoreBotScript? {
         if (!marketOverflow || buying || bot.preferences.isMerchant || fundedSale != null) return null
-        return SellToStoreBotScript(bot, saleTarget).takeIf { it.saleCandidates().isNotEmpty() }
+        return SellToStoreBotScript(bot, saleTarget, afterMarketAttempt = true).takeIf { it.saleCandidates().isNotEmpty() }
     }
 
     override suspend fun executeInZone(): Boolean = executeTradeInZone()

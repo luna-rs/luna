@@ -12,6 +12,7 @@ import engine.bot.coordinator.skill.SlayerScriptFactory
 import game.bot.scripts.DruidPouchBotScript
 import game.bot.scripts.ElementalWorkshopBotScript
 import game.skill.slayer.ActiveSlayerTask
+import game.skill.slayer.Slayer.TURAEL_BOT_REPLACEMENT
 import game.skill.slayer.Slayer.activeSlayerTask
 import game.skill.slayer.SlayerMaster
 import game.skill.slayer.SlayerTaskType
@@ -26,8 +27,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Requests a native Slayer assignment, then queues the existing assignment-bound NPC combat script.
  * Successful task completion returns to an eligible, mapped master within a bounded session.
- * A task that cannot be fought,
- * or a combat session making no progress, ends the visit without changing the assignment or streak.
+ * Turael can replace an assignment blocked by the bot's levels or mapped camps.
+ * Interrupted trips and temporary shortages leave the assignment available for a later visit.
  * The continuation and native task persist independently, so relogging never creates a fresh task.
  * A bot without an enchanted gem buys one from the master who gives it a task, or else wants one for a later
  * shopping trip.
@@ -96,9 +97,16 @@ class SlayerBotScript private constructor(
         if (readyOnly && !SlayerScriptFactory.canStartGeneral(bot)) return true
         if (bot.activeSlayerTask == null) {
             previousTask = null
-            if (!SlayerScriptFactory.hasLoadout(bot, readyOnly) || !requestAssignment()) return true
+            val master = SlayerScriptFactory.selectMaster(bot) ?: return true
+            if (!SlayerScriptFactory.hasLoadout(bot, readyOnly) || !requestAssignment(master)) return true
         }
-        val task = bot.activeSlayerTask ?: return true
+        var task = bot.activeSlayerTask ?: return true
+        if (SlayerScriptFactory.shouldReplaceAtTurael(bot, task)) {
+            if (!SlayerScriptFactory.hasLoadout(bot, readyOnly = true) ||
+                !requestAssignment(SlayerMaster.TURAEL, task)) return true
+            task = bot.activeSlayerTask ?: return true
+            previousTask = null
+        }
         // A bot that kept its task from an earlier session has not been to a master's shop to buy a gem.
         BotEnchantedGem.want(bot)
         if (noProgress(task)) {
@@ -115,7 +123,7 @@ class SlayerBotScript private constructor(
             task.task == SlayerTaskType.SKELETAL_WYVERN -> ElementalWorkshopBotScript.forShield(bot)
             else -> null
         }
-        val next = preparation ?: SlayerScriptFactory.combatScript(bot, remaining, readyOnly)
+        val next = preparation ?: SlayerScriptFactory.combatScript(bot, remaining, readyOnly, trainingGoal == -1)
         if (next == null) {
             bot.log("No supported, supply-ready camp for ${task.task}; preserving assignment and streak.")
             return true
@@ -130,42 +138,47 @@ class SlayerBotScript private constructor(
     }
 
     /**
-     * Uses native Talk-to and whitelisted response text. Existing tasks are never cancelled or replaced.
+     * Uses native Talk-to and whitelisted response text. A replacement must still be the same blocked task.
      * Dialogue continuation remains with the normal reflex; missing NPCs or responses fail within a minute.
      */
-    private suspend fun requestAssignment(): Boolean {
-        if (bot.activeSlayerTask != null) return true
-        val selected = SlayerScriptFactory.selectMaster(bot) ?: return false
+    private suspend fun requestAssignment(selected: SlayerMaster, replacement: ActiveSlayerTask? = null): Boolean {
+        val previousRemaining = replacement?.remaining
+        fun needsAssignment() = bot.activeSlayerTask === replacement &&
+            (replacement == null || replacement.remaining == previousRemaining)
+        fun receivedAssignment() = bot.activeSlayerTask?.let { it !== replacement } == true
+        val allowedResponses = if (replacement == null) assignmentResponses
+                               else listOf(assignmentResponses.first(), TURAEL_BOT_REPLACEMENT)
+
         val zone = SlayerScriptFactory.masterZones.getValue(selected)
         if (!handler.webWalkTo(zone) || !awaitActionSafety()) return false
-        if (bot.activeSlayerTask != null) return true
+        if (!needsAssignment()) return receivedAssignment()
         if (selected !in SlayerScriptFactory.eligibleMasters(bot.combatLevel, bot.slayer.level)) return false
         val master = findMaster(selected, zone) ?: return false
         if (!bot.position.isViewable(master.position) && !handler.webWalkTo(master.position, radius = 2)) return false
         if (!awaitActionSafety()) return false
-        if (bot.activeSlayerTask != null) return true
+        if (!needsAssignment()) return receivedAssignment()
         ownsDialogue = true
         if (!handler.interactions.interact(1, master) {
-                isActionSafe() && bot.activeSlayerTask == null && System.currentTimeMillis() < deadline
-            }) return bot.activeSlayerTask != null
+                isActionSafe() && needsAssignment() && System.currentTimeMillis() < deadline
+            }) return receivedAssignment()
         val dialogueDeadline = minOf(deadline, System.currentTimeMillis() + 60_000)
         while (System.currentTimeMillis() < dialogueDeadline) {
             if (!isActionSafe()) return false
-            if (selected !in SlayerScriptFactory.eligibleMasters(bot.combatLevel, bot.slayer.level)) return false
-            val options = bot.overlays[OptionDialogue::class]
-            if (options != null) {
-                val response = assignmentResponses.firstOrNull { response ->
-                    options.options.any { it.equals(response, ignoreCase = true) }
-                } ?: return false
-                if (!handler.widgets.clickDialogueOption(response)) return false
-            }
-            if (bot.activeSlayerTask != null) {
-                // No task roll, cancellation or reward is performed by this script.
+            if (receivedAssignment()) {
                 bot.overlays.closeWindows()
                 ownsDialogue = false
                 // The master who just gave the task also sells the gem players carry to check on it.
                 BotEnchantedGem.buy(bot, master) { isActionSafe() && System.currentTimeMillis() < deadline }
                 return true
+            }
+            if (!needsAssignment()) return false
+            if (selected !in SlayerScriptFactory.eligibleMasters(bot.combatLevel, bot.slayer.level)) return false
+            val options = bot.overlays[OptionDialogue::class]
+            if (options != null) {
+                val response = allowedResponses.firstOrNull { response ->
+                    options.options.any { it.equals(response, ignoreCase = true) }
+                } ?: return false
+                if (!handler.widgets.clickDialogueOption(response)) return false
             }
             delay(1.seconds)
         }
@@ -234,7 +247,7 @@ class SlayerBotScript private constructor(
 
     companion object {
         /**
-         * Safe native responses; cancellation, streak reset and difficulty changes are excluded.
+         * Native responses for requesting a fresh assignment.
          */
         private val assignmentResponses = listOf(
             "I need another assignment.", "No that's okay, I'll take a task from you.", "Okay, great!")

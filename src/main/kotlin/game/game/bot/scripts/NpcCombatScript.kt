@@ -25,6 +25,7 @@ import api.bot.action.BotLootActionHandler
 import api.bot.action.BotPyramidTravel
 import api.bot.action.MagicOnlyCombat
 import api.bot.action.MagicSupplyPreparation
+import api.bot.action.MagicSpellPolicy
 import api.bot.action.PvmTactics
 import api.bot.action.BotPotionActionHandler
 import api.bot.action.BotPotionSupport
@@ -112,6 +113,7 @@ import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
+import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType
 import io.luna.game.model.mob.combat.CombatAction
@@ -895,7 +897,7 @@ open class NpcCombatScript(bot: Bot,
             bot.combat.autoRetaliateTarget = null
             bot.combat.setFirstAttack(null)
             clearMagic()
-            if (purpose != BotGearPurpose.MAGIC || spell == null || bot.preferences.isSkiller ||
+            if (purpose != BotGearPurpose.MAGIC || bot.preferences.isSkiller ||
                 !BotCombatActionHandler.mayGainExperience(bot, SKILL_MAGIC)) return false
         }
         if (!assignmentActive()) return false
@@ -916,6 +918,15 @@ open class NpcCombatScript(bot: Bot,
         if (boss != null && !BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
 
         if (purpose == BotGearPurpose.MAGIC) {
+            if (usesOrdinaryMagicPolicy()) {
+                var planned = ordinaryMagicLoadout()
+                if (planned == null) {
+                    if (!magicSupplies.obtain(mapOf(1381 to 1))) return false
+                    planned = ordinaryMagicLoadout() ?: return false
+                }
+                loadout = planned
+                spell = planned.spell?.spell ?: return false
+            }
             val spellbook = spell?.def?.spellbook ?: bot.spellbook
             if (!handler.combat.switchSpellbook(spellbook)) return false
             if (slayerTask == null && !prepareMagicSupplies()) return false
@@ -925,8 +936,10 @@ open class NpcCombatScript(bot: Bot,
             bossSuppliesPrepared = true
         }
         loadout = (boss?.let { BossReadiness.loadout(bot, it, groupBoss, purpose) }
-            ?: if (boss == null) slayerLoadout(bot, purpose, encounterTask, spell,
-                nativeMonsterRules, trainingStyleSkill) else null) ?: return false
+            ?: if (boss == null) {
+                if (purpose == BotGearPurpose.MAGIC && usesOrdinaryMagicPolicy()) loadout
+                else slayerLoadout(bot, purpose, encounterTask, spell, nativeMonsterRules, trainingStyleSkill)
+            } else null) ?: return false
         if (!resumed && boss != null && !BossReadiness.ready(bot, boss, groupBoss, purpose)) return false
         if (darkCaveTrip && !GiantMoleTrip.lightOwned(bot)) {
             BotLightSources.want(bot)
@@ -1158,7 +1171,7 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
-        if (purpose == BotGearPurpose.MAGIC) {
+        if (purpose == BotGearPurpose.MAGIC && !usesOrdinaryMagicPolicy()) {
             for ((id, amount) in BotCombatMagic.optionalRuneStock(bot, selected.gear[Equipment.WEAPON], selected.gear)) {
                 if (id !in bot.inventory && bot.inventory.computeRemainingSize() <= 20) continue
                 val missing = amount - bot.inventory.computeAmountForId(id)
@@ -1289,6 +1302,30 @@ open class NpcCombatScript(bot: Bot,
             !handler.banking.travelToBankOpen()) return
         BotPotionTrip.prepare(bot, supports + boosts, budget, slots,
             allowed = { !isPaused() && !isTerminated() })
+    }
+
+    private fun usesOrdinaryMagicPolicy(): Boolean = bossTarget == null && encounterTask == null &&
+        !ownedCombatSuppliesOnly && this !is SalarinBotScript
+
+    /**
+     * The camp roster is known before supplying its kit, so profit can price a spell against its strongest camp.
+     */
+    private fun ordinaryMagicLoadout(): CombatLoadout? {
+        val training = trainingGoal != null
+        val readiness = CombatCoordinator.camps.filter { it.zone in originalZones }.maxOfOrNull { it.minimum } ?: 0
+        val score: (CombatSpellDefinition, Int) -> Double = { selected, staff ->
+            if (training) MagicSpellPolicy.trainingScore(bot, selected, staff)
+            else MagicSpellPolicy.profitScore(bot, selected, staff)
+        }
+        val minimum = if (training) 0 else MagicSpellPolicy.profitMinimumHit(readiness)
+        val maximum = if (training) Int.MAX_VALUE else MagicSpellPolicy.profitMaximumHit(readiness)
+        val books = if (training || readiness >= 85) listOf(bot.spellbook, Spellbook.REGULAR, Spellbook.ANCIENT).distinct()
+            else listOf(Spellbook.REGULAR)
+        fun candidates(owned: Boolean, minHit: Int) = books.mapNotNull { book ->
+            CombatLoadout.find(bot, BotGearPurpose.MAGIC, spellbook = book, requireRunes = owned,
+                minimumSpellHit = minHit, maximumSpellHit = maximum, magicScore = score)
+        }.maxByOrNull { score(it.spell!!, it.gear[Equipment.WEAPON]!!) }
+        return candidates(true, minimum) ?: candidates(false, minimum)
     }
 
     /**
@@ -1646,7 +1683,7 @@ open class NpcCombatScript(bot: Bot,
         if (purpose == BotGearPurpose.MAGIC && !needsFinishingReach(target)) {
             val selected = loadout?.spell ?: return null
             if (!magicTactics.prepare(target, selected,
-                    tactical = slayerTask !in setOf(SlayerTaskType.TUROTH, SlayerTaskType.KURASK))) return null
+                    tactical = !usesOrdinaryMagicPolicy() && slayerTask !in setOf(SlayerTaskType.TUROTH, SlayerTaskType.KURASK))) return null
         }
         return 3
     }
@@ -1788,9 +1825,15 @@ open class NpcCombatScript(bot: Bot,
         return handler.loot.isRecoveryOrSeasonalLoot(item) ||
             (slayerTask == SlayerTaskType.SHADE && item.id in ShadeRewards.remains) ||
             TreasureTrailBotScript.wantsClue(bot, item.id) || ChampionsChallengeBotScript.wantsScroll(bot, item.id) ||
-            (item.npcLootRecipient === bot && (!item.def().isStackable || item.id in ALL_LOOT_ITEMS.value ||
-                handler.loot.value(item) > BotLootActionHandler.VALUABLE_LOOT_VALUE))
+            ((item.npcLootRecipient === bot || handler.loot.isNearbyPublicNpcDrop(item)) &&
+                (!item.def().isStackable || item.id in ALL_LOOT_ITEMS.value))
     }
+
+    /**
+     * Applies the activity's post-fight item filters to private and nearby public monster drops.
+     */
+    protected fun eligibleCombatLoot(item: GroundItem): Boolean =
+        handler.loot.isPriorityNpcDrop(item, includePublic = true) || isLoot(item)
 
     /**
      * Lets resource-gathering combat sessions retain bones while ordinary combat keeps its prayer-training behavior.
@@ -1811,15 +1854,14 @@ open class NpcCombatScript(bot: Bot,
         } else if (!tactics.watch(2.seconds, 4.seconds)) {
             retreatToBank("unsafe to wait for the drop")
         }
-        fun eligible(item: GroundItem) = handler.loot.isPriorityNpcDrop(item) || isLoot(item)
-        val groundItems = world.locator.findViewableItems(bot) { it.isVisibleTo(bot) && eligible(it) }
+        val groundItems = world.locator.findViewableItems(bot) { it.isVisibleTo(bot) && eligibleCombatLoot(it) }
         val purpose = BotLootActionHandler.Purpose.NPC_COMBAT
         for (item in handler.loot.ordered(groundItems, purpose)) {
             if (!isActionSafe() || forceBanking || !assignmentActive()) return
-            if (!eligible(item)) continue
+            if (!eligibleCombatLoot(item)) continue
             if (!handler.loot.canPickup(item, purpose)) continue
             handler.loot.pickup(item, purpose) {
-                isActionSafe() && !forceBanking && assignmentActive() && eligible(item)
+                isActionSafe() && !forceBanking && assignmentActive() && eligibleCombatLoot(item)
             }
             attend()
             if (queenTrip && forceBanking) return
@@ -1838,7 +1880,7 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
-     * Gives earned coins and wanted items a chance before the next attack, restock or completed assignment exits.
+     * Gives priority drops a chance before the next attack, restock or completed assignment exit.
      */
     protected suspend fun collectCreditedLoot() {
         fun safe() = isActionSafe() && !isPaused() && !isTerminated() &&
@@ -1863,6 +1905,7 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
             if (bossTarget != null) attend()
+            if (!safe()) return
             handler.loot.pickup(item, purpose) { safe() && handler.loot.isPriorityNpcDrop(item) }
         }
     }

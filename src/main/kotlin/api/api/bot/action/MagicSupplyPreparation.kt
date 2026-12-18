@@ -26,16 +26,18 @@ internal class MagicSupplyPreparation(private val bot: Bot) {
      * Requests the desired batch while accepting a smaller usable minimum after a bounded purchase attempt.
      * Existing stock is counted across containers, and every purchase retains the shared acquisition checks.
      */
-    suspend fun obtain(targets: Map<Int, Int>, minimum: Map<Int, Int> = targets): Boolean {
+    suspend fun obtain(targets: Map<Int, Int>, minimum: Map<Int, Int> = targets,
+                       replenish: Boolean = false): Boolean {
         require(targets.values.all { it > 0 } && minimum.all { (id, amount) ->
             amount > 0 && amount <= (targets[id] ?: 0)
         })
         fun ready() = minimum.all { (id, amount) -> bot.totalItemAmount(id) >= amount }
+        fun stocked() = targets.all { (id, amount) -> bot.totalItemAmount(id) >= amount }
         val gear = targets.keys.filter { EquipmentDefinition.ALL.get(it).isPresent }.toSet()
         val supplies = targets.map { (id, amount) -> Item(id, amount) }
         if (!bot.profitMode) BotTrainingSupplies.remember(bot, SKILL_MAGIC, supplies, gear)
         BotTradeIntentions.recordSupplies(bot, supplies, tools = gear)
-        if (ready()) {
+        if (ready() && (!replenish || stocked())) {
             deadline = 0L
             interruptedAt = 0L
             return true
@@ -46,7 +48,7 @@ internal class MagicSupplyPreparation(private val bot: Bot) {
             interruptedAt = 0L
         }
         if (deadline == 0L) deadline = now + 600_000L
-        if (now >= deadline) return false
+        if (now >= deadline) return ready().also { if (it) deadline = 0L }
         try {
             withTimeoutOrNull(deadline - now) {
                 do {
@@ -57,7 +59,7 @@ internal class MagicSupplyPreparation(private val bot: Bot) {
                     val progressed = bot.position != position || stock.any { (id, amount) ->
                         bot.totalItemAmount(id) > amount
                     }
-                } while (!ready() && progressed)
+                } while (!(if (replenish) stocked() else ready()) && progressed)
             }
         } finally {
             // Shopping children cancel the parent's coroutine. Their travel must not consume its purchase budget.

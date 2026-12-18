@@ -220,7 +220,8 @@ open class NpcDropGatheringScript(
 
     override fun isLoot(item: GroundItem): Boolean =
         (item.id == itemId || item.id == notedItemId) && !goalReached() &&
-            (equipmentPlan == null || !item.view.isGlobal && item.view.any { it === bot })
+            (equipmentPlan == null || handler.loot.isNearbyPublicNpcDrop(item) ||
+                !item.view.isGlobal && item.view.any { it === bot })
 
     override fun buryLootedBones(): Boolean = false
 

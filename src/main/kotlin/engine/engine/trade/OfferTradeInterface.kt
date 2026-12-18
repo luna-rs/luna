@@ -127,9 +127,9 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
      */
     internal fun nativeTradeAllowed(): Boolean = nativeValidation?.invoke() != false
 
-    internal fun projectNativeTrade(snapshot: PlayerData) {
-        nativeSnapshot?.invoke(snapshot)
-    }
+    internal fun projectNativeTrade(snapshot: PlayerData) { nativeSnapshot?.invoke(snapshot) }
+
+    internal fun fitsIn(recipient: Player): Boolean = recipient.inventory.hasSpaceForAll(items)
 
     /**
      * Settles exactly once, clearing captured state before calling its owner.
@@ -267,13 +267,12 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
             return
         }
 
-        if (!other.inventory.hasSpaceForAll(items)) {
+        if ((keepOpenOnRejection && !nativeTradeAllowed()) ||
+            (otherOffer.keepOpenOnRejection && !otherOffer.nativeTradeAllowed())) return
+        if (!fitsIn(other)) {
             plr.sendMessage("${other.username} does not have enough inventory space for your items.")
             return
         }
-        if ((keepOpenOnRejection && !nativeTradeAllowed()) ||
-            (otherOffer.keepOpenOnRejection && !otherOffer.nativeTradeAllowed())) return
-
         if (otherOffer.accepted) {
             completed = true
             otherOffer.completed = true
@@ -342,10 +341,8 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
      * @param plr The player whose offer value is being calculated.
      */
     private fun updateTotalValue(plr: Player) {
-        val text = if (items.size() == 0) "Current value ~ 0" else {
-            val value = items.filterNotNull().sumOf { world.economy.getTotalPrice(it) }
-            "Current value ~ ${NumberUtils.formatPrice(value)}"
-        }
+        val value = items.filterNotNull().sumOf { world.economy.getTotalPrice(it) }
+        val text = "Current value ~ ${NumberUtils.formatPrice(value)}"
         plr.sendText(text, 3419)
         other.sendText(text, 3418)
     }
