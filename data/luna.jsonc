@@ -177,6 +177,18 @@
     // The base value an item stack must have for a bot to loot it. Affected by combat level, intelligence, and greed.
     "base_loot_value": 15000
   },
+  // A web page for admins that shows what every bot is doing. See docs/DASHBOARD.md.
+  "dashboard": {
+    "enabled": false,
+    // The local interface to listen on. The dashboard speaks plain HTTP, so put a TLS proxy or a private network in
+    // front of it before using anything but loopback.
+    "bind_address": "127.0.0.1",
+    // Must differ from the game and WebSocket ports.
+    "port": 43596,
+    // The secret that signs an admin in, at least 32 characters. Leave it empty here and set LUNA_DASHBOARD_TOKEN, so
+    // it never ends up in git. The server does not start while the dashboard is enabled without one.
+    "token": ""
+  },
   // Database connection settings.
   "database": {
     "host": "localhost",

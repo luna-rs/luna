@@ -6,6 +6,7 @@ import game.skill.SkillsSettings;
 import io.luna.game.GameSettings;
 import io.luna.game.model.item.economy.WorldEconomySettings;
 import io.luna.game.model.mob.bot.BotSettings;
+import io.luna.net.dashboard.DashboardSettings;
 import io.luna.util.SqlConnectionPool.DatabaseSettings;
 import io.luna.util.logging.LoggingSettings;
 
@@ -58,6 +59,11 @@ public final class LunaSettings {
      * The world item economy.
      */
     private final WorldEconomySettings economy;
+
+    /**
+     * The bot dashboard's listener and sign in.
+     */
+    private final DashboardSettings dashboard;
 
     /**
      * Returns game-server settings.
@@ -116,11 +122,18 @@ public final class LunaSettings {
     }
 
     /**
+     * Returns the bot dashboard settings, which are the disabled defaults when the file has no such section.
+     */
+    public DashboardSettings dashboard() {
+        return dashboard == null ? new DashboardSettings() : dashboard;
+    }
+
+    /**
      * Private constructor used by Gson. Not invoked directly.
      */
     private LunaSettings(GameSettings game, DatabaseSettings database, LoggingSettings logging, SkillsSettings skills,
                          QuestSettings quests, SeasonalEventSettings events, BotSettings bots,
-                         WorldEconomySettings economy) {
+                         WorldEconomySettings economy, DashboardSettings dashboard) {
         this.game = game;
         this.database = database;
         this.logging = logging;
@@ -129,5 +142,6 @@ public final class LunaSettings {
         this.events = events;
         this.bots = bots;
         this.economy = economy;
+        this.dashboard = dashboard;
     }
 }

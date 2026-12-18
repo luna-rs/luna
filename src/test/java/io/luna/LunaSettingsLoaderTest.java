@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.luna.net.websocket.WebSocketSettings;
 import io.luna.util.GsonUtils;
 import org.junit.jupiter.api.Test;
 
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -59,6 +61,39 @@ final class LunaSettingsLoaderTest {
         assertEquals("127.0.0.1", result.settings().game().bindAddress());
         assertEquals("127.0.0.1", result.settings().game().webSocket().bindAddress());
         assertTrue(result.applied().isEmpty());
+    }
+
+    @Test
+    void dashboardIsOffUntilItsVariablesAreSet() throws IOException {
+        var shipped = LunaSettingsLoader.load(SETTINGS_FILE, Map.of()).settings().dashboard();
+        assertFalse(shipped.enabled());
+        assertEquals("127.0.0.1", shipped.bindAddress());
+        assertEquals(43596, shipped.port());
+
+        String token = "0123456789abcdef0123456789abcdef";
+        var result = LunaSettingsLoader.load(SETTINGS_FILE, Map.of(
+                "LUNA_DASHBOARD_ENABLED", "true",
+                "LUNA_DASHBOARD_BIND_ADDRESS", "0.0.0.0",
+                "LUNA_DASHBOARD_PORT", "43700",
+                "LUNA_DASHBOARD_TOKEN", token));
+        var dashboard = result.settings().dashboard();
+        assertTrue(dashboard.enabled());
+        assertEquals("0.0.0.0", dashboard.bindAddress());
+        assertEquals(43700, dashboard.port());
+        dashboard.validate(43594, new WebSocketSettings());
+        assertEquals(4, result.applied().size());
+        assertFalse(result.toString().contains(token));
+    }
+
+    @Test
+    void shippedFileHoldsNoDashboardToken() throws IOException {
+        var root = parse(Files.readString(SETTINGS_FILE));
+        assertEquals("", root.getAsJsonObject("dashboard").get("token").getAsString());
+    }
+
+    @Test
+    void dashboardIsOffWithoutItsSection() {
+        assertFalse(GsonUtils.GSON.fromJson("{}", LunaSettings.class).dashboard().enabled());
     }
 
     @Test

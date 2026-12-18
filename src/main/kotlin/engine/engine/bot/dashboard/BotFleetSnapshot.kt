@@ -5,6 +5,16 @@ import java.time.Instant
 /**
  * Every bot that was online at one moment. Immutable, so any thread may read it.
  *
+ * The dashboard sends it to the browser as JSON with the property names below. [time] is in epoch milliseconds, and a
+ * property that is `null` is left out:
+ * ```
+ * {"tick": 1042, "time": 1797612479645,
+ *  "bots": [{"username": "brad_nomad", "combatLevel": 3, "totalLevel": 30, "personality": "NO_LIFE",
+ *            "activity": "TRAINING_SKILLS", "script": "MineBotScript", "zone": "VARROCK", "subZone": "VARROCK_SW_MINE",
+ *            "position": {"x": 3182, "y": 3376, "plane": 0}, "automation": false}],
+ *  "activities": {"TRAINING_SKILLS": 1}, "zones": {"VARROCK": 1}, "scripts": {"MineBotScript": 1}}
+ * ```
+ *
  * The counts hold only names that at least one bot has. A bot without an activity or script is in [bots] but not in
  * the matching counts.
  *
@@ -21,15 +31,7 @@ data class BotFleetSnapshot(val tick: Long,
                             val bots: List<BotFleetRow>,
                             val activities: Map<String, Int>,
                             val zones: Map<String, Int>,
-                            val scripts: Map<String, Int>) {
-    companion object {
-
-        /**
-         * What is published before the first snapshot is built.
-         */
-        val EMPTY = BotFleetSnapshot(0L, Instant.EPOCH, emptyList(), emptyMap(), emptyMap(), emptyMap())
-    }
-}
+                            val scripts: Map<String, Int>)
 
 /**
  * One online bot in a [BotFleetSnapshot].
@@ -42,6 +44,7 @@ data class BotFleetSnapshot(val tick: Long,
  * @property zone The zone of [subZone], or the zone the bot stands in when its script names none. `null` outside every
  * zone.
  * @property subZone The place the current script works in, or `null` when the script has none or is not there yet.
+ * @property position The tile the bot stands on.
  * @property automation Whether this is a connected developer account running a script, rather than a server bot.
  * @author cbartram
  */
@@ -53,7 +56,12 @@ data class BotFleetRow(val username: String,
                        val script: String?,
                        val zone: String?,
                        val subZone: String?,
-                       val x: Int,
-                       val y: Int,
-                       val plane: Int,
+                       val position: DashboardPosition,
                        val automation: Boolean)
+
+/**
+ * A tile in the world, as the dashboard sends it.
+ *
+ * @author cbartram
+ */
+data class DashboardPosition(val x: Int, val y: Int, val plane: Int)

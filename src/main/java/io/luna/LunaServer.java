@@ -3,6 +3,7 @@ package io.luna;
 import com.google.common.base.Stopwatch;
 import com.google.common.util.concurrent.Service;
 import com.google.common.util.concurrent.ServiceManager;
+import engine.bot.dashboard.BotDashboardSnapshots;
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.ScanResult;
 import io.luna.game.GameService;
@@ -20,6 +21,8 @@ import io.luna.game.persistence.IpBanList;
 import io.luna.game.persistence.UsernameMigration;
 import io.luna.net.LunaChannelFilter;
 import io.luna.net.LunaChannelInitializer;
+import io.luna.net.dashboard.DashboardServer;
+import io.luna.net.dashboard.DashboardSettings;
 import io.luna.net.msg.GameMessageRepository;
 import io.luna.net.websocket.WebSocketChannelInitializer;
 import io.luna.net.websocket.WebSocketSettings;
@@ -113,6 +116,11 @@ public final class LunaServer {
     private volatile ScanResult classpath;
 
     /**
+     * The bot dashboard's listener, or {@code null} while it is disabled.
+     */
+    private DashboardServer dashboard;
+
+    /**
      * Package-private constructor. Instances are owned by {@link LunaContext}.
      */
     LunaServer(LunaContext context) {
@@ -125,6 +133,8 @@ public final class LunaServer {
      * @throws Exception If a fatal startup failure occurs.
      */
     public void init() throws Exception {
+        // Checked before anything starts, since loading the world takes a while.
+        Luna.settings().dashboard().validate(Luna.settings().game().port(), Luna.settings().game().webSocket());
         FileChannel migrationLock = IpAddressMigration.lockWorld();
         try {
             startWorld(migrationLock);
@@ -190,12 +200,12 @@ public final class LunaServer {
     }
 
     /**
-     * Binds the desktop TCP listener and, when enabled, a separate browser WebSocket listener.
+     * Binds the desktop TCP listener and, when enabled, a separate browser WebSocket listener and the bot dashboard.
      * <p>
      * Resource leak detection level is configured via settings for debugging memory / ByteBuf leaks.
-     * Both listeners share the context, message repository, admission filter and event loops. Invalid
-     * WebSocket settings fail before binding; a bind failure closes any listener already opened and
-     * shuts down its event loops so startup never leaves a partial game server running.
+     * Both game listeners share the context, message repository, admission filter and event loops, and the
+     * dashboard has its own event loops. Invalid WebSocket settings fail before binding; a bind failure closes any
+     * listener already opened and shuts down its event loops so startup never leaves a partial game server running.
      *
      * @throws IllegalArgumentException If the optional listener configuration is invalid.
      * @throws IllegalStateException If either configured listener cannot be bound.
@@ -224,11 +234,29 @@ public final class LunaServer {
                 logger.info("Browser WebSocket listener ready at {}:{}{} (TLS may terminate at a trusted proxy).",
                         webSocket.bindAddress(), webSocket.port(), webSocket.path());
             }
+            DashboardSettings dashboardSettings = Luna.settings().dashboard();
+            if (dashboardSettings.enabled()) {
+                startDashboard(dashboardSettings);
+            }
         } catch (Exception failure) {
             listeners.forEach(channel -> channel.close().syncUninterruptibly());
             loopGroup.shutdownGracefully().syncUninterruptibly();
             throw new IllegalStateException("Unable to bind Luna's configured network listeners.", failure);
         }
+    }
+
+    /**
+     * Gets ready to read bots on the game thread, then binds the bot dashboard.
+     *
+     * @param settings The validated settings of an enabled dashboard.
+     */
+    private void startDashboard(DashboardSettings settings) {
+        BotDashboardSnapshots snapshots =
+                new BotDashboardSnapshots(context.getWorld(), context.getGame(), settings.enabled());
+        context.getGame().sync(snapshots::start).join();
+        dashboard = DashboardServer.start(settings, snapshots);
+        logger.info("Bot dashboard ready at {}:{} (TLS may terminate at a trusted proxy).",
+                settings.bindAddress(), box(settings.port()));
     }
 
     /**
@@ -252,6 +280,9 @@ public final class LunaServer {
                         box(SHUTDOWN_TIMEOUT.toSeconds()));
             } catch (IllegalStateException e) {
                 // The game service failed, and its listener has logged why.
+            }
+            if (dashboard != null) {
+                dashboard.close();
             }
             try {
                 migrationLock.close();

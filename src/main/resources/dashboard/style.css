@@ -1,0 +1,21 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  max-width: 24rem;
+  margin: 4rem auto;
+  padding: 0 1rem;
+}
+
+form:not([hidden]) {
+  display: grid;
+  gap: 0.5rem;
+}
+
+input,
+button {
+  padding: 0.5rem;
+  font: inherit;
+}
