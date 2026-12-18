@@ -403,6 +403,22 @@ public final class WorldEconomy extends AbstractScheduledService {
     }
 
     /**
+     * Returns the same price as {@link #getPrice(int)}, for code that only observes the economy. An item without price
+     * data keeps none, while {@link #getPrice(int)} creates and saves it.
+     *
+     * @param id The item id.
+     * @return The floored guide price.
+     */
+    public long peekPrice(int id) {
+        if (id == 995) {
+            return 1;
+        }
+        ItemDefinition def = ItemDefinition.ALL.retrieve(id);
+        ItemPriceData data = def.isTradeable() ? prices.get(def.getUnnotedId().orElse(id)) : null;
+        return data == null ? ItemPriceData.computeInitialPrice(id) : (long) Math.floor(data.price);
+    }
+
+    /**
      * Returns conservative recent sale evidence, or {@code null} without three consistent disjoint trader pairs.
      * Notes share their commodity's window. Reads are constant-time and do not create prices or consult world stock.
      * Evidence lasts at most twenty-four hours and must be earned again after a restart. The quoted lower quartile

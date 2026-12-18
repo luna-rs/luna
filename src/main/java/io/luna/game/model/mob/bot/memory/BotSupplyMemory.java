@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.luna.game.model.mob.Skill;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,6 +89,15 @@ public final class BotSupplyMemory implements BotMemoryPart {
     public Map<Integer, Stock> stock(long now) {
         if (now >= nextExpiry) rebuild(now);
         return indexed;
+    }
+
+    /**
+     * Copies the unexpired baskets, ordered by skill. Nothing is changed or removed. Game thread only.
+     */
+    public List<Plan> plans() {
+        long now = memory.realTime();
+        return plans.values().stream().filter(plan -> plan.expiresAt > now)
+                .sorted(Comparator.comparingInt(Plan::skill)).toList();
     }
 
     private void rebuild(long now) {

@@ -15,6 +15,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
+import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.coroutineContext
 
@@ -185,6 +186,12 @@ abstract class BotScript(bot: Bot) : AbstractBotScript(bot) {
     private var terminated = false
 
     /**
+     * When this script last started or resumed, or `null` before its first start.
+     */
+    var lastStartedAt: Instant? = null
+        private set
+
+    /**
      * Initializes this script before the main [run] loop begins.
      *
      * This is called once per successful [start] invocation. If the script was previously paused and is being started
@@ -341,6 +348,7 @@ abstract class BotScript(bot: Bot) : AbstractBotScript(bot) {
                 }
             }
             progress = job
+            lastStartedAt = Instant.now()
             job.start()
             return true
         }

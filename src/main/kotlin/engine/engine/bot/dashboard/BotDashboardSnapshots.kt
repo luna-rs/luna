@@ -1,16 +1,17 @@
 package engine.bot.dashboard
 
-import api.bot.script.BotScript
 import api.bot.script.ZonedBotScript
 import com.google.common.collect.ImmutableList
 import com.google.common.collect.ImmutableMap
 import io.luna.game.GameService
 import io.luna.game.model.World
+import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.task.Task
 import org.apache.logging.log4j.LogManager
 import java.time.Clock
 import java.time.Duration
+import java.util.Optional
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.function.Consumer
@@ -20,7 +21,8 @@ import java.util.function.Supplier
  * Builds the bot dashboard's snapshots on the game thread and publishes them to every other thread.
  *
  * Bot state is only safe to read on the game thread, so other threads [watch] the snapshots or ask for the [current]
- * one, and never touch a [Bot]. Nothing is built while nobody does either.
+ * one, and never touch a [Bot]. Nothing is built while nobody does either. Everything about one bot is only built when
+ * somebody asks for its [detail].
  *
  * @param world The world whose bots are shown.
  * @param game Runs work on the game thread.
@@ -117,6 +119,22 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
     }
 
     /**
+     * Reads everything about one bot. Safe to call from any thread.
+     *
+     * @param username The exact username, as in [BotFleetRow.username].
+     * @return What the game thread finds on its next tick, or at once when this is the game thread. Empty when no bot of
+     * that name is online, which includes players who are not bots. Callbacks on the future run on the game thread
+     * unless they name an executor.
+     */
+    fun detail(username: String): CompletableFuture<Optional<BotDetailSnapshot>> = game.sync(Supplier {
+        world.getPlayer(username).flatMap { player ->
+            Optional.ofNullable(shown(player)).map {
+                BotDetailSnapshot.of(it, row(it), world.currentTick, clock.instant())
+            }
+        }
+    })
+
+    /**
      * A snapshot from the future means that the clock was set back, so its age is unknown.
      */
     private fun isCurrent(fleet: BotFleetSnapshot): Boolean {
@@ -134,12 +152,12 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
         val zones = HashMap<String, Int>()
         val scripts = HashMap<String, Int>()
         for (player in world.players) {
-            if (player !is Bot || !player.isBot && !player.isAutomationActive) continue
+            val bot = shown(player) ?: continue
             val row = try {
-                row(player)
+                row(bot)
             } catch (e: Exception) {
-                if (unreadable.add(player.username)) {
-                    logger.warn("Leaving {} out of the bot dashboard, its state could not be read.", player.username, e)
+                if (unreadable.add(bot.username)) {
+                    logger.warn("Leaving {} out of the bot dashboard, its state could not be read.", bot.username, e)
                 }
                 continue
             }
@@ -152,6 +170,11 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
             ImmutableMap.copyOf(zones), ImmutableMap.copyOf(scripts)).also { latest = it }
     }
 
+    /**
+     * The player as a bot if it belongs on the dashboard: a server bot, or a developer account that runs a script.
+     */
+    private fun shown(player: Player): Bot? = (player as? Bot)?.takeIf { it.isBot || it.isAutomationActive }
+
     private fun row(bot: Bot): BotFleetRow {
         val script = bot.scriptStack.current()
         val subZone = (script as? ZonedBotScript)?.workingZone
@@ -160,20 +183,13 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
         return BotFleetRow(
             username = bot.username,
             combatLevel = bot.combatLevel,
-            totalLevel = bot.skills.sumOf { it.staticLevel },
+            totalLevel = totalLevel(bot),
             personality = bot.personality.type.name,
             activity = bot.memory.diary.openActivity(),
-            script = script?.let { name(it) },
+            script = script?.let { scriptName(it) },
             zone = zone?.name,
             subZone = subZone?.name,
             position = DashboardPosition(position.x, position.y, position.z),
             automation = bot.isAutomationActive)
     }
-
-    /**
-     * The script's class name. An anonymous script has none, so it goes by the class that declares it, such as
-     * `MinigameCoordinator`.
-     */
-    private fun name(script: BotScript): String =
-        script.javaClass.simpleName.ifEmpty { script.javaClass.name.substringAfterLast('.').substringBefore('$') }
 }
