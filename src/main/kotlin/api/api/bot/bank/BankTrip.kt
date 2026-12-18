@@ -41,7 +41,8 @@ import io.luna.game.model.mob.bot.Bot
  *   - The steps at the bank: [decide], and [topUp] with the script's hooks around the kit's top-up.
  *   - The counts: attempts that failed and trips made with no work in between, which end the script after too many
  *     in a row.
- * - [BankInventory] is the bot's inventory at the open bank: it puts away all but the kit and tops the kit up.
+ * - [BankInventory] is the bot's inventory at the open bank: it puts away all but the kit and tops the kit up. An
+ *   order ([BankFetch]) puts away with the same steps, and takes each item out as a [Supply], as a kit does.
  *
  * **Which bank, and how does it get there?**
  * - [BankChoice] chooses the bank and the booth, within a [BankScope], swayed by the bot's [BankTaste], among the

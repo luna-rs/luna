@@ -1,5 +1,9 @@
 package api.bot.bank
 
+import api.bot.action.BotActionHandler
+import api.bot.bank.Supply.Mode
+import api.bot.bank.Supply.WhenNone
+import api.predef.itemName
 import io.luna.game.model.Entity
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.item.Item
@@ -146,11 +150,16 @@ object BankFetch {
      * An item with no rule stays where it is. [makeRoom] lets the visit put such items away, as many as the order needs
      * room for, and [bankRest] has it put them all away.
      *
+     * A bank that holds too few of an item gives what it has, and the visit fails ([Result.NotBanked]) unless the bot
+     * then carries the least the rule asked for, which is the whole amount unless the rule says less.
+     *
      * At the bank the visit puts away first, then takes the items in the order they were asked for, then the food.
+     * It puts away and takes out as a trip does for its kit ([BankInventory], [Supply.fetch]).
      */
     class Order internal constructor(private val bot: Bot) {
 
         private val wanted = LinkedHashMap<Int, Int>()
+        private val leasts = HashMap<Int, Int>()
         private val exact = HashSet<Int>()
         private val noteIds = HashMap<Int, Int>()
         private val kept = HashSet<Int>()
@@ -171,11 +180,15 @@ object BankFetch {
         var spare = 0
 
         /**
-         * The bot carries at least [amount] of [id]: what it carries counts, and only the rest is taken. An item asked
-         * for twice adds up.
+         * The bot carries [amount] of [id]: what it carries counts, and only the rest is taken. An item asked for
+         * twice adds up.
+         *
+         * @param least How many the bot must carry for the visit not to fail ([Result.NotBanked]): all of them, unless
+         * the script can work with fewer. A bank that holds too few gives what it has either way.
          */
-        fun take(id: Int, amount: Int = 1) {
+        fun take(id: Int, amount: Int = 1, least: Int = amount) {
             wanted.merge(id, amount, Int::plus)
+            leasts.merge(id, least, Int::plus)
         }
 
         /**
@@ -190,9 +203,14 @@ object BankFetch {
 
         /**
          * The bot carries [amount] more of [id] than it does now.
+         *
+         * @param least How many more it must come to carry for the visit not to fail, as for [take]: with 1, it takes
+         * what the bank has of them.
          */
-        fun more(id: Int, amount: Int = 1) =
-            take(id, amount + if (id in wanted) 0 else bot.inventory.computeAmountForId(id))
+        fun more(id: Int, amount: Int = 1, least: Int = amount) {
+            val carried = if (id in wanted) 0 else bot.inventory.computeAmountForId(id)
+            take(id, amount + carried, least + carried)
+        }
 
         /**
          * The bot carries [amount] of [id], no more: what it carries past it is put away.
@@ -298,23 +316,39 @@ object BankFetch {
          */
         internal fun form(id: Int): Int = noteIds[id] ?: id
 
-        internal fun noted(id: Int): Boolean = id in noteIds
-
         internal fun carried(id: Int): Int = bot.inventory.computeAmountForId(form(id))
 
         internal fun amount(id: Int): Int = wanted.getValue(id)
 
         /**
-         * @return What the bot still lacks of the items asked for.
+         * @return The items asked for, in the order they were asked for.
          */
-        internal fun missing(): List<Item> = wanted.mapNotNull { (id, amount) ->
-            (amount - carried(id)).takeIf { it > 0 }?.let { Item(id, it) }
+        internal fun asked(): List<Int> = wanted.keys.toList()
+
+        /**
+         * @return The item [id] as the bot takes it from the bank: a [Supply], as a kit's items are, topped up to the
+         * amount asked for and short under its least. What the bot wears doesn't count.
+         */
+        internal fun line(id: Int): Supply {
+            val note = noteIds[id]
+            return if (note != null) Notes(id, note, amount(id), leasts.getValue(id))
+            else Supply.Items(setOf(id), fill = amount(id), least = leasts.getValue(id), worn = false)
         }
 
         /**
-         * @return What the bot lacks that its bank holds some of.
+         * @return What the bot still lacks of the items it carries too few of for the visit not to fail.
          */
-        internal fun banked(): List<Item> = missing().filter { bot.bank.computeAmountForId(it.id) > 0 }
+        internal fun missing(): List<Item> = wanted.keys.mapNotNull { id ->
+            line(id).takeIf { it.isShort(bot) }?.let { Item(id, it.fill - it.carried(bot)) }
+        }
+
+        /**
+         * @return What the bot lacks of the amounts asked for that its bank holds some of.
+         */
+        internal fun banked(): List<Item> = wanted.keys.mapNotNull { id ->
+            val line = line(id)
+            (line.fill - line.carried(bot)).takeIf { it > 0 && line.banked(bot) > 0 }?.let { Item(id, it) }
+        }
 
         /**
          * @return The ids that making room never puts away.
@@ -501,46 +535,37 @@ object BankFetch {
      * Carries out [order] at the open bank.
      */
     private suspend fun fill(bot: Bot, order: Order, allowed: () -> Boolean): Result {
-        val banking = bot.actionHandler.banking
+        val handler = bot.actionHandler
+        val banking = handler.banking
+        val inventory = BankInventory(bot, handler)
         for (id in order.carriedAway()) {
             if (!allowed()) return Result.Interrupted
-            if (!banking.depositAll(id)) return Result.NoRoom
+            if (!inventory.putAwayAll(id)) return Result.NoRoom
         }
         val held = order.held()
-        if (order.room == Room.EMPTY && !banking.depositInventory(held)) return Result.NoRoom
+        if (order.room == Room.EMPTY && !inventory.putAwayAllBut(held)) return Result.NoRoom
         for (slot in order.wornOff()) {
             if (!allowed()) return Result.Interrupted
             val worn = bot.equipment[slot] ?: continue
             if (!bot.inventory.hasSpaceFor(worn) &&
-                (order.room != Room.MAKE || !makeRoom(bot, 1, held, allowed))) return Result.NoRoom
-            if (!bot.actionHandler.equipment.unequip(slot)) return Result.NoRoom
-            if (order.banksWorn(worn.id) && !banking.depositAll(worn.id)) return Result.NoRoom
+                (order.room != Room.MAKE || !makeRoom(bot, inventory, 1, held, allowed))) return Result.NoRoom
+            if (!handler.equipment.unequip(slot)) return Result.NoRoom
+            if (order.banksWorn(worn.id) && !inventory.putAwayAll(worn.id)) return Result.NoRoom
         }
         for (id in order.pastExact()) {
             if (!allowed()) return Result.Interrupted
             val surplus = order.carried(id) - order.amount(id)
-            if (surplus > 0 && !banking.deposit(Item(order.form(id), surplus))) return Result.NoRoom
+            if (surplus > 0 && !inventory.putAway(Item(order.form(id), surplus))) return Result.NoRoom
         }
         val needed = order.slots() + order.spare
-        val roomMade = order.room == Room.MAKE && makeRoom(bot, needed, held, allowed) ||
-            trim(bot, needed, order.limits(), allowed)
+        val roomMade = order.room == Room.MAKE && makeRoom(bot, inventory, needed, held, allowed) ||
+            trim(bot, inventory, needed, order.limits(), allowed)
         if (!allowed()) return Result.Interrupted
         if (!roomMade) return Result.NoRoom
 
-        for (item in order.banked()) {
+        for (id in order.asked()) {
             if (!allowed()) return Result.Interrupted
-            val noted = order.noted(item.id)
-            val amount = minOf(item.amount, bot.bank.computeAmountForId(item.id),
-                               if (noted || item.itemDef.isStackable) Int.MAX_VALUE
-                               else bot.inventory.computeRemainingSize())
-            if (amount <= 0) continue
-            if (noted) {
-                banking.clickBankingMode(true)
-                banking.withdraw(Item(item.id, amount), allowed)
-                banking.clickBankingMode(false)
-            } else {
-                banking.withdrawUnnoted(Item(item.id, amount), allowed)
-            }
+            order.line(id).fetch(bot, handler, allowed)
         }
         if (!allowed()) return Result.Interrupted
         val left = order.missing()
@@ -567,15 +592,35 @@ object BankFetch {
     private fun noteId(id: Int): Int = ItemDefinition.ALL.get(id).map { it.notedId.orElse(-1) }.orElse(-1)
 
     /**
+     * An item an order takes as notes ([Order.notes]): the bot carries its [note], and its bank holds the item.
+     */
+    private class Notes(private val id: Int, private val note: Int, amount: Int, least: Int) :
+        Supply(itemName(id), least, amount, required = true, Mode.MANAGED, WhenNone.Stop) {
+
+        override val ids: Set<Int> = setOf(note)
+
+        override fun carried(bot: Bot) = bot.inventory.computeAmountForId(note)
+
+        override fun banked(bot: Bot) = bot.bank.computeAmountForId(id)
+
+        override suspend fun withdraw(bot: Bot, handler: BotActionHandler, wanted: Int, allowed: () -> Boolean) {
+            val banking = handler.banking
+            banking.clickBankingMode(true)
+            banking.withdraw(Item(id, minOf(wanted, banked(bot))), allowed)
+            banking.clickBankingMode(false)
+        }
+    }
+
+    /**
      * Puts away whole kinds of items not in [held], in inventory order, until [slots] slots are free.
      */
-    private suspend fun makeRoom(bot: Bot, slots: Int, held: Set<Int>, allowed: () -> Boolean): Boolean {
-        val banking = bot.actionHandler.banking
+    private suspend fun makeRoom(bot: Bot, inventory: BankInventory, slots: Int, held: Set<Int>,
+                                 allowed: () -> Boolean): Boolean {
         while (bot.inventory.computeRemainingSize() < slots) {
             if (!allowed()) return false
             val id = bot.inventory.firstOrNull { it != null && it.id !in held }?.id ?: return false
             val before = bot.inventory.computeAmountForId(id)
-            if (!banking.depositAll(id) || bot.inventory.computeAmountForId(id) >= before) return false
+            if (!inventory.putAwayAll(id) || bot.inventory.computeAmountForId(id) >= before) return false
         }
         return true
     }
@@ -583,13 +628,13 @@ object BankFetch {
     /**
      * Puts away what the bot carries past [limits], kind by kind, until [slots] slots are free.
      */
-    private suspend fun trim(bot: Bot, slots: Int, limits: Map<Int, Int>, allowed: () -> Boolean): Boolean {
-        val banking = bot.actionHandler.banking
+    private suspend fun trim(bot: Bot, inventory: BankInventory, slots: Int, limits: Map<Int, Int>,
+                             allowed: () -> Boolean): Boolean {
         for ((id, limit) in limits) {
             if (bot.inventory.computeRemainingSize() >= slots) return true
             if (!allowed()) return false
             val surplus = bot.inventory.computeAmountForId(id) - limit
-            if (surplus > 0 && !banking.deposit(Item(id, surplus))) return false
+            if (surplus > 0 && !inventory.putAway(Item(id, surplus))) return false
         }
         return bot.inventory.computeRemainingSize() >= slots
     }
