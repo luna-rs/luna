@@ -99,11 +99,12 @@ object GeneralProfitCoordinator : BotCoordinator {
     private fun regularJobs(bot: Bot, duration: Duration, starter: BotScript?, allowRunecrafting: Boolean,
                             includeSlayer: Boolean): List<() -> BotScript?> {
         val first = mutableListOf<() -> BotScript?>()
+        val needsCoins = BotActivityWeights.needsStarterCoins(bot)
+        if (needsCoins) first += GoldAcquisitionCoordinator.liquidationJobs(bot)
         starter?.let { first += { it } }
         val dragonShieldReady = JoinDragonShieldBotScript.eligible(bot)
         val prioritizeShield = dragonShieldReady && owned(bot, DRAGON_SQUARE_SHIELD) == 0L
         if (prioritizeShield) first += { JoinDragonShieldBotScript(bot, 20.minutes).takeIf { JoinDragonShieldBotScript.eligible(bot) } }
-        val needsCoins = BotActivityWeights.needsStarterCoins(bot)
         val sell = { MerchantingCoordinator.getSellingScript(bot) }
         if (needsCoins) {
             first += GoldAcquisitionCoordinator.jobs(bot, allowRunecrafting)

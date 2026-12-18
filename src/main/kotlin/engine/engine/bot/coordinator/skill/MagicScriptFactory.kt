@@ -220,4 +220,18 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
 
         return AlchemyBotScript(bot, type, duration, profit = profit).takeIf { it.isEligible() }
     }
+
+    /**
+     * Recovers working cash using already-owned targets and casting supplies, without funding a new purchase.
+     */
+    internal fun cashRecoveryAlchemy(bot: Bot, duration: Duration): AlchemyBotScript? {
+        val level = bot.magic.staticLevel
+        if (level >= AlchemyType.HIGH.level) {
+            val high = AlchemyBotScript(bot, AlchemyType.HIGH, duration, profit = true, cashRecovery = true)
+            if (high.isEligible()) return high
+        }
+        if (level < AlchemyType.LOW.level) return null
+        return AlchemyBotScript(bot, AlchemyType.LOW, duration, profit = true, cashRecovery = true)
+            .takeIf { it.isEligible() }
+    }
 }

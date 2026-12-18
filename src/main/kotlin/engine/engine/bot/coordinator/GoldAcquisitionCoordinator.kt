@@ -26,6 +26,18 @@ import kotlin.time.Duration.Companion.minutes
  * @author lare96
  */
 internal object GoldAcquisitionCoordinator {
+
+    /**
+     * Liquidates owned surplus before the account starts another gathering or production job.
+     * Each visit uses native trade, alchemy or shop protections and rechecks the cash target on selection.
+     */
+    fun liquidationJobs(bot: Bot): List<() -> BotScript?> = listOf(
+        { if (BotActivityWeights.needsStarterCoins(bot)) sellSurplus(bot) else null },
+        { if (BotActivityWeights.needsStarterCoins(bot)) MagicScriptFactory.cashRecoveryAlchemy(bot, 20.minutes) else null },
+        { if (BotActivityWeights.needsStarterCoins(bot))
+            SellToStoreBotScript(bot, cashRecovery = true).takeIf { it.saleCandidates().isNotEmpty() } else null }
+    )
+
     fun jobs(bot: Bot, allowRunecrafting: Boolean): List<() -> BotScript?> {
         val duration = 48.minutes
         fun job(select: () -> BotScript?): () -> BotScript? = {
@@ -33,15 +45,11 @@ internal object GoldAcquisitionCoordinator {
         }
         val pickpocket = job { ThievingScriptFactory.goldScript(bot, duration) }
         val favorPickpocket = bot.skill(SKILL_THIEVING).staticLevel >= 55 && rand(0.7)
-        return listOf(
-            job { RuneRunningCoordinator.profitScript(bot, prioritize = true, runnerDuration = rand(60, 180).minutes) },
-            job { sellSurplus(bot) }
-        ) +
+        return listOf(job { RuneRunningCoordinator.profitScript(bot, prioritize = true, runnerDuration = rand(60, 180).minutes) }) +
             listOfNotNull(
                 pickpocket.takeIf { favorPickpocket },
                 job { MagicScriptFactory.getAlchemyScript(bot, bot.magic.staticLevel, profit = true, duration = 144.minutes) },
                 job { if (allowRunecrafting) craftForBuyer(bot, duration) else null },
-                job { SellToStoreBotScript(bot, cashRecovery = true).takeIf { it.saleCandidates().isNotEmpty() } },
                 pickpocket.takeUnless { favorPickpocket }
             )
     }
