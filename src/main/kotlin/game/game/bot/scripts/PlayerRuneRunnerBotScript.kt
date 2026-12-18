@@ -6,6 +6,7 @@ import api.bot.action.trading.BotTradeRequestStage
 import api.bot.action.trading.RuneRunningTrade
 import api.bot.script.BotScript
 import api.bot.social.BotDirectedNotices
+import api.predef.itemDef
 import api.predef.ext.*
 import engine.bot.coordinator.RuneRunningCoordinator.BATCH
 import engine.bot.coordinator.RuneRunningCoordinator.COINS
@@ -79,6 +80,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
     private var answer: Boolean? = null
     private var arrived = false
     private var returningWithLoad = false
+    private var prepaidLoad = false
+    private var finishAfterDelivery = false
     private var tradeWait: PlayerRuneRunWait? = null
     private var endReason: EndReason? = null
     private var trading = false
@@ -145,12 +148,17 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
         returningWithLoad = false
         val paid = awaitTrade(returning)
         if (!paid || shouldEnd()) return true
+        return prepareNextLoad()
+    }
 
-        if (playerSuppliesEssence) {
-            white("I've received payment and swapped your notes for loose essence. Trade me when you're ready for another load.")
+    private suspend fun prepareNextLoad(): Boolean {
+        if (playerSuppliesEssence && !prepaidLoad) {
+            if (finishAfterDelivery) return end(EndReason.PLAYER_OUT_OF_ESSENCE)
+            white("Trade me when you're ready to pay for another load.")
             return false
         }
         if (!supplies.hasNotesForLoad()) {
+            if (playerSuppliesEssence) return end(EndReason.RELOAD_FAILED)
             playerSuppliesEssence = true
             setNoteCredit()
             white("I'm out of my own essence. I can keep running if you supply the notes.")
@@ -158,7 +166,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
             return false
         }
         val reloadMessage = if (altar == Altar.NATURE) {
-            "I've received payment. I'm heading to the general store to unnote the next load."
+            "I've received payment. I'm heading to the general store to unnote your next load."
         } else {
             "I've received payment. I'm heading to the bank to do another run."
         }
@@ -175,7 +183,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
             arrived = true
             white("I'm at the altar. Please trade me within 600 seconds.")
         } else if (returning) {
-            white("I'm back with another load. Please trade me within 600 seconds.")
+            white(if (prepaidLoad) "I'm back with your paid load. Please trade me within 600 seconds."
+                else "I'm back with another load. Please trade me within 600 seconds.")
         }
         trading = true
         try {
@@ -200,10 +209,12 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
             val stage = BotTradeRequestStage(bot, partner).sendAndAwaitPlayer(window.remaining()) {
                 canTrade() && (open() || partner.tradingWith == bot.index)
             } ?: return false
+            sendTerms()
             RuneRunningTrade.deliver(bot, partner, stage, Item(supplies.essenceId, BATCH), Item(COINS, fee),
-                noteCredit.takeIf { playerSuppliesEssence }, window.remaining(),
-                onPaid = {
+                noteCredit.takeIf { playerSuppliesEssence }, prepaidLoad, !finishAfterDelivery, window.remaining(),
+                onPaid = { nextLoadPaid ->
                     settled = true
+                    prepaidLoad = nextLoadPaid
                     tradeWait = null
                 }, canContinue = ::canTrade)
             return settled
@@ -241,17 +252,24 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
     private fun sendQuote(): Boolean {
         val greeting = GREETINGS.random()
         val quote = if (playerSuppliesEssence) "$greeting, I can run $altarName for you, but you'll need to supply essence."
-            else "$greeting, $altarName altar runs for $fee gp each."
+            else "$greeting, I can run $altarName altar for you."
         return BotDirectedNotices.privateMessage(bot, player, quote)
     }
 
     private fun sendTerms() {
         if (playerSuppliesEssence) {
             val gp = "${RuneRunningTrade.feeAfterEssence(fee, noteCredit, BATCH.toLong())} gp"
-            white("I need at least $BATCH noted essence and $gp per run.", listOf("$BATCH noted essence", gp))
+            val notes = "$BATCH noted ${itemDef(supplies.essenceId).name.lowercase()}"
+            if (prepaidLoad) {
+                white("This load is paid for. No GP or noted essence needed to collect it.")
+                if (!finishAfterDelivery) white("For another run, offer $notes and $gp.", listOf(notes, gp))
+            } else {
+                white("I need at least $notes and $gp per run.", listOf(notes, gp))
+                white("I'll take your notes and payment, then bring back the loose essence.")
+            }
         } else {
             val gp = "$fee GP"
-            white("I'll need $gp per trade.", listOf(gp))
+            white("I'll need $gp per trade. No noted essence needed.", listOf(gp))
         }
     }
 
@@ -330,6 +348,13 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
 
     fun endFromChat(atAltarOnly: Boolean): Boolean {
         if (answer != true || shouldEnd() || (atAltarOnly && !playerAtAltar())) return false
+        if (prepaidLoad) {
+            if (!finishAfterDelivery) {
+                finishAfterDelivery = true
+                white("I'll deliver the load you've already paid for, then stop.")
+            }
+            return true
+        }
         return end(EndReason.PLAYER_OUT_OF_ESSENCE)
     }
 
