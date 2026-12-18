@@ -433,6 +433,7 @@ object BankFetch {
      */
     suspend fun fetch(bot: Bot, route: Route = Route.Nearest(), restoreNoteMode: Boolean = false,
                       allowed: () -> Boolean = { true }, order: Order.() -> Unit): Result {
+        if (!allowed()) return Result.Interrupted
         val built = Order(bot).apply(order)
         built.settled()?.let { return it }
         return visit(bot, route, restoreNoteMode, allowed) { fill(bot, built, allowed) }
@@ -487,12 +488,14 @@ object BankFetch {
         if (!allowed()) return Result.Interrupted
         val banking = bot.actionHandler.banking
         val noteMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE) != 0
-        if (!open(bot, route, allowed)) return if (allowed()) Result.NoBank else Result.Interrupted
         try {
+            if (!open(bot, route, allowed)) return if (allowed()) Result.NoBank else Result.Interrupted
+            if (!allowed()) return Result.Interrupted
             val result = Visit(bot, allowed).atBank()
             if (restoreNoteMode) banking.clickBankingMode(noteMode)
-            if (result != Result.Interrupted) bot.actionHandler.widgets.clickCloseInterface()
-            return result
+            if (!allowed() || result == Result.Interrupted) return Result.Interrupted
+            bot.actionHandler.widgets.clickCloseInterface()
+            return if (allowed()) result else Result.Interrupted
         } finally {
             if (restoreNoteMode) banking.clickBankingMode(noteMode)
             if (bot.bank.isOpen) bot.overlays.closeWindows()
@@ -535,6 +538,7 @@ object BankFetch {
      * Carries out [order] at the open bank.
      */
     private suspend fun fill(bot: Bot, order: Order, allowed: () -> Boolean): Result {
+        if (!allowed()) return Result.Interrupted
         val handler = bot.actionHandler
         val banking = handler.banking
         val inventory = BankInventory(bot, handler)
@@ -542,6 +546,7 @@ object BankFetch {
             if (!allowed()) return Result.Interrupted
             if (!inventory.putAwayAll(id)) return Result.NoRoom
         }
+        if (!allowed()) return Result.Interrupted
         val held = order.held()
         if (order.room == Room.EMPTY && !inventory.putAwayAllBut(held)) return Result.NoRoom
         for (slot in order.wornOff()) {
@@ -579,12 +584,12 @@ object BankFetch {
                 val fits = minOf(food.pieces, bot.inventory.computeRemainingSize() - food.leave)
                 val taken = when {
                     fits <= 0 -> 0
-                    food.only != null -> BankFood.take(bot, food.only, fits)
-                    else -> BankFood.take(bot, fits, food.minimumHeal, orAny = food.orAny)
+                    food.only != null -> BankFood.take(bot, food.only, fits, allowed)
+                    else -> BankFood.take(bot, fits, food.minimumHeal, orAny = food.orAny, allowed = allowed)
                 }
                 taken >= minOf(food.least, fits)
             }
-            is Rations.Healing -> BankFood.takeHealing(bot, food.budget)
+            is Rations.Healing -> BankFood.takeHealing(bot, food.budget, allowed)
         }
         return if (!allowed()) Result.Interrupted else if (fed) Result.Fetched else Result.NoFood
     }
@@ -604,6 +609,7 @@ object BankFetch {
         override fun banked(bot: Bot) = bot.bank.computeAmountForId(id)
 
         override suspend fun withdraw(bot: Bot, handler: BotActionHandler, wanted: Int, allowed: () -> Boolean) {
+            if (!allowed()) return
             val banking = handler.banking
             banking.clickBankingMode(true)
             banking.withdraw(Item(id, minOf(wanted, banked(bot))), allowed)

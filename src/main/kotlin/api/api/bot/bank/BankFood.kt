@@ -78,11 +78,11 @@ object BankFood {
      * @return How many pieces arrived.
      */
     suspend fun take(bot: Bot, pieces: Int, minimumHeal: Int = 0, maximumHeal: Int = Int.MAX_VALUE,
-                     orAny: Boolean = true): Int {
+                     orAny: Boolean = true, allowed: () -> Boolean = { true }): Int {
         var ids = ids(minimumHeal, maximumHeal)
         val narrowed = minimumHeal != 0 || maximumHeal != Int.MAX_VALUE
         if (orAny && narrowed && bot.bank.none { it != null && it.id in ids }) ids = ids()
-        return take(bot, ids, pieces.coerceAtLeast(1))
+        return take(bot, ids, pieces.coerceAtLeast(1), allowed)
     }
 
     /**
@@ -94,7 +94,7 @@ object BankFood {
      * @return How many pieces arrived.
      */
     suspend fun take(bot: Bot, ids: Set<Int>, pieces: Int, allowed: () -> Boolean = { true }): Int {
-        if (!ActionSafety.NON_COMBAT.await(bot)) return 0
+        if (!allowed() || !ActionSafety.NON_COMBAT.await(bot) || !allowed()) return 0
         val banking = bot.actionHandler.banking
         var remaining = pieces
         val foodIds = bot.bank.mapNotNull { it?.id?.takeIf(ids::contains) }
@@ -224,7 +224,8 @@ object BankFood {
      *
      * @return Whether the bot now carries that much healing.
      */
-    suspend fun takeHealing(bot: Bot, budget: Budget): Boolean {
+    suspend fun takeHealing(bot: Bot, budget: Budget, allowed: () -> Boolean = { true }): Boolean {
+        if (!allowed()) return false
         val carried = carriedHealing(bot, budget)
         if (carried >= budget.requiredHealing) return true
         if (!bot.bank.isOpen) return false
@@ -236,7 +237,7 @@ object BankFood {
             ?: return false
         for (item in plan) {
             val before = bot.inventory.computeAmountForId(item.id)
-            if (!bot.actionHandler.banking.withdraw(item) ||
+            if (!bot.actionHandler.banking.withdrawUnnoted(item, allowed) ||
                 bot.inventory.computeAmountForId(item.id) - before < item.amount) return false
         }
         return carriedHealing(bot, budget) >= budget.requiredHealing

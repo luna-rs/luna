@@ -178,8 +178,8 @@ class FightCaveBotScript(bot: Bot, private val data: FightCaveData = FightCaveDa
             val supplies = listOf(Item(PRAYER, POTION_COUNT), Item(995, 3000)) +
                 if (extraAmmo > 0) listOf(Item(ammo, extraAmmo)) else emptyList()
             if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) {
-                take(supplies)
-                food(FOOD_COUNT, least = FOOD_COUNT, only = setOf(FOOD))
+                supplies.forEach { exactly(it.id, it.amount) }
+                exactly(FOOD, FOOD_COUNT)
                 bankRest()
             }.fetched) return@withTimeoutOrNull false
             if (extraAmmo > 0 && !handler.equipment.equip(ammo)) return@withTimeoutOrNull false

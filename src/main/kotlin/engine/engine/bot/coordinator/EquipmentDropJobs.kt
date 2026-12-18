@@ -16,6 +16,7 @@ import api.predef.ext.totalItemAmount
 import api.predef.SKILL_MAGIC
 import api.predef.prayer
 import api.predef.slayer
+import api.predef.strength
 import com.google.common.collect.ImmutableSetMultimap
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker

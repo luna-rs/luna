@@ -199,14 +199,9 @@ open class NpcCombatScript(bot: Bot,
     private var creditedLootPending = false
 
     /**
-     * The candidate zones this session dropped because they need a travel tool the bot owns nowhere ([dropToolless]).
+     * The candidates remaining after removing camps whose required travel tools the bot doesn't own.
      */
-    private val toolless = HashSet<SubZone>()
-
-    /**
-     * The candidate zones the kit and the camp checks are for: all but the [toolless] ones.
-     */
-    private val toolReadyZones: List<SubZone> get() = originalZones.filterNot { it in toolless }
+    private var toolReadyZones: List<SubZone> = originalZones
 
     /**
      * Counts only an active, equipped and supplied encounter participant, excluding banking and defensive children.
@@ -427,7 +422,10 @@ open class NpcCombatScript(bot: Bot,
          */
         internal fun missingTravelTools(bot: Bot, zone: SubZone, want: Boolean = false): List<Int> {
             val missing = travelTools(bot, listOf(zone)).map { it.id }.filterNot { bot.itemTracker.contains(it) }
-            if (want) missing.forEach { bot.preferences.raiseWantedItemTarget(it, 1) }
+            if (want) missing.forEach {
+                val target = bot.preferences.getWantedItem(it)?.target ?: 1
+                bot.preferences.raiseWantedItemTarget(it, maxOf(1, target))
+            }
             return missing
         }
 
@@ -796,14 +794,16 @@ open class NpcCombatScript(bot: Bot,
     private val requiredSlayerItems get() = monsterInventory(encounterTask, nativeMonsterRules)
 
     private val needsAntipoison: Boolean
-        get() = slayerTask in POISONOUS_TASKS || originalZones.any { it in POISONOUS_CAMPS }
+        get() = slayerTask in POISONOUS_TASKS || toolReadyZones.any { it in POISONOUS_CAMPS }
 
     /**
      * Access equipment is retained through initial gearing, bank deposits and saved-session restoration.
      */
-    private val requiredCampGear = buildMap {
-        if (SubZone.TROLLHEIM_MOUNTAIN_TROLLS in originalZones) put(Equipment.BOOTS, 3105)
-        if (originalZones.any(::needsSpinyHelmet)) put(Equipment.HEAD, WallBeasts.HELMET)
+    private var requiredCampGear = campGear()
+
+    private fun campGear(): Map<Int, Int> = buildMap {
+        if (SubZone.TROLLHEIM_MOUNTAIN_TROLLS in toolReadyZones) put(Equipment.BOOTS, 3105)
+        if (toolReadyZones.any(::needsSpinyHelmet)) put(Equipment.HEAD, WallBeasts.HELMET)
     }
 
     private val queenTrip: Boolean get() = SubZone.KALPHITE_QUEEN in originalZones
@@ -816,13 +816,13 @@ open class NpcCombatScript(bot: Bot,
     /**
      * Prepares dragon protection for the entire candidate set, before a work zone is selected.
      */
-    private val dragonTrip: Boolean get() = originalZones.any { it in DRAGON_ZONES }
+    private val dragonTrip: Boolean get() = toolReadyZones.any { it in DRAGON_ZONES }
 
     /**
      * Every swamp-cave assignment keeps an enclosed lit source through bank deposits and restoration.
      */
-    private val darkCaveTrip: Boolean get() = originalZones.any { it in DARK_CAVE_ZONES }
-    private val needsAntifire: Boolean get() = originalZones.any { it in ANTIFIRE_REQUIRED_CAMPS }
+    private val darkCaveTrip: Boolean get() = toolReadyZones.any { it in DARK_CAVE_ZONES }
+    private val needsAntifire: Boolean get() = toolReadyZones.any { it in ANTIFIRE_REQUIRED_CAMPS }
 
     private val chaosTrip: Boolean get() = SubZone.CHAOS_ELEMENTAL_WILDERNESS in originalZones
 
@@ -871,6 +871,8 @@ open class NpcCombatScript(bot: Bot,
         bot.combat.target !is Player && (!bot.combat.inCombat() || bot.combat.lastCombatWith is Npc)
 
     override fun shouldLeaveTargetZone(): Boolean = socialCamp && campBehavior.shouldLeave()
+
+    override fun retryCandidates(): List<SubZone> = toolReadyZones
 
     override fun selectWorkZone(): SubZone? {
         if (cannonRangedTraining && cannonPrepared) {
@@ -931,6 +933,7 @@ open class NpcCombatScript(bot: Bot,
 
         val boss = bossTarget
         if (boss != null && !BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
+        if (!dropToolless()) return false
 
         if (purpose == BotGearPurpose.MAGIC) {
             if (usesOrdinaryMagicPolicy()) {
@@ -960,7 +963,6 @@ open class NpcCombatScript(bot: Bot,
             BotLightSources.want(bot)
             return false
         }
-        if (!dropToolless()) return false
         if (toolReadyZones.any { zone -> boss?.zone != zone && !campSuppliesOwned(bot, zone) }) return false
         requiredCampGear.forEach { (slot, id) -> loadout!!.gear[slot] = id }
         if (loadout!!.gear[Equipment.SHIELD] != null) {
@@ -994,14 +996,15 @@ open class NpcCombatScript(bot: Bot,
     private fun dropToolless(): Boolean {
         val dropped = ArrayList<SubZone>()
         val tools = LinkedHashSet<Int>()
-        for (zone in originalZones) {
+        for (zone in toolReadyZones) {
             val missing = missingTravelTools(bot, zone, want = true)
             if (missing.isEmpty()) continue
             dropped += zone
             tools += missing
         }
-        if (dropped.isEmpty()) return true
-        toolless += dropped
+        if (dropped.isEmpty()) return zones.isNotEmpty()
+        toolReadyZones = toolReadyZones.filterNot { it in dropped }
+        requiredCampGear = campGear()
         zones.removeAll(dropped)
         bot.log("Dropping candidate zones that need a tool the bot owns nowhere. zones=$dropped, " +
             "wanted=${tools.joinToString { itemName(it) }}, remainingCandidates=${zones.size}")
@@ -1093,7 +1096,7 @@ open class NpcCombatScript(bot: Bot,
             }
             loadout = BossReadiness.loadout(bot, boss, groupBoss, purpose)
         }
-        if (allowsCannon && cannonRangedTraining && originalZones.any { it in CannonBotSupport.camps }) {
+        if (allowsCannon && cannonRangedTraining && toolReadyZones.any { it in CannonBotSupport.camps }) {
             val cost = BuyCannonBotScript.trainingHardwareCost(bot)
             if (cost != null && (initial || cost == 0) && CannonAmmoSupply.supplyTraining(bot, cost) && cost > 0) {
                 BuyCannonBotScript.buyForTraining(bot)
@@ -1102,7 +1105,7 @@ open class NpcCombatScript(bot: Bot,
                 stop()
                 return false
             }
-        } else if (allowsCannon && CannonBotSupport.canPrepare(bot, originalZones, purpose) &&
+        } else if (allowsCannon && CannonBotSupport.canPrepare(bot, toolReadyZones, purpose) &&
             bot.totalItemAmount(DwarfMulticannon.CANNONBALL) < DwarfMulticannon.MAX_AMMO) {
             CannonAmmoSupply.restock(bot, CannonBotSupport.ammoTarget(bot))
         }
@@ -1183,7 +1186,7 @@ open class NpcCombatScript(bot: Bot,
             }
         } else {
             val stocked = tripFood()?.fetch(bot, handler) { !isPaused() && !isTerminated() }
-            if (stocked == false && originalZones.any { it in STRONG_FOOD_ZONES }) {
+            if (stocked == false && toolReadyZones.any { it in STRONG_FOOD_ZONES }) {
                 stop()
                 return
             }
@@ -1194,7 +1197,7 @@ open class NpcCombatScript(bot: Bot,
                 return
             }
         }
-        cannonPrepared = allowsCannon && CannonBotSupport.prepare(bot, originalZones, purpose, cannonRangedTraining)
+        cannonPrepared = allowsCannon && CannonBotSupport.prepare(bot, toolReadyZones, purpose, cannonRangedTraining)
         if (!wieldAtBank(weapon, ammo, thrown) ||
             (slayerTask == SlayerTaskType.ZYGOMITE && !refillFungicide()) || !configureCombat()) {
             stop()
@@ -1231,7 +1234,7 @@ open class NpcCombatScript(bot: Bot,
      * Uses the next camp and real equipped outfit to forecast one outing after its essential kit is packed.
      */
     private suspend fun prepareTripPotions() {
-        val camp = activeZone ?: originalZones.firstOrNull()
+        val camp = activeZone ?: toolReadyZones.firstOrNull()
         val target = camp?.let { zone ->
             world.locator.findNpcs(zone.inside, zone.area.tileRadius, true) { npc ->
                 campSpawn(zone, npc) && npc.isAlive && (names[zone].let { it.isEmpty() || npc.def().name in it }) &&
@@ -1271,7 +1274,7 @@ open class NpcCombatScript(bot: Bot,
      */
     private fun ordinaryMagicLoadout(): CombatLoadout? {
         val training = trainingGoal != null
-        val readiness = CombatCoordinator.camps.filter { it.zone in originalZones }.maxOfOrNull { it.minimum } ?: 0
+        val readiness = CombatCoordinator.camps.filter { it.zone in toolReadyZones }.maxOfOrNull { it.minimum } ?: 0
         val score: (CombatSpellDefinition, Int) -> Double = { selected, staff ->
             if (training) MagicSpellPolicy.trainingScore(bot, selected, staff)
             else MagicSpellPolicy.profitScore(bot, selected, staff)
@@ -1377,10 +1380,8 @@ open class NpcCombatScript(bot: Bot,
             return arrived
         }
         val missing = travelTools(bot, listOf(zone)).filterNot { bot.inventory.contains(it) }
-        if (missing.any { !bot.itemTracker.contains(it.id) } || !bot.inventory.hasSpaceForAll(missing)) {
-            missing.forEach { bot.preferences.addWantedItem(it.id, 3) }
-            return false
-        }
+        if (missingTravelTools(bot, zone, want = true).isNotEmpty() ||
+            !bot.inventory.hasSpaceForAll(missing)) return false
         // A tool the bot wears comes off; the rest come from the bank.
         val banked = missing.filter { !bot.equipment.contains(it) || !handler.equipment.unequip(it.equipDef.index) }
         if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) { take(banked) }.fetched) return false
@@ -2131,7 +2132,7 @@ open class NpcCombatScript(bot: Bot,
      */
     protected open fun tripFood(): Supply? =
         if (ownedCombatSuppliesOnly || bossTarget != null || SubZone.MORTTON_SURFACE in zones) null
-        else BotCombatKit.food(strong = originalZones.any { it in STRONG_FOOD_ZONES }, pieces = restockFood())
+        else BotCombatKit.food(strong = toolReadyZones.any { it in STRONG_FOOD_ZONES }, pieces = restockFood())
 
     private fun ammoSupply(): Supply? =
         loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let(BotCombatKit::ammunition)

@@ -343,7 +343,7 @@ class MillFlourBotScript(
             (grain + bot.flourInBin + if (ownedInputsOnly && bot.hopperFull) 1 else 0).toLong(),
             remainingFlour()).toInt()
         val wanted = listOfNotNull(if (grain > 0) Item(FlourMill.GRAIN, grain) else null, Item(FlourMill.POT, pots))
-        if (!BankFetch.fetch(bot, millBank) { take(wanted); bankRest() }.fetched ||
+        if (!BankFetch.fetch(bot, millBank) { wanted.forEach { exactly(it.id, it.amount) }; bankRest() }.fetched ||
             !isActionSafe()) return false
         if (mill == BotMill.COOKS_GUILD && !enterGuild()) return false
 

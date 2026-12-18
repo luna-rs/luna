@@ -322,7 +322,7 @@ class EctofuntusBotScript(
      */
     private suspend fun bank(plan: List<Item>): Boolean {
         return BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 1, native = true), allowed = ::valid) {
-            take(plan)
+            plan.forEach { exactly(it.id, it.amount) }
             bankRest()
         }.fetched && bot.inventory.containsAll(plan)
     }

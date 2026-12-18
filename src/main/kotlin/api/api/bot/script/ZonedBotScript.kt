@@ -867,6 +867,11 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         else zones.firstOrNull()
 
     /**
+     * Returns the candidates that can be reconsidered after failed travel.
+     */
+    protected open fun retryCandidates(): List<SubZone> = originalZones
+
+    /**
      * Ensures this script has an active zone selected and starts travel toward it when needed.
      *
      * If an active zone already exists, this method succeeds immediately when the bot is close enough or already walking
@@ -957,7 +962,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                 }
 
                 val escape = bot.recentEscape
-                zones.addAll(originalZones.filterNot {
+                zones.addAll(retryCandidates().filterNot {
                     escape?.avoids(it) == true || bot.findsDangerous(it) || it.entryBlocker(bot) != null
                 })
                 if (zones.size > 1) {

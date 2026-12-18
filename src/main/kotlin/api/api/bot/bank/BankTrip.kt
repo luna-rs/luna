@@ -488,7 +488,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
             "Banking required. reason=${label ?: "inventoryFull"}, " +
                     "activeZone=$zone"
         )
-        if (futile()) {
+        val exhausted = futile() || futileTrips >= MAX_FUTILE_BANK_TRIPS
+        if (exhausted && reason !is Reason.Retreat) {
             bot.log("Ending the script: the last $futileTrips bank trips came with no work in between. " +
                         "activeZone=$zone")
             script.stop()
@@ -516,6 +517,11 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         }
 
         if (!ready()) return Pass.NotMade
+        if (exhausted) {
+            bot.log("Ending the script at the bank after $futileTrips trips with no work in between.")
+            script.stop()
+            return Pass.NotMade
+        }
         depositBegun()
         if (script.depositsInventory && !inventory.deposit(script::kit, setOfNotNull(zone.entryItem))) {
             bot.log("Auto-inventory deposit failed. Will retry banking next cycle. activeZone=$zone")
@@ -665,13 +671,13 @@ class BankTrip(private val bot: Bot, private val script: Script) {
      * @param zone The zone the bot works in, for the log, or `null` before it has one.
      */
     private suspend fun topUp(initial: Boolean, zone: SubZone?): Visit {
-        if (!script.beforeKitTopUp(initial)) return Visit.DONE
+        if (!script.beforeKitTopUp(initial)) return if (script.going) Visit.DONE else Visit.ENDED
         val fetched = fetchKit(zone)
         if (fetched != Visit.DONE) return fetched
         // The first trip has no later pass to come back on, so it waits for peace where a later trip waits for a pass.
         if (if (initial) !script.awaitSafe(ActionSafety.NON_COMBAT) else !ready()) return Visit.ENDED
         script.onBankOpen(initial)
-        return Visit.DONE
+        return if (script.going) Visit.DONE else Visit.ENDED
     }
 
     /**

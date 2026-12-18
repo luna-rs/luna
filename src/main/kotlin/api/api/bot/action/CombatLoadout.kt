@@ -5,6 +5,7 @@ import api.predef.ext.canUseWantedItem
 import api.predef.ext.totalItemAmount
 
 import engine.bot.gear.BotCombatGearScore
+import engine.bot.gear.BotEquipmentPreferences
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
 import engine.bot.gear.BotItemTracker.Companion.itemTracker

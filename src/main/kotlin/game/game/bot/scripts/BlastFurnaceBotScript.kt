@@ -927,7 +927,7 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
         BlastFurnaceCrew.refresh(bot, this, travelling = true)
         val allowed = { (ending || System.currentTimeMillis() < deadline) && !bot.inWilderness() && isActionSafe() }
         return BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 1, native = true), allowed = allowed) {
-            take(plan)
+            plan.forEach { exactly(it.id, it.amount) }
             bankRest()
         }.fetched &&
             bot.inventory.containsAll(plan)

@@ -100,9 +100,15 @@ class BankInventory(private val bot: Bot, private val handler: BotActionHandler)
      * Puts away [item]'s amount of what the bot carries of it, with the bank's own click. Part of a stack frees no
      * slot to make up for the one it needs, so a bank with no slot left for it fails this.
      *
-     * @return `true` if the bot carries less of it.
+     * @return `true` if the requested amount was deposited.
      */
-    suspend fun putAway(item: Item): Boolean = handler.banking.deposit(item)
+    suspend fun putAway(item: Item): Boolean {
+        val before = bot.inventory.computeAmountForId(item.id)
+        val amount = minOf(item.amount, before)
+        if (amount <= 0) return true
+        return handler.banking.deposit(Item(item.id, amount)) &&
+            before - bot.inventory.computeAmountForId(item.id) >= amount
+    }
 
     /**
      * Tops up the kit's managed supplies ([Supply.filled]).
