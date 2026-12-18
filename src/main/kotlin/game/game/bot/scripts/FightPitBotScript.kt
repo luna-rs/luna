@@ -210,7 +210,8 @@ class FightPitBotScript(bot: Bot, private var entered: Boolean = false, private 
         if (wanted.isNotEmpty()) {
             // Everything goes back only if the supplies don't fit as is.
             val fetched = BankFetch.fetch(bot, BankFetch.Route.OrHome) {
-                for (supply in supplies) more(supply.id, supply.amount)
+                // The bank gives what it has of each: the loadout below says whether that is enough.
+                for (supply in supplies) more(supply.id, supply.amount, least = 1)
                 if (strongest != null) food(strongest.amount, least = strongest.amount, only = setOf(strongest.id))
                 if (!bot.inventory.hasSpaceForAll(wanted)) bankRest()
             }
