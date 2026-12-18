@@ -22,6 +22,8 @@ import io.luna.game.model.mob.bot.Bot
  * - [Supply] is one thing it carries: how much it works with, how much a trip tops it up to and what to do when the
  *   bank has none. [Supplies] names the usual ones.
  * - [TripKit] is a script's list of them.
+ * - [BankFood] is the food it takes from its bank: which food counts, how much of it the bot carries and banks, and
+ *   the withdrawal. A kit's food ([Supply.Food]) and the scripts that bank by hand both take food through it.
  *
  * **Why does it go, and what does it do there?**
  * - [BankTrip], this class, in four parts:

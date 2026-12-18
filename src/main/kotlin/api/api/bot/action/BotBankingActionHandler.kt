@@ -5,7 +5,6 @@ import api.bot.Suspendable.waitFor
 import api.bot.SuspendableCondition
 import api.bot.bank.BankChoice
 import api.bot.bank.BankScope
-import api.bot.bank.Supply
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.BankWithdrawal
 import api.bot.webwalk.walk.WebWalker
@@ -435,38 +434,6 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
             }
         }
         return success
-    }
-
-    /**
-     * Attempts to withdraw up to [amount] food items from the bot's bank.
-     *
-     * Food is selected in bank order when its heal amount is within [minimumHeal] and [maximumHeal]. Multiple food stacks may
-     * be selected until the requested amount is satisfied or no more matching food remains. It is taken the way a kit
-     * takes its food ([Supply.Food.withdraw]): unnoted, no more than fits, and a click that fails is made up from the
-     * next food.
-     *
-     * When [retry] is enabled and no food matches the requested heal range, the bank is scanned again without heal
-     * restrictions.
-     *
-     * @param amount The number of food items to withdraw.
-     * @param minimumHeal The minimum permitted heal amount.
-     * @param maximumHeal The maximum permitted heal amount.
-     * @param retry Whether to retry using any available food if the preferred heal range produces no matches.
-     * @return `true` if at least one food withdrawal succeeds.
-     */
-    suspend fun withdrawAnyFood(
-        amount: Int,
-        minimumHeal: Int = 0,
-        maximumHeal: Int = Int.MAX_VALUE,
-        retry: Boolean = true
-    ): Boolean {
-        // The unnoted withdrawal below refuses while the bot fights instead of waiting, so the wait is made here.
-        if (!ActionSafety.NON_COMBAT.await(bot)) return false
-        fun foods(min: Int, max: Int): Set<Int> = Food.ID_TO_FOOD.filterValues { it.heal in min..max }.keys
-        var ids = foods(minimumHeal, maximumHeal)
-        val narrowed = minimumHeal != 0 || maximumHeal != Int.MAX_VALUE
-        if (retry && narrowed && bot.bank.none { it != null && it.id in ids }) ids = foods(0, Int.MAX_VALUE)
-        return Supply.Food.withdraw(bot, handler, ids, amount.coerceAtLeast(1)) > 0
     }
 
     /**

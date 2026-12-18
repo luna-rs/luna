@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFood
 import api.bot.action.BotJungleCure
 import api.bot.script.DynamicBotScript
 import game.player.item.consume.food.Food
@@ -49,7 +50,7 @@ class FetchCureBotScript(bot: Bot) : DynamicBotScript(bot) {
         } else {
             BotJungleCure.want(bot)
             val short = bot.status.poisonDamageLeft() - bot.health - foodHeal(bot) + 1
-            if (short > 0 && handler.banking.withdrawAnyFood((short + AVERAGE_HEAL - 1) / AVERAGE_HEAL)) {
+            if (short > 0 && BankFood.take(bot, (short + AVERAGE_HEAL - 1) / AVERAGE_HEAL) > 0) {
                 bot.log("No cure in the bank, so the bot took food to see the poison out.")
             } else {
                 bot.log("No cure or food in the bank for the poison.")

@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFood
 import api.bot.bank.Supply.WhenNone
 import api.bot.bank.Supplies
 import game.content.demonSlayer.Delrith
@@ -1118,13 +1119,13 @@ open class NpcCombatScript(bot: Bot,
             val strongFood = originalZones.any { it in STRONG_FOOD_ZONES }
             if (strongFood) {
                 val carried = strongFoodCount()
-                if (carried < 20 && (!handler.banking.withdrawAnyFood(amount = 20 - carried,
-                        minimumHeal = 16, retry = false) || strongFoodCount() < 20)) {
+                if (carried < 20 && (BankFood.take(bot, 20 - carried, minimumHeal = 16, orAny = false) == 0 ||
+                        strongFoodCount() < 20)) {
                     stop()
                     return
                 }
             } else if (!handler.inventory.hasAnyFood()) {
-                handler.banking.withdrawAnyFood(amount = restockFood())
+                BankFood.take(bot, restockFood())
             }
             if (!handler.inventory.hasAnyFood() && tactics.needsFood()) {
                 // Without food it would turn back for the bank as soon as it arrived.

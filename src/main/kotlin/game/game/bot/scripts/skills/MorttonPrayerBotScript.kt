@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.bank.BankFood
 import api.attr.Attr
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
@@ -253,7 +254,7 @@ class MorttonPrayerBotScript private constructor(bot: Bot, private val deadline:
         for (item in items) {
             if (!banking.withdrawUnnoted(item) || carried(item.id) < item.amount) return false
         }
-        if (withFood) banking.withdrawAnyFood(6, retry = false)
+        if (withFood) BankFood.take(bot, 6, orAny = false)
         return handler.widgets.clickCloseInterface()
     }
 

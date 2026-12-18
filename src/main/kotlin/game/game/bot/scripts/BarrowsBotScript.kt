@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFood
 import api.bot.zone.SubZone
 
 import api.bot.Suspendable.delay
@@ -327,7 +328,7 @@ class BarrowsBotScript(bot: Bot, private var attempted: Boolean = false,
                 (amount - CombatLoadout.carried(bot, id)).takeIf { it > 0 }?.let { Item(id, it) }
             }
             if (!handler.banking.withdrawAll(missing) ||
-                !handler.banking.withdrawAnyFood(amount = FOOD_COUNT, minimumHeal = 16, retry = false) ||
+                BankFood.take(bot, FOOD_COUNT, minimumHeal = 16, orAny = false) == 0 ||
                 !handler.widgets.clickCloseInterface()) return@withTimeoutOrNull false
             planned.requirements.all { (id, amount) -> CombatLoadout.carried(bot, id) >= amount } &&
                 food(bot, true) >= FOOD_COUNT
