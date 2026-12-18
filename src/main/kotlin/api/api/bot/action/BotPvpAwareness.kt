@@ -71,7 +71,7 @@ internal class BotPvpAwareness(private val bot: Bot) {
         val incident = pending ?: return false
         val now = bot.world.currentTick
         if (now - incident.tick !in 0..PENDING_TICKS || !autonomous() || !ordinaryWilderness(bot) ||
-            bot.combat.inCombat()) {
+            bot.combat.inCombat() || BotCombatActionHandler.isRuneRunner(bot)) {
             pending = null
             return false
         }

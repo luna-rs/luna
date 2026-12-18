@@ -22,6 +22,8 @@ import api.predef.*
 import engine.controllers.Controllers.inWilderness
 import engine.controllers.WildernessLocatableController.levelAt
 import game.bot.scripts.WitnessedPkEscapeBotScript
+import game.bot.scripts.PlayerRuneRunnerBotScript
+import game.bot.scripts.RuneRunnerBotScript
 import game.bot.scripts.combat.PkBotScript
 import game.skill.magic.Magic
 import game.skill.magic.Staff
@@ -240,6 +242,14 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
         } else player.skullIcon != SkullIcon.NONE
 
         /**
+         * Recognizes either paid rune-running activity while it owns the bot's script stack.
+         */
+        @JvmStatic
+        fun isRuneRunner(player: Player): Boolean = player.isRealBot() &&
+            (player.scriptStack.containsActive(PlayerRuneRunnerBotScript::class.java) ||
+                player.scriptStack.containsActive(RuneRunnerBotScript::class.java))
+
+        /**
          * Delivers launched PvP danger cues before the fresh-initiator filter used by protection and clan observers.
          * Existing PvP remains visible danger but cannot establish who started a fight. Prior NPC combat does not
          * hide a new player aggressor; NPC attacks themselves do not call this hook.
@@ -309,7 +319,7 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
      * This checks legality only; the PK purpose and personality decide whether to initiate.
      */
     fun canAttackPlayer(target: Player): Boolean {
-        if (target === bot || BossOutings.allies(bot, target) || bot.preferences.isSkiller || !bot.isAlive || !target.isAlive ||
+        if (target === bot || isRuneRunner(target) || BossOutings.allies(bot, target) || bot.preferences.isSkiller || !bot.isAlive || !target.isAlive ||
             bot.state != EntityState.ACTIVE || target.state != EntityState.ACTIVE ||
             bot.position.z != target.position.z || !target.isViewableFrom(bot) ||
             bot.combat.isDisabled || !bot.combat.isAttackable || !target.combat.isAttackable) return false

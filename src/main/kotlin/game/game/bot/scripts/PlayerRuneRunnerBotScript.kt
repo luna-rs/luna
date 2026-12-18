@@ -58,7 +58,6 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
         FRIEND_REMOVED("I've ended the running trip because you removed me from your friends list."),
         PLAYER_OUT_OF_ESSENCE("I've ended the running trip because you're out of essence."),
         TRADE_OFF("I've ended the running trip because your trade requests were turned off."),
-        RUNNER_IN_COMBAT("I've ended the running trip because I got into combat."),
         PLAYER_DIED("I've ended the running trip because you died."),
         RUNNER_DIED("I've ended the running trip because I died."),
         PLAYER_OFFLINE("The running trip ended because you logged out."),
@@ -86,6 +85,7 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
     private var endReason: EndReason? = null
     private var trading = false
     private var routeRetryNotified = false
+    private var previousCombatDisabled: Boolean? = null
 
     private fun suppliesFor(route: Route) = RuneRunningSupplies(bot, altar, route.essenceId, tripTimeout = 10.minutes,
         walkAttempts = 3, onRouteRetry = ::notifyRouteRetry)
@@ -97,7 +97,12 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
 
     override suspend fun init(resumed: Boolean): Boolean {
         if (resumed) return end(EndReason.INTERRUPTED)
-        if (shouldEnd() || !readyAfterReplyDelay()) return true
+        if (shouldEnd()) return true
+        previousCombatDisabled = bot.combat.isExplicitlyDisabled
+        bot.combat.isDisabled = true
+        bot.combat.target = null
+        bot.combat.autoRetaliateTarget = null
+        if (!readyAfterReplyDelay()) return true
         if (playerSuppliesEssence) setNoteCredit()
         addedAsFriend = isFriend()
         if (!canQuote()) {
@@ -317,7 +322,6 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
         if (!bot.isAlive) return end(EndReason.RUNNER_DIED)
         if (bot.state != EntityState.ACTIVE || bot.world.getPlayer(bot.usernameHash).orElse(null) !== bot)
             return end(EndReason.INTERRUPTED)
-        if (bot.combat.inCombat()) return end(EndReason.RUNNER_IN_COMBAT)
         if (answer == false) return end(EndReason.OFFER_DECLINED)
         val online = onlinePlayer()
         if (online != null) player = online
@@ -379,6 +383,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
         closeTrade()
         bot.navigator.cancel()
         bot.walking.clear()
+        previousCombatDisabled?.let { bot.combat.isDisabled = it }
+        previousCombatDisabled = null
     }
 
     override fun snapshot() = null
