@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.social.BotIdleEmotes
 import engine.widget.settings.Emote
@@ -13,7 +14,6 @@ import game.content.throneOfMiscellania.ThroneOfMiscellania as Quest
 import game.skill.fishing.catchFish.CatchFishAction
 import game.skill.fishing.catchFish.Tool
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.interact.InteractionPolicy
@@ -161,15 +161,7 @@ class ThroneOfMiscellaniaBotScript(bot: Bot,
     private suspend fun carry(item: Int): Boolean {
         if (actions.has(item)) return true
         if (!bot.bank.contains(item)) return false
-        val handler = bot.actionHandler
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank)) return false
-        return try {
-            handler.banking.withdraw(Item(item)) && actions.has(item)
-        } finally {
-            handler.widgets.clickCloseInterface()
-            actions.await { !bot.bank.isOpen }
-        }
+        return BankFetch.fetch(bot, allowed = actions::live) { take(item) }.fetched
     }
 
     private suspend fun carryOne(items: Set<Int>): Int? =

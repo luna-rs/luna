@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonArray
@@ -22,7 +23,6 @@ import io.luna.game.model.Entity
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.OptionDialogue
@@ -260,13 +260,12 @@ class UndergroundPassBotScript(bot: Bot, private val data: Data = Data()) : BotS
         val need = mapOf(bow to 1, arrows to 1, Obstacles.ROPE to 1, PassDoll.TINDERBOX to 1, PassDoll.BUCKET to 1, Obstacles.SPADE to 1, Obstacles.PLANK to 1)
             .filterKeys { !has(it) && !bot.equipment.contains(it) }
         if (need.isEmpty()) return true
-        val bank = if (need.all { bot.bank.contains(it.key) }) handler.webWalkToNearestBank(fallback = false) else null
-        if (bank != null && handler.banking.open(bank)) {
-            try {
-                return need.all { handler.banking.withdrawUnnoted(Item(it.key, it.value), ::live) }
-            } finally {
-                bot.overlays.closeWindows()
+        if (need.all { bot.bank.contains(it.key) }) {
+            // Only a bank out of reach falls back to the shops.
+            val result = BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 1), allowed = ::live) {
+                for ((id, amount) in need) take(id, amount)
             }
+            if (result != BankFetch.Result.NoBank) return result.fetched
         }
         return handler.shop.obtainWantedItems(need).containsAll(need.keys)
     }

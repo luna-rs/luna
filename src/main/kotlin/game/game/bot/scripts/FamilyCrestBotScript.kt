@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.predef.*
@@ -21,7 +22,6 @@ import game.skill.mining.Pickaxe
 import game.skill.smithing.Smithing
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
@@ -304,13 +304,7 @@ class FamilyCrestBotScript(bot: Bot, private val data: CrestData = CrestData()) 
         val count = minOf(required - amount(id), bot.bank.computeAmountForId(id))
         if (count <= 0) return false
         if (bot.overlays.hasWindow()) bot.overlays.closeWindows()
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = ::live)) return false
-        return try {
-            handler.banking.withdrawUnnoted(Item(id, count), ::live)
-        } finally {
-            bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, allowed = ::live) { more(id, count) }.fetched
     }
 
     private suspend fun await(timeout: Long = 7000, done: () -> Boolean): Boolean = withTimeoutOrNull(timeout) {

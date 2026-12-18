@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.eating.PvmEating
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
@@ -26,7 +27,6 @@ import io.luna.game.model.Entity
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
@@ -218,13 +218,11 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         val needed = listOf(Quest.GOLD_BAR, Quest.BALL_OF_WOOL).filterNot(::has)
         if (needed.any { !bot.bank.contains(it) }) return false
         if (needed.isEmpty() && BankFood.carriedHealing(bot, food) >= food.requiredHealing) return true
-        if (BankFood.plan(BankFood.stock(bot.inventory, bot.bank), food) == null ||
-            !handler.banking.travelToBankOpen()) return false
-        return try {
-            needed.all { handler.banking.withdrawUnnoted(Item(it), actions::live) } && BankFood.takeHealing(bot, food)
-        } finally {
-            bot.overlays.closeWindows()
-        }
+        if (BankFood.plan(BankFood.stock(bot.inventory, bot.bank), food) == null) return false
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = actions::live) {
+            for (id in needed) take(id)
+            healing(food)
+        }.fetched
     }
 
     private suspend fun showSeal(): Boolean {

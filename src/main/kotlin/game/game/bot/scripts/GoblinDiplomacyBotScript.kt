@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -233,19 +234,9 @@ class GoblinDiplomacyBotScript(bot: Bot, private val data: Data = Data()) : BotS
             if (amount > 0) Item(item.id, amount) else null
         }
         if (missing.isEmpty() && bot.inventory.computeRemainingSize() >= freeSlots) return true
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank)) return false
-        try {
-            val keep = supplies.map { it.id }.toSet()
-            for (item in bot.inventory.filterNotNull()) {
-                if (bot.inventory.hasSpaceForAll(missing) && bot.inventory.computeRemainingSize() >= freeSlots) break
-                if (item.id !in keep && !handler.banking.deposit(item)) return false
-            }
-            return bot.inventory.computeRemainingSize() >= freeSlots &&
-                missing.all { handler.banking.withdrawUnnoted(it, ::peaceful) }
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        // freeSlots counts before the withdrawal.
+        val free = maxOf(0, freeSlots - BankFetch.slots(bot, missing))
+        return BankFetch.fetch(bot, allowed = ::peaceful) { take(supplies); spare = free; makeRoom() }.fetched
     }
 
     private suspend fun collectIngredient(recipe: AggieDye): Boolean = when (recipe) {

@@ -1,6 +1,6 @@
 package game.bot.scripts.quests
 
-import api.bot.bank.BankFood
+import api.bot.bank.BankFetch
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -23,7 +23,6 @@ import game.skill.herblore.makePotion.FinishedPotion
 import game.skill.herblore.makeUnfPotion.UnfPotion
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -317,27 +316,15 @@ class ShadesOfMorttonBotScript(bot: Bot, private val data: MorttonData = Mortton
         (it.id == COINS || it.id in ShadeRewards.keys) && handler.loot.canPickup(it)
     }.firstOrNull()
 
-    private suspend fun restockFood(): Boolean {
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = actions::live)) return false
-        return try {
-            BankFood.take(bot, 5, orAny = false)
-            handler.inventory.eatAnyFood()
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
-    }
+    private suspend fun restockFood(): Boolean = BankFetch.visit(bot, allowed = actions::live) {
+        val restocked = fetch { food(5, orAny = false, least = 0) }
+        if (restocked.fetched && !handler.inventory.eatAnyFood()) BankFetch.Result.NoFood else restocked
+    }.fetched
 
     private suspend fun carry(item: Int): Boolean {
         if (actions.has(item)) return true
         if (item !in bot.bank) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = actions::live)) return false
-        return try {
-            handler.banking.withdrawUnnoted(Item(item), actions::live) && actions.has(item)
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        return BankFetch.fetch(bot, allowed = actions::live) { take(item) }.fetched
     }
 
     private fun stage() = Quest.stage(bot)

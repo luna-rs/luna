@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
@@ -18,7 +19,6 @@ import game.content.priestInPeril.PriestInPeril
 import game.obj.entrances.Entrance
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -371,16 +371,11 @@ class NatureSpiritBotScript(bot: Bot, private val data: NatureSpiritData = Natur
     private suspend fun restockFood(): Boolean {
         val available = BankFood.availableHealing(BankFood.stock(bot.bank), food)
         if (available == 0 || !leaveCamp()) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = actions::live)) return false
-        return try {
-            val rotten = MortMyreGhasts.ROTTEN_FOOD
-            if (actions.has(rotten) && !handler.banking.depositAll(rotten)) return false
-            BankFood.takeHealing(bot, food.copy(requiredHealing = minOf(food.requiredHealing,
-                BankFood.carriedHealing(bot, food) + available)))
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        val budget = food.copy(requiredHealing = minOf(food.requiredHealing, BankFood.carriedHealing(bot, food) + available))
+        return BankFetch.fetch(bot, allowed = actions::live) {
+            putAway(MortMyreGhasts.ROTTEN_FOOD)
+            healing(budget)
+        }.fetched
     }
 
     private suspend fun carry(item: Int): Boolean {
@@ -388,13 +383,7 @@ class NatureSpiritBotScript(bot: Bot, private val data: NatureSpiritData = Natur
         val equipped = bot.equipment.computeIndexForId(item)
         if (equipped >= 0) return handler.equipment.unequip(equipped)
         if (item !in bot.bank || !leaveCamp()) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = actions::live)) return false
-        return try {
-            handler.banking.withdrawUnnoted(Item(item), actions::live)
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        return BankFetch.fetch(bot, allowed = actions::live) { take(item) }.fetched
     }
 
     private fun clickItem(action: Int, item: Int): Boolean {

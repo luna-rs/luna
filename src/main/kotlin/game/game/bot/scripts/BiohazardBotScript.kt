@@ -7,6 +7,7 @@ import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
 import api.bot.action.stockIdFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -23,7 +24,6 @@ import game.content.plagueCity.PlagueCity
 import game.obj.doors.MournerHeadquartersDoors
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.ShopInterface
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Skill
@@ -383,13 +383,7 @@ class BiohazardBotScript(bot: Bot, private val data: Data = Data()) : BotScript(
 
     private suspend fun withdraw(id: Int, note: Int? = null): Boolean {
         if (!bot.bank.contains(id) && (note == null || !has(note))) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank)) return false
-        return try {
-            (note == null || handler.banking.deposit(Item(note))) && handler.banking.withdrawUnnoted(Item(id), ::live)
-        } finally {
-            bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, allowed = ::live) { more(id); putAway(listOfNotNull(note)) }.fetched
     }
 
     private suspend fun collect(id: Int, at: Position, radius: Int): Boolean {

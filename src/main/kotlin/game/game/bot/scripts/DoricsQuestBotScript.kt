@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.zone.SubZone
@@ -137,26 +138,17 @@ class DoricsQuestBotScript(bot: Bot) : BotScript(bot) {
         val pick = Pickaxe.computePickType(bot)
         val withdrawPick = if (willMine && pick == null) bankedPickaxe(bot) ?: return false else null
         val requiredSlots = missing.values.sum() + if (withdrawPick != null) 1 else 0
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!live() || !handler.banking.open(bank, allowed = ::live)) return false
-        try {
-            if (bot.inventory.computeRemainingSize() < requiredSlots) {
-                handler.banking.depositInventory(except = materialIds + listOfNotNull(pick?.id))
-                for ((ore, amount) in Quest.materials) {
-                    val extra = count(ore.item) - amount
-                    if (extra > 0 && !handler.banking.deposit(Item(ore.item, extra))) return false
-                }
-            }
-            if (bot.inventory.computeRemainingSize() < requiredSlots) return false
-            if (withdrawPick != null && !handler.banking.withdrawUnnoted(Item(withdrawPick.id), ::live)) return false
-            for ((ore, amount) in missing) {
-                val withdraw = minOf(amount, bot.bank.computeAmountForId(ore.item))
-                if (withdraw > 0 && !handler.banking.withdrawUnnoted(Item(ore.item, withdraw), ::live)) return false
-            }
-        } finally {
-            if (live()) handler.widgets.clickCloseInterface()
+        val fetch = listOfNotNull(withdrawPick?.let { Item(it.id) }) + missing.mapNotNull { (ore, amount) ->
+            minOf(amount, bot.bank.computeAmountForId(ore.item)).takeIf { it > 0 }?.let { Item(ore.item, it) }
         }
-        return !bot.overlays.hasWindow()
+        return BankFetch.fetch(bot, allowed = ::live) {
+            for (item in fetch) more(item.id, item.amount)
+            if (pick != null) keep(pick.id)
+            for ((ore, amount) in Quest.materials) upTo(ore.item, amount)
+            // requiredSlots also counts the ores still to mine. Short of it, all but the materials and pick goes.
+            spare = maxOf(0, requiredSlots - BankFetch.slots(bot, fetch))
+            if (bot.inventory.computeRemainingSize() < requiredSlots) bankRest()
+        }.fetched
     }
 
     private suspend fun gather(ore: Ore): Boolean {

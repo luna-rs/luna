@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
@@ -224,13 +225,9 @@ class DragonSlayerBotScript(bot: Bot, private val data: DragonSlayerData = Drago
 
     private suspend fun withdraw(items: List<Item>): Boolean {
         if (!bot.inventory.hasSpaceForAll(items)) return false
-        if (!bot.bank.isOpen) {
-            val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            if (!handler.banking.openNative(bank)) return false
-        }
-        val withdrawn = handler.banking.withdrawAll(items)
-        bot.overlays.closeWindows()
-        return withdrawn
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(native = true), allowed = ::live) {
+            for (item in items) more(item.id, item.amount)
+        }.fetched
     }
 
     private suspend fun hint(flag: PersistentVarp, option: String): Boolean =

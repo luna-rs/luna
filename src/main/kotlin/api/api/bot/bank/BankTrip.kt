@@ -24,6 +24,7 @@ import io.luna.game.model.mob.bot.Bot
  * - [TripKit] is a script's list of them.
  * - [BankFood] is the food it takes from its bank: which food counts, how much of it the bot carries and banks, and
  *   the withdrawal. A kit's food ([Supply.Food]) and the scripts that bank by hand both take food through it.
+ * - [BankFetch] is what a script without a kit carries: one visit to the bank for an order, a rule per item.
  *
  * **Why does it go, and what does it do there?**
  * - [BankTrip], this class, in four parts:
@@ -40,13 +41,26 @@ import io.luna.game.model.mob.bot.Bot
  *   - The steps at the bank: [decide], and [topUp] with the script's hooks around the kit's top-up.
  *   - The counts: attempts that failed and trips made with no work in between, which end the script after too many
  *     in a row.
- * - [BankInventory] is the bot's inventory at the open bank: it puts away all but the kit and tops the kit up.
+ * - [BankInventory] is the bot's inventory at the open bank: it puts away all but the kit and tops the kit up. An
+ *   order ([BankFetch]) puts away with the same steps, and takes each item out as a [Supply], as a kit does.
  *
  * **Which bank, and how does it get there?**
  * - [BankChoice] chooses the bank and the booth, within a [BankScope], swayed by the bot's [BankTaste], among the
  *   [BankBuildings].
  * - [BankWalk] takes the bot to an open bank for the zone it works in: the bank it remembers, one it chooses, and the
  *   fallbacks when neither can be reached.
+ *
+ * **Which of these does a script use?**
+ * - A script that works in a zone and banks again and again declares a [TripKit]. [BankTrip] makes the trips, and the
+ *   script never clicks a bank for its supplies.
+ * - A script that goes to the bank once for something gives [BankFetch] an order: a quest's items, a minigame's
+ *   supplies, room for what it is about to pick up. Amounts are what the bot carries when it leaves, so what it
+ *   carries already counts, and nothing is put away unless the order says so.
+ * - A script clicks the bank itself ([api.bot.action.BotBankingActionHandler]) only at a bank that is already open for
+ *   it: in a trip's hooks ([Script.beforeKitTopUp], [Script.onBankOpen]), in the block of a [BankFetch.visit], and in
+ *   the helpers those call.
+ * - Still opening a bank on their own: the shop rounds that come back to the bank between shops, the gear, potion,
+ *   bank space and PK loadout helpers under [api.bot.action], and farming.
  *
  * Outside this package:
  * - A script says what it carries in its own `tripKit`. A long list has its own file beside the script, as combat's

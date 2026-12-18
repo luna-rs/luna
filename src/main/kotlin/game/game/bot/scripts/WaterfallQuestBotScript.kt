@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.predef.hitpoints
@@ -15,7 +16,6 @@ import game.obj.entrances.WaterfallApproach as Approach
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -265,32 +265,17 @@ class WaterfallQuestBotScript(bot: Bot, private val data: WaterfallData = Waterf
     private suspend fun returnAshes(): Boolean {
         if (!recoverTombItems(amulet = false)) return false
         if (bot.inventory.computeRemainingSize() < 5 &&
-            (!surface() || !withBank { handler.banking.depositInventory(props + Approach.ROPE) })) return false
+            (!surface() || !BankFetch.fetch(bot, allowed = ::live) {
+                keep(props + Approach.ROPE)
+                bankRest()
+            }.fetched)) return false
         if (!inRaisedRoom() && (!enterWaterfall() || !openPuzzleDoor(::inRaisedRoom))) return false
         return use(Quest.ASHES, Quest.CHALICE, Quest.raisedChalice) { stage() == Quest.COMPLETE }
     }
 
     private suspend fun bankBannedGear(): Boolean {
-        val worn = bot.equipment.withIndex().filter { it.value?.id?.let(GlarialsTomb::banned) == true }
-        val carried = bot.inventory.filterNotNull().filter { GlarialsTomb.banned(it.id) }
-        if (worn.isEmpty() && carried.isEmpty()) return true
-        return withBank {
-            for (item in carried.distinctBy { it.id }) if (!handler.banking.depositAll(item.id)) return@withBank false
-            for ((slot, item) in worn) {
-                if (!handler.equipment.unequip(slot) || !handler.banking.depositAll(item!!.id)) return@withBank false
-            }
-            true
-        }
-    }
-
-    private suspend fun withBank(block: suspend () -> Boolean): Boolean {
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!live() || !handler.banking.open(bank)) return false
-        return try {
-            block()
-        } finally {
-            bot.overlays.closeWindows()
-        }
+        val banned = (bot.inventory.filterNotNull() + bot.equipment.filterNotNull()).filter { GlarialsTomb.banned(it.id) }
+        return BankFetch.store(bot, banned.map { it.id }, allowed = ::live).fetched
     }
 
     private suspend fun surface(): Boolean {

@@ -6,6 +6,7 @@ import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
 import api.bot.action.eating.PvmEating
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -30,7 +31,6 @@ import io.luna.game.model.Entity
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -386,17 +386,8 @@ class FremennikTrialsBotScript(bot: Bot, private val data: TrialsData = TrialsDa
         return !bot.position.isWithinDistance(upstairs, 5) || objectChange(4189, upstairs) { bot.z == 0 }
     }
 
-    private suspend fun bankWeapons(ids: Set<Int>): Boolean {
-        if (!handler.banking.travelToBankOpen()) return false
-        try {
-            if (bot.inventory.computeRemainingSize() < bot.equipment.size() ||
-                !handler.equipment.unequipAll()) return false
-            for (id in ids) if (has(id) && !handler.banking.depositAll(id)) return false
-            return true
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
-    }
+    private suspend fun bankWeapons(ids: Set<Int>): Boolean =
+        BankFetch.store(bot, ids, route = BankFetch.Route.OrHome).fetched
 
     private suspend fun seer(): Boolean {
         if (PeerPuzzle.stage(bot) == 0 && !talk(PeerPuzzle.PEER, listOf(PeerPuzzle.OFFER, PeerPuzzle.ACCEPT)) {
@@ -710,15 +701,8 @@ class FremennikTrialsBotScript(bot: Bot, private val data: TrialsData = TrialsDa
         return false
     }
 
-    private suspend fun withdraw(id: Int, amount: Int = 1): Boolean {
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank)) return false
-        try {
-            return handler.banking.withdrawUnnoted(Item(id, amount), ::live)
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
-    }
+    private suspend fun withdraw(id: Int, amount: Int = 1): Boolean =
+        BankFetch.fetch(bot, allowed = ::live) { more(id, amount, least = 1) }.fetched
 
     private fun live(): Boolean = bot.state == EntityState.ACTIVE && bot.isAlive
 }

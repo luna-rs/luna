@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -19,7 +20,6 @@ import game.content.flourMill.FlourMill.flourInBin
 import game.content.flourMill.FlourMill.hopperFull
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.MakeItemDialogue
@@ -137,19 +137,13 @@ class CooksAssistantBotScript(bot: Bot, private val data: CooksAssistantData = C
         if (bot.inventory.contains(id)) return true
         val banked = bot.bank.contains(id)
         if (banked || bot.inventory.isFull) {
-            val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            if (!live() || !handler.banking.open(bank)) return false
-            try {
-                if (bot.inventory.isFull) {
-                    val spare = bot.inventory.filterNotNull().firstOrNull {
-                        it.id !in supplies || bot.inventory.computeAmountForId(it.id) > 1
-                    } ?: return false
-                    if (!handler.banking.deposit(spare) || bot.inventory.isFull) return false
-                }
-                if (banked) return handler.banking.withdrawUnnoted(Item(id), ::live)
-            } finally {
-                if (bot.bank.isOpen) handler.widgets.clickCloseInterface()
-            }
+            // A spare copy of a supply may make room too. Not banked: room to get it.
+            val fetched = BankFetch.fetch(bot, allowed = ::live) {
+                if (banked) take(id) else spare = 1
+                for (supply in supplies) upTo(supply, 1)
+                makeRoom()
+            }.fetched
+            if (banked || !fetched) return fetched
         }
         return live() && obtain()
     }

@@ -6,6 +6,7 @@ import api.attr.setValue
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -15,6 +16,7 @@ import game.content.junglePotion.JunglePotionDialogue as Dialogue
 import game.obj.entrances.JungleCave
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
+import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
@@ -39,6 +41,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class JunglePotionBotScript(bot: Bot, private val data: Data = Data()) : BotScript(bot) {
     companion object {
+        private val HERBS = (1525..1534).toSet()
         private const val ATTEMPT_MS = 25 * 60_000L
         private const val RETRY_MS = 30 * 60_000L
         private const val STEP_ATTEMPTS = 3
@@ -149,24 +152,13 @@ class JunglePotionBotScript(bot: Bot, private val data: Data = Data()) : BotScri
         val item = listOf(find.herb.identifiedItem, find.herb.idItem).firstOrNull { bot.bank.contains(it) }
             ?: return false
         if (!makeSpace() || !leaveCave()) return false
-        return atBank { handler.banking.withdrawUnnoted(item, ::ready) }
+        return BankFetch.fetch(bot, allowed = ::ready) { more(item.id, item.amount) }.fetched
     }
 
     private suspend fun makeSpace(): Boolean {
         if (!bot.inventory.isFull) return true
-        val spare = bot.inventory.filterNotNull().firstOrNull { it.id !in 1525..1534 } ?: return false
-        if (!leaveCave()) return false
-        return atBank { handler.banking.deposit(spare) && !bot.inventory.isFull }
-    }
-
-    private suspend fun atBank(action: suspend () -> Boolean): Boolean {
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank)) return false
-        try {
-            return action()
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        if (bot.inventory.none { it != null && it.id !in HERBS } || !leaveCave()) return false
+        return BankFetch.makeRoom(bot, 1, HERBS).fetched
     }
 
     private suspend fun gather(find: Find, requireFind: Boolean): Boolean {

@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.trading.ExactBotTrade
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import com.google.gson.JsonObject
 import game.content.shieldOfArrav.ShieldOfArrav as Quest
@@ -263,15 +264,7 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
     private suspend fun retrieveBanked(id: Int, amount: Int = 1): Boolean {
         val needed = minOf(amount - bot.inventory.computeAmountForId(id), bot.bank.computeAmountForId(id))
         if (needed <= 0) return true
-        if (!bot.bank.isOpen) {
-            val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            if (!handler.banking.open(bank)) return false
-        }
-        return try {
-            handler.banking.withdrawAll(listOf(Item(id, needed)))
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        return BankFetch.fetch(bot, allowed = actions::live) { more(id, needed); makeRoom() }.fetched
     }
 
     private suspend fun takeHalf(at: Position, closed: Int, open: Int, searchOption: Int, item: Int): Boolean {

@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -14,7 +15,6 @@ import game.content.runeMysteries.RuneMysteriesDialogue as Dialogue
 import game.skill.runecrafting.essenceMine.EssenceMineWizard
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -123,23 +123,13 @@ class RuneMysteriesBotScript(bot: Bot, private val data: RuneMysteriesData = Run
         if (bot.inventory.contains(id)) return true
         if (!makeSpace()) return false
         if (!bot.bank.contains(id)) return replace()
-        return atBank { handler.banking.withdrawUnnoted(Item(id), ::live) }
+        return BankFetch.fetch(bot, allowed = ::live) { take(id) }.fetched
     }
 
     private suspend fun makeSpace(): Boolean {
         if (!bot.inventory.isFull) return true
-        val spare = bot.inventory.filterNotNull().firstOrNull { it.id !in questItems } ?: return false
-        return atBank { handler.banking.deposit(spare) && !bot.inventory.isFull }
-    }
-
-    private suspend fun atBank(action: suspend () -> Boolean): Boolean {
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank)) return false
-        try {
-            return action()
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        if (bot.inventory.none { it != null && it.id !in questItems }) return false
+        return BankFetch.makeRoom(bot, 1, questItems).fetched
     }
 
     private suspend fun talk(contact: Contact, vararg responses: String, done: () -> Boolean) =

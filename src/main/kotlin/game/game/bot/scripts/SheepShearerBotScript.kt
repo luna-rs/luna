@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.zone.SubZone
@@ -167,10 +168,8 @@ class SheepShearerBotScript(bot: Bot) : BotScript(bot) {
     }
 
     private suspend fun makeRoom(): Boolean {
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!live() || !handler.banking.open(bank)) return false
-        handler.banking.depositInventory(except = setOf(SHEARS))
-        return handler.widgets.clickCloseInterface() && !bot.inventory.isFull
+        val result = BankFetch.fetch(bot, allowed = ::live) { keep(SHEARS); bankRest() }
+        return (result.fetched || result == BankFetch.Result.NoRoom) && !bot.inventory.isFull
     }
 
     private suspend fun gather(target: Int): Boolean {
