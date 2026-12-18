@@ -4,22 +4,72 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Luna bots</title>
+  <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <main>
+  <main id="signed-out" hidden>
     <h1>Luna bots</h1>
-    <form id="sign-in" hidden>
+    <form id="sign-in">
       <label for="token">Dashboard token</label>
       <input id="token" type="password" autocomplete="current-password" required>
       <button>Sign in</button>
       <p id="message" role="alert"></p>
     </form>
-    <section id="signed-in" hidden>
-      <p>You are signed in.</p>
-      <button id="sign-out" type="button">Sign out</button>
-    </section>
   </main>
+
+  <div id="signed-in" hidden>
+    <header>
+      <h1><a href="#/">Luna bots</a></h1>
+      <p id="sign-out-message" role="alert"></p>
+      <button id="sign-out" type="button">Sign out</button>
+    </header>
+
+    <main id="fleet" hidden>
+      <div class="toolbar">
+        <div class="filters" role="search">
+          <input id="search" type="search" aria-label="Search" placeholder="Username, activity, script or zone"
+                 autocomplete="off" spellcheck="false">
+          <select id="activity" aria-label="Activity" autocomplete="off"></select>
+          <select id="zone" aria-label="Zone" autocomplete="off"></select>
+          <select id="script" aria-label="Script" autocomplete="off"></select>
+          <button id="clear-filters" type="button" disabled>Clear filters</button>
+        </div>
+        <p id="summary"></p>
+        <div class="status">
+          <p id="warning" role="status"></p>
+          <p id="last-update"></p>
+        </div>
+      </div>
+      <aside aria-label="Counts">
+        <section>
+          <h2>Activities</h2>
+          <ul id="activity-counts"></ul>
+        </section>
+        <section>
+          <h2>Zones</h2>
+          <ul id="zone-counts"></ul>
+        </section>
+        <section>
+          <h2>Scripts</h2>
+          <ul id="script-counts"></ul>
+        </section>
+      </aside>
+      <div id="bots">
+        <table>
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+        <p id="no-bots" hidden></p>
+      </div>
+    </main>
+
+    <main id="bot" hidden>
+      <p><a href="#/">All bots</a></p>
+      <h2 id="bot-username"></h2>
+      <p>This bot's page is not built yet.</p>
+    </main>
+  </div>
 </body>
 </html>

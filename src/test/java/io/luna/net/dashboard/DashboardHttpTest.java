@@ -1,5 +1,6 @@
 package io.luna.net.dashboard;
 
+import io.luna.game.model.mob.bot.brain.BotActivity;
 import io.luna.net.dashboard.DashboardFixture.Answer;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.http.HttpMethod;
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.lang.reflect.Field;
 import java.time.Duration;
 
 import static io.luna.net.dashboard.DashboardFixture.TOKEN;
@@ -199,6 +201,18 @@ final class DashboardHttpTest {
         assertEquals(index.body(), browser.get("/index.html?from=bookmark").body());
         assertEquals("text/javascript; charset=utf-8", browser.get("/app.js").headers().get("Content-Type"));
         assertEquals("text/css; charset=utf-8", browser.get("/style.css").headers().get("Content-Type"));
+        assertEquals("image/svg+xml", browser.get("/favicon.svg").headers().get("Content-Type"));
+    }
+
+    @Test
+    void fleetPageListsEveryActivity() {
+        String page = dashboard.connect().get("/fleet.js").body();
+        // The fields are read without initializing the enum, which would need a world.
+        for (Field field : BotActivity.class.getFields()) {
+            if (field.isEnumConstant()) {
+                assertTrue(page.contains("'" + field.getName() + "'"), field.getName());
+            }
+        }
     }
 
     @ParameterizedTest

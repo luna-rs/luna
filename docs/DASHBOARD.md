@@ -30,6 +30,25 @@ front of it. Behind a proxy that sends `X-Forwarded-Proto: https`, the session c
 In a container, set `LUNA_DASHBOARD_BIND_ADDRESS=0.0.0.0` and publish the port, since loopback is only reachable from
 inside it.
 
+## The fleet page
+
+The first page lists every online bot and follows them live. Nothing on it changes the game.
+
+* Click a column's title to sort by it, and again to turn the order around. Bots without a value come last.
+* Search for parts of a username, activity, script, zone or subzone. Every word has to match.
+* Filter by activity, zone and script with the dropdowns, or by clicking a count on the left. Each list counts what the
+  search and the other two filters let through, and bots without a value count as `No activity`, `No zone` or
+  `No script`. An activity that no bot is doing is listed with a 0.
+* Click a row to open the bot at `#/bot/<username>`, or its arrow with the middle mouse button for a new tab.
+* The time of the last update is in the top right corner, with a warning once it is more than 5 seconds old. A lost
+  connection comes back by itself.
+
+Every tab that shows the fleet keeps a connection open, and browsers allow six to one server over plain HTTP. With six
+open in one browser, the next tab has to wait until one of them is closed, and so does signing out.
+
+The page is plain HTML, CSS and JavaScript modules, without a build step. The server only sends files that end in `html`,
+`js`, `css`, `json`, `svg`, `png` or `ico`, and its policy blocks inline scripts and styles.
+
 ## Signing in
 
 * A browser sends the token to `POST /api/login` as `{"token": "<token>"}` and gets a session cookie that lasts 12

@@ -1,21 +1,403 @@
 :root {
+  --page: light-dark(#f9f9f9, #0b0b0b);
+  --surface: light-dark(#ffffff, #191919);
+  --ink: light-dark(#191919, #efefef);
+  --soft-ink: light-dark(#666666, #9c9c9c);
+  --line: light-dark(#e7e7e7, #303030);
+  --accent: light-dark(#257de0, #338ced);
+  --link: light-dark(#1b64be, #84b9f3);
+  --error: light-dark(#b42324, #ff9d9d);
+  --warning: #fbb315;
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  background: var(--page);
+  color: var(--ink);
+  font: 0.875rem/1.4 system-ui, sans-serif;
 }
 
-main {
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body,
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+}
+
+a {
+  color: var(--link);
+}
+
+input,
+select,
+button {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+button,
+select {
+  cursor: pointer;
+}
+
+button:disabled {
+  color: var(--soft-ink);
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+[role='alert'] {
+  color: var(--error);
+}
+
+#signed-out {
   max-width: 24rem;
   margin: 4rem auto;
   padding: 0 1rem;
 }
 
-form:not([hidden]) {
+#sign-in {
   display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+#signed-in {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+header h1 {
+  margin-right: auto;
+  font-size: 1.125rem;
+}
+
+header a {
+  color: inherit;
+  text-decoration: none;
+}
+
+#bot {
+  padding: 1rem;
+}
+
+#bot h2 {
+  margin: 1rem 0 0.25rem;
+}
+
+#fleet {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 17rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-input,
-button {
-  padding: 0.5rem;
-  font: inherit;
+#search {
+  width: 18rem;
+}
+
+.filters select {
+  width: 12rem;
+}
+
+#summary {
+  font-weight: 600;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+#last-update {
+  color: var(--soft-ink);
+}
+
+#warning:not(:empty) {
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.375rem;
+  background: var(--warning);
+  color: #0b0b0b;
+  font-weight: 600;
+}
+
+#warning:not(:empty)::before {
+  content: '\26A0\FE0E\00A0';
+}
+
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+aside section {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  contain: content;
+}
+
+/* There are only a few activities, so their list takes no more room than it needs. */
+aside section:first-child {
+  flex: 0 1 auto;
+  max-height: 40%;
+}
+
+aside h2 {
+  padding: 0.5rem 0.75rem 0.25rem;
+  font-size: 0.8125rem;
+}
+
+aside ul {
+  overflow-y: auto;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  padding: 0 0.25rem 0.25rem;
+  list-style: none;
+}
+
+aside button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.125rem 0.5rem;
+  width: 100%;
+  padding: 0.2rem 0.5rem 0.3rem;
+  border: 0;
+  background: none;
+  font-size: 0.8125rem;
+  text-align: left;
+}
+
+aside button:hover {
+  background: var(--page);
+}
+
+aside button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  font-weight: 600;
+}
+
+aside .zero {
+  color: var(--soft-ink);
+}
+
+aside .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+aside .number {
+  font-variant-numeric: tabular-nums;
+}
+
+aside .bar {
+  grid-column: 1 / -1;
+  height: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
+/*
+ * Rows trade places all the time, so the browser must not scroll along with one of them. The padding keeps a row that
+ * gets the keyboard focus out from under the header.
+ */
+#bots {
+  overflow: auto;
+  overflow-anchor: none;
+  scroll-padding-top: 2.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  contain: content;
+}
+
+/* The columns are fixed, so they stay put when values change and the browser has less to lay out. */
+table {
+  width: 100%;
+  min-width: 70rem;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+  table-layout: fixed;
+}
+
+.username { width: 10%; }
+.combat { width: 7.5%; }
+.total { width: 6.5%; }
+.personality { width: 11%; }
+.activity { width: 11.5%; }
+.script { width: 16%; }
+.zone { width: 9%; }
+.sub-zone { width: 11.5%; }
+.position { width: 9%; }
+.account { width: 8%; }
+
+thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+thead button {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--soft-ink);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+thead button:hover,
+thead [aria-sort$='ending'] button {
+  color: var(--ink);
+}
+
+thead [aria-sort='ascending'] button::after {
+  content: '\00A0\25B2';
+}
+
+thead [aria-sort='descending'] button::after {
+  content: '\00A0\25BC';
+}
+
+tbody tr {
+  cursor: pointer;
+}
+
+tbody tr:hover {
+  background: var(--page);
+}
+
+tbody th,
+tbody td {
+  overflow: hidden;
+  padding: 0.3rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+tbody .combat,
+tbody .total,
+thead .combat button,
+thead .total button {
+  text-align: right;
+}
+
+tbody .combat,
+tbody .total,
+tbody .position {
+  font-variant-numeric: tabular-nums;
+}
+
+tbody a {
+  float: right;
+  padding: 0 0.3rem;
+  color: var(--soft-ink);
+  text-decoration: none;
+}
+
+tbody a::after {
+  content: '\203A';
+}
+
+tbody tr:hover a {
+  color: var(--link);
+}
+
+.badge:not(:empty) {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--accent);
+  border-radius: 1rem;
+  font-size: 0.75rem;
+}
+
+#no-bots {
+  padding: 2rem;
+  color: var(--soft-ink);
+  text-align: center;
+}
+
+@media (max-width: 60rem) {
+  #signed-in,
+  #fleet {
+    display: block;
+    height: auto;
+  }
+
+  #search,
+  .filters,
+  .filters select {
+    width: 100%;
+  }
+
+  aside {
+    margin: 0.75rem 0;
+  }
+
+  aside section,
+  aside section:first-child {
+    flex: none;
+    max-height: 14rem;
+  }
+
+  #bots {
+    max-height: 85dvh;
+  }
 }

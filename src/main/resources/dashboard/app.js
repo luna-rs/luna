@@ -1,38 +1,85 @@
+import {FleetPage} from './fleet.js';
+import {isSignedIn, signIn, signOut} from './session.js';
+
+const signedOutView = document.getElementById('signed-out');
+const signedInView = document.getElementById('signed-in');
 const form = document.getElementById('sign-in');
 const token = document.getElementById('token');
 const message = document.getElementById('message');
-const signedIn = document.getElementById('signed-in');
+const signOutMessage = document.getElementById('sign-out-message');
+const botPage = document.getElementById('bot');
+const botUsername = document.getElementById('bot-username');
 
-function show(isSignedIn) {
-  form.hidden = isSignedIn;
-  signedIn.hidden = !isSignedIn;
+const fleetPage = new FleetPage(() => showSignIn('Your session has ended. Sign in again.'));
+
+function showSignIn(text) {
+  fleetPage.hide();
+  signedInView.hidden = true;
+  signedOutView.hidden = false;
+  message.textContent = text;
+  token.focus();
 }
 
-async function signIn(event) {
+function showSignedIn() {
+  signedOutView.hidden = true;
+  signedInView.hidden = false;
+  showPage();
+}
+
+/**
+ * Shows the page in the address: `#/bot/<username>` is one bot, and anything else is the fleet.
+ */
+function showPage() {
+  if (signedInView.hidden) {
+    return;
+  }
+  const username = usernameIn(location.hash);
+  botPage.hidden = username === undefined;
+  if (username === undefined) {
+    fleetPage.show();
+  } else {
+    fleetPage.hide();
+    botUsername.textContent = username;
+  }
+}
+
+function usernameIn(hash) {
+  const username = /^#\/bot\/(.+)$/.exec(hash)?.[1];
+  try {
+    return username && decodeURIComponent(username);
+  } catch {
+    // Somebody typed a percent sign that escapes nothing.
+    return undefined;
+  }
+}
+
+form.addEventListener('submit', async event => {
   event.preventDefault();
   message.textContent = '';
-  try {
-    const response = await fetch('/api/login', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({token: token.value}),
-    });
-    if (response.ok) {
-      show(true);
-    } else {
-      message.textContent = (await response.json()).error;
-    }
-  } catch {
-    message.textContent = 'The server did not answer.';
-  }
+  const problem = await signIn(token.value);
   token.value = '';
-}
+  if (problem === undefined) {
+    showSignedIn();
+  } else {
+    message.textContent = problem;
+  }
+});
 
-async function signOut() {
-  const response = await fetch('/api/logout', {method: 'POST'});
-  show(!response.ok);
-}
+document.getElementById('sign-out').addEventListener('click', async () => {
+  signOutMessage.textContent = '';
+  if (await signOut()) {
+    // A fresh page keeps nothing of what was shown.
+    location.reload();
+  } else {
+    signOutMessage.textContent = 'The server did not answer. You are still signed in.';
+  }
+});
 
-form.addEventListener('submit', signIn);
-document.getElementById('sign-out').addEventListener('click', signOut);
-show((await fetch('/api/me')).ok);
+addEventListener('hashchange', showPage);
+
+if (await isSignedIn() === false) {
+  showSignIn('');
+} else {
+  // Without an answer, the fleet page keeps trying and says so.
+  showSignedIn();
+}
