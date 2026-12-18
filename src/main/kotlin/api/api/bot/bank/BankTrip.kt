@@ -366,6 +366,19 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     private val inventory = BankInventory(bot, handler)
 
     /**
+     * What the bot carries for its work before it has chosen a zone: the supplies its kit keeps at the bank and the
+     * entry items of the candidate zones, as [first] keeps them. The script's gear step, which comes before the first
+     * trip, leaves these in the inventory instead of putting them away for the trip to take out again
+     * ([engine.bot.gear.BotGearLocator.locateAndEquip]).
+     *
+     * @param zones The candidate zones.
+     */
+    fun carried(zones: List<SubZone>): Set<Int> {
+        val kept = script.kit()?.supplies.orEmpty().filter { it.kept }.flatMapTo(HashSet()) { it.ids }
+        return zones.mapNotNullTo(kept) { it.entryItem }
+    }
+
+    /**
      * The first trip of a session, before the bot has chosen a zone to work in. It is made when the script asks for one
      * or a required supply that the kit tops up is short, and only if the bank can help, at the nearest bank. It keeps
      * the kit and the entry items of the candidate zones, as a later trip keeps the active zone's. An attempt that fails
