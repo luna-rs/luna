@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFetch
 import api.bot.bank.Supply.WhenNone
 import api.bot.bank.Supplies
 import game.content.demonSlayer.Delrith
@@ -1325,7 +1326,9 @@ open class NpcCombatScript(bot: Bot,
             missing.forEach { bot.preferences.addWantedItem(it.id, 3) }
             return false
         }
-        if (missing.isNotEmpty() && !handler.retrieveAll(missing)) return false
+        // A tool the bot wears comes off; the rest come from the bank.
+        val banked = missing.filter { !bot.equipment.contains(it) || !handler.equipment.unequip(it.equipDef.index) }
+        if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) { take(banked) }.fetched) return false
         if (slayerCamp?.zone == zone) {
             return handler.webWalkTo(zone, radius = 0, attempts = 2, bank = bank, fallback = false)
         }
