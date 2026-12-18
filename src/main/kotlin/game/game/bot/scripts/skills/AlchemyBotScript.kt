@@ -47,7 +47,6 @@ import io.luna.game.model.def.EquipmentDefinition
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.bot.brain.BotActivityWeights
 import io.luna.game.action.ActionType
 import io.luna.game.model.EntityState
 import kotlinx.coroutines.withTimeoutOrNull
@@ -231,7 +230,7 @@ class AlchemyBotScript(
                 type = AlchemyType.valueOf(data.get("type").asString)
                 profit = data.get("profit")?.asBoolean ?: false
                 cashRecovery = profit && data.get("cash_recovery")?.asBoolean == true
-                castsRemaining = (data.get("casts_remaining")?.asInt ?: 100)
+                castsRemaining = if (cashRecovery) Int.MAX_VALUE else (data.get("casts_remaining")?.asInt ?: 100)
                     .coerceIn(0, if (type == AlchemyType.HIGH) MAX_HIGH_CASTS else MAX_LOW_CASTS)
                 batchItem = data.get("batch_item")?.asInt ?: -1
                 batchRemaining = (data.get("batch_remaining")?.asInt ?: 0).coerceIn(0, castsRemaining)
@@ -356,7 +355,9 @@ class AlchemyBotScript(
      */
     private var marketPlan: ProductionPlan? = null
     private var targetId: Int? = null
-    private var castsRemaining = castLimit(type, duration)
+    private var castsRemaining = if (cashRecovery) Int.MAX_VALUE else castLimit(type, duration)
+    internal var successfulCasts = 0
+        private set
     private var batchItem = -1
     private var batchRemaining = 0
 
@@ -373,6 +374,7 @@ class AlchemyBotScript(
         check(batchItem == baseId(id) && batchRemaining > 0 && castsRemaining > 0)
         batchRemaining--
         castsRemaining--
+        successfulCasts++
         marketPlan?.recordProduction(1)
     }
 
@@ -460,7 +462,6 @@ class AlchemyBotScript(
      * Leaves missing rune acquisition to initialization while checking the real owned target and account build.
      */
     fun isEligible(): Boolean {
-        if (cashRecovery && !BotActivityWeights.needsStarterCoins(bot)) return false
         if (!BotCombatActionHandler.mayGainExperience(bot, SKILL_MAGIC) || bot.magic.staticLevel < type.level) return false
         if (cashRecovery) {
             val staff = resolveFireStaff()
@@ -492,7 +493,6 @@ class AlchemyBotScript(
         if (startupDeadline > 0L) chargeStartupTime()
         startupDeadline = System.currentTimeMillis() + duration.inWholeMilliseconds.coerceAtLeast(0)
         if (duration <= Duration.ZERO || castsRemaining == 0 ||
-            cashRecovery && !BotActivityWeights.needsStarterCoins(bot) ||
             type == AlchemyType.LOW && !cashRecovery && (profit || !lowTrainingAllowed(bot))) return false
         marketPlan?.let { plan ->
             if (!validMarketPlan(plan, type)) return false
@@ -606,7 +606,6 @@ class AlchemyBotScript(
 
     override suspend fun executeInZone(): Boolean {
         castingReady = false
-        if (cashRecovery && !BotActivityWeights.needsStarterCoins(bot)) { stop(); return false }
         if (!BotCombatActionHandler.mayGainExperience(bot, SKILL_MAGIC)) { stop(); return false }
         if (activeZone == SubZone.VARROCK_HOME_GATHERING && !BotHomeGathering.settled(this)) return true
         val target = currentInventoryTarget()
@@ -649,8 +648,7 @@ class AlchemyBotScript(
             return true
         }
 
-        if (castsRemaining == 0 || marketPlan?.remainingOperations == 0 ||
-            cashRecovery && !BotActivityWeights.needsStarterCoins(bot)) {
+        if (castsRemaining == 0 || marketPlan?.remainingOperations == 0) {
             stop()
             return true
         }
@@ -866,7 +864,6 @@ class AlchemyBotScript(
         chargeStartupTime()
         return duration > Duration.ZERO && castsRemaining > 0 && !isPaused() && !isTerminated() &&
             bot.state == EntityState.ACTIVE && isActionSafe() &&
-            (!cashRecovery || BotActivityWeights.needsStarterCoins(bot)) &&
             BotCombatActionHandler.mayGainExperience(bot, SKILL_MAGIC) && bot.magic.level >= type.level
     }
 

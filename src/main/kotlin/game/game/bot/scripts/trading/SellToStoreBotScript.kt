@@ -12,14 +12,17 @@ import api.predef.ext.*
 import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.Shop
 import io.luna.game.model.mob.bot.Bot
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Sells actual surplus by visiting registered GP shops.
  *
  * Active supplies, personal cosmetic copies and useful equipment share marketplace retention rules. Broad default
  * wanted targets do not prevent gathered loot from being sold. Merchants never use this script. A trip starts only
- * when actual transferable surplus has an accepting GP shop, and its original quantities cap the entire visit.
- * Bots without the dumb personality use shops only after all player marketplaces run out of trading space.
+ * when actual transferable surplus has an accepting GP shop at an acceptable payout.
+ * A funded buyer is preferred before a fallback shop visit; dumb or broke bots may accept poorer payouts.
  *
  * Items are banked and withdrawn in batches, leaving room for proceeds. Each batch refreshes equipment retention;
  * each sale checks current ownership and newly recorded supply requirements. Equipped and dynamic items are protected.
@@ -33,24 +36,34 @@ import io.luna.game.model.mob.bot.Bot
  * @param targetId Optional single commodity from a targeted marketplace sale.
  * @author lare96
  */
-class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private val cashRecovery: Boolean = false) : DynamicBotScript(bot) {
+class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null,
+                           private val afterMarketAttempt: Boolean = false,
+                           duration: Duration = 20.minutes) : DynamicBotScript(bot) {
 
     private val sales = BotStoreSales(bot, handler)
-    private val minimumGuidePercent = 75
+    private val deadline = System.currentTimeMillis() + duration.inWholeMilliseconds
     private var startedTrip = false
+    internal var soldUnits = 0L
+        private set
 
     override suspend fun run(): Boolean {
+        val remainingTime = deadline - System.currentTimeMillis()
+        if (remainingTime > 0) withTimeoutOrNull(remainingTime) { liquidate() }
+        return true
+    }
+
+    private suspend fun liquidate(): Boolean {
         val surplus = saleCandidates()
         if (surplus.isEmpty()) return true
         startedTrip = true
         sales.refreshRetention()
-        for (item in if (cashRecovery) surplus.take(1) else surplus) {
+        for (item in surplus) {
             val id = item.id
-            var remaining = if (cashRecovery) minOf(item.amount, 500) else item.amount
+            var remaining = item.amount
             val failedShops = HashSet<Shop>()
 
             while (remaining > 0 && canUseStore()) {
-                if (sales.rankedShops(sales.saleId(id), remaining, minimumGuidePercent).none { it !in failedShops }) {
+                if (sales.rankedShops(sales.saleId(id), remaining).none { it !in failedShops }) {
                     break
                 }
                 val available = minOf(remaining, sellableAmount(id))
@@ -63,6 +76,7 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private 
                     bot.log("Could not prepare inventory for selling.")
                     return true
                 }
+                if (!canUseStore()) return true
                 sales.refreshRetention()
                 val saleId = sales.saleId(id)
                 handler.banking.clickBankingMode(saleId != id)
@@ -77,13 +91,15 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private 
                 if (!canUseStore()) return true
 
                 val before = bot.inventory.computeAmountForId(saleId)
-                for (shop in sales.rankedShops(saleId, minOf(remaining, before), minimumGuidePercent)
+                for (shop in sales.rankedShops(saleId, minOf(remaining, before))
                     .filterNot { it in failedShops }) {
                     if (!sales.openShop(shop, ::canUseStore)) {
                         failedShops += shop
                         continue
                     }
-                    remaining -= sellItem(shop, saleId, remaining)
+                    val sold = sellItem(shop, saleId, remaining)
+                    remaining -= sold
+                    soldUnits += sold
                     if (bot.inventory.computeAmountForId(saleId) < 1 || remaining < 1 || sellableAmount(id) < 1) {
                         break
                     }
@@ -103,17 +119,22 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private 
      */
     internal fun saleCandidates(): List<Item> {
         if (!canUseStore()) return emptyList()
+        sales.refreshRetention()
         return BotTradeManager.computeOfferItems(bot, BotTradePrice.EXACT, BotTradePurpose.SELL)
-            .filter { (targetId == null || it.item.id == targetId) &&
-                sales.hasValuableShop(sales.saleId(it.item.id), it.item.amount, minimumGuidePercent) }
-            .sortedByDescending { it.totalPrice() }.map { it.item }
+            .sortedByDescending { it.totalPrice() }.mapNotNull { quote ->
+                val id = quote.item.id
+                val amount = minOf(quote.item.amount, sellableAmount(id))
+                if ((targetId == null || id == targetId) && amount > 0 &&
+                    sales.hasValuableShop(sales.saleId(id), amount)) Item(id, amount) else null
+            }
     }
 
     /**
      * Rechecks trading space before preparing a shop trip and after travel or banking may have freed a market spot.
      */
-    private fun canUseStore(): Boolean = !bot.preferences.isMerchant &&
-        (cashRecovery || bot.personality.isDumb || BotMarketplace.entries.none { it.hasAvailableTradingSpot(bot) })
+    private fun canUseStore(): Boolean = System.currentTimeMillis() < deadline && !bot.preferences.isMerchant &&
+        (startedTrip || afterMarketAttempt || bot.personality.isDumb || BotStoreSales.isDesperate(bot) ||
+            BotMarketplace.entries.none { it.hasAvailableTradingSpot(bot) })
 
     /**
      * Computes the quantity of an item that can be sold without violating its retention target.
@@ -144,8 +165,7 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private 
      * @return The total quantity successfully sold during this invocation.
      */
     private suspend fun sellItem(shop: Shop, id: Int, maxAmount: Int): Int {
-        return sales.sellItem(shop, id, maxAmount, canContinue = { canUseStore() },
-            minimumGuidePercent = minimumGuidePercent)
+        return sales.sellItem(shop, id, maxAmount, canContinue = { canUseStore() })
     }
 
     override suspend fun finish() {

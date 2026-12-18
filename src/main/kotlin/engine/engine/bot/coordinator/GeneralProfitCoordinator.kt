@@ -1,6 +1,5 @@
 package engine.bot.coordinator
 
-import api.bot.action.trading.BotMarketplace
 import api.bot.action.trading.MerchantStoreBargains
 import api.bot.script.BotScript
 import api.bot.script.DynamicBotScript
@@ -34,11 +33,9 @@ import game.bot.scripts.VialWaterProfitBotScript
 import game.bot.scripts.WildernessScavengeBotScript
 import game.bot.scripts.skills.DecantPotionBotScript
 import game.bot.scripts.trading.BuyStoreBargainBotScript
-import game.bot.scripts.trading.SellToStoreBotScript
 import game.skill.smithing.Smithing.DRAGON_SQUARE_SHIELD
 import game.skill.woodcutting.searchNest.Nest
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.bot.brain.BotActivityWeights
 import io.luna.game.model.mob.bot.brain.BotBrain.BotCoordinator
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration
@@ -99,8 +96,8 @@ object GeneralProfitCoordinator : BotCoordinator {
     private fun regularJobs(bot: Bot, duration: Duration, starter: BotScript?, allowRunecrafting: Boolean,
                             includeSlayer: Boolean): List<() -> BotScript?> {
         val first = mutableListOf<() -> BotScript?>()
-        val needsCoins = BotActivityWeights.needsStarterCoins(bot)
-        if (needsCoins) first += GoldAcquisitionCoordinator.liquidationJobs(bot)
+        val needsCoins = GoldAcquisitionCoordinator.needsCoins(bot)
+        first += { GoldAcquisitionCoordinator.liquidation(bot, duration) }
         starter?.let { first += { it } }
         val dragonShieldReady = JoinDragonShieldBotScript.eligible(bot)
         val prioritizeShield = dragonShieldReady && owned(bot, DRAGON_SQUARE_SHIELD) == 0L
@@ -113,13 +110,6 @@ object GeneralProfitCoordinator : BotCoordinator {
 
         val candidates = mutableListOf<() -> BotScript?>(
             { MerchantStoreBargains.poll(bot)?.let { BuyStoreBargainBotScript(bot, it) } },
-            {
-                if (!bot.preferences.isMerchant && (bot.personality.isDumb ||
-                        MerchantingCoordinator.sellingPurpose(bot) == null &&
-                        BotMarketplace.entries.none { it.hasAvailableTradingSpot(bot) }))
-                    SellToStoreBotScript(bot).takeIf { it.saleCandidates().isNotEmpty() }
-                else null
-            },
             { DecantPotionBotScript.select(bot, duration, forProfit = true) },
             { TelegrabProfit.select(bot, duration) }
         )
@@ -188,8 +178,9 @@ object GeneralProfitCoordinator : BotCoordinator {
             override suspend fun run(): Boolean {
                 if (!canWork(bot)) return true
                 if (attempted) {
-                    if (next.workContinued || experience != accountExperience() || stock != bot.itemTracker)
-                        return true
+                    val completedWork = (next as? SurplusLiquidationScript)?.madeProgress
+                        ?: (next.workContinued || experience != accountExperience() || stock != bot.itemTracker)
+                    if (completedWork) return true
                     val regular = nextRegular()
                     if (regular == null) {
                         fallback()?.let { bot.scriptStack.softPushHead(it) }
