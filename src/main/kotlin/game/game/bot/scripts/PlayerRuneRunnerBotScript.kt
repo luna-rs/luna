@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Route,
+internal class PlayerRuneRunnerBotScript(bot: Bot, player: Player, route: Route,
                                          private var playerSuppliesEssence: Boolean) : BotScript(bot) {
     private companion object {
         val logger = LogManager.getLogger(PlayerRuneRunnerBotScript::class.java)
@@ -65,6 +65,8 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         INTERRUPTED("I've ended the running trip because I had to leave.")
     }
 
+    val playerHash = player.usernameHash
+    private var player = player
     private val altar = route.altar
     private val altarName = altar.name.lowercase().replaceFirstChar { it.uppercaseChar() }
     private var supplies = suppliesFor(route)
@@ -189,14 +191,16 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
     }
 
     private suspend fun tradeLoad(window: PlayerRuneRunWait): Boolean {
-        fun open() = bot.overlays[OfferTradeInterface::class]?.other === player
-        fun canTrade() = !shouldEnd() && canTradeHere()
+        val partner = player
+        val partnerIndex = partner.index
+        fun open() = bot.overlays[OfferTradeInterface::class]?.other === partner
+        fun canTrade() = !shouldEnd() && player === partner && canTradeHere()
         var settled = false
         try {
-            val stage = BotTradeRequestStage(bot, player).sendAndAwaitPlayer(window.remaining()) {
-                canTrade() && (open() || player.tradingWith == bot.index)
+            val stage = BotTradeRequestStage(bot, partner).sendAndAwaitPlayer(window.remaining()) {
+                canTrade() && (open() || partner.tradingWith == bot.index)
             } ?: return false
-            RuneRunningTrade.deliver(bot, player, stage, Item(supplies.essenceId, BATCH), Item(COINS, fee),
+            RuneRunningTrade.deliver(bot, partner, stage, Item(supplies.essenceId, BATCH), Item(COINS, fee),
                 noteCredit.takeIf { playerSuppliesEssence }, window.remaining(),
                 onPaid = {
                     settled = true
@@ -204,12 +208,12 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
                 }, canContinue = ::canTrade)
             return settled
         } finally {
-            closeTrade()
+            closeTrade(partner, partnerIndex)
         }
     }
 
     fun playerDeclinedTrade() {
-        if (!shouldEnd() && tradeWait?.enterStandby() == true) {
+        if (!shouldEnd() && onlinePlayer() === player && tradeWait?.enterStandby() == true) {
             white("Trade me again when you're ready.")
         }
     }
@@ -264,7 +268,10 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
 
     private fun playerAtAltar(): Boolean = PlayerRuneRunningTerms.atAltar(altar, player.position)
 
-    private fun canTradeHere(): Boolean = atMeetingSpot(player.position)
+    private fun onlinePlayer(): Player? = bot.world.getPlayer(playerHash).orElse(null)
+        ?.takeIf { it.state == EntityState.ACTIVE }
+
+    private fun canTradeHere(): Boolean = onlinePlayer() === player && atMeetingSpot(player.position)
 
     private fun atMeetingSpot(position: Position): Boolean =
         if (inside) PlayerRuneRunningTerms.inside(altar, position) else PlayerRuneRunningTerms.outside(altar, position)
@@ -283,29 +290,25 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
 
     fun tick(): Boolean {
         if (shouldEnd()) return true
-        if (tradeWait?.takeWarning() == true) white(WAIT_WARNING)
+        if (onlinePlayer() === player && tradeWait?.takeWarning() == true) white(WAIT_WARNING)
         return false
     }
 
     private fun shouldEnd(): Boolean {
         if (endReason != null) return true
-        if (!player.isAlive) return end(EndReason.PLAYER_DIED)
         if (!bot.isAlive) return end(EndReason.RUNNER_DIED)
-        if (!BotDirectedNotices.canContact(bot, player)) {
-            val reason = when {
-                player.state != EntityState.ACTIVE || player.world.getPlayer(player.usernameHash).orElse(null) !== player ->
-                    EndReason.PLAYER_OFFLINE
-                bot.state != EntityState.ACTIVE || bot.world.getPlayer(bot.usernameHash).orElse(null) !== bot ->
-                    EndReason.INTERRUPTED
-                else -> EndReason.CONTACT_LOST
-            }
-            return end(reason)
-        }
-        if (addedAsFriend && !isFriend()) return end(EndReason.FRIEND_REMOVED)
-        if (!BotDirectedNotices.acceptsTradingRequests(player)) return end(EndReason.TRADE_OFF)
+        if (bot.state != EntityState.ACTIVE || bot.world.getPlayer(bot.usernameHash).orElse(null) !== bot)
+            return end(EndReason.INTERRUPTED)
         if (bot.combat.inCombat()) return end(EndReason.RUNNER_IN_COMBAT)
         if (answer == false) return end(EndReason.OFFER_DECLINED)
+        val online = onlinePlayer()
+        if (online != null) player = online
         if (tradeWait?.remaining() == Duration.ZERO) return end(EndReason.TRADE_TIMEOUT)
+        if (online == null) return answer != true && end(EndReason.PLAYER_OFFLINE)
+        if (!player.isAlive) return end(EndReason.PLAYER_DIED)
+        if (!BotDirectedNotices.canContact(bot, player)) return end(EndReason.CONTACT_LOST)
+        if (addedAsFriend && !isFriend()) return end(EndReason.FRIEND_REMOVED)
+        if (!BotDirectedNotices.acceptsTradingRequests(player)) return end(EndReason.TRADE_OFF)
         return false
     }
 
@@ -330,13 +333,14 @@ internal class PlayerRuneRunnerBotScript(bot: Bot, val player: Player, route: Ro
         return end(EndReason.PLAYER_OUT_OF_ESSENCE)
     }
 
-    fun allowsTradeWith(other: Player): Boolean = trading && player === other && !shouldEnd() && canTradeHere()
+    fun allowsTradeWith(other: Player): Boolean = trading && other.usernameHash == playerHash &&
+        !shouldEnd() && player === other && canTradeHere()
 
-    private fun closeTrade() {
-        if (bot.overlays[OfferTradeInterface::class]?.other === player ||
-            bot.overlays[ConfirmTradeInterface::class]?.offer?.other === player) bot.overlays.closeWindows()
-        if (bot.tradingWith == player.index) bot.tradingWith = -1
-        if (player.tradingWith == bot.index) player.tradingWith = -1
+    private fun closeTrade(partner: Player = player, partnerIndex: Int = partner.index) {
+        if (bot.overlays[OfferTradeInterface::class]?.other === partner ||
+            bot.overlays[ConfirmTradeInterface::class]?.offer?.other === partner) bot.overlays.closeWindows()
+        if (bot.tradingWith == partnerIndex) bot.tradingWith = -1
+        if (partner.tradingWith == bot.index) partner.tradingWith = -1
     }
 
     override fun paused() {

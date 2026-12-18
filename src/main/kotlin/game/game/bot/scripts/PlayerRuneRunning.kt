@@ -40,7 +40,7 @@ internal object PlayerRuneRunning : BotChatHandler {
         if (PlayerRuneRunningTerms.isOutOfEssence(message.text)) {
             var ended = false
             for (script in byBot.values) {
-                if (script.player === player && script.endFromChat(atAltarOnly = true)) ended = true
+                if (script.playerHash == player.usernameHash && script.endFromChat(atAltarOnly = true)) ended = true
             }
             return ended
         }
@@ -49,7 +49,7 @@ internal object PlayerRuneRunning : BotChatHandler {
         if (!BotDirectedNotices.acceptsTradingRequests(player)) {
             return unavailable(player, altar, "Turn on Trade requests to hire a rune runner.")
         }
-        if (byBot.values.count { it.player.usernameHash == player.usernameHash } >= MAX_RUNNERS) {
+        if (byBot.values.count { it.playerHash == player.usernameHash } >= MAX_RUNNERS) {
             return unavailable(player, altar, "You already have $MAX_RUNNERS rune runner offers or hires.")
         }
         val candidates = message.hearers.filter { bot ->
@@ -133,7 +133,7 @@ internal object PlayerRuneRunning : BotChatHandler {
 
     fun reply(player: Player, recipient: Player, text: String) {
         val script = byBot[recipient.usernameHash] ?: return
-        if (script.bot === recipient && script.player === player) script.reply(text)
+        if (script.bot === recipient && script.playerHash == player.usernameHash) script.reply(text)
     }
 
     fun allowsTrade(bot: Player, other: Player): Boolean {
@@ -143,14 +143,14 @@ internal object PlayerRuneRunning : BotChatHandler {
 
     fun observeTrade(owner: Player, offer: OfferTradeInterface) {
         val script = byBot[owner.usernameHash] ?: return
-        if (script.bot !== owner || script.player !== offer.other) return
-        offer.onDecline { if (it === script.player) script.playerDeclinedTrade() }
+        if (script.bot !== owner || script.playerHash != offer.other.usernameHash) return
+        offer.onDecline { if (it === offer.other) script.playerDeclinedTrade() }
     }
 
     fun handlesTradeRequests(bot: Bot): Boolean = byBot[bot.usernameHash]?.bot === bot
 
     fun penalize(script: PlayerRuneRunnerBotScript) {
-        cooldowns.put(script.bot.usernameHash to script.player.usernameHash, Unit)
+        cooldowns.put(script.bot.usernameHash to script.playerHash, Unit)
     }
 
     fun release(script: PlayerRuneRunnerBotScript) {
