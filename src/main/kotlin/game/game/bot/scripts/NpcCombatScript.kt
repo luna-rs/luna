@@ -542,7 +542,8 @@ open class NpcCombatScript(bot: Bot,
                 requiredEquipment = equipment,
                 requiredAmmo = 4160.takeIf { restricted && purpose == BotGearPurpose.RANGED },
                 allowedWeapons = if (restricted && purpose == BotGearPurpose.MELEE) setOf(4158) else emptySet(),
-                trainingSkill = trainingSkill)
+                trainingSkill = trainingSkill,
+                allowUnarmed = task == null && trainingSkill != null && purpose == BotGearPurpose.MELEE)
                 ?: return null
             return loadout.takeIf { acceptsSlayerLoadout(bot, purpose, task, it, nativeRules) }
         }
@@ -868,7 +869,7 @@ open class NpcCombatScript(bot: Bot,
         if (socialCamp) campBehavior.order(options) else super.orderTargets(options)
     }
 
-    override suspend fun equipment(): BotGearLocator = BotGearLocator(bot, loadout!!.gear)
+    override suspend fun equipment(): BotGearLocator = BotGearLocator(bot, loadout!!.gear, clearUnselected = true)
 
     override suspend fun onEquipmentFailed(equipmentLocator: BotGearLocator) {
         stop()
@@ -934,6 +935,10 @@ open class NpcCombatScript(bot: Bot,
         }
         if (originalZones.any { zone -> boss?.zone != zone && !campSuppliesOwned(bot, zone) }) return false
         requiredCampGear.forEach { (slot, id) -> loadout!!.gear[slot] = id }
+        if (loadout!!.gear[Equipment.SHIELD] != null) {
+            val weapon = loadout!!.gear[Equipment.WEAPON] ?: return false
+            if (equipDef(weapon).isTwoHanded) return false
+        }
         if (queenTrip && (originalZones.size != 1 || purpose != BotGearPurpose.MELEE ||
                 !KalphiteQueenTrip.levelsReady(bot, groupBoss) || !KalphiteQueenTrip.gearReady(loadout!!.gear) ||
                 (!resumed && !KalphiteQueenTrip.ready(bot, loadout!!, groupBoss)))) return false
@@ -1362,7 +1367,8 @@ open class NpcCombatScript(bot: Bot,
             BotWeaponPoison.collect(bot, weapon, ::canTreat)
         } else null
         val shield = dragonTrip && bot.equipment.shield?.id != 1540
-        val unarmedTraining = trainingStyleSkill != null && weapon == null && bot.equipment.weapon != null
+        val unarmedTraining = trainingStyleSkill != null && weapon == null &&
+            (bot.equipment.weapon != null || bot.equipment.shield != null)
         val extras = listOfNotNull(ammo?.takeIf { it != weapon && bot.equipment.computeAmountForId(it) == 0 }) +
                 (requiredSlayerGear + requiredCampGear).filter { (slot, id) -> bot.equipment[slot]?.id != id }.values +
                 listOfNotNull(1540.takeIf { shield })
@@ -1374,7 +1380,8 @@ open class NpcCombatScript(bot: Bot,
         val selectedWeapon = if (upgrade == null) weapon else BotWeaponPoison.apply(bot, upgrade, ::canTreat).also {
             loadout?.gear?.set(Equipment.WEAPON, it)
         }
-        if (unarmedTraining && !handler.equipment.unequip(Equipment.WEAPON)) return false
+        if (unarmedTraining && (!handler.equipment.unequip(Equipment.SHIELD) ||
+                !handler.equipment.unequip(Equipment.WEAPON))) return false
         val wield = listOfNotNull(selectedWeapon?.takeIf { bot.equipment.weapon?.id != it }) + extras
         for (id in wield) {
             if (!handler.equipment.equip(id)) {
@@ -2152,14 +2159,17 @@ open class NpcCombatScript(bot: Bot,
             return false
         }
         // Existing melee callers retain their click behavior before initialization.
-        val selected = loadout ?: return purpose == BotGearPurpose.MELEE
+        val selected = loadout ?: return purpose == BotGearPurpose.MELEE && bot.equipment.weapon != null
         val weapon = selected.gear[Equipment.WEAPON]
-        if (weapon == null && bot.equipment.weapon != null) {
-            if (trainingStyleSkill != null) {
-                combatConfigured = false
-                forceBanking = true
-                bot.combat.target = null
-            } else stop()
+        if (weapon == null && (trainingStyleSkill == null || purpose != BotGearPurpose.MELEE)) {
+            bot.combat.target = null
+            stop()
+            return false
+        }
+        if (weapon == null && (bot.equipment.weapon != null || bot.equipment.shield != null)) {
+            combatConfigured = false
+            forceBanking = true
+            bot.combat.target = null
             return false
         }
         if (weapon != null && bot.equipment.weapon?.id != weapon &&

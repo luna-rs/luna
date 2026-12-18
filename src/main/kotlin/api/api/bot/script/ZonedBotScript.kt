@@ -22,6 +22,7 @@ import engine.bot.gear.BotGearSelector
 import engine.bot.gear.BotEquipmentPreferences
 import engine.controllers.Controllers.inWilderness
 import io.luna.game.model.item.Equipment.AMMUNITION
+import io.luna.game.model.item.Equipment.SHIELD
 import io.luna.game.model.item.Equipment.WEAPON
 import game.player.item.consume.food.Food
 import io.luna.game.action.ActionType
@@ -686,7 +687,8 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         if (!bot.preferences.isSkiller &&
             BotEquipmentPreferences.fillsEquipmentGaps(bot.username.orEmpty(), bot.personality.intelligence)) {
             selected.fillAll(setOf(BotEquipmentPreferences.planningPurpose(bot))) {
-                it.index == WEAPON || it.index == AMMUNITION
+                it.index == WEAPON || it.index == AMMUNITION ||
+                    it.index == SHIELD && selected.equipment[WEAPON] == null
             }
         }
         return selected.buildLocator()

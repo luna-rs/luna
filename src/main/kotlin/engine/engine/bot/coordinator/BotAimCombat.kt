@@ -45,7 +45,7 @@ object BotAimCombat {
         if (skill == SKILL_PRAYER) {
             val reserves = PrayerBoneStock.reserves(bot)
             if (Bone.entries.any { PrayerBoneStock.owned(bot, it.id) > (reserves[it.id] ?: 0) }) return 1.0
-            val canFight = CombatLoadout.hasAllowedStyle(bot, WeaponDefinition.getUnarmed())
+            val canFight = CombatLoadout.find(bot, BotGearPurpose.MELEE) != null
             return if (canFight && CombatCoordinator.hasStarterAimCamp(bot) || PrayerBonePurchases.select(bot) != null)
                 0.4 else 0.0
         }
@@ -82,7 +82,8 @@ object BotAimCombat {
             magicKit(bot) ?: if (canBuyStarterMagicKit(bot)) {
                 CombatLoadout(arrayOfNulls(14), CombatSpell.WIND_STRIKE.def)
             } else null
-        } else CombatLoadout.find(bot, purpose, trainingSkill = skill)
+        } else CombatLoadout.find(bot, purpose, trainingSkill = skill,
+            allowUnarmed = purpose == BotGearPurpose.MELEE)
         if (loadout == null && skill == SKILL_RANGED) rememberRangedShortage(bot)
         return loadout?.let { CombatCoordinator.aimTrainingScript(bot, skill, purpose, it, duration) }
     }

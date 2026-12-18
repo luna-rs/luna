@@ -1082,12 +1082,17 @@ class CombatBotScript @JvmOverloads constructor(bot: Bot, private var focus: Mob
      * Re-equips the weapon and shield that were worn before swapping to the special attack weapon.
      */
     private suspend fun restoreWeapons() {
-        if (previousWeapon != null && handler.equipment.equip(previousWeapon!!)) {
+        previousWeapon?.let { weapon ->
+            if (bot.equipment.weapon?.id != weapon && !handler.equipment.equip(weapon)) return
             previousWeapon = null
         }
 
-        if (previousShield != null && handler.equipment.equip(previousShield!!)) {
-            previousShield = null
+        previousShield?.let { shield ->
+            val weapon = bot.equipment.weapon ?: return
+            if (weapon.equipDef.isTwoHanded) return
+            if (bot.equipment.shield?.id == shield || handler.equipment.equip(shield)) {
+                previousShield = null
+            }
         }
     }
 

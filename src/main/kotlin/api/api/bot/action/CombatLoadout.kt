@@ -163,7 +163,8 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                  requiredAmmo: Int? = null, allowedWeapons: Set<Int> = emptySet(),
                  spellbook: Spellbook = bot.spellbook, minimumCasts: Int = 1,
                  requireRunes: Boolean = true, trainingSkill: Int? = null, minimumSpellHit: Int = 0,
-                 magicScore: ((CombatSpellDefinition, Int) -> Double)? = null): CombatLoadout? {
+                 magicScore: ((CombatSpellDefinition, Int) -> Double)? = null,
+                 allowUnarmed: Boolean = false): CombatLoadout? {
             if (minimumCasts < 1) return null
             if (purpose !in setOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC)) return null
             if (bot.preferences.isSkiller) return null
@@ -223,8 +224,13 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
             val weapon = selected.equipment[Equipment.WEAPON]
             if ((allowedWeapons.isNotEmpty() || Equipment.SHIELD in requiredEquipment) && weapon == null) return null
             if (purpose != BotGearPurpose.MELEE && weapon == null) return null
-            if (purpose == BotGearPurpose.MELEE && weapon == null &&
-                !hasAllowedStyle(bot, WeaponDefinition.getUnarmed(), trainingSkill)) return null
+            if (weapon == null) {
+                // Only a named melee training aim may knowingly use an unarmed loadout.
+                if (!allowUnarmed || trainingSkill == null ||
+                    !hasAllowedStyle(bot, WeaponDefinition.getUnarmed(), trainingSkill)) return null
+                selected.equipment[Equipment.SHIELD] = null
+                selected.equipment[Equipment.AMMUNITION] = null
+            }
             if (purpose == BotGearPurpose.RANGED && weapon != null &&
                 weapon !in AmmoDefinition.NO_AMMO_WEAPONS) {
                 selected.equipment[Equipment.AMMUNITION] = ammunition(bot, weapon, carriedOnly, requiredAmmo) ?: return null

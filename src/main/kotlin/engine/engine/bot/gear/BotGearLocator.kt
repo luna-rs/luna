@@ -94,7 +94,8 @@ class BotGearLocator @JvmOverloads constructor(
                     success = false
                     continue
                 }
-                if (slot == SHIELD && bot.equipment[WEAPON]?.equipDef?.isTwoHanded == true) {
+                if (slot == SHIELD && (bot.equipment[WEAPON]?.equipDef?.isTwoHanded == true ||
+                        weapon != null && bot.equipment[WEAPON]?.id != weapon)) {
                     success = false
                     continue
                 }
@@ -110,7 +111,10 @@ class BotGearLocator @JvmOverloads constructor(
                     if (!bot.actionHandler.equipment.unequip(slot)) success = false
                 }
             }
-            success && permitted() && requested.all { (slot, id) -> bot.equipment[slot]?.id == id }
+            success && permitted() && requested.all { (slot, id) -> bot.equipment[slot]?.id == id } &&
+                (!clearUnselected || equipment.indices.all { slot ->
+                    equipment[slot] != null || bot.equipment[slot] == null
+                })
         } == true
     }
 }
