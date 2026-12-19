@@ -7,6 +7,7 @@ import api.bot.boss.BossReadiness
 import api.predef.itemDef
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.combat.npcHooks.mogre.Mogres
+import game.obj.entrances.EvilChickenLair
 import io.luna.game.model.mob.bot.Bot
 
 /**
@@ -57,6 +58,17 @@ internal object BotCombatKit {
     private val USED_UP = setOf(4161, 6696, Mogres.EXPLOSIVE)
 
     /**
+     * Travel tools that each way in uses up: the raw chicken offered at the Chicken Shrine.
+     */
+    private val USED_UP_TOOLS = setOf(EvilChickenLair.RAW_CHICKEN)
+
+    /**
+     * How many of a used-up item a bot wants to own once its bank has none, so that it buys a stock for many kills or
+     * ways in, not one at a time.
+     */
+    private const val USED_UP_WANT = 50
+
+    /**
      * @param bot The bot, whose owned stock caps the finishing items.
      * @param shield Whether the trip goes among dragons, where the bot wears an anti-dragon shield.
      * @param tools The tools for getting into its camps ([NpcCombatScript.travelTools]). They must be in the inventory:
@@ -73,13 +85,16 @@ internal object BotCombatKit {
               gear: Collection<Int>, kbdCure: Boolean, queen: Boolean): List<Supply> =
         buildList {
             if (shield) add(Supplies.item(ANTI_DRAGON_SHIELD, whenNone = WhenNone.Want(1)))
-            for (tool in tools) add(Supplies.item(tool, whenNone = WhenNone.Want(1), worn = false))
+            for (tool in tools) {
+                val want = if (tool in USED_UP_TOOLS) USED_UP_WANT else 1
+                add(Supplies.item(tool, whenNone = WhenNone.Want(want), worn = false))
+            }
             for ((id, least) in slayerItems) {
                 val usedUp = id in USED_UP
                 val stock = if (!usedUp) least else
                     minOf(if (itemDef(id).isStackable) 50 else 3, killsLeft ?: 1, bot.itemTracker.count(id))
-                add(Supplies.item(id, fill = stock, least = least, whenNone = WhenNone.Want(if (usedUp) 500 else 1),
-                    worn = false))
+                val want = if (usedUp) USED_UP_WANT else 1
+                add(Supplies.item(id, fill = stock, least = least, whenNone = WhenNone.Want(want), worn = false))
             }
             for (id in gear) add(Supplies.item(id))
             if (kbdCure) add(Supplies.item(BossReadiness.poisonCures, worn = false))
