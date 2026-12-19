@@ -403,7 +403,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             return false
         }
 
-        val bankFirst = forceBanking && activeZone == null && resumeBankTrip()
+        if (forceBanking && activeZone == null) resumeBankTrip()
 
         // A failed banking attempt keeps forceBanking set. Retry it from here instead of travelling
         // back to the work zone without the supplies that sent us to the bank.
@@ -414,7 +414,8 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         }
 
 
-        if (!ensureActiveZone(travel = !bankFirst)) {
+        // A trip still under way has no zone here, so it is made at the bank of the zone chosen next, before the walk.
+        if (!ensureActiveZone(travel = !forceBanking)) {
             bot.log("No active zone could be selected. Stopping script. remainingCandidates=${zones.size}")
             return true
         }
@@ -480,20 +481,17 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * trip carries on to that zone's bank instead of walking back to the zone first. When the bot has since escaped from
      * the zone or can no longer enter it, the trip is made for the zone it chooses next, at that zone's bank, before it
      * walks there: a bot that was leaving hurt or full doesn't walk into new work first.
-     *
-     * @return `true` if the trip is made for the zone the bot chooses next.
      */
-    private fun resumeBankTrip(): Boolean {
-        val zone = interruptedBankTrip ?: return false
+    private fun resumeBankTrip() {
+        val zone = interruptedBankTrip ?: return
         interruptedBankTrip = null
-        if (!trip.resumes(zone)) return false
+        if (!trip.resumes(zone)) return
         if (zone !in zones || zone.entryBlocker(bot) != null) {
             bot.log("Making the bank trip the pause interrupted for the next zone: the bot no longer works in $zone.")
-            return true
+            return
         }
         activeZone = zone
         bot.log("Resuming the bank trip the pause interrupted. activeZone=$zone")
-        return false
     }
 
     /**
