@@ -401,7 +401,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * The coins a trip for work in [zone] keeps through the deposit ([deposit]): twice what the walk to the bank cost
+     * The coins a trip for work in [zone] leaves the bank with ([deposit]): twice what the walk to the bank cost
      * it in fares and tolls, for the walk back to work and the next walk to the bank. None when the walk cost nothing,
      * and none for work in the Wilderness, where a bot takes none along.
      *
@@ -415,15 +415,19 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
     /**
      * Puts away all but what a trip for work in [zone] keeps: the kit's kept supplies, the zone's entry item and its
-     * [coins] for the fares ([fareCoins]). A bot that carries fewer coins keeps none: the walker takes coins out only
-     * for a bot that carries too few for the way out, and then the fares and the dearest of them again
-     * ([api.bot.webwalk.plan.TripNeeds]), so fewer might pay the fare out but not the fare home. A script that keeps
-     * its inventory at the bank puts nothing away.
+     * [coins] for the fares ([fareCoins]), the coins the bot is short of taken from the bank before the top-up. A bot
+     * that can't carry all of them keeps none: the walker takes coins out only for a bot that carries too few for the
+     * way out, and then the fares and the dearest of them again ([api.bot.webwalk.plan.TripNeeds]), so fewer might pay
+     * the fare out but not the fare home. A script that keeps its inventory at the bank puts nothing away.
      */
     private suspend fun deposit(zone: SubZone, coins: Int): Boolean {
         if (!script.depositsInventory) return true
-        val fares = if (bot.inventory.computeAmountForId(TripKit.COINS) < coins) 0 else coins
-        return inventory.deposit(script::kit, setOfNotNull(zone.entryItem), fares)
+        val short = coins - bot.inventory.computeAmountForId(TripKit.COINS)
+        val fares = if (short <= 0 || bot.bank.computeAmountForId(TripKit.COINS) >= short) coins else 0
+        if (!inventory.deposit(script::kit, setOfNotNull(zone.entryItem), fares)) return false
+        if (short <= 0 || fares == 0 || inventory.takeCoins(short) { script.going }) return true
+        // The take didn't go through, which leaves too few for the fare home. A pause redoes the deposit on resuming.
+        return !script.going || TripKit.COINS !in bot.inventory || inventory.putAwayAll(TripKit.COINS)
     }
 
     /**

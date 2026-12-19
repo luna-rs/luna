@@ -83,6 +83,19 @@ class BankInventory(private val bot: Bot, private val handler: BotActionHandler)
     }
 
     /**
+     * Takes [amount] coins from the open bank, for the fares of the walk back to work ([BankTrip]). Nothing is clicked
+     * when the bank holds fewer or the inventory has no room for a stack of them.
+     *
+     * @param allowed Whether the script may still go on.
+     * @return `true` if the bot now carries [amount] more coins.
+     */
+    suspend fun takeCoins(amount: Int, allowed: () -> Boolean): Boolean {
+        val room = TripKit.COINS in bot.inventory || bot.inventory.computeRemainingSize() > 0
+        if (amount <= 0 || !room || bot.bank.computeAmountForId(TripKit.COINS) < amount || !allowed()) return false
+        return handler.banking.withdrawUnnoted(Item(TripKit.COINS, amount), allowed)
+    }
+
+    /**
      * Puts away everything the bot carries but [keep]. A bot whose bank has no slot left for it frees some first, if
      * it is one that may ([api.bot.action.BotBankSpace]).
      *
