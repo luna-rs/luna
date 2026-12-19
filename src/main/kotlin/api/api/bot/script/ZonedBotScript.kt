@@ -432,6 +432,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                 else prepareMarketplace(marketplace)
             if (!isActionSafe()) return !awaitActionSafety()
             if (prepared && workingSince == 0L) workingSince = System.currentTimeMillis()
+            if (prepared) trip.backAtWork()
             val accepted = prepared && executeInZone()
             if (!isActionSafe()) return !awaitActionSafety()
             if (!accepted) {
