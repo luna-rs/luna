@@ -64,8 +64,8 @@ for (ledge in 2010..2012) {
     }
 }
 object1(Quest.DUNGEON_CRATE) { if (gameObject.position == Quest.dungeonCrate) Quest.searchDungeonCrate(plr) }
-object1(Quest.PUZZLE_DOOR) { Quest.crossPuzzleDoor(plr, gameObject, keyed = false) }
-useItem(Quest.DUNGEON_KEY).onObject(Quest.PUZZLE_DOOR) { Quest.crossPuzzleDoor(plr, gameObject, keyed = true) }
+object1(Quest.PUZZLE_DOOR) { Quest.crossPuzzleDoor(plr, gameObject) }
+useItem(Quest.DUNGEON_KEY).onObject(Quest.PUZZLE_DOOR) { Quest.crossPuzzleDoor(plr, gameObject) }
 
 for (rune in Quest.runes) {
     useItem(rune).onObject(Quest.PILLAR) { Quest.placeRune(plr, gameObject, rune, usedItemIndex) }
