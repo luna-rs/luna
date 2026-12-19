@@ -1,5 +1,6 @@
 package io.luna.net.dashboard;
 
+import com.google.common.base.Ticker;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.cookie.Cookie;
@@ -16,13 +17,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Signs admins in to the dashboard and recognises them afterwards.
  * <p>
- * A browser sends the token once and then holds a session cookie, because {@code EventSource} cannot send an
- * {@code Authorization} header. A script sends the token with every request as {@code Authorization: Bearer <token>}.
- * Tokens, cookies and request bodies are never logged.
+ * A browser sends the name and password of an admin's game account, or the token, once and then holds a session cookie,
+ * because {@code EventSource} cannot send an {@code Authorization} header. A script sends the token with every request as
+ * {@code Authorization: Bearer <token>}. Passwords, tokens, cookies and request bodies are never logged.
  *
  * @author cbartram
  */
@@ -43,24 +47,64 @@ final class DashboardAuth {
     /**
      * What {@code /api/me} answers.
      */
-    private record Me(SignInMethod signedInWith, Instant expires) {
+    private record Me(SignInMethod signedInWith, String username, Instant expires) {
     }
 
+    /**
+     * What {@code GET /api/login} answers: the ways to sign in that are turned on.
+     */
+    private record Methods(boolean account, boolean token) {
+    }
+
+    /**
+     * What became of a name and password.
+     *
+     * @param secondsLeft How many seconds their sender has to wait, or zero if they were checked.
+     * @param admitted Whether they are an admin's.
+     */
+    private record AccountCheck(long secondsLeft, boolean admitted) {
+    }
+
+    /**
+     * The token, or {@code null} if it signs nobody in.
+     */
     private final byte[] token;
+
+    private final AdminAccounts accounts;
 
     private final DashboardSessions sessions;
 
-    private final SignInThrottle throttle;
+    /**
+     * Slows down guessing from one address, whether of the token or of passwords.
+     */
+    private final SignInThrottle addresses;
 
     /**
-     * @param token The dashboard's token.
-     * @param sessions Holds the sessions that signing in starts.
-     * @param throttle Slows down guessing.
+     * Slows down guessing the password of one account, from however many addresses.
      */
-    DashboardAuth(String token, DashboardSessions sessions, SignInThrottle throttle) {
-        this.token = token.getBytes(StandardCharsets.UTF_8);
+    private final SignInThrottle usernames;
+
+    /**
+     * Checks one account at a time, so that nobody gets in more guesses by sending them all at once.
+     */
+    private final Executor accountWorker;
+
+    /**
+     * @param settings The dashboard's validated settings.
+     * @param accounts Decides which game accounts may sign in.
+     * @param sessions Holds the sessions that signing in starts.
+     * @param ticker Tells how long somebody who guessed wrong has waited.
+     * @param accountWorker Runs the account checks, which block, on a single thread that is not an event loop. It may
+     * reject a check when too many are waiting.
+     */
+    DashboardAuth(DashboardSettings settings, AdminAccounts accounts, DashboardSessions sessions, Ticker ticker,
+                  Executor accountWorker) {
+        token = settings.tokenLogin() ? settings.token().getBytes(StandardCharsets.UTF_8) : null;
+        this.accounts = accounts;
         this.sessions = sessions;
-        this.throttle = throttle;
+        addresses = new SignInThrottle(ticker);
+        usernames = new SignInThrottle(ticker);
+        this.accountWorker = accountWorker;
     }
 
     /**
@@ -74,7 +118,7 @@ final class DashboardAuth {
             if (!checkToken(exchange, bearer)) {
                 return false;
             }
-            exchange.session(new DashboardSession(null, SignInMethod.BEARER, null));
+            exchange.session(new DashboardSession(null, SignInMethod.BEARER, null, null));
             return true;
         }
         Optional<DashboardSession> session = session(exchange);
@@ -94,20 +138,92 @@ final class DashboardAuth {
     }
 
     /**
-     * Starts a session for a request whose body is {@code {"token": "<token>"}}.
+     * Says which ways to sign in are turned on, so that the page only offers those.
+     */
+    void methods(DashboardExchange exchange) {
+        exchange.json(HttpResponseStatus.OK, new Methods(accounts.enabled(), token != null));
+    }
+
+    /**
+     * Starts a session for a request whose body is {@code {"token": "<token>"}} or
+     * {@code {"username": "<name>", "password": "<password>"}}.
      */
     void login(DashboardExchange exchange) {
-        String entered = DashboardJson.text(exchange.body(), "token");
-        if (entered == null) {
-            exchange.error(HttpResponseStatus.BAD_REQUEST, "Send a JSON object with a token.");
+        String enteredToken = DashboardJson.text(exchange.body(), "token");
+        String username = DashboardJson.text(exchange.body(), "username");
+        String password = DashboardJson.text(exchange.body(), "password");
+        if (enteredToken != null) {
+            if (checkToken(exchange, enteredToken)) {
+                logger.info("{} signed in to the dashboard with the token.", exchange.address());
+                startSession(exchange, SignInMethod.TOKEN, null);
+            }
+        } else if (username != null && password != null) {
+            loginWithAccount(exchange, username, password);
+        } else {
+            exchange.error(HttpResponseStatus.BAD_REQUEST,
+                    "Send a JSON object with a username and a password, or with a token.");
+        }
+    }
+
+    /**
+     * Starts a session if a name and password are those of an admin's account. The answer comes later, and is the same
+     * for everybody who is refused, so that it does not tell which accounts exist or what rights they have.
+     */
+    private void loginWithAccount(DashboardExchange exchange, String username, String password) {
+        if (!accounts.enabled()) {
+            refuse(exchange, "Signing in with an account is turned off.");
             return;
         }
-        if (!checkToken(exchange, entered)) {
+        String address = exchange.address();
+        Optional<String> name = AdminAccounts.canonicalName(username);
+        CompletableFuture<AccountCheck> check;
+        try {
+            check = CompletableFuture.supplyAsync(() -> checkAccount(address, name, password), accountWorker);
+        } catch (RejectedExecutionException e) {
+            exchange.error(HttpResponseStatus.SERVICE_UNAVAILABLE, "Too many people are signing in. Try again.");
             return;
         }
-        DashboardSession session = sessions.create(SignInMethod.TOKEN);
+        check.whenCompleteAsync((result, failure) -> {
+            if (failure != null) {
+                logger.error("An account could not be checked for the dashboard.", failure);
+                exchange.error(HttpResponseStatus.SERVICE_UNAVAILABLE, "The account could not be checked. Try again.");
+            } else if (result.secondsLeft > 0) {
+                makeWait(exchange, result.secondsLeft);
+            } else if (!result.admitted) {
+                logger.warn("{} failed to sign in to the dashboard with an account.", address);
+                refuse(exchange, "Invalid credentials.");
+            } else {
+                logger.info("{} signed in to the dashboard as {}.", address, name.orElseThrow());
+                startSession(exchange, SignInMethod.ACCOUNT, name.orElseThrow());
+            }
+        }, exchange.executor());
+    }
+
+    /**
+     * Checks a name and password, unless their sender has to wait. Runs on the account worker.
+     */
+    private AccountCheck checkAccount(String address, Optional<String> name, String password) {
+        long wait = Math.max(addresses.secondsLeft(address), name.map(usernames::secondsLeft).orElse(0L));
+        if (wait > 0) {
+            return new AccountCheck(wait, false);
+        }
+        boolean admitted = name.isPresent() && accounts.admits(name.get(), password);
+        if (admitted) {
+            addresses.succeeded(address);
+            usernames.succeeded(name.get());
+        } else {
+            addresses.failed(address);
+            name.ifPresent(usernames::failed);
+        }
+        return new AccountCheck(0, admitted);
+    }
+
+    /**
+     * Starts a session, gives the browser its cookie and answers with who is signed in.
+     */
+    private void startSession(DashboardExchange exchange, SignInMethod method, String username) {
+        DashboardSession session = sessions.create(method, username);
         setCookie(exchange, session.id(), MemorySessions.LIFETIME.toSeconds());
-        logger.info("{} signed in to the dashboard with the token.", exchange.address());
         exchange.session(session);
         me(exchange);
     }
@@ -122,31 +238,40 @@ final class DashboardAuth {
     }
 
     /**
-     * Says how a signed in request signed in.
+     * Says who sent a signed in request.
      */
     void me(DashboardExchange exchange) {
         DashboardSession session = exchange.session();
-        exchange.json(HttpResponseStatus.OK, new Me(session.method(), session.expires()));
+        exchange.json(HttpResponseStatus.OK, new Me(session.method(), session.username(), session.expires()));
     }
 
     /**
      * Compares a token in constant time, unless its sender has to wait. Answers the request when the token fails.
      */
     private boolean checkToken(DashboardExchange exchange, String entered) {
-        long wait = throttle.secondsLeft(exchange.address());
+        if (token == null) {
+            refuse(exchange, "Signing in with the token is turned off.");
+            return false;
+        }
+        long wait = addresses.secondsLeft(exchange.address());
         if (wait > 0) {
-            exchange.answerHeader(HttpHeaderNames.RETRY_AFTER, wait);
-            exchange.error(HttpResponseStatus.TOO_MANY_REQUESTS, "Too many wrong tokens. Try again in " + wait + "s.");
+            makeWait(exchange, wait);
             return false;
         }
         if (!MessageDigest.isEqual(token, entered.getBytes(StandardCharsets.UTF_8))) {
-            throttle.failed(exchange.address());
+            addresses.failed(exchange.address());
             logger.warn("{} sent a wrong dashboard token.", exchange.address());
             refuse(exchange, "Wrong token.");
             return false;
         }
-        throttle.succeeded(exchange.address());
+        addresses.succeeded(exchange.address());
         return true;
+    }
+
+    private static void makeWait(DashboardExchange exchange, long seconds) {
+        exchange.answerHeader(HttpHeaderNames.RETRY_AFTER, seconds);
+        exchange.error(HttpResponseStatus.TOO_MANY_REQUESTS,
+                "Too many failed sign ins. Try again in " + seconds + "s.");
     }
 
     private static void refuse(DashboardExchange exchange, String message) {

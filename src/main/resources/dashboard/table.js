@@ -1,4 +1,5 @@
 import {arrange, compareText, create, label} from './dom.js';
+import {markAs} from './marks.js';
 
 /**
  * The table's columns, from left to right. `name` is the CSS class of its cells and `value` reads what the column sorts
@@ -168,6 +169,11 @@ class Cell {
 
   #link;
 
+  /**
+   * The mark of an activity.
+   */
+  #mark;
+
   #value;
 
   constructor(column) {
@@ -176,6 +182,9 @@ class Cell {
       // The link stands beside the name, because browsers do not let text in a link be selected with the mouse.
       this.#link = create('a');
       this.element = create('th', {className: column.name, scope: 'row'}, this.#link, this.#text);
+    } else if (column.name === 'activity') {
+      this.#mark = create('span', {hidden: true});
+      this.element = create('td', {className: column.name}, this.#mark, this.#text);
     } else if (column.name === 'account') {
       this.element = create('td', {className: column.name}, create('span', {className: 'badge'}, this.#text));
     } else {
@@ -196,6 +205,10 @@ class Cell {
     this.#text.data = value === undefined ? '' : text(value, bot);
     if (hint) {
       this.element.title = value === undefined ? '' : hint(value);
+    }
+    if (this.#mark) {
+      this.#mark.hidden = value === undefined;
+      markAs(this.#mark, value);
     }
     if (this.#link) {
       this.#link.href = `#/bot/${encodeURIComponent(value)}`;

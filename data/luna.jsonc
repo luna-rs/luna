@@ -186,8 +186,12 @@
     // Must differ from the game and WebSocket ports.
     "port": 43596,
     // The secret that signs an admin in, at least 32 characters. Leave it empty here and set LUNA_DASHBOARD_TOKEN, so
-    // it never ends up in git. The server does not start while the dashboard is enabled without one.
-    "token": ""
+    // it never ends up in git. The server does not start while the dashboard is enabled without one, unless
+    // "token_login" is false.
+    "token": "",
+    // Whether the token signs anybody in. Game accounts saved as administrator or developer can always sign in, except
+    // while "password_strength" is NONE.
+    "token_login": true
   },
   // Database connection settings.
   "database": {

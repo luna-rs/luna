@@ -1,4 +1,4 @@
-import {isSignedIn} from './session.js';
+import {whoIsSignedIn} from './session.js';
 
 /**
  * How long to wait before opening a stream that the browser gave up on.
@@ -71,15 +71,15 @@ export class LiveStream {
    */
   async #failed(source) {
     this.#listener.lost();
-    const signedIn = await isSignedIn();
+    const me = await whoIsSignedIn();
     if (source !== this.#source || source.readyState === EventSource.OPEN) {
       return;
     }
-    if (signedIn === false) {
+    if (me === null) {
       this.close();
       this.#listener.signedOut();
     } else if (source.readyState === EventSource.CLOSED) {
-      if (signedIn) {
+      if (me) {
         this.#listener.refused();
       }
       this.#reopenIn(RETRY_MILLIS);

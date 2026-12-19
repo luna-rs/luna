@@ -21,6 +21,7 @@ import io.luna.game.persistence.IpBanList;
 import io.luna.game.persistence.UsernameMigration;
 import io.luna.net.LunaChannelFilter;
 import io.luna.net.LunaChannelInitializer;
+import io.luna.net.dashboard.AdminAccounts;
 import io.luna.net.dashboard.DashboardServer;
 import io.luna.net.dashboard.DashboardSettings;
 import io.luna.net.msg.GameMessageRepository;
@@ -134,7 +135,8 @@ public final class LunaServer {
      */
     public void init() throws Exception {
         // Checked before anything starts, since loading the world takes a while.
-        Luna.settings().dashboard().validate(Luna.settings().game().port(), Luna.settings().game().webSocket());
+        Luna.settings().dashboard().validate(Luna.settings().game().port(), Luna.settings().game().webSocket(),
+                Luna.settings().game().passwordStrength());
         FileChannel migrationLock = IpAddressMigration.lockWorld();
         try {
             startWorld(migrationLock);
@@ -251,10 +253,12 @@ public final class LunaServer {
      * @param settings The validated settings of an enabled dashboard.
      */
     private void startDashboard(DashboardSettings settings) {
-        BotDashboardSnapshots snapshots =
-                new BotDashboardSnapshots(context.getWorld(), context.getGame(), settings.enabled());
+        World world = context.getWorld();
+        BotDashboardSnapshots snapshots = new BotDashboardSnapshots(world, context.getGame(), settings.enabled());
         context.getGame().sync(snapshots::start).join();
-        dashboard = DashboardServer.start(settings, snapshots);
+        AdminAccounts accounts = new AdminAccounts(world.getPersistenceService()::loadSavedPlayer,
+                world.getBots()::exists, Luna.settings().game().passwordStrength());
+        dashboard = DashboardServer.start(settings, accounts, snapshots, context.getCache());
         logger.info("Bot dashboard ready at {}:{} (TLS may terminate at a trusted proxy).",
                 settings.bindAddress(), box(settings.port()));
     }

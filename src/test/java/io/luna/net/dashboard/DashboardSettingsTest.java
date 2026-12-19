@@ -1,5 +1,6 @@
 package io.luna.net.dashboard;
 
+import io.luna.game.GameSettings.PasswordStrength;
 import io.luna.net.websocket.WebSocketSettings;
 import io.luna.util.GsonUtils;
 import org.junit.jupiter.api.Test;
@@ -28,21 +29,21 @@ final class DashboardSettingsTest {
 
     private static String refusal(String json) {
         return assertThrows(IllegalArgumentException.class,
-                () -> settings(json).validate(GAME_PORT, webSocket(true))).getMessage();
+                () -> settings(json).validate(GAME_PORT, webSocket(true), PasswordStrength.DEFAULT)).getMessage();
     }
 
     @Test
     void disabledDashboardIsNeverRefused() {
         var defaults = new DashboardSettings();
         assertFalse(defaults.enabled());
-        assertDoesNotThrow(() -> defaults.validate(GAME_PORT, webSocket(true)));
-        assertDoesNotThrow(() -> settings("{\"port\": 43594}").validate(GAME_PORT, webSocket(true)));
+        assertDoesNotThrow(() -> defaults.validate(GAME_PORT, webSocket(true), PasswordStrength.DEFAULT));
+        assertDoesNotThrow(() -> settings("{\"port\": 43594}").validate(GAME_PORT, webSocket(true), PasswordStrength.DEFAULT));
     }
 
     @Test
     void enabledDashboardNeedsOnlyAToken() {
         assertDoesNotThrow(() -> settings("{\"enabled\": true, \"token\": \"" + TOKEN + "\"}")
-                .validate(GAME_PORT, webSocket(true)));
+                .validate(GAME_PORT, webSocket(true), PasswordStrength.DEFAULT));
     }
 
     @ParameterizedTest
@@ -61,11 +62,28 @@ final class DashboardSettingsTest {
     }
 
     @Test
+    void tokenIsOnlyNeededWhileItSignsIn() {
+        var withoutToken = settings("{\"enabled\": true, \"token_login\": false}");
+        assertFalse(withoutToken.tokenLogin());
+        assertDoesNotThrow(() -> withoutToken.validate(GAME_PORT, webSocket(true), PasswordStrength.DEFAULT));
+        assertTrue(new DashboardSettings().tokenLogin());
+    }
+
+    @Test
+    void dashboardThatNobodyCanSignInToIsRefused() {
+        var settings = settings("{\"enabled\": true, \"token_login\": false, \"token\": \"" + TOKEN + "\"}");
+        String message = assertThrows(IllegalArgumentException.class,
+                () -> settings.validate(GAME_PORT, webSocket(true), PasswordStrength.NONE)).getMessage();
+        assertTrue(message.contains("dashboard.token_login"), message);
+        assertTrue(message.contains("game.password_strength"), message);
+    }
+
+    @Test
     void portOfAnotherListenerIsRefused() {
         String start = "{\"enabled\": true, \"token\": \"" + TOKEN + "\", \"port\": ";
         assertTrue(refusal(start + "43594}").contains("game.port"));
         assertTrue(refusal(start + "43595}").contains("game.websocket.port"));
-        assertDoesNotThrow(() -> settings(start + "43595}").validate(GAME_PORT, webSocket(false)));
+        assertDoesNotThrow(() -> settings(start + "43595}").validate(GAME_PORT, webSocket(false), PasswordStrength.DEFAULT));
         assertTrue(refusal(start + "0}").contains("dashboard.port"));
         assertTrue(refusal(start + "65536}").contains("dashboard.port"));
     }

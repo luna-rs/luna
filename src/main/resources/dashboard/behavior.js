@@ -1,10 +1,14 @@
 import {label, lineList, meterList, setText, textList} from './dom.js';
 import {clock, duration, number} from './format.js';
+import {ItemIcon} from './icons.js';
+import {markAs} from './marks.js';
 
 /**
  * What the bot is doing now: its activity, its scripts and its production.
  */
 export class DoingPanel {
+
+  #mark;
 
   #activity;
 
@@ -15,6 +19,7 @@ export class DoingPanel {
   #production;
 
   constructor(elements) {
+    this.#mark = elements.getElementById('doing-mark');
     this.#activity = elements.getElementById('doing-activity');
     this.#elapsed = elements.getElementById('doing-elapsed');
     // A script keeps its place from the bottom of the stack when another one is put on top.
@@ -28,6 +33,7 @@ export class DoingPanel {
 
   show({time, doing: {activity, scripts, production}}) {
     const skill = activity?.skill === undefined ? '' : `: ${activity.skill}`;
+    markAs(this.#mark, activity?.name);
     setText(this.#activity, activity === undefined ? 'Between activities' : `${label(activity.name)}${skill}`);
     setText(this.#elapsed, activity === undefined ? '' : `for ${duration(activity.elapsedMillis)}`);
     this.#scripts.show(scripts.map((script, depth) => ({...script, height: scripts.length - depth})), time);
@@ -104,7 +110,7 @@ export class WantsPanel {
       amount: ({minimum, target}) => minimum === target ? number(target) : `${number(minimum)} to ${number(target)}`,
     };
     const list = (kind, texts) => textList(elements.getElementById(`wants-${kind}`),
-        want => `${want.id} ${want.skill ?? ''}`, texts);
+        want => `${want.id} ${want.skill ?? ''}`, texts, wantedIcon);
     this.#lists = {
       explicit: list('explicit', kept),
       temporary: list('temporary', kept),
@@ -116,7 +122,7 @@ export class WantsPanel {
       time: got => clock(got.time),
       name: got => got.amount === 1 ? got.name : `${number(got.amount)} × ${got.name}`,
       note: got => got.source,
-    });
+    }, () => new ItemIcon());
   }
 
   show({time, wants, recent}) {
@@ -125,6 +131,14 @@ export class WantsPanel {
     }
     this.#acquisitions.show(recent.acquisitions.toReversed());
   }
+}
+
+/**
+ * Makes the icon of a wanted item, which shows as many as the bot wants.
+ */
+function wantedIcon() {
+  const icon = new ItemIcon();
+  return {element: icon.element, show: ({id, target}) => icon.show({id, amount: target})};
 }
 
 /**

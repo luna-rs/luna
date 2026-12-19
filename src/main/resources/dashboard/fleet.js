@@ -1,17 +1,15 @@
 import {keepPlace, label, setText} from './dom.js';
 import {Facet} from './facet.js';
+import {MARKS, swatch} from './marks.js';
 import {UpdateStatus} from './status.js';
 import {LiveStream} from './stream.js';
 import {BotTable} from './table.js';
 
 /**
- * The server's BotActivity values. They are always listed, so that one no bot is doing shows up with a 0. Bots also have
- * activities outside of these, such as FOOD_MARKET, which are listed while a bot is doing them.
+ * These activities are always listed, so that one no bot is doing shows up with a 0. Bots also have others, such as
+ * FOOD_MARKET, which are listed while a bot is doing them.
  */
-const ACTIVITIES = [
-  'TRAINING_SKILLS', 'TRAINING_COMBAT', 'PROFIT_SKILLS', 'PROFIT_COMBAT', 'GENERAL_PROFIT', 'PKING', 'MERCHANTING',
-  'SOCIALIZING', 'MINIGAMES', 'GENERAL_ACTIVITIES', 'GENERAL_PRODUCTION',
-];
+const ACTIVITIES = Object.keys(MARKS);
 
 const page = document.getElementById('fleet');
 const bots = document.getElementById('bots');
@@ -28,7 +26,7 @@ export class FleetPage {
   #table = new BotTable(bots.querySelector('table'), () => this.#render());
 
   #facets = [
-    this.#facet('activity', {all: 'All activities', none: 'No activity', name: label}, ACTIVITIES),
+    this.#facet('activity', {all: 'All activities', none: 'No activity', name: label, mark: swatch}, ACTIVITIES),
     this.#facet('zone', {all: 'All zones', none: 'No zone', name: label}),
     this.#facet('script', {all: 'All scripts', none: 'No script', name: String}),
   ];

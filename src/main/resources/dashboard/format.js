@@ -17,6 +17,16 @@ export function compact(value) {
 }
 
 /**
+ * Writes how many items a stack has as the game does, rounded down: 99999, then 100K and from ten million on 10M.
+ */
+export function stackAmount(amount) {
+  if (amount < 100_000) {
+    return String(amount);
+  }
+  return amount < 10_000_000 ? `${Math.floor(amount / 1000)}K` : `${Math.floor(amount / 1_000_000)}M`;
+}
+
+/**
  * Writes a length of time by its two largest units: 2 h 5 m.
  */
 export function duration(millis) {

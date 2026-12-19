@@ -112,19 +112,25 @@ export class LiveList {
 }
 
 /**
- * Shows entries as list items that hold a few texts each.
+ * Shows entries as list items that hold a few texts each, and before them a picture if there is one.
  *
  * @param parent The list element.
  * @param keyOf As for {@link LiveList}.
  * @param texts What each entry shows, from left to right. The name of a text is also its CSS class, and its function
  *     gets the entry and the time, and returns undefined for nothing.
+ * @param picture Makes the picture of an entry, which has an `element` and a method `show(entry)`. Without it there are
+ *     only texts.
  */
-export function textList(parent, keyOf, texts) {
+export function textList(parent, keyOf, texts, picture) {
   return new LiveList(parent, keyOf, () => {
+    const lead = picture?.();
     const parts = Object.entries(texts).map(([name, read]) => ({read, element: create('span', {className: name})}));
     return {
-      element: create('li', {}, ...parts.map(part => part.element)),
-      update: (entry, time) => parts.forEach(({read, element}) => setText(element, read(entry, time) ?? '')),
+      element: create('li', {}, ...lead ? [lead.element] : [], ...parts.map(part => part.element)),
+      update(entry, time) {
+        lead?.show(entry);
+        parts.forEach(({read, element}) => setText(element, read(entry, time) ?? ''));
+      },
     };
   });
 }

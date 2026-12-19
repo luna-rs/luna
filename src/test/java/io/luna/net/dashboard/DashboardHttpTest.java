@@ -125,7 +125,8 @@ final class DashboardHttpTest {
 
     @Test
     void malformedSignInIsRefused() {
-        for (String body : new String[]{"", "token", "[]", "{}", "{\"token\": 5}", "{\"token\": null}", "{\"token\":"}) {
+        for (String body : new String[]{"", "token", "[]", "{}", "{\"token\": 5}", "{\"token\": null}", "{\"token\":",
+                "{\"username\": \"admin\"}", "{\"password\": \"secret\"}", "{\"username\": \"admin\", \"password\": 5}"}) {
             assertEquals(400, dashboard.connect().post("/api/login", body).status(), body);
         }
     }
@@ -188,9 +189,9 @@ final class DashboardHttpTest {
         assertEquals(404, browser.get("/api/").status());
         assertEquals(404, browser.get("/nothing.html").status());
 
-        Answer login = browser.get("/api/login");
+        Answer login = browser.send(HttpMethod.DELETE, "/api/login", "");
         assertEquals(405, login.status());
-        assertEquals("POST", login.headers().get("Allow"));
+        assertEquals("GET, POST", login.headers().get("Allow"));
         Answer health = browser.send(HttpMethod.DELETE, "/api/health", "");
         assertEquals(405, health.status());
         assertEquals("GET", health.headers().get("Allow"));
@@ -205,7 +206,8 @@ final class DashboardHttpTest {
         assertEquals("text/html; charset=utf-8", index.headers().get("Content-Type"));
         assertEquals("nosniff", index.headers().get("X-Content-Type-Options"));
         assertNotNull(index.headers().get("Content-Security-Policy"));
-        assertTrue(index.body().contains("id=\"sign-in\""));
+        assertTrue(index.body().contains("id=\"account-sign-in\""));
+        assertTrue(index.body().contains("id=\"token-sign-in\""));
         assertEquals(index.body(), browser.get("/index.html?from=bookmark").body());
         assertEquals("text/javascript; charset=utf-8", browser.get("/app.js").headers().get("Content-Type"));
         assertEquals("text/css; charset=utf-8", browser.get("/style.css").headers().get("Content-Type"));
@@ -213,14 +215,12 @@ final class DashboardHttpTest {
     }
 
     @Test
-    void fleetAndMapPagesListEveryActivity() {
-        String fleet = dashboard.connect().get("/fleet.js").body();
-        String map = dashboard.connect().get("/map.js").body();
+    void everyActivityHasAMark() {
+        String marks = dashboard.connect().get("/marks.js").body();
         // The fields are read without initializing the enum, which would need a world.
         for (Field field : BotActivity.class.getFields()) {
             if (field.isEnumConstant()) {
-                assertTrue(fleet.contains("'" + field.getName() + "'"), field.getName());
-                assertTrue(map.contains("  " + field.getName() + ": {"), field.getName());
+                assertTrue(marks.contains("  " + field.getName() + ": {"), field.getName());
             }
         }
     }
@@ -281,7 +281,7 @@ final class DashboardHttpTest {
 
     @Test
     void sessionIdStaysOutOfLogs() {
-        DashboardSession session = new MemorySessions(dashboard.clock).create(SignInMethod.TOKEN);
+        DashboardSession session = new MemorySessions(dashboard.clock).create(SignInMethod.TOKEN, null);
         assertFalse(session.toString().contains(session.id()));
     }
 }

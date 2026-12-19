@@ -1,40 +1,60 @@
 /**
- * How long to wait when asking whether somebody is signed in.
+ * How long to wait for an answer about signing in.
  */
 const ANSWER_MILLIS = 5000;
 
 /**
- * Asks whether this browser is signed in.
+ * Asks who is signed in with this browser.
  *
- * @returns {Promise<boolean|undefined>} Undefined when the server does not say.
+ * @returns {Promise<{signedInWith: string, username?: string}|null|undefined>} Null when nobody is, and undefined when
+ * the server does not say.
  */
-export async function isSignedIn() {
+export async function whoIsSignedIn() {
   try {
     const response = await fetch('/api/me', {signal: AbortSignal.timeout(ANSWER_MILLIS)});
     if (response.ok) {
-      return true;
+      return await response.json();
     }
-    return response.status === 401 ? false : undefined;
+    return response.status === 401 ? null : undefined;
   } catch {
     return undefined;
   }
 }
 
 /**
- * Signs in with the dashboard's token.
+ * Asks which ways to sign in are turned on. Without an answer, both are offered.
  *
- * @returns {Promise<string|undefined>} What went wrong, if anything did.
+ * @returns {Promise<{account: boolean, token: boolean}>}
  */
-export async function signIn(token) {
+export async function waysToSignIn() {
+  try {
+    const response = await fetch('/api/login', {signal: AbortSignal.timeout(ANSWER_MILLIS)});
+    if (response.ok) {
+      return await response.json();
+    }
+  } catch {
+    // Signing in says what is wrong.
+  }
+  return {account: true, token: true};
+}
+
+/**
+ * Signs in with `{username, password}` or `{token}`.
+ *
+ * @returns {Promise<{me?: {signedInWith: string, username?: string}, problem?: string}>} Who signed in, or what went
+ * wrong.
+ */
+export async function signIn(credentials) {
   try {
     const response = await fetch('/api/login', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({token}),
+      body: JSON.stringify(credentials),
     });
-    return response.ok ? undefined : (await response.json()).error ?? `The server answered ${response.status}.`;
+    const answer = await response.json();
+    return response.ok ? {me: answer} : {problem: answer.error ?? `The server answered ${response.status}.`};
   } catch {
-    return 'The server did not answer.';
+    return {problem: 'The server did not answer.'};
   }
 }
 

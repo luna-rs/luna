@@ -133,7 +133,7 @@ final class DashboardExchange {
     }
 
     /**
-     * @return The request's body. Never log it, it can hold the token.
+     * @return The request's body. Never log it, it can hold the token or a password.
      */
     String body() {
         return body;

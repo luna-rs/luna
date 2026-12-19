@@ -1,5 +1,6 @@
 package io.luna.net.dashboard;
 
+import io.luna.game.GameSettings.PasswordStrength;
 import io.luna.net.websocket.WebSocketSettings;
 import io.netty.util.NetUtil;
 
@@ -40,6 +41,11 @@ public final class DashboardSettings {
     private String token = "";
 
     /**
+     * Whether the token signs anybody in. Without it, only the game accounts of admins do.
+     */
+    private boolean tokenLogin = true;
+
+    /**
      * Creates disabled defaults for an absent configuration section or JSON fields not explicitly set.
      */
     public DashboardSettings() {
@@ -50,9 +56,10 @@ public final class DashboardSettings {
      *
      * @param gamePort The port of the desktop game listener.
      * @param webSocket The browser game listener's settings. Its port only clashes while that listener is enabled.
+     * @param passwordStrength How the game hashes passwords, which decides whether accounts can sign in.
      * @throws IllegalArgumentException If the dashboard is enabled with settings it cannot run with.
      */
-    public void validate(int gamePort, WebSocketSettings webSocket) {
+    public void validate(int gamePort, WebSocketSettings webSocket, PasswordStrength passwordStrength) {
         if (!enabled) {
             return;
         }
@@ -69,6 +76,13 @@ public final class DashboardSettings {
         if (webSocket.enabled() && port == webSocket.port()) {
             throw new IllegalArgumentException("dashboard.port and game.websocket.port are both " + port
                     + ", they require different ports.");
+        }
+        if (!tokenLogin) {
+            if (passwordStrength == PasswordStrength.NONE) {
+                throw new IllegalArgumentException("Nobody could sign in to the dashboard: dashboard.token_login is "
+                        + "false, and accounts cannot sign in while game.password_strength is NONE.");
+            }
+            return;
         }
         // Printable ASCII only, so the token survives an Authorization header and a stray line break is caught here.
         if (token == null || token.length() < MINIMUM_TOKEN_LENGTH || !token.chars().allMatch(it -> it > ' ' && it < 127)) {
@@ -104,5 +118,12 @@ public final class DashboardSettings {
      */
     String token() {
         return token;
+    }
+
+    /**
+     * @return Whether the token signs anybody in.
+     */
+    boolean tokenLogin() {
+        return tokenLogin;
     }
 }

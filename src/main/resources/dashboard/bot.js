@@ -1,6 +1,7 @@
 import {DoingPanel, GoalsPanel, MindPanel, RecentPanel, WantsPanel} from './behavior.js';
 import {keepPlace, label, setText, textList} from './dom.js';
 import {clock} from './format.js';
+import {loadIcons} from './icons.js';
 import {ItemsPanel} from './items.js';
 import {StatsPanel} from './stats.js';
 import {UpdateStatus} from './status.js';
@@ -77,9 +78,9 @@ class BotView {
   #stream;
 
   /**
-   * When the bot was last seen online, in epoch milliseconds of the server.
+   * Everything about the bot when it was last seen online.
    */
-  #seen;
+  #detail;
 
   /**
    * @param username The bot's exact username.
@@ -105,6 +106,7 @@ class BotView {
   open() {
     this.#status.start();
     this.#stream.open();
+    this.#showIcons(true);
   }
 
   close() {
@@ -113,22 +115,38 @@ class BotView {
   }
 
   #update(detail) {
-    this.#seen = detail.time;
-    keepPlace(() => {
-      this.#facts.show(factsOf(detail.bot));
-      this.#panels.forEach(panel => panel.show(detail));
-    });
+    this.#detail = detail;
+    this.#showDetail();
     this.#content.hidden = false;
     this.#showOnline(true, '');
+    this.#showIcons(false);
+  }
+
+  #showDetail() {
+    keepPlace(() => {
+      this.#facts.show(factsOf(this.#detail.bot));
+      this.#panels.forEach(panel => panel.show(this.#detail));
+    });
+  }
+
+  /**
+   * Adds the icons to what is shown, once it is known how to ask for them.
+   *
+   * @param again As for {@link loadIcons}.
+   */
+  async #showIcons(again) {
+    if (await loadIcons(again) && this.#detail) {
+      this.#showDetail();
+    }
   }
 
   /**
    * Keeps what was last known about a bot that logged out.
    */
   #showOffline() {
-    this.#showOnline(false, this.#seen === undefined
+    this.#showOnline(false, this.#detail === undefined
         ? 'No bot of this name is online. This page fills in when it logs in.'
-        : `The bot logged out. This is how it was at ${clock(this.#seen)}.`);
+        : `The bot logged out. This is how it was at ${clock(this.#detail.time)}.`);
   }
 
   #showOnline(online, message) {

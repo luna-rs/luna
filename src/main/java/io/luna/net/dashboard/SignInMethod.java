@@ -10,6 +10,12 @@ import com.google.gson.annotations.SerializedName;
 enum SignInMethod {
 
     /**
+     * Entered the name and password of an admin's game account in the sign in form, which started a session.
+     */
+    @SerializedName("account")
+    ACCOUNT,
+
+    /**
      * Entered the dashboard's token in the sign in form, which started a session.
      */
     @SerializedName("token")

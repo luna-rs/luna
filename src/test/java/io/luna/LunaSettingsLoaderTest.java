@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.luna.game.GameSettings.PasswordStrength;
 import io.luna.net.websocket.WebSocketSettings;
 import io.luna.util.GsonUtils;
 import org.junit.jupiter.api.Test;
@@ -80,7 +81,7 @@ final class LunaSettingsLoaderTest {
         assertTrue(dashboard.enabled());
         assertEquals("0.0.0.0", dashboard.bindAddress());
         assertEquals(43700, dashboard.port());
-        dashboard.validate(43594, new WebSocketSettings());
+        dashboard.validate(43594, new WebSocketSettings(), PasswordStrength.DEFAULT);
         assertEquals(4, result.applied().size());
         assertFalse(result.toString().contains(token));
     }

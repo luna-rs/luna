@@ -43,7 +43,8 @@ export class Facet {
 
   /**
    * @param property The property of a bot. It is also the id of the dropdown, and with `-counts` that of the list.
-   * @param texts The text for `all` values, the text for `none`, and `name`, which turns a name into its text.
+   * @param texts The text for `all` values, the text for `none`, and `name`, which turns a name into its text. With
+   *     `mark`, which makes an element for a name, that stands before the name in the list of counts.
    * @param always The names to list even when no bot has them.
    * @param changed Called after somebody changes the filter.
    */
@@ -153,7 +154,8 @@ export class Facet {
   #count(name) {
     let count = this.#counts.get(name);
     if (!count) {
-      count = new Count(this.#text(name), () => this.#choose(name === this.#chosen ? '' : name));
+      const mark = this.#texts.mark?.(name === NONE ? undefined : name);
+      count = new Count(this.#text(name), mark, () => this.#choose(name === this.#chosen ? '' : name));
       this.#counts.set(name, count);
     }
     return count;
@@ -171,8 +173,13 @@ class Count {
 
   #button;
 
-  constructor(text, clicked) {
-    this.#button = create('button', {type: 'button', title: text},
+  /**
+   * @param text The name's text.
+   * @param mark What stands before it, or undefined for nothing.
+   * @param clicked Called when somebody clicks it.
+   */
+  constructor(text, mark, clicked) {
+    this.#button = create('button', {type: 'button', title: text}, ...mark ? [mark] : [],
         create('span', {className: 'name'}, text), this.#number, this.#bar);
     this.#button.addEventListener('click', clicked);
     this.element = create('li', {}, this.#button);

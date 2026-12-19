@@ -6,9 +6,12 @@ import com.google.gson.JsonParser;
 import engine.bot.dashboard.BotDashboardSnapshots;
 import engine.bot.dashboard.BotDetailFixture;
 import io.luna.game.GameService;
+import io.luna.game.GameSettings.PasswordStrength;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.MobList;
 import io.luna.game.model.mob.Player;
+import io.luna.game.model.mob.PlayerRights;
+import io.luna.game.persistence.PlayerData;
 import io.luna.game.task.Task;
 import io.luna.game.task.TaskManager;
 import io.luna.util.GsonUtils;
@@ -23,6 +26,7 @@ import io.netty.handler.codec.http.HttpHeaders;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpVersion;
+import org.mindrot.jbcrypt.BCrypt;
 
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -34,11 +38,14 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -160,14 +167,36 @@ final class DashboardFixture {
         }
     };
 
-    final DashboardAuth auth = new DashboardAuth(TOKEN, new MemorySessions(clock), new SignInThrottle(new Ticker() {
-        @Override
-        public long read() {
-            return Duration.between(Instant.EPOCH, now).toNanos();
-        }
-    }));
+    /**
+     * The saved accounts by canonical name.
+     */
+    final Map<String, PlayerData> saves = new HashMap<>();
 
-    final DashboardRouter router = new DashboardRouter(auth, new StaticFiles("/dashboard"));
+    /**
+     * The names of the accounts whose save was read, with one entry for each time.
+     */
+    final Queue<String> savesRead = new ConcurrentLinkedQueue<>();
+
+    /**
+     * The names that belong to bots.
+     */
+    final Set<String> botNames = new HashSet<>();
+
+    /**
+     * What every save is read with, or {@code null} while they can be read.
+     */
+    RuntimeException saveFailure;
+
+    /**
+     * Runs the account checks, at once until a test replaces it.
+     */
+    Executor accountWorker = Runnable::run;
+
+    final AdminAccounts accounts;
+
+    final DashboardAuth auth;
+
+    final DashboardRouter router;
 
     /**
      * How many fleet snapshots were built.
@@ -194,8 +223,29 @@ final class DashboardFixture {
 
     private final Queue<Runnable> syncTasks = new ConcurrentLinkedQueue<>();
 
-    @SuppressWarnings("unchecked")
+    /**
+     * A dashboard that takes the token and accounts.
+     */
     DashboardFixture() {
+        this("{\"enabled\": true, \"token\": \"" + TOKEN + "\"}", PasswordStrength.LOW);
+    }
+
+    @SuppressWarnings("unchecked")
+    DashboardFixture(String settings, PasswordStrength passwordStrength) {
+        accounts = new AdminAccounts(username -> {
+            savesRead.add(username);
+            if (saveFailure != null) {
+                throw saveFailure;
+            }
+            return saves.get(username);
+        }, botNames::contains, passwordStrength);
+        auth = new DashboardAuth(settings(settings), accounts, new MemorySessions(clock), new Ticker() {
+            @Override
+            public long read() {
+                return Duration.between(Instant.EPOCH, now).toNanos();
+            }
+        }, task -> accountWorker.execute(task));
+        router = new DashboardRouter(auth, new StaticFiles("/dashboard"));
         MobList<Player> players = mock(MobList.class);
         when(players.iterator()).thenAnswer(call -> {
             builds++;
@@ -280,6 +330,28 @@ final class DashboardFixture {
         var body = new JsonObject();
         body.addProperty("token", token);
         return body.toString();
+    }
+
+    static String login(String username, String password) {
+        var body = new JsonObject();
+        body.addProperty("username", username);
+        body.addProperty("password", password);
+        return body.toString();
+    }
+
+    /**
+     * Saves an account that nothing keeps from signing in but its rights.
+     *
+     * @param username The canonical name.
+     * @param password The password in lower case, as the game hashes it.
+     * @return The save.
+     */
+    PlayerData save(String username, String password, PlayerRights rights) {
+        var save = new PlayerData(username);
+        save.password = BCrypt.hashpw(password, BCrypt.gensalt(PasswordStrength.LOW.getRounds()));
+        save.rights = rights;
+        saves.put(username, save);
+        return save;
     }
 
     static DashboardSettings settings(String json) {

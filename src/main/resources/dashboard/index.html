@@ -10,28 +10,38 @@
 </head>
 <body>
   <main id="signed-out" hidden>
-    <h1>Luna bots</h1>
-    <form id="sign-in">
-      <label for="token">Dashboard token</label>
-      <input id="token" type="password" autocomplete="current-password" required>
+    <h1 class="brand"><img src="/favicon.svg" alt="">Luna bots</h1>
+    <p id="message" role="alert"></p>
+    <form id="account-sign-in" class="sign-in" hidden>
+      <label for="username">Username</label>
+      <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="12" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
       <button>Sign in</button>
-      <p id="message" role="alert"></p>
+      <p class="hint">Use the game account of an administrator or developer.</p>
+    </form>
+    <form id="token-sign-in" class="sign-in" hidden>
+      <label for="token">Dashboard token</label>
+      <input id="token" type="password" autocomplete="off" required>
+      <button>Sign in with the token</button>
     </form>
   </main>
 
   <div id="signed-in" hidden>
     <header>
-      <h1><a href="#/">Luna bots</a></h1>
+      <h1><a href="#/" class="brand"><img src="/favicon.svg" alt="">Luna bots</a></h1>
       <nav>
         <a href="#/" id="to-fleet">Bots</a>
         <a href="#/map" id="to-map">Map</a>
       </nav>
       <p id="sign-out-message" role="alert"></p>
+      <p id="signed-in-as"></p>
       <button id="sign-out" type="button">Sign out</button>
     </header>
 
     <main id="fleet" hidden>
       <div class="toolbar">
+        <p id="summary"></p>
         <div class="filters" role="search">
           <input id="search" type="search" aria-label="Search" placeholder="Username, activity, script or zone"
                  autocomplete="off" spellcheck="false">
@@ -40,7 +50,6 @@
           <select id="script" aria-label="Script" autocomplete="off"></select>
           <button id="clear-filters" type="button" disabled>Clear filters</button>
         </div>
-        <p id="summary"></p>
         <div class="status">
           <p id="warning" class="warning" role="status"></p>
           <p id="last-update" class="last-update"></p>
@@ -71,9 +80,9 @@
 
     <main id="map" hidden>
       <div class="toolbar">
+        <p id="map-summary"></p>
         <div id="map-bands" class="choices" role="group" aria-label="Part of the world"></div>
         <div id="map-planes" class="choices" role="group" aria-label="Plane"></div>
-        <p id="map-summary"></p>
         <div class="status">
           <p id="map-warning" class="warning" role="status"></p>
           <p id="map-last-update" class="last-update"></p>
@@ -103,9 +112,10 @@
 
   <template id="bot-view">
     <div class="toolbar">
-      <a href="#/">All bots</a>
-      <h2 id="bot-username"></h2>
-      <span id="bot-offline" class="badge" hidden>Offline</span>
+      <div class="name">
+        <a href="#/">All bots</a>
+        <h2><span id="bot-username"></span> <span id="bot-offline" class="badge" hidden>Offline</span></h2>
+      </div>
       <ul id="bot-facts"></ul>
       <div class="status">
         <p id="bot-warning" class="warning" role="status"></p>
@@ -117,7 +127,10 @@
       <div class="column">
         <section class="panel">
           <h3>Doing now</h3>
-          <p class="lead"><span id="doing-activity"></span> <span id="doing-elapsed" class="soft"></span></p>
+          <p class="lead">
+            <span id="doing-mark"></span> <span id="doing-activity"></span>
+            <span id="doing-elapsed" class="soft"></span>
+          </p>
           <h4>Scripts, from the top of the stack</h4>
           <ol id="doing-scripts" class="rows"></ol>
           <h4>Production</h4>
@@ -132,7 +145,7 @@
           <p class="meter"><progress id="aim-progress" aria-label="Aim"></progress><span id="aim-percentage"></span></p>
           <p id="aim-reason" class="soft"></p>
         </section>
-        <section class="panel">
+        <section id="wants" class="panel">
           <h3>Trying to get</h3>
           <h4>Always in stock</h4>
           <ul id="wants-explicit" class="rows"></ul>
@@ -144,7 +157,9 @@
           <ul id="wants-tool-upgrades" class="rows"></ul>
           <h4>Supplies for its skills</h4>
           <ul id="wants-supplies" class="rows"></ul>
-          <h4>Notable items it got</h4>
+        </section>
+        <section class="panel">
+          <h3>Notable items it got</h3>
           <ul id="acquisitions" class="rows"></ul>
         </section>
       </div>
@@ -172,7 +187,7 @@
           <h3>Stats <span id="combat-level" class="figure"></span></h3>
           <ul id="condition" class="meters"></ul>
           <p id="poison"></p>
-          <table>
+          <table id="levels">
             <thead>
               <tr><th scope="col">Skill</th><th scope="col">Level</th><th scope="col">Now</th><th scope="col">XP</th></tr>
             </thead>
@@ -197,6 +212,7 @@
         </section>
       </div>
     </div>
+    <p id="slot-tip" role="tooltip" hidden></p>
   </template>
 </body>
 </html>

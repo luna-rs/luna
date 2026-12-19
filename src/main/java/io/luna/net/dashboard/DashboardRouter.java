@@ -86,6 +86,7 @@ final class DashboardRouter {
         this.auth = auth;
         this.files = files;
         open(HttpMethod.GET, "/api/health", exchange -> exchange.json(HttpResponseStatus.OK, Map.of("ok", true)));
+        open(HttpMethod.GET, "/api/login", auth::methods);
         open(HttpMethod.POST, "/api/login", auth::login);
         open(HttpMethod.POST, "/api/logout", auth::logout);
         signedIn(HttpMethod.GET, "/api/me", auth::me);

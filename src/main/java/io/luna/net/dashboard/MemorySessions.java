@@ -40,13 +40,13 @@ final class MemorySessions implements DashboardSessions {
     }
 
     @Override
-    public DashboardSession create(SignInMethod method) {
+    public DashboardSession create(SignInMethod method, String username) {
         Instant now = clock.instant();
         sessions.values().removeIf(session -> expired(session, now));
         byte[] id = new byte[ID_BYTES];
         random.nextBytes(id);
         DashboardSession session = new DashboardSession(Base64.getUrlEncoder().withoutPadding().encodeToString(id),
-                method, now.plus(LIFETIME));
+                method, username, now.plus(LIFETIME));
         sessions.put(session.id(), session);
         return session;
     }
