@@ -43,12 +43,18 @@ class DruidicRitualBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         )
         private var Bot.druidicRetryAt by Attr.long().persist("druidic_ritual_bot_retry_at")
 
-        fun eligible(bot: Bot): Boolean {
+        fun eligible(bot: Bot): Boolean = eligible(bot, false)
+
+        /**
+         * Allows a Herblore trainee to travel to the native quest giver.
+         */
+        fun eligible(bot: Bot, trainingFallback: Boolean): Boolean {
             val stage = Quest.stage(bot)
             if (stage == Quest.COMPLETE || !bot.isAlive || bot.combat.inCombat() || bot.overlays.hasWindow() ||
                 bot.controllers.primary.javaClass != PlayerController::class.java ||
                 System.currentTimeMillis() < bot.druidicRetryAt) return false
-            if (stage == Quest.NOT_STARTED && !bot.position.isWithinDistance(Quest.kaqemeexPosition, 100)) return false
+            if (!trainingFallback && stage == Quest.NOT_STARTED &&
+                !bot.position.isWithinDistance(Quest.kaqemeexPosition, 100)) return false
             return stage == Quest.DELIVERED_MEATS || canHunt(bot) ||
                 Quest.meats.all { (raw, dipped) -> bot.actionHandler.has(raw) || bot.actionHandler.has(dipped) }
         }

@@ -163,6 +163,11 @@ public final class BotDiaryMemory implements BotMemoryPart {
         private boolean jobSelected;
 
         /**
+         * This session could not obtain a supply basket for the selected skill.
+         */
+        private boolean supplyFailure;
+
+        /**
          * When it began, in time online.
          */
         private long startedAt;
@@ -355,6 +360,13 @@ public final class BotDiaryMemory implements BotMemoryPart {
     }
 
     /**
+     * Records a supply shortage without discouraging future training of the skill.
+     */
+    public void supplyFailure(int skill) {
+        if (open != null && open.skill == skill) open.supplyFailure = true;
+    }
+
+    /**
      * Names a skill for a profit script that was selected during this session.
      * The skill is remembered once work grants experience in that skill.
      *
@@ -542,7 +554,7 @@ public final class BotDiaryMemory implements BotMemoryPart {
                 ended.kills == 0 && ended.deaths == 0) {
             // With a skill named it was the skill that would not start, and the activity may still have others.
             if (ended.skill != NO_SKILL) {
-                putOff(key(ended.skill), 1.0);
+                if (!ended.supplyFailure) putOff(key(ended.skill), 1.0);
                 putOff(ended.activity, 0.5);
             } else {
                 putOff(ended.activity, 1.0);
@@ -644,6 +656,7 @@ public final class BotDiaryMemory implements BotMemoryPart {
             }
             entry.addProperty("started", open.startedAt);
             addUnlessZero(entry, "job_selected", open.jobSelected ? 1 : 0);
+            addUnlessZero(entry, "supply_failure", open.supplyFailure ? 1 : 0);
             entry.addProperty("xp", open.start.experience());
             entry.addProperty("levels", open.start.levels());
             entry.addProperty("wealth", open.start.wealth());
@@ -723,6 +736,7 @@ public final class BotDiaryMemory implements BotMemoryPart {
                     open.profitStartExperience = Math.max(-1.0, number(entry, "profit_start_xp", -1.0));
                 }
                 open.jobSelected = number(entry, "job_selected", 0.0) == 1.0;
+                open.supplyFailure = number(entry, "supply_failure", 0.0) == 1.0;
                 open.startedAt = (long) number(entry, "started", memory.now());
                 open.start = new Standing((long) number(entry, "xp", 0.0), (int) number(entry, "levels", 0.0),
                         (long) number(entry, "wealth", 0.0));

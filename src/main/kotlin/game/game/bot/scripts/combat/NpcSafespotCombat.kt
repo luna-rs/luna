@@ -41,6 +41,9 @@ class NpcSafespotCombat(private val bot: Bot, private val active: () -> Boolean)
     private var verifications = 0
     private var rejections = 0
     private var reason = "idle"
+    private var failedZone: SubZone? = null
+    private var zoneFailures = 0
+    private var retryZoneAt = 0L
 
     val isHolding: Boolean get() = candidate != null
 
@@ -50,6 +53,11 @@ class NpcSafespotCombat(private val bot: Bot, private val active: () -> Boolean)
      */
     suspend fun engage(npc: Npc, selectedZone: SubZone, allowed: () -> Boolean): Boolean? {
         release()
+        if (failedZone == selectedZone && bot.world.currentTick < retryZoneAt) return null
+        if (failedZone != selectedZone || bot.world.currentTick >= retryZoneAt && zoneFailures >= 3) {
+            failedZone = selectedZone
+            zoneFailures = 0
+        }
         val attackPolicy = bot.combat.getDefaultAttack(npc).interactionPolicy
         if (attackPolicy.type != InteractionType.LINE_OF_SIGHT || attackPolicy.distance <= 1) return null
         val spot = NpcSafespotMap.propose(bot, npc, selectedZone, attackPolicy) ?: return null
@@ -201,6 +209,7 @@ class NpcSafespotCombat(private val bot: Bot, private val active: () -> Boolean)
             outgoingAttacks >= 2 && readyTicks >= 2) {
             NpcSafespotMap.verify(spot)
             verified = true
+            zoneFailures = 0
             verifications++
             reason = "verified"
             bot.log("Verified NPC safespot: npc=${npc.id}, stand=${spot.stand}, trap=${spot.trap}.")
@@ -213,6 +222,7 @@ class NpcSafespotCombat(private val bot: Bot, private val active: () -> Boolean)
 
     private fun reject(why: String) {
         candidate?.let(NpcSafespotMap::reject)
+        if (failedZone == zone && ++zoneFailures >= 3) retryZoneAt = bot.world.currentTick + 100
         rejections++
         bot.log("Rejected NPC safespot: npc=${target?.id}, reason=$why.")
         release()

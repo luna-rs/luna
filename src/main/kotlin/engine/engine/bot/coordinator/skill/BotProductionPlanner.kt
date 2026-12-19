@@ -25,12 +25,15 @@ import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
 import game.skill.runecrafting.equipTiara.Tiara
 import game.skill.fletching.attachArrow.Arrow
+import game.skill.magic.Rune
+import io.luna.game.model.def.AmmoDefinition
 import game.skill.woodcutting.Woodcutting
 import game.skill.woodcutting.cutTree.Axe
 import game.skill.woodcutting.cutTree.Tree
 import io.luna.Luna
 import game.skill.herblore.makeUnfPotion.UnfPotion
 import game.skill.smithing.BarType
+import game.item.degradable.jewellery.RingOfForging.ringOfForgingCharges
 import engine.bot.economy.BotProductionUses
 import engine.bot.economy.BotProductionMetrics
 import engine.bot.economy.BotProductionMetrics.Reason
@@ -593,6 +596,9 @@ object BotProductionPlanner {
                 val available = (count(barPurchase) + offered) / recipe.materials.getValue(barPurchase)
                 requested = minOf(requested.toLong(), available).toInt()
             }
+            path.stages.firstOrNull { it.recipe.key == "smelt:IRON_FORGING" }?.let {
+                requested = minOf(requested, bot.ringOfForgingCharges / it.operations)
+            }
             if (training && requested > 0) {
                 requested = ProductionRecipePaths.trainingOperationLimit(path.stages, requested,
                     trainingExperienceRemaining(bot, skill))
@@ -714,7 +720,10 @@ object BotProductionPlanner {
             }.toMap() else mapOf(merchantOutput to merchantPrice)
             val quote = ProductionEconomics.quote(recipe, training, requested, remainingXp,
                 stock, if (barPurchase != null) barBudget else budget, inputPrices, exits,
-                usePrices, allowLoss = production, operationLimit = operationLimit,
+                usePrices, allowLoss = production || training && skill in setOf(SKILL_SMITHING, SKILL_HERBLORE) &&
+                    recipe.materials.all { (id, amount) -> owned(bot, id) >= amount.toLong() * requested } &&
+                    recipe.tools.all { owned(bot, it) > 0L } && recipe.coinCost == 0L,
+                operationLimit = operationLimit,
                 rejected = { lastRejection = it }) ?: return@mapNotNull null
             if (aimStock == AimStock.ACQUIRE && recipe.tools.all { unnoted(it) > 0L } &&
                 recipe.materials.all { (id, quantity) -> unnoted(id) >= quantity.toLong() * quote.operations })
@@ -744,8 +753,12 @@ object BotProductionPlanner {
                 val buyer = finalStage.recipe.valuedProducts.keys.any { id ->
                     requestedOrders.getOrPut(id) { ProductionCoordinator.orderedQuantity(bot, productionOutput(id)) } > 0
                 }
-                ProductionCoordinator.recipeWeight(bot, quote.operations.toDouble() / needed,
+                val weight = ProductionCoordinator.recipeWeight(bot, quote.operations.toDouble() / needed,
                     ticks * quote.operations, recipe.materials.all { (id, amount) -> (stock[id] ?: 0L) >= amount }, buyer)
+                val combatSupply = buyer && finalStage.recipe.valuedProducts.keys.any { id ->
+                    id in Rune.ID_TO_RUNE || id in Arrow.IDS || AmmoDefinition.ALL.values.any { id in it.ammo }
+                }
+                if (combatSupply) weight * 2.0 else weight
             } else if (fixedTrainingBatch) {
                 val travel = path.stages.sumOf {
                     ProductionTrainingPrerequisites.stationTicks(bot, it.recipe) ?: return@mapNotNull null
@@ -928,6 +941,10 @@ object BotProductionPlanner {
             if (plan.fixedTrainingBatch) return true
         }
         val recipe = plan.economicRecipe() ?: return false
+        if (plan.training && plan.goalSkill in setOf(SKILL_SMITHING, SKILL_HERBLORE) &&
+            plan.maximumCoins == 0L && recipe.coinCost == 0L &&
+            recipe.materials.all { (id, amount) -> owned(bot, id) >= amount } &&
+            recipe.tools.all { owned(bot, it) > 0L }) return true
         if (plan.mode == ProductionMode.PRODUCTION) {
             // Procurement holds the saved ceilings and records actual payments. Production only needs room for
             // the remaining native fees, even when current resale prices or quoted input tiers change.

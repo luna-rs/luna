@@ -7,7 +7,7 @@ import game.skill.guide.skillGuide
  */
 val herbloreGuide = skillGuide("Herblore") {
     category("Herbs") {
-        row(3, 249, "Guam leaf")
+        row(1, 249, "Guam leaf")
         row(5, 251, "Marrentill")
         row(11, 253, "Tarromin")
         row(20, 255, "Harralander")
@@ -23,7 +23,7 @@ val herbloreGuide = skillGuide("Herblore") {
         row(75, 269, "Torstol")
     }
     category("Potions") {
-        row(3, 121, "Attack potion")
+        row(1, 121, "Attack potion")
         row(5, 175, "Antipoison")
         row(8, 115, "Strength potion")
         row(15, 3410, "Serum 207")

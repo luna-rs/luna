@@ -10,7 +10,7 @@ import io.luna.game.model.Position
 import api.bot.zone.ProductionZones
 import api.predef.*
 import api.predef.ext.*
-import engine.bot.coordinator.skill.MiningScriptFactory
+import engine.bot.coordinator.skill.ProductionGathering
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.skill.smithing.BarType
 import game.skill.smithing.Smithing
@@ -106,9 +106,9 @@ class SmithBarBotScript(
                 stop()
                 return emptyList()
             }
-            // Important: Always attempt bars from the lowest -> the highest level.
+            // Use the highest unlocked metal that has a usable recipe and owned bars.
             var smithingBar: BarType? = null
-            for (bar in BarType.VALUES) {
+            for (bar in BarType.VALUES.reversed()) {
                 if (SmithingTable.BAR_TO_ITEM[bar].any {
                         bot.smithing.staticLevel >= it.level &&
                             bot.itemTracker.count(bar.id) >= SmithingTable.ID_TO_TABLE[it.item.id]!!.bars
@@ -119,7 +119,8 @@ class SmithBarBotScript(
             }
             if (smithingBar == null) {
                 bot.log("No smithing bar types could be found in the bank.")
-                bot.scriptStack.pushTail(MiningScriptFactory.getScript(bot, bot.mining.staticLevel, mutableListOf(), randBoolean()), 2)
+                ProductionGathering.forSkill(bot, SKILL_SMITHING, bot.smithing.staticLevel, duration)
+                    ?.let { bot.scriptStack.pushTail(it, 2) }
                 stop()
                 return listOf()
             }

@@ -2,6 +2,8 @@ package engine.bot.coordinator.skill
 
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.CombatLoadout
+import api.bot.action.BotSupplySources
+import api.bot.action.trading.BotCashBudget
 import api.bot.script.BotScript
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.findsDangerous
@@ -171,7 +173,10 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
     internal fun selectMaster(bot: Bot): SlayerMaster? {
         if (!canTrain(bot)) return null
         val available = eligibleMasters(bot.combatLevel, bot.slayer.level).filter { it in masterZones }
-        return getBestActivity(bot, bot.combatLevel, { it.combatLevel }, available)
+        val ready = available.filter { master -> master.types.any { task ->
+            bot.slayer.level >= task.level && task.hasAccess(bot) && task.difficulty(bot) && hasReadyCamp(bot, task)
+        } }
+        return getBestActivity(bot, bot.combatLevel, { it.combatLevel }, ready.ifEmpty { available })
     }
 
     override fun getTrainingScript(bot: Bot, level: Int, zones: MutableList<SubZone>): BotScript =
@@ -245,9 +250,23 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
                     camp.minimum <= bot.combatLevel && (camp.encounter?.level ?: 1) <= bot.slayer.staticLevel
                 })
 
+    internal fun canPrepareAssignment(bot: Bot, task: SlayerTaskType): Boolean {
+        if (assignmentBlocked(bot, task) || NpcCombatScript.requiredSlayerEquipment(task).values.any {
+                !equipDef(it).meetsAllRequirements(bot)
+            }) return false
+        val targets = NpcCombatScript.slayerSupplyTargets(bot, task)
+        if (targets.isEmpty()) return false
+        var cash = BotCashBudget.optionalCoins(bot)
+        for (id in targets.keys) {
+            val quote = BotSupplySources.reachableQuote(bot, id, 1) ?: return false
+            if (quote.quantity < 1 || quote.totalCoins > cash) return false
+            cash -= quote.totalCoins
+        }
+        return true
+    }
+
     internal fun shouldReplaceAtTurael(bot: Bot, task: ActiveSlayerTask): Boolean =
-        task.remaining > 0 && task.assignee != SlayerMaster.TURAEL &&
-            task.task !in SlayerMaster.TURAEL.types && assignmentBlocked(bot, task.task)
+        task.remaining > 0 && (assignmentBlocked(bot, task.task) || task.repeatedlyBlocked())
 
     private fun ordinaryCamps(task: SlayerTaskType): Sequence<Pair<Camp, Set<String>>> {
         val taskNames = task.npcs.mapNotNull { NpcDefinition.ALL.get(it).orElse(null)?.name }.toSet()
@@ -345,13 +364,13 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         val task = bot.activeSlayerTask ?: return null
         if (task.remaining <= 0 || bot.slayer.level < task.task.level) return null
         if (!readyOnly && !NpcCombatScript.prepareSlayerSupplies(bot, task.task)) return null
-        for (purpose in disciplines.shuffled()) {
+        for (purpose in disciplines.shuffled().sortedByDescending { CombatCoordinator.combatReadiness(bot, it) }) {
             if (training && !BotCombatActionHandler.trainingPurposeEligible(bot, purpose)) continue
             val (loadout, camps, exact) = campOptions(bot, task.task, purpose, readyOnly, wantTools = !readyOnly)
             if (exact.isNotEmpty()) {
                 val choice = rand(exact.size + camps.size - 1)
                 if (choice < exact.size) {
-                    val (camp, kit) = exact[choice]
+                    val (camp, kit) = exact.minBy { bot.position.computeLongestDistance(it.first.zone.inside) }
                     return NpcCombatScript(bot, duration, mutableListOf(camp.zone), purpose = purpose,
                         spell = kit.spell?.spell, slayerTask = task.task, slayerMaster = task.assignee,
                         monsterRequirement = camp.encounter, exactSlayerCamp = true)

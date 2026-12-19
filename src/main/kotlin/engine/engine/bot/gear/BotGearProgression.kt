@@ -90,7 +90,7 @@ object BotGearProgression {
      */
     fun onLevelUp(bot: Bot, skillId: Int, oldLevel: Int, newLevel: Int) {
         val levels = reviewLevels(bot, skillId, oldLevel, newLevel) ?: return
-        if (!bot.personality.isIntelligent && !rand(bot.personality.intelligence)) return
+        if (skillId != Skill.RANGED && !bot.personality.isIntelligent && !rand(bot.personality.intelligence)) return
         val upgrades = BotGearUnlocks.find(bot, skillId, levels.first - 1, levels.last)
         requestUpgrades(bot, skillId, upgrades)
     }

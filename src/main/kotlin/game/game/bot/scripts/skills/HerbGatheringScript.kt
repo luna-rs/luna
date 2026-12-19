@@ -14,6 +14,8 @@ import game.bot.scripts.NpcCombatScript
 import game.bot.scripts.TreasureTrailBotScript
 import game.bot.scripts.NpcCombatScript.Companion.NpcCombatData
 import game.skill.herblore.identifyHerb.Herb
+import game.skill.herblore.makeUnfPotion.UnfPotion
+import game.skill.herblore.makePotion.FinishedPotion
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.mob.Npc
@@ -60,8 +62,18 @@ class HerbGatheringScript(
          */
         internal fun profitCandidate(bot: Bot, duration: Duration, camp: SubZone? = null): HerbGatheringScript? {
             if (!ActionSafety.NON_COMBAT.allows(bot) ||
-                !BotCombatActionHandler.mayGainExperience(bot, Skill.HITPOINTS) ||
-                bot.totalItemAmount(Herb.GUAM_LEAF.id) >= IdentifyHerbBotScript.herbTarget(bot)) return null
+                !BotCombatActionHandler.mayGainExperience(bot, Skill.HITPOINTS)) return null
+            val target = IdentifyHerbBotScript.herbTarget(bot)
+            val herb = Herb.entries.asSequence().filter {
+                it.level <= bot.herblore.staticLevel &&
+                    bot.totalItemAmount(it.id) + bot.totalItemAmount(it.identified) < target &&
+                    UnfPotion.HERB_TO_UNF[it.identified]?.let { recipe ->
+                        recipe.level <= bot.herblore.staticLevel &&
+                            FinishedPotion.entries.any { potion ->
+                                potion.unf == recipe.id && potion.level <= bot.herblore.staticLevel
+                            }
+                    } == true
+            }.maxByOrNull { it.exp } ?: return null
             val outfit = CombatLoadout.find(bot, BotGearPurpose.MELEE) ?: return null
             if (outfit.gear[Equipment.WEAPON] == null) return null
             val readiness = CombatCoordinator.combatReadiness(bot, BotGearPurpose.MELEE)
@@ -70,7 +82,7 @@ class HerbGatheringScript(
                     readiness >= minimum && zone.entryBlocker(bot) == null && NpcCombatScript.campSuppliesOwned(bot, zone)
             }.keys.shuffled().take(3).toMutableList()
             if (zones.isEmpty()) return null
-            return HerbGatheringScript(bot, Herb.GUAM_LEAF, minOf(duration, 90.minutes), zones)
+            return HerbGatheringScript(bot, herb, minOf(duration, 90.minutes), zones)
         }
 
         /**

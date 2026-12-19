@@ -22,6 +22,8 @@ object ActiveSlayerTaskTypeAdapter : TypeAdapter<ActiveSlayerTask?>() {
             writer.name("task").value(value.task.name)
             writer.name("assignee").value(value.assignee.name)
             writer.name("remaining").value(value.remaining)
+            writer.name("lastProgressAt").value(value.lastProgressAt)
+            writer.name("failedAttempts").value(value.failedAttempts)
             writer.endObject()
         } else {
            writer.nullValue()
@@ -36,12 +38,16 @@ object ActiveSlayerTaskTypeAdapter : TypeAdapter<ActiveSlayerTask?>() {
         var task: SlayerTaskType? = null
         var assignee: SlayerMaster? = null
         var remaining: Int? = null
+        var lastProgressAt = 0L
+        var failedAttempts = 0
         reader.beginObject()
         while (reader.hasNext()) {
             when (val name = reader.nextName()) {
                 "task" -> task = SlayerTaskType.valueOf(reader.nextString())
                 "assignee" -> assignee = SlayerMaster.valueOf(reader.nextString())
                 "remaining" -> remaining = reader.nextInt()
+                "lastProgressAt" -> lastProgressAt = reader.nextLong()
+                "failedAttempts" -> failedAttempts = reader.nextInt().coerceIn(0, 3)
                 else -> throw JsonParseException("Unexpected Slayer task field [$name].")
             }
         }
@@ -49,7 +55,9 @@ object ActiveSlayerTaskTypeAdapter : TypeAdapter<ActiveSlayerTask?>() {
         return ActiveSlayerTask(
             requireNotNull(task) { "Missing Slayer task." },
             requireNotNull(assignee) { "Missing Slayer task assignee." },
-            requireNotNull(remaining) { "Missing Slayer task remaining count." }
+            requireNotNull(remaining) { "Missing Slayer task remaining count." },
+            lastProgressAt,
+            failedAttempts
         )
     }
 }

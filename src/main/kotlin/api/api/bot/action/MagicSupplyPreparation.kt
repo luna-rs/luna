@@ -1,6 +1,8 @@
 package api.bot.action
 
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotCashBudget
+import io.luna.game.model.def.CombatSpellDefinition
 import api.bot.action.trading.BotTrainingSupplies
 import api.predef.SKILL_MAGIC
 import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
@@ -21,6 +23,41 @@ import kotlin.coroutines.coroutineContext
 internal class MagicSupplyPreparation(private val bot: Bot) {
     var deadline = 0L
     var interruptedAt = 0L
+    private var quotedTick = -1L
+    private val quotes = HashMap<Int, BotSupplySources.Quote?>()
+
+    /**
+     * Estimates complete casts that can be funded from physical stock and current quoted supplies.
+     * Each rune type shares the same purse, so surplus elemental runes cannot hide a missing catalyst.
+     */
+    fun affordableCasts(spell: CombatSpellDefinition, weapon: Int?, desired: Int = 100): Int {
+        if (quotedTick != bot.world.currentTick) {
+            quotedTick = bot.world.currentTick
+            quotes.clear()
+        }
+        val costs = CombatLoadout.runeCosts(spell, weapon)
+        val owned = costs.mapValues { (id, _) -> bot.totalItemAmount(id).toLong() }
+        val budget = BotCashBudget.optionalCoins(bot)
+        fun affordable(casts: Int): Boolean {
+            var remaining = budget
+            for ((id, amount) in costs) {
+                val missing = (amount.toLong() * casts - owned.getValue(id)).coerceAtLeast(0L)
+                if (missing == 0L) continue
+                if (id !in quotes) quotes[id] = BotSupplySources.reachableQuote(bot, id, 100)
+                val quote = quotes[id] ?: return false
+                if (quote.quantity < missing || quote.maximumUnitPrice > remaining / missing) return false
+                remaining -= quote.maximumUnitPrice * missing
+            }
+            return true
+        }
+        var low = 0
+        var high = desired
+        while (low < high) {
+            val middle = (low + high + 1) / 2
+            if (affordable(middle)) low = middle else high = middle - 1
+        }
+        return low
+    }
 
     /**
      * Requests the desired batch while accepting a smaller usable minimum after a bounded purchase attempt.

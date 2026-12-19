@@ -35,10 +35,10 @@ internal object HerbloreProduction {
             return owned(bot, consumable) > 0L
         // Shop acquisition targets carried stock. Leave one slot for currency instead of requesting
         // an impossible carried quantity of non-stackable ingredients.
-        val quantity = minOf(owned(bot, primary), (bot.inventory.capacity() - 1).coerceAtLeast(1).toLong()).toInt()
-        BotTradeIntentions.recordSupplies(bot, listOf(Item(consumable, minOf(quantity, 14))), stockTarget = 1_000)
+        val quantity = minOf(owned(bot, primary), (bot.inventory.capacity() / 2).coerceAtLeast(1).toLong()).toInt()
+        BotTradeIntentions.recordSupplies(bot, listOf(Item(consumable, quantity)), stockTarget = quantity)
         if (owned(bot, consumable) < 1) {
-            BotTradeIntentions.recordStockTarget(bot, consumable, 1_000)
+            BotTradeIntentions.recordStockTarget(bot, consumable, quantity)
             withTimeoutOrNull(120.seconds) { bot.actionHandler.shop.obtainWantedItem(consumable, quantity) }
         }
         return BotScript.ActionSafety.NON_COMBAT.allows(bot) && owned(bot, primary) > 0 && owned(bot, consumable) > 0

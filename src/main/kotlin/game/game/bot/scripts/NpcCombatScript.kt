@@ -19,6 +19,7 @@ import api.bot.boss.BossEncounterLearning
 import api.bot.boss.BossOutings
 import api.bot.boss.BossOutingTravel
 import api.bot.action.CombatLoadout
+import api.bot.action.BotSupplySources
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotCombatMagic
 import api.bot.action.BotEnchantedGem
@@ -50,6 +51,8 @@ import com.google.common.collect.ImmutableSetMultimap
 import com.google.common.collect.SetMultimap
 import com.google.gson.JsonObject
 import engine.bot.coordinator.CombatCoordinator
+import engine.bot.coordinator.BotAimCombat
+import engine.bot.coordinator.skill.MagicScriptFactory
 import engine.bot.gear.BotGearLocator
 import engine.bot.gear.BotCombatGearScore
 import engine.bot.gear.BotGearPurpose
@@ -442,10 +445,38 @@ open class NpcCombatScript(bot: Bot,
         internal fun campSpawn(zone: SubZone, npc: Npc): Boolean = npc.basePosition in zone.area
 
         /**
-         * Lights an owned bug lantern before the normal loadout resolver needs its wieldable lit identity.
-         * No item or experience is awarded; native tinderbox use performs the transformation.
+         * Identifies missing assignment-specific equipment and consumables for native shopping.
          */
+        internal fun slayerSupplyTargets(bot: Bot, task: SlayerTaskType): Map<Int, Int> {
+            val remaining = bot.activeSlayerTask?.remaining ?: 1
+            val consumables = setOf(4161, 6696, Mogres.EXPLOSIVE)
+            val targets = requiredSlayerEquipment(task).values
+                .filter { it != LightSource.BUG_LANTERN.lit && !bot.itemTracker.contains(it) }
+                .associateWith { 1 }.toMutableMap()
+            requiredSlayerInventory(task).forEach { (id, minimum) ->
+                if (bot.itemTracker.count(id) < minimum) {
+                    targets[id] = if (id in consumables) remaining.coerceIn(1, 50) else minimum
+                }
+            }
+            if (task in setOf(SlayerTaskType.TUROTH, SlayerTaskType.KURASK) &&
+                listOf(4158, 4160, 4170).none { bot.itemTracker.contains(it) }) targets[4158] = 1
+            if (task in POISONOUS_TASKS && !bot.status.isAntiPoison() &&
+                SLAYER_ANTIPOISONS.none { bot.itemTracker.contains(it) }) {
+                val cure = SLAYER_ANTIPOISONS.firstOrNull { id ->
+                    BotSupplySources.quote(bot, id, 1) != null
+                }
+                if (cure != null) targets[cure] = 1
+            }
+            return targets
+        }
+
         internal suspend fun prepareSlayerSupplies(bot: Bot, task: SlayerTaskType): Boolean {
+            val targets = slayerSupplyTargets(bot, task)
+            if (targets.isNotEmpty()) {
+                BotTradeIntentions.recordSupplies(bot, targets.map { (id, count) -> Item(id, count) })
+                bot.actionHandler.shop.obtainWantedItems(targets)
+                if (targets.any { (id, _) -> !bot.itemTracker.contains(id) }) return false
+            }
             if (task in DARK_CAVE_TASKS && !GiantMoleTrip.lightOwned(bot)) {
                 BotLightSources.want(bot)
                 return false
@@ -939,15 +970,27 @@ open class NpcCombatScript(bot: Bot,
             if (usesOrdinaryMagicPolicy()) {
                 var planned = ordinaryMagicLoadout()
                 if (planned == null) {
-                    if (!magicSupplies.obtain(mapOf(1381 to 1))) return false
-                    planned = ordinaryMagicLoadout() ?: return false
+                    if (!magicSupplies.obtain(mapOf(1381 to 1))) return failedMagicPreparation()
+                    planned = ordinaryMagicLoadout() ?: return failedMagicPreparation()
                 }
                 loadout = planned
                 spell = planned.spell?.spell ?: return false
             }
             val spellbook = spell?.def?.spellbook ?: bot.spellbook
             if (!handler.combat.switchSpellbook(spellbook)) return false
-            if (slayerTask == null && !prepareMagicSupplies()) return false
+            if (slayerTask == null && !prepareMagicSupplies()) return failedMagicPreparation()
+        }
+        if (purpose == BotGearPurpose.RANGED && boss == null && encounterTask == null && !ownedCombatSuppliesOnly &&
+            CombatLoadout.find(bot, purpose, trainingSkill = trainingStyleSkill) == null) {
+            BotAimCombat.rememberRangedShortage(bot, trainingGoal != null)
+            val ammunition = BotAimCombat.obtainableRangedAmmo(bot, trainingStyleSkill)
+                ?: CombatLoadout.missingAmmunition(bot, trainingStyleSkill) ?: return false
+            handler.shop.obtainWantedItems(mapOf(ammunition to 100))
+            if (isPaused() || isTerminated()) return false
+            if (CombatLoadout.find(bot, purpose, trainingSkill = trainingStyleSkill) == null) {
+                bot.memory.diary.supplyFailure(SKILL_RANGED)
+                return false
+            }
         }
         if (boss != null && BossTripSupplies.supports(boss) && !bossSuppliesPrepared) {
             if (!stockBossSupplies(boss)) return false
@@ -1118,6 +1161,27 @@ open class NpcCombatScript(bot: Bot,
             if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) { stop(); return false }
             handler.banking.clickBankingMode(false)
         }
+        if (purpose == BotGearPurpose.RANGED && boss == null && encounterTask == null && !ownedCombatSuppliesOnly) {
+            var replacement = CombatLoadout.find(bot, purpose, trainingSkill = trainingStyleSkill)
+            if (replacement == null) {
+                BotAimCombat.rememberRangedShortage(bot, trainingGoal != null)
+                val id = BotAimCombat.obtainableRangedAmmo(bot, trainingStyleSkill)
+                    ?: CombatLoadout.missingAmmunition(bot, trainingStyleSkill)
+                if (id != null) handler.shop.obtainWantedItems(mapOf(id to 100))
+                replacement = CombatLoadout.find(bot, purpose, trainingSkill = trainingStyleSkill)
+            }
+            replacement?.rangedAmmunition?.let { id ->
+                if (bot.itemTracker.count(id) < 100 && BotSupplySources.reachableQuote(bot, id, 1) != null) {
+                    handler.shop.obtainWantedItems(mapOf(id to 100))
+                    replacement = CombatLoadout.find(bot, purpose, trainingSkill = trainingStyleSkill)
+                }
+            }
+            if (replacement == null || !bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) {
+                if (!isPaused()) stop()
+                return false
+            }
+            loadout = replacement
+        }
         loadout?.let(::recordSupplies)
         return true
     }
@@ -1276,7 +1340,8 @@ open class NpcCombatScript(bot: Bot,
         val training = trainingGoal != null
         val readiness = CombatCoordinator.camps.filter { it.zone in toolReadyZones }.maxOfOrNull { it.minimum } ?: 0
         val score: (CombatSpellDefinition, Int) -> Double = { selected, staff ->
-            if (training) MagicSpellPolicy.trainingScore(bot, selected, staff)
+            if (training) MagicSpellPolicy.trainingScore(bot, selected, staff) *
+                (magicSupplies.affordableCasts(selected, staff).toDouble() / 100.0)
             else MagicSpellPolicy.profitScore(bot, selected, staff)
         }
         val minimum = if (training) 0 else MagicSpellPolicy.profitMinimumHit(readiness)
@@ -1287,7 +1352,21 @@ open class NpcCombatScript(bot: Bot,
             CombatLoadout.find(bot, BotGearPurpose.MAGIC, spellbook = book, requireRunes = owned,
                 minimumSpellHit = minHit, maximumSpellHit = maximum, magicScore = score)
         }.maxByOrNull { score(it.spell!!, it.gear[Equipment.WEAPON]!!) }
-        return candidates(true, minimum) ?: candidates(false, minimum)
+        return if (training) {
+            val planned = candidates(false, minimum)
+            if (planned != null && score(planned.spell!!, planned.gear[Equipment.WEAPON]!!) > 0.0) planned
+            else candidates(true, minimum) ?: planned
+        } else candidates(true, minimum) ?: candidates(false, minimum)
+    }
+
+    private fun failedMagicPreparation(): Boolean {
+        if (!isPaused() && !isTerminated()) {
+            bot.memory.diary.supplyFailure(SKILL_MAGIC)
+            if (magicOnly && trainingGoal == SKILL_MAGIC) {
+                MagicScriptFactory.afterFailedCombat(bot, remainingDuration())?.let { bot.scriptStack.softPushHead(it) }
+            }
+        }
+        return false
     }
 
     /**
@@ -1295,14 +1374,28 @@ open class NpcCombatScript(bot: Bot,
      * Specialty Slayer equipment retains its separate admission rules.
      */
     private suspend fun prepareMagicSupplies(): Boolean {
-        var planned = loadout ?: CombatLoadout.find(bot, BotGearPurpose.MAGIC, spell, requireRunes = false)
+        var planned = if (usesOrdinaryMagicPolicy()) ordinaryMagicLoadout() ?: loadout
+            else loadout
+        if (planned == null) planned = CombatLoadout.find(bot, BotGearPurpose.MAGIC, spell, requireRunes = false)
         if (planned == null) {
             if (!magicSupplies.obtain(mapOf(1381 to 1))) return false
             planned = CombatLoadout.find(bot, BotGearPurpose.MAGIC, spell, requireRunes = false) ?: return false
         }
         val staff = planned.gear[Equipment.WEAPON] ?: return false
         if (!bot.itemTracker.contains(staff) && !magicSupplies.obtain(mapOf(staff to 1))) return false
-        return magicSupplies.obtain(planned.runes.mapValues { it.value * 100 }, planned.runes)
+        val definition = planned.spell ?: return false
+        if (!handler.combat.switchSpellbook(definition.spellbook)) return false
+        val casts = magicSupplies.affordableCasts(definition, staff).coerceAtLeast(1)
+        if (!magicSupplies.obtain(planned.runes.mapValues { it.value * casts }, planned.runes, replenish = true)) {
+            if (isPaused() || isTerminated() || !usesOrdinaryMagicPolicy()) return false
+            val fallback = CombatLoadout.find(bot, BotGearPurpose.MAGIC, spellbook = bot.spellbook) ?: return false
+            loadout = fallback
+            spell = fallback.spell?.spell
+            return true
+        }
+        loadout = planned
+        spell = definition.spell
+        return true
     }
 
     /**
@@ -1811,7 +1904,12 @@ open class NpcCombatScript(bot: Bot,
         } else if (!tactics.watch(2.seconds, 4.seconds)) {
             retreatToBank("unsafe to wait for the drop")
         }
-        val groundItems = world.locator.findViewableItems(bot) { it.isVisibleTo(bot) && eligibleCombatLoot(it) }
+        val groundItems = world.locator.findViewableItems(bot) {
+            it.isVisibleTo(bot) && eligibleCombatLoot(it) &&
+                (slayerTask == null || handler.loot.isPriorityNpcDrop(it, includePublic = true) ||
+                    handler.loot.isRecoveryOrSeasonalLoot(it) || handler.loot.meetsLootMinimum(it, 100) ||
+                    slayerTask == SlayerTaskType.SHADE && it.id in ShadeRewards.remains)
+        }
         val purpose = BotLootActionHandler.Purpose.NPC_COMBAT
         for (item in handler.loot.ordered(groundItems, purpose)) {
             if (!isActionSafe() || forceBanking || !assignmentActive()) return
@@ -1900,6 +1998,31 @@ open class NpcCombatScript(bot: Bot,
     }
 
     override suspend fun beforeZoneWork(): Boolean {
+        if (!forceBanking && encounterTask == null && bossTarget == null && !ownedCombatSuppliesOnly) {
+            val selected = loadout
+            val equipped = bot.equipment.weapon?.id
+            if (selected != null && equipped != null && purpose == BotGearPurpose.RANGED) {
+                val rounds = selected.rangedAmmunition
+                if (rounds != null && bot.equipment.computeAmountForId(rounds) == 0) {
+                    val next = rounds.takeIf { bot.inventory.contains(it) }
+                        ?: CombatLoadout.ammunition(bot, equipped, carriedOnly = true)
+                    if (next != null && handler.equipment.equip(next)) {
+                        selected.gear[Equipment.AMMUNITION] = next
+                        combatConfigured = false
+                    }
+                }
+            }
+            if (selected?.spell != null && equipped != null && purpose == BotGearPurpose.MAGIC &&
+                Magic.checkRequirements(bot, selected.spell, true) == null) {
+                val fallback = CombatLoadout.find(bot, purpose, carriedOnly = true,
+                    allowedWeapons = setOf(equipped), spellbook = bot.spellbook)
+                if (fallback != null) {
+                    loadout = fallback
+                    spell = fallback.spell?.spell
+                    combatConfigured = false
+                }
+            }
+        }
         val boss = bossTarget
         if (boss != null && groupBoss && !forceBanking && !BossReadiness.levelsReady(bot, boss, false, purpose) &&
             outingMembership?.let { BossOutings.member(bot) === it } != true &&

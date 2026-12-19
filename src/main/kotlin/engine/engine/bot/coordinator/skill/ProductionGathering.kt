@@ -124,7 +124,11 @@ internal object ProductionGathering {
             .filter { wantedProducts == null || it.outputs.any(wantedProducts::contains) }
             .mapNotNull { it.describe(bot) }
             .filter { it.level <= current }
-        return forRecipes(bot, recipes, duration, zones)
+        val ordered = if (skill == api.predef.SKILL_SMITHING) recipes.sortedWith(
+            compareByDescending<ProductionRecipe> { recipe ->
+                recipe.materials.any { (id, count) -> bot.totalItemAmount(id) >= count }
+            }.thenByDescending { it.level }.thenByDescending { it.experience }) else recipes
+        return forRecipes(bot, ordered, duration, zones)
     }
 
     fun forRecipes(bot: Bot, recipes: Sequence<ProductionRecipe>, duration: Duration,

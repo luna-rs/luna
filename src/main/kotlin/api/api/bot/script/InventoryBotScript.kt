@@ -185,6 +185,9 @@ abstract class InventoryBotScript(
      * Records one terminal boundary for this finite owner, without retaining a history or querying market state.
      */
     private fun recordProductionOutcome(reason: Reason) {
+        if (reason == Reason.MATERIALS_UNAVAILABLE || reason == Reason.ACQUISITION_EXHAUSTED) {
+            (productionPlan?.goalSkill ?: trainingGoal ?: trainingSkill)?.let { bot.memory.diary.supplyFailure(it) }
+        }
         val plan = productionPlan ?: return
         if (productionOutcomeRecorded) return
         productionOutcomeRecorded = true

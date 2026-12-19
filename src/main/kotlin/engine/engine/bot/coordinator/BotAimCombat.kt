@@ -4,6 +4,7 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotSupplySources
 import api.bot.action.CombatLoadout
 import api.bot.action.food.BotFood
+import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTrainingSupplies
 import api.bot.script.BotScript
@@ -52,11 +53,15 @@ object BotAimCombat {
         if (!CombatCoordinator.hasStarterAimCamp(bot)) return 0.0
         return when (discipline(bot, skill, purpose)) {
             BotGearPurpose.MELEE -> if (CombatLoadout.hasAllowedStyle(bot, WeaponDefinition.getUnarmed(), skill)) 1.0 else 0.0
-            BotGearPurpose.RANGED -> if (skill == SKILL_DEFENCE || hasRangedKit(bot, skill)) 1.0 else 0.0
+            BotGearPurpose.RANGED -> when {
+                skill == SKILL_DEFENCE || hasRangedKit(bot, skill) -> 1.0
+                obtainableRangedAmmo(bot, skill) != null -> 1.0
+                else -> 0.0
+            }
             BotGearPurpose.MAGIC -> when {
                 CombatLoadout.hasOwnedSpell(bot, bot.spellbook) ||
                     bot.spellbook != Spellbook.REGULAR && CombatLoadout.hasOwnedSpell(bot, Spellbook.REGULAR) -> 1.0
-                canBuyStarterMagicKit(bot) -> 0.4
+                canBuyStarterMagicKit(bot) -> 1.0
                 else -> 0.0
             }
             else -> 0.0
@@ -84,16 +89,34 @@ object BotAimCombat {
             } else null
         } else CombatLoadout.find(bot, purpose, trainingSkill = skill,
             allowUnarmed = purpose == BotGearPurpose.MELEE)
-        if (loadout == null && skill == SKILL_RANGED) rememberRangedShortage(bot)
-        return loadout?.let { CombatCoordinator.aimTrainingScript(bot, skill, purpose, it, duration) }
+        val planned = loadout ?: if (skill == SKILL_RANGED) rangedPreparation(bot, true) else null
+        return planned?.let { CombatCoordinator.aimTrainingScript(bot, skill, purpose, it, duration) }
     }
 
-    internal fun rememberRangedShortage(bot: Bot, training: Boolean = true) {
+    internal fun rememberRangedShortage(bot: Bot, training: Boolean = true): Boolean {
         val skill = SKILL_RANGED.takeIf { training }
-        val ammo = CombatLoadout.missingAmmunition(bot, skill) ?: return
+        val ammo = obtainableRangedAmmo(bot, skill) ?: CombatLoadout.missingAmmunition(bot, skill) ?: return false
         val rounds = listOf(Item(ammo, 100))
         BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 500)
         if (training) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
+        return true
+    }
+
+    /**
+     * An empty loadout is only a dispatch placeholder. The ordinary NPC script must obtain
+     * compatible ammunition and resolve real equipment before leaving for its camp.
+     */
+    internal fun rangedPreparation(bot: Bot, training: Boolean): CombatLoadout? {
+        val skill = SKILL_RANGED.takeIf { training }
+        rememberRangedShortage(bot, training)
+        return if (obtainableRangedAmmo(bot, skill) != null) CombatLoadout(arrayOfNulls(14)) else null
+    }
+
+    internal fun obtainableRangedAmmo(bot: Bot, trainingSkill: Int?): Int? {
+        val cash = BotCashBudget.optionalCoins(bot)
+        return CombatLoadout.missingAmmunition(bot, trainingSkill) { id ->
+            BotSupplySources.reachableQuote(bot, id, 1)?.totalCoins?.let { it <= cash } == true
+        }
     }
 
     private fun combatPurpose(skill: Int): BotGearPurpose? = when (skill) {
@@ -129,14 +152,15 @@ object BotAimCombat {
 
     private fun canBuyStarterMagicKit(bot: Bot): Boolean {
         val supplies = CombatLoadout.runeCosts(CombatSpell.WIND_STRIKE.def, STAFF_OF_AIR) + (STAFF_OF_AIR to 1)
-        val wallet = bot.itemTracker.count(995).toLong()
+        val wallet = BotCashBudget.optionalCoins(bot)
         var cost = 0L
         for ((id, amount) in supplies) {
             val missing = amount - bot.itemTracker.count(id)
             if (missing <= 0) continue
-            val quote = BotSupplySources.quote(bot, id, missing) ?: return false
-            if (quote.quantity < missing || quote.maximumUnitPrice > (wallet - cost) / missing) return false
-            cost += quote.maximumUnitPrice * missing
+            val native = BotSupplySources.reachableQuote(bot, id, missing)?.takeIf { it.quantity >= missing }?.totalCoins
+            val quote = native ?: return false
+            if (quote > wallet - cost) return false
+            cost += quote
         }
         return true
     }

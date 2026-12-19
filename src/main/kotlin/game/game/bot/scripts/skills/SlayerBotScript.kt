@@ -11,6 +11,7 @@ import com.google.gson.JsonObject
 import engine.bot.coordinator.skill.SlayerScriptFactory
 import game.bot.scripts.DruidPouchBotScript
 import game.bot.scripts.ElementalWorkshopBotScript
+import game.bot.scripts.NpcCombatScript
 import game.skill.slayer.ActiveSlayerTask
 import game.skill.slayer.Slayer.TURAEL_BOT_REPLACEMENT
 import game.skill.slayer.Slayer.activeSlayerTask
@@ -110,6 +111,7 @@ class SlayerBotScript private constructor(
         // A bot that kept its task from an earlier session has not been to a master's shop to buy a gem.
         BotEnchantedGem.want(bot)
         if (noProgress(task)) {
+            task.recordFailedAttempt()
             bot.log("Slayer combat made no progress; preserving ${task.task} and its streak.")
             return true
         }
@@ -125,6 +127,9 @@ class SlayerBotScript private constructor(
         }
         val next = preparation ?: SlayerScriptFactory.combatScript(bot, remaining, readyOnly, trainingGoal == -1)
         if (next == null) {
+            if (!SlayerScriptFactory.hasReadyCamp(bot, task.task))
+                bot.memory.diary.supplyFailure(SKILL_SLAYER)
+            task.recordFailedAttempt()
             bot.log("No supported, supply-ready camp for ${task.task}; preserving assignment and streak.")
             return true
         }
@@ -168,7 +173,8 @@ class SlayerBotScript private constructor(
                 bot.overlays.closeWindows()
                 ownsDialogue = false
                 // The master who just gave the task also sells the gem players carry to check on it.
-                BotEnchantedGem.buy(bot, master) { isActionSafe() && System.currentTimeMillis() < deadline }
+                val supplies = bot.activeSlayerTask?.let { NpcCombatScript.slayerSupplyTargets(bot, it.task) }.orEmpty()
+                BotEnchantedGem.buy(bot, master, supplies) { isActionSafe() && System.currentTimeMillis() < deadline }
                 return true
             }
             if (!needsAssignment()) return false

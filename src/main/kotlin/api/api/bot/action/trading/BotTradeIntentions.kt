@@ -1,5 +1,7 @@
 package api.bot.action.trading
 
+import api.bot.action.BotCombatActionHandler
+
 import game.bot.scripts.CannonBotSupport
 import game.content.dwarfMulticannon.DwarfMulticannon.CANNONBALL
 
@@ -14,6 +16,7 @@ import api.predef.ext.allSuitableFood
 import api.predef.ext.canUseWantedItem
 import api.predef.ext.totalItemAmount
 import api.predef.SKILL_MAGIC
+import api.predef.SKILL_RANGED
 import api.predef.equipDef
 import api.predef.prayer
 import game.player.item.consume.food.Food
@@ -437,7 +440,16 @@ object BotTradeIntentions {
                                  includeSatisfied: Boolean = false) {
         if (bot.preferences.isSkiller) return
         val purpose = BotEquipmentPreferences.planningPurpose(bot)
-        if (purpose == BotGearPurpose.MELEE) return
+        if (purpose == BotGearPurpose.MELEE &&
+            !BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)) return
+        if (purpose == BotGearPurpose.MELEE) {
+            val ammunition = CombatLoadout.find(bot, BotGearPurpose.RANGED, trainingSkill = SKILL_RANGED)?.rangedAmmunition
+                ?: CombatLoadout.missingAmmunition(bot, SKILL_RANGED) ?: return
+            val target = 300
+            if (includeSatisfied || bot.totalItemAmount(ammunition) < target)
+                result.putIfAbsent(ammunition, definition(ammunition, 50, target, WantedItemPriority.HIGH))
+            return
+        }
         val ownedWeapons = BotGearSelector.ALL_GEAR.value[Equipment.WEAPON].filter {
             ItemDefinition.ALL.get(it.id).isPresent && bot.totalItemAmount(it.id) > 0 && bot.canUseWantedItem(it.id) &&
                 BotEquipmentPreferences.supports(it, setOf(purpose))
@@ -451,8 +463,8 @@ object BotTradeIntentions {
             result.putIfAbsent(id, definition(id, minOf(target, perUse * 10), target, WantedItemPriority.HIGH))
         }
         if (purpose == BotGearPurpose.RANGED) {
-            val ammo = AmmoDefinition.ALL.values.filter { weapon in it.weapons }.sortedByDescending { it.strength }
-                .flatMap { it.ammo }.firstOrNull { bot.canUseWantedItem(it) }
+            val ammo = CombatLoadout.ammunition(bot, weapon)
+                ?: CombatLoadout.missingAmmunition(bot, SKILL_RANGED)
             if (ammo != null) add(ammo, 1)
         } else if (purpose == BotGearPurpose.MAGIC) {
             val spell = CombatSpellDefinition.getSpells().values.filter {

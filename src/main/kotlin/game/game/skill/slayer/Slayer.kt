@@ -197,9 +197,10 @@ object Slayer {
         }
 
         fun assignTaskDialogue(last: DialogueQueueBuilder) {
-            val selectedTask = assignTask(plr, master) { type ->
-                plr !is Bot || !SlayerScriptFactory.assignmentBlocked(plr, type)
-            }
+            val selectedTask = if (plr is Bot) {
+                assignTask(plr, master) { type -> SlayerScriptFactory.hasReadyCamp(plr, type) }
+                    ?: assignTask(plr, master) { type -> SlayerScriptFactory.canPrepareAssignment(plr, type) }
+            } else assignTask(plr, master)
             if (selectedTask != null) plr.activeSlayerTask = selectedTask
             showAssignment(last, selectedTask)
         }
@@ -239,7 +240,7 @@ object Slayer {
                     "I can give you an easier assignment.", consequence)
                     .options(TURAEL_BOT_REPLACEMENT, {
                         val replacement = replaceBotAssignment(plr, assignment, remaining) { type ->
-                            SlayerScriptFactory.hasReadyCamp(plr, type)
+                            type != assignment.task && SlayerScriptFactory.hasReadyCamp(plr, type)
                         }
                         showAssignment(plr.newDialogue(), replacement)
                     }, "No, thanks.", { it.overlays.closeWindows() })

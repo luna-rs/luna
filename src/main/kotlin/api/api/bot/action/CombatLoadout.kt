@@ -69,18 +69,21 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
          */
         fun ammunition(bot: Bot, weapon: Int, carriedOnly: Boolean = false, required: Int? = null): Int? {
             fun stock(id: Int) = if (carriedOnly) carried(bot, id) else bot.itemTracker.count(id)
-            return AmmoDefinition.ALL.values.filter { weapon in it.weapons }.sortedByDescending { it.strength }
-                .firstNotNullOfOrNull { definition ->
-                    definition.ammo.filter {
-                        (required == null || it == required) && stock(it) > 0 && equipDef(it).meetsAllRequirements(bot)
-                    }.maxWithOrNull(compareBy<Int> { stock(it) }.thenBy(BotWeaponPoison::severity))
-                }
+            return compatibleAmmo(weapon).flatMap { definition ->
+                definition.ammo.filter { id ->
+                    (required == null || id == required) && stock(id) > 0 && equipDef(id).meetsAllRequirements(bot)
+                }.map { id -> id to definition.strength }
+            }.maxWithOrNull(compareBy<Pair<Int, Int>> { (id, strength) ->
+                if (carriedOnly || required != null) strength.toLong()
+                else strength.toLong() * stock(id).coerceAtMost(100)
+            }.thenBy { stock(it.first) }.thenBy { BotWeaponPoison.severity(it.first) })?.first
         }
 
         private fun compatibleAmmo(weapon: Int) = AmmoDefinition.ALL.values.filter { weapon in it.weapons }
 
         /** Finds a working supply to request for an owned, equippable ranged weapon. */
-        fun missingAmmunition(bot: Bot, trainingSkill: Int? = null): Int? {
+        fun missingAmmunition(bot: Bot, trainingSkill: Int? = null,
+                              acceptable: (Int) -> Boolean = { true }): Int? {
             val candidates = HashMap<Int, Int>()
             val selected = BotGearSelector.find(bot, setOf(BotGearPurpose.RANGED)) reject@{ item ->
                 if (item.index != Equipment.WEAPON) return@reject true
@@ -91,7 +94,7 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                     .firstOrNull { id ->
                         ItemDefinition.ALL.get(id).orElse(null)?.isTradeable == true &&
                             EquipmentDefinition.ALL.get(id).orElse(null)?.meetsAllRequirements(bot) == true &&
-                            bot.canUseWantedItem(id)
+                            bot.canUseWantedItem(id) && acceptable(id)
                     } ?: return@reject true
                 candidates[item.id] = ammo
                 false

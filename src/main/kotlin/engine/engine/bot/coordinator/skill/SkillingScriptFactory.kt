@@ -120,6 +120,8 @@ abstract class SkillingScriptFactory(val skillId: Int) {
             return BotProductionPlanner.select(bot, skillId, level, training, duration)
                 ?: if (skillId == SKILL_FLETCHING && training)
                     BotProductionPlanner.collectTrainingLogs(bot, skillId, level, duration) ?: VoidBotScript(bot)
+                else if (skillId == SKILL_HERBLORE && training)
+                    HerbloreScriptFactory.getTrainingScript(bot, level, zones)
                 else VoidBotScript(bot)
         }
         return if (training) {

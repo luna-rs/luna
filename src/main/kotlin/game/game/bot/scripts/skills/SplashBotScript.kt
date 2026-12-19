@@ -1,11 +1,14 @@
 package game.bot.scripts.skills
 
+import engine.bot.coordinator.skill.MagicScriptFactory
+
 import api.bot.bank.Supply.WhenNone
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.CombatLoadout
 import api.bot.action.MagicOnlyCombat
 import api.bot.action.MagicSupplyPreparation
 import api.bot.action.MagicSpellPolicy
+import api.bot.action.BotSupplySources
 import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTradePurpose
@@ -101,6 +104,26 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
             CombatSpell.WIND_BOLT, CombatSpell.WATER_BOLT, CombatSpell.EARTH_BOLT, CombatSpell.FIRE_BOLT,
             CombatSpell.WIND_BLAST, CombatSpell.WATER_BLAST, CombatSpell.EARTH_BLAST, CombatSpell.FIRE_BLAST,
             CombatSpell.WIND_WAVE, CombatSpell.WATER_WAVE, CombatSpell.EARTH_WAVE, CombatSpell.FIRE_WAVE)
+
+        /**
+         * Estimates funded casts after allowing for the cost of any missing starter armour.
+         */
+        internal fun availableCasts(bot: Bot): Int {
+            val outfit = chooseEquipment(bot)
+            if (outfit == null) {
+                var remaining = BotCashBudget.optionalCoins(bot)
+                for (id in STARTER_ARMOUR) {
+                    if (bot.itemTracker.contains(id)) continue
+                    val quote = BotSupplySources.reachableQuote(bot, id, 1) ?: return 0
+                    if (quote.quantity < 1 || quote.totalCoins > remaining) return 0
+                    remaining -= quote.totalCoins
+                }
+            }
+            val supplies = MagicSupplyPreparation(bot)
+            return SPLASH_SPELLS.asSequence().map { it.def }
+                .filter { it.level <= bot.magic.level }
+                .maxOfOrNull { supplies.affordableCasts(it, outfit?.get(WEAPON)) } ?: 0
+        }
 
         /**
          * Finds a wearable splash outfit among owned items. A staff is preferred when the total still
@@ -306,7 +329,12 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         searchStartedAt = null
         clearCombat()
     }
-    override suspend fun finish() { clearCombat() }
+    override suspend fun finish() {
+        clearCombat()
+        if (!started && !isPaused() && bot.isAlive && trainingGoal == SKILL_MAGIC && remainingDuration() > Duration.ZERO) {
+            MagicScriptFactory.afterFailedSplash(bot, remainingDuration())?.let { bot.scriptStack.softPushHead(it) }
+        }
+    }
 
     override fun permitsMagicAttack(attack: CombatAttack<*>): Boolean {
         val ready = validEquipment() && BotCombatActionHandler.isNativeMagicAttack(bot, attack)

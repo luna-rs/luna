@@ -1,6 +1,7 @@
 package engine.bot.gear
 
 import api.attr.Attr
+import api.bot.action.BotCombatActionHandler
 import api.predef.*
 import api.bot.action.trading.BotGearDemand
 import com.google.common.cache.CacheBuilder
@@ -267,6 +268,17 @@ object BotEquipmentPreferences {
         if (previous?.tick == tick && previous.revision == revision && previous.style == style &&
             previous.levels == levels) return previous.selected
 
+        val selected = progressionForStyle(bot, style, progressionSlots) +
+            if (style != BotGearPurpose.RANGED && BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED) &&
+                (SKILL_RANGED in bot.preferences.skills ||
+                    bot.ranged.staticLevel + 5 <= maxOf(bot.attack.staticLevel, bot.strength.staticLevel, bot.magic.staticLevel)))
+                progressionForStyle(bot, BotGearPurpose.RANGED, listOf(WEAPON)) else emptyList()
+        val distinct = selected.distinct()
+        bot.attributes()[review.attr] = ProgressionReview(tick, revision, style, levels, distinct)
+        return distinct
+    }
+
+    private fun progressionForStyle(bot: Bot, style: BotGearPurpose, slots: Collection<Int>): List<Int> {
         val purposes = setOf(style)
         val heldIds = bot.itemTracker.elementSet().mapTo(hashSetOf(), ::unnoted)
         val owned = heldIds.mapNotNull { BotGearSelector.ALL_GEAR_IDS.value[it] }
@@ -283,7 +295,7 @@ object BotEquipmentPreferences {
         val budget = BotGearDemand.equipmentAllowance(bot)
         val scores = HashMap<Int, Int>()
         fun value(item: BotGearItem) = scores.getOrPut(item.id) { score(bot, item, style) }
-        val selected = progressionSlots.mapNotNull { slot ->
+        return slots.mapNotNull { slot ->
             val key = "gear:${style.name}:$slot"
             val holdings = owned[slot].orEmpty()
             val existing = holdings.maxByOrNull(::value)
@@ -303,8 +315,6 @@ object BotEquipmentPreferences {
             BotGearDemand.record(bot, key, aspiration.id, ordered.map { it.id }, existing?.id,
                 spendingLimit = limit, equipmentBudget = budget)?.selected?.takeIf { it >= 0 }
         }
-        bot.attributes()[review.attr] = ProgressionReview(tick, revision, style, levels, selected)
-        return selected
     }
 
     /**
@@ -314,7 +324,9 @@ object BotEquipmentPreferences {
         if (bot.preferences.isSkiller) return false
         val item = BotGearSelector.ALL_GEAR_IDS.value[id] ?: return false
         return item.index in progressionSlots && item.id in declaredPurposes &&
-            supports(item, setOf(planningPurpose(bot))) && (!isCosmetic(id) || prefers(bot, id))
+            (supports(item, setOf(planningPurpose(bot))) ||
+                item.index == WEAPON && BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED) &&
+                supports(item, setOf(BotGearPurpose.RANGED))) && (!isCosmetic(id) || prefers(bot, id))
     }
 
     /**
