@@ -51,16 +51,21 @@ class BankInventory(private val bot: Bot, private val handler: BotActionHandler)
     }
 
     /**
-     * Deposits the inventory but for [keep] and the kept supplies of the kit ([Supply.kept]), which stay up to their
-     * [Supply.fill] so they aren't banked and taken out again. With no such supplies this deposits as before.
+     * Deposits the inventory but for [keep], the kept supplies of the kit ([Supply.kept]), which stay up to their
+     * [Supply.fill] so they aren't banked and taken out again, and up to [coins] coins. With none of these this
+     * deposits as before.
      *
      * @param kit What the bot carries, asked again after depositing since fills that follow the free space have grown.
      * @param keep Items the bot carries for its work besides the kit, such as a zone's entry item.
+     * @param coins The most coins the bot keeps, for the fares of its walks. Coins that [keep] or the kit keeps stay as
+     * they say. A bank with no slot left for part of the stack takes the whole stack instead.
      * @return `true` if nothing is left to deposit.
      */
-    suspend fun deposit(kit: () -> TripKit?, keep: Set<Int> = emptySet()): Boolean {
+    suspend fun deposit(kit: () -> TripKit?, keep: Set<Int> = emptySet(), coins: Int = 0): Boolean {
         val kept = kit()?.supplies.orEmpty().filter { it.kept }
-        if (!putAwayAllBut(keep + kept.flatMap { it.ids })) return false
+        val held = keep + kept.flatMap { it.ids }
+        val keptCoins = if (TripKit.COINS in held) 0 else coins
+        if (!putAwayAllBut(if (keptCoins > 0) held + TripKit.COINS else held)) return false
         for (supply in kit()?.supplies.orEmpty().filter { it.kept }) {
             var excess = supply.carried(bot) - supply.fill
             // An item supply lists its ids in the order the bot takes them from the bank, so the spare it would take
@@ -73,7 +78,8 @@ class BankInventory(private val bot: Bot, private val handler: BotActionHandler)
                 excess -= amount
             }
         }
-        return true
+        val spare = bot.inventory.computeAmountForId(TripKit.COINS) - keptCoins
+        return keptCoins <= 0 || spare <= 0 || putAway(Item(TripKit.COINS, spare)) || putAwayAll(TripKit.COINS)
     }
 
     /**

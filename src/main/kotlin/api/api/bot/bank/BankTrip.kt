@@ -400,6 +400,23 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
+     * The coins a trip for work in [zone] keeps through the deposit: twice what the walk to the bank cost it in fares
+     * and tolls, for the walk back to work and the next walk to the bank. The walker takes coins out only when the bot
+     * carries too few for the way out, and then takes the fares and the dearest of them again
+     * ([api.bot.webwalk.plan.TripNeeds]), so a bot that carries fewer keeps none: they might pay the fare out but not
+     * the fare home. It keeps none when the walk cost nothing, and none for work in the Wilderness, where a bot takes
+     * none along.
+     *
+     * @param setOff The coins the bot carried as it set off for the bank.
+     */
+    private fun fareCoins(zone: SubZone, setOff: Int): Int {
+        val carried = bot.inventory.computeAmountForId(TripKit.COINS)
+        val fares = 2L * (setOff - carried)
+        return if (fares <= 0 || carried < fares || WildernessLocatableController.levelAt(zone.inside) > 0) 0
+            else fares.toInt()
+    }
+
+    /**
      * The first trip of a session, before the bot has chosen a zone to work in. It is made when the script asks for one
      * or a required supply that the kit tops up is short, and only if the bank can help, at the nearest bank. It keeps
      * the kit and the entry items of the candidate zones, as a later trip keeps the active zone's. An attempt that fails
@@ -498,6 +515,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
         if (!active) startFromFullInventory()
         if (!script.awaitSafe()) return Pass.NotMade
+        val setOffCoins = bot.inventory.computeAmountForId(TripKit.COINS)
         when (walk.reach(zone, script.bankParent(zone), wildernessTrip)) {
             BankWalk.Reached.Open -> {}
             BankWalk.Reached.Interrupted -> return Pass.NotMade
@@ -523,7 +541,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
             return Pass.NotMade
         }
         depositBegun()
-        if (script.depositsInventory && !inventory.deposit(script::kit, setOfNotNull(zone.entryItem))) {
+        if (script.depositsInventory &&
+            !inventory.deposit(script::kit, setOfNotNull(zone.entryItem), fareCoins(zone, setOffCoins))) {
             bot.log("Auto-inventory deposit failed. Will retry banking next cycle. activeZone=$zone")
             ask()
             failed(zone)
