@@ -1428,12 +1428,16 @@ open class NpcCombatScript(bot: Bot,
         val shield = dragonTrip && bot.equipment.shield?.id != 1540
         val unarmedTraining = trainingStyleSkill != null && weapon == null &&
             (bot.equipment.weapon != null || bot.equipment.shield != null)
-        val extras = listOfNotNull(ammo?.takeIf { it != weapon && bot.equipment.computeAmountForId(it) == 0 }) +
+        // More of the worn ammunition, or of a thrown weapon, in the pack joins the worn stack, as a player wields it.
+        val carriedThrown = thrown && weapon != null && weapon in bot.inventory
+        val extras = listOfNotNull(ammo?.takeIf {
+            it != weapon && (bot.equipment.computeAmountForId(it) == 0 || it in bot.inventory)
+        }) +
                 (requiredSlayerGear + requiredCampGear).filter { (slot, id) -> bot.equipment[slot]?.id != id }.values +
                 listOfNotNull(1540.takeIf { shield })
         val needsLight = (moleTrip && !GiantMoleTrip.carried(bot)) ||
             (darkCaveTrip && !GiantMoleTrip.lightCarried(bot))
-        if (upgrade == null && (weapon == null || bot.equipment.weapon?.id == weapon) &&
+        if (upgrade == null && (weapon == null || bot.equipment.weapon?.id == weapon && !carriedThrown) &&
             extras.isEmpty() && !needsLight && !unarmedTraining) return true
         if (!handler.widgets.clickCloseInterface()) return false
         val selectedWeapon = if (upgrade == null) weapon else BotWeaponPoison.apply(bot, upgrade, ::canTreat).also {
@@ -1441,7 +1445,9 @@ open class NpcCombatScript(bot: Bot,
         }
         if (unarmedTraining && (!handler.equipment.unequip(Equipment.SHIELD) ||
                 !handler.equipment.unequip(Equipment.WEAPON))) return false
-        val wield = listOfNotNull(selectedWeapon?.takeIf { bot.equipment.weapon?.id != it }) + extras
+        val wield = listOfNotNull(selectedWeapon?.takeIf {
+            bot.equipment.weapon?.id != it || thrown && it in bot.inventory
+        }) + extras
         for (id in wield) {
             if (!handler.equipment.equip(id)) {
                 if (id == selectedWeapon) bot.preferences.addWantedItem(id, if (thrown) 1000 else 3)
@@ -1997,7 +2003,24 @@ open class NpcCombatScript(bot: Bot,
         }
     }
 
+    /**
+     * Puts on the loadout's ammunition, or its thrown weapon, from the pack once the worn stack has run out, rather than
+     * going to the bank to wield it. Ammunition taken at the bank goes in the pack while some is worn, and so does
+     * ammunition picked up in the camp. Unlike the fallback below, only the loadout's own rounds, so it holds on slayer
+     * tasks and boss trips too.
+     */
+    private suspend fun wieldCarriedRounds() {
+        val selected = loadout ?: return
+        val rounds = selected.rangedAmmunition ?: return
+        val weapon = selected.gear[Equipment.WEAPON] ?: return
+        if (rounds !in bot.inventory) return
+        val spent = if (rounds == weapon) bot.equipment.weapon == null
+            else bot.equipment.weapon?.id == weapon && bot.equipment.computeAmountForId(rounds) == 0
+        if (spent && handler.equipment.equip(rounds)) combatConfigured = false
+    }
+
     override suspend fun beforeZoneWork(): Boolean {
+        if (!forceBanking && purpose == BotGearPurpose.RANGED) wieldCarriedRounds()
         if (!forceBanking && encounterTask == null && bossTarget == null && !ownedCombatSuppliesOnly) {
             val selected = loadout
             val equipped = bot.equipment.weapon?.id
