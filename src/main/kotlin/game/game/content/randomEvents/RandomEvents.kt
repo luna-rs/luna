@@ -150,7 +150,7 @@ object RandomEvents {
      * Banks and the Wilderness are eligible for players and persistent bots. Temporary bots are excluded.
      * Instanced maps and the Fight Pit also need to preserve their runs and return positions.
      */
-    fun allowed(player: Player): Boolean = !player.isEventBot && (player !is Bot || !player.isTemporary) &&
+    fun allowed(player: Player): Boolean = !player.isEventBot && (player !is Bot || !player.isTemporary && !player.isRuneRunning) &&
         player.state == EntityState.ACTIVE && player.isAlive &&
         areaAllowed(player.position) && !CastleWarsGame.inArena(player.position) &&
         !CastleWarsGame.inWaitingRoom(player.position) && player.dynamicMap == null &&

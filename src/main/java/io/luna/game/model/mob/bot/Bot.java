@@ -14,8 +14,10 @@ import game.bot.scripts.EatFoodReflexScript;
 import game.bot.scripts.LootItemReflexScript;
 import game.bot.scripts.PoisonReflexScript;
 import game.bot.scripts.PullChristmasCrackerBotScript;
+import game.bot.scripts.PlayerRuneRunnerBotScript;
 import game.bot.scripts.RandomEventReflexScript;
 import game.bot.scripts.RuneRunnerBotScript;
+import game.bot.scripts.RuneRunningWaitBotScript;
 import io.luna.Luna;
 import io.luna.LunaContext;
 import io.luna.game.model.EntityState;
@@ -1010,6 +1012,15 @@ public final class Bot extends Player {
      */
     public BotScriptStack getScriptStack() {
         return scriptStack;
+    }
+
+    /**
+     * @return Whether this bot has an active or paused rune-running job or request.
+     */
+    public boolean isRuneRunning() {
+        return scriptStack.containsActive(RuneRunnerBotScript.class) ||
+                scriptStack.containsActive(PlayerRuneRunnerBotScript.class) ||
+                scriptStack.containsActive(RuneRunningWaitBotScript.class);
     }
 
     /**
