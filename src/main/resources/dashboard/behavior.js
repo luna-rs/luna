@@ -1,4 +1,4 @@
-import {label, lineList, meterList, setText, textList} from './dom.js';
+import {label, lineList, setText, textList} from './dom.js';
 import {clock, duration, number} from './format.js';
 import {ItemIcon} from './icons.js';
 import {markAs} from './marks.js';
@@ -153,54 +153,26 @@ function upgradeNote({name, satisfying, fallback}) {
 }
 
 /**
- * What the bot remembers and feels.
- */
-export class MindPanel {
-
-  #emotions;
-
-  #memory;
-
-  constructor(elements) {
-    this.#emotions = meterList(elements.getElementById('emotions'));
-    this.#memory = lineList(elements.getElementById('memory'));
-  }
-
-  show({mind: {emotions, memory}}) {
-    this.#emotions.show(Object.entries(emotions).map(([name, score]) =>
-        ({name: label(name), value: score, maximum: 1, text: score.toFixed(2)})));
-    this.#memory.show(memory);
-  }
-}
-
-/**
  * How the bot sent a message, by the message's channel.
  */
 const CHANNELS = {CHAT: 'Public', PM: 'Private', GENERIC: 'Notice'};
 
 /**
- * What the bot did and said lately, with the newest first.
+ * What the bot said lately, with the newest first.
  */
-export class RecentPanel {
-
-  #log;
+export class ChatPanel {
 
   #chat;
 
   constructor(elements) {
-    const key = line => `${line.time} ${line.text}`;
-    const time = line => clock(line.time);
-    const text = line => line.text;
-    this.#log = textList(elements.getElementById('log'), key, {time, text});
-    this.#chat = textList(elements.getElementById('chat'), key, {
-      time,
+    this.#chat = textList(elements.getElementById('chat'), message => `${message.time} ${message.text}`, {
+      time: message => clock(message.time),
       channel: ({channel, recipient}) => `${CHANNELS[channel]}${recipient === undefined ? '' : ` to ${recipient}`}`,
-      text,
+      text: message => message.text,
     });
   }
 
-  show({recent: {log, chat}}) {
-    this.#log.show(log.toReversed());
+  show({recent: {chat}}) {
     this.#chat.show(chat.toReversed());
   }
 }

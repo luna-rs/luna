@@ -1,8 +1,10 @@
-import {DoingPanel, GoalsPanel, MindPanel, RecentPanel, WantsPanel} from './behavior.js';
+import {ChatPanel, DoingPanel, GoalsPanel, WantsPanel} from './behavior.js';
 import {keepPlace, label, setText, textList} from './dom.js';
 import {clock} from './format.js';
 import {loadIcons} from './icons.js';
 import {ItemsPanel} from './items.js';
+import {JournalPanel} from './journal.js';
+import {LogPanel} from './log.js';
 import {PlacePanel} from './place.js';
 import {StatsPanel} from './stats.js';
 import {UpdateStatus} from './status.js';
@@ -101,7 +103,8 @@ class BotView {
     elements.getElementById('bot-username').textContent = username;
     this.#facts = textList(elements.getElementById('bot-facts'), fact => fact.name,
         {name: fact => fact.name, value: fact => fact.value});
-    this.#panels = [DoingPanel, GoalsPanel, WantsPanel, ItemsPanel, PlacePanel, StatsPanel, MindPanel, RecentPanel]
+    this.#panels = [DoingPanel, GoalsPanel, WantsPanel, ItemsPanel, PlacePanel, StatsPanel,
+      LogPanel, ChatPanel, JournalPanel]
         .map(Panel => new Panel(elements));
     this.#content = elements.getElementById('bot-panels');
     this.#tip = new HintTip(this.#content, elements.getElementById('slot-tip'));

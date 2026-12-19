@@ -8,6 +8,10 @@ import io.luna.game.model.mob.Skill;
 import io.luna.game.model.mob.bot.BotLogManager;
 import io.luna.game.model.mob.bot.brain.BotActivity;
 import io.luna.game.model.mob.bot.memory.BotGoalsMemory;
+import io.luna.game.model.mob.bot.memory.BotOutlookMemory;
+import io.luna.game.model.mob.bot.memory.BotPeopleMemory;
+import io.luna.game.model.mob.bot.memory.BotPlacesMemory;
+import io.luna.game.model.mob.bot.memory.BotSelfMemory;
 import io.luna.net.dashboard.DashboardFixture.Answer;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.http.HttpMethod;
@@ -267,6 +271,10 @@ final class DashboardHttpTest {
                 "/route.js", EdgeType.values(),
                 "/items.js", BankEntryKind.values(),
                 "/behavior.js", Stream.of(BotGoalsMemory.Kind.values(), BotLogManager.CommunicationType.values())
+                        .flatMap(Arrays::stream).toArray(Enum<?>[]::new),
+                "/journal.js", Stream.of(BotOutlookMemory.Event.values(), BotOutlookMemory.Run.values(),
+                        BotPeopleMemory.Event.values(), BotPlacesMemory.Resource.values(),
+                        BotSelfMemory.Moment.values(), BotSelfMemory.Count.values())
                         .flatMap(Arrays::stream).toArray(Enum<?>[]::new));
         namesByPage.forEach((path, names) -> {
             String page = dashboard.connect().get(path).body();

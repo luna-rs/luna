@@ -39,8 +39,27 @@ class BotDetailJsonTest {
             ImmutableList.of(ToolUpgradeSnapshot(1275, "Rune pickaxe", ImmutableList.of("Rune pickaxe"), null, time)),
             ImmutableList.of(StockTargetSnapshot(314, "Feather", 50, 500, time, "Fishing"))),
         goals = BotGoalsSnapshot(AmbitionSnapshot("BUILD", null, null, null), AimSnapshot("Mining", 12, 15, "iron", 0.31)),
-        mind = BotMindSnapshot(ImmutableList.of("Aim: 15 Mining (iron)"), ImmutableMap.of("HAPPY", 0.4)),
-        recent = BotRecentSnapshot(ImmutableList.of(LogLineSnapshot(time, "Pushed {a.b}.")),
+        mind = BotMindSnapshot(
+            memory = ImmutableList.of("Aim: 15 Mining (iron)"),
+            emotions = ImmutableMap.of("HAPPY", 0.4),
+            diary = ImmutableList.of(
+                DiarySessionSnapshot("TRAINING_SKILLS", "Mining", time, 42, 5_200, 2, 1_200, 0, 0, 0.53),
+                DiarySessionSnapshot("FOOD_BULK", null, time, 3, 0, 0, -2_200, 0, 1, -0.4)),
+            outlook = OutlookSnapshot(ImmutableMap.of("HAPPY", 0.31), "GOOD",
+                ImmutableList.of(OutlookEventSnapshot("REACHED_GOAL", time))),
+            people = ImmutableList.of(
+                PersonSnapshot("bob", 0.25, 0.25, false, 0.0, "KILLED_ME", 10_800_000),
+                PersonSnapshot("<b>", 0.5, 0.0, false, 0.0, null, null)),
+            peopleKnown = 24,
+            monsters = ImmutableList.of(MonsterSnapshot("Giant rat", 6, 2, null, 14, 1, 0.4)),
+            monstersKnown = 1,
+            places = ImmutableList.of(PlaceSnapshot("VARROCK_SW_MINE", 0.34, 0.0, false, ImmutableMap.of("ROCKS", 0.5))),
+            placesKnown = 1,
+            self = SelfSnapshot(ImmutableMap.of("GOOD_DROPS", 1L), null,
+                ImmutableList.of(MomentSnapshot("FIRST_CHEATED", time, null, null, null, null)),
+                MomentSnapshot("DROP", time, "Guard", 1333, "Rune scimitar", 25_000)),
+            hours = null),
+        recent = BotRecentSnapshot(ImmutableList.of(LogLineSnapshot(412, time, "Pushed {a.b}.")),
             ImmutableList.of(ChatMessageSnapshot(time, "CHAT", "it's <b>", null)),
             ImmutableList.of(AcquisitionSnapshot(time, 1333, "Rune scimitar", 1, "TRADE partner=bob"))))
 
@@ -87,10 +106,32 @@ class BotDetailJsonTest {
                 "skill": "Fishing"}]}""", json["wants"])
         expect("""{"ambition": {"kind": "BUILD"},
             "aim": {"skill": "Mining", "level": 12, "target": 15, "reason": "iron", "progress": 0.31}}""", json["goals"])
-        expect("""{"memory": ["Aim: 15 Mining (iron)"], "emotions": {"HAPPY": 0.4}}""", json["mind"])
-        expect("""{"log": [{"time": 1797612479645, "text": "Pushed {a.b}."}],
+        expect("""{"log": [{"id": 412, "time": 1797612479645, "text": "Pushed {a.b}."}],
             "chat": [{"time": 1797612479645, "channel": "CHAT", "text": "it's <b>"}],
             "acquisitions": [{"time": 1797612479645, "id": 1333, "name": "Rune scimitar", "amount": 1,
                 "source": "TRADE partner=bob"}]}""", json["recent"])
     }
+
+    @Test fun mindLeavesOutWhatTheBotDoesNotKnow() = expect("""{
+        "memory": ["Aim: 15 Mining (iron)"], "emotions": {"HAPPY": 0.4},
+        "diary": [
+            {"activity": "TRAINING_SKILLS", "skill": "Mining", "ended": 1797612479645, "minutes": 42,
+                "experience": 5200, "levels": 2, "coins": 1200, "kills": 0, "deaths": 0, "went": 0.53},
+            {"activity": "FOOD_BULK", "ended": 1797612479645, "minutes": 3, "experience": 0, "levels": 0,
+                "coins": -2200, "kills": 0, "deaths": 1, "went": -0.4}],
+        "outlook": {"leans": {"HAPPY": 0.31}, "run": "GOOD",
+            "events": [{"event": "REACHED_GOAL", "time": 1797612479645}]},
+        "people": [
+            {"name": "bob", "feeling": 0.25, "grudge": 0.25, "deep": false, "liking": 0.0, "last": "KILLED_ME",
+                "playedSinceMillis": 10800000},
+            {"name": "<b>", "feeling": 0.5, "grudge": 0.0, "deep": false, "liking": 0.0}],
+        "peopleKnown": 24,
+        "monsters": [{"name": "Giant rat", "level": 6, "biggestHit": 2, "kills": 14, "deaths": 1, "respect": 0.4}],
+        "monstersKnown": 1,
+        "places": [{"name": "VARROCK_SW_MINE", "familiarity": 0.34, "danger": 0.0, "avoided": false,
+            "crowding": {"ROCKS": 0.5}}],
+        "placesKnown": 1,
+        "self": {"counts": {"GOOD_DROPS": 1}, "moments": [{"kind": "FIRST_CHEATED", "time": 1797612479645}],
+            "bestDrop": {"kind": "DROP", "time": 1797612479645, "name": "Guard", "id": 1333, "item": "Rune scimitar",
+                "size": 25000}}}""", json()["mind"])
 }

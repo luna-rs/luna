@@ -10,7 +10,13 @@ import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
+import io.luna.game.model.mob.bot.memory.BotDiaryMemory
 import io.luna.game.model.mob.bot.memory.BotGoalsMemory
+import io.luna.game.model.mob.bot.memory.BotKnowHowMemory
+import io.luna.game.model.mob.bot.memory.BotOutlookMemory
+import io.luna.game.model.mob.bot.memory.BotPeopleMemory
+import io.luna.game.model.mob.bot.memory.BotPlacesMemory
+import io.luna.game.model.mob.bot.memory.BotSelfMemory
 import java.time.Instant
 
 /**
@@ -253,27 +259,293 @@ data class AmbitionSnapshot(val kind: String, val skill: String?, val level: Int
 data class AimSnapshot(val skill: String, val level: Int, val target: Int, val reason: String?, val progress: Double)
 
 /**
- * What one bot remembers and feels.
+ * What one bot remembers and feels. The lists hold at most as much as the dashboard shows, and the numbers are rounded
+ * like those of the developer item.
  *
  * @property memory The lines that the developer item shows under "View memory", without the last one. That one is the
- * mood, which is in [emotions].
+ * mood, which is in [emotions]. `null` in the live stream, see [BotDetailSnapshot.forStream].
  * @property emotions How likely the bot is to feel each emotion, by its name. 0.0 or less is never and 1.0 or more
  * always.
+ * @property diary The finished sessions, oldest first. The one the bot is in is the [BotDoingSnapshot.activity].
+ * @property outlook How things have been going lately.
+ * @property people Who the bot knows, starting with the one it feels most about.
+ * @property peopleKnown How many people it knows, also those that [people] has no room for.
+ * @property monsters The monsters it has fought, starting with those that killed it most often.
+ * @property monstersKnown How many kinds of monsters it knows.
+ * @property places The places it knows, starting with the one it remembers best.
+ * @property placesKnown How many places it knows.
+ * @property self What it knows of its own past.
+ * @property hours When it usually plays, or `null` while it has no hours.
  * @author cbartram
  */
-data class BotMindSnapshot(val memory: List<String>, val emotions: Map<String, Double>) {
+data class BotMindSnapshot(val memory: List<String>?,
+                           val emotions: Map<String, Double>,
+                           val diary: List<DiarySessionSnapshot>,
+                           val outlook: OutlookSnapshot,
+                           val people: List<PersonSnapshot>,
+                           val peopleKnown: Int,
+                           val monsters: List<MonsterSnapshot>,
+                           val monstersKnown: Int,
+                           val places: List<PlaceSnapshot>,
+                           val placesKnown: Int,
+                           val self: SelfSnapshot,
+                           val hours: HoursSnapshot?) {
     companion object {
+
+        /**
+         * The most sessions in a snapshot, which is as many as the most intelligent bot remembers.
+         */
+        const val MOST_SESSIONS = 32
+
+        /**
+         * The most people in a snapshot.
+         */
+        const val MOST_PEOPLE = 20
+
+        /**
+         * The most kinds of monsters in a snapshot.
+         */
+        const val MOST_MONSTERS = 20
+
+        /**
+         * The most places in a snapshot.
+         */
+        const val MOST_PLACES = 12
 
         /**
          * Copies the mind of [bot]. Game thread only.
          */
         fun of(bot: Bot): BotMindSnapshot {
+            val memory = bot.memory
             val emotions = ImmutableMap.builder<String, Double>()
             EmotionType.entries.forEach { emotions.put(it.name, bot.emotions.score(it)) }
-            return BotMindSnapshot(ImmutableList.copyOf(bot.memory.describe()), emotions.build())
+            val people = memory.people.known()
+            val monsters = memory.knowHow.monsters()
+            val places = memory.places.known()
+            return BotMindSnapshot(
+                memory = ImmutableList.copyOf(memory.describe()),
+                emotions = emotions.build(),
+                diary = ImmutableList.copyOf(memory.diary.sessions().takeLast(MOST_SESSIONS).map {
+                    DiarySessionSnapshot.of(it)
+                }),
+                outlook = OutlookSnapshot.of(memory.outlook),
+                people = ImmutableList.copyOf(people.take(MOST_PEOPLE).map { PersonSnapshot.of(it) }),
+                peopleKnown = people.size,
+                monsters = ImmutableList.copyOf(monsters.sortedByDescending { it.deaths }.take(MOST_MONSTERS).map {
+                    MonsterSnapshot.of(it, memory.knowHow.respect(it.kind))
+                }),
+                monstersKnown = monsters.size,
+                places = ImmutableList.copyOf(places.take(MOST_PLACES).map { PlaceSnapshot.of(it) }),
+                placesKnown = places.size,
+                self = SelfSnapshot.of(memory.self),
+                hours = memory.hours.hours()?.let {
+                    HoursSnapshot(it.from, it.until, it.weekendFrom, it.weekendUntil)
+                })
         }
     }
 }
+
+/**
+ * One finished session in a bot's diary.
+ *
+ * @property activity What the bot chose to do. Most are a `BotActivity`, but errands such as `FOOD_BULK` have sessions
+ * of their own.
+ * @property skill The skill it was about, or `null` when it was about none.
+ * @property ended When it ended.
+ * @property minutes How many minutes the bot spent online in it.
+ * @property experience The experience it gained in all skills together.
+ * @property levels The levels it gained in all skills together.
+ * @property coins How much its wealth changed.
+ * @property kills The players it killed.
+ * @property deaths The times it died.
+ * @property went How it went for the bot, from -1.0 to 1.0.
+ * @author cbartram
+ */
+data class DiarySessionSnapshot(val activity: String,
+                                val skill: String?,
+                                val ended: Instant,
+                                val minutes: Int,
+                                val experience: Long,
+                                val levels: Int,
+                                val coins: Long,
+                                val kills: Int,
+                                val deaths: Int,
+                                val went: Double) {
+    companion object {
+        internal fun of(session: BotDiaryMemory.Finished) = DiarySessionSnapshot(session.activity,
+            skillName(session.skill), Instant.ofEpochMilli(session.endedReal), session.minutes, session.experience,
+            session.levels, session.coins, session.kills, session.deaths, rounded(session.went))
+    }
+}
+
+/**
+ * How things have been going for a bot, which is the part of its emotions that lasts about a day.
+ *
+ * @property leans How far each emotion leans, by its name, from -1.0 (far less of it than usual) to 1.0 (far more). The
+ * scores in [BotMindSnapshot.emotions] already include it.
+ * @property run `BAD`, `FAIR` or `GOOD`.
+ * @property events What happened to it in the last two days that it can still name, oldest first.
+ * @author cbartram
+ */
+data class OutlookSnapshot(val leans: Map<String, Double>, val run: String, val events: List<OutlookEventSnapshot>) {
+    companion object {
+        internal fun of(outlook: BotOutlookMemory): OutlookSnapshot {
+            val leans = ImmutableMap.builder<String, Double>()
+            EmotionType.entries.forEach { leans.put(it.name, rounded(outlook.of(it))) }
+            return OutlookSnapshot(leans.build(), outlook.run().name, ImmutableList.copyOf(outlook.lately().map {
+                OutlookEventSnapshot(it.what.name, Instant.ofEpochMilli(it.atReal))
+            }))
+        }
+    }
+}
+
+/**
+ * Something that happened to a bot and stays with it.
+ *
+ * @property event A `BotOutlookMemory.Event`.
+ * @author cbartram
+ */
+data class OutlookEventSnapshot(val event: String, val time: Instant)
+
+/**
+ * How a bot feels about one person, who can be a bot or a real player.
+ *
+ * @property name Their username.
+ * @property feeling From 0.0 (strong dislike) over 0.5 (neutral) to 1.0 (strong approval).
+ * @property grudge The grudge it bears them, from 0.0 to 1.0.
+ * @property deep Whether that grudge lasts for months instead of a week.
+ * @property liking How much it likes them, from 0.0 to 1.0.
+ * @property last The last thing that happened between them, as a `BotPeopleMemory.Event`, or `null`.
+ * @property playedSinceMillis How much time **the bot has spent online** since then, or `null` without a [last] event.
+ * This clock stands still while the bot is logged out.
+ * @author cbartram
+ */
+data class PersonSnapshot(val name: String,
+                          val feeling: Double,
+                          val grudge: Double,
+                          val deep: Boolean,
+                          val liking: Double,
+                          val last: String?,
+                          val playedSinceMillis: Long?) {
+    companion object {
+        internal fun of(person: BotPeopleMemory.Known) = PersonSnapshot(person.name, rounded(person.feeling),
+            rounded(person.grudge), person.deep, rounded(person.liking), person.last?.name,
+            person.sinceLast.takeIf { it >= 0 })
+    }
+}
+
+/**
+ * What a bot knows about one kind of monster.
+ *
+ * @property level Its combat level.
+ * @property biggestHit The biggest hit one has dealt the bot, or 0 if none has hurt it.
+ * @property style How it usually attacks, `MELEE`, `MAGIC` or `RANGED`, or `null` while the bot cannot tell.
+ * @property kills How many the bot has killed.
+ * @property deaths How many times one has killed the bot.
+ * @property respect How wary the bot is of it since it died to one, from 0.0 to 1.0.
+ * @author cbartram
+ */
+data class MonsterSnapshot(val name: String,
+                           val level: Int,
+                           val biggestHit: Int,
+                           val style: String?,
+                           val kills: Int,
+                           val deaths: Int,
+                           val respect: Double) {
+    companion object {
+        internal fun of(seen: BotKnowHowMemory.Seen, respect: Double) = MonsterSnapshot(seen.kind.name, seen.kind.level,
+            seen.biggestHit, seen.style?.name, seen.kills, seen.deaths, rounded(respect))
+    }
+}
+
+/**
+ * What a bot remembers of one place.
+ *
+ * @property name The name of the zone or subzone.
+ * @property familiarity How well it knows the place, from 0.0 to 1.0.
+ * @property danger How dangerous it finds the place, from 0.0 to 1.0.
+ * @property avoided Whether it stays away because of that.
+ * @property crowding How crowded it last found each `BotPlacesMemory.Resource` there, from 0.0 to 1.0. One that it did
+ * not find crowded lately is left out.
+ * @author cbartram
+ */
+data class PlaceSnapshot(val name: String,
+                         val familiarity: Double,
+                         val danger: Double,
+                         val avoided: Boolean,
+                         val crowding: Map<String, Double>) {
+    companion object {
+        internal fun of(place: BotPlacesMemory.Known): PlaceSnapshot {
+            val crowding = ImmutableMap.builder<String, Double>()
+            place.crowding.forEach { (resource, crowded) -> crowding.put(resource.name, rounded(crowded)) }
+            return PlaceSnapshot(place.name, rounded(place.familiarity), rounded(place.danger), place.avoided,
+                crowding.build())
+        }
+    }
+}
+
+/**
+ * What a bot knows of its own past.
+ *
+ * @property counts Its lifetime counts, by the name of the `BotSelfMemory.Count`. One that is 0 is left out.
+ * @property richest The most it has been seen to be worth, or `null` before anybody looked.
+ * @property moments The moments it would tell somebody about, oldest first.
+ * @property bestDrop Its best drop ever, which can have left the [moments], or `null` when it never had one.
+ * @author cbartram
+ */
+data class SelfSnapshot(val counts: Map<String, Long>,
+                        val richest: Long?,
+                        val moments: List<MomentSnapshot>,
+                        val bestDrop: MomentSnapshot?) {
+    companion object {
+        internal fun of(self: BotSelfMemory): SelfSnapshot {
+            val counts = ImmutableMap.builder<String, Long>()
+            BotSelfMemory.Count.entries.forEach { count ->
+                self.count(count).takeIf { it > 0 }?.let { counts.put(count.name, it) }
+            }
+            return SelfSnapshot(counts.build(), self.richest().takeIf { it > 0 },
+                ImmutableList.copyOf(self.moments().map { MomentSnapshot.of(it) }),
+                self.best(BotSelfMemory.Moment.DROP)?.let { MomentSnapshot.of(it) })
+        }
+    }
+}
+
+/**
+ * One moment a bot remembers.
+ *
+ * @property kind A `BotSelfMemory.Moment`.
+ * @property name The player or monster it was about, or `null`.
+ * @property id The item of a drop, otherwise `null`.
+ * @property item The name of that item.
+ * @property size What a drop was worth, or the round number that was reached, or `null`.
+ * @author cbartram
+ */
+data class MomentSnapshot(val kind: String,
+                          val time: Instant,
+                          val name: String?,
+                          val id: Int?,
+                          val item: String?,
+                          val size: Long?) {
+    companion object {
+        internal fun of(moment: BotSelfMemory.Milestone): MomentSnapshot {
+            val id = moment.item.takeIf { it > 0 }
+            return MomentSnapshot(moment.what.name, Instant.ofEpochMilli(moment.atReal), moment.name, id,
+                id?.let { savedItemName(it) }, moment.size.takeIf { it > 0 })
+        }
+    }
+}
+
+/**
+ * When a bot usually plays, in minutes after midnight in the server's time zone. A time can be below 0 or above 1440,
+ * which is on the day before or after.
+ *
+ * @property from When it starts on a weekday.
+ * @property until When it stops on a night from Sunday to Thursday.
+ * @property weekendFrom When it starts on a Saturday or a Sunday.
+ * @property weekendUntil When it stops on a Friday or a Saturday night.
+ * @author cbartram
+ */
+data class HoursSnapshot(val from: Int, val until: Int, val weekendFrom: Int, val weekendUntil: Int)
 
 /**
  * What one bot did lately. Every list starts with the oldest.
@@ -292,7 +564,9 @@ data class BotRecentSnapshot(val log: List<LogLineSnapshot>,
          * Copies what [bot] did lately. Game thread only.
          */
         fun of(bot: Bot) = BotRecentSnapshot(
-            log = ImmutableList.copyOf(bot.logManager.recentEntries().map { LogLineSnapshot(it.timestamp, it.text) }),
+            log = ImmutableList.copyOf(bot.logManager.recentEntries().map {
+                LogLineSnapshot(it.id, it.timestamp, it.text)
+            }),
             chat = ImmutableList.copyOf(bot.logManager.recentMessages().map {
                 ChatMessageSnapshot(it.timestamp, it.type.name, it.text, it.recipient)
             }),
@@ -305,9 +579,11 @@ data class BotRecentSnapshot(val log: List<LogLineSnapshot>,
 /**
  * One line of a bot's decision log.
  *
+ * @property id The line's number, which goes up by one with every line the bot logs. It starts again at 1 when the bot
+ * logs in, and lines that are missing between two numbers were dropped before anybody read them.
  * @author cbartram
  */
-data class LogLineSnapshot(val time: Instant, val text: String)
+data class LogLineSnapshot(val id: Long, val time: Instant, val text: String)
 
 /**
  * One message a bot sent.
@@ -342,3 +618,14 @@ internal fun totalLevel(bot: Bot): Int = bot.skills.sumOf { it.staticLevel }
 private fun skillName(skill: Int): String? = Skill.NAMES.getOrNull(skill)
 
 private fun itemName(id: Int): String = ItemDefinition.ALL.retrieve(id).name
+
+/**
+ * The name of an item from a bot's save, which can be older than the item definitions.
+ */
+private fun savedItemName(id: Int): String =
+    if (ItemDefinition.isIdValid(id)) ItemDefinition.ALL.get(id).map { it.name }.orElse("Item $id") else "Item $id"
+
+/**
+ * Rounds to three decimals, as the lines of `BotMemory.describe()` do.
+ */
+private fun rounded(value: Double): Double = Math.round(value * 1_000.0) / 1_000.0

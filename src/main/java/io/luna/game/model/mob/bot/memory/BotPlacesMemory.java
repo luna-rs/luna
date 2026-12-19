@@ -5,7 +5,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -133,6 +135,20 @@ public final class BotPlacesMemory implements BotMemoryPart {
         private Place(String name) {
             this.name = name;
         }
+    }
+
+    /**
+     * What the bot remembers of one place now.
+     *
+     * @param name The zone's name.
+     * @param familiarity How well it knows the place, from {@code 0.0} to {@code 1.0}.
+     * @param danger How dangerous it finds the place, from {@code 0.0} to {@code 1.0}.
+     * @param avoided Whether it stays away because of that.
+     * @param crowding How crowded it last found each resource there, from {@code 0.0} to {@code 1.0}. A resource that
+     * was not crowded, or so long ago that it is forgotten, is left out.
+     */
+    public record Known(String name, double familiarity, double danger, boolean avoided,
+                        Map<Resource, Double> crowding) {
     }
 
     /**
@@ -296,6 +312,32 @@ public final class BotPlacesMemory implements BotMemoryPart {
         double crowding = resource == null ? 0.0 : crowding(place, resource, memory.realTime());
         double preference = (1.0 + familiarity(place, now)) * (1.0 - danger(place, now)) * (1.0 - crowding);
         return Math.max(LEAST_PREFERENCE, preference);
+    }
+
+    /**
+     * Copies what the bot remembers of every place. Game thread only.
+     *
+     * @return An immutable list of them all, starting with the one it remembers best, of any kind.
+     */
+    public List<Known> known() {
+        long now = memory.now();
+        long realTime = memory.realTime();
+        return places.values().stream()
+                .sorted(Comparator.comparingDouble((Place place) -> weight(place, now, realTime)).reversed())
+                .map(place -> {
+                    Map<Resource, Double> crowding = new EnumMap<>(Resource.class);
+                    for (Resource resource : RESOURCES) {
+                        double crowded = crowding(place, resource, realTime);
+                        if (crowded >= FORGOTTEN) {
+                            crowding.put(resource, crowded);
+                        }
+                    }
+                    double familiarity = familiarity(place, now);
+                    double danger = danger(place, now);
+                    return new Known(place.name, familiarity >= FORGOTTEN ? familiarity : 0.0,
+                            danger >= FORGOTTEN ? danger : 0.0, dangerous(place, now),
+                            Collections.unmodifiableMap(crowding));
+                }).toList();
     }
 
     /**

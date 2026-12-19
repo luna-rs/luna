@@ -43,6 +43,21 @@ export function duration(millis) {
 }
 
 /**
+ * Writes how long ago something was by its largest unit: 2 h ago.
+ */
+export function ago(millis) {
+  const minutes = Math.max(0, Math.floor(millis / 60_000));
+  if (minutes === 0) {
+    return 'just now';
+  }
+  if (minutes < 60) {
+    return `${minutes} m ago`;
+  }
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
+}
+
+/**
  * Writes the time of day of a moment in epoch milliseconds.
  */
 export function clock(time) {

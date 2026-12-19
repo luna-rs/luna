@@ -177,6 +177,15 @@ public final class BotOutlookMemory implements BotMemoryPart {
     }
 
     /**
+     * A notable event the bot can still name.
+     *
+     * @param what The event.
+     * @param atReal When it happened, in real time.
+     */
+    public record Recent(Event what, long atReal) {
+    }
+
+    /**
      * The real time over which a lean halves.
      */
     public static final long HALF_LIFE = hours(24);
@@ -398,6 +407,17 @@ public final class BotOutlookMemory implements BotMemoryPart {
             }
         }
         return null;
+    }
+
+    /**
+     * Copies the notable events. Game thread only.
+     *
+     * @return An immutable list of the events that the bot can still name, oldest first.
+     */
+    public List<Recent> lately() {
+        long realTime = memory.realTime();
+        return marks.stream().filter(mark -> realTime - mark.atReal <= KEPT)
+                .map(mark -> new Recent(mark.what, mark.atReal)).toList();
     }
 
     @Override

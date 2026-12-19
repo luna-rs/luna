@@ -465,6 +465,20 @@ final class BotRoutesTest {
     }
 
     @Test
+    void onlyTheRouteHasTheLinesOfTheMemory() {
+        dashboard.bringOnline("worker");
+        Stream stream = open("/api/stream?watch=worker");
+        ticks(FLEET_TICKS * 2);
+
+        var streamed = stream.events().stream().filter(event -> event.name.equals("bot")).toList().getLast().data;
+        var answer = ask("/api/bots/worker").json();
+
+        assertFalse(streamed.getAsJsonObject("mind").has("memory"));
+        assertTrue(streamed.getAsJsonObject("mind").has("diary"));
+        assertFalse(answer.getAsJsonObject("mind").getAsJsonArray("memory").isEmpty());
+    }
+
+    @Test
     void streamsOfOneBotShareEachBuild() {
         dashboard.bringOnline("worker");
         dashboard.bringOnline("idle");

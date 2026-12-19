@@ -18,7 +18,13 @@ import io.luna.game.model.mob.bot.BotLogManager.CommunicationType
 import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
 import io.luna.game.model.mob.bot.memory.BotDiaryMemory.Standing
 import io.luna.game.model.mob.bot.memory.BotGoalsMemory
+import io.luna.game.model.mob.bot.memory.BotHoursMemory.Hours
+import io.luna.game.model.mob.bot.memory.BotKnowHowMemory.Kind
+import io.luna.game.model.mob.bot.memory.BotOutlookMemory
+import io.luna.game.model.mob.bot.memory.BotPeopleMemory
+import io.luna.game.model.mob.bot.memory.BotPlacesMemory
 import io.luna.game.model.mob.bot.memory.BotSupplyMemory.Stock
+import io.luna.game.model.mob.combat.damage.CombatDamageType
 import io.luna.util.logging.LoggingSettings.FileOutputType
 import kotlinx.coroutines.Job
 import org.apache.logging.log4j.Level
@@ -39,7 +45,8 @@ import java.time.Instant
  */
 class BotBehaviorSnapshotTest {
     companion object {
-        private const val HALF_HOUR = 30 * 60_000L
+        private const val MINUTE = 60_000L
+        private const val HALF_HOUR = 30 * MINUTE
         private const val LOGS = 1511
         private const val COAL = 453
         private const val FEATHER = 314
@@ -237,8 +244,162 @@ class BotBehaviorSnapshotTest {
         val mind = BotMindSnapshot.of(bot)
 
         assertEquals(bot.memory.describe(), mind.memory)
-        assertTrue(mind.memory.any { it.startsWith("Now: ") } && mind.memory.any { it.startsWith("Aim: 45 Mining") })
+        val lines = mind.memory!!
+        assertTrue(lines.any { it.startsWith("Now: ") } && lines.any { it.startsWith("Aim: 45 Mining") })
         assertEquals(EmotionType.entries.associate { it.name to bot.emotions.score(it) }, mind.emotions)
+    }
+
+    @Test fun botThatRemembersNothingHasEmptyParts() {
+        val mind = BotMindSnapshot.of(bot)
+
+        assertEquals(emptyList<DiarySessionSnapshot>(), mind.diary)
+        assertEquals(OutlookSnapshot(EmotionType.entries.associate { it.name to 0.0 }, "FAIR", emptyList()), mind.outlook)
+        assertEquals(emptyList<PersonSnapshot>() to 0, mind.people to mind.peopleKnown)
+        assertEquals(emptyList<MonsterSnapshot>() to 0, mind.monsters to mind.monstersKnown)
+        assertEquals(emptyList<PlaceSnapshot>() to 0, mind.places to mind.placesKnown)
+        assertEquals(SelfSnapshot(emptyMap(), null, emptyList(), null), mind.self)
+        assertNull(mind.hours)
+    }
+
+    @Test fun diaryTellsWhatEachSessionChanged() {
+        bot.memory.diary.begin("TRAINING_SKILLS", Standing(1_000, 50, 10_000))
+        bot.memory.diary.training(Skill.MINING)
+        fixture.online += 42 * MINUTE
+        bot.memory.diary.end(Standing(6_200, 52, 11_200))
+        bot.memory.diary.begin("FOOD_BULK", Standing(6_200, 52, 11_200))
+        fixture.online += 3 * MINUTE
+        bot.memory.diary.end(Standing(6_200, 52, 9_000))
+
+        val (first, second) = BotMindSnapshot.of(bot).diary
+
+        val remembered = bot.memory.diary.sessions()
+        assertEquals(DiarySessionSnapshot("TRAINING_SKILLS", "Mining", Instant.ofEpochMilli(remembered[0].endedReal), 42,
+            5_200, 2, 1_200, 0, 0, first.went), first)
+        assertEquals(DiarySessionSnapshot("FOOD_BULK", null, Instant.ofEpochMilli(remembered[1].endedReal), 3, 0, 0,
+            -2_200, 0, 0, second.went), second)
+        assertAgrees("TRAINING_SKILLS (Mining): 42 min, 0 min ago, 5200 xp, 2 levels, +1200 gp, went ${first.went}")
+        assertAgrees("FOOD_BULK: 3 min, 0 min ago, -2200 gp, went ${second.went}")
+    }
+
+    @Test fun outlookTellsItsLeansAndEvents() {
+        bot.memory.outlook.felt(BotOutlookMemory.Event.RARE_DROP)
+        bot.memory.outlook.felt(BotOutlookMemory.Event.KILLED_BY_MONSTER)
+
+        val outlook = BotMindSnapshot.of(bot).outlook
+
+        assertEquals(listOf("RARE_DROP", "KILLED_BY_MONSTER"), outlook.events.map { it.event })
+        assertEquals(bot.memory.outlook.lately().map { Instant.ofEpochMilli(it.atReal) }, outlook.events.map { it.time })
+        assertEquals("FAIR", outlook.run)
+        fun signed(lean: Double?) = if (lean!! > 0) "+$lean" else "$lean"
+        assertAgrees("Outlook: happy ${signed(outlook.leans["HAPPY"])}, scared ${signed(outlook.leans["SCARED"])}, " +
+            "greedy ${signed(outlook.leans["GREEDY"])}, a fair run")
+    }
+
+    @Test fun peopleAreTheStrongestFeelingsWithTheTimeOnlineSince() {
+        bot.memory.people.remember("trader", BotPeopleMemory.Event.TRADED)
+        bot.memory.people.remember("killer", BotPeopleMemory.Event.KILLED_ME)
+        fixture.online += 3 * 60 * MINUTE
+
+        val (killer, trader) = BotMindSnapshot.of(bot).people
+
+        assertEquals(PersonSnapshot("killer", killer.feeling, killer.grudge, false, 0.0, "KILLED_ME", 180 * MINUTE), killer)
+        assertEquals(PersonSnapshot("trader", trader.feeling, 0.0, false, trader.liking, "TRADED", 180 * MINUTE), trader)
+        assertAgrees("killer: feeling ${killer.feeling}, grudge ${killer.grudge}, KILLED_ME 3 h ago")
+        assertAgrees("trader: feeling ${trader.feeling}, liking ${trader.liking}, TRADED 3 h ago")
+    }
+
+    @Test fun personWithoutALastEventHasNoTime() {
+        bot.memory.people.rememberPkDeathMessage("victim")
+
+        assertEquals(listOf(PersonSnapshot("victim", 0.5, 0.0, false, 0.0, null, null)), BotMindSnapshot.of(bot).people)
+    }
+
+    @Test fun monstersThatKilledTheBotComeFirst() {
+        val knowHow = bot.memory.knowHow
+        val (rat, guard) = listOf(Kind("Giant rat", 6), Kind("Guard", 21))
+        repeat(5) { knowHow.killed(rat) }
+        repeat(3) { knowHow.hit(guard, CombatDamageType.MELEE, 4) }
+        knowHow.killedBy(guard)
+
+        val monsters = BotMindSnapshot.of(bot).monsters
+
+        assertEquals(listOf(MonsterSnapshot("Guard", 21, 4, "MELEE", 0, 1, monsters[0].respect),
+            MonsterSnapshot("Giant rat", 6, 0, null, 5, 0, 0.0)), monsters)
+        assertTrue(bot.memory.describe().any {
+            it.startsWith("Guard (level-21): biggest hit 4, uses melee, kills 0, deaths 1") &&
+                it.endsWith("respect ${monsters[0].respect}")
+        })
+    }
+
+    @Test fun placesTellWhatTheBotThinksOfThem() {
+        bot.memory.places.worked("DRAYNOR_MAIN", BotPlacesMemory.GETS_FAMILIAR)
+        bot.memory.places.crowded("VARROCK_SW_MINE", BotPlacesMemory.Resource.ROCKS)
+        repeat(2) { bot.memory.places.remember("EDGEVILLE_MAIN", BotPlacesMemory.Event.DIED) }
+
+        val places = BotMindSnapshot.of(bot).places.associateBy { it.name }
+
+        assertEquals(PlaceSnapshot("DRAYNOR_MAIN", 0.5, 0.0, false, emptyMap()), places["DRAYNOR_MAIN"])
+        assertEquals(mapOf("ROCKS" to 1.0), places["VARROCK_SW_MINE"]!!.crowding)
+        assertEquals(PlaceSnapshot("EDGEVILLE_MAIN", 0.0, 0.667, true, emptyMap()), places["EDGEVILLE_MAIN"])
+        assertAgrees("EDGEVILLE_MAIN: preference 0.333, avoided, danger 0.667")
+    }
+
+    @Test fun selfTellsCountsMomentsAndTheBestDrop() {
+        val self = bot.memory.self
+        self.killedPlayer("bob")
+        self.killedMonster("King Black Dragon", true)
+        self.dropped(RUNE_SCIMITAR, 25_000, "Guard")
+        self.dropped(LOBSTER, 200, null)
+        self.worth(130_000)
+
+        val snapshot = BotMindSnapshot.of(bot).self
+
+        assertEquals(mapOf("PLAYER_KILLS" to 1L, "MONSTER_KILLS" to 1L, "GOOD_DROPS" to 2L), snapshot.counts)
+        assertEquals(130_000L, snapshot.richest)
+        assertEquals(listOf(
+            listOf("FIRST_PLAYER_KILL", "bob", null, null, null),
+            listOf("FIRST_BOSS_KILL", "King Black Dragon", null, null, null),
+            listOf("DROP", "Guard", RUNE_SCIMITAR, "Rune scimitar", 25_000L),
+            listOf("DROP", null, LOBSTER, "Lobster", 200L),
+            listOf("WORTH", null, null, null, 100_000L)),
+            snapshot.moments.map { listOf(it.kind, it.name, it.id, it.item, it.size) })
+        assertEquals(self.moments().map { Instant.ofEpochMilli(it.atReal) }, snapshot.moments.map { it.time })
+        assertEquals(snapshot.moments[2], snapshot.bestDrop)
+    }
+
+    @Test fun dropOfAnItemThatNoLongerExistsKeepsItsNumber() {
+        bot.memory.self.dropped(99_999, 500, null)
+
+        assertEquals("Item 99999", BotMindSnapshot.of(bot).self.bestDrop!!.item)
+    }
+
+    @Test fun hoursAreTheUsualOnes() {
+        bot.memory.hours.give(Hours(1_080, 1_500, 720, 1_560))
+
+        assertEquals(HoursSnapshot(1_080, 1_500, 720, 1_560), BotMindSnapshot.of(bot).hours)
+        assertAgrees("Hours: 18:00 to 01:00, weekends 12:00 to 02:00")
+    }
+
+    @Test fun listsStopAtWhatThePageShowsAndTellHowMuchThereIs() {
+        repeat(24) { bot.memory.people.remember("person$it", BotPeopleMemory.Event.KILLED_ME) }
+        repeat(30) { bot.memory.knowHow.killed(Kind("Monster$it", it)) }
+        bot.memory.knowHow.killedBy(Kind("Monster3", 3))
+        repeat(18) { bot.memory.places.worked("ZONE_$it", BotPlacesMemory.GETS_FAMILIAR) }
+
+        val mind = BotMindSnapshot.of(bot)
+
+        assertEquals(listOf(20, 24), listOf(mind.people.size, mind.peopleKnown))
+        assertEquals(listOf(20, 30), listOf(mind.monsters.size, mind.monstersKnown))
+        assertEquals("Monster3", mind.monsters.first().name)
+        assertEquals(listOf(12, 18), listOf(mind.places.size, mind.placesKnown))
+    }
+
+    /**
+     * Checks that the developer item says the same.
+     */
+    private fun assertAgrees(line: String) {
+        val lines = BotMindSnapshot.of(bot).memory!!
+        assertTrue(line in lines, "$line is not in $lines")
     }
 
     @Test fun recentHistoryStartsWithTheOldest() {
@@ -254,6 +415,7 @@ class BotBehaviorSnapshotTest {
 
         assertEquals(listOf("first", "second"), recent.log.map { it.text })
         assertEquals(bot.logManager.recentEntries().map { it.timestamp }, recent.log.map { it.time })
+        assertEquals(listOf(1L, 2L), recent.log.map { it.id })
         assertEquals(listOf(listOf("CHAT", "selling logs", null), listOf("PM", "hey", "bob")),
             recent.chat.map { listOf(it.channel, it.text, it.recipient) })
         val gain = BotItemAcquisitionLog.recent(bot).single()

@@ -136,10 +136,11 @@ public final class BotLogManager {
     /**
      * Represents a single timestamped bot log entry.
      *
+     * @param id The number of the entry, which goes up by one with every entry of one log manager and starts at one.
      * @param timestamp The time the log entry was created.
      * @param text The raw log message text.
      */
-    public record BotLogEntry(Instant timestamp, String text) {
+    public record BotLogEntry(long id, Instant timestamp, String text) {
 
         /**
          * Formats log timestamps using UTC so bot logs are consistent across server environments.
@@ -209,6 +210,11 @@ public final class BotLogManager {
     private final Queue<BotLogEntry> buffer;
 
     /**
+     * The {@link BotLogEntry#id() number} of the newest log entry. Guarded by {@link #buffer}.
+     */
+    private long lastEntryId;
+
+    /**
      * The bot's most recently sent messages. Drops the oldest when full, and is safe to use from any thread.
      */
     private final Queue<BotMessage> messages = Queues.synchronizedQueue(EvictingQueue.create(MESSAGE_CAPACITY));
@@ -270,12 +276,15 @@ public final class BotLogManager {
      * @param text The log message to record.
      */
     public void log(String text) {
-        if (buffer.size() >= BUFFER_CAPACITY) {
-            buffer.poll();
+        BotLogEntry entry;
+        // The order of the buffer has to be that of the numbers, whichever threads log.
+        synchronized (buffer) {
+            if (buffer.size() >= BUFFER_CAPACITY) {
+                buffer.poll();
+            }
+            entry = new BotLogEntry(++lastEntryId, Instant.now(), text);
+            buffer.add(entry);
         }
-
-        BotLogEntry entry = new BotLogEntry(Instant.now(), text);
-        buffer.add(entry);
 
         if (streamType.isChatStream()) {
             bot.speak(text);

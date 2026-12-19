@@ -23,8 +23,23 @@ import java.time.Instant
  *                          "skill": "Fishing"}]},
  *  "goals": {"ambition": {"kind": "SKILL", "skill": "Mining", "level": 12, "target": 99},
  *            "aim": {"skill": "Mining", "level": 12, "target": 15, "reason": "iron", "progress": 0.31}},
- *  "mind": {"memory": ["Time online: 4 h", ...], "emotions": {"HAPPY": 0.4, "SCARED": 0.6, "GREEDY": 0.1}},
- *  "recent": {"log": [{"time": 1797612470000, "text": "Pushed {...} to tail of buffer."}],
+ *  "mind": {"memory": ["Time online: 4 h", ...], "emotions": {"HAPPY": 0.4, "SCARED": 0.6, "GREEDY": 0.1},
+ *           "diary": [{"activity": "TRAINING_SKILLS", "skill": "Mining", "ended": 1797608870000, "minutes": 42,
+ *                      "experience": 5200, "levels": 2, "coins": 1200, "kills": 0, "deaths": 0, "went": 0.53}],
+ *           "outlook": {"leans": {"HAPPY": 0.31, "SCARED": 0.0, "GREEDY": -0.1}, "run": "GOOD",
+ *                       "events": [{"event": "REACHED_GOAL", "time": 1797608870000}]},
+ *           "people": [{"name": "bob", "feeling": 0.25, "grudge": 0.25, "deep": false, "liking": 0.0,
+ *                       "last": "KILLED_ME", "playedSinceMillis": 10800000}], "peopleKnown": 1,
+ *           "monsters": [{"name": "Giant rat", "level": 6, "biggestHit": 2, "style": "MELEE", "kills": 14,
+ *                         "deaths": 1, "respect": 0.4}], "monstersKnown": 1,
+ *           "places": [{"name": "VARROCK_SW_MINE", "familiarity": 0.34, "danger": 0.0, "avoided": false,
+ *                       "crowding": {"ROCKS": 0.5}}], "placesKnown": 1,
+ *           "self": {"counts": {"MONSTER_KILLS": 14, "GOOD_DROPS": 1}, "richest": 130000,
+ *                    "moments": [{"kind": "WORTH", "time": 1797600000000, "size": 100000}],
+ *                    "bestDrop": {"kind": "DROP", "time": 1797590000000, "name": "Giant rat", "id": 1333,
+ *                                 "item": "Rune scimitar", "size": 25000}},
+ *           "hours": {"from": 1080, "until": 1500, "weekendFrom": 720, "weekendUntil": 1560}},
+ *  "recent": {"log": [{"id": 412, "time": 1797612470000, "text": "Pushed {...} to tail of buffer."}],
  *             "chat": [{"time": 1797612471000, "channel": "PM", "text": "hey", "recipient": "bob"}],
  *             "acquisitions": [{"time": 1797612472000, "id": 1333, "name": "Rune scimitar", "amount": 1,
  *                               "source": "TRADE partner=bob"}]}}
@@ -47,6 +62,14 @@ data class BotDetailSnapshot(val tick: Long,
                              val goals: BotGoalsSnapshot,
                              val mind: BotMindSnapshot,
                              val recent: BotRecentSnapshot) {
+
+    /**
+     * Makes a copy without the lines of [BotMindSnapshot.memory], which tell again what the parts beside them tell. With
+     * a full bank and a full memory they would push an event of the live stream over the 64 KB after which Netty counts
+     * a connection as busy, and the browser would miss the fleet that follows.
+     */
+    fun forStream() = copy(mind = mind.copy(memory = null))
+
     companion object {
 
         /**

@@ -99,7 +99,7 @@ it is a plain grid, and everything else on it works. Draw them again after switc
 ## The bot page
 
 `#/bot/<username>` shows one bot and follows it live: what it is doing, its goals, what it is trying to get, its items,
-where it is, its stats and mind, and its latest decisions and messages, with the newest first.
+where it is and its stats, its decisions and messages with the newest first, and a journal of what it remembers.
 
 * The **map** follows the bot. The pink line is the way it came, which fades with age and has gaps where the bot
   teleported. The smaller markers are the other bots around, with their names as on the [map](#the-map). Drag the map to
@@ -123,6 +123,33 @@ where it is, its stats and mind, and its latest decisions and messages, with the
 
 The name in the address has to be exact, as the home page links it.
 
+### The decision log
+
+* `Steps` sorts the lines into steps such as travel, bank and work, each with an icon and a word. Steps that repeat right
+  after each other become one entry: how many trips there were, how long one takes from its start to the start of the
+  next, and what it is made of. Click an entry for its lines.
+* Trouble is never folded away. `Trouble` shows nothing else, with the number of lines about it on the button.
+* `Raw` is every line as the bot wrote it.
+* The server only keeps the last 100 lines of a bot, which is under three minutes for most. The page collects up to 2,000
+  while it is open. It says how many lines it missed, for example after a lost connection, and starts over when the bot
+  logs in again.
+* The rules are patterns in `steps.js` for texts that come from hundreds of scripts. A line that no rule knows belongs to
+  the step before it, so a new wording never hides a line.
+
+### The journal
+
+* The diary is a ribbon of the sessions the bot remembers, oldest first, with the one it is in at the end. A block has the
+  color and mark of its activity. It rises above the line when the session went well for the bot and falls below it when
+  it went badly. Its width grows with the square root of the minutes. Point at a block, or reach it with the keyboard, for
+  its numbers.
+* The bars of the mood are how likely the bot is to feel each emotion, and the arrow on them is which way the last day has
+  moved that.
+* People are ordered by how strongly the bot feels about them. A name is a link while a bot of that name is online. Others,
+  such as real players, are text. How long ago something happened with them counts **the time the bot was online**, because
+  that is how it remembers people. All other ages are real time.
+* A part that the bot remembers nothing for is left out.
+* `Show as text` is what `View memory` of the developer item shows.
+
 Every tab that shows the fleet, the map or a bot keeps a connection open, and browsers allow six to one server over
 plain HTTP. With six open in one browser, the next tab has to wait until one of them is closed, and so does signing out.
 
@@ -133,6 +160,12 @@ An item or skill whose icon is missing shows its name.
 
 The page is plain HTML, CSS and JavaScript modules, without a build step. The server only sends files that end in `html`,
 `js`, `css`, `json`, `svg`, `png` or `ico`, and its policy blocks inline scripts and styles.
+
+Modules that work without a page have tests in `src/test/js`. They need Node 22.7 or newer and nothing else:
+
+```bash
+node --test "src/test/js/*.test.js"
+```
 
 ## Signing in
 
@@ -249,12 +282,19 @@ Nothing is recorded about players, except that they killed a bot or were killed 
 | `goals` | Its `ambition` and its `aim` |
 | `items` | Its `inventory`, `equipment` and `bank` with their values, and its `wealth` |
 | `stats` | Its `skills`, hitpoints, prayer, energy and poison |
-| `mind` | Its `memory` lines and the scores of its `emotions` |
+| `mind` | The scores of its `emotions`, and what it remembers: its `diary`, `outlook`, `people`, `monsters`, `places`, `self` and `hours`, and all of it again as the lines of the developer item in `memory` |
 | `recent` | Its decision `log`, the `chat` it sent and its notable `acquisitions`, each with the oldest first |
 
 The KDoc of `BotDetailSnapshot` shows the whole JSON, and that of the classes beside it describes every field. A field
 without a value is left out, as in the fleet. A script has a `status` and a `started` time but not its saved state,
 because asking a script for that can change what the bot does. Chat that a bot receives is not recorded.
+
+The lines of the `log` have an `id` that goes up by one with every line, so a reader can tell new lines from the ones it
+has, and knows when it missed some. It starts again at 1 when the bot logs in.
+
+In `mind`, at most 32 sessions, 20 people, 20 kinds of monsters and 12 places are sent, and `peopleKnown`, `monstersKnown`
+and `placesKnown` tell how many there are. `playedSinceMillis` of a person is in the bot's time online, unlike every other
+time.
 
 ### The icons
 
@@ -314,9 +354,10 @@ stream.addEventListener('offline', () => showOffline());
 ```
 
 * A `fleet` event holds the same JSON as `GET /api/bots`. One is sent when the stream opens, then one every two ticks.
-* With `?watch=<username>`, a `bot` event with the JSON of `GET /api/bots/{username}` comes just as often. While no bot
-  of that name is online, an `offline` event with `{"username": "<username>"}` comes in its place, so a page learns
-  within two ticks that a bot logged out or came back.
+* With `?watch=<username>`, a `bot` event with the JSON of `GET /api/bots/{username}` comes just as often, only without
+  the lines in `mind.memory`. With them, a bot with a full bank and a full memory would take more than the 64 KB after
+  which a connection counts as busy. While no bot of that name is online, an `offline` event with
+  `{"username": "<username>"}` comes in its place, so a page learns within two ticks that a bot logged out or came back.
 * A bot is only read while somebody watches it or asks for it, and all streams that watch the same one share the work.
 * A browser that is still receiving an event skips the ones that come meanwhile. The `bot` event is sent before the
   `fleet` event, so the larger one never crowds it out.

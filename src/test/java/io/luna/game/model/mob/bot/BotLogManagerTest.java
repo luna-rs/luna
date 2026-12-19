@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -57,6 +58,31 @@ final class BotLogManagerTest {
 
         assertEquals(IntStream.range(30, 130).mapToObj(i -> "line " + i).toList(),
                 logs.recentEntries().stream().map(BotLogEntry::text).toList());
+    }
+
+    @Test
+    void entriesAreNumberedFromOneAlsoPastTheCapacity() {
+        logs.log("same");
+        logs.log("same");
+        assertEquals(List.of(1L, 2L), logs.recentEntries().stream().map(BotLogEntry::id).toList());
+
+        IntStream.range(0, 248).forEach(i -> logs.log("same"));
+
+        assertEquals(LongStream.rangeClosed(151, 250).boxed().toList(),
+                logs.recentEntries().stream().map(BotLogEntry::id).toList());
+    }
+
+    @Test
+    void numbersFollowTheOrderOfTheEntriesWhicheverThreadLogs() throws InterruptedException {
+        var threads = IntStream.range(0, 8).mapToObj(t ->
+                new Thread(() -> IntStream.range(0, 500).forEach(i -> logs.log(t + ":" + i)))).toList();
+        threads.forEach(Thread::start);
+        for (Thread thread : threads) {
+            thread.join();
+        }
+
+        assertEquals(LongStream.rangeClosed(3_901, 4_000).boxed().toList(),
+                logs.recentEntries().stream().map(BotLogEntry::id).toList());
     }
 
     @Test

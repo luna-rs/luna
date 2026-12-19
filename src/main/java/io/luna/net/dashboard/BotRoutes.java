@@ -103,7 +103,7 @@ final class BotRoutes {
         private void send(String username, Optional<BotDetailSnapshot> bot) {
             endIfSignedOut();
             if (bot.isPresent()) {
-                stream.send("bot", json.getUnchecked(bot.get()));
+                stream.send("bot", streamedBots.getUnchecked(bot.get()));
             } else {
                 stream.send("offline", DashboardJson.encode(Map.of("username", username)));
             }
@@ -128,6 +128,12 @@ final class BotRoutes {
      */
     private final LoadingCache<Object, byte[]> json = CacheBuilder.newBuilder().weakKeys()
             .maximumSize(MAXIMUM_STREAMS + 1).build(CacheLoader.from(DashboardJson::encode));
+
+    /**
+     * The same for the bots as the streams send them.
+     */
+    private final LoadingCache<BotDetailSnapshot, byte[]> streamedBots = CacheBuilder.newBuilder().weakKeys()
+            .maximumSize(MAXIMUM_STREAMS).build(CacheLoader.from(bot -> DashboardJson.encode(bot.forStream())));
 
     /**
      * @param snapshots Where the bots' state comes from.

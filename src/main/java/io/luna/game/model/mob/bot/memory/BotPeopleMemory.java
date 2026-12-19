@@ -162,6 +162,21 @@ public final class BotPeopleMemory implements BotMemoryPart {
     }
 
     /**
+     * How the bot feels about one person now.
+     *
+     * @param name Their username.
+     * @param feeling The feeling toward them, from {@code 0.0} to {@code 1.0}, where {@link #NEUTRAL} is neutral.
+     * @param grudge The grudge against them, or {@code 0.0} if none is left.
+     * @param deep Whether that grudge is the slow-fading kind.
+     * @param liking The liking for them, or {@code 0.0} if none is left.
+     * @param last The last thing that happened between them and the bot, or {@code null}.
+     * @param sinceLast The bot's time online since then in milliseconds, or {@code -1} without a last event.
+     */
+    public record Known(String name, double feeling, double grudge, boolean deep, double liking, Event last,
+                        long sinceLast) {
+    }
+
+    /**
      * The feeling toward someone the bot knows nothing about.
      */
     public static final double NEUTRAL = 0.5;
@@ -349,6 +364,25 @@ public final class BotPeopleMemory implements BotMemoryPart {
             }
         }
         return feelings;
+    }
+
+    /**
+     * Copies how the bot feels about everyone it knows. Game thread only.
+     *
+     * @return An immutable list of them all, starting with the one it feels most about, either way.
+     */
+    public List<Known> known() {
+        long now = memory.now();
+        return people.values().stream()
+                .sorted(Comparator.comparingDouble((Person person) -> weight(person, now)).reversed())
+                .map(person -> {
+                    double grudge = grudge(person, now);
+                    double liking = liking(person, now);
+                    boolean held = grudge >= FORGOTTEN;
+                    return new Known(person.name, feeling(person, now), held ? grudge : 0.0, held && person.deep,
+                            liking >= FORGOTTEN ? liking : 0.0, person.last,
+                            person.last == null ? -1 : Math.max(0, now - person.lastAt));
+                }).toList();
     }
 
     /**

@@ -198,20 +198,62 @@
       </div>
       <div class="column">
         <section class="panel">
-          <h3>Mind</h3>
-          <ul id="emotions" class="meters"></ul>
-          <h4>Memory</h4>
-          <ul id="memory" class="rows"></ul>
-        </section>
-        <section class="panel">
           <h3>Decision log</h3>
-          <ul id="log" class="rows"></ul>
+          <div id="log-views" class="choices" role="group" aria-label="How to show the log">
+            <button type="button" value="steps" aria-pressed="true">Steps</button>
+            <button type="button" value="trouble" aria-pressed="false">Trouble <span id="log-troubles" class="number"></span></button>
+            <button type="button" value="raw" aria-pressed="false">Raw</button>
+          </div>
+          <ol id="log-entries"></ol>
+          <p id="log-no-trouble" class="soft" hidden>Nothing went wrong in these lines.</p>
+          <ul id="log" class="rows" hidden></ul>
         </section>
         <section class="panel">
           <h3>Messages it sent</h3>
           <ul id="chat" class="rows"></ul>
         </section>
       </div>
+      <section id="journal" class="panel">
+        <h3>Journal <span id="journal-hours" class="soft"></span></h3>
+        <p id="journal-nothing" class="soft" hidden>This bot does not remember anything yet.</p>
+        <section id="diary-part">
+          <h4>Diary, oldest first. What went well is above the line.</h4>
+          <ol id="diary"></ol>
+          <p id="diary-totals" class="soft"></p>
+        </section>
+        <div id="journal-parts">
+          <section>
+            <h4>Mood</h4>
+            <p id="mood-run" class="lead"></p>
+            <ul id="emotions" class="meters"></ul>
+            <ul id="mood-events" class="rows"></ul>
+          </section>
+          <section id="people-part">
+            <h4>People, by how much it feels. Ages count its time online.</h4>
+            <ul id="people"></ul>
+            <p id="people-part-more" class="soft"></p>
+          </section>
+          <section id="monsters-part">
+            <h4>Monsters it fought</h4>
+            <ul id="monsters" class="rows"></ul>
+            <p id="monsters-part-more" class="soft"></p>
+          </section>
+          <section id="places-part">
+            <h4>Places it knows</h4>
+            <ul id="places" class="rows"></ul>
+            <p id="places-part-more" class="soft"></p>
+          </section>
+          <section id="trophies-part">
+            <h4>Trophies</h4>
+            <ul id="moments" class="rows"></ul>
+            <ul id="counts"></ul>
+          </section>
+        </div>
+        <details id="journal-text">
+          <summary>Show as text</summary>
+          <ul id="memory" class="rows"></ul>
+        </details>
+      </section>
     </div>
     <p id="slot-tip" role="tooltip" hidden></p>
   </template>

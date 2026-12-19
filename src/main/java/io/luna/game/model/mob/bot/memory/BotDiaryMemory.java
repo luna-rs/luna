@@ -85,6 +85,24 @@ public final class BotDiaryMemory implements BotMemoryPart {
     }
 
     /**
+     * A finished session that the bot remembers.
+     *
+     * @param activity The name of the activity the bot chose.
+     * @param skill The skill it was about, or {@link #NO_SKILL}.
+     * @param endedReal When it ended, in real time.
+     * @param minutes How long it lasted, in minutes online.
+     * @param experience The experience gained in all skills together.
+     * @param levels The levels gained in all skills together.
+     * @param coins How much the bot's wealth changed, in coins.
+     * @param kills The players it killed.
+     * @param deaths The times it died.
+     * @param went How it went for the bot, from {@code -1.0} to {@code 1.0}.
+     */
+    public record Finished(String activity, int skill, long endedReal, int minutes, long experience, int levels,
+                           long coins, int kills, int deaths, double went) {
+    }
+
+    /**
      * One finished session.
      */
     private static final class Session {
@@ -491,6 +509,17 @@ public final class BotDiaryMemory implements BotMemoryPart {
         }
         return Optional.of(new Current(open.activity, open.skill, open.startedAt,
                 Math.max(0, memory.now() - open.startedAt)));
+    }
+
+    /**
+     * Copies the finished sessions. Game thread only.
+     *
+     * @return An immutable list of every session the bot remembers, oldest first.
+     */
+    public List<Finished> sessions() {
+        return sessions.stream().map(session -> new Finished(session.activity, session.skill, session.endedReal,
+                session.minutes, session.experience, session.levels, session.coins, session.kills, session.deaths,
+                session.went)).toList();
     }
 
     /**

@@ -39,6 +39,16 @@ jobs:
         java-version: '21'
         distribution: 'temurin'
 
+    # The dashboard's modules that work without a page. Node runs them as they are, so there is nothing to install. It
+    # comes first because it takes a second and the build takes minutes.
+    - name: Set up Node
+      uses: actions/setup-node@v5
+      with:
+        node-version: '22'
+
+    - name: Test the dashboard's modules
+      run: node --test "src/test/js/*.test.js"
+
     # Caches Gradle's downloads between runs. See https://github.com/gradle/actions/blob/main/setup-gradle/README.md
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
