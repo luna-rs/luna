@@ -233,6 +233,11 @@ abstract class InventoryBotScript(
     protected var bankFailures = 0
         private set
     /**
+     * Whether the banking request under way is already charged to [bankFailures]. The bank trip asks again on each pass
+     * until the bot reaches its bank, and a walk cut short on the way, by a pause or a fight, is the same request.
+     */
+    private var bankRequestCharged = false
+    /**
      * Exact failed-site identity survives cancellation between the final attempt and zone departure.
      */
     private var failedProductionZone: SubZone? = null
@@ -401,14 +406,21 @@ abstract class InventoryBotScript(
     }
 
     /**
-     * Allows banking only when safe and necessary, charging its independent retry budget.
+     * Allows banking only when safe and necessary, charging its independent retry budget once a request: the passes that
+     * ask again until the bot reaches its bank ([onBankOpen]) are free.
      * canContinue includes supplies and recipe-specific output space. Initial requests retain the
      * existing lifecycle behavior and do not charge this budget.
      */
     protected fun requestProductionBank(canContinue: Boolean): Boolean {
-        if (!isActionSafe() || (!forceBanking && canContinue)) return false
+        if (!isActionSafe()) return false
+        if (!forceBanking && canContinue) {
+            bankRequestCharged = false
+            return false
+        }
+        if (bankRequestCharged) return true
         if (bankFailures >= maxFailures) { recordProductionOutcome(Reason.BANK_EXHAUSTED); stop(); return false }
         bankFailures++
+        bankRequestCharged = true
         return true
     }
 
@@ -620,6 +632,7 @@ abstract class InventoryBotScript(
     }
 
     final override suspend fun onBankOpen(initial: Boolean) {
+        bankRequestCharged = false
         withdraw = bankWithdraw()
         productionPlan?.let { plan ->
             if (withdraw.none { it.id == plan.recipe.materials.keys.first() } ||
