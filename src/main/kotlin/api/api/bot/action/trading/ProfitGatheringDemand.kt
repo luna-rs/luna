@@ -22,7 +22,7 @@ internal object ProfitGatheringDemand {
      */
     data class Quote(val itemId: Int, val quantity: Int, val minimumUnitPrice: Long, val score: Double,
                      val marketOnly: Boolean = false, val shortage: GatheringLiquidity.Shortage? = null,
-                     val nativeFireEssence: Boolean = false)
+                     val nativeFireEssence: Boolean = false, val ticksPerUnit: Double = 1.0)
 
     const val NORMAL_QUANTITY = 56
 
@@ -37,7 +37,7 @@ internal object ProfitGatheringDemand {
             if (quantity == 0 || buyer.price < minimum ||
                 buyer.price * (quantity + gathered) < BotTradeManager.MINIMUM_OFFER_VALUE) return@mapNotNull null
             Quote(PURE_ESSENCE, quantity, minimum, buyer.price * quantity / ticks,
-                marketOnly = true, nativeFireEssence = true)
+                marketOnly = true, nativeFireEssence = true, ticksPerUnit = ticks)
         }.maxByOrNull { it.score }
     }
 
@@ -51,7 +51,7 @@ internal object ProfitGatheringDemand {
 
     internal fun capacity(demand: Long, supply: Long, owned: Long, promised: Long): Int =
         (demand.coerceAtLeast(0L) - supply.coerceAtLeast(0L) - owned.coerceAtLeast(0L) -
-            promised.coerceAtLeast(0L)).coerceIn(0L, NORMAL_QUANTITY.toLong()).toInt()
+            promised.coerceAtLeast(0L)).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
     fun inputPrice(bot: Bot, id: Int): Double = bot.world.economy.getPrice(id).toDouble().coerceAtLeast(0.0)
 
@@ -99,7 +99,7 @@ internal object ProfitGatheringDemand {
         val proceeds = price * 1.0 - unitCost
         if (quantity < 1 || !proceeds.isFinite() || proceeds <= 0.0) return null
         return Quote(id, quantity, minimumUnitPrice.coerceAtLeast((unitCost / 1.0).toLong() + 1L),
-            proceeds / ticks * quantity.toDouble() / (quantity + advertised + stock + promised).coerceAtLeast(1L))
+            proceeds / ticks * quantity.toDouble() / (quantity + advertised + stock + promised).coerceAtLeast(1L), ticksPerUnit = ticks)
     }
 
     /**

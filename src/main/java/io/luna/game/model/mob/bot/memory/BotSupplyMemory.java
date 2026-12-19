@@ -17,7 +17,7 @@ import java.util.function.Predicate;
  */
 public final class BotSupplyMemory implements BotMemoryPart {
 
-    public static final int MAX_STOCK = 10_000;
+    public static final int MAX_STOCK = Integer.MAX_VALUE;
     private static final int MAX_INPUTS = 32;
     private static final long MAX_AGE = 5 * 24 * 60 * 60_000L;
 

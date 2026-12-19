@@ -20,7 +20,8 @@ object BotMarketExperience {
      */
     fun buy(bot: Bot, id: Int, price: Long, maxUnitPrice: Long = Long.MAX_VALUE): Long {
         val maximum = BotUtilityPurchases.price(bot, id, maxUnitPrice, maxUnitPrice)
-        return history(bot)?.quote(id, true, price, System.currentTimeMillis(), maximum = maximum)
+        return bot.memory?.market?.quote(id, true, price, 1L, maximum)
+            ?: history(bot)?.quote(id, true, price, System.currentTimeMillis(), maximum = maximum)
             ?: price.coerceIn(1L, maximum.coerceAtLeast(1L))
     }
 
@@ -28,13 +29,18 @@ object BotMarketExperience {
      * Discounts unsold stock while respecting any independently established liquidation floor.
      */
     fun sell(bot: Bot, id: Int, price: Long, minimum: Long = 1L): Long =
-        history(bot)?.quote(id, false, price, System.currentTimeMillis(), minimum = minimum)
+        bot.memory?.market?.quote(id, false, price, minimum, Long.MAX_VALUE)
+            ?: history(bot)?.quote(id, false, price, System.currentTimeMillis(), minimum = minimum)
             ?: maxOf(price, minimum, 1L)
 
     /**
      * Records one qualified unsuccessful visit, with a cooldown shared by that bot and commodity direction.
      */
     fun unsuccessful(bot: Bot, failure: Failure) {
+        bot.memory?.market?.let {
+            it.unsuccessful(failure.id, failure.buying, null)
+            return
+        }
         val history = bot.attributes()[experience.attr]
         history.unsuccessful(failure.id, failure.buying, System.currentTimeMillis())
     }
@@ -43,6 +49,7 @@ object BotMarketExperience {
      * Clears only the direction that actually completed through native trade confirmation.
      */
     fun completed(bot: Bot, id: Int, buying: Boolean) {
+        bot.memory?.market?.completed(id, buying)
         history(bot)?.completed(id, buying)
     }
 
@@ -58,7 +65,7 @@ object BotMarketExperience {
     data class Failure(val id: Int, val buying: Boolean)
 
     /**
-     * Bounded, transient account history. Reads do not extend the six-hour lifetime of unsuccessful experience.
+     * Bounded, transient account history. Reads do not extend the seven-day lifetime of unsuccessful experience.
      *
      * @author lare96
      */
@@ -106,7 +113,7 @@ object BotMarketExperience {
         }
 
         private fun expired(entry: Entry, now: Long): Boolean =
-            now < entry.updated || now - entry.updated >= 21_600_000L
+            now < entry.updated || now - entry.updated >= 7 * 86_400_000L
     }
 
     /**

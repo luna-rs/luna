@@ -213,13 +213,14 @@ object BotTradeManager {
             val id = quote.item.id
             if (bulkSupply(quote)) {
                 if (quote.price < 1L) return@mapNotNull null
-                val limit = BotSupplyLots.limit(id, quote.price)
+                val limit = BotSupplyLots.paymentLimit(quote.price)
                 val funded = bids[id].orEmpty().filter { it.price >= quote.price }
                     .sumOf { it.item.amount.toLong() }.coerceAtMost(limit.toLong()).toInt()
                 val advertised = traders.mapNotNull { it.profitGatheringSupply(id) }.filter { it.price <= quote.price }
                     .sumOf { it.item.amount.toLong() }.coerceAtMost(limit.toLong()).toInt()
-                val amount = BotSupplyLots.saleQuantity(quote.item.amount, limit, funded, advertised)
-                return@mapNotNull if (amount >= BotSupplyLots.MIN_LOT)
+                val amount = BotSupplyLots.saleQuantity(quote.item.amount, limit, funded, advertised,
+                    bot.memory?.market?.learnedSaleQuantity(id) ?: 0)
+                return@mapNotNull if (amount > 0)
                     BotTradeItem(Item(id, amount), quote.price, quote.purpose, bot) else null
             }
             quote

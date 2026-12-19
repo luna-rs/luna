@@ -200,8 +200,7 @@ object BotTradeIntentions {
             val id = definition.unnotedId.orElse(item.id)
             if (id == 995 || item.amount <= 0 || !definition.isTradeable) continue
             val minimum = if (id in tools && !BotReusableItems.isReusable(id)) 1 else item.amount
-            val reserve = if (id in tools) 1 else if (stockpiler) stockTarget.coerceAtMost(2_000)
-                else stockTarget.coerceAtMost(112)
+            val reserve = if (id in tools) 1 else stockTarget.coerceAtLeast(minimum)
             val target = BotReusableItems.personalTarget(id, minimum, reserve)
             mergeSupplyTarget(current, id, minimum, target, now + supplyHorizon(stockpiler))
         }

@@ -32,7 +32,9 @@ object BotMerchantProceeds {
      */
     fun forecastCeiling(bot: Bot, id: Int, quantity: Int): Long {
         if (quantity < 1) return 0L
-        val guide = BotMerchantValuation.peekGuide(id).coerceAtLeast(1L)
+        val guide = BotMerchantValuation.peekGuide(id).coerceAtLeast(1L).let { current ->
+            minOf(current, bot.memory?.market?.salePrice(id)?.takeIf { it > 0L } ?: current)
+        }
         val proceeds = net(LongMath.saturatedMultiply(guide, quantity.toLong()), BotMerchantMarket.available(bot))
         return minOf(BotMerchantValuation.resaleBid(guide, 0.0, false, 1.0),
             floor(proceeds.toDouble() / (1.0 + margin(bot))).toLong() / quantity)
@@ -53,7 +55,9 @@ object BotMerchantProceeds {
     fun ceiling(bot: Bot, id: Int, quantity: Int, ordinary: Long, recovery: Long? = null): Long {
         if (!BotMerchantCapital.active(bot)) return ordinary
         if (quantity < 1 || ordinary < 1L) return 0L
-        val guide = BotMerchantValuation.peekGuide(id).coerceAtLeast(1L)
+        val guide = BotMerchantValuation.peekGuide(id).coerceAtLeast(1L).let { current ->
+            minOf(current, bot.memory?.market?.salePrice(id)?.takeIf { it > 0L } ?: current)
+        }
         val forecast = net(LongMath.saturatedMultiply(guide, quantity.toLong()), BotMerchantMarket.available(bot))
         val forecastCost = floor(forecast.toDouble() / (1.0 + margin(bot))).toLong() / quantity
         val guideDiscount = BotMerchantValuation.resaleBid(guide, 0.0, false, 1.0)

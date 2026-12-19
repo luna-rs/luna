@@ -91,6 +91,7 @@ public final class BotMemory {
      * Materials the bot expects to use when it returns to a skill.
      */
     private final BotSupplyMemory supplies;
+    private final BotMarketMemory market;
 
     /**
      * How things have been going for the bot.
@@ -162,12 +163,13 @@ public final class BotMemory {
         diary = new BotDiaryMemory(this);
         goals = new BotGoalsMemory(this);
         supplies = new BotSupplyMemory(this);
+        market = new BotMarketMemory(this);
         outlook = new BotOutlookMemory(this);
         knowHow = new BotKnowHowMemory(this);
         self = new BotSelfMemory(this);
         hours = new BotHoursMemory(this);
         tools = new BotToolsMemory(this);
-        parts = List.of(people, places, diary, goals, outlook, knowHow, self, hours, supplies, tools);
+        parts = List.of(people, places, diary, goals, outlook, knowHow, self, hours, supplies, tools, market);
     }
 
     /**
@@ -234,6 +236,13 @@ public final class BotMemory {
      */
     public BotSupplyMemory getSupplies() {
         return supplies;
+    }
+
+    /**
+     * @return The bot's persistent personal market experience.
+     */
+    public BotMarketMemory getMarket() {
+        return market;
     }
 
     /**
