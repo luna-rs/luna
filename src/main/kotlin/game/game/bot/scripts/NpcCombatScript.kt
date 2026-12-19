@@ -1128,7 +1128,8 @@ open class NpcCombatScript(bot: Bot,
      * Gets what the trip may have to buy before the kit is topped up: a later boss visit's supplies, cannon hardware
      * and cannonballs, and a staff and runes for magic. Buying leaves the bank, and the bot comes back to the trip's
      * bank and puts its inventory away as the trip did ([reopenBank]). Then records what the settled loadout uses up
-     * ([recordSupplies]).
+     * ([recordSupplies]). A ranged bot left with no ammunition to fight with ends the session here, and wants its
+     * ammunition as the kit's top-up would have ([BotCombatKit.ammunition]).
      */
     override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         val boss = bossTarget
@@ -1178,7 +1179,12 @@ open class NpcCombatScript(bot: Bot,
                 }
             }
             if (replacement == null || !bot.bank.isOpen && !reopenBank()) {
-                if (!isPaused()) stop()
+                if (!isPaused()) {
+                    val ammo = ammoSupply()
+                    if (replacement == null && ammo != null && ammo.isShort(bot) && !ammo.bankCovers(bot))
+                        onBankCantHelp(ammo)
+                    else stop()
+                }
                 return false
             }
             loadout = replacement
