@@ -57,9 +57,9 @@ class PlayerTradeCashAndBuyingTest {
         val entry = fixture.publish(player, "selling 100 feathers 1 gp ea")
         val candidate = trader.advertisementCandidate(fixture.market, entry, entry.offers.single())!!
 
-        assertEquals(10, candidate.plan?.quantity)
-        assertEquals(mapOf(995 to 10), candidate.plan?.payment)
-        assertEquals(mapOf(995 to 10), buyerPayment(trader, mapOf(314 to 10)))
+        assertEquals(9, candidate.plan?.quantity)
+        assertEquals(mapOf(995 to 9), candidate.plan?.payment)
+        assertEquals(mapOf(995 to 9), buyerPayment(trader, mapOf(314 to 10)))
         assertTrue(trader.bot.inventory.remove(Item(995, 10)))
         assertNull(fixture.market.claim(trader))
         assertEquals(3, trader.bot.inventory.computeAmountForId(556))
@@ -181,8 +181,8 @@ class PlayerTradeCashAndBuyingTest {
 
         val candidate = fixture.market.claim(trader)!!
 
-        assertEquals(100, candidate.plan?.quantity)
-        assertEquals(mapOf(995 to 100), candidate.plan?.payment)
+        assertEquals(90, candidate.plan?.quantity)
+        assertEquals(mapOf(995 to 90), candidate.plan?.payment)
         assertEquals(2, trader.bot.inventory.computeAmountForId(1779))
     }
 

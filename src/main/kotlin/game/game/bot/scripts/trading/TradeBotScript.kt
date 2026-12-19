@@ -2104,9 +2104,19 @@ class TradeBotScript(bot: Bot,
         }.sortedByDescending { itemDef(it.first).isStackable }
         val stackable = available.filter { itemDef(it.first).isStackable }.sumOf { it.second.toLong() }
         var limit = minOf(requested.toLong(), available.sumOf { it.second.toLong() }).toInt()
+        val stagedCoins = quantities(offered)[COINS]?.toLong() ?: 0L
+        val carriedCoins = minOf(funding[COINS] ?: 0, remainingPurchaseCoins ?: Int.MAX_VALUE)
+        val optionalCoins = minOf(carriedCoins.toLong(), BotCashBudget.optionalCoins(bot, stagedCoins)).toInt()
+        val essential = BotCashBudget.essentialQuantity(bot, pricing.itemId)
+        val advertised = concreteAdvertisement(context.offer, pricing.itemId)
         repeat(bot.inventory.capacity() + 1) {
-            val plan = PlayerTradeAdvertisementPayment.cashPlan(concreteAdvertisement(context.offer, pricing.itemId),
-                pricing.quote, pricing.maximumUnitPrice, limit, funding[COINS] ?: 0) ?: return null
+            val regular = PlayerTradeAdvertisementPayment.cashPlan(advertised,
+                pricing.quote, pricing.maximumUnitPrice, limit, optionalCoins)
+            val urgent = if (essential > (regular?.quantity ?: 0) && carriedCoins > optionalCoins)
+                PlayerTradeAdvertisementPayment.cashPlan(advertised, pricing.quote, pricing.maximumUnitPrice,
+                    minOf(limit, essential), carriedCoins) else null
+            val plan = if (urgent != null && urgent.quantity > (regular?.quantity ?: 0)) urgent
+                else regular ?: return null
             if (gear != null && plan.cost > BotGearDemand.priceCeiling(bot, pricing.itemId)) return null
             val projected = projectedAdvertisementInventory(context, plan.payment, offered) ?: return null
             var remaining = plan.quantity
@@ -2257,7 +2267,8 @@ class TradeBotScript(bot: Bot,
             if (valid && adjustment == null && plan != null && id != null) {
                 if (finishTradeWith(offer, own, receiving, feedback = feedback,
                     purchaseCosts = mapOf(id to plan.cost),
-                    onCompleted = { completeAdvertisement(context, plan) })) return true
+                    onCompleted = { completeAdvertisement(context, plan) },
+                    validate = { BotCashBudget.allowsTrade(bot, normalized, plan.cost) })) return true
             } else feedback.awaitOfferEdit(screen, revision, adjustment ?: "Please offer the exact quantity I quoted.")
         }
     }
@@ -2770,14 +2781,18 @@ class TradeBotScript(bot: Bot,
      */
     private fun fundedDirectBuyQuotes(includeUrgent: Boolean = false): DirectBuyQuotes? {
         if (expected.isEmpty()) return null
-        val coins = playerCoins().toLong()
-        if (coins == 0L) return null
+        val carriedCoins = minOf(playerCoins(), remainingPurchaseCoins ?: Int.MAX_VALUE).toLong()
+        if (carriedCoins == 0L) return null
+        val stagedCoins = bot.overlays[OfferTradeInterface::class]?.items?.filterNotNull()
+            ?.let { quantities(it)[COINS]?.toLong() } ?: 0L
+        val optionalCoins = minOf(carriedCoins, BotCashBudget.optionalCoins(bot, stagedCoins))
         var primary: BotTradeItem? = null
         val urgent = ArrayList<BotTradeItem>(2)
         for (quote in expected) {
             val id = quote.item.id
             val urgentQuote = includeUrgent && actionableWants[id]?.priority == WantedItemPriority.URGENT
             if (primary != null && !urgentQuote) continue
+            val coins = if (BotCashBudget.essentialQuantity(bot, id) > 0) carriedCoins else optionalCoins
             if (quote.item.amount <= 0 || quote.price !in 1L..coins || !playerMaySell(id) ||
                 playerUnitBid(id, playerWantedQuantity(id) > 0) !in 1L..coins) continue
             if (primary == null) primary = quote
@@ -2823,11 +2838,19 @@ class TradeBotScript(bot: Bot,
      * Funds one personal copy for each equipment slot and values additional quantities at the surplus bid.
      */
     private fun playerPurchase(receiving: Map<Int, Int>): PlayerPurchase {
-        var coins = playerCoins().toLong()
+        val carriedCoins = playerCoins().toLong()
+        val stagedCoins = bot.overlays[OfferTradeInterface::class]?.items?.filterNotNull()
+            ?.let { quantities(it)[COINS]?.toLong() } ?: 0L
+        val optionalCoins = minOf(carriedCoins, BotCashBudget.optionalCoins(bot, stagedCoins))
         val goods = if (receiving.isEmpty()) {
             val id = expected.firstOrNull()?.item?.id
             if (id == null) emptyMap() else mapOf(id to playerWantedQuantity(id))
         } else quantities(receiving.toItems(), true)
+        val essential = goods.entries.singleOrNull()?.takeIf {
+            it.value in 1..BotCashBudget.essentialQuantity(bot, it.key)
+        }
+        var coins = minOf(if (essential != null) carriedCoins else optionalCoins,
+            (remainingPurchaseCoins ?: Int.MAX_VALUE).toLong())
         val selected = LinkedHashMap<Int, Int>()
         val costs = LinkedHashMap<Int, Long>()
         val gear = LinkedHashMap<Int, EquipmentPayment>()
