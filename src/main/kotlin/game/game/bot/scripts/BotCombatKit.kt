@@ -72,13 +72,13 @@ internal object BotCombatKit {
     fun fixed(bot: Bot, shield: Boolean, tools: List<Int>, slayerItems: Map<Int, Int>, killsLeft: Int?,
               gear: Collection<Int>, kbdCure: Boolean, queen: Boolean): List<Supply> =
         buildList {
-            if (shield) add(Supplies.item(ANTI_DRAGON_SHIELD, whenNone = WhenNone.Want(3)))
-            for (tool in tools) add(Supplies.item(tool, whenNone = WhenNone.Want(3), worn = false))
+            if (shield) add(Supplies.item(ANTI_DRAGON_SHIELD, whenNone = WhenNone.Want(1)))
+            for (tool in tools) add(Supplies.item(tool, whenNone = WhenNone.Want(1), worn = false))
             for ((id, least) in slayerItems) {
                 val usedUp = id in USED_UP
                 val stock = if (!usedUp) least else
                     minOf(if (itemDef(id).isStackable) 50 else 3, killsLeft ?: 1, bot.itemTracker.count(id))
-                add(Supplies.item(id, fill = stock, least = least, whenNone = WhenNone.Want(if (usedUp) 500 else 3),
+                add(Supplies.item(id, fill = stock, least = least, whenNone = WhenNone.Want(if (usedUp) 500 else 1),
                     worn = false))
             }
             for (id in gear) add(Supplies.item(id))
@@ -101,7 +101,7 @@ internal object BotCombatKit {
         else Supplies.item(Supplies.ANTIPOISONS, whenNone = WhenNone.Retreat(), worn = false)
 
     /**
-     * The weapon, worn or carried. The bot wants three when the bank holds none.
+     * The weapon, worn or carried. The bot wants one when the bank holds none.
      *
      * @param id The weapon the bot takes from the bank, which may be a poisoned form of the loadout's.
      * @param ammunition The trip's ranged ammunition: a thrown weapon is only that entry ([ammunition]).
@@ -110,7 +110,7 @@ internal object BotCombatKit {
      * @return The entry, or `null` when another entry covers the weapon.
      */
     fun weapon(id: Int, ammunition: Int?, listed: Set<Int>): Supply? =
-        if (id == ammunition || id in listed) null else Supplies.item(id, whenNone = WhenNone.Want(3))
+        if (id == ammunition || id in listed) null else Supplies.item(id, whenNone = WhenNone.Want(1))
 
     /**
      * Ranged ammunition, or a thrown weapon, worn or carried and stocked to [AMMO_STOCK]. The bot goes on with any it
@@ -147,7 +147,7 @@ internal object BotCombatKit {
 
     /**
      * A Chaos Elemental trip's outfit: one of each item of its loadout, in slot order, worn or carried. Armour taken at
-     * the bank is put on in the Wilderness. The bot wants three of any it can't get.
+     * the bank is put on in the Wilderness. The bot wants one of any it can't get.
      *
      * @param gear The loadout's gear, by equipment slot.
      * @param ammunition The ranged ammunition, which is the weapon for a thrown weapon, or `null` when the bot doesn't
@@ -156,6 +156,6 @@ internal object BotCombatKit {
      */
     fun chaosGear(gear: Array<Int?>, ammunition: Int?): List<Supply> = gear.filterNotNull().map { id ->
         if (id == ammunition) Supplies.item(id, fill = AMMO_STOCK, whenNone = WhenNone.Retreat(want = 3))
-        else Supplies.item(id, whenNone = WhenNone.Want(3))
+        else Supplies.item(id, whenNone = WhenNone.Want(1))
     }
 }
