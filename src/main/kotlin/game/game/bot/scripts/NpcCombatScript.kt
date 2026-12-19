@@ -298,6 +298,12 @@ open class NpcCombatScript(bot: Bot,
     companion object {
 
         /**
+         * The coins a bot takes out for fares and tolls on top of the prices of the gear it buys back after a death
+         * ([checkGearAfterDeath]): enough for a toll gate or a ship there and back.
+         */
+        private const val GEAR_FARE_SPARE = 100L
+
+        /**
          * Mandatory task equipment shared by assignment selection, banking and live attack checks.
          * Entries override ordinary outfit choices; native monster mechanics remain authoritative.
          */
@@ -1470,16 +1476,19 @@ open class NpcCombatScript(bot: Bot,
     /**
      * After a death, looks over the gear the bot fought in. A piece it owns no copy of, in its bank or still on the
      * ground where it died, is gone. A bright bot notices, wants each piece again and buys what the shops sell within its
-     * gear budget before it gets ready to fight again; a piece no shop sells stays wanted, for the market. A dull bot
-     * doesn't notice and goes back to fight in what it has, and the rest notice with a chance of their intelligence. Done
-     * once a death, so that a pause while shopping doesn't send the bot shopping again.
+     * gear budget before it gets ready to fight again: the weapon first, then the other pieces in slot order while the
+     * budget lasts, wearing what it still carries on the way and taking out what they cost and a little for fares. A
+     * piece no shop sells, or one the shopping runs out of time for, stays wanted. A dull bot doesn't notice and goes back to fight in what it has, and the rest notice
+     * with a chance of their intelligence. Done once a death, so that a pause while shopping doesn't send the bot
+     * shopping again.
      */
     private suspend fun checkGearAfterDeath() {
         val deaths = bot.memory.self.deaths()
         val foughtIn = loadout?.gear ?: return
         if (gearCheckedAtDeaths == deaths || ownedCombatSuppliesOnly || bot.inWilderness()) return
         gearCheckedAtDeaths = deaths
-        val gone = foughtIn.withIndex().mapNotNull { (slot, id) -> id.takeIf { slot != Equipment.AMMUNITION } }
+        val gone = foughtIn.withIndex().filter { (slot, id) -> id != null && slot != Equipment.AMMUNITION }
+            .sortedBy { (slot) -> if (slot == Equipment.WEAPON) -1 else slot }.mapNotNull { it.value }
             .distinct().filter { id ->
                 !itemDef(id).isStackable && bot.totalItemAmount(id) == 0 && bot.deathItems.none {
                     it.id == id && it.state == EntityState.ACTIVE &&
@@ -1495,17 +1504,34 @@ open class NpcCombatScript(bot: Bot,
         }
         bot.log("Lost $names in the death. Getting more before fighting again.")
         gone.forEach(::wantGear)
-        val coins = BotGearDemand.equipmentAllowance(bot)
-        val prices = gone.mapNotNull { id ->
-            val ceiling = BotGearDemand.equipmentPriceCeiling(bot, id).coerceIn(0L, coins.toLong()).toInt()
-            BotGearDemand.sourcePrice(bot, id, ceiling)?.let { id to it }
-        }.toMap()
+        val allowance = BotGearDemand.equipmentAllowance(bot)
+        var budget = allowance.toLong()
+        val prices = LinkedHashMap<Int, Long>()
+        for (id in gone) {
+            val ceiling = BotGearDemand.equipmentPriceCeiling(bot, id).coerceIn(0L, budget).toInt()
+            val price = BotGearDemand.sourcePrice(bot, id, ceiling) ?: continue
+            prices[id] = price
+            budget -= price
+        }
         if (prices.isEmpty()) {
             bot.log("No shop sells $names within the gear budget. Fighting in what is left.")
             return
         }
+        wearCarried(foughtIn)
+        // Each piece costs at most its quote, so the spare on top of their prices only ever pays the fares on the way.
+        val coins = minOf(allowance.toLong(), prices.values.sum() + GEAR_FARE_SPARE).toInt()
         val bought = handler.shop.obtainWantedItems(prices.keys.associateWith { 1 }, coins, prices)
         bot.log("Bought back ${bought.joinToString { itemName(it) }.ifEmpty { "none" }} of $names.")
+    }
+
+    /**
+     * Puts on the pieces of [gear] the bot carries, as the death left what it kept in its pack, so that it doesn't walk
+     * to a shop in nothing.
+     */
+    private suspend fun wearCarried(gear: Array<Int?>) {
+        for (id in gear.filterNotNull().distinct()) {
+            if (id in bot.inventory && bot.equipment.computeAmountForId(id) == 0) handler.equipment.equip(id)
+        }
     }
 
     /**
