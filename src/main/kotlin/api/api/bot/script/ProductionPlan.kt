@@ -54,6 +54,7 @@ class ProductionPlan(
 ) {
     var saleGuard = saleGuard
         private set
+    internal val crystalKeyAssembly = ProductionEconomics.isCrystalKeyAssembly(recipe)
     internal val tiaraSale = saleGuard != null && ProductionEconomics.isTiaraBinding(recipe)
 
     val recipes = (listOf(recipe) + continuationRecipes).map { native -> native.copy(
@@ -176,7 +177,7 @@ class ProductionPlan(
      * Keeps a useful complete partial batch after the normal purchase routes have been exhausted.
      */
     internal fun useOwnedProductionBatch(owned: (Int) -> Long, coins: Long): Boolean {
-        if (mode != ProductionMode.PRODUCTION && !fundedRune && !tiaraSale) return false
+        if (mode != ProductionMode.PRODUCTION && !fundedRune && !tiaraSale && !crystalKeyAssembly) return false
         if (currentStageIndex != 0 || completedOperations != 0) return false
         val unit = ProductionChainEconomics.aggregate(recipes.mapIndexed { index, native ->
             ProductionStage(native, ratios[index], mode)
@@ -193,7 +194,7 @@ class ProductionPlan(
     private fun limitUnstartedBatch(usable: Int) {
         require(currentStageIndex == 0 && completedOperations == 0 && usable in 1..operations)
         if (usable == operations) return
-        if (tiaraSale) saleGuard = saleGuard?.let { it.copy(batchCost = it.costFor(usable, operations)) }
+        if (tiaraSale || crystalKeyAssembly) saleGuard = saleGuard?.let { it.copy(batchCost = it.costFor(usable, operations)) }
         operations = usable
         stages = stages.mapIndexed { index, stage -> stage.copy(operations = ratios[index] * usable) }
         targetCache = null

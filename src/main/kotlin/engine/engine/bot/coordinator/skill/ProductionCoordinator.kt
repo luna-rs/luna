@@ -15,6 +15,8 @@ import api.predef.ext.wantedItemsToAcquire
 import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.skills.BrewAleBotScript
+import game.bot.scripts.MakeCrystalKeyBotScript
+import game.bot.scripts.OpenCrystalChestBotScript
 import game.bot.scripts.skills.CleaningClothSupplyScript
 import game.bot.scripts.skills.MillFlourBotScript
 import game.content.flourMill.FlourMill
@@ -47,6 +49,11 @@ object ProductionCoordinator : BotCoordinator {
                         skillWeights: Map<Int, Double>? = null, allowRunecrafting: Boolean = true): BotScript? {
         if (!BotScript.ActionSafety.NON_COMBAT.allows(bot) || bot.inWilderness()) return null
         val deficits = if (mode == ProductionMode.PRODUCTION) outputDeficits(bot) else emptyMap()
+        if (mode == ProductionMode.PROFIT) {
+            (MakeCrystalKeyBotScript.selectProfit(bot, duration) ?: OpenCrystalChestBotScript.selectProfit(bot, duration))?.let { return it }
+        } else if ((deficits[1631] ?: 0) > 0) {
+            OpenCrystalChestBotScript.selectOwned(bot, duration, deficits.getValue(1631))?.let { return it }
+        }
         val weights = productionSkills.asSequence()
             .filter { (allowRunecrafting || it != SKILL_RUNECRAFTING) && BotCombatActionHandler.mayGainExperience(bot, it) }
             .associateWith { skillWeights?.get(it) ?: (if (it in bot.preferences.skills) 1.5 else 1.0) }

@@ -2,6 +2,7 @@ package game.content.crystalChest
 
 import api.drops.DropTable
 import api.drops.DropTableHandler
+import api.drops.DropTableItem
 import api.drops.DropTableItemList
 import api.drops.ProbabilityTable
 import api.predef.*
@@ -9,6 +10,7 @@ import api.predef.ext.*
 import io.luna.game.model.Entity
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Player
+import io.luna.game.model.def.ItemDefinition
 
 /**
  * A [DropTable] implementation for a crystal chest.
@@ -144,18 +146,7 @@ object CrystalChestDropTable : DropTable() {
             val plr = mob.asPlr()
 
             // Determine which drop table will be rolled using a rational table.
-            val nodeTable = ProbabilityTable(listOf(
-                (34 of 128) to SPINACH_ROLL_TABLE,
-                (12 of 128) to RUNE_TABLE,
-                (12 of 128) to GEM_TABLE,
-                (12 of 128) to RUNITE_BAR_TABLE,
-                (10 of 128) to CRYSTAL_KEY_TABLE,
-                (10 of 128) to IRON_ORE_TABLE,
-                (10 of 128) to COAL_TABLE,
-                (8 of 128) to RAW_SWORDFISH_TABLE,
-                (2 of 128) to ADAMANT_SQ_SHIELD_TABLE,
-                (1 of 128) to RUNE_LEGS_OR_SKIRT_TABLE(plr),
-                (17 of 128) to DropTableHandler.createList { nothing(1 of 7) }))
+            val nodeTable = ProbabilityTable(bonusTables(plr))
 
             // Pick the drop table.
             val rollTable = nodeTable.roll()
@@ -165,6 +156,53 @@ object CrystalChestDropTable : DropTable() {
             return itemList
         }
         return emptyList()
+    }
+
+    private fun bonusTables(player: Player) = listOf(
+                (34 of 128) to SPINACH_ROLL_TABLE,
+                (12 of 128) to RUNE_TABLE,
+                (12 of 128) to GEM_TABLE,
+                (12 of 128) to RUNITE_BAR_TABLE,
+                (10 of 128) to CRYSTAL_KEY_TABLE,
+                (10 of 128) to IRON_ORE_TABLE,
+                (10 of 128) to COAL_TABLE,
+                (8 of 128) to RAW_SWORDFISH_TABLE,
+                (2 of 128) to ADAMANT_SQ_SHIELD_TABLE,
+                (1 of 128) to RUNE_LEGS_OR_SKIRT_TABLE(player),
+                (17 of 128) to DropTableHandler.createList { nothing(1 of 7) })
+
+    /**
+     * Mean quantity of each underlying item per opening, using the same weighted tables as the native roll.
+     */
+    fun expectedRewards(player: Player): Map<Int, Double> {
+        val expected = LinkedHashMap<Int, Double>()
+        for ((probability, table) in listOf(1.0 to ALWAYS_TABLE) + bonusTables(player)) {
+            val randomWeight = table.filter { it.chance < 1.0 }.sumOf { it.chance }.coerceAtLeast(1.0)
+            for (drop in table) {
+                if (drop.isNothing()) continue
+                val id = ItemDefinition.ALL.retrieve(drop.id).unnotedId.orElse(drop.id)
+                val chance = if (drop.chance >= 1.0) 1.0 else drop.chance / randomWeight
+                val amount = (drop.amount.first.toDouble() + drop.amount.last) / 2.0
+                expected.merge(id, probability * chance * amount, Double::plus)
+            }
+        }
+        return expected
+    }
+
+    /**
+     * Maximum extra inventory slots any single roll could need, accounting for stacks already carried.
+     */
+    fun maximumRewardSlots(player: Player): Int {
+        fun dropSlots(drop: DropTableItem): Int {
+            if (drop.isNothing()) return 0
+            val definition = ItemDefinition.ALL.retrieve(drop.id)
+            if (!definition.isStackable) return drop.amount.last
+            return if (player.inventory.contains(drop.id)) 0 else 1
+        }
+        fun tableSlots(table: DropTableItemList): Int =
+            table.filter { it.chance >= 1.0 }.sumOf(::dropSlots) +
+                (table.filter { it.chance < 1.0 }.maxOfOrNull(::dropSlots) ?: 0)
+        return tableSlots(ALWAYS_TABLE) + bonusTables(player).maxOf { tableSlots(it.second) }
     }
 
     override fun computePossibleItems(): DropTableItemList = ALWAYS_TABLE + SPINACH_ROLL_TABLE + RUNE_TABLE +

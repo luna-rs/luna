@@ -828,10 +828,10 @@ abstract class InventoryBotScript(
         }
         if (!normalizeNotes()) return false
         val bankedRunecrafting = plan.training && plan.recipe.skill == SKILL_RUNECRAFTING
-        val bankSupplies = bankedRunecrafting || plan.tiaraSale
+        val bankSupplies = bankedRunecrafting || plan.tiaraSale || plan.crystalKeyAssembly
         fun owned(id: Int) = bot.inventory.computeAmountForId(id).toLong() + bot.bank.computeAmountForId(id)
         fun supplied() = if (plan.recipes.size > 1 || plan.fixedTrainingBatch ||
-            plan.mode == ProductionMode.PRODUCTION || plan.tiaraSale)
+            plan.mode == ProductionMode.PRODUCTION || plan.tiaraSale || plan.crystalKeyAssembly)
             plan.targets().all { (id, amount) -> owned(id) >= amount }
             else plan.recipe.materials.all { (id, amount) -> owned(id) >= amount } &&
                 plan.recipe.tools.all { owned(it) > 0L }
@@ -859,7 +859,7 @@ abstract class InventoryBotScript(
         onPlannedAcquisition(plan)
         if (!awaitActionSafety() || System.currentTimeMillis() >= plan.supplyDeadline) {
             if (bankedRunecrafting && isActionSafe() && ready()) return true
-            if (plan.tiaraSale && isActionSafe() && plan.useOwnedProductionBatch(::owned, owned(995)) && ready())
+            if ((plan.tiaraSale || plan.crystalKeyAssembly) && isActionSafe() && plan.useOwnedProductionBatch(::owned, owned(995)) && ready())
                 return true
             if (queueMissingPlannedPreparation(plan)) return false
             if (isActionSafe() && !supplied() && BotProductionPlanner.remainsUseful(bot, plan))

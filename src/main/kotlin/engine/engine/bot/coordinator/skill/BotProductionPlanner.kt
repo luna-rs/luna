@@ -521,6 +521,7 @@ object BotProductionPlanner {
         val scored = pipelines.mapNotNull { path ->
             val native = path.stages.first().recipe
             val recipe = path.economy
+            val crystalKeys = ProductionEconomics.isCrystalKeyAssembly(recipe)
             val barPurchase = if (selectSmithing && !ownedSmithing)
                 path.stages.singleOrNull()?.recipe?.materials?.entries?.firstOrNull { (id, amount) ->
                     id in BarType.ID_TO_BAR && owned(bot, id) < amount
@@ -556,7 +557,7 @@ object BotProductionPlanner {
                 }
             } else if (path.stages.size == 1) {
                 val load = batchCapacity(recipe, inventorySize)
-                if (bankedRunecrafting || fundedBinding || selectSmithing) {
+                if (bankedRunecrafting || fundedBinding || selectSmithing || crystalKeys) {
                     workCapacity(recipe, load, workMillis, operationLimit)
                 } else load
             } else {
@@ -652,7 +653,7 @@ object BotProductionPlanner {
                 recipe.valuedProducts.getValue(merchantOutput)
             } else 0
             if (merchantOutput != null) {
-                if (!fundedRunecrafting)
+                if (!fundedRunecrafting && !crystalKeys)
                     requested = minOf(requested, 4 + (8 * bot.personality.intelligence.coerceIn(0.0, 1.0)).toInt())
                 for ((id, amount) in recipe.materials) {
                     val limit = inputPrices.getValue(id)

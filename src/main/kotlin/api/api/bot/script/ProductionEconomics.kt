@@ -5,6 +5,7 @@ import api.predef.SKILL_RUNECRAFTING
 import engine.bot.coordinator.skill.RunecraftingScriptFactory.BIND_TIARA_KEY
 import engine.bot.economy.BotProductionMetrics.Reason
 import game.skill.runecrafting.equipTiara.Tiara
+import game.bot.scripts.MakeCrystalKeyBotScript
 import kotlin.math.ceil
 
 /**
@@ -79,6 +80,8 @@ object ProductionEconomics {
         return recipe.key == "alchemy:HIGH:$id" && recipe.skill == SKILL_MAGIC &&
             recipe.materials[id] == 1 && recipe.tools.isEmpty() && recipe.products.keys == setOf(995)
     }
+
+    internal fun isCrystalKeyAssembly(recipe: ProductionRecipe): Boolean = recipe == MakeCrystalKeyBotScript.recipe
 
     internal fun operationLimit(skill: Int, training: Boolean): Int =
         if (training && skill == SKILL_RUNECRAFTING) MAX_RUNECRAFTING_TRAINING_OPERATIONS else MAX_OPERATIONS

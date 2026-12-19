@@ -7,6 +7,7 @@ import api.bot.zone.SubZone
 import api.predef.*
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.FillWaterBotScript
+import game.bot.scripts.MakeCrystalKeyBotScript
 import game.bot.scripts.skills.*
 import game.item.weaponPoison.CleaningCloth
 import game.player.item.consume.potion.PotionFamily
@@ -94,6 +95,7 @@ internal object ProductionCatalogue {
      */
     val entries: List<Entry> by lazy {
         buildList {
+            add(fixed(MakeCrystalKeyBotScript.recipe) { bot, duration -> MakeCrystalKeyBotScript(bot, duration) }.copy(profitOnly = true))
             Gem.entries.forEach { gem ->
                 add(Entry(SKILL_CRAFTING, { bot ->
                     val chance = gem.chance

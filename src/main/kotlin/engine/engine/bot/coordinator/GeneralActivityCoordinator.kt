@@ -107,13 +107,6 @@ object GeneralActivityCoordinator : BotCoordinator {
      * Other resources are prepared only when the bot has an explicit wanted-stock target.
      */
     private const val DEFAULT_WATER_TARGET = 1_000
-    /**
-     * Loaded chest positions, discovered once rather than scanning all world objects on every decision.
-     */
-    private val chestPositions by lazy {
-        world.objects.filter { it.id == OpenCrystalChestBotScript.CHEST }.map { it.position }
-    }
-
     override fun accept(bot: Bot) {
         getScript(bot)?.let { bot.scriptStack.push(it) }
     }
@@ -194,11 +187,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         ChampionsChallengeBotScript.select(bot)?.let { return it }
         TempleTrekkingBotScript.select(bot)?.let { return it }
         DruidPouchBotScript.select(bot)?.let { return it }
-        if (owned(bot, OpenCrystalChestBotScript.KEY) > 0) {
-            chestPositions.minByOrNull { it.computeLongestDistance(bot.position) }?.let {
-                return OpenCrystalChestBotScript(bot, it, duration)
-            }
-        }
+        OpenCrystalChestBotScript.selectOwned(bot, duration)?.let { return it }
         MakeCrystalKeyBotScript(bot, duration).let { if (it.isEligible()) return it }
         TradeMolePartsBotScript(bot, duration).let { if (it.isEligible()) return it }
         OpenContainerBotScript.Container.entries.map { OpenContainerBotScript(bot, it, duration) }

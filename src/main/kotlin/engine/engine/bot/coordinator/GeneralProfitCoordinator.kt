@@ -57,10 +57,6 @@ object GeneralProfitCoordinator : BotCoordinator {
     private const val MAX_RAW_FLAX_STOCK = 112
     private const val MAX_EGG_STOCK = 32
 
-    private val chestPositions by lazy {
-        world.objects.filter { it.id == OpenCrystalChestBotScript.CHEST }.map { it.position }
-    }
-
     override fun accept(bot: Bot) {
         getOuting(bot, includeSlayer = true)?.let { bot.scriptStack.push(it) }
     }
@@ -107,6 +103,8 @@ object GeneralProfitCoordinator : BotCoordinator {
             first += GoldAcquisitionCoordinator.jobs(bot, allowRunecrafting)
             first += sell
         }
+        first += { MakeCrystalKeyBotScript.selectProfit(bot, duration) }
+        first += { OpenCrystalChestBotScript.selectProfit(bot, duration) }
 
         val candidates = mutableListOf<() -> BotScript?>(
             { MerchantStoreBargains.poll(bot)?.let { BuyStoreBargainBotScript(bot, it) } },
@@ -134,14 +132,6 @@ object GeneralProfitCoordinator : BotCoordinator {
                 }
             )
         }
-        if (owned(bot, OpenCrystalChestBotScript.KEY) > 0) {
-            candidates += {
-                chestPositions.minByOrNull { it.computeLongestDistance(bot.position) }?.let {
-                    OpenCrystalChestBotScript(bot, it, duration)
-                }
-            }
-        }
-        candidates += { MakeCrystalKeyBotScript(bot, duration).takeIf { it.isEligible() } }
         if (dragonShieldReady && !prioritizeShield) candidates += { JoinDragonShieldBotScript(bot, 20.minutes) }
         candidates += { TradeMolePartsBotScript(bot, duration).takeIf { it.isEligible() } }
         candidates += { HerbloreSecondaryActivities.profit(bot, duration) }
