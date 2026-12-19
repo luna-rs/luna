@@ -1,6 +1,5 @@
 import {BotPage} from './bot.js';
 import {FleetPage} from './fleet.js';
-import {MapPage} from './map.js';
 import {signIn, signOut, waysToSignIn, whoIsSignedIn} from './session.js';
 
 const signedOutView = document.getElementById('signed-out');
@@ -15,9 +14,10 @@ const signedInAs = document.getElementById('signed-in-as');
 const signOutMessage = document.getElementById('sign-out-message');
 const toFleet = document.getElementById('to-fleet');
 const toMap = document.getElementById('to-map');
+const toCards = document.getElementById('to-cards');
+const toTable = document.getElementById('to-table');
 
 const fleetPage = new FleetPage(endSession);
-const mapPage = new MapPage(endSession);
 const botPage = new BotPage(endSession);
 
 function endSession() {
@@ -49,22 +49,30 @@ function showSignedIn(me) {
  * Hides every page, except the one that is about to be shown if there is one. A page that stays keeps its stream.
  */
 function hideAllBut(shown) {
-  [fleetPage, mapPage, botPage].filter(page => page !== shown).forEach(page => page.hide());
+  [fleetPage, botPage].filter(page => page !== shown).forEach(page => page.hide());
 }
 
 /**
- * Shows the page in the address: `#/bot/<username>` is one bot, `#/map` is the map, and anything else is the fleet.
+ * Shows the page in the address: `#/bot/<username>` is one bot, `#/map` is the fleet on a large map, `#/table` is its
+ * table, and anything else is the home page.
  */
 function showPage() {
   if (signedInView.hidden) {
     return;
   }
   const bot = botIn(location.hash);
-  const page = bot !== undefined ? botPage : location.hash === '#/map' ? mapPage : fleetPage;
-  hideAllBut(page);
-  page.show(bot);
-  toFleet.ariaCurrent = page === fleetPage ? 'page' : null;
-  toMap.ariaCurrent = page === mapPage ? 'page' : null;
+  const view = bot !== undefined ? undefined : {'#/map': 'map', '#/table': 'table'}[location.hash] ?? 'home';
+  if (bot !== undefined) {
+    hideAllBut(botPage);
+    botPage.show(bot);
+  } else {
+    hideAllBut(fleetPage);
+    fleetPage.show(view);
+  }
+  toFleet.ariaCurrent = view === 'home' || view === 'table' ? 'page' : null;
+  toMap.ariaCurrent = view === 'map' ? 'page' : null;
+  toCards.ariaCurrent = view === 'home' ? 'true' : null;
+  toTable.ariaCurrent = view === 'table' ? 'true' : null;
 }
 
 function botIn(hash) {

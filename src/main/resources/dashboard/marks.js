@@ -1,4 +1,4 @@
-import {create, label} from './dom.js';
+import {create} from './dom.js';
 
 /**
  * How each of the server's BotActivity values is marked. There are more activities than colors that can be told apart
@@ -19,28 +19,68 @@ export const MARKS = {
 };
 
 /**
- * What is in the legend after the activities: the bots with one that is not listed, such as FOOD_MARKET, and those
- * without one.
+ * The mark of every activity that is not listed, such as FOOD_MARKET.
  */
-const OTHER = '+';
-const NONE = '-';
-
-export const LEGEND = [
-  ...Object.entries(MARKS).map(([name, mark]) => ({name, title: label(name), ...mark})),
-  {name: OTHER, title: 'Other', color: '#a8a8a8', shape: 'diamond'},
-  {name: NONE, title: 'No activity', color: '#a8a8a8', shape: 'circle'},
-];
-
-const entries = new Map(LEGEND.map(entry => [entry.name, entry]));
+const OTHER = {color: '#a8a8a8', shape: 'diamond'};
 
 /**
- * Finds the name of the legend's entry for an activity, which is undefined for a bot without one.
+ * The mark of a bot without an activity.
  */
-export function legendNameOf(activity) {
+const NONE = {color: '#a8a8a8', shape: 'circle'};
+
+/**
+ * Finds the mark of an activity, which is undefined for a bot without one.
+ */
+function markOf(activity) {
   if (activity === undefined) {
     return NONE;
   }
-  return entries.has(activity) ? activity : OTHER;
+  return Object.hasOwn(MARKS, activity) ? MARKS[activity] : OTHER;
+}
+
+/**
+ * Finds the color of an activity, and whether black or white text is easier to read on it.
+ *
+ * @returns {{color: string, ink: string}}
+ */
+export function colorsOf(activity) {
+  const {color} = markOf(activity);
+  const [red, green, blue] = [1, 3, 5].map(at => (parseInt(color.slice(at, at + 2), 16) / 255) ** 2.2);
+  const light = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return {color, ink: light > 0.18 ? '#000000' : '#ffffff'};
+}
+
+/**
+ * Draws the mark of an activity on a canvas.
+ *
+ * @param context Where to draw it.
+ * @param x The middle of the mark.
+ * @param y The middle of the mark.
+ * @param radius The size of the mark, in pixels.
+ * @param activity The activity, or undefined for a bot without one.
+ */
+export function drawMark(context, x, y, radius, activity) {
+  const {color, shape} = markOf(activity);
+  context.beginPath();
+  if (shape === 'circle') {
+    context.arc(x, y, radius, 0, 2 * Math.PI);
+  } else {
+    const reach = radius * 1.3;
+    context.moveTo(x, y - reach);
+    context.lineTo(x + reach, y);
+    context.lineTo(x, y + reach);
+    context.lineTo(x - reach, y);
+    context.closePath();
+  }
+  // Two rings keep it apart from any ground and from the marks it overlaps.
+  context.lineWidth = 4;
+  context.strokeStyle = '#0b0b0b';
+  context.stroke();
+  context.lineWidth = 2;
+  context.strokeStyle = '#ffffff';
+  context.stroke();
+  context.fillStyle = color;
+  context.fill();
 }
 
 /**
@@ -56,7 +96,7 @@ export function swatch(activity) {
  * Turns an element into the mark of an activity.
  */
 export function markAs(element, activity) {
-  const {color, shape} = entries.get(legendNameOf(activity));
+  const {color, shape} = markOf(activity);
   element.className = `swatch ${shape}`;
   element.style.backgroundColor = color;
 }

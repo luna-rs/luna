@@ -45,7 +45,6 @@
         <div class="filters" role="search">
           <input id="search" type="search" aria-label="Search" placeholder="Username, activity, script or zone"
                  autocomplete="off" spellcheck="false">
-          <select id="activity" aria-label="Activity" autocomplete="off"></select>
           <select id="zone" aria-label="Zone" autocomplete="off"></select>
           <select id="script" aria-label="Script" autocomplete="off"></select>
           <button id="clear-filters" type="button" disabled>Clear filters</button>
@@ -55,56 +54,49 @@
           <p id="last-update" class="last-update"></p>
         </div>
       </div>
-      <aside aria-label="Counts">
-        <section>
-          <h2>Activities</h2>
-          <ul id="activity-counts"></ul>
-        </section>
-        <section>
-          <h2>Zones</h2>
-          <ul id="zone-counts"></ul>
-        </section>
-        <section>
-          <h2>Scripts</h2>
-          <ul id="script-counts"></ul>
-        </section>
-      </aside>
-      <div id="bots">
-        <table>
-          <thead></thead>
-          <tbody></tbody>
-        </table>
+      <section id="activities" aria-label="Activities">
+        <div id="activity-bar"></div>
+        <ul id="activity-counts"></ul>
+      </section>
+      <section id="map" aria-label="Map">
+        <div class="tools">
+          <div id="map-bands" class="choices" role="group" aria-label="Part of the world"></div>
+          <div id="map-planes" class="choices" role="group" aria-label="Plane"></div>
+        </div>
+        <div class="map-frame">
+          <canvas id="map-canvas" class="map-canvas" tabindex="0" role="img"
+                  aria-label="Map of the bots. The arrow keys move it, plus and minus zoom, and 0 shows everything."></canvas>
+          <div class="zoom" role="group" aria-label="Zoom">
+            <button id="map-zoom-in" type="button" aria-label="Zoom in">+</button>
+            <button id="map-zoom-out" type="button" aria-label="Zoom out">&minus;</button>
+            <button id="map-fit" type="button">All</button>
+          </div>
+          <p id="map-note" class="map-note" hidden>The server has no map images, see docs/DASHBOARD.md.</p>
+          <div id="map-tip" class="map-tip" hidden></div>
+        </div>
+      </section>
+      <section id="feed" aria-labelledby="feed-title">
+        <h2 id="feed-title">Live feed</h2>
+        <div id="feed-kinds" class="choices" role="group" aria-label="Kind"></div>
+        <ol id="feed-entries"></ol>
+      </section>
+      <section id="list" aria-label="Bots">
+        <div class="tools">
+          <div id="grouping" class="choices" role="group" aria-label="Groups"></div>
+          <nav class="choices" aria-label="Layout">
+            <a href="#/" id="to-cards">Cards</a>
+            <a href="#/table" id="to-table">Table</a>
+          </nav>
+        </div>
+        <div id="cards"></div>
+        <div id="bots">
+          <table>
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
         <p id="no-bots" hidden></p>
-      </div>
-    </main>
-
-    <main id="map" hidden>
-      <div class="toolbar">
-        <p id="map-summary"></p>
-        <div id="map-bands" class="choices" role="group" aria-label="Part of the world"></div>
-        <div id="map-planes" class="choices" role="group" aria-label="Plane"></div>
-        <div class="status">
-          <p id="map-warning" class="warning" role="status"></p>
-          <p id="map-last-update" class="last-update"></p>
-        </div>
-      </div>
-      <aside aria-label="Legend">
-        <section>
-          <h2>Activities</h2>
-          <ul id="map-legend"></ul>
-        </section>
-      </aside>
-      <div id="map-frame">
-        <canvas id="map-canvas" tabindex="0" role="img"
-                aria-label="Map of the bots. The arrow keys move it, plus and minus zoom, and 0 shows everything."></canvas>
-        <div class="zoom" role="group" aria-label="Zoom">
-          <button id="map-zoom-in" type="button" aria-label="Zoom in">+</button>
-          <button id="map-zoom-out" type="button" aria-label="Zoom out">&minus;</button>
-          <button id="map-fit" type="button">All</button>
-        </div>
-        <p id="map-note" hidden>The server has no map images, see docs/DASHBOARD.md.</p>
-        <div id="map-tip" hidden></div>
-      </div>
+      </section>
     </main>
 
     <main id="bot" hidden></main>
@@ -184,15 +176,24 @@
       </div>
       <div class="column">
         <section class="panel">
-          <h3>Stats <span id="combat-level" class="figure"></span></h3>
+          <h3>Where it is <span id="place" class="soft"></span> <span id="place-position" class="figure"></span></h3>
+          <div class="map-frame">
+            <canvas id="bot-map" class="map-canvas" tabindex="0" role="img"
+                    aria-label="Map around the bot. The arrow keys move it, plus and minus zoom, and 0 shows everything."></canvas>
+            <div class="zoom" role="group" aria-label="Zoom">
+              <button id="bot-map-zoom-in" type="button" aria-label="Zoom in">+</button>
+              <button id="bot-map-zoom-out" type="button" aria-label="Zoom out">&minus;</button>
+            </div>
+            <button id="bot-map-follow" type="button">Follow</button>
+            <p id="bot-map-note" class="map-note" hidden>The server has no map images.</p>
+            <div id="bot-map-tip" class="map-tip" hidden></div>
+          </div>
+        </section>
+        <section class="panel">
+          <h3>Stats <span id="levels" class="figure"></span></h3>
           <ul id="condition" class="meters"></ul>
           <p id="poison"></p>
-          <table id="levels">
-            <thead>
-              <tr><th scope="col">Skill</th><th scope="col">Level</th><th scope="col">Now</th><th scope="col">XP</th></tr>
-            </thead>
-            <tbody id="skills"></tbody>
-          </table>
+          <ul id="skills"></ul>
         </section>
       </div>
       <div class="column">

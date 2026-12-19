@@ -3,24 +3,16 @@ import {arrange, compareText, create, setText} from './dom.js';
 /**
  * Stands for the value of a bot that has none. No activity, zone or script has this name.
  */
-const NONE = '-';
+export const NONE = '-';
 
 /**
- * A property that bots are counted and filtered by, with its dropdown and its list of counts. Both set the same filter.
+ * A property that bots are counted, grouped and filtered by.
  */
 export class Facet {
 
   #property;
 
-  #texts;
-
-  #always;
-
   #changed;
-
-  #select;
-
-  #list;
 
   /**
    * The value a bot must have, or an empty string for any.
@@ -28,38 +20,16 @@ export class Facet {
   #chosen = '';
 
   /**
-   * The values that bots had in the last update.
-   */
-  #names = [];
-
-  #options = new Map();
-
-  #counts = new Map();
-
-  /**
-   * The names in the list of counts, from top to bottom.
-   */
-  #listed = [];
-
-  /**
-   * @param property The property of a bot. It is also the id of the dropdown, and with `-counts` that of the list.
-   * @param texts The text for `all` values, the text for `none`, and `name`, which turns a name into its text. With
-   *     `mark`, which makes an element for a name, that stands before the name in the list of counts.
-   * @param always The names to list even when no bot has them.
+   * @param property The property of a bot.
    * @param changed Called after somebody changes the filter.
    */
-  constructor(property, {texts, always = [], changed}) {
+  constructor(property, changed) {
     this.#property = property;
-    this.#texts = texts;
-    this.#always = always;
     this.#changed = changed;
-    this.#select = document.getElementById(property);
-    this.#list = document.getElementById(`${property}-counts`);
-    this.#select.append(create('option', {value: ''}, texts.all));
-    this.#select.addEventListener('change', () => this.#choose(this.#select.value));
-    // Either may open the dropdown.
-    this.#select.addEventListener('pointerdown', () => this.#showOptions());
-    this.#select.addEventListener('keydown', () => this.#showOptions());
+  }
+
+  get chosen() {
+    return this.#chosen;
   }
 
   get active() {
@@ -73,6 +43,21 @@ export class Facet {
     this.#chosen = '';
   }
 
+  /**
+   * Sets the filter to a value, or to an empty string for any.
+   */
+  choose(name) {
+    this.#chosen = name;
+    this.#changed();
+  }
+
+  /**
+   * Sets the filter to a value, or drops it if it is set to that already.
+   */
+  toggle(name) {
+    this.choose(name === this.#chosen ? '' : name);
+  }
+
   valueOf(bot) {
     return bot[this.#property] ?? NONE;
   }
@@ -80,55 +65,68 @@ export class Facet {
   accepts(bot) {
     return !this.active || this.valueOf(bot) === this.#chosen;
   }
+}
+
+/**
+ * The dropdown of a facet, with how many bots have each value.
+ */
+export class FacetSelect {
+
+  #facet;
+
+  #select;
+
+  #texts;
+
+  /**
+   * The values that bots have.
+   */
+  #names = [];
+
+  #counts = new Map();
+
+  #options = new Map();
+
+  /**
+   * @param facet The facet that it filters by.
+   * @param select The empty dropdown.
+   * @param texts The text for `all` values, the text for `none`, and `name`, which turns a value into its text.
+   */
+  constructor(facet, select, texts) {
+    this.#facet = facet;
+    this.#select = select;
+    this.#texts = texts;
+    select.append(create('option', {value: ''}, texts.all));
+    select.addEventListener('change', () => facet.choose(select.value));
+    // Either may open the dropdown.
+    select.addEventListener('pointerdown', () => this.#showOptions());
+    select.addEventListener('keydown', () => this.#showOptions());
+  }
 
   /**
    * Shows the values that bots have now.
    *
    * @param names The values of every online bot.
    * @param counts How many bots have each value, among those that the other filters let through.
-   * @param live Whether this is an update from the stream, which must not disturb what somebody is about to click.
+   * @param live Whether this is an update from the stream, which must not disturb what somebody is about to choose.
    */
   show(names, counts, live) {
     this.#names = names;
+    this.#counts = counts;
     // A dropdown that has the focus may be open.
     if (!live || document.activeElement !== this.#select) {
       this.#showOptions();
-      this.#select.value = this.#chosen;
+      this.#select.value = this.#facet.chosen;
     }
-    this.#showCounts(counts, live);
-  }
-
-  #choose(name) {
-    this.#chosen = name;
-    this.#changed();
   }
 
   #showOptions() {
     const offered = new Set(this.#names);
-    if (this.active) {
-      offered.add(this.#chosen);
+    if (this.#facet.active) {
+      offered.add(this.#facet.chosen);
     }
     const options = [...offered].sort((a, b) => this.#compare(a, b)).map(name => this.#option(name));
     arrange(this.#select, [this.#select.options[0], ...options]);
-  }
-
-  #showCounts(counts, live) {
-    // Updates move nothing while the pointer or the keyboard is in the list, so that somebody picks the name they meant.
-    const held = live && this.#list.matches(':hover, :has(:focus-visible)');
-    const listed = new Set([...held ? this.#listed : [], ...this.#always, ...counts.keys()]);
-    if (this.active) {
-      listed.add(this.#chosen);
-    }
-    this.#listed = [...listed];
-    if (!held) {
-      this.#listed.sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || this.#compare(a, b));
-    }
-    const most = Math.max(1, ...counts.values());
-    arrange(this.#list, this.#listed.map(name => {
-      const count = this.#count(name);
-      count.show(counts.get(name) ?? 0, most, name === this.#chosen);
-      return count.element;
-    }));
   }
 
   /**
@@ -145,55 +143,10 @@ export class Facet {
   #option(name) {
     let option = this.#options.get(name);
     if (!option) {
-      option = create('option', {value: name}, this.#text(name));
+      option = create('option', {value: name});
       this.#options.set(name, option);
     }
+    setText(option, `${this.#text(name)} (${this.#counts.get(name) ?? 0})`);
     return option;
-  }
-
-  #count(name) {
-    let count = this.#counts.get(name);
-    if (!count) {
-      const mark = this.#texts.mark?.(name === NONE ? undefined : name);
-      count = new Count(this.#text(name), mark, () => this.#choose(name === this.#chosen ? '' : name));
-      this.#counts.set(name, count);
-    }
-    return count;
-  }
-}
-
-/**
- * A name in a list of counts, with how many bots have it.
- */
-class Count {
-
-  #number = create('span', {className: 'number'});
-
-  #bar = create('span', {className: 'bar'});
-
-  #button;
-
-  /**
-   * @param text The name's text.
-   * @param mark What stands before it, or undefined for nothing.
-   * @param clicked Called when somebody clicks it.
-   */
-  constructor(text, mark, clicked) {
-    this.#button = create('button', {type: 'button', title: text}, ...mark ? [mark] : [],
-        create('span', {className: 'name'}, text), this.#number, this.#bar);
-    this.#button.addEventListener('click', clicked);
-    this.element = create('li', {}, this.#button);
-  }
-
-  /**
-   * @param count How many bots have the name.
-   * @param most The highest count in the list, which gets the full width.
-   * @param chosen Whether the filter is set to the name.
-   */
-  show(count, most, chosen) {
-    setText(this.#number, String(count));
-    this.#bar.style.width = `${100 * count / most}%`;
-    this.#button.classList.toggle('zero', count === 0);
-    this.#button.ariaPressed = chosen;
   }
 }

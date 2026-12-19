@@ -2,6 +2,7 @@ package io.luna.net.dashboard;
 
 import io.luna.game.cache.Cache;
 import io.luna.game.cache.icon.ItemIconRenderer;
+import io.luna.game.cache.icon.SkillIcons;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import org.apache.logging.log4j.LogManager;
@@ -23,12 +24,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Sends the icons of items, which {@link ItemIconRenderer} draws from the game cache when somebody asks for them.
+ * Sends the icons of items, which {@link ItemIconRenderer} draws from the game cache when somebody asks for them, and
+ * the {@link SkillIcons}.
  * <ul>
  *   <li>{@code GET /api/icons} answers with the {@link Listing}, which tells how to ask for an icon.</li>
  *   <li>{@code GET /api/icons/<id>-<version>.png} answers with the icon of an item.</li>
+ *   <li>{@code GET /api/icons/skills-<version>.png} answers with the icons of all skills on one sheet.</li>
  * </ul>
- * Icons are drawn on a thread of their own. Browsers keep them, so nothing is kept here.
+ * Icons are drawn on a thread of their own. Browsers keep them, so the icons of items are not kept here.
  *
  * @author cbartram
  */
@@ -37,17 +40,40 @@ final class IconRoutes {
     private static final Logger logger = LogManager.getLogger();
 
     /**
-     * The name of an icon. The version is part of it, so browsers can keep an icon for good.
+     * The name of an icon, or of the sheet with the skills. The version is part of it, so browsers can keep it for
+     * good.
      */
-    private static final Pattern ICON = Pattern.compile("([0-9]{1,5})-([0-9a-f]{8})\\.png");
+    private static final Pattern ICON = Pattern.compile("([0-9]{1,5}|" + Sheet.NAME + ")-([0-9a-f]{8})\\.png");
 
     /**
      * What a page has to know to ask for icons.
      *
-     * @param version The version that belongs in the name of every icon.
+     * @param version The version that belongs in the name of every item's icon.
      * @param stacks By item, the amounts from which a stack has the icon of another item, from the smallest up.
+     * @param skills The icons of the skills, or {@code null} if the cache has none that can be read.
      */
-    private record Listing(String version, Map<Integer, List<ItemIconRenderer.Stack>> stacks) {
+    private record Listing(String version, Map<Integer, List<ItemIconRenderer.Stack>> stacks, Sheet skills) {
+    }
+
+    /**
+     * The icons of the skills beside each other, by skill id from the left.
+     *
+     * @param file The name to ask for it by.
+     * @param size The pixels along the side of an icon.
+     */
+    private record Sheet(String file, int size) {
+
+        private static final String NAME = "skills";
+
+        private static Sheet of(SkillIcons skills) {
+            return new Sheet(NAME + "-" + skills.version() + ".png", SkillIcons.SIZE);
+        }
+    }
+
+    /**
+     * Where icons come from.
+     */
+    private record Icons(ItemIconRenderer items, Optional<SkillIcons> skills) {
     }
 
     /**
@@ -56,7 +82,7 @@ final class IconRoutes {
     @FunctionalInterface
     private interface Work<T> {
 
-        T with(ItemIconRenderer renderer) throws IOException;
+        T with(Icons icons) throws IOException;
     }
 
     private final Cache cache;
@@ -66,7 +92,7 @@ final class IconRoutes {
     /**
      * Made by the worker for the first request, and only used by it.
      */
-    private ItemIconRenderer renderer;
+    private Icons icons;
 
     /**
      * @param cache The open game cache.
@@ -86,8 +112,8 @@ final class IconRoutes {
     }
 
     private void listing(DashboardExchange exchange) {
-        answer(exchange, icons -> new Listing(icons.version(), icons.stacks()),
-                listing -> exchange.json(HttpResponseStatus.OK, listing));
+        answer(exchange, icons -> new Listing(icons.items.version(), icons.items.stacks(),
+                icons.skills.map(Sheet::of).orElse(null)), listing -> exchange.json(HttpResponseStatus.OK, listing));
     }
 
     private void icon(DashboardExchange exchange) {
@@ -96,11 +122,19 @@ final class IconRoutes {
             exchange.error(HttpResponseStatus.NOT_FOUND, "Not found.");
             return;
         }
-        int id = Integer.parseInt(file.group(1));
-        String version = file.group(2);
-        answer(exchange, icons -> version.equals(icons.version()) ? encode(icons.draw(id)) : Optional.<byte[]>empty(),
+        answer(exchange, icons -> encode(draw(icons, file.group(1), file.group(2))),
                 png -> png.ifPresentOrElse(exchange::image,
                         () -> exchange.error(HttpResponseStatus.NOT_FOUND, "Not found.")));
+    }
+
+    /**
+     * Draws what a file name stands for, or nothing if there is no such icon in that version.
+     */
+    private static Optional<BufferedImage> draw(Icons icons, String name, String version) throws IOException {
+        if (name.equals(Sheet.NAME)) {
+            return icons.skills.filter(skills -> version.equals(skills.version())).map(SkillIcons::sheet);
+        }
+        return version.equals(icons.items.version()) ? icons.items.draw(Integer.parseInt(name)) : Optional.empty();
     }
 
     /**
@@ -111,7 +145,7 @@ final class IconRoutes {
             if (failure == null) {
                 show.accept(result);
             } else {
-                logger.error("An item icon could not be drawn for the dashboard.", failure.getCause());
+                logger.error("An icon could not be drawn for the dashboard.", failure.getCause());
                 exchange.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "The icon could not be drawn.");
             }
         }, exchange.executor());
@@ -119,12 +153,24 @@ final class IconRoutes {
 
     private <T> T run(Work<T> work) {
         try {
-            if (renderer == null) {
-                renderer = new ItemIconRenderer(cache);
+            if (icons == null) {
+                icons = new Icons(new ItemIconRenderer(cache), readSkills());
             }
-            return work.with(renderer);
+            return work.with(icons);
         } catch (IOException e) {
             throw new CompletionException(e);
+        }
+    }
+
+    /**
+     * Reads the icons of the skills. Those of items do without them, since another cache may have other sprites.
+     */
+    private Optional<SkillIcons> readSkills() {
+        try {
+            return Optional.of(new SkillIcons(cache));
+        } catch (IOException | RuntimeException e) {
+            logger.error("The icons of the skills could not be read for the dashboard.", e);
+            return Optional.empty();
         }
     }
 

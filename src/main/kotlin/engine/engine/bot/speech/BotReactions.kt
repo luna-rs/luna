@@ -10,6 +10,7 @@ import api.bot.script.BotGoals
 import api.bot.script.BotGoals.goalLine
 import io.luna.game.model.mob.bot.Bot
 import api.predef.*
+import engine.bot.dashboard.BotNews
 import engine.bot.speech.BotReactionSpeechPool.ReactionSpeech
 import io.luna.game.event.impl.SkillChangeEvent
 import io.luna.game.model.def.ItemNicknameDefinition
@@ -168,6 +169,7 @@ object BotReactions {
                                  else BotOutlookMemory.Event.KILLED_BY_MONSTER)
         BotFood.learnFromDeath(died)
         BotSelf.died(died, killer)
+        BotNews.live.died(died, killer)
 
         val again = deathsToday(died) >= 2 && rand(DIED_AGAIN_CHANCE)
         val text = BotReactionSpeechPool.take(died, if (again) ReactionSpeech.DIED_AGAIN else ReactionSpeech.DIED)
@@ -208,6 +210,7 @@ object BotReactions {
             killer.monsterMemory.killed(victim)
         }
         BotSelf.killed(killer, victim)
+        BotNews.live.killed(killer, victim)
         if (victim is Player || killer.actionHandler.combat.isThreat(victim, BotCombatThreat.Context.ACHIEVEMENT)) {
             val playerKill = victim is Player
             val expire = minutesFromNow(if (playerKill) 60 else 10)
@@ -378,6 +381,7 @@ object BotReactions {
         bot.emotions.add(EmotionalTrigger(EmotionType.HAPPY, 0.25))
         bot.memory.outlook.felt(BotOutlookMemory.Event.RARE_DROP)
         BotSelf.dropped(bot, item)
+        BotNews.live.dropped(bot, item)
         bot.lastRareDrop =
             if (rand(bot.personality.social)) ItemNicknameDefinition.getNickname(item.id)
             else item.itemDef.name.lowercase()

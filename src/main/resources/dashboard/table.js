@@ -1,4 +1,4 @@
-import {arrange, compareText, create, label} from './dom.js';
+import {addressOf, arrange, compareText, create, label, openOnClick} from './dom.js';
 import {markAs} from './marks.js';
 
 /**
@@ -60,43 +60,31 @@ export class BotTable {
     this.#headers[0].ariaSort = 'ascending';
     table.tHead.append(create('tr', {}, ...this.#headers));
     this.#body = table.tBodies[0];
-    this.#body.addEventListener('click', openBot);
+    openOnClick(this.#body, 'tr');
   }
 
   /**
-   * The row of every online bot, shown or not.
+   * Shows these bots and no others, in the chosen order.
+   *
+   * @param bots What to show, each with its row of the fleet as `bot`.
+   * @param online Every online bot by username. Their rows are kept.
    */
-  get rows() {
-    return [...this.#rows.values()];
-  }
-
-  /**
-   * Takes the bots that are online now. New ones appear with the next {@link show}.
-   */
-  update(bots) {
-    const online = new Set();
-    for (const bot of bots) {
-      online.add(bot.username);
+  show(bots, online) {
+    const sorted = bots.map(({bot}) => bot).sort((a, b) => this.#compare(a, b));
+    arrange(this.#body, sorted.map(bot => {
       let row = this.#rows.get(bot.username);
       if (!row) {
         row = new Row();
         this.#rows.set(bot.username, row);
       }
       row.update(bot);
-    }
+      return row.element;
+    }));
     for (const username of this.#rows.keys()) {
       if (!online.has(username)) {
         this.#rows.delete(username);
       }
     }
-  }
-
-  /**
-   * Shows these rows and no others, in the chosen order.
-   */
-  show(rows) {
-    const sorted = rows.toSorted((a, b) => this.#compare(a.bot, b.bot));
-    arrange(this.#body, sorted.map(row => row.element));
   }
 
   /**
@@ -135,26 +123,8 @@ class Row {
 
   element = create('tr', {}, ...this.#cells.map(cell => cell.element));
 
-  /**
-   * The bot as it was last seen.
-   */
-  bot;
-
-  /**
-   * What the search box looks through, in lower case: the server's names as well as their labels.
-   */
-  searchText;
-
   update(bot) {
-    this.bot = bot;
-    let changed = false;
-    for (const cell of this.#cells) {
-      changed = cell.update(bot) || changed;
-    }
-    if (changed) {
-      const names = [bot.activity, bot.zone, bot.subZone].filter(name => name !== undefined);
-      this.searchText = [bot.username, bot.script ?? '', ...names, ...names.map(label)].join('\n').toLowerCase();
-    }
+    this.#cells.forEach(cell => cell.update(bot));
   }
 }
 
@@ -192,13 +162,10 @@ class Cell {
     }
   }
 
-  /**
-   * @returns {boolean} Whether the value changed.
-   */
   update(bot) {
     const value = this.#column.value(bot);
     if (value === this.#value) {
-      return false;
+      return;
     }
     this.#value = value;
     const {text = String, hint} = this.#column;
@@ -211,24 +178,8 @@ class Cell {
       markAs(this.#mark, value);
     }
     if (this.#link) {
-      this.#link.href = `#/bot/${encodeURIComponent(value)}`;
+      this.#link.href = addressOf(value);
       this.#link.ariaLabel = `Open ${value}`;
     }
-    return true;
-  }
-}
-
-/**
- * Opens the page of the bot whose row was clicked. Each row has a link as well, for the keyboard and for new tabs.
- */
-function openBot(event) {
-  if (event.detail > 0 && !getSelection().isCollapsed) {
-    // The mouse was let go after selecting text.
-    event.preventDefault();
-    return;
-  }
-  const link = event.target.closest('tr')?.querySelector('a');
-  if (link && !event.target.closest('a')) {
-    location.hash = link.hash;
   }
 }

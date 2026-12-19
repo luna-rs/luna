@@ -37,8 +37,6 @@ export class ItemsPanel {
 
   #tabs;
 
-  #tip;
-
   constructor(elements) {
     this.#wealth = new Value(elements.getElementById('wealth'));
     this.#inventory = new Container(elements, 'inventory');
@@ -46,7 +44,6 @@ export class ItemsPanel {
     this.#bank = new Value(elements.getElementById('bank-value'));
     this.#bankSize = elements.getElementById('bank-size');
     this.#tabs = new LiveList(elements.getElementById('bank'), tab => tab.number, () => new BankTab());
-    this.#tip = new SlotTip(elements.getElementById('bot-panels'), elements.getElementById('slot-tip'));
   }
 
   show({items: {wealth, inventory, equipment, bank}}) {
@@ -57,7 +54,6 @@ export class ItemsPanel {
         EQUIPMENT_SLOTS.map(place => ({place, hidden: place === undefined, ...equipment.items[place]})),
         equipment.value);
     this.#showBank(bank);
-    this.#tip.refresh();
   }
 
   /**
@@ -191,55 +187,3 @@ const TEXTS = {
   FILLER: () => ({name: '', hint: 'Bank filler'}),
   EMPTY: () => ({name: '', hint: ''}),
 };
-
-/**
- * Says what is in the slot under the pointer.
- */
-class SlotTip {
-
-  #element;
-
-  #slot = null;
-
-  /**
-   * @param panels The element with every slot in it.
-   * @param element The element to say it with.
-   */
-  constructor(panels, element) {
-    this.#element = element;
-    panels.addEventListener('pointerover', event => this.#point(event.target.closest('[data-hint]')));
-    panels.addEventListener('pointerleave', () => this.#point(null));
-    // Scrolling moves the slot away from under the pointer.
-    panels.addEventListener('scroll', () => this.#point(null), {capture: true, passive: true});
-  }
-
-  /**
-   * Follows a change of what is in the slot.
-   */
-  refresh() {
-    const hint = this.#slot?.isConnected ? this.#slot.dataset.hint : '';
-    this.#element.hidden = hint === '';
-    if (hint !== '') {
-      setText(this.#element, hint);
-      this.#place();
-    }
-  }
-
-  #point(slot) {
-    if (slot !== this.#slot) {
-      this.#slot = slot;
-      this.refresh();
-    }
-  }
-
-  /**
-   * Puts the tip above the middle of the slot, or below it where the window has no room above.
-   */
-  #place() {
-    const {left, top, bottom, width} = this.#slot.getBoundingClientRect();
-    const {offsetWidth, offsetHeight, style} = this.#element;
-    const widest = document.documentElement.clientWidth - offsetWidth - 8;
-    style.left = `${Math.max(8, Math.min(widest, left + (width - offsetWidth) / 2))}px`;
-    style.top = `${top - offsetHeight - 6 < 0 ? bottom + 6 : top - offsetHeight - 6}px`;
-  }
-}

@@ -1,7 +1,10 @@
 package io.luna.net.dashboard;
 
+import api.bot.webwalk.model.EdgeType;
 import engine.bot.dashboard.BankEntryKind;
+import engine.bot.dashboard.BotNewsKind;
 import engine.bot.dashboard.DashboardMapBand;
+import io.luna.game.model.mob.Skill;
 import io.luna.game.model.mob.bot.BotLogManager;
 import io.luna.game.model.mob.bot.brain.BotActivity;
 import io.luna.game.model.mob.bot.memory.BotGoalsMemory;
@@ -15,6 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -226,16 +230,41 @@ final class DashboardHttpTest {
     }
 
     @Test
-    void mapPageKnowsEveryBand() {
-        String page = dashboard.connect().get("/map.js").body();
+    void mapsKnowEveryBand() {
+        String page = dashboard.connect().get("/atlas.js").body();
         for (DashboardMapBand band : DashboardMapBand.values()) {
             assertTrue(page.contains("name: '" + band.name() + "'"), band.name());
         }
     }
 
+    /**
+     * The sheet with the icons has them by skill id, so the order counts as well.
+     */
     @Test
-    void botPageKnowsEveryNameItLooksUp() {
+    void iconsAreInTheOrderOfTheSkills() {
+        String page = dashboard.connect().get("/icons.js").body();
+        String list = page.substring(page.indexOf("SKILLS = ["), page.indexOf("];"));
+        List<String> names = Pattern.compile("'(\\w+)'").matcher(list).results().map(name -> name.group(1)).toList();
+        assertEquals(Skill.NAMES, names);
+    }
+
+    /**
+     * The order is that of interface 3917 in the game cache, from left to right and top to bottom.
+     */
+    @Test
+    void skillGridIsLaidOutLikeTheSkillsTab() {
+        String page = dashboard.connect().get("/stats.js").body();
+        String tab = page.substring(page.indexOf("TAB = ["), page.indexOf("].map("));
+        List<String> names = Pattern.compile("'(\\w+)'").matcher(tab).results().map(name -> name.group(1)).toList();
+        assertEquals(Stream.of(0, 3, 14, 2, 16, 13, 1, 15, 10, 4, 17, 7, 5, 12, 11, 6, 9, 8, 20, 18, 19)
+                .map(Skill::getName).toList(), names);
+    }
+
+    @Test
+    void pagesKnowEveryNameTheyLookUp() {
         Map<String, Enum<?>[]> namesByPage = Map.of(
+                "/feed.js", BotNewsKind.values(),
+                "/route.js", EdgeType.values(),
                 "/items.js", BankEntryKind.values(),
                 "/behavior.js", Stream.of(BotGoalsMemory.Kind.values(), BotLogManager.CommunicationType.values())
                         .flatMap(Arrays::stream).toArray(Enum<?>[]::new));

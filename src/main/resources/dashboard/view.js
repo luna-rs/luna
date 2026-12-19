@@ -39,6 +39,11 @@ export class MapView {
    */
   #place;
 
+  /**
+   * Whether the map shows everything because nobody moved it, so that it goes on doing so in another size.
+   */
+  #fitted = true;
+
   #scene = {bounds: undefined, images: [], markers: []};
 
   /**
@@ -53,6 +58,13 @@ export class MapView {
 
   #frame;
 
+  #sizes = new ResizeObserver(() => this.#resize());
+
+  /**
+   * Whether the mouse wheel zooms. A map on a page that scrolls has to leave it alone.
+   */
+  wheel = true;
+
   /**
    * @param canvas The canvas, whose size its styles set.
    * @param listener Has these methods: `hovered(markers, point)` with the markers under the pointer, which may be none,
@@ -62,7 +74,7 @@ export class MapView {
     this.#canvas = canvas;
     this.#context = canvas.getContext('2d');
     this.#listener = listener;
-    new ResizeObserver(() => this.#resize()).observe(canvas);
+    this.#sizes.observe(canvas);
     canvas.addEventListener('wheel', event => this.#wheel(event), {passive: false});
     canvas.addEventListener('pointerdown', event => this.#press(event));
     canvas.addEventListener('pointermove', event => this.#move(event));
@@ -73,10 +85,11 @@ export class MapView {
   }
 
   /**
-   * Where the map is, for putting it back there later.
+   * Where the map is, for putting it back there later: the position in the middle and the pixels along the side of a
+   * tile. Undefined while it shows everything.
    */
   get place() {
-    return this.#place;
+    return this.#fitted ? undefined : this.#place;
   }
 
   /**
@@ -84,13 +97,41 @@ export class MapView {
    *
    * @param scene What to show. Its `bounds` are the tiles from `minX, minY` to `maxX, maxY` that the map stays on. Its
    *     `images` are drawn over each other, and each has an `image` that has loaded, its `bounds` and its `opacity`. Its
-   *     `markers` each have the `x` and `y` of their tile and a function `draw(context, x, y, radius)`.
+   *     `markers` each have the `x` and `y` of their tile and a function `draw(context, x, y, radius)`. A function
+   *     `under(context, pointOf)`, if there is one, draws below the markers, and `pointOf(x, y)` tells it where the
+   *     middle of a tile is on the canvas.
    * @param place Where to go, as {@link place} gave it, or undefined to see everything.
    */
   go(scene, place) {
     this.#scene = scene;
     this.#place = place;
+    this.#fitted = place === undefined;
     this.redraw();
+  }
+
+  /**
+   * Puts a tile in the middle, without reporting that the map moved.
+   *
+   * @param x The tile, which may be a fraction on the way from one to the next.
+   * @param y The tile.
+   * @param zoom The pixels along the side of a tile.
+   */
+  center(x, y, zoom) {
+    this.#place = {x: x + 0.5, y: y + 0.5, zoom};
+    this.#fitted = false;
+    if (this.#grabbed) {
+      // Somebody who starts to drag goes on from here.
+      this.#grabbed.place = this.#place;
+    }
+    this.redraw();
+  }
+
+  /**
+   * Ends everything that would go on after the canvas is gone.
+   */
+  close() {
+    this.#sizes.disconnect();
+    cancelAnimationFrame(this.#frame);
   }
 
   /**
@@ -108,6 +149,7 @@ export class MapView {
    */
   fit() {
     this.#place = undefined;
+    this.#fitted = true;
     this.#moved();
   }
 
@@ -136,6 +178,9 @@ export class MapView {
   #resize() {
     this.#width = this.#canvas.clientWidth;
     this.#height = this.#canvas.clientHeight;
+    if (this.#fitted) {
+      this.#place = undefined;
+    }
     this.#draw();
   }
 
@@ -153,7 +198,7 @@ export class MapView {
   }
 
   #draw() {
-    const {bounds, images, markers} = this.#scene;
+    const {bounds, images, markers, under} = this.#scene;
     if (!bounds || this.#width === 0 || this.#height === 0) {
       return;
     }
@@ -174,6 +219,11 @@ export class MapView {
       context.drawImage(image, x, y, width, (maxY - minY + 1) * zoom);
     }
     context.globalAlpha = 1;
+    if (under) {
+      context.save();
+      under(context, (x, y) => this.#pointOf(x + 0.5, y + 0.5));
+      context.restore();
+    }
     const radius = this.#radius;
     for (const marker of markers) {
       const {x, y} = this.#pointOf(marker.x + 0.5, marker.y + 0.5);
@@ -248,6 +298,7 @@ export class MapView {
   #goTo(x, y, zoom) {
     const {minX, minY, maxX, maxY} = this.#scene.bounds;
     this.#place = {x: Math.min(maxX + 1, Math.max(minX, x)), y: Math.min(maxY + 1, Math.max(minY, y)), zoom};
+    this.#fitted = false;
     this.#moved();
   }
 
@@ -257,6 +308,9 @@ export class MapView {
   }
 
   #wheel(event) {
+    if (!this.wheel) {
+      return;
+    }
     event.preventDefault();
     const delta = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * 33;
     this.#zoomAt(2 ** (Math.max(-200, Math.min(200, -delta)) / 200), {x: event.offsetX, y: event.offsetY});
@@ -342,7 +396,7 @@ export class MapView {
   }
 
   /**
-   * Finds the marker nearest to a point, and every other one on the same tile.
+   * Finds the marker nearest to a point, and every other one on the same tile. A marker may be between two tiles.
    */
   #markersAt(point) {
     let nearest;
@@ -355,6 +409,7 @@ export class MapView {
         least = distance;
       }
     }
-    return nearest ? this.#scene.markers.filter(({x, y}) => x === nearest.x && y === nearest.y) : [];
+    const tile = ({x, y}) => `${Math.round(x)} ${Math.round(y)}`;
+    return nearest ? this.#scene.markers.filter(marker => tile(marker) === tile(nearest)) : [];
   }
 }

@@ -8,6 +8,8 @@ import com.google.gson.JsonParser;
 import engine.bot.dashboard.BotDashboardSnapshots;
 import engine.bot.dashboard.BotFleetRow;
 import engine.bot.dashboard.BotFleetSnapshot;
+import engine.bot.dashboard.BotNewsEntry;
+import engine.bot.dashboard.BotNewsKind;
 import engine.bot.dashboard.DashboardPosition;
 import io.luna.net.dashboard.DashboardFixture.Answer;
 import io.netty.buffer.ByteBuf;
@@ -186,7 +188,7 @@ final class BotRoutesTest {
                 new BotFleetRow("idle <3", 126, 2277, "PKER", null, null, null, null,
                         new DashboardPosition(3222, 3219, 0), true));
         var fleet = new BotFleetSnapshot(77, dashboard.now, bots, ImmutableMap.of("TRADING", 1),
-                ImmutableMap.of("FALADOR", 1), ImmutableMap.of("MarketScript", 1));
+                ImmutableMap.of("FALADOR", 1), ImmutableMap.of("MarketScript", 1), ImmutableList.of());
         assertEquals("{\"tick\":77,\"time\":" + dashboard.now.toEpochMilli() + ",\"bots\":["
                 + "{\"username\":\"worker\",\"combatLevel\":3,\"totalLevel\":30,\"personality\":\"NO_LIFE\","
                 + "\"activity\":\"TRADING\",\"script\":\"MarketScript\",\"zone\":\"FALADOR\","
@@ -194,8 +196,31 @@ final class BotRoutesTest {
                 + "\"automation\":false},"
                 + "{\"username\":\"idle <3\",\"combatLevel\":126,\"totalLevel\":2277,\"personality\":\"PKER\","
                 + "\"position\":{\"x\":3222,\"y\":3219,\"plane\":0},\"automation\":true}],"
-                + "\"activities\":{\"TRADING\":1},\"zones\":{\"FALADOR\":1},\"scripts\":{\"MarketScript\":1}}",
+                + "\"activities\":{\"TRADING\":1},\"zones\":{\"FALADOR\":1},\"scripts\":{\"MarketScript\":1},"
+                + "\"news\":[]}",
                 new String(DashboardJson.encode(fleet), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void newsOnlyHasTheFieldsOfItsKind() {
+        var drop = new BotNewsEntry(1797612000001L, dashboard.now, BotNewsKind.DROP, "worker", null, null, null, null,
+                null, null, 4151, "Abyssal whip", 1);
+        var level = new BotNewsEntry(1797612000002L, dashboard.now, BotNewsKind.LEVEL, "worker", "Mining", 15, 2, null,
+                null, null, null, null, null);
+        long time = dashboard.now.toEpochMilli();
+        assertEquals("[{\"number\":1797612000001,\"time\":" + time + ",\"kind\":\"DROP\",\"bot\":\"worker\","
+                + "\"item\":4151,\"name\":\"Abyssal whip\",\"amount\":1},"
+                + "{\"number\":1797612000002,\"time\":" + time + ",\"kind\":\"LEVEL\",\"bot\":\"worker\","
+                + "\"skill\":\"Mining\",\"level\":15,\"gained\":2}]",
+                new String(DashboardJson.encode(List.of(drop, level)), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void everyFleetHasNews() {
+        Stream stream = open();
+        ticks(FLEET_TICKS);
+        assertTrue(stream.events().getLast().data().get("news").isJsonArray());
+        assertTrue(ask("/api/bots").json().get("news").isJsonArray());
     }
 
     @Test

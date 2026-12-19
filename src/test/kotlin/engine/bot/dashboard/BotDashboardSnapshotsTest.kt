@@ -76,6 +76,7 @@ class BotDashboardSnapshotsTest {
     private var now = Instant.parse("2026-12-18T12:00:00Z")
     private lateinit var world: World
     private lateinit var game: GameService
+    private lateinit var news: BotNews
     private lateinit var snapshots: BotDashboardSnapshots
 
     @Suppress("UNCHECKED_CAST")
@@ -98,7 +99,8 @@ class BotDashboardSnapshotsTest {
             }
             result
         }.`when`(game).sync(any<Supplier<Any?>>())
-        snapshots = BotDashboardSnapshots(world, game, true, clock)
+        news = BotNews(clock)
+        snapshots = BotDashboardSnapshots(world, game, true, clock, news)
         snapshots.watch(watcher)
     }
 
@@ -300,6 +302,21 @@ class BotDashboardSnapshotsTest {
         val snapshot = fleet()
         assertThrows(UnsupportedOperationException::class.java) { (snapshot.bots as MutableList).clear() }
         assertThrows(UnsupportedOperationException::class.java) { (snapshot.zones as MutableMap).clear() }
+    }
+
+    @Test fun newsIsRepeatedWithTheSameNumbers() {
+        val bot = bot("worker").also { online += it }
+        news.killed(bot, bot("first"))
+        snapshots.start()
+        val before = fleet().news
+        assertEquals(listOf("first"), before.map { it.victim })
+
+        news.killed(bot, bot("second"))
+        tick(BotDashboardSnapshots.FLEET_TICKS)
+
+        assertEquals(listOf("first"), before.map { it.victim })
+        assertEquals(listOf("first", "second"), fleet().news.map { it.victim })
+        assertEquals(before.single(), fleet().news.first())
     }
 
     @Test fun nothingIsBuiltWhileNobodyWatches() {

@@ -1,0 +1,158 @@
+package engine.bot.dashboard
+
+import api.bot.isRealBot
+import com.google.common.collect.EvictingQueue
+import com.google.common.collect.ImmutableList
+import io.luna.game.model.EntityState
+import io.luna.game.model.item.Item
+import io.luna.game.model.mob.Mob
+import io.luna.game.model.mob.Npc
+import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.Skill
+import java.time.Clock
+import java.time.Instant
+
+/**
+ * What happened to the bots of the world lately, for the live feed of the bot dashboard.
+ *
+ * Only what happens to server bots is recorded. A player can be named as the killer or the victim of one, and nothing
+ * else about players is kept. Game thread only.
+ *
+ * @param clock Tells when something happened.
+ * @author cbartram
+ */
+class BotNews(private val clock: Clock = Clock.systemUTC()) {
+
+    companion object {
+
+        /**
+         * The news of the running world.
+         */
+        val live = BotNews()
+
+        /**
+         * The most entries that are kept. The oldest one goes when another comes in.
+         */
+        const val CAPACITY = 200
+
+        /**
+         * The most entries that [latest] returns.
+         */
+        const val LATEST = 50
+    }
+
+    /**
+     * The number of the next entry. It starts from the time, so that numbers also rise from one start of the server to
+     * the next, and a page that stayed open can tell new entries from the ones it has.
+     */
+    private var next = clock.millis()
+
+    private val entries = EvictingQueue.create<BotNewsEntry>(CAPACITY)
+
+    /**
+     * Records that a skill reached a higher level. A bot that is not in the world yet is still being made, so its
+     * levels are no news.
+     *
+     * @param oldLevel The level before, without boosts or drains.
+     */
+    fun levelled(player: Player, skillId: Int, oldLevel: Int) {
+        if (!player.isRealBot() || player.state != EntityState.ACTIVE) return
+        val level = player.skills.getSkill(skillId).staticLevel
+        add(player, BotNewsKind.LEVEL) {
+            copy(skill = Skill.getName(skillId), level = level, gained = level - oldLevel)
+        }
+    }
+
+    /**
+     * Records a death.
+     */
+    fun died(player: Player, killer: Mob) {
+        val name = when (killer) {
+            is Player -> killer.username
+            is Npc -> killer.def().name
+            else -> null
+        }
+        add(player, BotNewsKind.DEATH) { copy(killer = name, byPlayer = killer is Player) }
+    }
+
+    /**
+     * Records that a bot killed a player, who may be a bot as well. Other victims are no news.
+     */
+    fun killed(player: Player, victim: Mob) {
+        if (victim is Player) add(player, BotNewsKind.KILL) { copy(victim = victim.username) }
+    }
+
+    /**
+     * Records a rare or valuable drop.
+     */
+    fun dropped(player: Player, item: Item) {
+        add(player, BotNewsKind.DROP) { copy(item = item.id, name = item.itemDef.name, amount = item.amount) }
+    }
+
+    /**
+     * Copies the newest [LATEST] entries, with the oldest first.
+     */
+    fun latest(): List<BotNewsEntry> = ImmutableList.copyOf(entries.toList().takeLast(LATEST))
+
+    private fun add(player: Player, kind: BotNewsKind, details: BotNewsEntry.() -> BotNewsEntry) {
+        if (player.isRealBot()) entries += BotNewsEntry(next++, clock.instant(), kind, player.username).details()
+    }
+}
+
+/**
+ * What a [BotNewsEntry] is about.
+ *
+ * @author cbartram
+ */
+enum class BotNewsKind {
+
+    /**
+     * A skill reached a higher level. Has a [BotNewsEntry.skill], [BotNewsEntry.level] and [BotNewsEntry.gained].
+     */
+    LEVEL,
+
+    /**
+     * The bot died. Has a [BotNewsEntry.killer] and [BotNewsEntry.byPlayer].
+     */
+    DEATH,
+
+    /**
+     * The bot killed a player or another bot. Has a [BotNewsEntry.victim].
+     */
+    KILL,
+
+    /**
+     * The bot got a rare or valuable drop. Has an [BotNewsEntry.item], [BotNewsEntry.name] and [BotNewsEntry.amount].
+     */
+    DROP
+}
+
+/**
+ * One thing that happened to a bot. What does not belong to its [kind] is `null`.
+ *
+ * @property number Tells it apart from every other entry. Later ones have higher numbers.
+ * @property bot The username of the bot it happened to.
+ * @property skill The name of the skill.
+ * @property level The level it reached, without boosts.
+ * @property gained How many levels it gained at once.
+ * @property killer The name of the monster or player, or `null` for a monster without a name.
+ * @property byPlayer Whether the killer was a player, who may be a bot as well.
+ * @property victim The username of who was killed.
+ * @property item The id of the item.
+ * @property name The name of the item.
+ * @property amount How many of the item there were.
+ * @author cbartram
+ */
+data class BotNewsEntry(val number: Long,
+                        val time: Instant,
+                        val kind: BotNewsKind,
+                        val bot: String,
+                        val skill: String? = null,
+                        val level: Int? = null,
+                        val gained: Int? = null,
+                        val killer: String? = null,
+                        val byPlayer: Boolean? = null,
+                        val victim: String? = null,
+                        val item: Int? = null,
+                        val name: String? = null,
+                        val amount: Int? = null)

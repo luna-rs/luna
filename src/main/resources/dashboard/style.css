@@ -14,6 +14,7 @@
   --warning: #fbb315;
   --chosen: color-mix(in srgb, var(--accent) 20%, var(--surface));
   --track: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  --lit: color-mix(in srgb, var(--warning) 40%, var(--surface));
   color-scheme: dark;
   background: var(--page);
   color: var(--ink);
@@ -185,41 +186,59 @@ header a {
   text-decoration: none;
 }
 
-nav {
+header nav {
   display: flex;
   gap: 0.25rem;
   margin-right: auto;
 }
 
-nav a {
+header nav a {
   padding: 0.3rem 0.8rem;
   border-radius: 0.5rem;
   color: var(--soft-ink);
 }
 
-nav a:hover {
+header nav a:hover {
   background: var(--raised);
   color: var(--ink);
 }
 
-nav a[aria-current] {
+header nav a[aria-current] {
   background: var(--chosen);
   color: var(--ink);
   font-weight: 600;
 }
 
-#fleet,
-#map {
+#fleet {
   display: grid;
-  grid-template: auto minmax(0, 1fr) / 17rem minmax(0, 1fr);
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
   gap: 1rem;
-  padding: 1rem 1.25rem 1.25rem;
+  padding: 0 1.25rem 1.25rem;
+}
+
+/* The home page scrolls as a whole, so that the cards can fill the window. Nothing may scroll along with a card that moves. */
+#fleet[data-view='home'] {
+  overflow-y: auto;
+  overflow-anchor: none;
+  grid-template: auto auto clamp(20rem, 60dvh, 54rem) auto / minmax(0, 1fr) 25rem;
+}
+
+#fleet > :is(.toolbar, #activities, #list) {
+  grid-column: 1 / -1;
+}
+
+#fleet > .toolbar {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  margin: 0 -1.25rem -1rem;
+  padding: 1rem 1.25rem;
+  background: var(--page);
 }
 
 .toolbar {
   display: flex;
   flex-wrap: wrap;
-  grid-column: 1 / -1;
   align-items: center;
   gap: 0.5rem 1.25rem;
 }
@@ -238,8 +257,7 @@ nav a[aria-current] {
   width: 11.5rem;
 }
 
-#summary,
-#map-summary {
+#summary {
   font-size: 1.25rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -285,93 +303,321 @@ nav a[aria-current] {
   content: '\26A0\FE0E\00A0';
 }
 
-aside {
+#activity-bar {
+  display: flex;
+  gap: 3px;
+  height: 2rem;
+}
+
+/* The width of a part follows its share, so it has no padding, but it leaves room for its mark. */
+#activity-bar div {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 0.4rem;
+  overflow: hidden;
+  min-width: 1.6rem;
+  border-radius: 0.3rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  container-type: inline-size;
+}
+
+#activity-bar .swatch {
+  margin-left: 0.5rem;
+}
+
+#activity-bar .faded {
+  opacity: 0.35;
+}
+
+#activity-bar div:hover {
+  filter: brightness(1.15);
+}
+
+#activity-bar .name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#activity-bar .number {
+  font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 9rem) {
+  #activity-bar .name {
+    display: none;
+  }
+}
+
+@container (max-width: 2.5rem) {
+  #activity-bar .number {
+    display: none;
+  }
+}
+
+#activity-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+#activity-counts button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.5rem;
+  border-color: transparent;
+  border-radius: 0.375rem;
+  background: none;
+  font-size: 0.8125rem;
+}
+
+#activity-counts button:hover {
+  background: var(--raised);
+}
+
+#activity-counts button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--chosen);
+  font-weight: 600;
+}
+
+#activity-counts .zero {
+  color: var(--soft-ink);
+}
+
+#activity-counts .number {
+  color: var(--soft-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#map {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.5rem;
   min-height: 0;
 }
 
-aside section {
+#map .map-frame {
+  flex: 1;
+  min-height: 0;
+}
+
+#feed {
   display: flex;
-  flex: 1 1 0;
   flex-direction: column;
-  min-height: 6rem;
+  min-height: 0;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--surface);
   contain: content;
 }
 
-/* There are only a few activities, so their list takes no more room than it needs. */
-aside section:first-child {
-  flex: 0 1 auto;
-  max-height: 45%;
+#feed h2 {
+  padding: 0.75rem 0.9rem 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 650;
 }
 
-aside h2 {
-  padding: 0.75rem 0.9rem 0.4rem;
-  font-size: 0.8125rem;
+#feed-kinds {
+  margin: 0 0.9rem 0.5rem;
+  background: none;
+  font-size: 0.75rem;
 }
 
-aside ul {
+#feed-kinds button {
+  padding: 0.15rem 0.45rem;
+}
+
+/* New entries come in at the top. Whoever has scrolled down keeps what they are reading. */
+#feed-entries {
   overflow-y: auto;
-  overflow-anchor: none;
   scrollbar-width: thin;
-  padding: 0 0.4rem 0.4rem;
+  flex: 1;
+  padding: 0 0.9rem 0.5rem;
+  font-size: 0.8125rem;
   list-style: none;
 }
 
-/* The bar of a count lies behind its name. Without the isolation it would cover the button's outline. */
-aside button {
-  display: flex;
-  position: relative;
-  isolation: isolate;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  margin-bottom: 2px;
-  padding: 0.22rem 0.5rem;
-  border: 0;
-  border-radius: 0.375rem;
-  background: none;
-  font-size: 0.8125rem;
-  text-align: left;
-}
-
-aside button[aria-pressed='true'] {
-  background: var(--chosen);
-  font-weight: 600;
-}
-
-aside button[aria-pressed='true']:not(:focus-visible) {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-}
-
-aside .zero {
+#feed-entries:empty::after {
+  content: 'Nothing happened yet.';
   color: var(--soft-ink);
 }
 
-aside .name {
-  flex: 1;
+#feed-entries li {
+  display: grid;
+  grid-template-columns: 5rem 1.5625rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.9rem;
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+#feed-entries .time {
+  color: var(--soft-ink);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#feed-entries .picture {
+  display: grid;
+  place-items: center;
+}
+
+#feed-entries .icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+#feed-entries .text {
+  padding: 0.2rem 0;
+  overflow-wrap: anywhere;
+}
+
+#feed-entries a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+#feed-entries a:hover {
+  color: var(--link);
+  text-decoration: underline;
+}
+
+#list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+#list .tools {
+  justify-content: flex-end;
+}
+
+#grouping {
+  margin-right: auto;
+}
+
+.group + .group {
+  margin-top: 1rem;
+}
+
+.group h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.group .number {
+  color: var(--soft-ink);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.group ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.5rem;
+  min-height: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  cursor: pointer;
+  scroll-margin-top: 5rem;
+}
+
+.card:hover,
+.card:focus-within {
+  border-color: #5b6681;
+  background: var(--raised);
+}
+
+/* The card of the marker under the pointer. */
+.card.pointed {
+  border-color: #ffffff;
+  outline: 2px solid #ffffff;
+  outline-offset: -1px;
+  background: var(--raised);
+}
+
+.card.sliding {
+  position: relative;
+  z-index: 1;
+}
+
+.card p {
   overflow: hidden;
+  min-height: 1.05rem;
+  color: var(--soft-ink);
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-aside .number {
-  font-variant-numeric: tabular-nums;
+.card .title {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 -0.35rem 0 0;
+  color: var(--ink);
+  font-size: 0.8125rem;
 }
 
-aside .bar {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: -1;
-  border-radius: 0.375rem;
-  background: var(--track);
+.card .name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.card .badge {
+  font-size: 0.625rem;
+}
+
+.card .script {
+  font-size: 0.6875rem;
+}
+
+.card a {
+  flex: none;
+  margin-left: auto;
+  padding: 0 0.35rem;
+  color: var(--soft-ink);
+  text-decoration: none;
+}
+
+.card a::after {
+  content: '\203A';
+}
+
+.card:hover a {
+  color: var(--link);
 }
 
 /*
@@ -379,6 +625,7 @@ aside .bar {
  * gets the keyboard focus out from under the header.
  */
 #bots {
+  flex: 1;
   overflow: auto;
   overflow-anchor: none;
   scroll-padding-top: 2.75rem;
@@ -397,16 +644,16 @@ aside .bar {
   table-layout: fixed;
 }
 
-.username { width: 11%; }
-.combat { width: 6%; }
-.total { width: 5.5%; }
-.personality { width: 11%; }
-.activity { width: 12.5%; }
-.script { width: 16%; }
-.zone { width: 9%; }
-.sub-zone { width: 12%; }
-.position { width: 9%; }
-.account { width: 8%; }
+:where(#bots) .username { width: 11%; }
+:where(#bots) .combat { width: 6%; }
+:where(#bots) .total { width: 5.5%; }
+:where(#bots) .personality { width: 11%; }
+:where(#bots) .activity { width: 12.5%; }
+:where(#bots) .script { width: 16%; }
+:where(#bots) .zone { width: 9%; }
+:where(#bots) .sub-zone { width: 12%; }
+:where(#bots) .position { width: 9%; }
+:where(#bots) .account { width: 8%; }
 
 :where(#bots) thead th {
   position: sticky;
@@ -527,18 +774,20 @@ tbody tr:hover a {
   background: var(--surface);
 }
 
-.choices button {
+.choices :is(button, a) {
   padding: 0.28rem 0.7rem;
   border: 0;
   border-radius: 0.45rem;
   background: none;
+  color: inherit;
+  text-decoration: none;
 }
 
-.choices button:hover {
+.choices :is(button, a):hover {
   background: var(--raised);
 }
 
-.choices button[aria-pressed='true'] {
+.choices :is([aria-pressed='true'], [aria-current]) {
   background: var(--chosen);
   font-weight: 600;
 }
@@ -550,11 +799,7 @@ tbody tr:hover a {
   font-variant-numeric: tabular-nums;
 }
 
-#map aside section {
-  max-height: none;
-}
-
-/* The same shapes, colors and rings as the markers that map.js draws. */
+/* The same shapes, colors and rings as drawMark in marks.js. */
 .swatch {
   display: inline-block;
   flex: none;
@@ -579,7 +824,7 @@ td .swatch,
 }
 
 /* The ground is dark, like the images. */
-#map-frame {
+.map-frame {
   position: relative;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -587,7 +832,7 @@ td .swatch,
   background: #0b0b0b;
 }
 
-#map-canvas {
+.map-canvas {
   display: block;
   width: 100%;
   height: 100%;
@@ -595,11 +840,16 @@ td .swatch,
   touch-action: none;
 }
 
-#map-canvas.over {
+/* A finger that moves up or down scrolls the page, like the mouse wheel, except on the map in full size. */
+:is(#fleet[data-view='home'], #bot) .map-canvas {
+  touch-action: pan-y;
+}
+
+.map-canvas.over {
   cursor: pointer;
 }
 
-#map-canvas.dragged {
+.map-canvas.dragged {
   cursor: grabbing;
 }
 
@@ -611,7 +861,7 @@ td .swatch,
   gap: 0.25rem;
 }
 
-#map-note {
+.map-note {
   position: absolute;
   bottom: 0.75rem;
   left: 0.75rem;
@@ -621,7 +871,7 @@ td .swatch,
   color: var(--soft-ink);
 }
 
-#map-tip,
+.map-tip,
 #slot-tip {
   padding: 0.45rem 0.7rem;
   border: 1px solid #3a4152;
@@ -632,7 +882,7 @@ td .swatch,
   pointer-events: none;
 }
 
-#map-tip {
+.map-tip {
   position: absolute;
   overflow-y: auto;
   max-width: min(24rem, 100%);
@@ -640,23 +890,23 @@ td .swatch,
   scrollbar-width: thin;
 }
 
-#map-tip.pinned {
+.map-tip.pinned {
   pointer-events: auto;
 }
 
-#map-tip ul {
+.map-tip ul {
   padding: 0;
   list-style: none;
 }
 
-#map-tip li {
+.map-tip li {
   display: flex;
   align-items: center;
   gap: 0.4rem;
   white-space: nowrap;
 }
 
-#map-tip:not(.pinned) a {
+.map-tip:not(.pinned) a {
   color: inherit;
   font-weight: 600;
   text-decoration: none;
@@ -693,6 +943,22 @@ td .swatch,
   font-size: 1.5rem;
   font-weight: 650;
   line-height: 1.25;
+}
+
+#bot .map-frame {
+  height: 17rem;
+}
+
+#bot-map-follow {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+}
+
+#bot-map-follow[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--chosen);
+  font-weight: 600;
 }
 
 .soft,
@@ -734,7 +1000,7 @@ td .swatch,
 
 #bot-panels {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.85fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.05fr) minmax(0, 1.1fr);
   align-items: start;
   gap: 1rem;
   overflow-y: auto;
@@ -959,53 +1225,97 @@ progress::-moz-progress-bar {
   content: '\26A0\FE0E\00A0';
 }
 
-#levels {
-  width: 100%;
+#skills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.3rem;
   margin-top: 0.75rem;
-  border-spacing: 0;
-  font-variant-numeric: tabular-nums;
+  padding: 0;
+  list-style: none;
 }
 
-#levels thead th {
-  color: var(--soft-ink);
+#skills li {
+  display: grid;
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: var(--slot);
+}
+
+#skills li:hover {
+  border-color: #5b6681;
+}
+
+#skills .aim {
+  border: 2px solid var(--accent);
+  padding: calc(0.3rem - 1px) calc(0.4rem - 1px);
+}
+
+#skills .ambition::before {
+  position: absolute;
+  top: 0;
+  right: 0.25rem;
+  color: var(--warning);
   font-size: 0.75rem;
-  font-weight: 500;
+  line-height: 1.3;
+  content: '\2605';
 }
 
-#levels :is(th, td) {
-  padding: 0.18rem 0 0.18rem 0.5rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-  text-align: right;
+.skill-icon {
+  width: 25px;
+  height: 25px;
+  background-repeat: no-repeat;
 }
 
-#levels tr:last-child > * {
-  border-bottom: 0;
+.skill-icon.missing,
+#skills .name {
+  display: none;
 }
 
-#levels :is(th, td):not(:first-child) {
+/* The name stands in for an icon that is not there. */
+#skills .skill-icon.missing + .name {
+  display: block;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--soft-ink);
+  font-size: 0.6875rem;
+  text-overflow: ellipsis;
+}
+
+#skills .missing ~ .level {
+  grid-column: 1 / -1;
+}
+
+#skills .level {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
   white-space: nowrap;
 }
 
-#levels th:first-child {
-  padding-left: 0;
-  text-align: left;
+#skills progress {
+  grid-column: 1 / -1;
+  height: 4px;
 }
 
-#levels tbody th {
-  font-weight: 400;
+#skills .gain {
+  position: absolute;
+  top: 0.15rem;
+  right: 0.35rem;
+  border-radius: 0.3rem;
+  color: var(--warning);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 3px #000000, 0 0 3px #000000;
 }
 
-#levels td:nth-child(2) {
-  font-weight: 600;
-}
-
-#levels td:is(:nth-child(3), :last-child) {
-  color: var(--soft-ink);
-}
-
-#levels td:is(.boosted, .drained) {
-  color: inherit;
-  font-weight: 600;
+#skills .gain:not(:empty) {
+  padding: 0 0.2rem;
+  background: #000000;
 }
 
 .boosted::after {
@@ -1174,11 +1484,23 @@ progress::-moz-progress-bar {
   }
 
   #signed-in,
-  #bot,
-  #map,
-  #fleet {
+  #bot {
     display: block;
     height: auto;
+  }
+
+  #fleet,
+  #fleet[data-view='home'] {
+    overflow: visible;
+    grid-template: none / minmax(0, 1fr);
+  }
+
+  #fleet > .toolbar {
+    position: static;
+  }
+
+  #feed {
+    max-height: 24rem;
   }
 
   header {
@@ -1186,24 +1508,15 @@ progress::-moz-progress-bar {
     gap: 0.5rem 1rem;
   }
 
-  #map-frame {
-    height: 75dvh;
+  #map .map-frame {
+    flex: none;
+    height: 60dvh;
   }
 
   #search,
   .filters,
   .filters select {
     width: 100%;
-  }
-
-  aside {
-    margin: 1rem 0;
-  }
-
-  aside section,
-  aside section:first-child {
-    flex: none;
-    max-height: 14rem;
   }
 
   #bots {

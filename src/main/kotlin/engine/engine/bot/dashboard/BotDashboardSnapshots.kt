@@ -29,12 +29,14 @@ import java.util.function.Supplier
  * @param game Runs work on the game thread.
  * @param enabled Whether the dashboard is on. When it is off, [start] schedules nothing.
  * @param clock Tells how old a snapshot is.
+ * @param news What happened to the bots of [world].
  * @author cbartram
  */
 class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
                                                        private val game: GameService,
                                                        private val enabled: Boolean,
-                                                       private val clock: Clock = Clock.systemUTC()) {
+                                                       private val clock: Clock = Clock.systemUTC(),
+                                                       private val news: BotNews = BotNews.live) {
 
     companion object {
         private val logger = LogManager.getLogger(BotDashboardSnapshots::class.java)
@@ -263,7 +265,7 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
             row.script?.let { scripts.merge(it, 1, Int::plus) }
         }
         return BotFleetSnapshot(world.currentTick, clock.instant(), rows.build(), ImmutableMap.copyOf(activities),
-            ImmutableMap.copyOf(zones), ImmutableMap.copyOf(scripts)).also { latest = it }
+            ImmutableMap.copyOf(zones), ImmutableMap.copyOf(scripts), news.latest()).also { latest = it }
     }
 
     /**

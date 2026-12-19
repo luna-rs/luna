@@ -3,9 +3,11 @@ import {keepPlace, label, setText, textList} from './dom.js';
 import {clock} from './format.js';
 import {loadIcons} from './icons.js';
 import {ItemsPanel} from './items.js';
+import {PlacePanel} from './place.js';
 import {StatsPanel} from './stats.js';
 import {UpdateStatus} from './status.js';
 import {LiveStream} from './stream.js';
+import {HintTip} from './tip.js';
 
 const page = document.getElementById('bot');
 const template = document.getElementById('bot-view');
@@ -65,7 +67,15 @@ class BotView {
 
   #facts;
 
+  /**
+   * The parts of the page. Each has a method `show(detail)`, and these if it needs them: `showFleet(fleet)` for the
+   * bots around, which comes after `show` for the same tick but may come first when the page opens, `loggedOut()` and
+   * `reconnected()` when what comes next does not follow on from what was shown, and `close()` when somebody leaves the
+   * page.
+   */
   #panels;
+
+  #tip;
 
   #content;
 
@@ -91,16 +101,24 @@ class BotView {
     elements.getElementById('bot-username').textContent = username;
     this.#facts = textList(elements.getElementById('bot-facts'), fact => fact.name,
         {name: fact => fact.name, value: fact => fact.value});
-    this.#panels = [DoingPanel, GoalsPanel, WantsPanel, ItemsPanel, StatsPanel, MindPanel, RecentPanel]
+    this.#panels = [DoingPanel, GoalsPanel, WantsPanel, ItemsPanel, PlacePanel, StatsPanel, MindPanel, RecentPanel]
         .map(Panel => new Panel(elements));
     this.#content = elements.getElementById('bot-panels');
+    this.#tip = new HintTip(this.#content, elements.getElementById('slot-tip'));
     this.#offline = elements.getElementById('bot-offline');
     this.#message = elements.getElementById('bot-message');
     this.#status =
         new UpdateStatus(elements.getElementById('bot-warning'), elements.getElementById('bot-last-update'));
-    this.#stream = new LiveStream(`/api/stream?watch=${encodeURIComponent(username)}`,
-        {bot: detail => this.#update(detail), offline: () => this.#showOffline()},
-        {...this.#status.listener, signedOut});
+    const {listener} = this.#status;
+    const opened = () => {
+      listener.opened();
+      this.#tell('reconnected');
+    };
+    this.#stream = new LiveStream(`/api/stream?watch=${encodeURIComponent(username)}`, {
+      bot: detail => this.#update(detail),
+      fleet: fleet => this.#tell('showFleet', fleet),
+      offline: () => this.#showOffline(),
+    }, {...listener, opened, signedOut});
   }
 
   open() {
@@ -112,6 +130,14 @@ class BotView {
   close() {
     this.#stream.close();
     this.#status.stop();
+    this.#tell('close');
+  }
+
+  /**
+   * Calls a method on every panel that has it.
+   */
+  #tell(method, ...values) {
+    this.#panels.forEach(panel => panel[method]?.(...values));
   }
 
   #update(detail) {
@@ -125,8 +151,9 @@ class BotView {
   #showDetail() {
     keepPlace(() => {
       this.#facts.show(factsOf(this.#detail.bot));
-      this.#panels.forEach(panel => panel.show(this.#detail));
+      this.#tell('show', this.#detail);
     });
+    this.#tip.refresh();
   }
 
   /**
@@ -144,6 +171,7 @@ class BotView {
    * Keeps what was last known about a bot that logged out.
    */
   #showOffline() {
+    this.#tell('loggedOut');
     this.#showOnline(false, this.#detail === undefined
         ? 'No bot of this name is online. This page fills in when it logs in.'
         : `The bot logged out. This is how it was at ${clock(this.#detail.time)}.`);

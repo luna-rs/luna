@@ -3,6 +3,7 @@ package io.luna.net.dashboard;
 import api.bot.webwalk.TestCache;
 import io.luna.game.cache.Cache;
 import io.luna.net.dashboard.DashboardFixture.Answer;
+import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,9 +16,11 @@ import java.io.IOException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 /**
- * Tests the routes that send the icons of items.
+ * Tests the routes that send the icons of items and skills.
  *
  * @author cbartram
  */
@@ -74,10 +77,41 @@ final class IconRoutesTest {
     }
 
     @Test
+    void listingNamesTheSheetWithTheSkills() {
+        addRoutes(cache);
+        var skills = get("/api/icons").json().getAsJsonObject("skills");
+        assertEquals(25, skills.get("size").getAsInt());
+        String file = skills.get("file").getAsString();
+        assertTrue(file.matches("skills-[0-9a-f]{8}\\.png"), file);
+
+        Answer sheet = get("/api/icons/" + file);
+        assertEquals(200, sheet.status());
+        assertEquals("image/png", sheet.headers().get("Content-Type"));
+        assertEquals("private, max-age=31536000, immutable", sheet.headers().get("Cache-Control"));
+        assertTrue(sheet.body().contains("PNG"));
+    }
+
+    @Test
+    void itemsHaveIconsWithoutTheSkills() throws IOException {
+        Cache withoutSprites = spy(cache);
+        doReturn(Unpooled.EMPTY_BUFFER).when(withoutSprites).getFile(0, 4);
+        addRoutes(withoutSprites);
+
+        Answer listing = get("/api/icons");
+        assertEquals(200, listing.status());
+        assertFalse(listing.json().has("skills"));
+        String version = listing.json().get("version").getAsString();
+        assertEquals(200, get("/api/icons/995-" + version + ".png").status());
+        assertEquals(404, get("/api/icons/skills-00000000.png").status());
+    }
+
+    @Test
     void iconsAreOnlyForThoseWhoAreSignedIn() {
         addRoutes(cache);
-        String version = get("/api/icons").json().get("version").getAsString();
-        for (String path : new String[]{"/api/icons", "/api/icons/995-" + version + ".png"}) {
+        var listing = get("/api/icons").json();
+        String version = listing.get("version").getAsString();
+        String skills = listing.getAsJsonObject("skills").get("file").getAsString();
+        for (String path : new String[]{"/api/icons", "/api/icons/995-" + version + ".png", "/api/icons/" + skills}) {
             Answer answer = dashboard.connect().get(path);
             assertEquals(401, answer.status());
             assertFalse(answer.body().contains("PNG"));
@@ -86,7 +120,8 @@ final class IconRoutesTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"99999-%s.png", "7956-%s.png", "-1-%s.png", "123456-%s.png", "995.png", "995-%s",
-            "995-%s.gif", "995-00000000.png", "..%%2f995-%s.png"})
+            "995-%s.gif", "995-00000000.png", "..%%2f995-%s.png", "skills-00000000.png", "skills-%s.png", "skills.png",
+            "Skills-%s.png", "1skills-%s.png"})
     void otherNamesAreNotFound(String name) {
         addRoutes(cache);
         String version = get("/api/icons").json().get("version").getAsString();
@@ -96,7 +131,7 @@ final class IconRoutesTest {
     @Test
     void cacheThatCannotBeReadIsReported() {
         addRoutes(new Cache());
-        for (String path : new String[]{"/api/icons", "/api/icons/995-00000000.png"}) {
+        for (String path : new String[]{"/api/icons", "/api/icons/995-00000000.png", "/api/icons/skills-00000000.png"}) {
             Answer answer = get(path);
             assertEquals(500, answer.status());
             assertEquals("The icon could not be drawn.", answer.json().get("error").getAsString());

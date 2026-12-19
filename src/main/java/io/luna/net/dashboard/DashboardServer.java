@@ -63,7 +63,7 @@ public final class DashboardServer implements AutoCloseable {
      * @param settings Settings that {@link DashboardSettings#validate} accepts.
      * @param accounts Decides which game accounts may sign in.
      * @param snapshots Where the bots' state comes from.
-     * @param cache The open game cache, which the icons of items are drawn from.
+     * @param cache The open game cache, which icons are drawn from.
      * @return The running listener.
      */
     public static DashboardServer start(DashboardSettings settings, AdminAccounts accounts,

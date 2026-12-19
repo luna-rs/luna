@@ -189,6 +189,34 @@ function lengthOf(node) {
 }
 
 /**
+ * Writes the address of a bot's page.
+ */
+export function addressOf(username) {
+  return `#/bot/${encodeURIComponent(username)}`;
+}
+
+/**
+ * Opens the page of the bot whose entry was clicked in a list. Each entry holds a link as well, for the keyboard and
+ * for new tabs.
+ *
+ * @param list The element with the entries.
+ * @param selector Finds the entry around what was clicked.
+ */
+export function openOnClick(list, selector) {
+  list.addEventListener('click', event => {
+    if (event.detail > 0 && !getSelection().isCollapsed) {
+      // The mouse was let go after selecting text.
+      event.preventDefault();
+      return;
+    }
+    const link = event.target.closest(selector)?.querySelector('a');
+    if (link && !event.target.closest('a')) {
+      location.hash = link.hash;
+    }
+  });
+}
+
+/**
  * The words that are not simply capitalized in a label.
  */
 const WORDS = {AND: 'and', OF: 'of', NE: 'NE', NW: 'NW', SE: 'SE', SW: 'SW', PKER: 'PKer', PKING: 'PKing'};
