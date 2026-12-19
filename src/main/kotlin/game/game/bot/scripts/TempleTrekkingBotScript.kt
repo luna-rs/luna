@@ -168,8 +168,11 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
         val axeReady = bot.equipment[Equipment.WEAPON]?.id == plan.axe
         val required = if (axeReady) supplies else supplies + Item(plan.axe)
         if (!bot.inventory.containsAll(required) || bot.inventory.computeRemainingSize() < SPARE_SLOTS) {
-            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) { take(required); bankRest() }.fetched)
-                return false
+            val packed = BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+                required.forEach { exactly(it.id, it.amount) }
+                bankRest()
+            }
+            if (!packed.fetched) return false
         }
         if (!axeReady && !handler.equipment.equip(plan.axe)) return false
         val weapon = bot.combat.weapon
