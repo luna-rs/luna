@@ -65,6 +65,100 @@ function longestRise(numbers) {
 }
 
 /**
+ * A list of entries on the page. An entry keeps its element while its key is in the list, so an update only touches
+ * what changed.
+ */
+export class LiveList {
+
+  #parent;
+
+  #keyOf;
+
+  #make;
+
+  #rows = new Map();
+
+  /**
+   * @param parent The element that holds the list and nothing else.
+   * @param keyOf Reads what tells an entry apart from the others. It gets the entry and its index.
+   * @param make Makes an empty row, which has an `element` and a method `update(entry, time)`.
+   */
+  constructor(parent, keyOf, make) {
+    this.#parent = parent;
+    this.#keyOf = keyOf;
+    this.#make = make;
+  }
+
+  /**
+   * Shows these entries and no others, in this order.
+   *
+   * @param time When the entries were true, in epoch milliseconds, for rows that show how long ago something was.
+   */
+  show(entries, time) {
+    const rows = new Map();
+    entries.forEach((entry, index) => {
+      let key = String(this.#keyOf(entry, index));
+      while (rows.has(key)) {
+        // The same line can be there twice.
+        key += '+';
+      }
+      const row = this.#rows.get(key) ?? this.#make();
+      row.update(entry, time);
+      rows.set(key, row);
+    });
+    this.#rows = rows;
+    arrange(this.#parent, [...rows.values()].map(row => row.element));
+  }
+}
+
+/**
+ * Shows entries as list items that hold a few texts each.
+ *
+ * @param parent The list element.
+ * @param keyOf As for {@link LiveList}.
+ * @param texts What each entry shows, from left to right. The name of a text is also its CSS class, and its function
+ *     gets the entry and the time, and returns undefined for nothing.
+ */
+export function textList(parent, keyOf, texts) {
+  return new LiveList(parent, keyOf, () => {
+    const parts = Object.entries(texts).map(([name, read]) => ({read, element: create('span', {className: name})}));
+    return {
+      element: create('li', {}, ...parts.map(part => part.element)),
+      update: (entry, time) => parts.forEach(({read, element}) => setText(element, read(entry, time) ?? '')),
+    };
+  });
+}
+
+/**
+ * Shows lines of text as list items.
+ */
+export function lineList(parent) {
+  return textList(parent, (line, index) => index, {text: line => line});
+}
+
+/**
+ * Shows numbers as list items with a bar. Each entry has a `name`, a `value`, the `maximum` that fills the bar, and the
+ * `text` that stands for the value.
+ */
+export function meterList(parent) {
+  return new LiveList(parent, meter => meter.name, () => {
+    const name = create('span', {className: 'name'});
+    const bar = create('progress');
+    const text = create('span', {className: 'value'});
+    return {
+      element: create('li', {}, name, bar, text),
+      update(meter) {
+        setText(name, meter.name);
+        setText(text, meter.text);
+        bar.ariaLabel = meter.name;
+        bar.max = Math.max(1, meter.maximum);
+        bar.value = Math.max(0, meter.value);
+      },
+    };
+  });
+}
+
+/**
  * Runs an update and then puts the text selection and the keyboard focus back where they were. Browsers drop both when
  * an element moves, and the selection when its text changes.
  */

@@ -12,10 +12,14 @@ const RETRY_MILLIS = 5000;
 const SILENT_MILLIS = 15000;
 
 /**
- * Follows the live fleet. The browser opens a lost stream again by itself, and this opens the ones that it gives up on
- * and the ones that went silent.
+ * Follows the server's live events. The browser opens a lost stream again by itself, and this opens the ones that it
+ * gives up on and the ones that went silent.
  */
-export class FleetStream {
+export class LiveStream {
+
+  #address;
+
+  #events;
 
   #listener;
 
@@ -24,22 +28,28 @@ export class FleetStream {
   #reopening;
 
   /**
-   * @param listener Has these methods: `opened()`, `fleet(fleet)` for each event, `lost()` when the connection breaks,
-   *     `refused()` when the server turns the stream down although somebody is signed in, and `signedOut()` when the
-   *     session has ended, after which the stream is closed.
+   * @param address The address of the stream.
+   * @param events A function for each event to follow, by the event's name. It takes the event's data.
+   * @param listener Has these methods: `opened()`, `lost()` when the connection breaks, `refused()` when the server
+   *     turns the stream down although somebody is signed in, and `signedOut()` when the session has ended, after which
+   *     the stream is closed.
    */
-  constructor(listener) {
+  constructor(address, events, listener) {
+    this.#address = address;
+    this.#events = events;
     this.#listener = listener;
   }
 
   open() {
     this.close();
-    const source = new EventSource('/api/stream');
+    const source = new EventSource(this.#address);
     source.addEventListener('open', () => this.#listener.opened());
-    source.addEventListener('fleet', event => {
-      this.#reopenIn(SILENT_MILLIS);
-      this.#listener.fleet(JSON.parse(event.data));
-    });
+    for (const [name, take] of Object.entries(this.#events)) {
+      source.addEventListener(name, event => {
+        this.#reopenIn(SILENT_MILLIS);
+        take(JSON.parse(event.data));
+      });
+    }
     source.addEventListener('error', () => this.#failed(source));
     this.#source = source;
     this.#reopenIn(SILENT_MILLIS);

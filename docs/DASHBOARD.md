@@ -43,7 +43,20 @@ The first page lists every online bot and follows them live. Nothing on it chang
 * The time of the last update is in the top right corner, with a warning once it is more than 5 seconds old. A lost
   connection comes back by itself.
 
-Every tab that shows the fleet keeps a connection open, and browsers allow six to one server over plain HTTP. With six
+## The bot page
+
+`#/bot/<username>` shows one bot and follows it live: what it is doing, its goals, what it is trying to get, its items,
+stats and mind, and its latest decisions and messages, with the newest first.
+
+* Amounts and values are shortened with K and M. Hover over a slot or a total for the exact numbers.
+* A script shows its status and how long ago it last started or resumed, with the top of the stack first.
+* Placeholders in the bank have a dashed border and fillers are hatched. The bank is listed as its first tab shows it in
+  the game: what is in no tab, then each tab.
+* When the bot logs out, the page says so and keeps showing how it was. It goes on by itself when the bot is back.
+
+The name in the address has to be exact, as the fleet page links it.
+
+Every tab that shows the fleet or a bot keeps a connection open, and browsers allow six to one server over plain HTTP. With six
 open in one browser, the next tab has to wait until one of them is closed, and so does signing out.
 
 The page is plain HTML, CSS and JavaScript modules, without a build step. The server only sends files that end in `html`,
@@ -69,7 +82,8 @@ Answers are JSON with camelCase names. An error is `{"error": "<what went wrong>
 | `POST /api/logout` | No | `{"ok": true}` |
 | `GET /api/me` | Yes | `signedInWith` (`token` or `bearer`), and for a session `expires` in epoch milliseconds |
 | `GET /api/bots` | Yes | Every online bot, see below. 503 when the game does not answer within two seconds |
-| `GET /api/stream` | Yes | The same, live, as Server Sent Events |
+| `GET /api/bots/{username}` | Yes | Everything about one bot, see below. 404 when no bot of exactly that name is online, 503 as above |
+| `GET /api/stream` | Yes | The fleet, live, as Server Sent Events. With `?watch=<username>` one bot as well |
 
 Every other path is a page from `src/main/resources/dashboard`.
 
@@ -105,15 +119,42 @@ Times are in epoch milliseconds. `activity`, `script`, `zone` and `subZone` are 
 three objects count the bots in each activity, zone and script. `automation` marks a connected developer account that
 runs a script, rather than a server bot. The KDoc of `BotFleetSnapshot` describes every field.
 
+### One bot
+
+`GET /api/bots/{username}` answers with everything the dashboard knows about one bot. Its parts are:
+
+| Property | What it holds |
+| --- | --- |
+| `tick`, `time` | When it was true |
+| `bot` | The bot's row in the fleet |
+| `doing` | Its `activity`, its `scripts` from the top of the stack, and its `production` lines |
+| `wants` | What it is trying to get: `explicit`, `temporary`, `activity`, `toolUpgrades` and `supplies` |
+| `goals` | Its `ambition` and its `aim` |
+| `items` | Its `inventory`, `equipment` and `bank` with their values, and its `wealth` |
+| `stats` | Its `skills`, hitpoints, prayer, energy and poison |
+| `mind` | Its `memory` lines and the scores of its `emotions` |
+| `recent` | Its decision `log`, the `chat` it sent and its notable `acquisitions`, each with the oldest first |
+
+The KDoc of `BotDetailSnapshot` shows the whole JSON, and that of the classes beside it describes every field. A field
+without a value is left out, as in the fleet. A script has a `status` and a `started` time but not its saved state,
+because asking a script for that can change what the bot does. Chat that a bot receives is not recorded.
+
 ### The live stream
 
 ```js
-const stream = new EventSource('/api/stream');
-stream.addEventListener('fleet', event => show(JSON.parse(event.data)));
+const stream = new EventSource('/api/stream?watch=brad_nomad');
+stream.addEventListener('fleet', event => showFleet(JSON.parse(event.data)));
+stream.addEventListener('bot', event => showBot(JSON.parse(event.data)));
+stream.addEventListener('offline', () => showOffline());
 ```
 
 * A `fleet` event holds the same JSON as `GET /api/bots`. One is sent when the stream opens, then one every two ticks.
-* A browser that is still receiving an event skips the ones that come meanwhile.
+* With `?watch=<username>`, a `bot` event with the JSON of `GET /api/bots/{username}` comes just as often. While no bot
+  of that name is online, an `offline` event with `{"username": "<username>"}` comes in its place, so a page learns
+  within two ticks that a bot logged out or came back.
+* A bot is only read while somebody watches it or asks for it, and all streams that watch the same one share the work.
+* A browser that is still receiving an event skips the ones that come meanwhile. The `bot` event is sent before the
+  `fleet` event, so the larger one never crowds it out.
 * A comment every 15 seconds keeps proxies from closing the stream. A lost stream reconnects after three seconds.
 * The stream ends when its session does. At most eight streams can be open, and the next one gets status 503.
 * `EventSource` reconnects after a lost stream, but gives up on a 401 or 503. Its `error` event has no status, so ask

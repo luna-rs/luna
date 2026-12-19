@@ -8,13 +8,19 @@ import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
  * Sends each request to the route for its method and path. Everything outside {@code /api/} is a static file.
+ * <p>
+ * A route's path may have parameters, such as {@code /api/bots/{username}}. Each stands for one part of the path
+ * between slashes, and its value is in {@link DashboardExchange#pathParameter}. A route for the exact path goes first.
  * <p>
  * Add every route before the listener is bound, since connections only read the table.
  *
@@ -39,9 +45,32 @@ final class DashboardRouter {
     }
 
     /**
-     * The routes by path, then by method name.
+     * A parameter in a route's path, with its name as the group.
+     */
+    private static final Pattern PARAMETER = Pattern.compile("\\{([a-zA-Z]+)}");
+
+    /**
+     * The routes without parameters by path, then by method name.
      */
     private final Map<String, Map<String, Route>> routes = new HashMap<>();
+
+    /**
+     * The routes with parameters by path, then by method name.
+     */
+    private final Map<String, ParameterRoutes> parameterRoutes = new LinkedHashMap<>();
+
+    /**
+     * The routes of one path with parameters.
+     *
+     * @param path Matches the paths of requests, with a named group for each parameter.
+     * @param methods The routes by method name.
+     */
+    private record ParameterRoutes(Pattern path, Map<String, Route> methods) {
+
+        private ParameterRoutes(String path) {
+            this(Pattern.compile(PARAMETER.matcher(path).replaceAll("(?<$1>[^/]+)")), new TreeMap<>());
+        }
+    }
 
     private final DashboardAuth auth;
 
@@ -77,7 +106,10 @@ final class DashboardRouter {
     }
 
     private void add(HttpMethod method, String path, Route route) {
-        routes.computeIfAbsent(path, key -> new TreeMap<>()).put(method.name(), route);
+        Map<String, Route> methods = PARAMETER.matcher(path).find()
+                ? parameterRoutes.computeIfAbsent(path, ParameterRoutes::new).methods
+                : routes.computeIfAbsent(path, key -> new TreeMap<>());
+        methods.put(method.name(), route);
     }
 
     /**
@@ -88,7 +120,7 @@ final class DashboardRouter {
             file(exchange);
             return;
         }
-        Map<String, Route> methods = routes.get(exchange.path());
+        Map<String, Route> methods = find(exchange);
         if (methods == null) {
             exchange.error(HttpResponseStatus.NOT_FOUND, "Not found.");
             return;
@@ -99,6 +131,26 @@ final class DashboardRouter {
         } else if (route.open || auth.admit(exchange)) {
             route.handler.accept(exchange);
         }
+    }
+
+    /**
+     * Finds the routes for a request's path and tells the exchange the path's parameters.
+     *
+     * @return The routes by method name, or {@code null} if there are none.
+     */
+    private Map<String, Route> find(DashboardExchange exchange) {
+        Map<String, Route> exact = routes.get(exchange.path());
+        if (exact != null) {
+            return exact;
+        }
+        for (ParameterRoutes candidate : parameterRoutes.values()) {
+            Matcher path = candidate.path.matcher(exchange.path());
+            if (path.matches()) {
+                exchange.pathParameters(path);
+                return candidate.methods;
+            }
+        }
+        return null;
     }
 
     private void file(DashboardExchange exchange) {

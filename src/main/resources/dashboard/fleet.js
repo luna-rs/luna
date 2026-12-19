@@ -1,12 +1,8 @@
 import {keepPlace, label, setText} from './dom.js';
 import {Facet} from './facet.js';
-import {FleetStream} from './stream.js';
+import {UpdateStatus} from './status.js';
+import {LiveStream} from './stream.js';
 import {BotTable} from './table.js';
-
-/**
- * How old the last update may be before the page warns about it.
- */
-const LATE_MILLIS = 5000;
 
 /**
  * The server's BotActivity values. They are always listed, so that one no bot is doing shows up with a 0. Bots also have
@@ -23,8 +19,6 @@ const search = document.getElementById('search');
 const clearFilters = document.getElementById('clear-filters');
 const summary = document.getElementById('summary');
 const noBots = document.getElementById('no-bots');
-const warning = document.getElementById('warning');
-const lastUpdate = document.getElementById('last-update');
 
 /**
  * The page with every online bot. It is live while it is shown.
@@ -39,24 +33,9 @@ export class FleetPage {
     this.#facet('script', {all: 'All scripts', none: 'No script', name: String}),
   ];
 
+  #status = new UpdateStatus(document.getElementById('warning'), document.getElementById('last-update'));
+
   #stream;
-
-  /**
-   * When the page was shown, in epoch milliseconds.
-   */
-  #shown;
-
-  /**
-   * When the last update arrived, in epoch milliseconds.
-   */
-  #updated;
-
-  /**
-   * What is wrong with the stream, or an empty string.
-   */
-  #problem = '';
-
-  #clock;
 
   #scroll = {left: 0, top: 0};
 
@@ -64,13 +43,8 @@ export class FleetPage {
    * @param signedOut Called when the session has ended.
    */
   constructor(signedOut) {
-    this.#stream = new FleetStream({
-      opened: () => this.#report(''),
-      fleet: fleet => this.#update(fleet),
-      lost: () => this.#report('Connection lost. Reconnecting.'),
-      refused: () => this.#report('The server refused the live stream. Too many dashboards may be open.'),
-      signedOut,
-    });
+    this.#stream = new LiveStream('/api/stream', {fleet: fleet => this.#update(fleet)},
+        {...this.#status.listener, signedOut});
     search.addEventListener('input', () => this.#render());
     clearFilters.addEventListener('click', () => {
       search.value = '';
@@ -85,9 +59,7 @@ export class FleetPage {
     }
     page.hidden = false;
     bots.scrollTo(this.#scroll);
-    this.#shown = Date.now();
-    this.#report('');
-    this.#clock = setInterval(() => this.#showAge(), 500);
+    this.#status.start();
     this.#stream.open();
   }
 
@@ -96,7 +68,7 @@ export class FleetPage {
       return;
     }
     this.#stream.close();
-    clearInterval(this.#clock);
+    this.#status.stop();
     this.#scroll = {left: bots.scrollLeft, top: bots.scrollTop};
     page.hidden = true;
   }
@@ -110,8 +82,7 @@ export class FleetPage {
       this.#table.update(fleet.bots);
       this.#fill(true);
     });
-    this.#updated = Date.now();
-    this.#report('');
+    this.#status.updated();
   }
 
   #render() {
@@ -152,23 +123,5 @@ export class FleetPage {
     setText(summary, `${rows.length} online${filtered ? `, ${shown.length} shown` : ''}`);
     setText(noBots, rows.length === 0 ? 'No bots are online.' : 'No online bot matches the filters.');
     noBots.hidden = shown.length > 0;
-  }
-
-  #report(problem) {
-    this.#problem = problem;
-    this.#showAge();
-  }
-
-  #showAge() {
-    const now = Date.now();
-    const late = now - Math.max(this.#updated ?? 0, this.#shown) > LATE_MILLIS;
-    if (this.#updated === undefined) {
-      setText(lastUpdate, 'Waiting for the first update');
-    } else {
-      const time = new Date(this.#updated).toLocaleTimeString();
-      const age = late ? ` (${Math.floor((now - this.#updated) / 1000)} s ago)` : '';
-      setText(lastUpdate, `Last update ${time}${age}`);
-    }
-    setText(warning, `${this.#problem} ${late ? 'No update for more than 5 seconds.' : ''}`.trim());
   }
 }

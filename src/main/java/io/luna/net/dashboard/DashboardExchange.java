@@ -20,8 +20,10 @@ import io.netty.handler.timeout.ReadTimeoutHandler;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.regex.Matcher;
 
 /**
  * One request to the dashboard and its answer. It copies what it needs from the request, so a route may answer later,
@@ -36,6 +38,11 @@ final class DashboardExchange {
     private final HttpMethod method;
 
     private final String path;
+
+    /**
+     * The decoded query by name, or {@code null} if the address is not valid percent encoding.
+     */
+    private final Map<String, List<String>> query;
 
     private final HttpHeaders requestHeaders;
 
@@ -55,6 +62,11 @@ final class DashboardExchange {
     private DashboardSession session;
 
     /**
+     * The path, matched against that of its route, or {@code null} if the route has no parameters.
+     */
+    private Matcher pathParameters;
+
+    /**
      * @param ctx The connection.
      * @param request The request, which is not kept.
      * @param onAnswered Runs once the answer is written.
@@ -63,7 +75,17 @@ final class DashboardExchange {
         this.ctx = ctx;
         this.onAnswered = onAnswered;
         method = request.method();
-        path = decodePath(request.uri());
+        QueryStringDecoder address = new QueryStringDecoder(request.uri());
+        String decodedPath = null;
+        Map<String, List<String>> decodedQuery = null;
+        try {
+            decodedQuery = address.parameters();
+            decodedPath = address.path();
+        } catch (IllegalArgumentException e) {
+            // The path stays null, which tells the handler.
+        }
+        path = decodedPath;
+        query = decodedQuery;
         requestHeaders = request.headers();
         body = request.content().toString(StandardCharsets.UTF_8);
         keepAlive = HttpUtil.isKeepAlive(request);
@@ -77,10 +99,37 @@ final class DashboardExchange {
     }
 
     /**
-     * @return The request's decoded path without the query, or {@code null} if it is not valid percent encoding.
+     * @return The request's decoded path without the query, or {@code null} if the path or the query is not valid
+     * percent encoding.
      */
     String path() {
         return path;
+    }
+
+    /**
+     * @param name A parameter in the path of the request's route.
+     * @return The part of the path in its place.
+     */
+    String pathParameter(String name) {
+        return pathParameters.group(name);
+    }
+
+    /**
+     * Sets the parameters in the path.
+     *
+     * @param path The request's path, matched by a pattern that has a group for each parameter.
+     */
+    void pathParameters(Matcher path) {
+        pathParameters = path;
+    }
+
+    /**
+     * @param name A parameter of the query, the part of the address after the question mark.
+     * @return Its first value, or {@code null} if the request does not have it.
+     */
+    String queryParameter(String name) {
+        List<String> values = query.get(name);
+        return values == null ? null : values.getFirst();
     }
 
     /**
@@ -210,13 +259,5 @@ final class DashboardExchange {
             written.addListener(ChannelFutureListener.CLOSE);
         }
         onAnswered.run();
-    }
-
-    private static String decodePath(String uri) {
-        try {
-            return new QueryStringDecoder(uri).path();
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
     }
 }

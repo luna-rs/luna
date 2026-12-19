@@ -1,6 +1,9 @@
 package io.luna.net.dashboard;
 
+import engine.bot.dashboard.BankEntryKind;
+import io.luna.game.model.mob.bot.BotLogManager;
 import io.luna.game.model.mob.bot.brain.BotActivity;
+import io.luna.game.model.mob.bot.memory.BotGoalsMemory;
 import io.luna.net.dashboard.DashboardFixture.Answer;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.http.HttpMethod;
@@ -10,6 +13,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Field;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static io.luna.net.dashboard.DashboardFixture.TOKEN;
 import static io.luna.net.dashboard.DashboardFixture.login;
@@ -213,6 +220,20 @@ final class DashboardHttpTest {
                 assertTrue(page.contains("'" + field.getName() + "'"), field.getName());
             }
         }
+    }
+
+    @Test
+    void botPageKnowsEveryNameItLooksUp() {
+        Map<String, Enum<?>[]> namesByPage = Map.of(
+                "/items.js", BankEntryKind.values(),
+                "/behavior.js", Stream.of(BotGoalsMemory.Kind.values(), BotLogManager.CommunicationType.values())
+                        .flatMap(Arrays::stream).toArray(Enum<?>[]::new));
+        namesByPage.forEach((path, names) -> {
+            String page = dashboard.connect().get(path).body();
+            for (Enum<?> name : names) {
+                assertTrue(Pattern.compile("\\b" + name.name() + ": ").matcher(page).find(), path + " " + name);
+            }
+        });
     }
 
     @ParameterizedTest

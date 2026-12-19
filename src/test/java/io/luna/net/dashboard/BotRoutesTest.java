@@ -1,7 +1,9 @@
 package io.luna.net.dashboard;
 
+import api.bot.script.InventoryProductionFixtures;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import engine.bot.dashboard.BotDashboardSnapshots;
 import engine.bot.dashboard.BotFleetRow;
@@ -21,11 +23,13 @@ import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.Logger;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 
@@ -44,7 +48,18 @@ final class BotRoutesTest {
 
     private static final int FLEET_TICKS = BotDashboardSnapshots.FLEET_TICKS;
 
+    @BeforeAll
+    static void fixtures() {
+        InventoryProductionFixtures.INSTANCE.initializeCombat();
+    }
+
     private final DashboardFixture dashboard = new DashboardFixture();
+
+    /**
+     * An event as a browser sees it.
+     */
+    private record Event(String name, JsonObject data) {
+    }
 
     /**
      * An open stream as a browser sees it.
@@ -61,9 +76,9 @@ final class BotRoutesTest {
 
         private boolean ended;
 
-        private Stream(String... headers) {
+        private Stream(String path, String... headers) {
             server.freezeTime();
-            server.writeInbound(connection.request(HttpMethod.GET, "/api/stream", "", headers));
+            server.writeInbound(connection.request(HttpMethod.GET, path, "", headers));
         }
 
         /**
@@ -89,17 +104,33 @@ final class BotRoutesTest {
         }
 
         /**
+         * The events since the last call.
+         */
+        private List<Event> events() {
+            List<Event> events = new ArrayList<>();
+            for (String message : read()) {
+                if (message.startsWith("event: ")) {
+                    String[] lines = message.split("\n");
+                    events.add(new Event(lines[0].substring("event: ".length()),
+                            JsonParser.parseString(lines[1].substring("data: ".length())).getAsJsonObject()));
+                }
+            }
+            return events;
+        }
+
+        /**
+         * The names of the events since the last call.
+         */
+        private List<String> names() {
+            return events().stream().map(Event::name).toList();
+        }
+
+        /**
          * The world ticks of the fleet events since the last call.
          */
         private List<Long> ticks() {
-            List<Long> ticks = new ArrayList<>();
-            for (String message : read()) {
-                if (message.startsWith("event: fleet\ndata: ")) {
-                    String data = message.substring("event: fleet\ndata: ".length());
-                    ticks.add(JsonParser.parseString(data).getAsJsonObject().get("tick").getAsLong());
-                }
-            }
-            return ticks;
+            return events().stream().filter(event -> event.name.equals("fleet"))
+                    .map(event -> event.data.get("tick").getAsLong()).toList();
         }
 
         private void pass(int seconds) {
@@ -109,7 +140,25 @@ final class BotRoutesTest {
     }
 
     private Stream open() {
-        return new Stream("Authorization", "Bearer " + TOKEN);
+        return open("/api/stream");
+    }
+
+    private Stream open(String path) {
+        return new Stream(path, "Authorization", "Bearer " + TOKEN);
+    }
+
+    /**
+     * Sends a request, lets the game thread work and returns the answer.
+     */
+    private Answer ask(String path) {
+        var browser = dashboard.connect();
+        Answer early = browser.get(path, "Authorization", "Bearer " + TOKEN);
+        if (early != null) {
+            return early;
+        }
+        dashboard.tick();
+        browser.server.runPendingTasks();
+        return browser.answer();
     }
 
     private void ticks(int count) {
@@ -122,8 +171,11 @@ final class BotRoutesTest {
     void routesNeedASignIn() {
         assertEquals(401, dashboard.connect().get("/api/bots").status());
         assertEquals(401, dashboard.connect().get("/api/stream").status());
+        assertEquals(401, dashboard.connect().get("/api/bots/worker").status());
+        assertEquals(401, dashboard.connect().get("/api/stream?watch=worker").status());
         ticks(FLEET_TICKS);
         assertEquals(0, dashboard.builds);
+        assertEquals(Map.of(), dashboard.botBuilds);
     }
 
     @Test
@@ -291,7 +343,7 @@ final class BotRoutesTest {
     @Test
     void streamEndsWithItsSession() {
         String cookie = dashboard.signIn();
-        Stream signedOut = new Stream("Cookie", cookie);
+        Stream signedOut = new Stream("/api/stream", "Cookie", cookie);
         ticks(FLEET_TICKS);
         assertFalse(signedOut.ticks().isEmpty());
 
@@ -302,13 +354,176 @@ final class BotRoutesTest {
         assertTrue(signedOut.ended);
         assertFalse(signedOut.server.isOpen());
 
-        Stream expired = new Stream("Cookie", dashboard.signIn());
+        Stream expired = new Stream("/api/stream", "Cookie", dashboard.signIn());
         expired.read();
         dashboard.now = dashboard.now.plus(MemorySessions.LIFETIME);
         expired.pass(BotRoutes.HEARTBEAT_SECONDS);
         assertEquals(List.of(), expired.read());
         assertTrue(expired.ended);
         assertFalse(expired.server.isOpen());
+    }
+
+    @Test
+    void botIsBuiltForTheRequestWhileNobodyWatches() {
+        dashboard.bringOnline("brad nomad");
+        var browser = dashboard.connect();
+        for (int visit = 1; visit <= 2; visit++) {
+            ticks(10);
+            assertNull(browser.get("/api/bots/brad%20nomad", "Authorization", "Bearer " + TOKEN),
+                    "Answered without the game thread.");
+            assertEquals(visit - 1, dashboard.botBuilds.getOrDefault("brad nomad", 0));
+
+            dashboard.tick();
+            browser.server.runPendingTasks();
+
+            Answer answer = browser.answer();
+            assertEquals(200, answer.status());
+            assertEquals("no-store", answer.headers().get("Cache-Control"));
+            assertEquals("brad nomad", answer.json().getAsJsonObject("bot").get("username").getAsString());
+            assertEquals(dashboard.now.toEpochMilli(), answer.json().get("time").getAsLong());
+            assertEquals(Map.of("brad nomad", visit), dashboard.botBuilds);
+        }
+        assertEquals(0, dashboard.builds, "The fleet was built for a single bot.");
+    }
+
+    @Test
+    void unknownOrOfflineBotGives404() {
+        dashboard.bringOnline("worker");
+        assertEquals(200, ask("/api/bots/worker").status());
+        dashboard.takeOffline("worker");
+
+        for (String path : List.of("/api/bots/worker", "/api/bots/nobody", "/api/bots/%7Busername%7D")) {
+            Answer answer = ask(path);
+            assertEquals(404, answer.status(), path);
+            assertEquals("No bot of that name is online.", answer.json().get("error").getAsString());
+        }
+        assertEquals(404, ask("/api/bots/").status());
+        assertEquals(404, ask("/api/bots/worker/items").status());
+    }
+
+    @Test
+    void botRouteOnlyReads() {
+        for (HttpMethod method : List.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE)) {
+            Answer answer =
+                    dashboard.connect().send(method, "/api/bots/worker", "", "Authorization", "Bearer " + TOKEN);
+            assertEquals(405, answer.status());
+            assertEquals("GET", answer.headers().get("Allow"));
+        }
+    }
+
+    @Test
+    void botThatCannotBeReadGives503() {
+        dashboard.gameFailure = new RejectedExecutionException("Game-thread work is closed for shutdown.");
+        assertEquals(503, ask("/api/bots/worker").status());
+    }
+
+    @Test
+    void watchedBotComesWithTheFleet() {
+        dashboard.bringOnline("brad nomad");
+        Stream stream = open("/api/stream?watch=brad%20nomad");
+        List<Event> received = new ArrayList<>();
+        for (int i = 0; i < FLEET_TICKS * 4; i++) {
+            dashboard.tick();
+            received.addAll(stream.events());
+        }
+
+        List<Event> bots = received.stream().filter(event -> event.name.equals("bot")).toList();
+        assertTrue(bots.size() >= 4, received.toString());
+        assertEquals("bot", received.getFirst().name, "A slow browser has room for the bot before the fleet.");
+        assertEquals("brad nomad", bots.getLast().data.getAsJsonObject("bot").get("username").getAsString());
+        assertEquals(List.of("tick", "time", "bot", "items", "stats", "doing", "wants", "goals", "mind", "recent"),
+                List.copyOf(bots.getLast().data.keySet()));
+        List<Long> ticks = bots.stream().map(event -> event.data.get("tick").getAsLong()).toList();
+        assertTrue(ticks.getFirst() <= 1, "The first event waited: " + ticks);
+        assertEquals(FLEET_TICKS, ticks.getLast() - ticks.get(ticks.size() - 2));
+        assertTrue(received.stream().filter(event -> event.name.equals("fleet")).count() >= 4, received.toString());
+    }
+
+    @Test
+    void streamsOfOneBotShareEachBuild() {
+        dashboard.bringOnline("worker");
+        dashboard.bringOnline("idle");
+        Stream first = open("/api/stream?watch=worker");
+        ticks(FLEET_TICKS * 2);
+        int alone = dashboard.botBuilds.get("worker");
+        ticks(FLEET_TICKS * 5);
+        assertEquals(alone + 5, dashboard.botBuilds.get("worker"));
+        first.read();
+
+        Stream second = open("/api/stream?watch=worker");
+        assertEquals(200, ask("/api/bots/worker").status());
+        ticks(FLEET_TICKS * 5 - 1);
+
+        assertEquals(Map.of("worker", alone + 10), dashboard.botBuilds);
+        List<Event> seen = first.events().stream().filter(event -> event.name.equals("bot")).toList();
+        List<Event> alsoSeen = second.events().stream().filter(event -> event.name.equals("bot")).toList();
+        assertEquals(5, seen.size());
+        assertEquals(seen, alsoSeen.subList(alsoSeen.size() - 5, alsoSeen.size()));
+    }
+
+    @Test
+    void botIsNotBuiltAfterItsLastStreamCloses() {
+        dashboard.bringOnline("worker");
+        Stream first = open("/api/stream?watch=worker");
+        Stream second = open("/api/stream?watch=worker");
+        Stream fleet = open();
+        ticks(FLEET_TICKS);
+        first.server.close();
+        int builds = dashboard.botBuilds.get("worker");
+        ticks(FLEET_TICKS);
+        assertEquals(builds + 1, dashboard.botBuilds.get("worker"));
+
+        second.server.close();
+        fleet.read();
+        ticks(FLEET_TICKS * 5);
+
+        assertEquals(builds + 1, dashboard.botBuilds.get("worker"));
+        assertEquals(5, fleet.ticks().size());
+    }
+
+    @Test
+    void streamTellsWhenTheBotLeavesAndComesBack() {
+        Stream stream = open("/api/stream?watch=worker");
+        dashboard.tick();
+        List<Event> missing = stream.events();
+        assertEquals(new Event("offline", JsonParser.parseString("{\"username\": \"worker\"}").getAsJsonObject()),
+                missing.getFirst());
+
+        dashboard.bringOnline("worker");
+        ticks(FLEET_TICKS);
+        assertEquals(List.of("bot", "fleet"), stream.names());
+
+        dashboard.takeOffline("worker");
+        ticks(FLEET_TICKS * 2);
+        assertEquals(List.of("offline", "fleet", "offline", "fleet"), stream.names());
+
+        dashboard.bringOnline("worker");
+        ticks(FLEET_TICKS);
+        assertEquals(List.of("bot", "fleet"), stream.names());
+    }
+
+    @Test
+    void watchingStreamEndsOnceWithItsSession() {
+        dashboard.bringOnline("worker");
+        String cookie = dashboard.signIn();
+        Stream stream = new Stream("/api/stream?watch=worker", "Cookie", cookie);
+        ticks(FLEET_TICKS);
+        assertFalse(stream.events().isEmpty());
+        int builds = dashboard.botBuilds.get("worker");
+
+        dashboard.connect().post("/api/logout", "", "Cookie", cookie);
+        ticks(FLEET_TICKS * 3);
+
+        assertEquals(List.of(), stream.read());
+        assertTrue(stream.ended);
+        assertFalse(stream.server.isOpen());
+        ticks(FLEET_TICKS * 3);
+        assertTrue(dashboard.botBuilds.get("worker") <= builds + 3, "The bot is still built.");
+    }
+
+    @Test
+    void malformedWatchIsRefused() {
+        assertEquals(400, ask("/api/stream?watch=%zz").status());
     }
 
     @Test

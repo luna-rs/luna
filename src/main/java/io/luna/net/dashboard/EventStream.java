@@ -28,6 +28,11 @@ final class EventStream {
     private final Channel channel;
 
     /**
+     * Whether {@link #end} was called, after which nothing is sent even if the connection is still closing.
+     */
+    private boolean ended;
+
+    /**
      * @param channel A connection that has sent the headers of a chunked answer.
      */
     EventStream(Channel channel) {
@@ -43,7 +48,7 @@ final class EventStream {
      * @return Whether it was sent, rather than skipped.
      */
     boolean send(String name, byte[] json) {
-        if (!channel.isWritable()) {
+        if (!isReady()) {
             return false;
         }
         write(bytes("event: " + name + "\ndata: "), json, bytes("\n\n"));
@@ -59,7 +64,7 @@ final class EventStream {
     void heartbeat(int seconds, Runnable beforeEach) {
         Future<?> heartbeat = channel.eventLoop().scheduleWithFixedDelay(() -> {
             beforeEach.run();
-            if (channel.isWritable()) {
+            if (isReady()) {
                 write(bytes(": heartbeat\n\n"));
             }
         }, seconds, seconds, TimeUnit.SECONDS);
@@ -81,10 +86,17 @@ final class EventStream {
     }
 
     /**
-     * Ends the stream.
+     * Ends the stream. Calling it again has no effect.
      */
     void end() {
-        channel.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT).addListener(ChannelFutureListener.CLOSE);
+        if (!ended) {
+            ended = true;
+            channel.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT).addListener(ChannelFutureListener.CLOSE);
+        }
+    }
+
+    private boolean isReady() {
+        return !ended && channel.isWritable();
     }
 
     private void write(byte[]... parts) {

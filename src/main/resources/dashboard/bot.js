@@ -1,0 +1,152 @@
+import {DoingPanel, GoalsPanel, MindPanel, RecentPanel, WantsPanel} from './behavior.js';
+import {keepPlace, label, setText, textList} from './dom.js';
+import {clock} from './format.js';
+import {ItemsPanel} from './items.js';
+import {StatsPanel} from './stats.js';
+import {UpdateStatus} from './status.js';
+import {LiveStream} from './stream.js';
+
+const page = document.getElementById('bot');
+const template = document.getElementById('bot-view');
+const title = document.title;
+
+/**
+ * The page with everything about one bot. It is live while it is shown.
+ */
+export class BotPage {
+
+  #signedOut;
+
+  #username;
+
+  #view;
+
+  /**
+   * @param signedOut Called when the session has ended.
+   */
+  constructor(signedOut) {
+    this.#signedOut = signedOut;
+  }
+
+  /**
+   * Shows a bot in place of the one that was shown before.
+   */
+  show(username) {
+    if (username === this.#username) {
+      return;
+    }
+    this.hide();
+    this.#username = username;
+    const elements = template.content.cloneNode(true);
+    this.#view = new BotView(username, elements, this.#signedOut);
+    page.replaceChildren(elements);
+    page.hidden = false;
+    document.title = `${username} | ${title}`;
+    this.#view.open();
+  }
+
+  hide() {
+    if (this.#username === undefined) {
+      return;
+    }
+    this.#view.close();
+    this.#username = undefined;
+    page.hidden = true;
+    page.replaceChildren();
+    document.title = title;
+  }
+}
+
+/**
+ * What the page shows about one bot. Another bot gets a new one, so nothing of this bot is left.
+ */
+class BotView {
+
+  #facts;
+
+  #panels;
+
+  #content;
+
+  #offline;
+
+  #message;
+
+  #status;
+
+  #stream;
+
+  /**
+   * When the bot was last seen online, in epoch milliseconds of the server.
+   */
+  #seen;
+
+  /**
+   * @param username The bot's exact username.
+   * @param elements A copy of the page's template.
+   * @param signedOut Called when the session has ended.
+   */
+  constructor(username, elements, signedOut) {
+    elements.getElementById('bot-username').textContent = username;
+    this.#facts = textList(elements.getElementById('bot-facts'), fact => fact.name,
+        {name: fact => fact.name, value: fact => fact.value});
+    this.#panels = [DoingPanel, GoalsPanel, WantsPanel, ItemsPanel, StatsPanel, MindPanel, RecentPanel]
+        .map(Panel => new Panel(elements));
+    this.#content = elements.getElementById('bot-panels');
+    this.#offline = elements.getElementById('bot-offline');
+    this.#message = elements.getElementById('bot-message');
+    this.#status =
+        new UpdateStatus(elements.getElementById('bot-warning'), elements.getElementById('bot-last-update'));
+    this.#stream = new LiveStream(`/api/stream?watch=${encodeURIComponent(username)}`,
+        {bot: detail => this.#update(detail), offline: () => this.#showOffline()},
+        {...this.#status.listener, signedOut});
+  }
+
+  open() {
+    this.#status.start();
+    this.#stream.open();
+  }
+
+  close() {
+    this.#stream.close();
+    this.#status.stop();
+  }
+
+  #update(detail) {
+    this.#seen = detail.time;
+    keepPlace(() => {
+      this.#facts.show(factsOf(detail.bot));
+      this.#panels.forEach(panel => panel.show(detail));
+    });
+    this.#content.hidden = false;
+    this.#showOnline(true, '');
+  }
+
+  /**
+   * Keeps what was last known about a bot that logged out.
+   */
+  #showOffline() {
+    this.#showOnline(false, this.#seen === undefined
+        ? 'No bot of this name is online. This page fills in when it logs in.'
+        : `The bot logged out. This is how it was at ${clock(this.#seen)}.`);
+  }
+
+  #showOnline(online, message) {
+    this.#offline.hidden = online;
+    this.#content.classList.toggle('stale', !online);
+    setText(this.#message, message);
+    this.#status.updated();
+  }
+}
+
+function factsOf({combatLevel, totalLevel, personality, zone, subZone, position: {x, y, plane}, automation}) {
+  return [
+    {name: 'Combat', value: String(combatLevel)},
+    {name: 'Total', value: String(totalLevel)},
+    {name: 'Personality', value: label(personality)},
+    {name: 'Zone', value: zone && label(zone)},
+    {name: 'Subzone', value: subZone && label(subZone)},
+    {name: 'Position', value: `${x}, ${y}, ${plane}`},
+    {name: 'Account', value: automation ? 'Automation' : undefined},
+  ].filter(fact => fact.value !== undefined);
+}

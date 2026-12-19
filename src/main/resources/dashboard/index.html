@@ -38,8 +38,8 @@
         </div>
         <p id="summary"></p>
         <div class="status">
-          <p id="warning" role="status"></p>
-          <p id="last-update"></p>
+          <p id="warning" class="warning" role="status"></p>
+          <p id="last-update" class="last-update"></p>
         </div>
       </div>
       <aside aria-label="Counts">
@@ -65,11 +65,105 @@
       </div>
     </main>
 
-    <main id="bot" hidden>
-      <p><a href="#/">All bots</a></p>
-      <h2 id="bot-username"></h2>
-      <p>This bot's page is not built yet.</p>
-    </main>
+    <main id="bot" hidden></main>
   </div>
+
+  <template id="bot-view">
+    <div class="toolbar">
+      <a href="#/">All bots</a>
+      <h2 id="bot-username"></h2>
+      <span id="bot-offline" class="badge" hidden>Offline</span>
+      <ul id="bot-facts"></ul>
+      <div class="status">
+        <p id="bot-warning" class="warning" role="status"></p>
+        <p id="bot-last-update" class="last-update"></p>
+      </div>
+    </div>
+    <p id="bot-message" role="status"></p>
+    <div id="bot-panels" hidden>
+      <div class="column">
+        <section class="panel">
+          <h3>Doing now</h3>
+          <p class="lead"><span id="doing-activity"></span> <span id="doing-elapsed" class="soft"></span></p>
+          <h4>Scripts, from the top of the stack</h4>
+          <ol id="doing-scripts" class="rows"></ol>
+          <h4>Production</h4>
+          <ul id="doing-production" class="rows"></ul>
+        </section>
+        <section class="panel">
+          <h3>Goals</h3>
+          <h4>Ambition</h4>
+          <p class="lead"><span id="ambition"></span> <span id="ambition-level" class="soft"></span></p>
+          <h4>Aim</h4>
+          <p class="lead"><span id="aim"></span> <span id="aim-level" class="soft"></span></p>
+          <p class="meter"><progress id="aim-progress" aria-label="Aim"></progress><span id="aim-percentage"></span></p>
+          <p id="aim-reason" class="soft"></p>
+        </section>
+        <section class="panel">
+          <h3>Trying to get</h3>
+          <h4>Always in stock</h4>
+          <ul id="wants-explicit" class="rows"></ul>
+          <h4>Until it owns enough</h4>
+          <ul id="wants-temporary" class="rows"></ul>
+          <h4>For its activity</h4>
+          <ul id="wants-activity" class="rows"></ul>
+          <h4>Tool upgrades</h4>
+          <ul id="wants-tool-upgrades" class="rows"></ul>
+          <h4>Supplies for its skills</h4>
+          <ul id="wants-supplies" class="rows"></ul>
+          <h4>Notable items it got</h4>
+          <ul id="acquisitions" class="rows"></ul>
+        </section>
+      </div>
+      <div class="column">
+        <section class="panel">
+          <h3>Items <span class="figure">Wealth <span id="wealth"></span></span></h3>
+          <div class="carried">
+            <div>
+              <h4>Inventory <span id="inventory-value" class="figure"></span></h4>
+              <ul id="inventory" class="slots"></ul>
+            </div>
+            <div>
+              <h4>Equipment <span id="equipment-value" class="figure"></span></h4>
+              <ul id="equipment" class="slots"></ul>
+            </div>
+          </div>
+        </section>
+        <section class="panel">
+          <h3>Bank <span id="bank-size" class="soft"></span> <span id="bank-value" class="figure"></span></h3>
+          <div id="bank"></div>
+        </section>
+      </div>
+      <div class="column">
+        <section class="panel">
+          <h3>Stats <span id="combat-level" class="figure"></span></h3>
+          <ul id="condition" class="meters"></ul>
+          <p id="poison"></p>
+          <table>
+            <thead>
+              <tr><th scope="col">Skill</th><th scope="col">Level</th><th scope="col">Now</th><th scope="col">XP</th></tr>
+            </thead>
+            <tbody id="skills"></tbody>
+          </table>
+        </section>
+      </div>
+      <div class="column">
+        <section class="panel">
+          <h3>Mind</h3>
+          <ul id="emotions" class="meters"></ul>
+          <h4>Memory</h4>
+          <ul id="memory" class="rows"></ul>
+        </section>
+        <section class="panel">
+          <h3>Decision log</h3>
+          <ul id="log" class="rows"></ul>
+        </section>
+        <section class="panel">
+          <h3>Messages it sent</h3>
+          <ul id="chat" class="rows"></ul>
+        </section>
+      </div>
+    </div>
+  </template>
 </body>
 </html>

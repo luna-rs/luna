@@ -4,6 +4,7 @@ import com.google.common.base.Ticker;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import engine.bot.dashboard.BotDashboardSnapshots;
+import engine.bot.dashboard.BotDetailFixture;
 import io.luna.game.GameService;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.MobList;
@@ -32,6 +33,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -43,8 +47,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * A dashboard without a socket, whose time only moves when a test moves it, over a world without bots whose game
- * thread only runs in {@link #tick}.
+ * A dashboard without a socket, whose time only moves when a test moves it, over a world whose game thread only runs in
+ * {@link #tick}. The world is empty until a test logs in a bot, and its bots are only found by name.
  *
  * @author cbartram
  */
@@ -166,9 +170,16 @@ final class DashboardFixture {
     final DashboardRouter router = new DashboardRouter(auth, new StaticFiles("/dashboard"));
 
     /**
-     * How many snapshots were built.
+     * How many fleet snapshots were built.
      */
     volatile int builds;
+
+    /**
+     * How often each name was looked up, which happens once for every snapshot of one bot.
+     */
+    final Map<String, Integer> botBuilds = new HashMap<>();
+
+    private final Map<String, Player> online = new HashMap<>();
 
     final BotDashboardSnapshots snapshots;
 
@@ -193,6 +204,11 @@ final class DashboardFixture {
         World world = mock(World.class);
         when(world.getPlayers()).thenReturn(players);
         when(world.getCurrentTick()).thenAnswer(call -> currentTick);
+        when(world.getPlayer(any(String.class))).thenAnswer(call -> {
+            String username = call.getArgument(0);
+            botBuilds.merge(username, 1, Integer::sum);
+            return Optional.ofNullable(online.get(username));
+        });
         doAnswer(call -> {
             tasks.schedule(call.getArgument(0));
             return null;
@@ -204,7 +220,13 @@ final class DashboardFixture {
             }
             var result = new CompletableFuture<Object>();
             Supplier<Object> work = call.getArgument(0);
-            syncTasks.add(() -> result.complete(work.get()));
+            syncTasks.add(() -> {
+                try {
+                    result.complete(work.get());
+                } catch (Exception e) {
+                    result.completeExceptionally(e);
+                }
+            });
             return result;
         });
         snapshots = new BotDashboardSnapshots(world, game, true, clock);
@@ -222,6 +244,21 @@ final class DashboardFixture {
         }
         currentTick++;
         tasks.runTaskIteration();
+    }
+
+    /**
+     * Brings a bot online. {@code InventoryProductionFixtures.initializeCombat()} has to run before the first one.
+     *
+     * @return What the bot is made of.
+     */
+    BotDetailFixture bringOnline(String username) {
+        var bot = new BotDetailFixture(username);
+        online.put(username, bot.getBot());
+        return bot;
+    }
+
+    void takeOffline(String username) {
+        online.remove(username);
     }
 
     Connection connect() {

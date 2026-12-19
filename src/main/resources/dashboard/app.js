@@ -1,3 +1,4 @@
+import {BotPage} from './bot.js';
 import {FleetPage} from './fleet.js';
 import {isSignedIn, signIn, signOut} from './session.js';
 
@@ -7,13 +8,17 @@ const form = document.getElementById('sign-in');
 const token = document.getElementById('token');
 const message = document.getElementById('message');
 const signOutMessage = document.getElementById('sign-out-message');
-const botPage = document.getElementById('bot');
-const botUsername = document.getElementById('bot-username');
 
-const fleetPage = new FleetPage(() => showSignIn('Your session has ended. Sign in again.'));
+const fleetPage = new FleetPage(endSession);
+const botPage = new BotPage(endSession);
+
+function endSession() {
+  showSignIn('Your session has ended. Sign in again.');
+}
 
 function showSignIn(text) {
   fleetPage.hide();
+  botPage.hide();
   signedInView.hidden = true;
   signedOutView.hidden = false;
   message.textContent = text;
@@ -34,12 +39,12 @@ function showPage() {
     return;
   }
   const username = usernameIn(location.hash);
-  botPage.hidden = username === undefined;
   if (username === undefined) {
+    botPage.hide();
     fleetPage.show();
   } else {
     fleetPage.hide();
-    botUsername.textContent = username;
+    botPage.show(username);
   }
 }
 
@@ -80,6 +85,6 @@ addEventListener('hashchange', showPage);
 if (await isSignedIn() === false) {
   showSignIn('');
 } else {
-  // Without an answer, the fleet page keeps trying and says so.
+  // Without an answer, the page keeps trying and says so.
   showSignedIn();
 }
