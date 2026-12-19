@@ -324,15 +324,16 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * Turns the trip into a retreat.
+     * Turns the trip into a retreat. A retreat for no supply keeps the supply of the retreat already under way, so
+     * that supply's fallback still runs at the bank ([walkOut]).
      *
      * @param supply The supply that ran out, if that is why.
      * @return Whether it wasn't one already.
      */
     fun retreat(why: String, supply: Supply? = null): Boolean {
-        val fresh = reason !is Reason.Retreat
-        reason = Reason.Retreat(why, supply)
-        return fresh
+        val earlier = reason as? Reason.Retreat
+        reason = Reason.Retreat(why, supply ?: earlier?.supply)
+        return earlier == null
     }
 
     /**
