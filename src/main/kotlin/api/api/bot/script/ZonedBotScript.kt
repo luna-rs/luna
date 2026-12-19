@@ -744,12 +744,20 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * Runs at the open bank after the deposit and before the [tripKit] is topped up, for what changes the bank or the
      * kit first: buying supplies, choosing gear, or ending the session at the bank. The kit takes its supplies after
      * this, so a step that leaves the bank, and deposits again when it comes back, loses none of them. A step that
-     * leaves the bank opens one again before it returns.
+     * leaves the bank opens it again before it returns ([reopenBank]).
      *
      * @param initial `true` when called during script initialization, or `false` during normal banking.
      * @return `false` to skip the rest of this visit: the kit top-up and [onBankOpen].
      */
     open suspend fun beforeKitTopUp(initial: Boolean): Boolean = true
+
+    /**
+     * Opens the trip's bank again for a [beforeKitTopUp] step that left it, and puts the inventory away as the trip
+     * did, keeping what the trip keeps ([BankTrip.reopen]).
+     *
+     * @return Whether the bank is open with the inventory put away.
+     */
+    protected suspend fun reopenBank(): Boolean = trip.reopen()
 
     /**
      * Runs after the bot has opened a bank and deposited its inventory during a banking cycle, after [beforeKitTopUp]
