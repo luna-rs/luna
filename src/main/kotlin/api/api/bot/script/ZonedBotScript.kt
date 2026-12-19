@@ -231,6 +231,14 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     }
 
     /**
+     * Counts a step that [onBankRequested] can't get past, for a reason that lasts, as a failed bank attempt: too many
+     * in a row end the script ([BankTrip.MAX_FAILED_BANK_ATTEMPTS]), where a refusal alone only puts the trip off.
+     */
+    protected fun bankAttemptFailed() {
+        trip.failed(activeZone)
+    }
+
+    /**
      * Whether the bank trip under way is a retreat ([retreatToBank]), which a bank hook shouldn't hold back.
      */
     protected val retreating: Boolean get() = trip.reason is BankTrip.Reason.Retreat

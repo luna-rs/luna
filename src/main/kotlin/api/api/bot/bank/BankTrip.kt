@@ -868,13 +868,14 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     private var failedAttempts = 0
 
     /**
-     * Counts a bank attempt that failed outright: no bank to use, a click that didn't reach it, a bank that never opened
-     * or a deposit that didn't go through. A bot that can't bank after [MAX_FAILED_BANK_ATTEMPTS] tries in a row ends
-     * the script.
+     * Counts a bank attempt that failed outright: no bank to use, a click that didn't reach it, a bank that never opened,
+     * a deposit that didn't go through, or a step the script can't get past before the trip
+     * ([api.bot.script.ZonedBotScript.bankAttemptFailed]). A bot that can't bank after [MAX_FAILED_BANK_ATTEMPTS] tries
+     * in a row ends the script.
      *
      * @param zone The zone the bot works in, for the log.
      */
-    private fun failed(zone: SubZone?) {
+    fun failed(zone: SubZone?) {
         if (++failedAttempts < MAX_FAILED_BANK_ATTEMPTS) return
         bot.log("Ending the script: the last $failedAttempts bank attempts failed. activeZone=$zone")
         script.stop()

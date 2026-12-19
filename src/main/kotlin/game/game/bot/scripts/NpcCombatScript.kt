@@ -1121,7 +1121,11 @@ open class NpcCombatScript(bot: Bot,
             handler.banking.travelToNearestBank()
             return false
         }
-        return CannonBotSupport.recover(bot)
+        val hurt = bot.emotions.isNervousAboutHp
+        if (CannonBotSupport.recover(bot)) return true
+        // A hurt bot eats before it goes back for the cannon. Any other failure would hold the trip back for good.
+        if (!initial && !hurt && !isPaused() && !isTerminated()) bankAttemptFailed()
+        return false
     }
 
     /**
