@@ -5294,14 +5294,15 @@
   {
     "id": 1391,
     // Battlestaff
-    "min": 1,
-    "target": 500,
+    "min": 250,
+    "target": 1000,
     "skill": -1,
-    "max_level": 65,
-    "priority": "STANDARD",
+    "max_level": -1,
+    "priority": "HIGH",
     "tags": [
       "WEAPON",
-      "COSMETIC_EQUIPMENT"
+      "COSMETIC_EQUIPMENT",
+      "SKILLING_CONSUMABLE"
     ]
   },
   {
@@ -12631,7 +12632,7 @@
     "target": 3,
     "skill": -1,
     "max_level": -1,
-    "priority": "STANDARD",
+    "priority": "HIGH",
     "tags": [
       "TOOL"
     ]

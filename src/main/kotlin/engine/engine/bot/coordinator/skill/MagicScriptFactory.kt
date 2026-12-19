@@ -84,7 +84,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
             !profit && level >= AlchemyType.LOW.level && AlchemyBotScript.lowTrainingAllowed(bot))
             put(Method.ALCHEMY, if (profit) 10.0 else 12.0)
         if (level >= TelekineticGrabAction.LEVEL) put(Method.TELEGRAB, if (profit) 4.0 else 3.0)
-        if (level >= 56) put(Method.ORBS, 2.0)
+        if (level >= 56) put(Method.ORBS, 6.0)
         if (level >= 7) put(Method.ENCHANTING, 1.0)
         if (level >= SuperheatItemAction.LEVEL) put(Method.SUPERHEAT, 1.0)
         if (level >= 15) put(Method.BONES, 1.0)

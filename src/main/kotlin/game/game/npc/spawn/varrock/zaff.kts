@@ -21,6 +21,7 @@ ShopHandler.create("Zaff's Superior Staffs!") {
         "Staff of water" x 20
         "Staff of earth" x 20
         "Staff of fire" x 20
+        "Battlestaff" x 10 every 500
     }
 
     open {

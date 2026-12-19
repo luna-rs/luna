@@ -16,6 +16,7 @@ import api.predef.*
 import api.predef.ext.totalItemAmount
 import game.bot.scripts.BlastFurnaceBotScript
 import game.bot.scripts.skills.HerbloreVialRefill
+import game.bot.scripts.skills.BlowGlassBotScript
 import game.bot.scripts.skills.CutTreeBotScript
 import game.bot.scripts.skills.CraftRuneBotScript
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
@@ -36,6 +37,7 @@ import engine.bot.economy.BotProductionMetrics.Reason
 import engine.bot.economy.BotProductionMetrics.Source
 import engine.bot.gear.BotItemTracker.Companion.itemOwnershipRevision
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.skill.crafting.glassMaking.GlassMaterial
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.def.EquipmentDefinition
 import io.luna.game.model.mob.Skill
@@ -405,7 +407,8 @@ object BotProductionPlanner {
                 if (ownedLogs.isNotEmpty() && trainingLogId(recipe)?.let { it !in ownedLogs } == true) continue
                 val paths = if (directOnly || singlePurchaseBatch) listOf(listOf(ProductionStage(recipe, 1)))
                 else ProductionRecipePaths.forRecipe(recipe, ::describe, allowOtherSkills,
-                    trainingPrerequisites = training && ProductionTrainingPrerequisites.input(recipe) != null,
+                    trainingPrerequisites = ProductionTrainingPrerequisites.input(recipe) != null &&
+                        (training || recipe.key.startsWith("staff:") || recipe.key.startsWith("charge-orb:")),
                     balanceShafts = training && skill == SKILL_FLETCHING) {
                     allowOtherSkills || skill != SKILL_COOKING || it.experience == 0.0
                 }
@@ -546,7 +549,8 @@ object BotProductionPlanner {
             } else ids.associateWith { id -> if (fixedTrainingBatch) 1L else ceiling(id) }.toMutableMap()
             if (barPurchase != null) inputPrices[barPurchase] = barSources.getValue(barPurchase).maxOf { it.unitPrice }
             val inventorySize = bot.inventory.capacity()
-            val capacity = if (production) {
+            val orbWork = finalStage.recipe.key == "glass:UNPOWERED_ORB" || finalStage.recipe.key.startsWith("charge-orb:") || finalStage.recipe.key.startsWith("staff:")
+            val capacity = if (production || orbWork) {
                 val loads = path.stages.map { batchCapacity(it.recipe, inventorySize) }
                 if (loads.any { it < 1 }) 0 else {
                     val ticks = path.stages.zip(loads).sumOf { (stage, load) ->
@@ -574,6 +578,11 @@ object BotProductionPlanner {
             } ?: operationLimit
             var requested = if (production) minOf(capacity, outputOperations(finalStage, outputDeficits))
                 else minOf(capacity, stockLimit ?: operationLimit, useLimit)
+            if (training && keyPrefix == "glass:UNPOWERED_ORB") {
+                val orb = GlassMaterial.UNPOWERED_ORB.id
+                val target = bot.preferences.getWantedItem(orb)?.target ?: 0
+                requested = minOf(requested.toLong(), (target - count(orb)).coerceAtLeast(0L)).toInt()
+            }
             if (CleaningCloth.KARAMJAN_RUM in recipe.materials) {
                 val ownedBatches = recipe.materials.minOf { (id, amount) -> unnoted(id) / amount }
                 requested = minOf(requested.toLong(), ownedBatches).toInt()
@@ -748,11 +757,17 @@ object BotProductionPlanner {
             else if (guard != null) (quote.outputValue.toDouble() * quote.operations - guard.batchCost) /
                 (ticks * quote.operations + NativeProductionOpportunities.overhead(bot, recipe))
             else (quote.outputValue - quote.inputValue).toDouble() / ticks
+            val prioritizedScore = when {
+                merchantOutput == null && finalStage.recipe.key == "glass:UNPOWERED_ORB" && count(BlowGlassBotScript.MOLTEN_GLASS) > 0 && count(567) < (bot.preferences.getWantedItem(567)?.target ?: 0) -> score * 3.0
+                merchantOutput == null && finalStage.recipe.key.startsWith("charge-orb:") -> score * 2.0
+                else -> score
+            }
             val stocked = recipe.materials.all { (id, amount) -> (stock[id] ?: 0L) >= amount } &&
                 recipe.tools.all { (stock[it] ?: 0L) > 0L }
-            Candidate(path, quote, inputPrices, usePrices, stockLimit != null, stocked, score, guard,
+            Candidate(path, quote, inputPrices, usePrices, stockLimit != null, stocked, prioritizedScore, guard,
                 refillVials && quote.operations > HerbloreVialRefill.owned(bot, water), fixedTrainingBatch, barPurchase)
         }
+        if (scored.isEmpty()) return rejected(lastRejection)
         val compared = scored.filterNot { it.fixedTrainingBatch } + scored.filter { it.fixedTrainingBatch }
             .groupBy { it.path.stages.last().recipe.key }.values.map { choices -> choices.maxBy { it.score } }
         fun soldLog(candidate: Candidate): Boolean =

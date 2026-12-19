@@ -42,7 +42,7 @@ import kotlin.time.Duration
  * Training and profit selection first have a 25% chance to attempt gem cutting, battlestaff assembly,
  * or jewellery stringing when the bot owns the required inputs and tools. Selection uses the inherited
  * level/personality rules and includes owned opal, jade and red topaz; their native crushing outcomes remain
- * possible. Battlestaff recipes require matching charged orbs rather than an orb-charging route.
+ * possible. The production planner can prepare matching charged orbs for battlestaff recipes.
  * Stringing accepts existing unstrung gold amulets or silver symbols with wool at Crafting level one.
  * Non-training mode can also prepare soft clay using owned clay and filled water containers, without experience.
  * The existing cowhide collection, tanning, armour, bowstring, and flax branches remain the fallback activities.
@@ -75,6 +75,19 @@ object CraftingScriptFactory : SkillingScriptFactory(SKILL_CRAFTING) {
      * Every cow field bots collect hides in.
      */
     private val ALL_COW_FIELDS = NEAR_BANK_COW_FIELDS + SubZone.LUMBRIDGE_COW_PEN
+
+    /**
+     * Gives owned molten glass a regular training opportunity until the unpowered orb stock target is met.
+     */
+    internal fun getOrbTrainingScript(bot: Bot, level: Int, duration: Duration): InventoryBotScript? {
+        val orb = GlassMaterial.UNPOWERED_ORB
+        if (level < orb.level || bot.totalItemAmount(BlowGlassBotScript.MOLTEN_GLASS) == 0) return null
+        val wanted = bot.preferences.getWantedItem(orb.id)?.target ?: return null
+        val owned = bot.totalItemAmount(orb.id)
+        if (owned >= wanted || !rand(0.4)) return null
+        return BotProductionPlanner.select(bot, SKILL_CRAFTING, level, true, duration,
+            keyPrefix = "glass:${orb.name}")
+    }
 
     override fun getTrainingScript(
         bot: Bot,

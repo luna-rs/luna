@@ -28,6 +28,7 @@ ShopHandler.create(SHOP_NAME) {
 
     sell {
         "Chisel" x 10
+        "Glassblowing pipe" x 20
         "Ring mould" x 10
         "Necklace mould" x 10
         "Amulet mould" x 10
