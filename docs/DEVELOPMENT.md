@@ -49,6 +49,7 @@ server finds `data/`. Run `./gradlew installCache` once first, because a direct 
 | `./gradlew installCache` | Installs the game cache. `run` and `test` do this for you, so their first run needs a network connection or `-PcacheZip=path/to/cache.zip` |
 | `./gradlew rsakeygen` | Writes a new RSA key pair to `build/rsakeygen` |
 | `./gradlew renderWebWalkMap -Pplane=0 -Pscale=3` | Draws the bots' walking graph over the world map as a PNG |
+| `./gradlew renderDashboardMap` | Draws the world map of the [bot dashboard](DASHBOARD.md) into `data/dashboard/map` |
 | `./gradlew installDist` | Builds a runnable distribution in `build/install/luna` |
 | `docker build -t luna:dev .` | Builds the Docker image from your checkout |
 

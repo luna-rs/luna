@@ -139,6 +139,6 @@ val installCache = tasks.register("installCache") {
 }
 
 // Everything that starts the server or reads world data needs the cache in place first.
-tasks.named { it in setOf("run", "test", "renderWebWalkMap") }.configureEach {
+tasks.named { it in setOf("run", "test", "renderWebWalkMap", "renderDashboardMap") }.configureEach {
     dependsOn(installCache)
 }

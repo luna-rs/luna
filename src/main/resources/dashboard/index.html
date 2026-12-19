@@ -22,6 +22,10 @@
   <div id="signed-in" hidden>
     <header>
       <h1><a href="#/">Luna bots</a></h1>
+      <nav>
+        <a href="#/" id="to-fleet">Bots</a>
+        <a href="#/map" id="to-map">Map</a>
+      </nav>
       <p id="sign-out-message" role="alert"></p>
       <button id="sign-out" type="button">Sign out</button>
     </header>
@@ -62,6 +66,35 @@
           <tbody></tbody>
         </table>
         <p id="no-bots" hidden></p>
+      </div>
+    </main>
+
+    <main id="map" hidden>
+      <div class="toolbar">
+        <div id="map-bands" class="choices" role="group" aria-label="Part of the world"></div>
+        <div id="map-planes" class="choices" role="group" aria-label="Plane"></div>
+        <p id="map-summary"></p>
+        <div class="status">
+          <p id="map-warning" class="warning" role="status"></p>
+          <p id="map-last-update" class="last-update"></p>
+        </div>
+      </div>
+      <aside aria-label="Legend">
+        <section>
+          <h2>Activities</h2>
+          <ul id="map-legend"></ul>
+        </section>
+      </aside>
+      <div id="map-frame">
+        <canvas id="map-canvas" tabindex="0" role="img"
+                aria-label="Map of the bots. The arrow keys move it, plus and minus zoom, and 0 shows everything."></canvas>
+        <div class="zoom" role="group" aria-label="Zoom">
+          <button id="map-zoom-in" type="button" aria-label="Zoom in">+</button>
+          <button id="map-zoom-out" type="button" aria-label="Zoom out">&minus;</button>
+          <button id="map-fit" type="button">All</button>
+        </div>
+        <p id="map-note" hidden>The server has no map images, see docs/DASHBOARD.md.</p>
+        <div id="map-tip" hidden></div>
       </div>
     </main>
 

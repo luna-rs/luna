@@ -20,8 +20,9 @@ data/notes/
 data/resources/
 data/tools/
 
-# Downloaded by the Dockerfile.
+# Downloaded or drawn by the Dockerfile.
 data/game/cache/
+data/dashboard/
 
 # Written while the server runs.
 data/archives/

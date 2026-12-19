@@ -1,6 +1,7 @@
 package io.luna.net.dashboard;
 
 import engine.bot.dashboard.BankEntryKind;
+import engine.bot.dashboard.DashboardMapBand;
 import io.luna.game.model.mob.bot.BotLogManager;
 import io.luna.game.model.mob.bot.brain.BotActivity;
 import io.luna.game.model.mob.bot.memory.BotGoalsMemory;
@@ -212,13 +213,23 @@ final class DashboardHttpTest {
     }
 
     @Test
-    void fleetPageListsEveryActivity() {
-        String page = dashboard.connect().get("/fleet.js").body();
+    void fleetAndMapPagesListEveryActivity() {
+        String fleet = dashboard.connect().get("/fleet.js").body();
+        String map = dashboard.connect().get("/map.js").body();
         // The fields are read without initializing the enum, which would need a world.
         for (Field field : BotActivity.class.getFields()) {
             if (field.isEnumConstant()) {
-                assertTrue(page.contains("'" + field.getName() + "'"), field.getName());
+                assertTrue(fleet.contains("'" + field.getName() + "'"), field.getName());
+                assertTrue(map.contains("  " + field.getName() + ": {"), field.getName());
             }
+        }
+    }
+
+    @Test
+    void mapPageKnowsEveryBand() {
+        String page = dashboard.connect().get("/map.js").body();
+        for (DashboardMapBand band : DashboardMapBand.values()) {
+            assertTrue(page.contains("name: '" + band.name() + "'"), band.name());
         }
     }
 

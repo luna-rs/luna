@@ -17,6 +17,7 @@ author lare96). The client lives in a separate repo, `luna-client`, usually clon
 ./gradlew installCache            # install the 377 cache into data/game/cache (run, test and renderWebWalkMap depend on it)
 ./gradlew installCache -PcacheZip=path/to/cache.zip              # offline install
 ./gradlew renderWebWalkMap -Pplane=0 -Pscale=3                  # PNG of the bot walking graph
+./gradlew renderDashboardMap      # world map images of the bot dashboard, into data/dashboard/map (the Docker image has them)
 ./gradlew rsakeygen               # new RSA pair in build/rsakeygen
 ./gradlew installDist             # runnable distribution in build/install/luna
 docker build -t luna:dev .

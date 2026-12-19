@@ -215,6 +215,14 @@ final class DashboardExchange {
     }
 
     /**
+     * Answers with a PNG whose name changes with its content, so browsers keep it and never ask again.
+     */
+    void image(byte[] png) {
+        responseHeaders.set(HttpHeaderNames.CACHE_CONTROL, "private, max-age=31536000, immutable");
+        answer(HttpResponseStatus.OK, "image/png", png);
+    }
+
+    /**
      * Answers with a stream of events that stays open. The connection takes no other request after it.
      */
     EventStream stream() {

@@ -2,6 +2,7 @@ package io.luna.net.dashboard;
 
 import com.google.common.base.Ticker;
 import engine.bot.dashboard.BotDashboardSnapshots;
+import engine.bot.dashboard.DashboardMapRenderer;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoopGroup;
@@ -51,6 +52,7 @@ public final class DashboardServer implements AutoCloseable {
                 new SignInThrottle(Ticker.systemTicker()));
         DashboardRouter router = new DashboardRouter(auth, new StaticFiles("/dashboard"));
         new BotRoutes(snapshots, auth).addTo(router);
+        new MapRoutes(DashboardMapRenderer.FOLDER).addTo(router);
         EventLoopGroup loops = new NioEventLoopGroup(THREADS, new DefaultThreadFactory("DashboardHttp", true));
         try {
             Channel listener = new ServerBootstrap().group(loops).channel(NioServerSocketChannel.class)

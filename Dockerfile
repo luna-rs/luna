@@ -4,7 +4,7 @@
 
 ARG JAVA_VERSION=21
 
-# The build and cache stages produce platform independent files, so they run natively even when the image is built
+# The build, cache and map stages produce platform independent files, so they run natively even when the image is built
 # for another architecture.
 FROM --platform=$BUILDPLATFORM eclipse-temurin:${JAVA_VERSION}-jdk AS build
 WORKDIR /src
@@ -26,6 +26,14 @@ RUN curl -fsSL -o /tmp/luna-cache.zip "$LUNA_CACHE_URL" \
     && jar xf /tmp/luna-cache.zip \
     && rm /tmp/luna-cache.zip
 
+# Draws the bot dashboard's world map, which needs the compiled classes, the cache and the settings file they load.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:${JAVA_VERSION}-jdk AS map
+WORKDIR /map
+COPY --from=cache /cache data/game/cache
+COPY data/luna.jsonc data/luna.jsonc
+COPY --from=build /src/build/install/luna/lib lib
+RUN java -Xmx2g -Djava.awt.headless=true -cp 'lib/*' engine.bot.dashboard.DashboardMapRenderer
+
 FROM eclipse-temurin:${JAVA_VERSION}-jre
 LABEL org.opencontainers.image.title="Luna" \
       org.opencontainers.image.description="Luna, a RuneScape #377 game server with autonomous player bots" \
@@ -40,6 +48,7 @@ RUN userdel --remove ubuntu 2>/dev/null || true; \
 COPY --from=build /src/build/install/luna/lib /opt/luna/lib
 COPY data /opt/luna/data
 COPY --from=cache /cache /opt/luna/data/game/cache
+COPY --from=map /map/data/dashboard /opt/luna/data/dashboard
 COPY docker/entrypoint.sh /opt/luna/docker/entrypoint.sh
 
 RUN sed -i 's/\r$//' /opt/luna/docker/entrypoint.sh && chmod 0755 /opt/luna/docker/entrypoint.sh

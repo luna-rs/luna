@@ -333,7 +333,7 @@ object WebWalkMapRenderer {
      *
      * @return The number of trees drawn.
      */
-    private fun drawTrees(g: java.awt.Graphics2D, table: MapIndexTable, plane: Int, bounds: Bounds, scale: Int): Int {
+    internal fun drawTrees(g: java.awt.Graphics2D, table: MapIndexTable, plane: Int, bounds: Bounds, scale: Int): Int {
         var drawn = 0
         val inset = max(1, scale / 8)
         for (obj in table.objectSet) {
@@ -374,7 +374,7 @@ object WebWalkMapRenderer {
      *
      * @return The number of walls drawn.
      */
-    private fun drawWalls(g: java.awt.Graphics2D, table: MapIndexTable, plane: Int, bounds: Bounds, scale: Int): Int {
+    internal fun drawWalls(g: java.awt.Graphics2D, table: MapIndexTable, plane: Int, bounds: Bounds, scale: Int): Int {
         g.color = WALL
         g.stroke = BasicStroke(max(1f, scale / 4f), BasicStroke.CAP_SQUARE, BasicStroke.JOIN_MITER)
         var drawn = 0

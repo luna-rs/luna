@@ -1,7 +1,8 @@
 # Running Luna in Docker
 
-The image compiles the server, downloads the revision 377 cache, and runs Luna as an unprivileged user. Everything the
-server writes, such as saves, bot state, logs and security keys, lives on one volume mounted at `/var/lib/luna`.
+The image compiles the server, downloads the revision 377 cache, draws the bot dashboard's map from it, and runs Luna as
+an unprivileged user. Everything the server writes, such as saves, bot state, logs and security keys, lives on one volume
+mounted at `/var/lib/luna`.
 
 ## Quick start
 

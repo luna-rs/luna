@@ -181,3 +181,14 @@ tasks.register<JavaExec>("renderWebWalkMap") {
     }
     maxHeapSize = "4g"
 }
+
+// Draws the world map that the bot dashboard shows bots on into data/dashboard/map, from the cache. The dashboard works
+// without it, on a plain grid. Run it again after switching caches.
+tasks.register<JavaExec>("renderDashboardMap") {
+    group = "luna"
+    description = "Draws the bot dashboard's world map into data/dashboard/map."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass = "engine.bot.dashboard.DashboardMapRenderer"
+    systemProperty("java.awt.headless", "true")
+    maxHeapSize = "2g"
+}

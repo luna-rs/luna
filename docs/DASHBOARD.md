@@ -43,6 +43,30 @@ The first page lists every online bot and follows them live. Nothing on it chang
 * The time of the last update is in the top right corner, with a warning once it is more than 5 seconds old. A lost
   connection comes back by itself.
 
+## The map
+
+`#/map`, or `Map` in the header, shows every online bot on the world map and follows them live.
+
+* Drag the map to move it and turn the wheel to zoom. With the keyboard, the arrow keys move it, `+` and `-` zoom and
+  `0` shows everything.
+* Choose a part of the world and a plane at the top, each with how many bots are there. `Special areas` are places such
+  as Zanaris and the minigames, and `Dungeons` is everything underground. `Instances` appears while a bot is in a copy
+  of a place that was made for it, such as the Fight Cave. There is no image of those.
+* A marker's color and shape say what the bot is doing. Click an activity in the legend to see only the bots doing it.
+* Point at a marker for the bot's name and activity, and click it to open the bot. When several bots stand on the tile,
+  the click lists them to choose from.
+* On the upper planes the ground floor shows through where they are empty.
+
+The images are drawn ahead of time, because that takes several hundred megabytes of memory and about ten seconds that a
+running server should not spend on it. The Docker image comes with them. Anywhere else, draw them once:
+
+```bash
+./gradlew renderDashboardMap
+```
+
+It writes 4 MB to `data/dashboard/map`. The server does not need a restart, only open the map again. Without the images
+it is a plain grid, and everything else on it works. Draw them again after switching to another cache.
+
 ## The bot page
 
 `#/bot/<username>` shows one bot and follows it live: what it is doing, its goals, what it is trying to get, its items,
@@ -56,8 +80,8 @@ stats and mind, and its latest decisions and messages, with the newest first.
 
 The name in the address has to be exact, as the fleet page links it.
 
-Every tab that shows the fleet or a bot keeps a connection open, and browsers allow six to one server over plain HTTP. With six
-open in one browser, the next tab has to wait until one of them is closed, and so does signing out.
+Every tab that shows the fleet, the map or a bot keeps a connection open, and browsers allow six to one server over
+plain HTTP. With six open in one browser, the next tab has to wait until one of them is closed, and so does signing out.
 
 The page is plain HTML, CSS and JavaScript modules, without a build step. The server only sends files that end in `html`,
 `js`, `css`, `json`, `svg`, `png` or `ico`, and its policy blocks inline scripts and styles.
@@ -84,6 +108,8 @@ Answers are JSON with camelCase names. An error is `{"error": "<what went wrong>
 | `GET /api/bots` | Yes | Every online bot, see below. 503 when the game does not answer within two seconds |
 | `GET /api/bots/{username}` | Yes | Everything about one bot, see below. 404 when no bot of exactly that name is online, 503 as above |
 | `GET /api/stream` | Yes | The fleet, live, as Server Sent Events. With `?watch=<username>` one bot as well |
+| `GET /api/map` | Yes | The images of the world map, see below |
+| `GET /api/map/{file}` | Yes | One of those images, a PNG. Its name changes with its content, so browsers keep it for good |
 
 Every other path is a page from `src/main/resources/dashboard`.
 
@@ -138,6 +164,32 @@ runs a script, rather than a server bot. The KDoc of `BotFleetSnapshot` describe
 The KDoc of `BotDetailSnapshot` shows the whole JSON, and that of the classes beside it describes every field. A field
 without a value is left out, as in the fleet. A script has a `status` and a `started` time but not its saved state,
 because asking a script for that can change what the bot does. Chat that a bot receives is not recorded.
+
+### The map images
+
+`GET /api/map` answers with the images that `renderDashboardMap` drew. The list is empty if it never ran.
+
+```json
+{
+  "images": [
+    {
+      "file": "surface-0-1c291ca3.png",
+      "band": "SURFACE",
+      "plane": 0,
+      "minX": 2048,
+      "minY": 2560,
+      "maxX": 3839,
+      "maxY": 4031,
+      "scale": 2
+    }
+  ]
+}
+```
+
+There is one for each `plane` with any ground in each `band`: `SURFACE`, `SPECIAL` and `DUNGEONS`. The other numbers are
+the first and last tiles on it and the pixels along the side of a tile. North is up, so tile `x, y` starts
+`(x - minX) * scale` pixels from the left and `(maxY - y) * scale` from the top. What the cache leaves empty is
+transparent.
 
 ### The live stream
 
