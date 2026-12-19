@@ -308,8 +308,9 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     private var interruptedAt: Position? = null
 
     /**
-     * The zone whose bank trip the last pause interrupted. The trip carries on for it when the script resumes, or, when
-     * the resumed script can't go on, the bot finishes the walk to that zone's bank before the script ends.
+     * The zone whose bank trip the last pause interrupted. The trip carries on for it when the script resumes, or for the
+     * zone the bot chooses next when it no longer works in this one ([resumeBankTrip]), or, when the resumed script
+     * can't go on, the bot finishes the walk to that zone's bank before the script ends.
      */
     private var interruptedBankTrip: SubZone? = null
 
@@ -402,9 +403,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
             return false
         }
 
-        if (forceBanking && activeZone == null) {
-            resumeBankTrip()
-        }
+        val bankFirst = forceBanking && activeZone == null && resumeBankTrip()
 
         // A failed banking attempt keeps forceBanking set. Retry it from here instead of travelling
         // back to the work zone without the supplies that sent us to the bank.
@@ -415,7 +414,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         }
 
 
-        if (!ensureActiveZone()) {
+        if (!ensureActiveZone(travel = !bankFirst)) {
             bot.log("No active zone could be selected. Stopping script. remainingCandidates=${zones.size}")
             return true
         }
@@ -476,15 +475,24 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     }
 
     /**
-     * A pause clears the active zone. If it came during a bank trip, the trip carries on to that zone's bank instead of
-     * walking back to the zone first, unless the bot has since escaped from the zone or can no longer enter it.
+     * A pause clears the active zone. If it came during a bank trip that is still worth making ([BankTrip.resumes]), the
+     * trip carries on to that zone's bank instead of walking back to the zone first. When the bot has since escaped from
+     * the zone or can no longer enter it, the trip is made for the zone it chooses next, at that zone's bank, before it
+     * walks there: a bot that was leaving hurt or full doesn't walk into new work first.
+     *
+     * @return `true` if the trip is made for the zone the bot chooses next.
      */
-    private fun resumeBankTrip() {
-        val zone = interruptedBankTrip ?: return
+    private fun resumeBankTrip(): Boolean {
+        val zone = interruptedBankTrip ?: return false
         interruptedBankTrip = null
-        if (zone !in zones || zone.entryBlocker(bot) != null || !trip.resumes(zone)) return
+        if (!trip.resumes(zone)) return false
+        if (zone !in zones || zone.entryBlocker(bot) != null) {
+            bot.log("Making the bank trip the pause interrupted for the next zone: the bot no longer works in $zone.")
+            return true
+        }
         activeZone = zone
         bot.log("Resuming the bank trip the pause interrupted. activeZone=$zone")
+        return false
     }
 
     /**
@@ -884,9 +892,12 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      *
      * An interrupted travel result defers selection without rejecting its candidate. A later cycle retries it.
      *
+     * @param travel Whether the bot travels to the zone it selects. Without it the zone is only selected, so that the
+     * bank trip under way is made at that zone's bank first ([bankIfNeeded]), and the walk back after the trip takes
+     * the bot there.
      * @return `true` if selection can continue, or `false` if no zone can be selected or the bot became inactive.
      */
-    private suspend fun ensureActiveZone(): Boolean {
+    private suspend fun ensureActiveZone(travel: Boolean = true): Boolean {
         activeZone?.let { zone ->
             if (zone.isWithinDistance(bot, 64) || !bot.walking.isEmpty) {
                 return true
@@ -936,6 +947,15 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
                 onNewActiveZone(lastZone)
                 cachedBank = null
                 bot.log("Selected active zone because bot is already inside it. zone=$newZone")
+                return true
+            }
+
+            if (!travel) {
+                val lastZone = activeZone
+                activeZone = newZone
+                onNewActiveZone(lastZone)
+                cachedBank = null
+                bot.log("Selected active zone. The bank trip under way comes before the travel there. zone=$newZone")
                 return true
             }
 
