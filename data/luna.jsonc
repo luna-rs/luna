@@ -149,8 +149,9 @@
   "bots": {
     // The baseline number of bots the world should try to keep online.
     "base_online_count": 500,
-    // How many times the normal experience bots gain in every skill. 1.0 is the normal rate, and higher values make them
-    // level up faster. Players are not affected, they have "experience_multiplier" under "game".
+    // How many times the normal experience bots gain. 1.0 is the normal rate, and higher values make them level up
+    // faster. Skills that a bot's build keeps low still stop where they should. Players are not affected, they have
+    // "experience_multiplier" under "game".
     "experience_multiplier": 8.0,
     // Chance per scheduler pass with an open login slot and an eligible saved bot to create one new bot first.
     // Use a ratio from 0.0 (disabled) to 1.0 (every eligible pass). Omit to disable.

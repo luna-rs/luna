@@ -270,8 +270,9 @@ public final class BotSelfMemory implements BotMemoryPart {
         if (!boss || kept == null) {
             return null;
         }
-        bossKills.put(kept, Math.min(MOST_COUNT, bossKills(kept) + 1));
-        if (find(Moment.FIRST_BOSS_KILL, kept) != null) {
+        long kills = Math.min(MOST_COUNT, bossKills(kept) + 1);
+        bossKills.put(kept, kills);
+        if (kills > 1) {
             return null;
         }
         return keep(new Milestone(Moment.FIRST_BOSS_KILL, kept, 0, 0L, memory.realTime()));

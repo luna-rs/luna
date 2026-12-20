@@ -59,7 +59,7 @@ final class BotSelfMemoryBossKillsTest {
         for (int boss = 0; boss < 2 * BotSelfMemory.MOST_MOMENTS; boss++) {
             self.killedMonster("Boss " + boss, true);
         }
-        self.killedMonster("Boss 0", true);
+        assertNull(self.killedMonster("Boss 0", true), "The first kill is long past, also when its moment is gone.");
         assertEquals(BotSelfMemory.MOST_MOMENTS, self.moments().size());
         assertEquals(2 * BotSelfMemory.MOST_MOMENTS, self.bossKills().size());
         assertEquals(2, self.bossKills("Boss 0"));

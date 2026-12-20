@@ -1162,9 +1162,12 @@ object BotProductionPlanner {
 
     /**
      * Converts experience a bot still has to gain into that of the recipes it makes, which is before its multiplier.
+     * None is left for bots that gain no experience at all, because no work brings them closer.
      */
-    private fun recipeExperience(experience: Double): Double =
-        experience / Luna.settings().bots().experienceMultiplier()
+    private fun recipeExperience(experience: Double): Double {
+        val multiplier = Luna.settings().bots().experienceMultiplier()
+        return if (multiplier > 0.0) experience / multiplier else 0.0
+    }
 
     /**
      * Uses the actual training termination policy rather than promising experience after its native stop.

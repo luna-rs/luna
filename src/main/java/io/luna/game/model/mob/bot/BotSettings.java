@@ -97,8 +97,8 @@ public final class BotSettings {
     private Double experienceMultiplier;
 
     /**
-     * Returns how many times the normal experience bots gain in every skill. Players have their own multiplier in the
-     * game settings. Zero stops bots from gaining any, and negative values count as zero.
+     * Returns how many times the normal experience bots gain. Players have their own multiplier in the game settings.
+     * Zero stops bots from gaining any, and negative values count as zero.
      */
     public double experienceMultiplier() {
         if (experienceMultiplier == null || !Double.isFinite(experienceMultiplier)) return 1.0;

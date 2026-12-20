@@ -103,9 +103,10 @@ boss that was killed most often comes first. The filters do not apply here.
 
 * Bots that are offline count as well. Their kills are read from the saves once the server is up, so in a large world
   they may be missing for a few seconds after a start.
-* A kill belongs to the bot that did the most damage, as the loot does. A Barrows brother counts for the bot that woke it.
+* A kill belongs to the bot that did the most damage, as the loot does. Only the bot that woke a Barrows brother can
+  fight it.
 * Which monsters are bosses is in `data/game/def/npcs/bosses.jsonc`. Quest bosses are among them. Nazastarool dies three
-  times in one fight, and each of those counts. Kolodion of the Mage Arena does not count.
+  times in one fight, and each of those counts. Kolodion of the Mage Arena and Delrith, who is banished, do not count.
 * Bots that were brought in for an event are left out, because they are never saved.
 * Kills from before the server counted them are unknown, except that a bot which remembers its first kill of a boss has
   at least that one.

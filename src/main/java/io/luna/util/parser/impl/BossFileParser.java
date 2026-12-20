@@ -1,5 +1,6 @@
 package io.luna.util.parser.impl;
 
+import com.google.common.collect.ImmutableSet;
 import io.luna.game.model.mob.combat.state.NpcCombatContext;
 import io.luna.util.GsonUtils;
 import org.apache.logging.log4j.LogManager;
@@ -8,7 +9,6 @@ import org.apache.logging.log4j.Logger;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.HashSet;
 
 /**
  * Parses the npc boss id definition file and loads the resulting ids into {@link NpcCombatContext}.
@@ -26,7 +26,8 @@ public final class BossFileParser implements Runnable {
     public void run() {
         try {
             Path file = Paths.get("data", "game", "def", "npcs", "bosses.jsonc");
-            NpcCombatContext.setBosses(GsonUtils.readAsType(file, HashSet.class));
+            // The type of the elements matters, because Gson reads numbers of an unknown type as doubles.
+            NpcCombatContext.setBosses(ImmutableSet.copyOf(GsonUtils.readAsType(file, Integer[].class)));
         } catch (IOException e) {
             logger.catching(e);
         }

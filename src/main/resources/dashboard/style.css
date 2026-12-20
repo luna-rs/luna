@@ -439,7 +439,7 @@ header nav a[aria-current] {
 }
 
 #feed-kinds button {
-  padding: 0.15rem 0.45rem;
+  padding: 0.15rem 0.3rem;
 }
 
 /* New entries come in at the top. Whoever has scrolled down keeps what they are reading. */
