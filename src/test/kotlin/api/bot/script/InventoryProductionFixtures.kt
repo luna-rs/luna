@@ -20,6 +20,8 @@ import io.luna.game.model.def.CombatSpellDefinition
 import io.luna.util.parser.impl.*
 import io.luna.game.model.mob.attr.AttributeMap
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.brain.BotPersonality
+import io.luna.game.model.mob.bot.memory.BotMemory
 import org.mockito.Mockito.*
 import kotlinx.coroutines.Job
 
@@ -67,6 +69,9 @@ object InventoryProductionFixtures {
         val bank = Bank(bot).also { it.setListeners(BotItemTracker(bot)) }
         `when`(bot.bank).thenReturn(bank)
         `when`(bot.actions).thenReturn(ActionQueue(bot))
+        // Quotes pass through the market memory, and a mocked one prices everything at 0.
+        val market = BotMemory({ 0L }, System::currentTimeMillis, { BotPersonality.DEFAULT }).market
+        `when`(bot.memory.market).thenReturn(market)
         return bot
     }
 
