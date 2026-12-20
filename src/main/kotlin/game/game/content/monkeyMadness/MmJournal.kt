@@ -1,6 +1,8 @@
 package game.content.monkeyMadness
 
 import game.content.monkeyMadness.MonkeyMadness as Mm
+import game.content.grandTree.GrandTree
+import game.content.treeGnomeVillage.TreeGnomeVillage
 import game.player.QuestJournalInterface
 import io.luna.game.model.mob.Player
 
@@ -67,7 +69,8 @@ internal object MmJournal {
                 "${NAME}King Narnode Shareen$TODO. Glough has been made to resign, but the King may yet have " +
                 "need of me. I should speak to him in the ${NAME}Grand Tree$TODO.", false)
             page.add("To complete this quest I need:", false)
-            page.add("- To have finished The Grand Tree", Mm.mayStart(player))
+            page.add("- To have finished The Grand Tree", GrandTree.stage(player) == GrandTree.COMPLETE)
+            page.add("- To have finished Tree Gnome Village", TreeGnomeVillage.stage(player) == TreeGnomeVillage.COMPLETE)
             page.add("- To be able to defeat a ${NAME}level 195 Jungle Demon", false)
         } else {
             chapterOne(page, player, stage)

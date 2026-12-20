@@ -30,6 +30,7 @@ import game.bot.scripts.BiohazardBotScript
 import game.bot.scripts.UndergroundPassBotScript
 import game.bot.scripts.PlagueCityBotScript
 import game.bot.scripts.GrandTreeBotScript
+import game.bot.scripts.quests.TreeGnomeVillageBotScript
 import game.bot.scripts.quests.MonkeyMadnessBotScript
 import game.bot.scripts.RestlessGhostBotScript
 import game.bot.scripts.WitchsHouseBotScript
@@ -171,6 +172,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         if (BiohazardBotScript.eligible(bot)) return BiohazardBotScript(bot)
         if (WitchsHouseBotScript.eligible(bot)) return WitchsHouseBotScript(bot)
         if (WitchsPotionBotScript.eligible(bot)) return WitchsPotionBotScript(bot)
+        if (TreeGnomeVillageBotScript.eligible(bot)) return TreeGnomeVillageBotScript(bot)
         if (GrandTreeBotScript.eligible(bot)) return GrandTreeBotScript(bot)
         if (RuneMysteriesBotScript.eligible(bot)) return RuneMysteriesBotScript(bot)
         if (HeroesQuestBotScript.eligible(bot)) return HeroesQuestBotScript(bot)

@@ -122,7 +122,7 @@ object QuestDoors {
         2054 to 2055, 2526 to 2527, 2528 to 2529, 2534 to 2536, 2535 to 2536, 2537 to 2538,
         // Wydin's storeroom is public. The quest checks the apron when collecting the shipment.
         2069 to 2070,
-        // TODO Tree Gnome Village: Khazard's stronghold.
+        // Khazard's stronghold is a public passage. The chest records the quest separately.
         2184 to 1532,
         // TODO Observatory Quest: the keep key.
         2199 to 2199, 2200 to 2200,
