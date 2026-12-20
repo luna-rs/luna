@@ -383,15 +383,19 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
         }
     } == true
 
-    override fun withdraw(): List<Item> = tripSupplies(tiaraAvailable = ownsTiara())
+    override fun withdraw(): List<Item> = tripSupplies(tiaraAvailable = ownsTiara(), slots = bot.inventory.capacity())
 
-    override fun bankWithdraw(): List<Item> = tripSupplies(tiaraAvailable = bot.equipment[Equipment.HEAD]?.id == altar.tiara)
+    override fun bankWithdraw(): List<Item> = tripSupplies(tiaraAvailable = bot.equipment[Equipment.HEAD]?.id == altar.tiara,
+        slots = bot.inventory.computeRemainingSize())
 
     /**
      * Startup can count a banked tiara because gear preparation runs before packing the actual trip.
      * If that equip attempt fails, the withdrawal instead reserves space for the talisman.
+     *
+     * @param slots The whole inventory at startup, before the trip's deposit. At the bank, the slots the deposit left
+     * free beside what the trip kept, such as the jungle cure and fare coins.
      */
-    private fun tripSupplies(tiaraAvailable: Boolean): List<Item> {
+    private fun tripSupplies(tiaraAvailable: Boolean, slots: Int): List<Item> {
         rune = CraftableRune.ALTAR_TO_RUNE[altar]
         val craftingRune = rune
         if (craftingRune == null || bot.runecrafting.level < craftingRune.level) {
@@ -429,8 +433,15 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
         // The shared inventory initialization obtains this real one-copy talisman through normal acquisition.
         // Finite goals and owned-stock sessions must already own their planned supplies.
         if (isTerminated()) return emptyList()
-        val amount = minOf(bot.itemTracker.count(essence!!), bot.inventory.capacity() - tools.sumOf { it.amount },
-            productionPlan?.remainingOperations ?: Int.MAX_VALUE)
+        // Without a slot beside the tools there is no room for essence, nor to empty a pouch at the altar, and tools
+        // that don't fit would make the withdrawal deposit what the trip kept.
+        val room = slots - tools.sumOf { it.amount }
+        if (room < 1) {
+            bot.log("No room in the inventory for this trip's tools and essence.")
+            stop()
+            return emptyList()
+        }
+        val amount = minOf(bot.itemTracker.count(essence!!), room, productionPlan?.remainingOperations ?: Int.MAX_VALUE)
         return tools + if (amount > 0) listOf(Item(essence!!, amount)) else emptyList()
     }
 
