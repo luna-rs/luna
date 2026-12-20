@@ -618,6 +618,8 @@ public final class Equipment extends ItemContainer {
             int remainingAmount = inventoryItem.getAmount() - transferAmount;
             inventory.set(inventoryIndex, remainingAmount == 0 ? null : inventoryItem.withAmount(remainingAmount));
             set(equipIndex, currentlyEquipped.addAmount(transferAmount));
+            inventory.updatePrimaryWidget(player);
+            inventory.updateSecondaryWidget(player);
             return true;
         }
 
@@ -631,31 +633,57 @@ public final class Equipment extends ItemContainer {
             }
         }
 
-        /*
-         * If we must unequip something, ensure we have space if this operation would result in two items needing
-         * to go back into inventory (the displaced equipIndex item and the forced-unequip item).
-         */
-        if (unequipIndex != -1) {
-            int remaining = inventory.computeRemainingSize();
-            if (remaining == 0 && occupied(unequipIndex) && occupied(equipIndex)) {
-                inventory.onCapacityExceeded();
-                return false;
-            }
+        Item forcedItem = unequipIndex == -1 ? null : get(unequipIndex);
+        ItemContainer preparedInventory = inventory.workingCopy();
+        preparedInventory.set(inventoryIndex, null);
+
+        // Return the replaced equipment to the clicked slot before returning any conflicting gear.
+        if (!returnToInventory(preparedInventory, inventoryIndex, currentlyEquipped)
+                || !returnToInventory(preparedInventory, inventoryIndex, forcedItem)) {
+            inventory.onCapacityExceeded();
+            return false;
         }
 
-        inventory.set(inventoryIndex, null);
-        if (unequipIndex != -1) {
-            unequip(unequipIndex);
+        ItemContainer preparedEquipment = workingCopy();
+        if (forcedItem != null) {
+            preparedEquipment.set(unequipIndex, null);
         }
-
-        currentlyEquipped = get(equipIndex);
-        if (currentlyEquipped != null) {
-            inventory.add(currentlyEquipped);
+        preparedEquipment.set(equipIndex, inventoryItem);
+        inventory.replaceContents(preparedInventory, this, preparedEquipment);
+        inventory.updatePrimaryWidget(player);
+        inventory.updateSecondaryWidget(player);
+        if (forcedItem != null && forcedItem.getId() == 2890) {
+            player.playSound(Sound.SHIELD_APPEAR);
         }
-        set(equipIndex, inventoryItem);
         if (inventoryItem.getId() == 2890) {
             player.playSound(Sound.SHIELD_APPEAR);
         }
+        return true;
+    }
+
+    /**
+     * Returns displaced equipment to the preferred inventory slot, merging an existing stack when possible.
+     */
+    private boolean returnToInventory(ItemContainer prepared, int preferredIndex, Item item) {
+        if (item == null) {
+            return true;
+        }
+        if (item.getItemDef().isStackable() && !item.isDynamic()) {
+            int stackIndex = prepared.computeIndexForId(item.getId());
+            if (stackIndex != -1) {
+                Item stack = prepared.get(stackIndex);
+                if (item.getAmount() > Integer.MAX_VALUE - stack.getAmount()) {
+                    return false;
+                }
+                prepared.set(stackIndex, stack.addAmount(item.getAmount()));
+                return true;
+            }
+        }
+        int index = prepared.occupied(preferredIndex) ? prepared.getNextFreeIndex() : preferredIndex;
+        if (index == -1) {
+            return false;
+        }
+        prepared.set(index, item);
         return true;
     }
 
@@ -673,6 +701,8 @@ public final class Equipment extends ItemContainer {
 
         if (player.getInventory().add(equipmentItem)) {
             set(equipmentIndex, null);
+            inventory.updatePrimaryWidget(player);
+            inventory.updateSecondaryWidget(player);
             if (equipmentItem.getId() == 2890) {
                 player.playSound(Sound.SHIELD_APPEAR);
             }
