@@ -97,6 +97,7 @@ class RockCrabBotScript(bot: Bot,
         plannedRangedRounds = data.plannedRangedRounds
         rangedCrystalInUse = data.rangedCrystalInUse
         rangedCrystalExhausted = data.rangedCrystalExhausted
+        cannonDisabledForVisit = data.cannonDisabledForVisit
     }
 
     /**

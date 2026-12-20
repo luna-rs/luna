@@ -209,6 +209,7 @@ open class NpcCombatScript(bot: Bot,
     protected var plannedRangedRounds = 0
     protected var rangedCrystalInUse = false
     protected var rangedCrystalExhausted = false
+    protected var cannonDisabledForVisit = false
 
     /**
      * The candidates remaining after removing camps whose required travel tools the bot doesn't own.
@@ -685,6 +686,7 @@ open class NpcCombatScript(bot: Bot,
             var plannedRangedRounds = 0
             var rangedCrystalInUse = false
             var rangedCrystalExhausted = false
+            var cannonDisabledForVisit = false
 
             override fun load(data: JsonObject) {
                 super.load(data)
@@ -699,6 +701,7 @@ open class NpcCombatScript(bot: Bot,
                 plannedRangedRounds = data.get("plannedRangedRounds")?.asInt?.coerceAtLeast(0) ?: 0
                 rangedCrystalInUse = data.get("rangedCrystalInUse")?.asBoolean ?: false
                 rangedCrystalExhausted = data.get("rangedCrystalExhausted")?.asBoolean ?: false
+                cannonDisabledForVisit = data.get("cannonDisabledForVisit")?.asBoolean ?: false
                 val builder = ImmutableSetMultimap.builder<SubZone, String>()
                 val savedNames = data.get("names")?.takeUnless { it.isJsonNull }?.asJsonObject
                 savedNames?.entrySet()?.forEach { (zoneName, npcs) ->
@@ -728,6 +731,7 @@ open class NpcCombatScript(bot: Bot,
                 if (plannedRangedRounds > 0) data.addProperty("plannedRangedRounds", plannedRangedRounds)
                 if (rangedCrystalInUse) data.addProperty("rangedCrystalInUse", true)
                 if (rangedCrystalExhausted) data.addProperty("rangedCrystalExhausted", true)
+                if (cannonDisabledForVisit) data.addProperty("cannonDisabledForVisit", true)
                 val savedNames = JsonObject()
                 names.asMap().forEach { (zone, npcs) ->
                     savedNames.add(zone.name, GsonUtils.toJsonTree(npcs))
@@ -771,6 +775,7 @@ open class NpcCombatScript(bot: Bot,
         plannedRangedRounds = (data as? NpcCombatData)?.plannedRangedRounds ?: 0
         rangedCrystalInUse = (data as? NpcCombatData)?.rangedCrystalInUse ?: false
         rangedCrystalExhausted = (data as? NpcCombatData)?.rangedCrystalExhausted ?: false
+        cannonDisabledForVisit = (data as? NpcCombatData)?.cannonDisabledForVisit ?: false
     }
 
     /**
@@ -897,7 +902,7 @@ open class NpcCombatScript(bot: Bot,
         }
 
     private val allowsCannon: Boolean
-        get() = !queenTrip && !ownedCombatSuppliesOnly && !magicOnly && slayerTask == null &&
+        get() = !cannonDisabledForVisit && !queenTrip && !ownedCombatSuppliesOnly && !magicOnly && slayerTask == null &&
             (trainingStyleSkill == null || cannonRangedTraining)
 
     private val cannonRangedTraining: Boolean
@@ -1799,6 +1804,17 @@ open class NpcCombatScript(bot: Bot,
             return false
         }
         if (cannonPrepared && !forceBanking && (cannonRangedTraining || !safespotCombat.isHolding)) {
+            if (fullRangedVisit && CannonBotSupport.exhausted(bot)) {
+                cannonDisabledForVisit = true
+                cannonPrepared = false
+                safespotCombat.release()
+                if (!CannonBotSupport.recover(bot)) {
+                    bankToPrepare("recovering the empty cannon")
+                    return true
+                }
+                bot.log("Cannon rounds exhausted; continuing the Ranged visit with the handheld kit.")
+                return true
+            }
             val zone = activeZone
             if (zone != null && !CannonBotSupport.maintain(bot, zone)) {
                 bankToPrepare("the cannon can't be kept up")
@@ -1966,6 +1982,7 @@ open class NpcCombatScript(bot: Bot,
         data.rangedCrystalInUse = rangedCrystalInUse
         data.rangedCrystalExhausted = rangedCrystalExhausted || rangedCrystalInUse && bot.equipment.weapon == null &&
             AmmoDefinition.NO_AMMO_WEAPONS[loadout?.gear?.get(Equipment.WEAPON) ?: -1]?.type == AmmoType.CRYSTAL_ARROW
+        data.cannonDisabledForVisit = cannonDisabledForVisit
         return data
     }
 

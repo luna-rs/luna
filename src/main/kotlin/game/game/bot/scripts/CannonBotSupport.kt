@@ -102,6 +102,13 @@ object CannonBotSupport {
     internal fun hasCannonOut(bot: Bot): Boolean =
         needsRecovery(bot) || bot.cannonPosition != null || bot.cannonStage != null || Cannon.ALL[bot.username] != null
 
+    /** The deployed cannon has fired its last reserved projectile. */
+    internal fun exhausted(bot: Bot): Boolean {
+        val cannon = Cannon.ALL[bot.username] ?: return false
+        return cannon.stage == CannonStage.FURNACE && cannon.ammo == 0 &&
+            (bot.inventory.computeAmountForId(DwarfMulticannon.CANNONBALL) == 0 || bot.cannonAllowance <= 0)
+    }
+
     internal fun ammoTarget(rangedLevel: Int): Int =
         750 + (5_000 - 750) * (rangedLevel.coerceIn(1, 99) - 1) / 98
 
