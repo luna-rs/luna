@@ -16,6 +16,11 @@ object Banking {
     const val DEFAULT_BANKER = 494
 
     /**
+     * ID of the Shantay Pass bank chest.
+     */
+    const val SHANTAY_CHEST = 2693
+
+    /**
      * The two-tile bank-teller approach range used by the 377 bank scripts. Registered bankers can serve customers
      * over a counter; walking to that range still uses ordinary collision, and other NPC interactions keep their
      * own reach policies.
@@ -76,9 +81,15 @@ object Banking {
     private fun isBankObject(definition: GameObjectDefinition): Boolean {
         val name = definition.name
         val actions = definition.actions
-        return (name.equals("Bank booth", ignoreCase = true) || name.equals("Bank chest")) &&
+        return (name.equals("Bank booth", ignoreCase = true) || isBankChest(definition)) &&
             (actions.contains("Open") || actions.contains("Use") || actions.contains("Use-quickly"))
     }
+
+    /**
+     * Whether the definition represents a bank chest, including the Shantay Pass chest.
+     */
+    fun isBankChest(definition: GameObjectDefinition): Boolean =
+        definition.name.equals("Bank chest", ignoreCase = true) || definition.id() == SHANTAY_CHEST
 
     /**
      * Loads all banking npcs based on definitions from the cache.
