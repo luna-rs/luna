@@ -146,6 +146,13 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     private var preparedAtDeaths = 0L
 
     /**
+     * Whether the bot has died since it last got ready ([init]), so the death took what it wore and carried. The resumed
+     * script gets ready again after its [onInit].
+     */
+    protected val diedSinceReady: Boolean
+        get() = initialPreparationComplete && bot.memory.self.deaths() != preparedAtDeaths
+
+    /**
      * The bank object currently cached for the selected active zone.
      *
      * A bank that [BankChoice] chose is only kept for one trip: the bot chooses again on the next, which is usually the

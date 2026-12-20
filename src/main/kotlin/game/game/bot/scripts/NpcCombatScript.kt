@@ -7,6 +7,7 @@ import game.content.demonSlayer.Delrith
 import game.content.dwarfMulticannon.DwarfMulticannon
 import api.predef.ext.totalItemAmount
 
+import api.bot.action.trading.BotGearDemand
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTrainingSupplies
 import api.bot.boss.BossTarget
@@ -47,7 +48,10 @@ import api.bot.social.SocialBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.zone.SubZone
 import api.predef.*
+import api.combat.death.DeathHookHandler.deathItems
+import com.google.common.collect.ImmutableSet
 import com.google.common.collect.ImmutableSetMultimap
+import engine.controllers.Controllers.inWilderness
 import com.google.common.collect.SetMultimap
 import com.google.gson.JsonObject
 import engine.bot.coordinator.CombatCoordinator
@@ -113,6 +117,9 @@ import io.luna.game.model.def.CombatStyleDefinition
 import io.luna.game.model.def.CombatSpellDefinition
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.WeaponDefinition
+import io.luna.game.model.def.WantedItemDefinition
+import io.luna.game.model.def.WantedItemDefinition.WantedItemPriority
+import io.luna.game.model.def.WantedItemDefinition.WantedItemTag
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.combat.AmmoType
 import io.luna.game.model.mob.combat.CombatSpell
@@ -300,6 +307,12 @@ open class NpcCombatScript(bot: Bot,
 
     // todo zone selection should happen BEFORE equipment/banking. so that we can prepare for the zone to travel to
     companion object {
+
+        /**
+         * The coins a bot takes out for fares and tolls on top of the prices of the gear it buys back after a death
+         * ([checkGearAfterDeath]): enough for a toll gate or a ship there and back.
+         */
+        private const val GEAR_FARE_SPARE = 100L
 
         /**
          * Mandatory task equipment shared by assignment selection, banking and live attack checks.
@@ -897,6 +910,11 @@ open class NpcCombatScript(bot: Bot,
      * Optional cannon supplies are selected once at each bank visit and never manufactured by this session.
      */
     private var cannonPrepared = false
+
+    /**
+     * The bot's death count when it last looked over its gear after a death ([checkGearAfterDeath]).
+     */
+    private var gearCheckedAtDeaths = -1L
     private val trainingStyleSkill: Int?
         get() = trainingGoal?.takeIf {
             it == SKILL_ATTACK || it == SKILL_STRENGTH || it == SKILL_DEFENCE || it == SKILL_RANGED
@@ -997,6 +1015,7 @@ open class NpcCombatScript(bot: Bot,
                 !BotCombatActionHandler.mayGainExperience(bot, SKILL_MAGIC)) return false
         }
         if (!assignmentActive()) return false
+        if (resumed && diedSinceReady) checkGearAfterDeath()
         if (exactSlayerCamp && (slayerCamp == null || monsterRequirement != slayerCamp.encounter ||
                 CombatCoordinator.combatReadiness(bot, purpose) < slayerCamp.minimum ||
                 slayerCamp.projectileOnly && purpose == BotGearPurpose.MELEE)) return false
@@ -1584,6 +1603,78 @@ open class NpcCombatScript(bot: Bot,
     }
 
     private fun rangedStock(id: Int): Long = CombatLoadout.carried(bot, id).toLong() + bot.bank.computeAmountForId(id)
+    /**
+     * After a death, looks over the gear the bot fought in. A piece it owns no copy of, in its bank or still on the
+     * ground where it died, is gone. A bright bot notices, wants each piece again and buys what the shops sell within its
+     * gear budget before it gets ready to fight again: the weapon first, then the other pieces in slot order while the
+     * budget lasts, wearing what it still carries on the way and taking out what they cost and a little for fares. A
+     * piece no shop sells, or one the shopping runs out of time for, stays wanted. A dull bot doesn't notice and goes back to fight in what it has, and the rest notice
+     * with a chance of their intelligence. Done once a death, so that a pause while shopping doesn't send the bot
+     * shopping again.
+     */
+    private suspend fun checkGearAfterDeath() {
+        val deaths = bot.memory.self.deaths()
+        val foughtIn = loadout?.gear ?: return
+        if (gearCheckedAtDeaths == deaths || ownedCombatSuppliesOnly || bot.inWilderness()) return
+        gearCheckedAtDeaths = deaths
+        val gone = foughtIn.withIndex().filter { (slot, id) -> id != null && slot != Equipment.AMMUNITION }
+            .sortedBy { (slot) -> if (slot == Equipment.WEAPON) -1 else slot }.mapNotNull { it.value }
+            .distinct().filter { id ->
+                !itemDef(id).isStackable && bot.totalItemAmount(id) == 0 && bot.deathItems.none {
+                    it.id == id && it.state == EntityState.ACTIVE &&
+                        it.position.isWithinDistance(bot.position, Position.VIEWING_DISTANCE)
+                }
+            }
+        if (gone.isEmpty()) return
+        val names = gone.joinToString { itemName(it) }
+        val personality = bot.personality
+        if (!personality.isIntelligent && (personality.isDumb || !rand(personality.intelligence))) {
+            bot.log("Lost $names in the death without noticing. Fighting in what is left.")
+            return
+        }
+        bot.log("Lost $names in the death. Getting more before fighting again.")
+        gone.forEach(::wantGear)
+        val allowance = BotGearDemand.equipmentAllowance(bot)
+        var budget = allowance.toLong()
+        val prices = LinkedHashMap<Int, Long>()
+        for (id in gone) {
+            val ceiling = BotGearDemand.equipmentPriceCeiling(bot, id).coerceIn(0L, budget).toInt()
+            val price = BotGearDemand.sourcePrice(bot, id, ceiling) ?: continue
+            prices[id] = price
+            budget -= price
+        }
+        if (prices.isEmpty()) {
+            bot.log("No shop sells $names within the gear budget. Fighting in what is left.")
+            return
+        }
+        wearCarried(foughtIn)
+        // Each piece costs at most its quote, so the spare on top of their prices only ever pays the fares on the way.
+        val coins = minOf(allowance.toLong(), prices.values.sum() + GEAR_FARE_SPARE).toInt()
+        val bought = handler.shop.obtainWantedItems(prices.keys.associateWith { 1 }, coins, prices)
+        bot.log("Bought back ${bought.joinToString { itemName(it) }.ifEmpty { "none" }} of $names.")
+    }
+
+    /**
+     * Puts on the pieces of [gear] the bot carries, as the death left what it kept in its pack, so that it doesn't walk
+     * to a shop in nothing.
+     */
+    private suspend fun wearCarried(gear: Array<Int?>) {
+        for (id in gear.filterNotNull().distinct()) {
+            if (id in bot.inventory && bot.equipment.computeAmountForId(id) == 0) handler.equipment.equip(id)
+        }
+    }
+
+    /**
+     * Has the bot want [id], a piece of combat gear it lost, as an urgent want, as a bot wants an upgrade it noticed
+     * ([engine.bot.gear.BotGearProgression]).
+     */
+    private fun wantGear(id: Int) {
+        val current = bot.preferences.getWantedItem(id)
+        val tag = if (equipDef(id).index == Equipment.WEAPON) WantedItemTag.WEAPON else WantedItemTag.COMBAT_EQUIPMENT
+        bot.preferences.addWantedItem(WantedItemDefinition(id, current?.min ?: -1, maxOf(1, current?.target ?: 1),
+            current?.skill ?: -1, current?.maxLevel ?: -1, WantedItemPriority.URGENT,
+            ImmutableSet.builder<WantedItemTag>().addAll(current?.tags ?: emptySet()).add(tag).build()))
+    }
 
     override suspend fun onNewActiveZone(lastZone: SubZone?) {
         safespotCombat.release()
