@@ -15,6 +15,7 @@ import com.google.common.collect.HashMultimap
 import engine.bot.coordinator.skill.SkillingCoordinator
 import engine.bot.coordinator.skill.SlayerScriptFactory
 import engine.bot.gear.BotGearProgression
+import engine.bot.gear.BotCombatGearScore
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import api.bot.action.CombatLoadout
@@ -249,6 +250,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                     it.zone !in NpcCombatScript.DRAGON_ZONES)) &&
                 canUseCamp(it.zone, purpose, hasDragonShield, queenReady, moleReady) }
             val preferred = if (training) eligible else eligible.filter { it.profit }.ifEmpty { eligible }
+            if (training && purpose == BotGearPurpose.RANGED) return preferred
             // Keep several adjacent tiers available so sessions distribute across camps instead of one top-level zone.
             // Optional boss outings and advanced camps retain the ordinary mid-game alternatives.
             val bosses = setOf(SubZone.KBD_LAIR, SubZone.KALPHITE_QUEEN, SubZone.GIANT_MOLE_LAIR,
@@ -425,7 +427,15 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                             else -> BossReadiness.ready(bot, boss, false, purpose)
                         }
                 }
-            val remembered = bot.byRememberedPlaces(campGroups(candidates)) { it.first().zone }
+            val rangedTraining = training && purpose == BotGearPurpose.RANGED
+            val rates = if (rangedTraining) candidates.associateWith {
+                BotCombatGearScore.rangedCamp(bot, loadout, it.names)
+            } else emptyMap()
+            val knownRates = rates.values.filter { it > 0.0 }
+            val fallbackRate = knownRates.minOrNull() ?: 1.0
+            val remembered = bot.byRememberedPlaces(campGroups(candidates), quality = { group ->
+                group.maxOf { rates[it]?.takeIf { rate -> rate > 0.0 } ?: fallbackRate }
+            }) { it.first().zone }
             val cannonFirst = training && purpose == BotGearPurpose.RANGED &&
                 (aimSkill == null || aimSkill == SKILL_RANGED) &&
                 BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED) &&
@@ -439,7 +449,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             val prefersCrabs = training && (bot.personality.isDextrous || bot.personality.isIntelligent)
             val trainingGoal = aimSkill ?: if (magicOnly) SKILL_MAGIC else -1
             if (crabGroups.isNotEmpty() && (first in RockCrabBotScript.CAMPS ||
-                    !cannonFirst && prefersCrabs && rand(1.0 / 3.0))) {
+                    !rangedTraining && !cannonFirst && prefersCrabs && rand(1.0 / 3.0))) {
                 return RockCrabBotScript(bot, duration, purpose, loadout.spell?.spell,
                     zones = crabGroups.flatten().map { it.zone }.toMutableList(),
                     magicOnly = magicOnly).also { if (training) it.trainingGoal = trainingGoal }

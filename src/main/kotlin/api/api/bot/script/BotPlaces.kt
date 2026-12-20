@@ -6,7 +6,7 @@ import io.luna.game.model.Position
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.memory.BotPlacesMemory.Event
 import io.luna.game.model.mob.bot.memory.BotPlacesMemory.Resource
-import kotlin.math.pow
+import kotlin.math.ln
 
 /**
  * Whether the bot stays away from [zone] because it died or nearly died there.
@@ -41,7 +41,9 @@ fun Bot.rememberCrowding(zone: SubZone, resource: Resource) = memory.places.crow
  * Puts [options] in a random order that favours the places the bot leans toward for work at [resource], so a place it
  * leans toward twice as strongly is twice as likely to come first.
  */
-fun <T> Bot.byRememberedPlaces(options: Collection<T>, resource: Resource? = null, zone: (T) -> SubZone): List<T> =
-    options.map { it to rand().nextDouble().pow(1.0 / memory.places.preference(zone(it).name, resource)) }
+fun <T> Bot.byRememberedPlaces(options: Collection<T>, resource: Resource? = null, quality: (T) -> Double = { 1.0 },
+                              zone: (T) -> SubZone): List<T> =
+    options.map { it to ln(rand().nextDouble()) /
+        (memory.places.preference(zone(it).name, resource) * quality(it).coerceAtLeast(java.lang.Double.MIN_NORMAL)) }
         .sortedByDescending { it.second }
         .map { it.first }

@@ -548,10 +548,13 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      * this script's [resource] was crowded.
      */
     private fun orderByRememberedPlaces() {
-        val ordered = bot.byRememberedPlaces(zones, resource) { it }
+        val ordered = bot.byRememberedPlaces(zones, resource, ::placeQuality) { it }
         zones.clear()
         zones.addAll(ordered)
     }
+
+    /** Relative productivity of a work destination, when the activity can estimate it. */
+    protected open fun placeQuality(zone: SubZone): Double = 1.0
 
     /**
      * Credits the time since [workingSince] to the familiarity of [activeZone].

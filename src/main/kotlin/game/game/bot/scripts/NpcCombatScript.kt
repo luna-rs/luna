@@ -68,6 +68,7 @@ import game.skill.slayer.SlayerMaster
 import game.skill.slayer.SlayerTaskType
 import game.bot.scripts.combat.NpcSafespotCombat
 import game.bot.scripts.combat.PkBotScript
+import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.combat.WineTheftLesson
 import game.bot.scripts.combat.WildernessDefence
 import game.bot.scripts.skills.EctofuntusBotScript
@@ -935,11 +936,22 @@ open class NpcCombatScript(bot: Bot,
 
     override fun retryCandidates(): List<SubZone> = toolReadyZones
 
+    private val rangedCampTraining: Boolean
+        get() = cannonRangedTraining && fullRangedVisit
+
+    override fun placeQuality(zone: SubZone): Double {
+        if (!rangedCampTraining) return super.placeQuality(zone)
+        val selected = loadout ?: return super.placeQuality(zone)
+        val targets = if (zone in RockCrabBotScript.CAMPS) listOf(RockCrabBotScript.NAME) else names[zone]
+        return BotCombatGearScore.rangedCamp(bot, selected, targets).takeIf { it > 0.0 }
+            ?: java.lang.Double.MIN_NORMAL
+    }
+
     override fun selectWorkZone(): SubZone? {
         if (cannonRangedTraining && cannonPrepared) {
             zones.firstOrNull { it in CannonBotSupport.camps && it.entryBlocker(bot) == null }?.let { return it }
         }
-        val preferred = super.selectWorkZone() ?: return null
+        val preferred = (if (rangedCampTraining) zones.firstOrNull() else super.selectWorkZone()) ?: return null
         if (preferred !in CombatCoordinator.hillGiantCamps) return preferred
         // The session's shuffled order spreads arrivals even when several camps are empty.
         val camps = zones.filter { it in CombatCoordinator.hillGiantCamps && it.entryBlocker(bot) == null }
