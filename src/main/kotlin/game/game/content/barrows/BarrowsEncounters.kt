@@ -1,6 +1,8 @@
 package game.content.barrows
 
 import api.attr.Attr
+import api.bot.isRealBot
+import engine.bot.speech.BotReactions
 import io.luna.game.model.Direction
 import io.luna.game.model.EntityState
 import io.luna.game.model.EntityType
@@ -86,6 +88,8 @@ object BarrowsEncounters {
     fun defeated(npc: BarrowsBrotherNpc, source: Mob?) {
         if (source === npc.owner && npc.owner.state == EntityState.ACTIVE) {
             BarrowsProgress.recordBrotherKill(npc.owner, npc.brother)
+            val owner = npc.owner
+            if (owner.isRealBot()) BotReactions.reactToKill(owner, npc)
         }
         npc.world.npcs.remove(npc)
     }

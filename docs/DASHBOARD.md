@@ -61,7 +61,7 @@ Logins, logouts and changes of activity come from comparing two updates, so they
 Nothing of that kind is reported for the first update, or when more than 10 ticks passed since the last one. More than
 10 logins or logouts in one update are one line.
 
-Level ups, deaths, kills of players and rare drops come from the [server](#the-fleet), which remembers the last ones.
+Level ups, deaths, kills of players and bosses, and rare drops come from the [server](#the-fleet), which remembers the last ones.
 They are there with their own time when the page is opened, and after a lost connection. Level ups of the same bot and
 skill are one entry.
 
@@ -95,6 +95,20 @@ running server should not spend on it. The Docker image comes with them. Anywher
 
 It writes 4 MB to `data/dashboard/map`. The server does not need a restart, only open the map again. Without the images
 it is a plain grid, and everything else on it works. Draw them again after switching to another cache.
+
+### The bosses
+
+`#/bosses`, or `Bosses` in the header, shows how often bots killed each boss, with the five best killers of each. The
+boss that was killed most often comes first. The filters do not apply here.
+
+* Bots that are offline count as well. Their kills are read from the saves once the server is up, so in a large world
+  they may be missing for a few seconds after a start.
+* A kill belongs to the bot that did the most damage, as the loot does. A Barrows brother counts for the bot that woke it.
+* Which monsters are bosses is in `data/game/def/npcs/bosses.jsonc`. Quest bosses are among them. Nazastarool dies three
+  times in one fight, and each of those counts. Kolodion of the Mage Arena does not count.
+* Bots that were brought in for an event are left out, because they are never saved.
+* Kills from before the server counted them are unknown, except that a bot which remembers its first kill of a boss has
+  at least that one.
 
 ## The bot page
 
@@ -148,6 +162,7 @@ The name in the address has to be exact, as the home page links it.
   such as real players, are text. How long ago something happened with them counts **the time the bot was online**, because
   that is how it remembers people. All other ages are real time.
 * A part that the bot remembers nothing for is left out.
+* The bosses it killed are counted for all its life. The numbers beside other monsters are only what it still remembers.
 * `Show as text` is what `View memory` of the developer item shows.
 
 Every tab that shows the fleet, the map or a bot keeps a connection open, and browsers allow six to one server over
@@ -248,6 +263,14 @@ Every other path is a page from `src/main/resources/dashboard`.
       "level": 15,
       "gained": 1
     }
+  ],
+  "bosses": [
+    {
+      "name": "Giant Mole",
+      "kills": 14,
+      "bots": 2,
+      "best": [{"bot": "brad_nomad", "kills": 9}, {"bot": "zoe_kid", "kills": 5}]
+    }
   ]
 }
 ```
@@ -255,6 +278,9 @@ Every other path is a page from `src/main/resources/dashboard`.
 Times are in epoch milliseconds. `activity`, `script`, `zone` and `subZone` are left out while a bot has none.
 `activities`, `zones` and `scripts` count the bots in each. `automation` marks a connected developer account that runs a
 script, rather than a server bot. The KDoc of `BotFleetSnapshot` describes every field.
+
+`bosses` has the `kills` of each boss by all bots together, offline ones included, how many `bots` have killed it, and the
+five `best` of them.
 
 `news` holds the last 50 things that happened to server bots, with the oldest first. Every answer repeats them, so leave
 out the numbers you have seen. Numbers only go up, also after a restart of the server. The other fields depend on the
@@ -264,7 +290,8 @@ out the numbers you have seen. Numbers only go up, also after a restart of the s
 | --- | --- |
 | `LEVEL` | `skill`, the new `level`, and how many levels it `gained` at once |
 | `DEATH` | `killer`, and whether it died `byPlayer`, which may be a bot as well. A death without a killer is not reported |
-| `KILL` | `victim`, a player or bot. Kills of monsters are not reported |
+| `KILL` | `victim`, a player or bot. Kills of ordinary monsters are not reported |
+| `BOSS` | `boss`, its name, and how many `kills` of it the bot has by now |
 | `DROP` | `item` with its `name` and `amount`, for the drops that bots themselves count as rare |
 
 Nothing is recorded about players, except that they killed a bot or were killed by one.
@@ -292,8 +319,8 @@ because asking a script for that can change what the bot does. Chat that a bot r
 The lines of the `log` have an `id` that goes up by one with every line, so a reader can tell new lines from the ones it
 has, and knows when it missed some. It starts again at 1 when the bot logs in.
 
-In `mind`, at most 32 sessions, 20 people, 20 kinds of monsters and 12 places are sent, and `peopleKnown`, `monstersKnown`
-and `placesKnown` tell how many there are. `playedSinceMillis` of a person is in the bot's time online, unlike every other
+In `mind`, at most 32 sessions, 20 people, 20 kinds of monsters, 20 bosses and 12 places are sent, and `peopleKnown`,
+`monstersKnown`, `bossesKnown` (in `self`) and `placesKnown` tell how many there are. `playedSinceMillis` of a person is in the bot's time online, unlike every other
 time.
 
 ### The icons

@@ -308,6 +308,11 @@ data class BotMindSnapshot(val memory: List<String>?,
         const val MOST_MONSTERS = 20
 
         /**
+         * The most bosses in a snapshot.
+         */
+        const val MOST_BOSSES = 20
+
+        /**
          * The most places in a snapshot.
          */
         const val MOST_PLACES = 12
@@ -488,12 +493,16 @@ data class PlaceSnapshot(val name: String,
  * What a bot knows of its own past.
  *
  * @property counts Its lifetime counts, by the name of the `BotSelfMemory.Count`. One that is 0 is left out.
+ * @property bossKills How often it has killed each boss, by the name of the boss, with the most killed first.
+ * @property bossesKnown How many bosses it has killed.
  * @property richest The most it has been seen to be worth, or `null` before anybody looked.
  * @property moments The moments it would tell somebody about, oldest first.
  * @property bestDrop Its best drop ever, which can have left the [moments], or `null` when it never had one.
  * @author cbartram
  */
 data class SelfSnapshot(val counts: Map<String, Long>,
+                        val bossKills: Map<String, Long>,
+                        val bossesKnown: Int,
                         val richest: Long?,
                         val moments: List<MomentSnapshot>,
                         val bestDrop: MomentSnapshot?) {
@@ -503,7 +512,14 @@ data class SelfSnapshot(val counts: Map<String, Long>,
             BotSelfMemory.Count.entries.forEach { count ->
                 self.count(count).takeIf { it > 0 }?.let { counts.put(count.name, it) }
             }
-            return SelfSnapshot(counts.build(), self.richest().takeIf { it > 0 },
+            // The map is ordered, which keeps the order on the way to the browser.
+            val bossKills = ImmutableMap.builder<String, Long>()
+            self.bossKills().entries.sortedWith(compareByDescending<Map.Entry<String, Long>> { it.value }
+                .thenBy { it.key }).take(BotMindSnapshot.MOST_BOSSES).forEach { (boss, kills) ->
+                bossKills.put(boss, kills)
+            }
+            return SelfSnapshot(counts.build(), bossKills.build(), self.bossKills().size,
+                self.richest().takeIf { it > 0 },
                 ImmutableList.copyOf(self.moments().map { MomentSnapshot.of(it) }),
                 self.best(BotSelfMemory.Moment.DROP)?.let { MomentSnapshot.of(it) })
         }

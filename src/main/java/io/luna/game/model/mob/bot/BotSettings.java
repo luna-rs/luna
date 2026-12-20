@@ -92,6 +92,20 @@ public final class BotSettings {
     private Double newAccountRuneRunningChance;
 
     /**
+     * Optional multiplier for the experience bots gain. Omitted settings use the normal rate of one.
+     */
+    private Double experienceMultiplier;
+
+    /**
+     * Returns how many times the normal experience bots gain in every skill. Players have their own multiplier in the
+     * game settings. Zero stops bots from gaining any, and negative values count as zero.
+     */
+    public double experienceMultiplier() {
+        if (experienceMultiplier == null || !Double.isFinite(experienceMultiplier)) return 1.0;
+        return Math.max(0.0, experienceMultiplier);
+    }
+
+    /**
      * Returns the configured introductory runner fraction; legacy scavenging odds are added separately.
      */
     public double newAccountRuneRunningChance() {

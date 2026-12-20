@@ -3,6 +3,7 @@ package io.luna;
 import com.google.common.base.Stopwatch;
 import com.google.common.util.concurrent.Service;
 import com.google.common.util.concurrent.ServiceManager;
+import engine.bot.dashboard.BossKillBoard;
 import engine.bot.dashboard.BotDashboardSnapshots;
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.ScanResult;
@@ -256,6 +257,7 @@ public final class LunaServer {
         World world = context.getWorld();
         BotDashboardSnapshots snapshots = new BotDashboardSnapshots(world, context.getGame(), settings.enabled());
         context.getGame().sync(snapshots::start).join();
+        BossKillBoard.Companion.getLive().readSaves(world, context.getGame());
         AdminAccounts accounts = new AdminAccounts(world.getPersistenceService()::loadSavedPlayer,
                 world.getBots()::exists, Luna.settings().game().passwordStrength());
         dashboard = DashboardServer.start(settings, accounts, snapshots, context.getCache());

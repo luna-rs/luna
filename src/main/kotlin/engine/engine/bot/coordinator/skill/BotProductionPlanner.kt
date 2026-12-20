@@ -507,8 +507,8 @@ object BotProductionPlanner {
         }
         val current = bot.skill(skill)
         val remainingXp = if (!training) Double.MAX_VALUE else if (current.staticLevel < 99)
-            (SkillSet.experienceForLevel(current.staticLevel + 1) - current.experience).coerceAtLeast(1.0)
-        else (SkillSet.MAXIMUM_EXPERIENCE - current.experience).coerceAtLeast(0.0)
+            recipeExperience(SkillSet.experienceForLevel(current.staticLevel + 1) - current.experience).coerceAtLeast(1.0)
+        else recipeExperience(SkillSet.MAXIMUM_EXPERIENCE - current.experience).coerceAtLeast(0.0)
 
         /**
          * One feasible pipeline; all quotes share the account's actual purse and the native XP allowance.
@@ -1161,15 +1161,22 @@ object BotProductionPlanner {
     }
 
     /**
-     * Uses the actual training termination policy rather than promising experience after its native stop.
+     * Converts experience a bot still has to gain into that of the recipes it makes, which is before its multiplier.
      */
-    private fun trainingExperienceRemaining(bot: Bot, skill: Int): Double {
+    private fun recipeExperience(experience: Double): Double =
+        experience / Luna.settings().bots().experienceMultiplier()
+
+    /**
+     * Uses the actual training termination policy rather than promising experience after its native stop.
+     * The result is in the experience of recipes, see [recipeExperience].
+     */
+    internal fun trainingExperienceRemaining(bot: Bot, skill: Int): Double {
         val combat = Skill.isCombatSkill(skill)
         val target = if (!combat && bot.preferences.isSkiller) SkillSet.MAXIMUM_EXPERIENCE.toDouble() else {
             val level = if (combat) bot.preferences.pk?.build()?.targetLevel(skill) ?: 99 else 99
             SkillSet.experienceForLevel(level).toDouble()
         }
-        return (target - bot.skill(skill).experience).coerceAtLeast(0.0)
+        return recipeExperience(target - bot.skill(skill).experience).coerceAtLeast(0.0)
     }
 
     private fun workCapacity(recipe: ProductionRecipe, load: Int, millis: Long, maximum: Int): Int {

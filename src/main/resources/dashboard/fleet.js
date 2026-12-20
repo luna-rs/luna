@@ -1,5 +1,6 @@
 import {atlas, bandOf} from './atlas.js';
 import {ActivityBar} from './bar.js';
+import {BossBoard} from './bosses.js';
 import {BotCards} from './cards.js';
 import {Choices} from './choices.js';
 import {keepPlace, label, setText} from './dom.js';
@@ -20,20 +21,20 @@ const summary = document.getElementById('summary');
 const noBots = document.getElementById('no-bots');
 
 /**
- * The ways to look at the fleet: the parts of the page that each shows besides the filters and the activity bar, and
- * the element that scrolls.
+ * The ways to look at the fleet: the parts of the page that each shows, and the element that scrolls.
  */
 const VIEWS = {
-  home: {parts: ['map', 'feed', 'list', 'cards', 'grouping'], scroller: page},
-  table: {parts: ['list', 'bots'], scroller: table},
-  map: {parts: ['map'], scroller: page},
+  home: {parts: ['filters', 'activities', 'map', 'feed', 'list', 'cards', 'grouping'], scroller: page},
+  table: {parts: ['filters', 'activities', 'list', 'bots'], scroller: table},
+  map: {parts: ['filters', 'activities', 'map'], scroller: page},
+  bosses: {parts: ['bosses'], scroller: page},
 };
 
 const GROUPINGS = [{name: 'activity', title: 'By activity'}, {name: 'zone', title: 'By zone'}];
 
 /**
- * The page with every online bot, as cards with a map and a feed, as a table, or as a large map. One stream and one set
- * of filters feed all of them. It is live while it is shown.
+ * The page with every online bot, as cards with a map and a feed, as a table, or as a large map, and with the bosses that
+ * bots killed. One stream feeds all of them, and one set of filters all but the bosses. It is live while it is shown.
  */
 export class FleetPage {
 
@@ -41,6 +42,11 @@ export class FleetPage {
    * Every online bot by username.
    */
   #online = new Map();
+
+  /**
+   * The bosses of the last update.
+   */
+  #killed = [];
 
   #view = 'home';
 
@@ -84,6 +90,8 @@ export class FleetPage {
       () => this.#render());
 
   #table = new BotTable(table.querySelector('table'), () => this.#render());
+
+  #bosses = new BossBoard(document.getElementById('boss-list'), document.getElementById('no-bosses'));
 
   #status = new UpdateStatus(document.getElementById('warning'), document.getElementById('last-update'));
 
@@ -161,6 +169,7 @@ export class FleetPage {
       online.set(bot.username, state);
     }
     this.#online = online;
+    this.#killed = fleet.bosses;
     this.#feed.take(fleet, online);
     keepPlace(() => this.#fill(!this.#opened));
     this.#opened = false;
@@ -226,11 +235,14 @@ export class FleetPage {
       const accepts = subject => found(subject) && this.#facets.every(facet => facet.accepts(subject.bot));
       this.#feed.show(accepts, filtered, live);
     }
+    if (this.#shows('bosses')) {
+      this.#bosses.show(this.#killed, this.#online);
+    }
     this.#bar.show(counts.get(this.#activity));
     this.#zones.show(online.map(({bot}) => this.#zone.valueOf(bot)), counts.get(this.#zone), live);
     this.#scripts.show(online.map(({bot}) => this.#script.valueOf(bot)), counts.get(this.#script), live);
     clearFilters.disabled = !filtered;
-    setText(summary, `${online.length} online${filtered ? `, ${shown.length} shown` : ''}`);
+    setText(summary, `${online.length} online${filtered && this.#shows('filters') ? `, ${shown.length} shown` : ''}`);
     setText(noBots, online.length === 0 ? 'No bots are online.' : 'No online bot matches the filters.');
     noBots.hidden = shown.length > 0;
   }

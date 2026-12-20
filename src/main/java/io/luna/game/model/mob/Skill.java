@@ -257,16 +257,17 @@ public final class Skill {
      * <p>
      * Non-positive amounts are ignored.
      * <p>
-     * For non-bot mobs, the raw amount is multiplied by the configured game experience multiplier.
-     * Bots always receive experience using a multiplier of {@code 1.0}, with individual awards limited by
-     * {@link BotCombatActionHandler#limitExperience(Bot, Skill, double)} to preserve their account builds.
+     * The raw amount is multiplied by the configured game experience multiplier, or by the one in the bot settings for
+     * server bots. What a bot receives is then limited by
+     * {@link BotCombatActionHandler#limitExperience(Bot, Skill, double)} to preserve its account build.
      *
      * @param amount The raw amount of experience to add.
      */
     public void addExperience(double amount) {
         if (amount > 0) {
             double awarded = api.bot.BotTypes.isRealBot(set.getMob()) ?
-                    BotCombatActionHandler.limitExperience((Bot) set.getMob(), this, amount) :
+                    BotCombatActionHandler.limitExperience((Bot) set.getMob(), this,
+                            amount * Luna.settings().bots().experienceMultiplier()) :
                     amount * Luna.settings().game().experienceMultiplier();
             setExperience(experience + awarded);
         }

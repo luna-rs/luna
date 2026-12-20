@@ -14,7 +14,9 @@ import java.time.Instant
  *            "position": {"x": 3182, "y": 3376, "plane": 0}, "automation": false}],
  *  "activities": {"TRAINING_SKILLS": 1}, "zones": {"VARROCK": 1}, "scripts": {"MineBotScript": 1},
  *  "news": [{"number": 1797612000417, "time": 1797612470200, "kind": "LEVEL", "bot": "brad_nomad", "skill": "Mining",
- *            "level": 15, "gained": 1}]}
+ *            "level": 15, "gained": 1}],
+ *  "bosses": [{"name": "Giant Mole", "kills": 14, "bots": 2, "best": [{"bot": "brad_nomad", "kills": 9},
+ *                                                                     {"bot": "zoe_kid", "kills": 5}]}]}
  * ```
  *
  * The counts hold only names that at least one bot has. A bot without an activity or script is in [bots] but not in
@@ -28,6 +30,7 @@ import java.time.Instant
  * @property scripts How many bots are running each script.
  * @property news What happened to bots lately, with the oldest first. Each snapshot repeats what is still recent, so a
  * reader who missed one misses nothing, and leaves out the numbers it has seen.
+ * @property bosses The bosses that bots have killed, those of offline bots included, with the most killed first.
  * @author cbartram
  */
 data class BotFleetSnapshot(val tick: Long,
@@ -36,7 +39,8 @@ data class BotFleetSnapshot(val tick: Long,
                             val activities: Map<String, Int>,
                             val zones: Map<String, Int>,
                             val scripts: Map<String, Int>,
-                            val news: List<BotNewsEntry>)
+                            val news: List<BotNewsEntry>,
+                            val bosses: List<BossStanding>)
 
 /**
  * One online bot in a [BotFleetSnapshot].

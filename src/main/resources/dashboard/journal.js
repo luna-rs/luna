@@ -124,8 +124,8 @@ export class JournalPanel {
 
   constructor(elements) {
     this.#people = new People(elements);
-    this.#parts = [new Diary(elements), new Mood(elements), this.#people, new Monsters(elements), new Places(elements),
-      new Trophies(elements)];
+    this.#parts = [new Diary(elements), new Mood(elements), this.#people, new Bosses(elements), new Monsters(elements),
+      new Places(elements), new Trophies(elements)];
     this.#nothing = elements.getElementById('journal-nothing');
     this.#hours = elements.getElementById('journal-hours');
     this.#text = elements.getElementById('journal-text');
@@ -496,6 +496,31 @@ function feelingOf({feeling, deep}) {
     return '● neutral';
   }
   return feeling > 0.5 ? '▲ likes' : deep ? '▼ deep grudge' : '▼ grudge';
+}
+
+/**
+ * The bosses the bot has killed, with how often it did in all its life. Unlike other monsters it never forgets them.
+ */
+class Bosses {
+
+  #part;
+
+  #bosses;
+
+  constructor(elements) {
+    this.#part = new Part(elements, 'bosses-part');
+    this.#bosses = textList(elements.getElementById('boss-kills'), ({name}) => name, {
+      name: ({name}) => name,
+      kills: ({kills}) => `${number(kills)} killed`,
+    });
+  }
+
+  show({mind: {self: {bossKills, bossesKnown}}}) {
+    const bosses = Object.entries(bossKills).map(([name, kills]) => ({name, kills}));
+    this.#part.empty = bosses.length === 0;
+    this.#part.more = bossesKnown - bosses.length;
+    this.#bosses.show(bosses);
+  }
 }
 
 /**

@@ -505,6 +505,41 @@ header nav a[aria-current] {
   min-height: 0;
 }
 
+#fleet[data-view='bosses'] {
+  overflow-y: auto;
+  grid-template: auto auto / minmax(0, 1fr);
+  align-content: start;
+}
+
+#bosses h2 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+#boss-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  align-items: start;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+#boss-list .rank {
+  width: 1rem;
+  color: var(--soft-ink);
+}
+
+#boss-list .kills {
+  font-weight: 650;
+}
+
+#no-bosses {
+  margin-top: 0.75rem;
+}
+
 #list .tools {
   justify-content: flex-end;
 }
@@ -1489,7 +1524,8 @@ progress::-moz-progress-bar {
   }
 
   #fleet,
-  #fleet[data-view='home'] {
+  #fleet[data-view='home'],
+  #fleet[data-view='bosses'] {
     overflow: visible;
     grid-template: none / minmax(0, 1fr);
   }

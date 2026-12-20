@@ -257,8 +257,24 @@ class BotBehaviorSnapshotTest {
         assertEquals(emptyList<PersonSnapshot>() to 0, mind.people to mind.peopleKnown)
         assertEquals(emptyList<MonsterSnapshot>() to 0, mind.monsters to mind.monstersKnown)
         assertEquals(emptyList<PlaceSnapshot>() to 0, mind.places to mind.placesKnown)
-        assertEquals(SelfSnapshot(emptyMap(), null, emptyList(), null), mind.self)
+        assertEquals(SelfSnapshot(emptyMap(), emptyMap(), 0, null, emptyList(), null), mind.self)
         assertNull(mind.hours)
+    }
+
+    @Test fun mostKilledBossComesFirst() {
+        for ((boss, kills) in listOf("Dad" to 1, "Giant Mole" to 3, "Chaos Elemental" to 1)) {
+            repeat(kills) { bot.memory.self.killedMonster(boss, true) }
+        }
+        assertEquals(listOf("Giant Mole" to 3L, "Chaos Elemental" to 1L, "Dad" to 1L),
+            BotMindSnapshot.of(bot).self.bossKills.toList())
+    }
+
+    @Test fun onlyTheMostKilledBossesAreSent() {
+        val total = BotMindSnapshot.MOST_BOSSES + 5
+        for (boss in 1..total) repeat(boss) { bot.memory.self.killedMonster("Boss $boss", true) }
+        val self = BotMindSnapshot.of(bot).self
+        assertEquals((total downTo 6).map { "Boss $it" to it.toLong() }, self.bossKills.toList())
+        assertEquals(total, self.bossesKnown)
     }
 
     @Test fun diaryTellsWhatEachSessionChanged() {

@@ -106,8 +106,9 @@ class BotDetailSizeTest {
         memory.self.killedPlayer("longname_001")
         memory.self.worth(123_456_789)
         memory.self.cheated("longname_002")
+        // More than there are bosses.
+        repeat(60) { memory.self.killedMonster("Chaos Elemental %02d".format(it), true) }
         repeat(20) {
-            memory.self.killedMonster("Chaos Elemental %02d".format(it), true)
             memory.self.dropped(1_333, 1_000_000L + it, "Chaos Elemental")
         }
         memory.self.died(true)

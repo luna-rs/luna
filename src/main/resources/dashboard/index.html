@@ -33,6 +33,7 @@
       <nav>
         <a href="#/" id="to-fleet">Bots</a>
         <a href="#/map" id="to-map">Map</a>
+        <a href="#/bosses" id="to-bosses">Bosses</a>
       </nav>
       <p id="sign-out-message" role="alert"></p>
       <p id="signed-in-as"></p>
@@ -42,7 +43,7 @@
     <main id="fleet" hidden>
       <div class="toolbar">
         <p id="summary"></p>
-        <div class="filters" role="search">
+        <div id="filters" class="filters" role="search">
           <input id="search" type="search" aria-label="Search" placeholder="Username, activity, script or zone"
                  autocomplete="off" spellcheck="false">
           <select id="zone" aria-label="Zone" autocomplete="off"></select>
@@ -96,6 +97,12 @@
           </table>
         </div>
         <p id="no-bots" hidden></p>
+      </section>
+      <section id="bosses" aria-labelledby="bosses-title" hidden>
+        <h2 id="bosses-title">Boss kills</h2>
+        <p class="soft">By every bot of this world, also those that are offline.</p>
+        <ul id="boss-list"></ul>
+        <p id="no-bosses" hidden>No bot has killed a boss yet.</p>
       </section>
     </main>
 
@@ -232,6 +239,11 @@
             <h4>People, by how much it feels. Ages count its time online.</h4>
             <ul id="people"></ul>
             <p id="people-part-more" class="soft"></p>
+          </section>
+          <section id="bosses-part">
+            <h4>Bosses it killed</h4>
+            <ul id="boss-kills" class="rows"></ul>
+            <p id="bosses-part-more" class="soft"></p>
           </section>
           <section id="monsters-part">
             <h4>Monsters it fought</h4>

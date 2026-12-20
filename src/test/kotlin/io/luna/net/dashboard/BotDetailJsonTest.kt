@@ -55,7 +55,7 @@ class BotDetailJsonTest {
             monstersKnown = 1,
             places = ImmutableList.of(PlaceSnapshot("VARROCK_SW_MINE", 0.34, 0.0, false, ImmutableMap.of("ROCKS", 0.5))),
             placesKnown = 1,
-            self = SelfSnapshot(ImmutableMap.of("GOOD_DROPS", 1L), null,
+            self = SelfSnapshot(ImmutableMap.of("GOOD_DROPS", 1L), ImmutableMap.of("Giant Mole", 3L), 1, null,
                 ImmutableList.of(MomentSnapshot("FIRST_CHEATED", time, null, null, null, null)),
                 MomentSnapshot("DROP", time, "Guard", 1333, "Rune scimitar", 25_000)),
             hours = null),
@@ -131,7 +131,8 @@ class BotDetailJsonTest {
         "places": [{"name": "VARROCK_SW_MINE", "familiarity": 0.34, "danger": 0.0, "avoided": false,
             "crowding": {"ROCKS": 0.5}}],
         "placesKnown": 1,
-        "self": {"counts": {"GOOD_DROPS": 1}, "moments": [{"kind": "FIRST_CHEATED", "time": 1797612479645}],
+        "self": {"counts": {"GOOD_DROPS": 1}, "bossKills": {"Giant Mole": 3}, "bossesKnown": 1,
+            "moments": [{"kind": "FIRST_CHEATED", "time": 1797612479645}],
             "bestDrop": {"kind": "DROP", "time": 1797612479645, "name": "Guard", "id": 1333, "item": "Rune scimitar",
                 "size": 25000}}}""", json()["mind"])
 }

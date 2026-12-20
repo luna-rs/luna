@@ -10,6 +10,7 @@ import api.bot.script.BotGoals
 import api.bot.script.BotGoals.goalLine
 import io.luna.game.model.mob.bot.Bot
 import api.predef.*
+import engine.bot.dashboard.BossKillBoard
 import engine.bot.dashboard.BotNews
 import engine.bot.speech.BotReactionSpeechPool.ReactionSpeech
 import io.luna.game.event.impl.SkillChangeEvent
@@ -196,7 +197,8 @@ object BotReactions {
      * and stays in its outlook for the day.
      * Killing a threatening NPC increases happiness by 0.10 and reduces greed by 0.10 for ten minutes.
      * Difficulty uses full-health capabilities so the dead victim and supplies spent winning cannot change the reward.
-     * The kill is added to the bot's lifetime count, and a first or a round number of kills may get a line.
+     * The kill is added to the bot's lifetime count, and a first or a round number of kills may get a line. The bot
+     * dashboard hears of killed players and bosses.
      *
      * @param killer The bot that made the kill.
      * @param victim The mob it killed.
@@ -211,11 +213,24 @@ object BotReactions {
         }
         BotSelf.killed(killer, victim)
         BotNews.live.killed(killer, victim)
+        if (victim is Npc && victim.isBoss) tellBossKill(killer, victim)
         if (victim is Player || killer.actionHandler.combat.isThreat(victim, BotCombatThreat.Context.ACHIEVEMENT)) {
             val playerKill = victim is Player
             val expire = minutesFromNow(if (playerKill) 60 else 10)
             killer.emotions.add(EmotionalTrigger(EmotionType.HAPPY, if (playerKill) 0.25 else 0.10, expire))
             killer.emotions.add(EmotionalTrigger(EmotionType.GREEDY, -0.10, expire))
+        }
+    }
+
+    /**
+     * Tells the bot dashboard how often the bot has killed a boss, once the kill is in its memory.
+     */
+    private fun tellBossKill(killer: Bot, victim: Npc) {
+        val boss = victim.def().name ?: return
+        val kills = killer.memory.self.bossKills(boss)
+        if (kills > 0) {
+            BotNews.live.killedBoss(killer, boss, kills)
+            BossKillBoard.live.record(killer, boss, kills)
         }
     }
 

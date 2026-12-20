@@ -76,10 +76,21 @@ class BotNews(private val clock: Clock = Clock.systemUTC()) {
     }
 
     /**
-     * Records that a bot killed a player, who may be a bot as well. Other victims are no news.
+     * Records that a bot killed a player, who may be a bot as well. Other victims are no news, except for bosses, which
+     * [killedBoss] records.
      */
     fun killed(player: Player, victim: Mob) {
         if (victim is Player) add(player, BotNewsKind.KILL) { copy(victim = victim.username) }
+    }
+
+    /**
+     * Records that a bot killed a boss.
+     *
+     * @param boss The name of the boss.
+     * @param kills How often the bot has killed it by now.
+     */
+    fun killedBoss(player: Player, boss: String, kills: Long) {
+        add(player, BotNewsKind.BOSS) { copy(boss = boss, kills = kills) }
     }
 
     /**
@@ -122,6 +133,11 @@ enum class BotNewsKind {
     KILL,
 
     /**
+     * The bot killed a boss. Has a [BotNewsEntry.boss] and [BotNewsEntry.kills].
+     */
+    BOSS,
+
+    /**
      * The bot got a rare or valuable drop. Has an [BotNewsEntry.item], [BotNewsEntry.name] and [BotNewsEntry.amount].
      */
     DROP
@@ -141,6 +157,8 @@ enum class BotNewsKind {
  * @property item The id of the item.
  * @property name The name of the item.
  * @property amount How many of the item there were.
+ * @property boss The name of the boss that was killed.
+ * @property kills How often the bot has killed that boss by now.
  * @author cbartram
  */
 data class BotNewsEntry(val number: Long,
@@ -155,4 +173,6 @@ data class BotNewsEntry(val number: Long,
                         val victim: String? = null,
                         val item: Int? = null,
                         val name: String? = null,
-                        val amount: Int? = null)
+                        val amount: Int? = null,
+                        val boss: String? = null,
+                        val kills: Long? = null)

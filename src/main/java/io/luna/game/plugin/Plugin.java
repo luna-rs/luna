@@ -49,8 +49,7 @@ public final class Plugin {
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof Plugin)) return false;
-        Plugin plugin = (Plugin) o;
+        if (!(o instanceof Plugin plugin)) return false;
         return Objects.equals(packageName, plugin.packageName);
     }
 

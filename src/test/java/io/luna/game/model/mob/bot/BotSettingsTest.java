@@ -6,11 +6,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Verifies merchant sale settings remain compatible with older configurations and safe inventory bounds.
+ * Verifies merchant sale and experience settings remain compatible with older configurations and safe bounds.
  *
  * @author lare96
  */
 class BotSettingsTest {
+
+    private static double experienceMultiplier(String value) {
+        return GsonUtils.GSON.fromJson("{\"experience_multiplier\": " + value + "}", BotSettings.class)
+                .experienceMultiplier();
+    }
+
+    @Test
+    void omittedExperienceMultiplierIsTheNormalRate() {
+        assertEquals(1.0, GsonUtils.GSON.fromJson("{}", BotSettings.class).experienceMultiplier());
+        assertEquals(1.0, experienceMultiplier("null"));
+    }
+
+    @Test
+    void experienceMultiplierIsNeverNegative() {
+        assertEquals(8.0, experienceMultiplier("8"));
+        assertEquals(0.5, experienceMultiplier("0.5"));
+        assertEquals(0.0, experienceMultiplier("0"));
+        assertEquals(0.0, experienceMultiplier("-3"));
+    }
 
     @Test
     void omittedMerchantSettingsUseDefaults() {

@@ -89,6 +89,12 @@ class BotNewsTest {
         assertTrue(news.latest().all { it.kind == BotNewsKind.KILL && it.bot == "pker" })
     }
 
+    @Test fun killedBossTellsHowOften() {
+        news.killedBoss(bot("hunter"), "Giant Mole", 3)
+        assertEquals(BotNewsEntry(start.toEpochMilli(), start, BotNewsKind.BOSS, "hunter", boss = "Giant Mole", kills = 3),
+            news.latest().single())
+    }
+
     @Test fun dropTellsTheItem() {
         news.dropped(bot("lucky"), Item(995, 25_000))
 
@@ -105,6 +111,7 @@ class BotNewsTest {
             news.died(human, bot("pker"))
             news.killed(human, bot("victim"))
             news.dropped(human, Item(995, 1))
+            news.killedBoss(human, "Giant Mole", 1)
         }
         assertTrue(news.latest().isEmpty())
     }

@@ -37,6 +37,7 @@ const KINDS = [
   {name: 'LEVEL', title: 'Levels'},
   {name: 'DEATH', title: 'Deaths'},
   {name: 'KILL', title: 'Kills'},
+  {name: 'BOSS', title: 'Bosses'},
   {name: 'DROP', title: 'Drops'},
 ];
 
@@ -53,6 +54,10 @@ const NEWS = {
     text: killer === undefined ? 'died' : byPlayer ? `was killed by ${killer}` : `died to ${killer}`,
   }),
   KILL: ({victim}) => ({picture: {skill: 'Attack'}, text: `killed ${victim}`}),
+  BOSS: ({boss, kills}) => ({
+    picture: {skill: 'Slayer'},
+    text: kills === 1 ? `killed ${boss} for the first time` : `killed ${boss}, ${number(kills)} times now`,
+  }),
   DROP: ({item, name, amount}) => ({
     picture: {item: {id: item, amount}},
     text: `got ${amount === 1 ? name : `${number(amount)} \u00d7 ${name}`}`,

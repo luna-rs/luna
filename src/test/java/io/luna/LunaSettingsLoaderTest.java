@@ -41,7 +41,8 @@ final class LunaSettingsLoaderTest {
                 "LUNA_GAME_DEVELOPER_USERNAMES", "alice, bob",
                 "LUNA_GAME_WEBSOCKET_ENABLED", "TRUE",
                 "LUNA_GAME_WEBSOCKET_ALLOWED_ORIGINS", "[\"https://play.example.com\"]",
-                "LUNA_BOTS_BASE_ONLINE_COUNT", "25"));
+                "LUNA_BOTS_BASE_ONLINE_COUNT", "25",
+                "LUNA_BOTS_EXPERIENCE_MULTIPLIER", "1.5"));
         var game = result.settings().game();
         assertEquals(43600, game.port());
         assertEquals(50, game.connectionLimit());
@@ -51,7 +52,8 @@ final class LunaSettingsLoaderTest {
         assertTrue(game.webSocket().enabled());
         assertEquals(List.of("https://play.example.com"), game.webSocket().allowedOrigins());
         assertEquals(25, result.settings().bots().baseOnlineCount());
-        assertEquals(8, result.applied().size());
+        assertEquals(1.5, result.settings().bots().experienceMultiplier());
+        assertEquals(9, result.applied().size());
         assertTrue(result.unmatched().isEmpty());
     }
 
@@ -61,6 +63,7 @@ final class LunaSettingsLoaderTest {
         assertEquals(43594, result.settings().game().port());
         assertEquals("127.0.0.1", result.settings().game().bindAddress());
         assertEquals("127.0.0.1", result.settings().game().webSocket().bindAddress());
+        assertEquals(8.0, result.settings().bots().experienceMultiplier());
         assertTrue(result.applied().isEmpty());
     }
 

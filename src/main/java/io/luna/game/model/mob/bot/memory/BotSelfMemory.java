@@ -6,15 +6,18 @@ import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * What a bot knows of its own past: lifetime counts, and the moments it would tell someone about.
  * <p>
  * The counts never fade. They are how many players and monsters the bot has killed, how often each has killed it, how
- * many good drops it has had and how often it has been cheated.
+ * many good drops it has had and how often it has been cheated. Kills of bosses are also counted for each boss.
  * <p>
  * A moment is one thing that happened, with what it was and when: a good drop, the first player the bot killed, a
  * round number of kills, its first kill of a boss, the first time it was cheated and the most it has been worth.
@@ -186,6 +189,11 @@ public final class BotSelfMemory implements BotMemoryPart {
     private final long[] counts = new long[Count.ALL.length];
 
     /**
+     * How often the bot has killed each boss, by the boss's name. It has at most one entry for each boss of the game.
+     */
+    private final Map<String, Long> bossKills = new LinkedHashMap<>();
+
+    /**
      * The moments, oldest first.
      */
     private final List<Milestone> moments = new ArrayList<>();
@@ -210,6 +218,21 @@ public final class BotSelfMemory implements BotMemoryPart {
      */
     public long count(Count count) {
         return counts[count.ordinal()];
+    }
+
+    /**
+     * @return How often the bot has killed each boss, by the boss's name. Bosses it has not killed are left out.
+     */
+    public Map<String, Long> bossKills() {
+        return Collections.unmodifiableMap(bossKills);
+    }
+
+    /**
+     * @param name The name of a boss.
+     * @return How often the bot has killed it.
+     */
+    public long bossKills(String name) {
+        return bossKills.getOrDefault(clean(name), 0L);
     }
 
     /**
@@ -244,7 +267,11 @@ public final class BotSelfMemory implements BotMemoryPart {
     public Milestone killedMonster(String name, boolean boss) {
         add(Count.MONSTER_KILLS);
         String kept = clean(name);
-        if (!boss || kept == null || find(Moment.FIRST_BOSS_KILL, kept) != null) {
+        if (!boss || kept == null) {
+            return null;
+        }
+        bossKills.put(kept, Math.min(MOST_COUNT, bossKills(kept) + 1));
+        if (find(Moment.FIRST_BOSS_KILL, kept) != null) {
             return null;
         }
         return keep(new Milestone(Moment.FIRST_BOSS_KILL, kept, 0, 0L, memory.realTime()));
@@ -374,6 +401,11 @@ public final class BotSelfMemory implements BotMemoryPart {
         if (counted.size() > 0) {
             data.add("counts", counted);
         }
+        if (!bossKills.isEmpty()) {
+            JsonObject killed = new JsonObject();
+            bossKills.forEach(killed::addProperty);
+            data.add("boss_kills", killed);
+        }
         if (richest > 0) {
             data.addProperty("richest", richest);
         }
@@ -403,6 +435,16 @@ public final class BotSelfMemory implements BotMemoryPart {
                 counts[count.ordinal()] = whole(counted.getAsJsonObject(), count.key, MOST_COUNT);
             }
         }
+        JsonElement killed = root.get("boss_kills");
+        if (killed != null && killed.isJsonObject()) {
+            for (String key : killed.getAsJsonObject().keySet()) {
+                String boss = clean(key);
+                long kills = whole(killed.getAsJsonObject(), key, MOST_COUNT);
+                if (boss != null && kills > 0) {
+                    bossKills.put(boss, kills);
+                }
+            }
+        }
         richest = whole(root, "richest", Long.MAX_VALUE);
         JsonElement record = root.get("best_drop");
         if (record != null && record.isJsonObject()) {
@@ -425,12 +467,19 @@ public final class BotSelfMemory implements BotMemoryPart {
             }
             read.sort(Comparator.comparingLong(Milestone::atReal));
             read.forEach(this::keep);
+            for (Milestone moment : read) {
+                if (moment.what == Moment.FIRST_BOSS_KILL) {
+                    // A save without counts still tells which bosses the bot has killed at least once.
+                    bossKills.putIfAbsent(moment.name, 1L);
+                }
+            }
         }
     }
 
     @Override
     public void clear() {
         Arrays.fill(counts, 0L);
+        bossKills.clear();
         moments.clear();
         bestDrop = null;
         richest = 0L;
@@ -445,6 +494,7 @@ public final class BotSelfMemory implements BotMemoryPart {
             line.append(count.key.replace('_', ' ')).append(' ').append(count(count)).append(", ");
         }
         lines.add(line.append("richest ").append(richest).toString());
+        bossKills.forEach((boss, kills) -> lines.add("Boss: " + boss + ", kills " + kills));
         for (int index = moments.size() - 1; index >= 0; index--) {
             Milestone moment = moments.get(index);
             StringBuilder told = new StringBuilder("Moment: ")
