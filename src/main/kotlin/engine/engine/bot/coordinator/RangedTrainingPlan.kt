@@ -73,6 +73,12 @@ internal object RangedTrainingPlan {
             .coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
     }
 
+    /**
+     * Recovers nearby projectiles or extra ammunition once less than a quarter of the trip stock remains.
+     */
+    internal fun recoverRounds(carried: Int, planned: Int, nearby: Boolean): Boolean =
+        nearby || planned > 0 && carried.toLong() * 4L < planned
+
     private fun candidates(bot: Bot, duration: Duration, weaponId: Int? = null): Sequence<Kit> =
         BotGearSelector.ALL_GEAR.value[Equipment.WEAPON].asSequence().filter {
             (weaponId == null || it.id == weaponId) && BotEquipmentPreferences.supports(it, setOf(purpose)) &&

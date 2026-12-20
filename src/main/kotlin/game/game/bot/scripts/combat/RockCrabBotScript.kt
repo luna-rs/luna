@@ -93,7 +93,9 @@ class RockCrabBotScript(bot: Bot,
      */
     constructor(bot: Bot, data: NpcCombatData) : this(bot, data.duration, data.purpose, data.spell, data.slayerTask,
                                                       data.slayerMaster, data.zones.filter { it in CAMPS }.toMutableList(),
-                                                      data.magicOnly)
+                                                      data.magicOnly) {
+        plannedRangedRounds = data.plannedRangedRounds
+    }
 
     /**
      * The tile the bot trains from, or `null` if it hasn't picked one.

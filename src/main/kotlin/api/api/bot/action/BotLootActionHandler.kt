@@ -5,6 +5,8 @@ import api.bot.action.eating.CarriedFood
 import api.bot.action.trading.BotMerchantValuation
 import api.bot.action.trading.BotSeasonalItems
 import api.bot.script.BotScript.ActionSafety
+import game.bot.scripts.NpcCombatScript
+import game.bot.scripts.combat.PkBotScript
 import api.combat.death.DeathHookHandler.deathItems
 import api.predef.ext.rebalanceWantedItems
 import api.predef.rand
@@ -45,7 +47,7 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
      * @author lare96
      */
     enum class Purpose {
-        GENERAL, PLAYER_COMBAT, NPC_COMBAT
+        GENERAL, PLAYER_COMBAT, NPC_COMBAT, RANGED_AMMO
     }
 
     /**
@@ -159,10 +161,14 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
         if (bot.state != EntityState.ACTIVE || !ActionSafety.COMBAT.allows(bot) ||
             item.state != EntityState.ACTIVE || !item.isVisibleTo(bot) ||
             !bot.inventory.hasSpaceFor(item.toItem())) return false
+        val activity = bot.scriptStack.current()
+        if (purpose == Purpose.RANGED_AMMO)
+            return activity is NpcCombatScript && activity.mayRecoverFiredAmmo(item)
+        if (item.rangedAmmoOwner != null && (item.rangedAmmoOwner === bot || purpose == Purpose.PLAYER_COMBAT ||
+                bot.scriptStack.scripts.any { it is PkBotScript })) return false
         if (item !is SeasonalEventGroundItem && item !in bot.deathItems &&
             !(purpose == Purpose.NPC_COMBAT && isPriorityNpcDrop(item)) &&
             BotBankSpace.recentlyDisposed(bot, item.id)) return false
-        val activity = bot.scriptStack.current()
         return activity == null || (item.id !in activity.ignoredLoot && activity.allowsLoot(item))
     }
 
@@ -181,7 +187,9 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
         fun permitted() = allowed() && canPickup(item, purpose)
         if (!permitted()) return false
         val before = bot.inventory.computeAmountForId(item.id)
-        val interacted = if (item is SeasonalEventGroundItem)
+        val interacted = if (purpose == Purpose.RANGED_AMMO)
+            handler.interactions.interactLocally(1, item, allowed = ::permitted)
+        else if (item is SeasonalEventGroundItem)
             handler.interactions.interactLocally(1, item, 12.seconds, ::permitted)
         else handler.interactions.interact(1, item, ::permitted)
         if (interacted) {

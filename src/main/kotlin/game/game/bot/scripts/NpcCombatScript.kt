@@ -67,6 +67,7 @@ import game.skill.slayer.Slayer.activeSlayerTask
 import game.skill.slayer.SlayerMaster
 import game.skill.slayer.SlayerTaskType
 import game.bot.scripts.combat.NpcSafespotCombat
+import game.bot.scripts.combat.PkBotScript
 import game.bot.scripts.combat.WineTheftLesson
 import game.bot.scripts.combat.WildernessDefence
 import game.bot.scripts.skills.EctofuntusBotScript
@@ -201,6 +202,10 @@ open class NpcCombatScript(bot: Bot,
     private var unsupportedFocus: Npc? = null
     private var unsupportedSpawn = -1
     private var creditedLootPending = false
+    private var creditedBossAmmoPending = false
+    private var recoveringBossAmmo = false
+    private val failedAmmoPickups = HashMap<GroundItem, Long>()
+    protected var plannedRangedRounds = 0
 
     /**
      * The candidates remaining after removing camps whose required travel tools the bot doesn't own.
@@ -674,6 +679,7 @@ open class NpcCombatScript(bot: Bot,
              */
             var monsterRequirement: SlayerTaskType? = null
             var exactSlayerCamp = false
+            var plannedRangedRounds = 0
 
             override fun load(data: JsonObject) {
                 super.load(data)
@@ -685,6 +691,7 @@ open class NpcCombatScript(bot: Bot,
                 magicOnly = data.get("magicOnly")?.asBoolean ?: false
                 groupBoss = data.get("groupBoss")?.asBoolean ?: false
                 exactSlayerCamp = data.get("exactSlayerCamp")?.asBoolean ?: false
+                plannedRangedRounds = data.get("plannedRangedRounds")?.asInt?.coerceAtLeast(0) ?: 0
                 val builder = ImmutableSetMultimap.builder<SubZone, String>()
                 val savedNames = data.get("names")?.takeUnless { it.isJsonNull }?.asJsonObject
                 savedNames?.entrySet()?.forEach { (zoneName, npcs) ->
@@ -711,6 +718,7 @@ open class NpcCombatScript(bot: Bot,
                 if (magicOnly) data.addProperty("magicOnly", true)
                 if (groupBoss) data.addProperty("groupBoss", true)
                 if (exactSlayerCamp) data.addProperty("exactSlayerCamp", true)
+                if (plannedRangedRounds > 0) data.addProperty("plannedRangedRounds", plannedRangedRounds)
                 val savedNames = JsonObject()
                 names.asMap().forEach { (zone, npcs) ->
                     savedNames.add(zone.name, GsonUtils.toJsonTree(npcs))
@@ -750,7 +758,9 @@ open class NpcCombatScript(bot: Bot,
                                                            (data as? NpcCombatData)?.magicOnly ?: false,
                                                            (data as? NpcCombatData)?.monsterRequirement,
                                                             (data as? NpcCombatData)?.groupBoss ?: false,
-                                                            (data as? NpcCombatData)?.exactSlayerCamp ?: false)
+                                                            (data as? NpcCombatData)?.exactSlayerCamp ?: false) {
+        plannedRangedRounds = (data as? NpcCombatData)?.plannedRangedRounds ?: 0
+    }
 
     /**
      * Runtime identity rejects a replaced task even when its type and master happen to match.
@@ -773,6 +783,8 @@ open class NpcCombatScript(bot: Bot,
     internal fun creditedKill(npc: Npc) {
         campBehavior.creditedKill(npc)
         creditedLootPending = true
+        if (bossTarget?.bossNpcNames?.any { it.equals(npc.def().name, ignoreCase = true) } == true)
+            creditedBossAmmoPending = true
     }
 
     /**
@@ -1036,6 +1048,9 @@ open class NpcCombatScript(bot: Bot,
             loadout!!.gear[Equipment.SHIELD] = 1540
         }
         spell = loadout!!.spell?.spell
+        if (purpose == BotGearPurpose.RANGED && plannedRangedRounds == 0 && loadout!!.rangedAmmunition != null) {
+            loadout!!.gear[Equipment.WEAPON]?.let { plannedRangedRounds = rangedRoundTarget(it) }
+        }
         if (resumed && !configureCombat()) bankToPrepare("combat isn't set up after resuming")
         if (preparedRanged != null) RangedTrainingPlan.started(bot)
         return true
@@ -1911,6 +1926,7 @@ open class NpcCombatScript(bot: Bot,
         data.slayerMaster = slayerMaster
         data.monsterRequirement = monsterRequirement
         data.exactSlayerCamp = exactSlayerCamp
+        data.plannedRangedRounds = plannedRangedRounds
         return data
     }
 
@@ -1967,6 +1983,48 @@ open class NpcCombatScript(bot: Bot,
         handler.loot.isPriorityNpcDrop(item, includePublic = true) || isLoot(item)
 
     /**
+     * Fired projectiles are collected only by their own PvM visit, between fights and within the camp.
+     */
+    internal fun mayRecoverFiredAmmo(item: GroundItem): Boolean {
+        if (purpose != BotGearPurpose.RANGED || item.rangedAmmoOwner !== bot || ownedCombatSuppliesOnly ||
+            forceBanking || !isActionSafe() || isPaused() || isTerminated() || !isRunning() ||
+            !assignmentActive() || focus?.isAlive == true || bot.combat.target?.isAlive == true ||
+            bot.combat.autoRetaliateTarget?.isAlive == true ||
+            bot.combat.inCombat() && bot.combat.lastCombatWith?.isAlive == true ||
+            WildernessDefence.attackingPlayer(bot) != null || bot.scriptStack.scripts.any { it is PkBotScript } ||
+            bossTarget != null && !recoveringBossAmmo || activeZone?.area?.contains(item.position) != true) return false
+        val ammo = loadout?.rangedAmmunition ?: return false
+        return ammo == item.id && RangedTrainingPlan.recoverRounds(CombatLoadout.carried(bot, ammo),
+            plannedRangedRounds, item.isWithinDistance(bot, 1))
+    }
+
+    /**
+     * Uses ordinary local pickup actions without interrupting a live fight or repeatedly chasing blocked piles.
+     */
+    private suspend fun recoverFiredAmmo() {
+        if (purpose != BotGearPurpose.RANGED || bossTarget != null && !recoveringBossAmmo ||
+            focus?.isAlive == true || bot.combat.target?.isAlive == true || forceBanking) return
+        val now = world.currentTick
+        failedAmmoPickups.entries.removeIf { (item, retry) -> item.state != EntityState.ACTIVE || retry <= now }
+        val items = bot.viewableItems.filter { item -> item.state == EntityState.ACTIVE && item.isVisibleTo(bot) &&
+            item !in failedAmmoPickups && mayRecoverFiredAmmo(item) }
+            .sortedWith(compareBy<GroundItem> { bot.position.computeLongestDistance(it.position) }.thenByDescending { it.amount })
+        for (item in items) {
+            if (!mayRecoverFiredAmmo(item) || !handler.loot.canPickup(item, BotLootActionHandler.Purpose.RANGED_AMMO)) continue
+            if (!tactics.check()) {
+                retreatToBank("unsafe to recover ammunition")
+                return
+            }
+            safespotCombat.release()
+            if (!handler.loot.pickup(item, BotLootActionHandler.Purpose.RANGED_AMMO) { mayRecoverFiredAmmo(item) }) {
+                failedAmmoPickups[item] = world.currentTick + LootItemReflexScript.FAILED_PICKUP_TICKS
+            }
+            attend()
+            if (forceBanking) return
+        }
+    }
+
+    /**
      * Lets resource-gathering combat sessions retain bones while ordinary combat keeps its prayer-training behavior.
      */
     protected open fun buryLootedBones(): Boolean = true
@@ -1985,6 +2043,7 @@ open class NpcCombatScript(bot: Bot,
         } else if (!tactics.watch(2.seconds, 4.seconds)) {
             retreatToBank("unsafe to wait for the drop")
         }
+        if (bossTarget == null) recoverFiredAmmo()
         val groundItems = world.locator.findViewableItems(bot) {
             it.isVisibleTo(bot) && eligibleCombatLoot(it) &&
                 (slayerTask == null || handler.loot.isPriorityNpcDrop(it, includePublic = true) ||
@@ -2028,6 +2087,15 @@ open class NpcCombatScript(bot: Bot,
 
         if (!creditedLootPending || !safe()) return
         creditedLootPending = false
+        if (creditedBossAmmoPending) {
+            creditedBossAmmoPending = false
+            recoveringBossAmmo = true
+            try {
+                recoverFiredAmmo()
+            } finally {
+                recoveringBossAmmo = false
+            }
+        }
         val items = bot.viewableItems.filter {
             it.state == EntityState.ACTIVE && it.isVisibleTo(bot) && handler.loot.isPriorityNpcDrop(it)
         }
@@ -2128,6 +2196,7 @@ open class NpcCombatScript(bot: Bot,
         }
         if (forceBanking || !bot.isAlive || !isRunning()) safespotCombat.release()
         collectCreditedLoot()
+        if (boss == null) recoverFiredAmmo()
         if (!assignmentActive()) {
             bot.combat.target = null
             stop()

@@ -78,6 +78,11 @@ public class GroundItem extends StationaryEntity {
     private final ChunkUpdatableView originalView;
 
     /**
+     * The player who fired this recovered projectile, or null for ordinary ground items.
+     */
+    private final Player rangedAmmoOwner;
+
+    /**
      * If this ground item has been picked up.
      */
     private boolean pickedUp;
@@ -92,11 +97,19 @@ public class GroundItem extends StationaryEntity {
      * @param view The visibility rules for this item.
      */
     public GroundItem(LunaContext context, int id, int amount, Position position, ChunkUpdatableView view) {
+        this(context, id, amount, position, view, null);
+    }
+
+
+    private GroundItem(LunaContext context, int id, int amount, Position position, ChunkUpdatableView view,
+                       Player rangedAmmoOwner) {
         super(context, position, EntityType.ITEM, view);
         checkArgument(ItemDefinition.isIdValid(id), "Invalid item identifier.");
         checkArgument(amount > 0, "Amount must be above 0.");
         this.id = id;
         this.amount = amount;
+
+        this.rangedAmmoOwner = rangedAmmoOwner;
         originalView = view;
     }
 
@@ -116,6 +129,26 @@ public class GroundItem extends StationaryEntity {
         if (item.isDynamic()) {
             setAttributes(item.asDynamic().attributes());
         }
+    }
+
+    /**
+     * Creates a recoverable projectile with normal local visibility and the shooter retained for pickup policy.
+     */
+    public static GroundItem firedAmmo(Player owner, Item item, Position position) {
+        ChunkUpdatableView view = ChunkUpdatableView.localView(owner);
+        GroundItem drop = new GroundItem(owner.getContext(), item.getId(), item.getAmount(), position, view,
+                owner);
+        if (item.isDynamic()) {
+            drop.setAttributes(item.asDynamic().attributes());
+        }
+        return drop;
+    }
+
+    /**
+     * Returns the original projectile owner even after the normal public reveal.
+     */
+    public Player getRangedAmmoOwner() {
+        return rangedAmmoOwner;
     }
 
     /**
@@ -225,7 +258,7 @@ public class GroundItem extends StationaryEntity {
      * @return The ground item with the same visibility restriction.
      */
     GroundItem withAmount(int amount) {
-        return new GroundItem(getContext(), id, amount, getPosition(), getView());
+        return new GroundItem(getContext(), id, amount, getPosition(), getView(), rangedAmmoOwner);
     }
 
     /**

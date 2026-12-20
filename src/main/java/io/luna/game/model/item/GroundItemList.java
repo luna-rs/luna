@@ -290,6 +290,7 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
             if (existing.getId() != item.getId() || existing.isHidden() || !existing.isExpiring()
                     || existing.hasAttributes() || !existing.getView().equals(item.getView())
                     || existing.getNpcLootRecipient() != recipient
+                    || existing.getRangedAmmoOwner() != item.getRangedAmmoOwner()
                     || !isOrdinaryDrop(existing)) {
                 continue;
             }
