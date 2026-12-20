@@ -618,8 +618,6 @@ public final class Equipment extends ItemContainer {
             int remainingAmount = inventoryItem.getAmount() - transferAmount;
             inventory.set(inventoryIndex, remainingAmount == 0 ? null : inventoryItem.withAmount(remainingAmount));
             set(equipIndex, currentlyEquipped.addAmount(transferAmount));
-            inventory.updatePrimaryWidget(player);
-            inventory.updateSecondaryWidget(player);
             return true;
         }
 
@@ -650,8 +648,6 @@ public final class Equipment extends ItemContainer {
         }
         preparedEquipment.set(equipIndex, inventoryItem);
         inventory.replaceContents(preparedInventory, this, preparedEquipment);
-        inventory.updatePrimaryWidget(player);
-        inventory.updateSecondaryWidget(player);
         if (forcedItem != null && forcedItem.getId() == 2890) {
             player.playSound(Sound.SHIELD_APPEAR);
         }
@@ -701,8 +697,6 @@ public final class Equipment extends ItemContainer {
 
         if (player.getInventory().add(equipmentItem)) {
             set(equipmentIndex, null);
-            inventory.updatePrimaryWidget(player);
-            inventory.updateSecondaryWidget(player);
             if (equipmentItem.getId() == 2890) {
                 player.playSound(Sound.SHIELD_APPEAR);
             }

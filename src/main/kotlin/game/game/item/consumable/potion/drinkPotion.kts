@@ -51,8 +51,6 @@ fun drink(plr: Player, drinkItem: Item, potion: Potion, index: Int) {
                 // Replace the dose directly in the clicked slot.
                 val nextId = potion.getNextDose(id)
                 inv.set(index, nextId?.let { Item(it) } ?: vialItem)
-                inv.updatePrimaryWidget(plr)
-                inv.updateSecondaryWidget(plr)
 
                 // Send consume messages.
                 plr.sendMessage("You drink some of your ${potion.formattedName}.")
