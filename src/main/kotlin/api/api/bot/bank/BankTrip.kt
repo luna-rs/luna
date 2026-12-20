@@ -40,7 +40,7 @@ import io.luna.game.model.mob.bot.Bot
  *     kit and its bank hooks.
  *   - The steps at the bank: [decide], and [topUp] with the script's hooks around the kit's top-up.
  *   - The counts: attempts that failed and trips made with no work in between, which end the script after too many
- *     in a row.
+ *     in a row. Work counts from when the bot is back at work after a trip ([backAtWork]).
  * - [BankInventory] is the bot's inventory at the open bank: it puts away all but the kit and tops the kit up. An
  *   order ([BankFetch]) puts away with the same steps, and takes each item out as a [Supply], as a kit does.
  *
@@ -324,15 +324,16 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * Turns the trip into a retreat.
+     * Turns the trip into a retreat. A retreat for no supply keeps the supply of the retreat already under way, so
+     * that supply's fallback still runs at the bank ([walkOut]).
      *
      * @param supply The supply that ran out, if that is why.
      * @return Whether it wasn't one already.
      */
     fun retreat(why: String, supply: Supply? = null): Boolean {
-        val fresh = reason !is Reason.Retreat
-        reason = Reason.Retreat(why, supply)
-        return fresh
+        val earlier = reason as? Reason.Retreat
+        reason = Reason.Retreat(why, supply ?: earlier?.supply)
+        return earlier == null
     }
 
     /**
@@ -806,12 +807,14 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
     /**
      * Ends a trip the bot made: it is no longer asked for, the failed attempts start again, and what the bot leaves
-     * with is marked so the next trip can tell whether it worked in between.
+     * with is marked so the next trip can tell whether it worked in between. The mark is taken again when the bot is
+     * back at work ([backAtWork]).
      */
     private fun made() {
         clear()
         failedAttempts = 0
         leftBank = Mark(bot)
+        walkingBack = true
     }
 
     // The counts.
@@ -844,9 +847,15 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * What the bot had as it left the bank last time, to tell whether it worked before it needed the bank again.
+     * What the bot had as it left the bank last time, or as it got back to work after that ([backAtWork]), to tell
+     * whether it worked before it needed the bank again.
      */
     private var leftBank: Mark? = null
+
+    /**
+     * Whether the bot has left the bank of its last trip and isn't back at work yet.
+     */
+    private var walkingBack = false
 
     /**
      * Bank trips in a row that the bot made without having worked since the trip before.
@@ -859,21 +868,35 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     private var failedAttempts = 0
 
     /**
-     * Counts a bank attempt that failed outright: no bank to use, a click that didn't reach it, a bank that never opened
-     * or a deposit that didn't go through. A bot that can't bank after [MAX_FAILED_BANK_ATTEMPTS] tries in a row ends
-     * the script.
+     * Counts a bank attempt that failed outright: no bank to use, a click that didn't reach it, a bank that never opened,
+     * a deposit that didn't go through, or a step the script can't get past before the trip
+     * ([api.bot.script.ZonedBotScript.bankAttemptFailed]). A bot that can't bank after [MAX_FAILED_BANK_ATTEMPTS] tries
+     * in a row ends the script.
      *
      * @param zone The zone the bot works in, for the log.
      */
-    private fun failed(zone: SubZone?) {
+    fun failed(zone: SubZone?) {
         if (++failedAttempts < MAX_FAILED_BANK_ATTEMPTS) return
         bot.log("Ending the script: the last $failedAttempts bank attempts failed. activeZone=$zone")
         script.stop()
     }
 
     /**
-     * Counts a new bank trip as futile when the bot did no work since it left the bank last time. Whatever sends a bot
-     * back to the bank without its supplies, or back before it can use them, ends here instead of looping.
+     * Marks again what the bot has once it is back at work after a trip, so that what it gained on the walk back
+     * doesn't count as work: experience from a shortcut or a fight on the road, or coins the walker took out for a
+     * fare. A bot that needs the bank again before it gets back to work is still judged by what it had as it left the
+     * bank.
+     */
+    fun backAtWork() {
+        if (!walkingBack) return
+        walkingBack = false
+        if (leftBank != null) leftBank = Mark(bot)
+    }
+
+    /**
+     * Counts a new bank trip as futile when the bot did no work since it got back to work after its last trip, or since
+     * it left the bank if it never got back. Whatever sends a bot back to the bank without its supplies, or back before
+     * it can use them, ends here instead of looping.
      *
      * @return `true` once [MAX_FUTILE_BANK_TRIPS] futile trips came in a row.
      */
@@ -885,8 +908,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * What a bot has as it leaves the bank. It worked since if it gained experience, or gained items other than by
-     * eating: a bite of cake leaves a smaller cake, so food counts as one total.
+     * What a bot has as it leaves the bank, or as it gets back to work. It worked since if it gained experience, or
+     * gained items other than by eating: a bite of cake leaves a smaller cake, so food counts as one total.
      */
     private class Mark(bot: Bot) {
 

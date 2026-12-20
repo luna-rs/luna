@@ -1183,14 +1183,19 @@ open class NpcCombatScript(bot: Bot,
             handler.banking.travelToNearestBank()
             return false
         }
-        return CannonBotSupport.recover(bot)
+        val hurt = bot.emotions.isNervousAboutHp
+        if (CannonBotSupport.recover(bot)) return true
+        // A hurt bot eats before it goes back for the cannon. Any other failure would hold the trip back for good.
+        if (!initial && !hurt && !isPaused() && !isTerminated()) bankAttemptFailed()
+        return false
     }
 
     /**
      * Gets what the trip may have to buy before the kit is topped up: a later boss visit's supplies, cannon hardware
      * and cannonballs, and a staff and runes for magic. Buying leaves the bank, and the bot comes back to the trip's
      * bank and puts its inventory away as the trip did ([reopenBank]). Then records what the settled loadout uses up
-     * ([recordSupplies]).
+     * ([recordSupplies]). A ranged bot left with no ammunition to fight with ends the session here, and wants its
+     * ammunition as the kit's top-up would have ([BotCombatKit.ammunition]).
      */
     override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         val boss = bossTarget
@@ -1226,7 +1231,11 @@ open class NpcCombatScript(bot: Bot,
         }
         if (purpose == BotGearPurpose.RANGED && encounterTask == null &&
             boss == null && !ownedCombatSuppliesOnly && !refreshRangedKit()) {
-            if (!isPaused()) stop()
+            if (!isPaused()) {
+                val ammo = ammoSupply()
+                if (ammo != null && ammo.isShort(bot) && !ammo.bankCovers(bot)) onBankCantHelp(ammo)
+                else stop()
+            }
             return false
         }
         loadout?.let(::recordSupplies)
