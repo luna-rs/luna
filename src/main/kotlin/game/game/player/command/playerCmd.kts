@@ -1,27 +1,13 @@
 package game.player.command
 
 import api.bot.isRealBot
-
-import api.bot.zone.Zone
 import api.event.Matcher
 import api.predef.*
 import com.google.common.collect.HashMultimap
 import game.player.QuestJournalInterface
 import game.player.PasswordChange
-import game.skill.magic.Magic.teleport
-import game.skill.magic.teleportSpells.TeleportAction.Companion.teleportDelay
-import game.skill.magic.teleportSpells.TeleportStyle
 import io.luna.game.event.impl.CommandEvent
 import io.luna.game.model.mob.PlayerRights
-import io.luna.game.model.mob.bot.Bot
-
-
-//todo temporary until ship travel,etc. are added
-cmd("piscatoris") {
-    if ((plr.isBot || plr.rights >= RIGHTS_ADMIN) && !plr.status.isTeleBlocked() && plr.teleportDelay.ready(2)) {
-        plr.teleport(Zone.PISCATORIS_FISHING_COLONY.anchor, TeleportStyle.REGULAR)
-    }
-}
 
 /**
  * A command that changes the password of a player.
