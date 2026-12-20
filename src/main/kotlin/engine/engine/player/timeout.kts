@@ -1,11 +1,10 @@
 package engine.player
 
 import api.predef.*
+import api.predef.ext.schedule
 import io.luna.game.action.Action
 import io.luna.game.action.ActionType
-import io.luna.game.event.EventPriority
-import io.luna.game.event.impl.FocusChangedEvent
-import io.luna.game.event.impl.PlayerTimeoutEvent
+import io.luna.game.event.impl.ServerStateChangedEvent.ServerLaunchEvent
 import io.luna.game.model.mob.Player
 
 /**
@@ -24,11 +23,12 @@ private fun hasSignificantAction(plr: Player): Boolean {
 /**
  * Logs the player out after some inactivity.
  */
-on(PlayerTimeoutEvent::class, EventPriority.HIGH) {
+fun checkIdle(plr: Player) {
+    if (plr.isBot) return
     val idleTimer = plr.idleTimer
     if (plr.controllers.primary.isSpectator || hasSignificantAction(plr)) {
         idleTimer.reset()
-        return@on
+        return
     }
     if (!idleTimer.isRunning) {
         idleTimer.start()
@@ -38,11 +38,8 @@ on(PlayerTimeoutEvent::class, EventPriority.HIGH) {
     }
 }
 
-/**
- * Reset idle timer if player focuses on game screen window.
- */
-on(FocusChangedEvent::class) {
-    if (isFocused) {
-        plr.resetIdleTimer()
+on(ServerLaunchEvent::class) {
+    world.schedule(10) {
+        for (player in world.players) checkIdle(player)
     }
 }

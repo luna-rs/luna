@@ -13,6 +13,9 @@ import io.luna.game.action.impl.ItemContainerAction.InventoryAction
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
+import io.luna.game.model.`object`.GameObject
+import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.net.client.ClientPacketValidator
 
 /**
  * Smelts ore with the native success rolls and experience awards. A ready general random event
@@ -21,10 +24,12 @@ import io.luna.game.model.mob.Player
  * @author lare96
  */
 class SmeltAction @JvmOverloads constructor(plr: Player, val barType: BarType, times: Int,
+                                           private val furnace: GameObject,
                                            private val perfectGold: Boolean = false) : InventoryAction(plr, true, 3, times) {
 
     override fun executeIf(start: Boolean): Boolean =
         when {
+            !ClientPacketValidator.reaches(mob, furnace, InteractionPolicy.STANDARD_SIZE) -> false
             perfectGold && (barType != BarType.GOLD || !FamilyCrestQuest.canWorkPerfectGold(mob)) -> {
                 mob.sendMessage("You only need to smelt perfect gold while making jewellery for Avan.")
                 false

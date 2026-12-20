@@ -50,6 +50,7 @@ public class DialogueInterface extends StandardInterface {
 
     @Override
     public final void open(Player player) {
+        continueClicked = false;
         boolean shouldOpen = init(player);
         if (shouldOpen) {
             int id = getId();

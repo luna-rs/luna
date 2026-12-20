@@ -1,6 +1,7 @@
 package io.luna.net.msg.out;
 
 import io.luna.game.model.mob.Player;
+import io.luna.net.client.ClientInterfaceState;
 import io.luna.game.model.mob.dialogue.DialogueInterface;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.msg.GameMessageWriter;
@@ -26,6 +27,11 @@ public final class DialogueInterfaceMessageWriter extends GameMessageWriter {
      */
     public DialogueInterfaceMessageWriter(int id) {
         this.id = id;
+    }
+
+    @Override
+    public void recordInterfaceState(Player player, ClientInterfaceState state) {
+        state.openDialogue(id);
     }
 
     @Override

@@ -2,6 +2,7 @@ package game.skill.smithing.smeltOre
 
 import game.skill.smithing.BarType
 import io.luna.game.model.mob.Player
+import io.luna.game.model.`object`.GameObject
 import io.luna.game.model.mob.dialogue.DialogueInterface
 import io.luna.net.msg.out.WidgetItemModelMessageWriter
 
@@ -10,7 +11,7 @@ import io.luna.net.msg.out.WidgetItemModelMessageWriter
  *
  * @author lare96
  */
-class SmeltingInterface : DialogueInterface(2400) {
+class SmeltingInterface(val furnace: GameObject) : DialogueInterface(2400) {
 
     override fun init(player: Player): Boolean {
         for(bar in BarType.VALUES) {

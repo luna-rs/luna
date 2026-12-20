@@ -22,6 +22,7 @@ fun setWithdrawMode(plr: Player, value: Boolean) {
 fun deposit(msg: WidgetItemClickEvent, amount: Int? = null) {
     val inv = msg.plr.inventory
     val bank = msg.plr.bank
+    if (!bank.isOpen || !inv.contains(msg.index, msg.itemId)) return
     when (amount) {
         null -> bank.deposit(msg.index, inv.computeAmountForId(msg.itemId))
         else -> bank.deposit(msg.index, amount)
@@ -34,6 +35,7 @@ fun deposit(msg: WidgetItemClickEvent, amount: Int? = null) {
 fun withdraw(msg: WidgetItemClickEvent, amount: Int? = null) {
     val plr = msg.plr
     val index = msg.index
+    if (!plr.bank.isOpen || !plr.bank.contains(index, msg.itemId)) return
     when (amount) {
         null -> plr.bank.withdraw(index, plr.bank.computeAmountForIndex(index))
         else -> plr.bank.withdraw(index, amount)

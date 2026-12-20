@@ -34,6 +34,8 @@ public final class ChatMessageReader extends GameMessageReader<ChatEvent> {
         if (PunishmentHandler.INSTANCE.notifyIfMuted(player)) {
             return false;
         }
-        return event.getEffect() >= 0 && event.getColor() >= 0 && !event.getUnpackedMessage().isEmpty();
+        return event.getEffect() >= 0 && event.getEffect() <= 5 && event.getColor() >= 0 &&
+                event.getColor() <= 11 && event.getUnpackedMessage().length() <= 80 &&
+                !event.getUnpackedMessage().isEmpty();
     }
 }

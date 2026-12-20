@@ -13,7 +13,16 @@ fun clickOption(msg: ButtonClickEvent, option: Int) {
     val plr = msg.plr
     val options = plr.overlays[OptionDialogue::class]
 
-    if (options != null) {
+    if (options != null && option in 1..options.options.size &&
+        !plr.overlays.containsType(OverlayType.INPUT) && (plr.dialogues?.owns(options) != false)) {
+        val firstButton = when (options.options.size) {
+            2 -> 14445
+            3 -> 2471
+            4 -> 8209
+            5 -> 8221
+            else -> return
+        }
+        if (msg.id != firstButton + option - 1) return
         when (option) {
             1 -> options.first(plr)
             2 -> options.second(plr)

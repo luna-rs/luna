@@ -61,6 +61,8 @@ public final class AbstractOverlaySet {
         OverlayType type = inter.getOverlayType();
         if (type == OverlayType.WIDGET_STANDARD) {
             player.getActions().interruptWeak();
+            // A new client window dismisses its former numeric/text input box.
+            replaceOverlay(OverlayType.INPUT, null);
         }
         replaceOverlay(type, inter);
     }

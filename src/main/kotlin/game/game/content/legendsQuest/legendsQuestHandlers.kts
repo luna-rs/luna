@@ -12,6 +12,7 @@ import io.luna.game.event.impl.DefaultTabOpenedEvent
 import io.luna.game.event.impl.LoginEvent
 import io.luna.game.event.impl.LogoutEvent
 import io.luna.game.event.impl.UseSpellEvent.MagicOnObjectEvent
+import io.luna.game.model.mob.interact.InteractionPolicy
 import io.luna.game.model.Position
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
 
@@ -108,7 +109,7 @@ object1(LegendsCaves.ORB_GATE) {
 }
 object2(LegendsCaves.ORB_GATE) { plr.sendMessage("The markings show the four elements, each contained within an orb.") }
 for (type in ChargeOrbType.VALUES) {
-    on(MagicOnObjectEvent::class).filter { targetObject.id == LegendsCaves.ORB_GATE && spellId == type.spellId }
+    on(MagicOnObjectEvent::class, InteractionPolicy.STANDARD_LINE_OF_SIGHT_BIF).filter { targetObject.id == LegendsCaves.ORB_GATE && spellId == type.spellId }
         .then { LegendsCaves.castOrb(plr, targetObject, type) }
 }
 

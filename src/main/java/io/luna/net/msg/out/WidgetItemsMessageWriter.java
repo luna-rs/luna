@@ -2,6 +2,7 @@ package io.luna.net.msg.out;
 
 import io.luna.game.model.item.Item;
 import io.luna.game.model.mob.Player;
+import io.luna.net.client.ClientInterfaceState;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.codec.ByteOrder;
 import io.luna.net.codec.MessageType;
@@ -48,6 +49,11 @@ public final class WidgetItemsMessageWriter extends GameMessageWriter {
     public WidgetItemsMessageWriter(int id, Collection<Item> items) {
         this.id = id;
         this.items = items;
+    }
+
+    @Override
+    public void recordInterfaceState(Player player, ClientInterfaceState state) {
+        state.setItems(id, items);
     }
 
     @Override

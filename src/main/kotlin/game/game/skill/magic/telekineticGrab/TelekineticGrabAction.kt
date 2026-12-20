@@ -18,6 +18,8 @@ import io.luna.game.model.chunk.ChunkUpdatableView
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.ItemContainer
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.net.client.ClientPacketValidator
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.block.Graphic
@@ -72,10 +74,10 @@ class TelekineticGrabAction(plr: Player, private val groundItem: GroundItem) : L
      * Performs the native initial checks before either an event offer or the spell's rune consumption.
      */
     private fun checkCast(): ItemContainer? {
-        if (mob.isEventBot) return null
+        if (mob.isEventBot || groundItem.state != EntityState.ACTIVE || !groundItem.isVisibleTo(mob)) return null
         mob.walking.clear()
         mob.face(groundItem.position)
-        if (!world.collisionManager.raycast(mob.position, groundItem.position)) {
+        if (!ClientPacketValidator.reaches(mob, groundItem, InteractionPolicy.STANDARD_LINE_OF_SIGHT)) {
             mob.sendMessage("I can't reach that!")
             return null
         }
@@ -129,7 +131,7 @@ class TelekineticGrabAction(plr: Player, private val groundItem: GroundItem) : L
                 graphic.display()
 
                 val item = groundItem.toItem()
-                if (groundItem.state == EntityState.INACTIVE) {
+                if (!ClientPacketValidator.reaches(mob, groundItem, InteractionPolicy.STANDARD_LINE_OF_SIGHT)) {
                     mob.sendMessage("You were too late!")
                 } else if (MurderEvidence.takeFromScene(mob, groundItem)) {
                     // Crime-scene clues remain available to other investigators.

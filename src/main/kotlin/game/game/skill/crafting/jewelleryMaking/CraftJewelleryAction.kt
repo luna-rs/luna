@@ -10,6 +10,9 @@ import game.skill.smithing.BarType
 import io.luna.game.action.impl.ItemContainerAction.InventoryAction
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
+import io.luna.game.model.`object`.GameObject
+import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.net.client.ClientPacketValidator
 
 /**
  * Crafts one configured gold or silver jewellery recipe using the existing inventory action.
@@ -23,7 +26,7 @@ import io.luna.game.model.mob.Player
  * @author lare96
  */
 class CraftJewelleryAction @JvmOverloads constructor(plr: Player, private val barType: BarType,
-                           private val jewellery: JewelleryItem, times: Int, private val perfectGold: Boolean = false) :
+                           private val jewellery: JewelleryItem, times: Int, private val furnace: GameObject, private val perfectGold: Boolean = false) :
     InventoryAction(plr, true, 3, times) {
 
     private val perfectOutput = when (jewellery.id) {
@@ -45,6 +48,7 @@ class CraftJewelleryAction @JvmOverloads constructor(plr: Player, private val ba
 
     override fun executeIf(start: Boolean): Boolean =
         when {
+            !ClientPacketValidator.reaches(mob, furnace, InteractionPolicy.STANDARD_SIZE) -> false
             requiredMould == null -> false
             perfectGold && (barType != BarType.GOLD || perfectOutput == null || !FamilyCrestQuest.canWorkPerfectGold(mob)) -> {
                 mob.sendMessage("Use perfect gold for Avan's ruby ring and necklace.")

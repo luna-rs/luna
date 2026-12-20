@@ -1,6 +1,7 @@
 package io.luna.net.msg.out;
 
 import io.luna.game.model.mob.Player;
+import io.luna.net.client.ClientInterfaceState;
 import io.luna.game.model.mob.overlay.InventoryOverlayInterface;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.codec.ByteOrder;
@@ -35,6 +36,11 @@ public final class InventoryOverlayMessageWriter extends GameMessageWriter {
     public InventoryOverlayMessageWriter(int interfaceId, int overlayInterfaceId) {
         this.interfaceId = interfaceId;
         this.overlayInterfaceId = overlayInterfaceId;
+    }
+
+    @Override
+    public void recordInterfaceState(Player player, ClientInterfaceState state) {
+        state.openWindow(interfaceId, overlayInterfaceId, false);
     }
 
     @Override

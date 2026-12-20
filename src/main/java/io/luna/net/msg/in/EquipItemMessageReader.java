@@ -23,7 +23,7 @@ public final class EquipItemMessageReader extends GameMessageReader<PlayerEvent>
         int interfaceId = msg.getPayload().getShort(false, ByteOrder.LITTLE);
         int itemId = msg.getPayload().getShort(false, ByteOrder.LITTLE);
         int index = msg.getPayload().getShort(false, ValueType.ADD);
-        if (EquipmentDefinition.ALL.get(itemId).isPresent()) {
+        if (ItemDefinition.isIdValid(itemId) && EquipmentDefinition.ALL.get(itemId).isPresent()) {
             return new EquipItemEvent(player, index, itemId, interfaceId, msg.hasDispatchGuard());
         }
         return new ItemSecondClickEvent(player, itemId, index, interfaceId);

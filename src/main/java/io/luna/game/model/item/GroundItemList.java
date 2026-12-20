@@ -238,7 +238,7 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
      * @return {@code true} if this drop was collected.
      */
     public boolean pickUp(GroundItem item, Player player) {
-        if (!unregister(item)) {
+        if (!item.isVisibleTo(player) || !unregister(item)) {
             return false;
         }
         item.setPickedUp(player);

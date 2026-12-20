@@ -263,6 +263,7 @@ public final class Bank extends ItemContainer {
      * @return {@code true} if the deposit succeeded.
      */
     public boolean deposit(int inventoryIndex, int amount) {
+        if (inventoryIndex < 0 || inventoryIndex >= inventory.capacity()) return false;
         Item item = inventory.get(inventoryIndex);
         if (item == null || amount < 1) {
             return false;
@@ -309,6 +310,7 @@ public final class Bank extends ItemContainer {
      * @return {@code true} if the withdrawal succeeded.
      */
     public boolean withdraw(int bankIndex, int amount) {
+        if (bankIndex < 0 || bankIndex >= capacity()) return false;
         Item item = get(bankIndex);
         if (item == null || amount < 1) {
             return false;

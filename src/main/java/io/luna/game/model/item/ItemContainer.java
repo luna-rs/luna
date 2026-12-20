@@ -809,6 +809,7 @@ public class ItemContainer implements Iterable<Item> {
      * @return {@code true} if {@code id} is contained.
      */
     public boolean contains(int index, int id) {
+        if (index < 0 || index >= capacity) return false;
         int lookupId = computeIdForIndex(index);
         return lookupId != -1 && lookupId == id;
     }
@@ -821,6 +822,7 @@ public class ItemContainer implements Iterable<Item> {
      * @return {@code true} if the slot item exists and satisfies {@code item.contains(existing)}.
      */
     public boolean contains(int index, Item item) {
+        if (index < 0 || index >= capacity) return false;
         Item existing = get(index);
         return existing != null && item.contains(existing);
     }
@@ -1098,6 +1100,8 @@ public class ItemContainer implements Iterable<Item> {
      * @param newIndex The destination slot index.
      */
     public final void insert(int oldIndex, int newIndex) {
+        checkArgument(oldIndex >= 0 && oldIndex < capacity && newIndex >= 0 && newIndex < capacity,
+                "Indices must be within container capacity.");
         startBulkUpdate();
         try {
             if (newIndex > oldIndex) {

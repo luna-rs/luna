@@ -30,8 +30,8 @@ fun trade(msg: WidgetItemClickEvent, amount: Int, mod: Mod) {
     val inter = plr.overlays[OfferTradeInterface::class]
     if (inter != null) {
         when (mod) {
-            Add -> inter.add(plr, msg.index, amount)
-            Remove -> inter.remove(plr, msg.index, amount)
+            Add -> if (plr.inventory.contains(msg.index, msg.itemId)) inter.add(plr, msg.index, amount) else Unit
+            Remove -> if (inter.items.contains(msg.index, msg.itemId)) inter.remove(plr, msg.index, amount) else Unit
         }
     }
 }
@@ -84,17 +84,23 @@ on(WidgetItemFourthClickEvent::class)
  * Offer (x).
  */
 on(WidgetItemFifthClickEvent::class)
-    .filter { widgetId == 3322 }
+    .filter { widgetId == 3322 && OfferTradeInterface::class in plr.overlays && plr.inventory.contains(index, itemId) }
     .then {
+        val menu = plr.overlays[OfferTradeInterface::class] ?: return@then
         plr.overlays.open(object : NumberInput() {
-            override fun input(player: Player, value: Int) = trade(this@then, value, Add)
+            override fun input(player: Player, value: Int) {
+                if (plr.overlays[OfferTradeInterface::class] === menu) trade(this@then, value, Add)
+            }
         })
     }
 
 on(WidgetItemFifthClickEvent::class)
-    .filter { widgetId == 3415 }
+    .filter { widgetId == 3415 && plr.overlays[OfferTradeInterface::class]?.items?.contains(index, itemId) == true }
     .then {
+        val menu = plr.overlays[OfferTradeInterface::class] ?: return@then
         plr.overlays.open(object : NumberInput() {
-            override fun input(player: Player, value: Int) = trade(this@then, value, Remove)
+            override fun input(player: Player, value: Int) {
+                if (plr.overlays[OfferTradeInterface::class] === menu) trade(this@then, value, Remove)
+            }
         })
     }

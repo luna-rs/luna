@@ -12,10 +12,10 @@ on(ArrangeItemEvent::class, EventPriority.HIGH) {
     val mode = (insertionMode == 1) // 0 = swap, 1 = insert
     val itemContainer: ItemContainer? = when (widgetId) {
         3214, 5064, 7423 -> plr.inventory
-        5382 -> plr.bank
+        5382 -> plr.bank.takeIf { it.isOpen }
         else -> null
     }
-    if (itemContainer != null) {
+    if (itemContainer != null && fromIndex in 0 until itemContainer.capacity() && toIndex in 0 until itemContainer.capacity()) {
         if (mode) {
             itemContainer.insert(fromIndex, toIndex)
         } else {

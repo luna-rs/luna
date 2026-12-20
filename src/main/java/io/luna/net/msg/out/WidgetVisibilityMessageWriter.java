@@ -1,6 +1,7 @@
 package io.luna.net.msg.out;
 
 import io.luna.game.model.mob.Player;
+import io.luna.net.client.ClientInterfaceState;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.msg.GameMessageWriter;
 import io.netty.buffer.ByteBuf;
@@ -31,6 +32,11 @@ public final class WidgetVisibilityMessageWriter extends GameMessageWriter {
     public WidgetVisibilityMessageWriter(int id, boolean hiddenUntilHovered) {
         this.id = id;
         this.hiddenUntilHovered = hiddenUntilHovered;
+    }
+
+    @Override
+    public void recordInterfaceState(Player player, ClientInterfaceState state) {
+        state.setHidden(id, hiddenUntilHovered);
     }
 
     @Override

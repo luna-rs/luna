@@ -8,13 +8,16 @@ import game.skill.smithing.Smithing
 import io.luna.game.action.impl.ItemContainerAction.InventoryAction
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
+import io.luna.game.model.`object`.GameObject
+import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.net.client.ClientPacketValidator
 
 /**
  * An [InventoryAction] implementation that handles the smithing action.
  *
  * @author lare96
  */
-class SmithAction(plr: Player, val table: SmithingTable, val makeItem: SmithingItem, times: Int) :
+class SmithAction(plr: Player, val table: SmithingTable, val makeItem: SmithingItem, times: Int, private val anvil: GameObject) :
     InventoryAction(plr, true, 5, times) {
 
     /**
@@ -28,6 +31,7 @@ class SmithAction(plr: Player, val table: SmithingTable, val makeItem: SmithingI
     private val barType = makeItem.barType
 
     override fun executeIf(start: Boolean): Boolean = when {
+        !ClientPacketValidator.reaches(mob, anvil, InteractionPolicy.STANDARD_SIZE) -> false
         mob.smithing.level < makeItem.level -> {
             mob.sendMessage("You need a Smithing level of ${makeItem.level} to make this.")
             false

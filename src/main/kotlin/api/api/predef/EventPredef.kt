@@ -11,6 +11,8 @@ import io.luna.game.event.impl.ButtonClickEvent
 import io.luna.game.event.impl.CommandEvent
 import io.luna.game.event.impl.GroundItemClickEvent.GroundItemSecondClickEvent
 import io.luna.game.event.impl.InjectableEvent
+import io.luna.game.event.impl.InteractableEvent
+import io.luna.game.event.impl.UseSpellEvent
 import io.luna.game.event.impl.ItemClickEvent.*
 import io.luna.game.event.impl.NpcClickEvent.*
 import io.luna.game.event.impl.ObjectClickEvent.*
@@ -47,16 +49,26 @@ class CommandKey(val name: String, val rights: PlayerRights) {
 }
 
 /**
+ * Defaults world interactions to their usual reach. Exceptional actions such as following or remote
+ * inspection must explicitly request a different policy.
+ */
+private fun defaultInteraction(eventClass: KClass<out Event>): InteractionPolicySupplier = when {
+    !InteractableEvent::class.java.isAssignableFrom(eventClass.java) -> InteractionPolicy.UNSPECIFIED_BIF
+    UseSpellEvent::class.java.isAssignableFrom(eventClass.java) -> InteractionPolicy.STANDARD_LINE_OF_SIGHT_BIF
+    else -> InteractionPolicy.STANDARD_SIZE_BIF
+}
+
+/**
  * The main event interception function. Forwards to [InterceptBy].
  */
-fun <E : Event> on(eventClass: KClass<E>, interaction: InteractionPolicySupplier = InteractionPolicy.UNSPECIFIED_BIF) =
+fun <E : Event> on(eventClass: KClass<E>, interaction: InteractionPolicySupplier = defaultInteraction(eventClass)) =
     InterceptBy(eventClass, interaction)
 
 /**
  * The main event interception function. Runs the action without any forwarding.
  */
 fun <E : Event> on(eventClass: KClass<E>, priority: EventPriority = EventPriority.LOW,
-                   interaction: InteractionPolicySupplier = InteractionPolicy.UNSPECIFIED_BIF,
+                   interaction: InteractionPolicySupplier = defaultInteraction(eventClass),
                    action: EventAction<E>) {
     scriptListeners += EventListener(eventClass.java, action, priority, interaction)
 }

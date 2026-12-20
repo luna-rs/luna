@@ -97,6 +97,7 @@ button(13720) { cook(plr, 1) }
 button(13719) { cook(plr, 5) }
 button(13717) { cook(plr) }
 button(13718) {
+    if (CookingInterface::class !in plr.overlays) return@button
     plr.overlays.open(object : NumberInput() {
         override fun input(player: Player, value: Int) = cook(plr, value)
     })

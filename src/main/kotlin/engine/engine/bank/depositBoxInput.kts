@@ -13,6 +13,7 @@ import io.luna.game.model.mob.overlay.NumberInput
 fun deposit(msg: WidgetItemClickEvent, amount: Int? = null) {
     val inv = msg.plr.inventory
     val bank = msg.plr.bank
+    if (DepositBoxInterface::class !in msg.plr.overlays || !inv.contains(msg.index, msg.itemId)) return
     when (amount) {
         null -> bank.deposit(msg.index, inv.computeAmountForId(msg.itemId))
         else -> bank.deposit(msg.index, amount)

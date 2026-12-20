@@ -359,6 +359,7 @@ public final class Shop {
      * @return {@code true} if at least one item was purchased, otherwise {@code false}.
      */
     public boolean buy(Player player, int index, int buyAmount) {
+        if (index < 0 || index >= items.capacity()) return false;
         if (!canTradeWith(player)) {
             return false;
         }
@@ -469,6 +470,7 @@ public final class Shop {
      * @return {@code true} if the sale completed, otherwise {@code false}.
      */
     public boolean sell(Player player, int index, int sellAmount) {
+        if (index < 0 || index >= player.getInventory().capacity()) return false;
         if (!canTradeWith(player)) {
             return false;
         }

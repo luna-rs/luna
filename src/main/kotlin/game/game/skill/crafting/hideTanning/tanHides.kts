@@ -7,6 +7,9 @@ import io.luna.game.event.impl.NpcClickEvent.NpcFirstClickEvent
 import io.luna.game.event.impl.NpcClickEvent.NpcSecondClickEvent
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerLaunchEvent
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.Npc
+import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.net.client.ClientPacketValidator
 import io.luna.game.model.mob.overlay.NumberInput
 
 /**
@@ -48,7 +51,12 @@ fun tan(plr: Player, hide: Hide, selectedAmount: Int) {
 /**
  * Opens the tanning interface.
  */
-fun open(plr: Player) = plr.overlays.open(TanInterface())
+fun nearTanner(plr: Player, tanner: Npc): Boolean = tanner.id in TanInterface.TANNER_IDS &&
+    ClientPacketValidator.reaches(plr, tanner, InteractionPolicy.STANDARD_SIZE)
+
+fun open(plr: Player, tanner: Npc) {
+    if (nearTanner(plr, tanner)) plr.overlays.open(TanInterface(tanner))
+}
 
 // Prepare tanning buttons.
 on(ServerLaunchEvent::class) {
@@ -70,18 +78,23 @@ on(ServerLaunchEvent::class) {
 on(ButtonClickEvent::class)
     .filter { TanInterface::class in plr.overlays }
     .then {
-        val tan = buttonToTan[id]
-        tan?.forAmount(plr) { tan(plr, tan.hide, it) }
+        val menu = plr.overlays[TanInterface::class] ?: return@then
+        val tan = buttonToTan[id] ?: return@then
+        if (nearTanner(plr, menu.tanner)) tan.forAmount(plr) {
+            if (plr.overlays[TanInterface::class] === menu && nearTanner(plr, menu.tanner)) tan(plr, tan.hide, it)
+        }
     }
 
 // "Talk" option for tanner NPC.
-on(NpcFirstClickEvent::class).match(TanInterface.TANNER_IDS).then {
+on(NpcFirstClickEvent::class, InteractionPolicy.STANDARD_SIZE_BIF).match(TanInterface.TANNER_IDS).then {
+    val tanner = targetNpc
+    if (!nearTanner(plr, tanner)) return@then
     plr.newDialogue()
         .npc(targetNpc.id, "Would you like me to tan some hides?")
-        .options("Yes", { open(it) },
+        .options("Yes", { open(it, tanner) },
                  "No", { it.overlays.closeWindows() })
         .open()
 }
 
 // "Trade" option for tanner NPC.
-on(NpcSecondClickEvent::class).match(TanInterface.TANNER_IDS).then { open(plr) }
+on(NpcSecondClickEvent::class, InteractionPolicy.STANDARD_SIZE_BIF).match(TanInterface.TANNER_IDS).then { open(plr, targetNpc) }

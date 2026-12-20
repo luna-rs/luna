@@ -1,6 +1,7 @@
 package io.luna.net.msg.out;
 
 import io.luna.game.model.mob.Player;
+import io.luna.net.client.ClientInterfaceState;
 import io.luna.game.model.mob.overlay.WalkableInterface;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.msg.GameMessageWriter;
@@ -26,6 +27,11 @@ public final class WalkableInterfaceMessageWriter extends GameMessageWriter {
      */
     public WalkableInterfaceMessageWriter(int id) {
         this.id = id;
+    }
+
+    @Override
+    public void recordInterfaceState(Player player, ClientInterfaceState state) {
+        state.showWalkable(id);
     }
 
     @Override

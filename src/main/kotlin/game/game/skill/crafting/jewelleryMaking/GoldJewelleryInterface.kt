@@ -2,6 +2,7 @@ package game.skill.crafting.jewelleryMaking
 
 import io.luna.game.model.item.IndexedItem
 import io.luna.game.model.mob.Player
+import io.luna.game.model.`object`.GameObject
 import io.luna.game.model.mob.overlay.StandardInterface
 import io.luna.net.msg.out.ClearWidgetItemsMessageWriter
 import io.luna.net.msg.out.WidgetIndexedItemsMessageWriter
@@ -13,7 +14,7 @@ import io.luna.net.msg.out.WidgetTextMessageWriter
  *
  * @author lare96
  */
-class GoldJewelleryInterface @JvmOverloads constructor(val perfectGold: Boolean = false) : StandardInterface(4161) {
+class GoldJewelleryInterface @JvmOverloads constructor(val furnace: GameObject, val perfectGold: Boolean = false) : StandardInterface(4161) {
 
     override fun onOpen(plr: Player) {
         val hasRingMould = plr.inventory.contains(GoldJewelleryTable.RINGS.mouldId)

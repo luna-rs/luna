@@ -1,6 +1,7 @@
 package io.luna.net.msg;
 
 import io.luna.game.model.mob.Player;
+import io.luna.net.client.ClientInterfaceState;
 import io.luna.net.codec.ByteMessage;
 import io.netty.buffer.ByteBuf;
 import org.apache.logging.log4j.LogManager;
@@ -23,6 +24,13 @@ public abstract class GameMessageWriter {
      * @return The buffer.
      */
     public abstract ByteMessage write(Player player, ByteBuf buffer);
+
+    /**
+     * Records changes to interfaces or item grids after successful encoding.
+     */
+    public void recordInterfaceState(Player player, ClientInterfaceState state) {
+
+    }
 
     /**
      * Converts the buffer returned by {@link #write(Player, ByteBuf)} into a game message.

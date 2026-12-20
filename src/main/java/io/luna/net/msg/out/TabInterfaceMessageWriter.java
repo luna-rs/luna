@@ -1,6 +1,7 @@
 package io.luna.net.msg.out;
 
 import io.luna.game.model.mob.Player;
+import io.luna.net.client.ClientInterfaceState;
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.codec.ValueType;
@@ -33,6 +34,11 @@ public final class TabInterfaceMessageWriter extends GameMessageWriter {
     public TabInterfaceMessageWriter(TabIndex tab, int id) {
         this.tab = tab;
         this.id = id;
+    }
+
+    @Override
+    public void recordInterfaceState(Player player, ClientInterfaceState state) {
+        state.setTab(tab, id);
     }
 
     @Override

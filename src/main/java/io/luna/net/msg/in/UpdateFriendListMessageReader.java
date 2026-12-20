@@ -34,6 +34,6 @@ public final class UpdateFriendListMessageReader extends GameMessageReader<Priva
 
     @Override
     public boolean validate(Player player, PrivacyListChangeEvent event) {
-        return event.getName() > 0;
+        return io.luna.util.StringUtils.isValidBase37(event.getName());
     }
 }
