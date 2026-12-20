@@ -1896,6 +1896,22 @@ open class NpcCombatScript(bot: Bot,
         handler.loot.isPriorityNpcDrop(item, includePublic = true) || isLoot(item)
 
     /**
+     * Rounds of the bot's ammunition lying in its camp, most of them its own shots. It picks them up between kills, as
+     * a player would, but only while [safeForRounds]; otherwise they stay where they fell.
+     */
+    private fun firedRounds(item: GroundItem): Boolean =
+        purpose == BotGearPurpose.RANGED && item.id == loadout?.rangedAmmunition &&
+            activeZone?.area?.contains(item) == true
+
+    /**
+     * Whether the bot may walk over for its rounds: out of combat and not too hurt, with no living target and no player
+     * attacking it.
+     */
+    private fun safeForRounds(): Boolean =
+        isActionSafe(ActionSafety.NON_COMBAT) && bot.combat.target?.isAlive != true && !tactics.needsFood() &&
+            WildernessDefence.attackingPlayer(bot) == null
+
+    /**
      * Lets resource-gathering combat sessions retain bones while ordinary combat keeps its prayer-training behavior.
      */
     protected open fun buryLootedBones(): Boolean = true
@@ -1915,18 +1931,20 @@ open class NpcCombatScript(bot: Bot,
             retreatToBank("unsafe to wait for the drop")
         }
         val groundItems = world.locator.findViewableItems(bot) {
-            it.isVisibleTo(bot) && eligibleCombatLoot(it) &&
+            it.isVisibleTo(bot) && (firedRounds(it) || eligibleCombatLoot(it) &&
                 (slayerTask == null || handler.loot.isPriorityNpcDrop(it, includePublic = true) ||
                     handler.loot.isRecoveryOrSeasonalLoot(it) || handler.loot.meetsLootMinimum(it, 100) ||
-                    slayerTask == SlayerTaskType.SHADE && it.id in ShadeRewards.remains)
+                    slayerTask == SlayerTaskType.SHADE && it.id in ShadeRewards.remains))
         }
         val purpose = BotLootActionHandler.Purpose.NPC_COMBAT
         for (item in handler.loot.ordered(groundItems, purpose)) {
             if (!isActionSafe() || forceBanking || !assignmentActive()) return
-            if (!eligibleCombatLoot(item)) continue
+            val rounds = firedRounds(item)
+            fun wanted() = if (rounds) safeForRounds() else eligibleCombatLoot(item)
+            if (!wanted()) continue
             if (!handler.loot.canPickup(item, purpose)) continue
             handler.loot.pickup(item, purpose) {
-                isActionSafe() && !forceBanking && assignmentActive() && eligibleCombatLoot(item)
+                isActionSafe() && !forceBanking && assignmentActive() && wanted()
             }
             attend()
             if (queenTrip && forceBanking) return

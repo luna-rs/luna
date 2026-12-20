@@ -19,6 +19,8 @@ import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
@@ -54,6 +56,12 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
      * @author lare96
      */
     private data class Candidate(val item: GroundItem, val priority: Int, val value: Long)
+
+    /**
+     * Items the bot set out for and couldn't reach, such as bones across a river. A player leaves them where they are,
+     * so the bot doesn't walk at them again on every pass. The bot's own items after a death are always tried again.
+     */
+    private val unreachable: MutableSet<GroundItem> = Collections.newSetFromMap(WeakHashMap())
 
     /**
      * Uses the world's total guide value, including stack quantity and native noted-item pricing.
@@ -156,7 +164,7 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
      * Existing stacks can fit in a full inventory, while overflowing stacks and dynamic items obey native slot rules.
      */
     fun canPickup(item: GroundItem, purpose: Purpose = Purpose.GENERAL): Boolean {
-        if (bot.state != EntityState.ACTIVE || !ActionSafety.COMBAT.allows(bot) ||
+        if (bot.state != EntityState.ACTIVE || !ActionSafety.COMBAT.allows(bot) || item in unreachable ||
             item.state != EntityState.ACTIVE || !item.isVisibleTo(bot) ||
             !bot.inventory.hasSpaceFor(item.toItem())) return false
         if (item !is SeasonalEventGroundItem && item !in bot.deathItems &&
@@ -186,6 +194,9 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
         else handler.interactions.interact(1, item, ::permitted)
         if (interacted) {
             waitFor(3.seconds) { bot.inventory.computeAmountForId(item.id) > before || !permitted() }
+        } else if (item !in bot.deathItems && permitted()) {
+            // Nothing stopped the bot, so the walk found no way to the item.
+            unreachable += item
         }
         val collected = bot.inventory.computeAmountForId(item.id) > before
         if (collected) bot.preferences.rebalanceWantedItems()
