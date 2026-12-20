@@ -2466,7 +2466,7 @@ open class NpcCombatScript(bot: Bot,
         if (chaosTrip) return BotCombatKit.chaosGear(selected.gear, ammunition)
         val listedIds = listed.flatMapTo(mutableSetOf()) { it.ids }
         val weapon = bankWeapon(selected)?.let { BotCombatKit.weapon(it, ammunition, listedIds) }
-        return listOfNotNull(weapon, ammunition?.let(BotCombatKit::ammunition))
+        return listOfNotNull(weapon, ammoSupply())
     }
 
     /**
