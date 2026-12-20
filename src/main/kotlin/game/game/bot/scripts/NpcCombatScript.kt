@@ -1105,7 +1105,10 @@ open class NpcCombatScript(bot: Bot,
         if (purpose == BotGearPurpose.RANGED && plannedRangedRounds == 0 && loadout!!.rangedAmmunition != null) {
             loadout!!.gear[Equipment.WEAPON]?.let { plannedRangedRounds = rangedRoundTarget(it) }
         }
-        if (resumed && !configureCombat()) bankToPrepare("combat isn't set up after resuming")
+        if (resumed) {
+            readyRangedAmmo()
+            if (!configureCombat()) bankToPrepare("combat isn't set up after resuming")
+        }
         if (preparedRanged != null) RangedTrainingPlan.started(bot)
         return true
     }
@@ -1511,12 +1514,16 @@ open class NpcCombatScript(bot: Bot,
         val shield = dragonTrip && bot.equipment.shield?.id != 1540
         val unarmedTraining = trainingStyleSkill != null && weapon == null &&
             (bot.equipment.weapon != null || bot.equipment.shield != null)
-        val extras = listOfNotNull(ammo?.takeIf { it != weapon && bot.equipment.computeAmountForId(it) == 0 }) +
+        // More of the worn ammunition, or of a thrown weapon, in the pack joins the worn stack, as a player wields it.
+        val carriedThrown = thrown && weapon != null && weapon in bot.inventory
+        val extras = listOfNotNull(ammo?.takeIf {
+            it != weapon && (bot.equipment.computeAmountForId(it) == 0 || it in bot.inventory)
+        }) +
                 (requiredSlayerGear + requiredCampGear).filter { (slot, id) -> bot.equipment[slot]?.id != id }.values +
                 listOfNotNull(1540.takeIf { shield })
         val needsLight = (moleTrip && !GiantMoleTrip.carried(bot)) ||
             (darkCaveTrip && !GiantMoleTrip.lightCarried(bot))
-        if (upgrade == null && (weapon == null || bot.equipment.weapon?.id == weapon) &&
+        if (upgrade == null && (weapon == null || bot.equipment.weapon?.id == weapon && !carriedThrown) &&
             extras.isEmpty() && !needsLight && !unarmedTraining) return true
         if (!handler.widgets.clickCloseInterface()) return false
         val selectedWeapon = if (upgrade == null) weapon else BotWeaponPoison.apply(bot, upgrade, ::canTreat).also {
@@ -1524,7 +1531,9 @@ open class NpcCombatScript(bot: Bot,
         }
         if (unarmedTraining && (!handler.equipment.unequip(Equipment.SHIELD) ||
                 !handler.equipment.unequip(Equipment.WEAPON))) return false
-        val wield = listOfNotNull(selectedWeapon?.takeIf { bot.equipment.weapon?.id != it }) + extras
+        val wield = listOfNotNull(selectedWeapon?.takeIf {
+            bot.equipment.weapon?.id != it || thrown && it in bot.inventory
+        }) + extras
         for (id in wield) {
             if (!handler.equipment.equip(id)) {
                 if (id == selectedWeapon) bot.preferences.addWantedItem(id, if (thrown) 1000 else 3)
@@ -1830,6 +1839,7 @@ open class NpcCombatScript(bot: Bot,
     }
 
     override suspend fun onPrepareTargeting(): Boolean {
+        readyRangedAmmo()
         if (WineTheftLesson.attempt(bot) { isRunning() && !forceBanking && isActionSafe() }) return false
         if (slayerTask == SlayerTaskType.ZYGOMITE && !refillFungicide()) {
             bankToPrepare("the fungicide spray is empty")
@@ -2186,18 +2196,20 @@ open class NpcCombatScript(bot: Bot,
         }
         if (bossTarget == null) recoverFiredAmmo()
         val groundItems = world.locator.findViewableItems(bot) {
-            it.isVisibleTo(bot) && eligibleCombatLoot(it) &&
+            it.isVisibleTo(bot) && (firedRounds(it) || eligibleCombatLoot(it) &&
                 (slayerTask == null || handler.loot.isPriorityNpcDrop(it, includePublic = true) ||
                     handler.loot.isRecoveryOrSeasonalLoot(it) || handler.loot.meetsLootMinimum(it, 100) ||
-                    slayerTask == SlayerTaskType.SHADE && it.id in ShadeRewards.remains)
+                    slayerTask == SlayerTaskType.SHADE && it.id in ShadeRewards.remains))
         }
         val purpose = BotLootActionHandler.Purpose.NPC_COMBAT
         for (item in handler.loot.ordered(groundItems, purpose)) {
             if (!isActionSafe() || forceBanking || !assignmentActive()) return
-            if (!eligibleCombatLoot(item)) continue
+            val rounds = firedRounds(item)
+            fun wanted() = if (rounds) safeForRounds() else eligibleCombatLoot(item)
+            if (!wanted()) continue
             if (!handler.loot.canPickup(item, purpose)) continue
             handler.loot.pickup(item, purpose) {
-                isActionSafe() && !forceBanking && assignmentActive() && eligibleCombatLoot(item)
+                isActionSafe() && !forceBanking && assignmentActive() && wanted()
             }
             attend()
             if (queenTrip && forceBanking) return
@@ -2287,21 +2299,39 @@ open class NpcCombatScript(bot: Bot,
         }
     }
 
+    /**
+     * Puts on ranged ammunition from the pack once the worn stack has run out, rather than going to the bank to wield
+     * it: the loadout's own rounds or thrown weapon, or else, while no trip is under way and off slayer tasks and boss
+     * trips, other carried rounds the worn weapon fires. Ammunition taken at the bank goes in the pack while some is
+     * worn, and so does ammunition bought or picked up. It runs before the setup check ([configureCombat]), which goes
+     * to the bank only for ammunition the pack doesn't hold.
+     */
+    private suspend fun readyRangedAmmo() {
+        if (purpose != BotGearPurpose.RANGED) return
+        val selected = loadout ?: return
+        val rounds = selected.rangedAmmunition ?: return
+        val weapon = selected.gear[Equipment.WEAPON] ?: return
+        val equipped = bot.equipment.weapon?.id
+        val spent = if (rounds == weapon) equipped == null
+            else equipped == weapon && bot.equipment.computeAmountForId(rounds) == 0
+        if (spent && rounds in bot.inventory) {
+            if (handler.equipment.equip(rounds)) combatConfigured = false
+            return
+        }
+        if (forceBanking || encounterTask != null || bossTarget != null || ownedCombatSuppliesOnly ||
+            equipped == null || bot.equipment.computeAmountForId(rounds) > 0) return
+        val next = rounds.takeIf { bot.inventory.contains(it) }
+            ?: CombatLoadout.ammunition(bot, equipped, carriedOnly = true) ?: return
+        if (handler.equipment.equip(next)) {
+            selected.gear[Equipment.AMMUNITION] = next
+            combatConfigured = false
+        }
+    }
+
     override suspend fun beforeZoneWork(): Boolean {
         if (!forceBanking && encounterTask == null && bossTarget == null && !ownedCombatSuppliesOnly) {
             val selected = loadout
             val equipped = bot.equipment.weapon?.id
-            if (selected != null && equipped != null && purpose == BotGearPurpose.RANGED) {
-                val rounds = selected.rangedAmmunition
-                if (rounds != null && bot.equipment.computeAmountForId(rounds) == 0) {
-                    val next = rounds.takeIf { bot.inventory.contains(it) }
-                        ?: CombatLoadout.ammunition(bot, equipped, carriedOnly = true)
-                    if (next != null && handler.equipment.equip(next)) {
-                        selected.gear[Equipment.AMMUNITION] = next
-                        combatConfigured = false
-                    }
-                }
-            }
             if (selected?.spell != null && equipped != null && purpose == BotGearPurpose.MAGIC &&
                 Magic.checkRequirements(bot, selected.spell, true) == null) {
                 val fallback = CombatLoadout.find(bot, purpose, carriedOnly = true,
