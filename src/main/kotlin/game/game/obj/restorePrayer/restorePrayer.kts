@@ -31,7 +31,7 @@ on(ServerLaunchEvent::class) {
             // Ancient altar, the Yanille Agility Dungeon's trapped altar, and the Altar of Nature's own boost.
             continue
         }
-        if (def.actions.contains("Pray-at") && def.name!!.contains("altar", true)) {
+        if (def.actions.contains("Pray-at") && (def.id() == 4859 || def.name!!.contains("altar", true))) {
             object1(def.id()) { restore(plr) }
         }
     }
