@@ -103,7 +103,7 @@ class PriestInPerilBotScript(bot: Bot, private val data: PriestInPerilData = Pri
             }
             Quest.STARTED -> {
                 objective = "knock at Paterdomus and speak to the voice inside"
-                actions.walk(door.translate(-1, 0), 0) && BotNpcDialogues.respondToText(bot, Story.KNOCK, listOf(Story.SENT_BY_ROALD, Story.ACCEPT),
+                actions.walk(door, 0) && BotNpcDialogues.respondToText(bot, Story.KNOCK, listOf(Story.SENT_BY_ROALD, Story.ACCEPT),
                     setOf("After some whispering, someone claims to be Drezel.", Story.DOG_REQUEST),
                     completed = { stage() >= Quest.AGREED }, allowed = actions::live) {
                     actions.click(3489, door, 2)

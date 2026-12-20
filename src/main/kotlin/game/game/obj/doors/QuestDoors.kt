@@ -3,6 +3,7 @@ package game.obj.doors
 import api.predef.*
 import api.predef.ext.*
 import game.content.clockTower.ClockTowerDungeon
+import game.content.priestInPeril.PriestInPeril
 import game.content.templeOfIkov.IkovDungeon
 import game.player.Sound
 import io.luna.game.action.Action
@@ -152,6 +153,8 @@ object QuestDoors {
         // TODO Underground Pass: Kardia's cat.
         3270 to 1531,
         3463 to 3464,
+        // The temple entrance remains locked from outside until Roald sends the player back.
+        3489 to 3491, 3490 to 3492,
         // Mort Myre gate. Crossing is available at every story stage.
         3506 to 1562, 3507 to 1563,
         // TODO Death Plateau: the combination lock and Harold.
@@ -259,6 +262,12 @@ object QuestDoors {
         val manorEntrance = door.id in manorFrontDoors
         if (manorEntrance && plr.position.y > door.position.y) {
             plr.sendMessage("The doors are locked from the inside.")
+            plr.playSound(Sound.LOCKED)
+            return
+        }
+        if (door.id in PriestInPeril.TEMPLE_DOORS && Doors.isEntering(door.position, door.direction, plr.position) &&
+            !PriestInPeril.canEnterTemple(plr)) {
+            plr.sendMessage("This door is securely locked from inside.")
             plr.playSound(Sound.LOCKED)
             return
         }
