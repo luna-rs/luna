@@ -1188,14 +1188,15 @@ open class NpcCombatScript(bot: Bot,
 
     /**
      * Gets what the trip may have to buy before the kit is topped up: a later boss visit's supplies, cannon hardware
-     * and cannonballs, and a staff and runes for magic. Buying leaves the bank, and the bot puts its inventory away
-     * when it comes back. Then records what the settled loadout uses up ([recordSupplies]).
+     * and cannonballs, and a staff and runes for magic. Buying leaves the bank, and the bot comes back to the trip's
+     * bank and puts its inventory away as the trip did ([reopenBank]). Then records what the settled loadout uses up
+     * ([recordSupplies]).
      */
     override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         val boss = bossTarget
         if (!initial && boss != null && BossTripSupplies.supports(boss) &&
             !BossReadiness.ready(bot, boss, groupBoss, purpose)) {
-            if (!stockBossSupplies(boss) || (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll())) {
+            if (!stockBossSupplies(boss) || (!bot.bank.isOpen && !reopenBank())) {
                 if (!isPaused()) stop()
                 return false
             }
@@ -1206,7 +1207,7 @@ open class NpcCombatScript(bot: Bot,
             if (cost != null && (initial || cost == 0) && CannonAmmoSupply.supplyTraining(bot, cost) && cost > 0) {
                 BuyCannonBotScript.buyForTraining(bot)
             }
-            if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) {
+            if (!bot.bank.isOpen && !reopenBank()) {
                 stop()
                 return false
             }
@@ -1220,7 +1221,7 @@ open class NpcCombatScript(bot: Bot,
                 if (!isPaused()) stop()
                 return false
             }
-            if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) { stop(); return false }
+            if (!bot.bank.isOpen && !reopenBank()) { stop(); return false }
             handler.banking.clickBankingMode(false)
         }
         if (purpose == BotGearPurpose.RANGED && encounterTask == null &&
@@ -1547,7 +1548,7 @@ open class NpcCombatScript(bot: Bot,
                 handler.shop.obtainWantedItems(mapOf(rounds to target))
             }
             if (rangedStock(rounds) >= (if (fullRangedVisit) target else 1) &&
-                (bot.bank.isOpen || handler.banking.travelToBankOpen())) {
+                (bot.bank.isOpen || reopenBank())) {
                 handler.banking.clickBankingMode(noted = false)
                 return true
             }
@@ -1564,7 +1565,7 @@ open class NpcCombatScript(bot: Bot,
         if (alternative != null) {
             handler.shop.obtainWantedItems(mapOf(alternative to 100))
             val reloaded = CombatLoadout.find(bot, BotGearPurpose.RANGED, trainingSkill = trainingStyleSkill)
-            if (reloaded != null && (bot.bank.isOpen || handler.banking.travelToBankDepositAll())) {
+            if (reloaded != null && (bot.bank.isOpen || reopenBank())) {
                 loadout = reloaded
                 return true
             }
