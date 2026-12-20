@@ -67,6 +67,12 @@ import kotlin.time.Duration.Companion.seconds
 class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duration) :
     ZonedBotScript(bot, duration, mutableListOf(course.zone)) {
 
+    private val coursePerformance = AgilityCoursePerformance.Tracker(bot, course.zone)
+
+    override fun onPaused() = coursePerformance.finish()
+
+    override suspend fun finish() = coursePerformance.finish()
+
     override val actionSafety: ActionSafety get() = if (course.isYanille) ActionSafety.COMBAT else ActionSafety.NON_COMBAT
     override val allowsCombatResponse: Boolean get() = !course.isYanille
 
@@ -362,6 +368,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
     }
 
     override suspend fun executeInZone(): Boolean {
+        coursePerformance.start()
         if (failures >= 3) return false
         // Native Agility actions own the player lock and strong queue until traversal finishes.
         if (!isSettled()) return true
@@ -930,6 +937,7 @@ data class AgilityStep(val obstacle: AgilityObstacle?, val plane: Int, val objec
  */
 class SkullballBotScript(bot: Bot, duration: Duration, private val canStartLap: () -> Boolean = { true }) :
     ZonedBotScript(bot, duration, mutableListOf(SubZone.WEREWOLF_SKULLBALL)) {
+    private val coursePerformance = AgilityCoursePerformance.Tracker(bot, SubZone.WEREWOLF_SKULLBALL)
     companion object {
         /**
          * Native admission only; the existing game owns its Ring of Charos rule and current quest placeholder.
@@ -967,6 +975,7 @@ class SkullballBotScript(bot: Bot, duration: Duration, private val canStartLap: 
     override suspend fun onBankRequested(initial: Boolean): Boolean = false
 
     override suspend fun executeInZone(): Boolean {
+        coursePerformance.start()
         if (!eligible(bot)) return false
         val game = Skullball.game(bot)
         if (game == null) {
@@ -1083,6 +1092,7 @@ class SkullballBotScript(bot: Bot, duration: Duration, private val canStartLap: 
     }
 
     override suspend fun finish() {
+        coursePerformance.finish()
         navigation?.let { if (bot.navigator.currentPending === it) { bot.navigator.cancel(); bot.walking.clear() } }
         navigation = null
         if (ownedOptions != null && bot.overlays.getOverlay(OptionDialogue::class.java) === ownedOptions)
@@ -1091,6 +1101,8 @@ class SkullballBotScript(bot: Bot, duration: Duration, private val canStartLap: 
         if (game != null && game === observedGame && game.finishIn == 0 && game.resultIn == 0 && !isPaused())
             Skullball.giveUp(bot)
     }
+
+    override fun onPaused() = coursePerformance.finish()
 
     override fun snapshot() = SkullballData().also {
         it.duration = duration
