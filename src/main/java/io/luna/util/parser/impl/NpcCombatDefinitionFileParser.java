@@ -87,6 +87,8 @@ public final class NpcCombatDefinitionFileParser extends JsonFileParser<NpcComba
         JsonObject object = element.getAsJsonObject();
         NpcAggressionPolicy policy = NpcAggressionPolicy.valueOf(object.get("policy").getAsString());
         int toleranceMinutes = object.get("tolerance_minutes").getAsInt();
-        return new NpcAggressionProfile(policy, toleranceMinutes);
+        int huntRange = object.has("hunt_range") ? object.get("hunt_range").getAsInt() : -1;
+        boolean lineOfSight = object.has("line_of_sight") && object.get("line_of_sight").getAsBoolean();
+        return new NpcAggressionProfile(policy, toleranceMinutes, huntRange, lineOfSight);
     }
 }

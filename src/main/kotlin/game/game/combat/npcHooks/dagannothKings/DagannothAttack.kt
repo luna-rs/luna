@@ -31,7 +31,7 @@ import io.luna.game.model.mob.interact.InteractionType
  * @author lare96
  */
 class DagannothAttack(npc: Npc, victim: Mob, val style: Style) : CombatAttack<Npc>(npc, victim,
-    InteractionPolicy(InteractionType.LINE_OF_SIGHT, if (style.spinolyp) 10 else 8), npc.combatDef().attackSpeed) {
+    InteractionPolicy(InteractionType.LINE_OF_SIGHT, npc.combatDef().movement.attackRange()), npc.combatDef().attackSpeed) {
 
     /**
      * The cache visuals and native damage family for each projectile attack.
