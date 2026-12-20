@@ -1223,26 +1223,10 @@ open class NpcCombatScript(bot: Bot,
             if (!bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) { stop(); return false }
             handler.banking.clickBankingMode(false)
         }
-        if (purpose == BotGearPurpose.RANGED && boss == null && encounterTask == null && !ownedCombatSuppliesOnly) {
-            var replacement = CombatLoadout.find(bot, purpose, trainingSkill = trainingStyleSkill)
-            if (replacement == null) {
-                BotAimCombat.rememberRangedShortage(bot, trainingGoal != null)
-                val id = BotAimCombat.obtainableRangedAmmo(bot, trainingStyleSkill)
-                    ?: CombatLoadout.missingAmmunition(bot, trainingStyleSkill)
-                if (id != null) handler.shop.obtainWantedItems(mapOf(id to 100))
-                replacement = CombatLoadout.find(bot, purpose, trainingSkill = trainingStyleSkill)
-            }
-            replacement?.rangedAmmunition?.let { id ->
-                if (bot.itemTracker.count(id) < 100 && BotSupplySources.reachableQuote(bot, id, 1) != null) {
-                    handler.shop.obtainWantedItems(mapOf(id to 100))
-                    replacement = CombatLoadout.find(bot, purpose, trainingSkill = trainingStyleSkill)
-                }
-            }
-            if (replacement == null || !bot.bank.isOpen && !handler.banking.travelToBankDepositAll()) {
-                if (!isPaused()) stop()
-                return false
-            }
-            loadout = replacement
+        if (purpose == BotGearPurpose.RANGED && encounterTask == null &&
+            boss == null && !ownedCombatSuppliesOnly && !refreshRangedKit()) {
+            if (!isPaused()) stop()
+            return false
         }
         loadout?.let(::recordSupplies)
         return true
@@ -1585,7 +1569,7 @@ open class NpcCombatScript(bot: Bot,
                 return true
             }
         }
-        bot.log("Ranged outing ended: no usable kit after checking bank stock and market supply.")
+        bot.log("Ranged outing ended: no usable kit after checking bank stock and native supply.")
         return false
     }
 
@@ -2463,8 +2447,12 @@ open class NpcCombatScript(bot: Bot,
         if (ownedCombatSuppliesOnly || bossTarget != null || SubZone.MORTTON_SURFACE in zones) null
         else BotCombatKit.food(strong = toolReadyZones.any { it in STRONG_FOOD_ZONES }, pieces = restockFood())
 
-    private fun ammoSupply(): Supply? =
-        loadout?.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED }?.let(BotCombatKit::ammunition)
+    private fun ammoSupply(): Supply? {
+        val selected = loadout ?: return null
+        val ammo = selected.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED } ?: return null
+        val weapon = selected.gear[Equipment.WEAPON] ?: return null
+        return BotCombatKit.ammunition(ammo, rangedRoundTarget(weapon))
+    }
 
     /**
      * What the loadout fights with: a Chaos Elemental trip's whole outfit, or else the weapon and the ranged

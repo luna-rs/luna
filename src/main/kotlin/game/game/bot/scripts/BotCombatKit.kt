@@ -117,7 +117,7 @@ internal object BotCombatKit {
      * has. With none, and none in the bank, it wants a thousand at the bank, or leaves for the bank when it finds out
      * where it fights ([WhenNone.Retreat]).
      */
-    fun ammunition(id: Int): Supply = Supplies.item(id, fill = AMMO_STOCK, whenNone = WhenNone.Retreat(want = 1000))
+    fun ammunition(id: Int, fill: Int = AMMO_STOCK): Supply = Supplies.item(id, fill = fill, whenNone = WhenNone.Retreat(want = 1000))
 
     /**
      * The food of an ordinary trip, which the bot keeps at the bank instead of putting it away and taking it out
