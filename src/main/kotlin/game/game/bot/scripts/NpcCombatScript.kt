@@ -1535,7 +1535,9 @@ open class NpcCombatScript(bot: Bot,
             bot.equipment.weapon?.id != it || thrown && it in bot.inventory
         }) + extras
         for (id in wield) {
-            if (!handler.equipment.equip(id)) {
+            val loaded = bot.equipment.computeAmountForId(id)
+            if (!handler.equipment.equip(id) ||
+                id == ammo && !waitFor(3.seconds) { bot.equipment.computeAmountForId(id) > loaded }) {
                 if (id == selectedWeapon) bot.preferences.addWantedItem(id, if (thrown) 1000 else 3)
                 if (id == ammo) bot.preferences.addWantedItem(id, 1000)
                 return false
@@ -1689,7 +1691,7 @@ open class NpcCombatScript(bot: Bot,
         safespotCombat.release()
         if (socialCamp) campBehavior.tick(activeZone)
         if (activeZone == SubZone.MORTTON_SURFACE && !forceBanking) checkMorttonArrival()
-        if (activeZone in DRAGON_ZONES && 1540 !in bot.equipment &&
+        if (!forceBanking && activeZone in DRAGON_ZONES && 1540 !in bot.equipment &&
             (1540 !in bot.inventory || !handler.equipment.equip(1540) || bot.equipment.weapon == null)) {
             stop()
         }

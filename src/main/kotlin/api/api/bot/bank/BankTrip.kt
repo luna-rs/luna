@@ -263,6 +263,12 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     // The trip under way.
 
     /**
+     * Fare estimates retained until the trip completes, including across interrupted walks and deposits.
+     */
+    private var setOffCoins: Int? = null
+    private var returnFareCoins: Int? = null
+
+    /**
      * Why the trip under way is made, or `null` when there is none.
      */
     var reason: Reason? = null
@@ -365,6 +371,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         reason = null
         fromFullInventory = false
         restockPending = false
+        setOffCoins = null
+        returnFareCoins = null
         walkOutFrom = null
         stalledWalkOuts = 0
     }
@@ -423,10 +431,14 @@ class BankTrip(private val bot: Bot, private val script: Script) {
      */
     private suspend fun deposit(zone: SubZone, coins: Int): Boolean {
         if (!script.depositsInventory) return true
+        val keep = setOfNotNull(zone.entryItem)
+        val kitKeepsCoins = script.kit()?.supplies.orEmpty().any { it.kept && TripKit.COINS in it.ids }
+        if (TripKit.COINS in keep || kitKeepsCoins) return inventory.deposit(script::kit, keep)
         val short = coins - bot.inventory.computeAmountForId(TripKit.COINS)
         val fares = if (short <= 0 || bot.bank.computeAmountForId(TripKit.COINS) >= short) coins else 0
-        if (!inventory.deposit(script::kit, setOfNotNull(zone.entryItem), fares)) return false
-        if (short <= 0 || fares == 0 || inventory.takeCoins(short) { script.going }) return true
+        if (!inventory.deposit(script::kit, keep, fares)) return false
+        val remaining = fares - bot.inventory.computeAmountForId(TripKit.COINS)
+        if (remaining <= 0 || inventory.takeCoins(remaining) { script.going }) return true
         // The take didn't go through, which leaves too few for the fare home. A pause redoes the deposit on resuming.
         return !script.going || TripKit.COINS !in bot.inventory || inventory.putAwayAll(TripKit.COINS)
     }
@@ -555,7 +567,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
         if (!active) startFromFullInventory()
         if (!script.awaitSafe()) return Pass.NotMade
-        val setOffCoins = bot.inventory.computeAmountForId(TripKit.COINS)
+        if (setOffCoins == null) setOffCoins = bot.inventory.computeAmountForId(TripKit.COINS)
         when (walk.reach(zone, script.bankParent(zone), wildernessTrip)) {
             BankWalk.Reached.Open -> {}
             BankWalk.Reached.Interrupted -> return Pass.NotMade
@@ -581,7 +593,9 @@ class BankTrip(private val bot: Bot, private val script: Script) {
             return Pass.NotMade
         }
         depositBegun()
-        val coins = fareCoins(zone, setOffCoins)
+        val coins = if (WildernessLocatableController.levelAt(zone.inside) > 0) 0
+            else returnFareCoins ?: fareCoins(zone, setOffCoins ?: 0)
+        returnFareCoins = coins
         if (!deposit(zone, coins)) {
             bot.log("Auto-inventory deposit failed. Will retry banking next cycle. activeZone=$zone")
             ask()

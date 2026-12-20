@@ -30,6 +30,7 @@ object ProductionExecution {
         if (!handler.inventory.useItem(usedId).onItem(targetId)) return false
         if (!waitFor(3.seconds) { MakeItemDialogue::class in bot.overlays }) return false
         val amount = materials.minOf { bot.inventory.computeAmountForId(it.id) / it.amount }
+        if (amount <= 0) return false
         handler.widgets.clickMakeItem(0, amount)
         return true
     }
