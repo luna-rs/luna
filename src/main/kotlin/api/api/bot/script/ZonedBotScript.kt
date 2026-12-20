@@ -140,6 +140,12 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
     private var initialPreparationComplete = false
 
     /**
+     * The bot's deaths when it last began its gear and banking work. A death takes everything the bot wears and carries,
+     * so a session resumed after one does that work again.
+     */
+    private var preparedAtDeaths = 0L
+
+    /**
      * The bank object currently cached for the selected active zone.
      *
      * A bank that [BankChoice] chose is only kept for one trip: the bot chooses again on the next, which is usually the
@@ -366,8 +372,11 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
         }
         timestamp = System.currentTimeMillis()
 
-        if (!resumed || !initialPreparationComplete) {
+        val deaths = bot.memory.self.deaths()
+        if (!resumed || !initialPreparationComplete || deaths != preparedAtDeaths) {
+            if (resumed && initialPreparationComplete) bot.log("Died since getting ready. Getting ready again.")
             initialPreparationComplete = false
+            preparedAtDeaths = deaths
             bot.log("Initial setup complete. Equipping required gear. candidateZones=${zones.size}")
             val equipmentLocator = equipment()
             if (!awaitActionSafety()) return true
