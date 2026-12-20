@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.Spliterator;
 import java.util.Spliterators;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -70,6 +71,17 @@ public final class ChunkManager implements Iterable<ChunkRepository> {
      */
     private final Map<Chunk, ChunkRepository> repositories = new ConcurrentHashMap<>(29_278);
 
+    // Native map coordinates fit in 2048 chunks per axis. Allocate the coordinate index in pages so sparse regions
+    // do not reserve a dense world-sized array. The map remains the canonical owner, including unusual coordinates.
+    private static final int INDEX_BITS = 11;
+    private static final int PAGE_BITS = 6;
+    private static final int INDEX_SIZE = 1 << INDEX_BITS;
+    private static final int PAGE_SIZE = 1 << PAGE_BITS;
+    private static final int PAGES_PER_AXIS = INDEX_SIZE / PAGE_SIZE;
+    private final AtomicReferenceArray<AtomicReferenceArray<ChunkRepository>> collisionIndex =
+            new AtomicReferenceArray<>(PAGES_PER_AXIS * PAGES_PER_AXIS);
+
+
     /**
      * Number of occupied player chunks within search range of each chunk. Maintained on the game thread as player
      * chunks become occupied or empty, so aggression checks need no allocations or empty repository searches.
@@ -116,7 +128,52 @@ public final class ChunkManager implements Iterable<ChunkRepository> {
      * @return The existing or newly created repository.
      */
     public ChunkRepository load(Chunk chunk) {
-        return repositories.computeIfAbsent(chunk, repositoryFactory);
+        ChunkRepository existing = findLoaded(chunk.getX(), chunk.getY());
+        if (existing != null) {
+            return existing;
+        }
+        ChunkRepository repository = repositories.computeIfAbsent(chunk, repositoryFactory);
+        indexRepository(chunk, repository);
+        return repository;
+    }
+
+    /**
+     * Looks up an already indexed repository without allocating a chunk key. A cold or out-of-range lookup returns
+     * null so the normal {@link #load(Chunk)} path can resolve it.
+     */
+    public ChunkRepository findLoaded(int x, int y) {
+        int ix = x + CLIENT_REGION_RADIUS;
+        int iy = y + CLIENT_REGION_RADIUS;
+        if (ix < 0 || ix >= INDEX_SIZE || iy < 0 || iy >= INDEX_SIZE) {
+            return null;
+        }
+        int pageIndex = (ix >>> PAGE_BITS) * PAGES_PER_AXIS + (iy >>> PAGE_BITS);
+        AtomicReferenceArray<ChunkRepository> page = collisionIndex.get(pageIndex);
+        if (page == null) {
+            return null;
+        }
+        int slot = (ix & (PAGE_SIZE - 1)) * PAGE_SIZE + (iy & (PAGE_SIZE - 1));
+        return page.get(slot);
+    }
+
+    private void indexRepository(Chunk chunk, ChunkRepository repository) {
+        int ix = chunk.getX() + CLIENT_REGION_RADIUS;
+        int iy = chunk.getY() + CLIENT_REGION_RADIUS;
+        if (ix < 0 || ix >= INDEX_SIZE || iy < 0 || iy >= INDEX_SIZE) {
+            return;
+        }
+        int pageIndex = (ix >>> PAGE_BITS) * PAGES_PER_AXIS + (iy >>> PAGE_BITS);
+        AtomicReferenceArray<ChunkRepository> page = collisionIndex.get(pageIndex);
+        if (page == null) {
+            var created = new AtomicReferenceArray<ChunkRepository>(PAGE_SIZE * PAGE_SIZE);
+            if (collisionIndex.compareAndSet(pageIndex, null, created)) {
+                page = created;
+            } else {
+                page = collisionIndex.get(pageIndex);
+            }
+        }
+        int slot = (ix & (PAGE_SIZE - 1)) * PAGE_SIZE + (iy & (PAGE_SIZE - 1));
+        page.set(slot, repository);
     }
 
     /**

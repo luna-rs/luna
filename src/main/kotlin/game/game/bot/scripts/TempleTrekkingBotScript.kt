@@ -309,11 +309,11 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
         return waitFor(4.seconds) { puzzle.crossed }
     }
 
-    private suspend fun probe(room: TrekController, ground: GameObject): Boolean {
+    private suspend fun probe(room: TrekController, ground: GameObject): Boolean = bot.input.observe(chat).use {
         while (inRoom(room) && bot.inventory.contains(Puzzles.BRANCH)) {
             val messages = bot.input.received[chat]
             val previous = messages.lastOrNull()
-            if (!useOnObject(Puzzles.BRANCH, ground, Puzzles.NEXT_TO, room)) return false
+            if (!useOnObject(Puzzles.BRANCH, ground, Puzzles.NEXT_TO, room)) return@use false
             var result: String? = null
             if (!waitFor(4.seconds) {
                     result = messages.toList().asReversed().takeWhile { it !== previous }.firstNotNullOfOrNull {
@@ -323,11 +323,11 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
                         }
                     }
                     result != null
-                }) return false
-            if (result == "The ground seems firm.") return true
-            if (result == "Erk, this ground feels quite soft.") return false
+                }) return@use false
+            if (result == "The ground seems firm.") return@use true
+            if (result == "Erk, this ground feels quite soft.") return@use false
         }
-        return false
+        return@use false
     }
 
     private suspend fun river(room: TrekController, puzzle: Puzzles.River): Boolean {

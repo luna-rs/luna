@@ -44,17 +44,25 @@ class SuspendableCondition(private val cond: () -> Boolean) {
     fun submit(timeoutSeconds: Long = 30): SuspendableFuture {
 
         checkState(!active.getAndSet(true), "'submit()' can only be called once.")
+        val timeoutTicks = Duration.ofSeconds(timeoutSeconds).toTicks()
         world.schedule(1) {
             // Channel is closed.
             if (channel.isClosedForSend || channel.isClosedForReceive) {
                 it.cancel()
                 return@schedule
             }
-            // Schedule task to check if condition is satisfied.
-            if (cond()) {
+            // A throwing predicate must complete its waiter instead of leaving its coroutine suspended.
+            val satisfied = try {
+                cond()
+            } catch (failure: Exception) {
+                channel.close(failure)
+                it.cancel()
+                return@schedule
+            }
+            if (satisfied) {
                 channel.trySend(true) // Condition satisfied, send unsuspend signal.
                 it.cancel()
-            } else if (it.executionCounter >= Duration.ofSeconds(timeoutSeconds).toTicks()) {
+            } else if (it.executionCounter >= timeoutTicks) {
                 channel.trySend(false) // Timeout, unsuspend abnormally.
                 it.cancel()
             }

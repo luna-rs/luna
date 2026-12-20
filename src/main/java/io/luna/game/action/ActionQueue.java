@@ -35,6 +35,8 @@ import static com.google.common.base.Preconditions.checkState;
  */
 public final class ActionQueue {
 
+    private static final ActionPhase[] PHASES = ActionPhase.values();
+
     /**
      * Reports failed completion hooks while allowing the remaining action owners to release their resources.
      */
@@ -222,7 +224,7 @@ public final class ActionQueue {
             return;
         }
         processing.values().removeIf(Action::isFinished);
-        for (ActionPhase phase : ActionPhase.values()) {
+        for (ActionPhase phase : PHASES) {
             processPhase(phase, false);
         }
     }

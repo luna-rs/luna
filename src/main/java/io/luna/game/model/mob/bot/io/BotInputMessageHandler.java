@@ -7,6 +7,8 @@ import io.luna.game.model.mob.bot.Bot;
 import io.luna.net.msg.GameMessageWriter;
 
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Stores input messages received by a {@link Bot}.
@@ -23,6 +25,48 @@ public final class BotInputMessageHandler {
      * The most messages of a single type that are kept. Once a type is over this, its oldest message is dropped.
      */
     static final int MAX_MESSAGES_PER_TYPE = 100;
+
+    static final int MAX_PENDING_MESSAGES = 256;
+
+    /**
+     * Active script subscriptions. Packet producers may run outside the game thread; the received history and
+     * subscription lifecycle are owned by the game thread.
+     */
+    private final ConcurrentHashMap<Class<?>, Observation> observations = new ConcurrentHashMap<>();
+
+    static final class Observation {
+        private int users = 1;
+    }
+
+    /**
+     * Captures a message type until the returned subscription is closed. Scripts must open this before sending
+     * an interaction and close it on success, timeout or cancellation.
+     */
+    public AutoCloseable observe(Class<? extends GameMessageWriter> type) {
+        Observation observation = observations.compute(type, (key, current) -> {
+            if (current == null) {
+                return new Observation();
+            }
+            current.users++;
+            return current;
+        });
+        AtomicBoolean closed = new AtomicBoolean();
+        return () -> {
+            if (closed.compareAndSet(false, true)) {
+                observations.computeIfPresent(type, (key, current) -> {
+                    if (current == observation && --current.users == 0) {
+                        received.removeAll(type);
+                        return null;
+                    }
+                    return current;
+                });
+            }
+        };
+    }
+
+    Observation observation(Class<?> type) {
+        return observations.get(type);
+    }
 
     /**
      * The messages received by this bot, grouped by message class.
@@ -57,12 +101,18 @@ public final class BotInputMessageHandler {
         if (messages.size() > MAX_MESSAGES_PER_TYPE) {
             messages.removeFirst();
         }
+        if (received.size() > MAX_PENDING_MESSAGES) {
+            var oldest = received.entries().stream()
+                    .min(java.util.Comparator.comparing(entry -> entry.getValue().getTimestamp())).orElseThrow();
+            received.remove(oldest.getKey(), oldest.getValue());
+        }
     }
 
     /**
      * Removes all received messages from this handler.
      */
     public void clear() {
+        observations.clear();
         received.clear();
     }
 

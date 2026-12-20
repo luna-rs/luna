@@ -38,7 +38,10 @@ import java.nio.file.Path
 import java.util.*
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -115,7 +118,8 @@ object WebWalker {
      */
     private val planPool: ExecutorService by lazy {
         val count = AtomicInteger()
-        Executors.newFixedThreadPool(PLANNER_THREADS) { task ->
+        ThreadPoolExecutor(PLANNER_THREADS, PLANNER_THREADS, 0L, TimeUnit.MILLISECONDS,
+            ArrayBlockingQueue(MAX_QUEUED_PLANS)) { task ->
             Thread(task, "WebWalkPlanner-${count.incrementAndGet()}").apply { isDaemon = true }
         }
     }
@@ -124,6 +128,9 @@ object WebWalker {
      * The number of threads that plan trips.
      */
     private const val PLANNER_THREADS = 2
+
+    // Movement plans are already coalesced per bot. Cap the remaining distinct estimates and queued plans too.
+    private const val MAX_QUEUED_PLANS = 8192
 
     private val planQueue = WebWalkPlanQueue<Bot> { planPool.execute(it) }
     private val directPlan = WebWalkPlanQueue.Kind<WebWalkPlan?>("direct")
@@ -145,7 +152,11 @@ object WebWalker {
                                 plan: () -> T): CompletableFuture<T> {
         if (random == null) return planQueue.submit(bot, kind, inputs, movement = forWalk, plan = plan)
         val queuedAt = WebWalkPlanningEvent.queuedAt()
-        return CompletableFuture.supplyAsync({ WebWalkPlanningEvent.measure(kind.label, queuedAt, plan) }, planPool)
+        return try {
+            CompletableFuture.supplyAsync({ WebWalkPlanningEvent.measure(kind.label, queuedAt, plan) }, planPool)
+        } catch (failure: RejectedExecutionException) {
+            CompletableFuture.failedFuture(failure)
+        }
     }
 
     /**

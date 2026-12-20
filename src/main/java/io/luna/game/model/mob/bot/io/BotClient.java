@@ -7,8 +7,8 @@ import io.luna.net.msg.GameMessageRepository;
 import io.luna.net.msg.GameMessageWriter;
 
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * A specialized {@link GameClient} implementation that simulates network communication for {@link Bot}
@@ -38,7 +38,10 @@ public final class BotClient extends GameClient {
     /**
      * All pending messages awaiting delivery to the bot, finalized when {@link #flush()} is called.
      */
-    private final Queue<BotMessage<?>> pendingWriteMessages = new ConcurrentLinkedQueue<>();
+    private final Queue<PendingObservation> pendingWriteMessages = new ArrayDeque<>(0);
+
+    private record PendingObservation(BotMessage<?> message, BotInputMessageHandler.Observation observation) {
+    }
 
     /**
      * The bot.
@@ -71,8 +74,19 @@ public final class BotClient extends GameClient {
      */
     @Override
     public void queue(GameMessageWriter msg) {
-        Instant timestamp = Instant.now();
-        pendingWriteMessages.add(new BotMessage<>(msg, timestamp));
+        BotInputMessageHandler.Observation observation = input.observation(msg.getClass());
+        if (observation == null) {
+            return;
+        }
+        synchronized (pendingWriteMessages) {
+            if (input.observation(msg.getClass()) != observation) {
+                return;
+            }
+            if (pendingWriteMessages.size() == BotInputMessageHandler.MAX_PENDING_MESSAGES) {
+                pendingWriteMessages.poll();
+            }
+            pendingWriteMessages.add(new PendingObservation(new BotMessage<>(msg, Instant.now()), observation));
+        }
     }
 
     /**
@@ -80,14 +94,13 @@ public final class BotClient extends GameClient {
      */
     @Override
     public void flush() {
-        // Send messages to the client, which is our bot!
-        for (; ; ) {
-            BotMessage<?> writer = pendingWriteMessages.poll();
-            if (writer == null) {
-                break;
-
+        synchronized (pendingWriteMessages) {
+            PendingObservation pending;
+            while ((pending = pendingWriteMessages.poll()) != null) {
+                if (input.observation(pending.message().getMessage().getClass()) == pending.observation()) {
+                    input.add(pending.message());
+                }
             }
-            input.add(writer);
         }
     }
 
@@ -117,8 +130,10 @@ public final class BotClient extends GameClient {
      */
     public void clearAutomationMessages() {
         clearSimulatedReadMessages();
-        pendingWriteMessages.clear();
-        input.clear();
+        synchronized (pendingWriteMessages) {
+            pendingWriteMessages.clear();
+            input.clear();
+        }
     }
 
     /**

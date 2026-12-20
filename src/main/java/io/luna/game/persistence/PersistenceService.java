@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -24,6 +25,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.function.Consumer;
@@ -49,6 +51,10 @@ public final class PersistenceService extends AbstractIdleService {
      * The logger for persistence events.
      */
     private static final Logger logger = LogManager.getLogger();
+    private static final int CAPTURE_BATCH_SIZE = 16;
+    private static final long CAPTURE_BATCH_BUDGET_NANOS = TimeUnit.MILLISECONDS.toNanos(5);
+    private static final int SAVE_BATCH_SIZE = 32;
+    private static final long SAVE_BATCH_BUDGET_NANOS = TimeUnit.MILLISECONDS.toNanos(25);
 
     /**
      * The active game world.
@@ -465,88 +471,106 @@ public final class PersistenceService extends AbstractIdleService {
     }
 
     /**
-     * Saves all online non-temporary players.
-     * <p>
-     * Temporary bots are skipped. Players already being handled by {@link LogoutService} are also skipped because logout
-     * owns their save operation, except during shutdown, when the logout service stops without finishing them.
-     * <p>
-     * During normal runtime, save snapshots of every player are created together in a single game thread pass and then
-     * serialized on the persistence worker. During shutdown, this method runs synchronously and creates snapshots
-     * directly to avoid scheduling more async work.
-     *
-     * @param shutdown {@code true} if this mass save is being performed during server shutdown.
-     *
-     * @return A future that completes when the mass save finishes.
+     * Saves online non-temporary players. Runtime captures and writes are bounded, while shutdown saves every
+     * non-temporary account synchronously.
      */
     public CompletableFuture<Void> saveAll(boolean shutdown) {
-        var timer = Stopwatch.createStarted();
         if (shutdown) {
-            writeAll(snapshotAll(true), timer, true);
+            saveAtShutdown();
             return CompletableFuture.completedFuture(null);
-        } else {
-            // One game thread hop for every snapshot, instead of waiting a full tick per player.
-            return context.getGame().sync(() -> snapshotAll(false)).
-                    thenAcceptAsync(snapshots -> writeAll(snapshots, timer, false), worker);
         }
+        return saveOnline(false);
     }
 
     /**
-     * Creates save snapshots of all online non-temporary players. Must be called on the game thread.
-     * <p>
-     * Temporary bots are skipped. Players already being handled by {@link LogoutService} are skipped too, unless the
-     * server is shutting down.
-     *
-     * @param shutdown {@code true} if this mass save is being performed during server shutdown.
-     * @return The snapshots that were created.
+     * Saves online human players during periodic autosave. Bots still save during logout and shutdown.
      */
-    private List<PlayerData> snapshotAll(boolean shutdown) {
-        List<PlayerData> snapshots = new ArrayList<>(world.getPlayerMap().size());
-        for (Player player : world.getPlayerMap().values()) {
-            if (player.isBot() && player.asBot().isTemporary()) {
-                continue;
-            }
-            String username = player.getUsername();
-            if (!shutdown && world.getLogoutService().hasRequest(username)) {
-                // The LogoutService will handle the saving. At shutdown it stops without finishing its requests.
-                continue;
-            }
-            try {
-                PlayerData data = snapshotForPersistence(player);
-                if (data != null) {
-                    snapshots.add(data);
+    public CompletableFuture<Void> savePlayers() {
+        return saveOnline(true);
+    }
+
+    private CompletableFuture<Void> saveOnline(boolean humansOnly) {
+        var timer = Stopwatch.createStarted();
+        return context.getGame().sync(() -> world.getPlayerMap().values().stream()
+                        .filter(player -> eligibleForMassSave(player, humansOnly))
+                        .map(Player::getUsername).toList().iterator())
+                .thenCompose(accounts -> execute(this::retrySaveJournal).thenApply(ignored -> accounts))
+                .thenCompose(accounts -> captureAndWrite(accounts, humansOnly))
+                .thenRun(() -> logger.info("{} complete (took {}ms).",
+                        humansOnly ? "Player autosave" : "Mass save", box(timer.elapsed().toMillis())));
+    }
+
+    private CompletableFuture<Void> captureAndWrite(Iterator<String> accounts, boolean humansOnly) {
+        if (!accounts.hasNext()) return CompletableFuture.completedFuture(null);
+        return context.getGame().sync(() -> {
+            var snapshots = new ArrayList<PlayerData>(CAPTURE_BATCH_SIZE);
+            long started = System.nanoTime();
+            for (int count = 0; count < CAPTURE_BATCH_SIZE && accounts.hasNext(); count++) {
+                Player player = world.getPlayerMap().get(accounts.next());
+                if (eligibleForMassSave(player, humansOnly)) {
+                    PlayerData data = snapshotMassSavePlayer(player, false);
+                    if (data != null) snapshots.add(data);
                 }
-            } catch (Exception e) {
-                logger.error("Issue creating {}'s save data during mass save.", username, e);
+                if (System.nanoTime() - started >= CAPTURE_BATCH_BUDGET_NANOS) break;
             }
-        }
-        return snapshots;
+            return snapshots;
+        }).thenCompose(snapshots -> writeBatches(snapshots.iterator()))
+                .thenCompose(ignored -> captureAndWrite(accounts, humansOnly));
     }
 
-    /**
-     * Serializes the snapshots created by {@link #snapshotAll(boolean)}.
-     * <p>
-     * Outside of shutdown, a snapshot is skipped if its player started logging out after it was created, because the
-     * logout save holds newer data and owns the save operation.
-     *
-     * @param snapshots The snapshots to serialize.
-     * @param timer The timer started when the mass save began.
-     * @param shutdown {@code true} if this mass save is being performed during server shutdown.
-     */
-    private void writeAll(List<PlayerData> snapshots, Stopwatch timer, boolean shutdown) {
+    private CompletableFuture<Void> writeBatches(Iterator<PlayerData> snapshots) {
+        if (!snapshots.hasNext()) return CompletableFuture.completedFuture(null);
+        return execute(() -> {
+            long started = System.nanoTime();
+            for (int count = 0; count < SAVE_BATCH_SIZE && snapshots.hasNext(); count++) {
+                writeMassSaveSnapshot(snapshots.next(), false);
+                if (System.nanoTime() - started >= SAVE_BATCH_BUDGET_NANOS) break;
+            }
+        }).thenCompose(ignored -> writeBatches(snapshots));
+    }
+
+    private static boolean eligibleForMassSave(Player player, boolean humansOnly) {
+        return player != null && (!player.isBot() || !humansOnly && !player.asBot().isTemporary());
+    }
+
+    private PlayerData snapshotMassSavePlayer(Player player, boolean shutdown) {
+        String username = player.getUsername();
+        if (!shutdown && world.getLogoutService().hasRequest(username)) return null;
+        try {
+            return snapshotForPersistence(player);
+        } catch (Exception e) {
+            logger.error("Issue creating {}'s save data during mass save.", username, e);
+            return null;
+        }
+    }
+
+    private void saveAtShutdown() {
+        var timer = Stopwatch.createStarted();
+        var humans = new ArrayList<PlayerData>();
+        for (Player player : world.getPlayerMap().values()) {
+            if (!eligibleForMassSave(player, true)) continue;
+            PlayerData data = snapshotMassSavePlayer(player, true);
+            if (data != null) humans.add(data);
+        }
+        humans.forEach(this::journalLogout);
         retrySaveJournal();
-        for (PlayerData data : snapshots) {
-            String username = data.getUsername();
-            if (!shutdown && world.getLogoutService().isSavePending(username)) {
-                // The LogoutService will handle the saving.
-                continue;
-            }
-            try {
-                write(username, data);
-            } catch (Exception e) {
-                logger.error("Issue saving {}'s data during mass save.", username, e);
-            }
+        humans.forEach(data -> writeMassSaveSnapshot(data, true));
+        for (Player player : world.getPlayerMap().values()) {
+            if (!player.isBot() || !eligibleForMassSave(player, false)) continue;
+            PlayerData data = snapshotMassSavePlayer(player, true);
+            if (data != null) writeMassSaveSnapshot(data, true);
         }
         logger.info("Mass save complete (took {}ms).", box(timer.elapsed().toMillis()));
+    }
+
+    private void writeMassSaveSnapshot(PlayerData data, boolean shutdown) {
+        String username = data.getUsername();
+        if (!shutdown && world.getLogoutService().isSavePending(username)) return;
+        try {
+            write(username, data);
+        } catch (Exception e) {
+            logger.error("Issue saving {}'s data during mass save.", username, e);
+        }
     }
 
     /**

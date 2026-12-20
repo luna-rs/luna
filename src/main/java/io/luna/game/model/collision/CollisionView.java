@@ -21,7 +21,7 @@ public final class CollisionView {
     /**
      * The number of chunks a view remembers.
      */
-    private static final int CACHE_SIZE = 16;
+    private static final int CACHE_SIZE = 64;
 
     /**
      * The chunk manager that chunks are loaded from.
@@ -73,13 +73,16 @@ public final class CollisionView {
         int chunkX = x >> 3;
         int chunkY = y >> 3;
         long key = ((long) chunkX << 32) | chunkY;
-        // Spread aligned 4x4 chunk neighborhoods across all 16 slots, while preserving rows and columns.
+        // Spread aligned 8x8 chunk neighborhoods across all 64 slots, while preserving rows and columns.
         int slotY = chunkY & (CACHE_SIZE - 1);
-        int highY = slotY >>> 2;
-        int slot = (chunkX ^ (slotY << 2) ^ highY ^ (highY << 1)) & (CACHE_SIZE - 1);
+        int highY = slotY >>> 3;
+        int slot = (chunkX ^ (slotY << 3) ^ highY ^ (highY << 1)) & (CACHE_SIZE - 1);
         if (keys[slot] != key) {
             // Match Position.getChunk()'s view-origin coordinates.
-            ChunkRepository repository = chunks.load(new Chunk(chunkX - 6, chunkY - 6));
+            ChunkRepository repository = chunks.findLoaded(chunkX - 6, chunkY - 6);
+            if (repository == null) {
+                repository = chunks.load(new Chunk(chunkX - 6, chunkY - 6));
+            }
             matrices[slot] = safe ? repository.getSnapshot() : repository.getMatrices();
             keys[slot] = key;
         }

@@ -619,6 +619,7 @@ public final class Bot extends Player {
         super.onInactive();
         scriptStack.shutdown();
         reflex.stop();
+        botClient.clearAutomationMessages();
     }
 
     @Override
@@ -633,6 +634,7 @@ public final class Bot extends Player {
         }
         scriptStack.shutdown();
         reflex.stop();
+        botClient.clearAutomationMessages();
         botClient.onInactive();
     }
 

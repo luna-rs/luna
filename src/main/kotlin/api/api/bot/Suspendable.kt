@@ -117,7 +117,7 @@ object Suspendable {
      * @return True if the condition was satisfied before timing out, false otherwise.
      */
     suspend fun <T : GameMessageWriter> BotInputMessageHandler.waitFor(timeoutSeconds: Long = 300, type: KClass<T>,
-                                                                       cond: T.() -> Boolean): Boolean {
+                                                                       cond: T.() -> Boolean): Boolean = observe(type.java).use {
         // Drop any messages from before we started waiting.
         received[type.java].clear()
 
@@ -141,9 +141,9 @@ object Suspendable {
         }
         if (!condition.submit(timeoutSeconds).await()) {
             bot.log("Timed out waiting for input message {${type.simpleName}}.")
-            return false
+            return@use false
         }
-        return true
+        true
     }
 }
 
