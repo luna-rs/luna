@@ -2,6 +2,7 @@ package engine.bot.combat
 
 import api.bot.zone.SubZone
 import api.combat.npc.NpcCombatHandler
+import game.combat.npcHooks.dragon.DragonCombat
 import io.luna.game.action.impl.NpcRetreatAction.RetreatPolicy
 import io.luna.game.model.Direction
 import io.luna.game.model.EntityType
@@ -125,7 +126,8 @@ object NpcSafespotMap {
     fun valid(bot: Bot, npc: Npc, candidate: Candidate, policy: InteractionPolicy): Boolean {
         checkThread(bot.world)
         val key = candidate.key
-        val valid = eligible(bot, npc, policy) && matches(key, npc, key.zone, policy) &&
+        // A mage can freeze its green dragon after selecting a stand. The prediction still simulates full movement.
+        val valid = eligible(bot, npc, policy, allowFrozen = npc.id == 941) && matches(key, npc, key.zone, policy) &&
                 predict(bot, npc, key.zone, candidate.stand, policy) == candidate.trap
         if (!valid) {
             cache.remove(key)
@@ -155,12 +157,13 @@ object NpcSafespotMap {
         trim(rejectedUntil)
     }
 
-    private fun eligible(bot: Bot, npc: Npc, policy: InteractionPolicy): Boolean =
+    private fun eligible(bot: Bot, npc: Npc, policy: InteractionPolicy, allowFrozen: Boolean = false): Boolean =
         bot.world === npc.world && bot.state == EntityState.ACTIVE && npc.state == EntityState.ACTIVE &&
                 bot.isAlive && npc.isAlive && bot.z == npc.z &&
                 policy.type == InteractionType.LINE_OF_SIGHT && policy.distance in 2..10 &&
-                npc.size() in 1..8 && NpcCombatHandler.usesStandardAttack(npc) &&
-                !npc.status.isImmobilized() && !npc.isLocked && !npc.walking.isLocked && !npc.isStationary &&
+                npc.size() in 1..8 &&
+                (NpcCombatHandler.usesStandardAttack(npc) || DragonCombat.canSafespotGreenDragon(npc, bot)) &&
+                (allowFrozen || !npc.status.isImmobilized()) && !npc.isLocked && !npc.walking.isLocked && !npc.isStationary &&
                 !npc.combat.isDisabled && !npc.combat.isRetreating && !bot.status.isImmobilized()
 
     private fun predict(bot: Bot, npc: Npc, zone: SubZone, stand: Position,

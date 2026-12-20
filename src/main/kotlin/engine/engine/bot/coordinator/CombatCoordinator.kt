@@ -223,8 +223,9 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
 
         /**
          * Shares specialist camp requirements with assignment-based combat without applying activity or tier bias.
-         * Dragon camps require one-handed melee with an owned anti-dragon shield; the Queen requires a complete
-         * owned melee trip. Callers calculate readiness from their actual selected loadout before dispatch.
+         * Dragon camps require a shield-compatible combat discipline and an owned anti-dragon shield.
+         * The Queen requires a complete owned melee trip. Callers calculate readiness from their actual
+         * selected loadout before dispatch.
          */
         internal fun canUseCamp(zone: SubZone, purpose: BotGearPurpose,
                                 hasDragonShield: Boolean, queenReady: Boolean = false,
@@ -232,7 +233,8 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             zone == SubZone.VARROCK_ZAMORAK_TEMPLE -> false
             zone == SubZone.KALPHITE_QUEEN -> purpose == BotGearPurpose.MELEE && queenReady
             zone == SubZone.GIANT_MOLE_LAIR -> moleReady
-            zone in NpcCombatScript.DRAGON_ZONES -> purpose == BotGearPurpose.MELEE && hasDragonShield
+            zone in NpcCombatScript.DRAGON_ZONES ->
+                NpcCombatScript.supportsDragonCampPurpose(zone, purpose) && hasDragonShield
             else -> true
         }
 
@@ -248,7 +250,8 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                     SubZone.DEEP_WILDERNESS_GREATER_DEMONS,
                     SubZone.CHAOS_ELEMENTAL_WILDERNESS)) &&
                 (!training || (it.zone !in setOf(SubZone.KALPHITE_QUEEN, SubZone.GIANT_MOLE_LAIR) &&
-                    it.zone !in NpcCombatScript.DRAGON_ZONES)) &&
+                    (it.zone !in NpcCombatScript.DRAGON_ZONES ||
+                        it.zone == SubZone.GREEN_DRAGONS && purpose == BotGearPurpose.MAGIC))) &&
                 canUseCamp(it.zone, purpose, hasDragonShield, queenReady, moleReady) }
             val preferred = if (training) eligible else eligible.filter { it.profit }.ifEmpty { eligible }
             if (training && purpose == BotGearPurpose.RANGED) return preferred

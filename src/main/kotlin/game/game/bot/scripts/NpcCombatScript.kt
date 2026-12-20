@@ -150,7 +150,8 @@ import kotlin.time.Duration.Companion.minutes
  * The existing targeting and banking lifecycle handles travel, replenishment and bounded target searches.
  * Varrock's sealed monk cage is excluded from fresh and restored sessions because its drops cannot be reached on foot.
  *
- * Dragon sessions require a one-handed melee loadout and an owned anti-dragon shield, equipped before travel.
+ * Dragon sessions require a one-handed weapon and an owned anti-dragon shield, equipped before travel.
+ * Green dragon camps also admit Magic loadouts for terrain safespotting.
  * Losing that protection blocks further attack clicks and requests banking. Boss visits enforce separate solo
  * and group readiness and a boss-specific budget of physically owned healing food. Bones collected in the lair
  * are retained for profit instead of buried.
@@ -667,6 +668,12 @@ open class NpcCombatScript(bot: Bot,
             SubZone.KBD_LAIR
         )
 
+        /**
+         * Green dragons allow shield-equipped mages to use terrain safespots.
+         */
+        internal fun supportsDragonCampPurpose(zone: SubZone, purpose: BotGearPurpose): Boolean =
+            purpose == BotGearPurpose.MELEE || zone == SubZone.GREEN_DRAGONS && purpose == BotGearPurpose.MAGIC
+
         /** Per-zone NPC restrictions must survive script persistence. */
         open class NpcCombatData : ZonedBotScriptData() {
             /** Exact NPC names accepted for deliberate target selection in each saved camp. */
@@ -1032,6 +1039,8 @@ open class NpcCombatScript(bot: Bot,
         val boss = bossTarget
         if (boss != null && !BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
         if (!dropToolless()) return false
+        if (dragonTrip && (!bot.itemTracker.contains(1540) ||
+                toolReadyZones.any { it in DRAGON_ZONES && !supportsDragonCampPurpose(it, purpose) })) return false
 
         if (purpose == BotGearPurpose.MAGIC) {
             if (usesOrdinaryMagicPolicy()) {
@@ -1097,8 +1106,7 @@ open class NpcCombatScript(bot: Bot,
         if (chaosTrip && (originalZones.size != 1 || !resumed && !ChaosElementalTrip.ready(bot, groupBoss))) return false
         if (dragonTrip) {
             val weapon = loadout!!.gear[Equipment.WEAPON] ?: return false
-            if (purpose != BotGearPurpose.MELEE ||
-                equipDef(weapon).isTwoHanded || !bot.itemTracker.contains(1540)) return false
+            if (equipDef(weapon).isTwoHanded || !bot.itemTracker.contains(1540)) return false
             loadout!!.gear[Equipment.SHIELD] = 1540
         }
         spell = loadout!!.spell?.spell
@@ -1436,6 +1444,7 @@ open class NpcCombatScript(bot: Bot,
             else listOf(Spellbook.REGULAR)
         fun candidates(owned: Boolean, minHit: Int) = books.mapNotNull { book ->
             CombatLoadout.find(bot, BotGearPurpose.MAGIC, spellbook = book, requireRunes = owned,
+                requiredEquipment = magicDragonProtection(),
                 minimumSpellHit = minHit, maximumSpellHit = maximum, magicScore = score)
         }.maxByOrNull { score(it.spell!!, it.gear[Equipment.WEAPON]!!) }
         return if (training) {
@@ -1455,6 +1464,9 @@ open class NpcCombatScript(bot: Bot,
         return false
     }
 
+    private fun magicDragonProtection(): Map<Int, Int> =
+        if (dragonTrip) mapOf(Equipment.SHIELD to 1540) else emptyMap()
+
     /**
      * Prepares an ordinary staff and the chosen spell's actual rune costs before resolving or refilling a camp kit.
      * Specialty Slayer equipment retains its separate admission rules.
@@ -1462,10 +1474,12 @@ open class NpcCombatScript(bot: Bot,
     private suspend fun prepareMagicSupplies(): Boolean {
         var planned = if (usesOrdinaryMagicPolicy()) ordinaryMagicLoadout() ?: loadout
             else loadout
-        if (planned == null) planned = CombatLoadout.find(bot, BotGearPurpose.MAGIC, spell, requireRunes = false)
+        if (planned == null) planned = CombatLoadout.find(bot, BotGearPurpose.MAGIC, spell, requireRunes = false,
+            requiredEquipment = magicDragonProtection())
         if (planned == null) {
             if (!magicSupplies.obtain(mapOf(1381 to 1))) return false
-            planned = CombatLoadout.find(bot, BotGearPurpose.MAGIC, spell, requireRunes = false) ?: return false
+            planned = CombatLoadout.find(bot, BotGearPurpose.MAGIC, spell, requireRunes = false,
+                requiredEquipment = magicDragonProtection()) ?: return false
         }
         val staff = planned.gear[Equipment.WEAPON] ?: return false
         if (!bot.itemTracker.contains(staff) && !magicSupplies.obtain(mapOf(staff to 1))) return false
@@ -1474,7 +1488,8 @@ open class NpcCombatScript(bot: Bot,
         val casts = magicSupplies.affordableCasts(definition, staff).coerceAtLeast(1)
         if (!magicSupplies.obtain(planned.runes.mapValues { it.value * casts }, planned.runes, replenish = true)) {
             if (isPaused() || isTerminated() || !usesOrdinaryMagicPolicy()) return false
-            val fallback = CombatLoadout.find(bot, BotGearPurpose.MAGIC, spellbook = bot.spellbook) ?: return false
+            val fallback = CombatLoadout.find(bot, BotGearPurpose.MAGIC, spellbook = bot.spellbook,
+                requiredEquipment = magicDragonProtection()) ?: return false
             loadout = fallback
             spell = fallback.spell?.spell
             return true
@@ -2524,13 +2539,14 @@ open class NpcCombatScript(bot: Bot,
             return false
         }
         if (bot.preferences.isSkiller) return false
-        if (activeZone in DRAGON_ZONES && (purpose != BotGearPurpose.MELEE ||
+        val camp = activeZone
+        if (camp != null && camp in DRAGON_ZONES && (!supportsDragonCampPurpose(camp, purpose) ||
                 bot.equipment.shield?.id != 1540 || bot.equipment.weapon?.let {
                     equipDef(it.id).isTwoHanded
                 } != false)) {
             bot.combat.target = null
             clearMagic()
-            retreatToBank("no anti-dragon shield or one-handed melee weapon among dragons")
+            retreatToBank("no anti-dragon shield or compatible one-handed weapon among dragons")
             bot.reflex.isDisableCombatReflex = false
             return false
         }

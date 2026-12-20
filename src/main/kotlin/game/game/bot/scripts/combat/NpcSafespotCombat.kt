@@ -198,7 +198,7 @@ class NpcSafespotCombat(private val bot: Bot, private val active: () -> Boolean)
             outgoingAttacks = 0
             readyTicks = 0
         } else if (stableSince < 0) stableSince = tick
-        if (stable && npc.combat.isAttackReady) readyTicks++
+        if (stable && !npc.status.isImmobilized() && npc.combat.isAttackReady) readyTicks++
         val sent = bot.combat.lastAttackSent
         if (stable && sent != null && sent !== outgoing && sent.victim === npc && sent.launchTick >= stableSince) {
             outgoingAttacks++
