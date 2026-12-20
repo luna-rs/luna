@@ -2,6 +2,7 @@ package api.bot.script
 
 import api.bot.bank.BankFetch
 import api.bot.inventory.ProductionContinuation
+import api.bot.inventory.ProductionProgress
 import api.bot.inventory.ProductionPurchasing
 import api.bot.inventory.ProductionSupplies
 import api.bot.bank.Supplies
@@ -177,7 +178,7 @@ abstract class InventoryBotScript(
         private set
 
     override val allowsPaidTravel: Boolean get() = productionPlan?.allowAcquisition != false
-    private var plannedBatch: Map<Int, Int> = emptyMap()
+    private val productionProgress = ProductionProgress()
     private var productionHandedOff = false
     private var productionOutcomeRecorded = false
 
@@ -257,7 +258,7 @@ abstract class InventoryBotScript(
         failedProductionZones.addAll(data.failedZones)
         data.failedZone?.let { failedProductionZones.add(it) }
         data.productionPlan?.let(::planProduction)
-        plannedBatch = data.productionBatch
+        productionProgress.restore(data.productionBatch)
         startupSupplyDeadline = data.startupSupplyDeadline
     }
 
@@ -270,7 +271,7 @@ abstract class InventoryBotScript(
         data.failedZone = failedProductionZone
         data.failedZones = failedProductionZones.toSet()
         data.productionPlan = productionPlan
-        data.productionBatch = plannedBatch
+        data.productionBatch = productionProgress.snapshot()
         data.startupSupplyDeadline = startupSupplyDeadline
     }
 
@@ -542,7 +543,7 @@ abstract class InventoryBotScript(
             stop()
             return false
         }
-        if (productionPlan != null && plannedBatch.isEmpty()) capturePlannedBatch()
+        if (productionPlan != null && !productionProgress.hasPendingBatch) capturePlannedBatch()
         val accepted = onExecuteInZone()
         if (isActionSafe() && !isPaused() && !isTerminated() &&
             bot.actions.size(ActionType.WEAK) == 0 && failedProductionZone == activeZone && failedProductionZone != null) {
@@ -599,37 +600,15 @@ abstract class InventoryBotScript(
 
     private fun capturePlannedBatch() {
         val plan = productionPlan ?: return
-        plannedBatch = (plan.recipe.materials.keys + plan.recipe.products.keys)
-            .associateWith { bot.inventory.computeAmountForId(it) }
+        productionProgress.capture(bot, plan)
     }
 
     /**
-     * Settles complete native conversions after an action finishes or before inventory ownership can change.
-     * The early first-input wake in attemptProduction never counts an entire recipe batch as already completed.
+     * Settles the pending batch of a planned session ([ProductionProgress.settle]). Each batch is credited once.
      */
     internal fun settlePlannedProduction() {
         val plan = productionPlan ?: return
-        if (plannedBatch.isEmpty()) return
-        val before = plannedBatch
-        plannedBatch = emptyMap()
-        val consumed = plan.recipe.materials.mapValues { (id, _) ->
-            ((before[id] ?: 0) - bot.inventory.computeAmountForId(id)).coerceAtLeast(0).toLong()
-        }
-        val produced = plan.recipe.products.mapValues { (id, _) ->
-            (bot.inventory.computeAmountForId(id) - (before[id] ?: 0)).coerceAtLeast(0).toLong()
-        }
-        val primary = plan.recipe.materials.entries.first()
-        val operations = (consumed.getValue(primary.key) / primary.value).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val measuredOutput = (produced[plan.saleGuard?.itemId] ?: 0).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        plan.recordProduction(operations, measuredOutput)
-        val product = plan.recipe.products.keys.firstOrNull()
-        consumed.forEach { (id, amount) ->
-            BotProductionMetrics.recordConversion(id, amount, if (id == primary.key) product else null,
-                if (id == primary.key && product != null) produced.getValue(product) else 0L)
-        }
-        produced.filterKeys { it != product }.forEach { (id, amount) ->
-            BotProductionMetrics.recordConversion(primary.key, 0L, id, amount)
-        }
+        productionProgress.settle(bot, plan)
     }
 
     /**
