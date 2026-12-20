@@ -167,7 +167,10 @@ class SmeltOreBotScript(
                 slots / totalRequired,
                 bar.oreList.minOf { bot.itemTracker.count(it.id) / it.amount }
             )
-            if (combinations < 1) return emptyList()
+            if (combinations < 1) {
+                stop()
+                return emptyList()
+            }
 
             return bar.oreList.map { ore ->
                 Item(ore.id, combinations * ore.amount)

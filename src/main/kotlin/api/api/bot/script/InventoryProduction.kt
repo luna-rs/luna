@@ -17,11 +17,12 @@ fun Bot.productionBatch(materials: List<Item>, tools: Set<Int> = emptySet()): Li
     require(materials.none { it.id in tools })
     if (tools.any { bank.computeAmountForId(it) < 1 }) return emptyList()
     // A stackable tool the bot already carries, such as coins kept for fares, joins that stack.
-    val slots = inventory.computeRemainingSize() - tools.count { inventory.computeSpaceFor(Item(it)) > 0 }
+    val toolItems = tools.map { Item(it) }
+    val slots = inventory.computeRemainingSize() - inventory.computeSpaceForAll(toolItems)
     val batches = minOf(slots / materials.sumOf { it.amount },
         materials.minOf { bank.computeAmountForId(it.id) / it.amount })
     if (batches < 1) return emptyList()
-    return tools.map { Item(it) } + materials.map { Item(it.id, it.amount * batches) }
+    return toolItems + materials.map { Item(it.id, it.amount * batches) }
 }
 
 /** Checks the minimum recipe supplies across inventory and bank, including tools held in the inventory. */
