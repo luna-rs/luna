@@ -19,7 +19,7 @@ import game.content.tirannwn.CrystalElves.crystalSeedChants
 import game.item.degradable.combat.BarrowsRepair
 import io.luna.game.model.Position
 import io.luna.game.model.item.Item
-import io.luna.game.model.item.marketplace.ItemMarketService
+
 import io.luna.game.model.mob.bot.Bot
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -48,8 +48,8 @@ internal object RangedEquipmentUpkeep {
             duration.inWholeMilliseconds
 
     private fun replacementPrice(bot: Bot, id: Int): Long? {
-        val market = BotSupplyPurchase(bot, bot.actionHandler).listedQuote(id, 1)?.let {
-            ItemMarketService.botBuyCost(1, it.unitPrice.toInt())
+        val market = BotSupplyPurchase(bot, bot.actionHandler).directQuote(id, 1)?.let {
+            it.coins
         }
         val shop = BotSupplySources.reachableQuote(bot, id, 1)?.totalCoins
         val native = BOW.price.toLong().takeIf { id == BOW.id }

@@ -9,7 +9,6 @@ import api.bot.action.BotSupplySources
 import api.bot.action.CombatLoadout
 import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotGearDemand
-import api.bot.action.trading.BotItemMarket
 import api.bot.action.trading.BotTrainingSupplies
 import api.bot.script.BotScript
 import api.bot.script.DynamicBotScript
@@ -32,7 +31,6 @@ import io.luna.game.model.def.WeaponDefinition
 import io.luna.game.model.item.DynamicItem
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Item
-import io.luna.game.model.item.marketplace.ItemMarketService
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.combat.AmmoType
 import kotlin.time.Duration
@@ -158,9 +156,9 @@ internal object RangedTrainingPlan {
 
     private fun quote(bot: Bot, id: Int, amount: Int): Quote? {
         val purchase = BotSupplyPurchase(bot, bot.actionHandler)
-        val native = BotSupplySources.wholeOrderCeiling(bot, id, amount)?.let { Quote(it, it * amount) }
-        val market = purchase.listedQuote(id, amount)?.let {
-            Quote(it.unitPrice, ItemMarketService.botBuyCost(amount, it.unitPrice.toInt()))
+        val native = purchase.shopQuote(id, amount)?.let { Quote(it.unitPrice, it.coins) }
+        val market = purchase.directQuote(id, amount)?.let {
+            Quote(it.unitPrice, it.coins)
         }
         val full = listOfNotNull(native, market).minByOrNull { it.coins }
         if (full != null) return full
@@ -169,9 +167,9 @@ internal object RangedTrainingPlan {
         val guide = bot.world.economy.getPrice(id).takeIf { it > 0L }
             ?: ItemDefinition.ALL.retrieve(id).value.toLong()
         val shop = BotSupplySources.reachableQuote(bot, id, amount)?.maximumUnitPrice ?: 0L
-        val listed = purchase.listedQuote(id, 1)?.unitPrice ?: 0L
+        val listed = purchase.directQuote(id, 1)?.unitPrice ?: 0L
         val price = maxOf(guide, shop, listed).takeIf { it in 1L..Int.MAX_VALUE.toLong() } ?: return null
-        return Quote(price, ItemMarketService.botBuyCost(amount, price.toInt()))
+        return Quote(price, price * amount)
     }
 
     private fun prices(bot: Bot, missing: Map<Int, Int>): Map<Int, Quote>? =
@@ -204,7 +202,7 @@ internal object RangedTrainingPlan {
         }
         val previous = saved(bot)
         val plannedDuration = previous?.duration ?: duration
-        val pending = BotItemMarket.pendingPurchases(bot)
+        val pending = emptyMap<Int, Long>()
         val wallet = BotCashBudget.optionalCoins(bot)
         val quotes = HashMap<Pair<Int, Int>, Quote?>()
         fun estimate(kit: Kit): Long {
@@ -250,7 +248,7 @@ internal object RangedTrainingPlan {
     fun needsFunding(bot: Bot): Boolean {
         if (!BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)) return false
         val kit = saved(bot) ?: return false
-        val deficit = missing(bot, kit, BotItemMarket.pendingPurchases(bot))
+        val deficit = missing(bot, kit, emptyMap<Int, Long>())
         val quote = prices(bot, deficit) ?: return false
         return cost(quote) > BotCashBudget.optionalCoins(bot)
     }
@@ -261,14 +259,14 @@ internal object RangedTrainingPlan {
      */
     fun acquisition(bot: Bot, kit: Kit): BotScript? {
         if (kit.loadout(bot) != null || !BotScript.ActionSafety.NON_COMBAT.allows(bot)) return null
-        val pending = BotItemMarket.pendingPurchases(bot)
+        val pending = emptyMap<Int, Long>()
         val deficit = missing(bot, kit, pending)
         val quote = prices(bot, deficit) ?: return null
         val coins = cost(quote)
         if (coins > BotCashBudget.optionalCoins(bot) || coins > Int.MAX_VALUE) return null
         val obtainable = deficit.any { (id, _) ->
             (BotSupplySources.reachableQuote(bot, id, 1)?.maximumUnitPrice ?: Long.MAX_VALUE) <= quote.getValue(id).price ||
-                (BotSupplyPurchase(bot, bot.actionHandler).listedQuote(id, 1)?.unitPrice ?: Long.MAX_VALUE) <= quote.getValue(id).price
+                (BotSupplyPurchase(bot, bot.actionHandler).directQuote(id, 1)?.unitPrice ?: Long.MAX_VALUE) <= quote.getValue(id).price
         }
         val noted = kit.targets.filter { (id, amount) ->
             bot.totalItemAmount(id) >= amount && bot.itemTracker.count(id) < amount
@@ -278,8 +276,21 @@ internal object RangedTrainingPlan {
         return object : DynamicBotScript(bot) {
             override suspend fun run(): Boolean {
                 try {
-                    if (obtainable) handler.shop.obtainWantedItems(kit.targets, coins.toInt(),
-                        quote.mapValues { it.value.price }, marketFirst = true, bankSupplies = true)
+                    if (obtainable) {
+                                                val purchase = BotSupplyPurchase(bot, handler)
+                        for ((id, amount) in deficit) {
+                            val offer = purchase.directQuote(id, amount) ?: continue
+                            if (offer.unitPrice <= quote.getValue(id).price && offer.coins <= BotCashBudget.optionalCoins(bot))
+                                purchase.buy(offer) { !isPaused() && !isTerminated() && isActionSafe() }
+                        }
+                        val remaining = missing(bot, kit, emptyMap())
+                        val remainingQuotes = prices(bot, remaining)
+                        if (remainingQuotes != null && cost(remainingQuotes) <= BotCashBudget.optionalCoins(bot) &&
+                            cost(remainingQuotes) <= Int.MAX_VALUE) {
+                            handler.shop.obtainQuotedItems(kit.targets, cost(remainingQuotes).toInt(),
+                                remainingQuotes.mapValues { it.value.price }, {}, bankSupplies = true)
+                        }
+                    }
                     if (noted.isNotEmpty() && handler.banking.travelToBankOpen()) {
                         for ((id, _) in noted) {
                             val note = ItemDefinition.ALL.retrieve(id).notedId.orElse(-1)

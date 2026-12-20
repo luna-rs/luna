@@ -537,7 +537,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         obtainQuotedItems(plan.targets(), plan.remainingCoins.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             plan.maximumUnitPrices, {}, bankSupplies)
 
-    private suspend fun obtainQuotedItems(amounts: Map<Int, Int>, maximumCoins: Int,
+    internal suspend fun obtainQuotedItems(amounts: Map<Int, Int>, maximumCoins: Int,
                                           maximumUnitPrices: Map<Int, Long>, recordSpending: (Int) -> Unit,
                                           bankSupplies: Boolean, toolVisit: BotToolShops.Visit? = null): Set<Int> {
         require(maximumCoins >= 0)

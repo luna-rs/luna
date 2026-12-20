@@ -1559,10 +1559,6 @@ open class NpcCombatScript(bot: Bot,
         val rounds = selected.rangedAmmunition ?: return rangedStock(selectedWeapon) > 0
         val target = rangedRoundTarget(selectedWeapon)
         if (rangedStock(rounds) < target && (rounds == selectedWeapon || rangedStock(selectedWeapon) > 0)) {
-            val cash = BotCashBudget.optionalCoins(bot)
-            BotItemMarket.buyAvailable(bot, rounds, target, cash, allowTravel = false) {
-                !isPaused() && !isTerminated() && isActionSafe()
-            }
             if (rangedStock(rounds) < target && BotSupplySources.reachableQuote(bot, rounds, 1) != null) {
                 handler.shop.obtainWantedItems(mapOf(rounds to target))
             }
