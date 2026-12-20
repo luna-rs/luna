@@ -1,6 +1,6 @@
 package game.bot.scripts.skills
 
-import api.bot.Suspendable.waitFor
+import api.bot.inventory.ProductionExecution
 import api.bot.script.InventoryBotScript
 import engine.bot.speech.BotConversationPool.ConversationSpeech
 import api.bot.script.StationaryInventoryBotScript
@@ -15,9 +15,7 @@ import game.skill.crafting.gemCutting.CutGemActionItem
 import game.skill.crafting.gemCutting.Gem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.dialogue.MakeItemDialogue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Cuts one configured gem using a chisel and the normal player make-item dialogue.
@@ -136,13 +134,8 @@ class CutGemBotScript(
     /**
      * Uses the chisel on an uncut gem, waits for the single-recipe dialogue, and requests the carried batch.
      */
-    private suspend fun startProduction(): Boolean {
-        if (!handler.inventory.useItem(Gem.CHISEL).onItem(gem.uncut)) return false
-        if (!waitFor(3.seconds) { MakeItemDialogue::class in bot.overlays }) return false
-        val amount = materials.minOf { bot.inventory.computeAmountForId(it.id) / it.amount }
-        handler.widgets.clickMakeItem(0, amount)
-        return true
-    }
+    private suspend fun startProduction(): Boolean =
+        ProductionExecution.makeItem(bot, Gem.CHISEL, gem.uncut, materials)
 
     override suspend fun finish() {
         bot.actions.first(CutGemActionItem::class.java)?.interrupt()
