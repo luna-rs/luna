@@ -40,6 +40,7 @@ class StrangePlantRandomEvent(override val player: Player, override val npc: Npc
     override val awaitingResponse get() = phase == Phase.RIPE
 
     init {
+        npc.walking.isLocked = true
         npc.isWandering = false
         npc.navigator.cancel()
         npc.animation(Animation(348))
