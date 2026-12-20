@@ -1,6 +1,7 @@
 package api.bot.action
 
 import api.bot.action.trading.BotGearDemand
+import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.food.BotFood
 import api.bot.bank.BankFood
@@ -178,6 +179,12 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
         purposes.firstNotNullOfOrNull { selection.select(it, spellbook = spellbook) }?.let { return requirements(it) }
         if (purposes.singleOrNull() == BotGearPurpose.MAGIC) {
             quotedMagicSupplies(spellbook, PkSupplyAcquisition(bot, handler).purchaseQuotes())?.let { return it }
+        }
+        if (BotGearPurpose.RANGED in purposes) {
+            val risk = PkRiskBudget.assess(bot, PlayerDeathItems.losesItems(bot, Luna.settings().game().betaMode()))
+            affordableRangedOutfit(risk.maximumLoss, BotCashBudget.optionalCoins(bot))?.let { outfit ->
+                requirements(outfit)?.let { return it }
+            }
         }
         return purposes.mapNotNull {
             selection.select(it, desired = true, spellbook = spellbook, preferOwned = true,
@@ -599,6 +606,28 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
         val cash = BotGearDemand.equipmentAllowance(bot)
         if (cash <= 0) return false
         val risk = PkRiskBudget.assess(bot, PlayerDeathItems.losesItems(bot, Luna.settings().game().betaMode()))
+        if (BotGearPurpose.RANGED in purposes()) {
+            val current = selection.select(BotGearPurpose.RANGED)
+            val desired = affordableRangedOutfit(risk.maximumLoss, minOf(cash.toLong(), BotCashBudget.optionalCoins(bot)))
+            val weapon = desired?.gear?.get(Equipment.WEAPON)
+            if (desired != null && weapon != null) {
+                val ammo = desired.rangedAmmunition
+                val oldWeapon = current?.gear?.get(Equipment.WEAPON)
+                val oldDamage = oldWeapon?.let {
+                    BotCombatGearScore.weapon(bot, it, BotGearPurpose.RANGED, ammo = current?.rangedAmmunition)
+                } ?: 0
+                val newDamage = BotCombatGearScore.weapon(bot, weapon, BotGearPurpose.RANGED, ammo = ammo)
+                val required = linkedMapOf(weapon to if (weapon == ammo) PkLoadoutSelection.MIN_AMMUNITION else 1)
+                if (ammo != null) required[ammo] = PkLoadoutSelection.MIN_AMMUNITION
+                val minimum = required.map { (id, amount) -> Item(id, amount) }
+                val losesItems = PlayerDeathItems.losesItems(bot, Luna.settings().game().betaMode())
+                if (newDamage > oldDamage && required.any { (id, amount) -> selection.owned(id) < amount } &&
+                    PkRiskBudget.assessor(bot, losesItems, keepCountOverride = 0)(minimum, emptyList(), true).withinBudget && safe()) {
+                    PkSupplyAcquisition(bot, handler).obtain(required, safe)
+                    return true
+                }
+            }
+        }
         val usefulSlots = setOf(Equipment.WEAPON, Equipment.CHEST, Equipment.LEGS, Equipment.HEAD,
             Equipment.SHIELD, Equipment.AMULET)
         val targets = BotTradeIntentions.generatedEquipmentTargets(bot).mapNotNull { id ->
@@ -618,6 +647,15 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
             return true
         }
         return false
+    }
+
+    /**
+     * Compares the damage of complete PK weapon and ammunition baskets within the existing cash and risk allowance.
+     */
+    private fun affordableRangedOutfit(maximumLoss: BigInteger, coins: Long): CombatLoadout? {
+        val quote = PkSupplyAcquisition(bot, handler).purchaseQuotes()
+        return selection.select(BotGearPurpose.RANGED, desired = true, purchasePlanning = true,
+            maximumWeaponPrice = maximumLoss, purchaseCost = { required -> quote(required)?.takeIf { it <= coins } })
     }
 
     /**

@@ -52,6 +52,7 @@ import com.google.common.collect.SetMultimap
 import com.google.gson.JsonObject
 import engine.bot.coordinator.CombatCoordinator
 import engine.bot.coordinator.BotAimCombat
+import engine.bot.coordinator.RangedTrainingPlan
 import engine.bot.coordinator.skill.MagicScriptFactory
 import engine.bot.gear.BotGearLocator
 import engine.bot.gear.BotCombatGearScore
@@ -880,7 +881,14 @@ open class NpcCombatScript(bot: Bot,
         get() = purpose == BotGearPurpose.RANGED && (trainingGoal == -1 || trainingGoal == SKILL_RANGED) &&
             BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)
 
-    private val socialCamp: Boolean get() = !queenTrip && !chaosTrip && activeZone != null && activeZone !in DRAGON_ZONES
+    private val fullRangedVisit: Boolean
+        get() = purpose == BotGearPurpose.RANGED && bossTarget == null && encounterTask == null &&
+            slayerTask == null && !ownedCombatSuppliesOnly &&
+            (trainingGoal == null || trainingGoal == -1 || trainingGoal == SKILL_RANGED) &&
+            BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)
+
+    private val socialCamp: Boolean get() = !queenTrip && !chaosTrip &&
+        activeZone != null && activeZone !in DRAGON_ZONES
 
     internal val campBehavior = CombatCampBehavior(this) { canAttack(it) }
 
@@ -980,7 +988,10 @@ open class NpcCombatScript(bot: Bot,
             if (!handler.combat.switchSpellbook(spellbook)) return false
             if (slayerTask == null && !prepareMagicSupplies()) return failedMagicPreparation()
         }
-        if (purpose == BotGearPurpose.RANGED && boss == null && encounterTask == null && !ownedCombatSuppliesOnly &&
+        val preparedRanged = if (fullRangedVisit && !resumed)
+            RangedTrainingPlan.stocked(bot, duration) ?: return false else null
+        if (preparedRanged == null && purpose == BotGearPurpose.RANGED && boss == null &&
+            encounterTask == null && !ownedCombatSuppliesOnly &&
             CombatLoadout.find(bot, purpose, trainingSkill = trainingStyleSkill) == null) {
             BotAimCombat.rememberRangedShortage(bot, trainingGoal != null)
             val ammunition = BotAimCombat.obtainableRangedAmmo(bot, trainingStyleSkill)
@@ -996,7 +1007,7 @@ open class NpcCombatScript(bot: Bot,
             if (!stockBossSupplies(boss)) return false
             bossSuppliesPrepared = true
         }
-        loadout = (boss?.let { BossReadiness.loadout(bot, it, groupBoss, purpose) }
+        loadout = (preparedRanged ?: boss?.let { BossReadiness.loadout(bot, it, groupBoss, purpose) }
             ?: if (boss == null) {
                 if (purpose == BotGearPurpose.MAGIC && usesOrdinaryMagicPolicy()) loadout
                 else slayerLoadout(bot, purpose, encounterTask, spell, nativeMonsterRules, trainingStyleSkill)
@@ -1026,6 +1037,7 @@ open class NpcCombatScript(bot: Bot,
         }
         spell = loadout!!.spell?.spell
         if (resumed && !configureCombat()) bankToPrepare("combat isn't set up after resuming")
+        if (preparedRanged != null) RangedTrainingPlan.started(bot)
         return true
     }
 
@@ -1195,8 +1207,15 @@ open class NpcCombatScript(bot: Bot,
         BotTradeIntentions.recordSupplies(bot,
             selected.runes.map { (id, amount) -> Item(id, amount * 28) }, stockTarget = 1_000)
         val ammo = selected.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED } ?: return
-        val rounds = listOf(Item(ammo, 100))
-        BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = 1_000)
+        val target = selected.gear[Equipment.WEAPON]?.let(::rangedRoundTarget) ?: return
+        if (fullRangedVisit) {
+            val weapon = selected.gear[Equipment.WEAPON] ?: return
+            BotTrainingSupplies.rememberRangedSession(bot, if (weapon == ammo) mapOf(ammo to target)
+                else mapOf(weapon to 1, ammo to target))
+            return
+        }
+        val rounds = listOf(Item(ammo, target))
+        BotTradeIntentions.recordSupplies(bot, rounds, stockTarget = target * 2)
         if (trainingGoal != null) BotTrainingSupplies.remember(bot, SKILL_RANGED, rounds)
     }
 
@@ -1453,6 +1472,68 @@ open class NpcCombatScript(bot: Bot,
         if (darkCaveTrip && !GiantMoleTrip.ensureLight(bot)) return false
         return !shield || bot.equipment.weapon != null
     }
+
+    private fun rangedRoundTarget(weapon: Int): Int {
+        val styles = WeaponDefinition.ALL.get(weapon).orElse(null)?.typeDef?.styles.orEmpty()
+        val ticksPerShot = trainingStyles(styles).minOfOrNull { it.speed } ?: 4
+        if (fullRangedVisit) return RangedTrainingPlan.rounds(remainingDuration(), ticksPerShot).coerceAtLeast(1)
+        val tripTicks = (remainingDuration().inWholeMilliseconds / 600L).coerceIn(0L, 1_000L)
+        return (tripTicks / ticksPerShot.coerceAtLeast(1)).coerceIn(1L, 500L).toInt()
+    }
+
+    /** Stops early only after the current kit, banked replacements and a funded local refill have been checked. */
+    private suspend fun refreshRangedKit(): Boolean {
+        val current = loadout ?: return false
+        val weapon = current.gear[Equipment.WEAPON] ?: return false
+        val equippedBow = bot.equipment.weapon?.id ?: -1
+        val liveCrystal = AmmoDefinition.NO_AMMO_WEAPONS[weapon]?.type == AmmoType.CRYSTAL_ARROW &&
+            AmmoDefinition.NO_AMMO_WEAPONS[equippedBow]?.type == AmmoType.CRYSTAL_ARROW
+        if (liveCrystal && equippedBow != weapon) {
+            current.gear[Equipment.WEAPON] = equippedBow
+            return true
+        }
+        val selected = if (fullRangedVisit) RangedTrainingPlan.stocked(bot, remainingDuration()) ?: current
+            else CombatLoadout.find(bot, BotGearPurpose.RANGED, trainingSkill = trainingStyleSkill) ?: current
+        loadout = selected
+        val selectedWeapon = selected.gear[Equipment.WEAPON] ?: return false
+        val rounds = selected.rangedAmmunition ?: return rangedStock(selectedWeapon) > 0
+        val target = rangedRoundTarget(selectedWeapon)
+        if (rangedStock(rounds) < target && (rounds == selectedWeapon || rangedStock(selectedWeapon) > 0)) {
+            val cash = BotCashBudget.optionalCoins(bot)
+            BotItemMarket.buyAvailable(bot, rounds, target, cash, allowTravel = false) {
+                !isPaused() && !isTerminated() && isActionSafe()
+            }
+            if (rangedStock(rounds) < target && BotSupplySources.reachableQuote(bot, rounds, 1) != null) {
+                handler.shop.obtainWantedItems(mapOf(rounds to target))
+            }
+            if (rangedStock(rounds) >= (if (fullRangedVisit) target else 1) &&
+                (bot.bank.isOpen || handler.banking.travelToBankOpen())) {
+                handler.banking.clickBankingMode(noted = false)
+                return true
+            }
+        }
+        if (rangedStock(rounds) >= (if (fullRangedVisit) target else 1) &&
+            rangedStock(selectedWeapon) > 0 && bot.bank.isOpen) return true
+        if (fullRangedVisit) {
+            RangedTrainingPlan.plan(bot, CombatCoordinator.sessionDuration(bot))
+            bot.log("Ranged visit ended: insufficient supplies for its remaining duration.")
+            return false
+        }
+        val alternative = BotAimCombat.obtainableRangedAmmo(bot, trainingStyleSkill)
+            ?: CombatLoadout.missingAmmunition(bot, trainingStyleSkill)
+        if (alternative != null) {
+            handler.shop.obtainWantedItems(mapOf(alternative to 100))
+            val reloaded = CombatLoadout.find(bot, BotGearPurpose.RANGED, trainingSkill = trainingStyleSkill)
+            if (reloaded != null && (bot.bank.isOpen || handler.banking.travelToBankDepositAll())) {
+                loadout = reloaded
+                return true
+            }
+        }
+        bot.log("Ranged outing ended: no usable kit after checking bank stock and market supply.")
+        return false
+    }
+
+    private fun rangedStock(id: Int): Long = CombatLoadout.carried(bot, id).toLong() + bot.bank.computeAmountForId(id)
 
     override suspend fun onNewActiveZone(lastZone: SubZone?) {
         safespotCombat.release()

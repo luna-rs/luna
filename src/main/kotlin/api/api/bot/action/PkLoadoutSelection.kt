@@ -139,7 +139,8 @@ internal class PkLoadoutSelection(private val bot: Bot) {
             .let { ids -> if (preferCheapest) ids.sortedBy(::price) else ids }
             .sortedByDescending { if (preferOwned && (stock[it] ?: 0) >= MIN_AMMUNITION) 1 else 0 }.firstOrNull {
                 accessible(it) && (desired || (stock[it] ?: 0) >= if (carriedOnly) 1 else MIN_AMMUNITION) &&
-                    EquipmentDefinition.ALL.get(it).map { definition -> definition.meetsAllRequirements(bot) }.orElse(false)
+                    EquipmentDefinition.ALL.get(it).map { definition -> definition.meetsAllRequirements(bot) }.orElse(false) &&
+                    (purchaseCost == null || purchaseCost(mapOf(weapon to 1, it to MIN_AMMUNITION)) != null)
             }
         val candidates = WeaponDefinition.ALL.filter { definition ->
             val id = definition.id()

@@ -301,6 +301,13 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 aimSkill = skill)
 
         /**
+         * Samples the ordinary combat session duration for every combat discipline.
+         */
+        internal fun sessionDuration(bot: Bot): Duration =
+            if (bot.preferences.likesActivity(BotActivity.TRAINING_COMBAT) ||
+                bot.preferences.likesActivity(BotActivity.PROFIT_COMBAT)) rand(100, 350).minutes else rand(45, 120).minutes
+
+        /**
          * Keeps Salarin's Strike-only loadout separate from general combat camps and tactical spell upgrades.
          */
         internal fun salarinScript(bot: Bot, duration: Duration): SalarinBotScript? =
@@ -480,8 +487,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             bot.scriptStack.push(it)
             return
         }
-        val duration = if (bot.preferences.likesActivity(BotActivity.TRAINING_COMBAT) ||
-            bot.preferences.likesActivity(BotActivity.PROFIT_COMBAT)) rand(100, 350).minutes else rand(45, 120).minutes
+        val duration = sessionDuration(bot)
         SlayerScriptFactory.combatOuting(bot, duration, training)?.let {
             bot.scriptStack.push(it)
             return
@@ -541,9 +547,17 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 return
             }
         }
+        val plansRangedVisit = BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)
+        val rangedPlan = if (plansRangedVisit) RangedTrainingPlan.plan(bot, duration) else null
+        val rangedLoadout = rangedPlan?.loadout(bot)
+        val rangedErrand = rangedPlan?.takeIf { rangedLoadout == null }?.let { RangedTrainingPlan.acquisition(bot, it) }
         val ready = listOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC)
             .filter { !training || BotCombatActionHandler.trainingPurposeEligible(bot, it) }
             .mapNotNull { purpose ->
+                if (purpose == BotGearPurpose.RANGED && plansRangedVisit) {
+                    return@mapNotNull if (rangedLoadout != null || rangedErrand != null)
+                        purpose to (rangedLoadout ?: CombatLoadout(arrayOfNulls(14))) else null
+                }
                 val ancient = if (purpose == BotGearPurpose.MAGIC && rand(0.95)) ancientMagicLoadout(bot) else null
                 val loadout = ancient ?: CombatLoadout.find(bot, purpose)
                     ?: if (purpose == BotGearPurpose.RANGED) BotAimCombat.rangedPreparation(bot, training) else null
@@ -562,6 +576,9 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             RandomUtils.weightedRoll(weights)
         } else ready.randomOrNull()
         val (purpose, loadout) = selected ?: return
-        createScript(bot, training, purpose, loadout, duration)?.let { bot.scriptStack.push(it) }
+        if (purpose == BotGearPurpose.RANGED && rangedPlan != null) {
+            if (rangedErrand != null) bot.scriptStack.push(rangedErrand)
+            else createScript(bot, training, purpose, loadout, rangedPlan.duration)?.let { bot.scriptStack.push(it) }
+        } else createScript(bot, training, purpose, loadout, duration)?.let { bot.scriptStack.push(it) }
     }
 }

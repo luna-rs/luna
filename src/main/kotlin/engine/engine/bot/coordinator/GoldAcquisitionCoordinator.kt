@@ -28,7 +28,8 @@ import kotlin.time.Duration.Companion.minutes
 internal object GoldAcquisitionCoordinator {
 
     fun needsCoins(bot: Bot): Boolean =
-        BotGearDemand.needsFunding(bot) || BotStoreSales.isDesperate(bot)
+        BotGearDemand.needsFunding(bot) || RangedTrainingPlan.needsFunding(bot) ||
+            BotStoreSales.isDesperate(bot)
 
     /**
      * Liquidates profitable surplus throughout the ordinary profit outing, independently of the coin balance.
