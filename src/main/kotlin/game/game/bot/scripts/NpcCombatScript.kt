@@ -56,6 +56,7 @@ import engine.bot.coordinator.RangedTrainingPlan
 import engine.bot.coordinator.skill.MagicScriptFactory
 import engine.bot.gear.BotGearLocator
 import engine.bot.gear.BotCombatGearScore
+import engine.bot.gear.WeaponBotGear
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
@@ -1536,6 +1537,9 @@ open class NpcCombatScript(bot: Bot,
         val current = loadout ?: return false
         val weapon = current.gear[Equipment.WEAPON] ?: return false
         val equippedBow = bot.equipment.weapon?.id ?: -1
+        if (weapon in WeaponBotGear.KARILS_CROSSBOW.ids && equippedBow in WeaponBotGear.KARILS_CROSSBOW.ids) {
+            current.gear[Equipment.WEAPON] = equippedBow
+        }
         val liveCrystal = AmmoDefinition.NO_AMMO_WEAPONS[weapon]?.type == AmmoType.CRYSTAL_ARROW &&
             AmmoDefinition.NO_AMMO_WEAPONS[equippedBow]?.type == AmmoType.CRYSTAL_ARROW
         if (fullRangedVisit && rangedCrystalInUse && equippedBow == -1 &&
@@ -2518,6 +2522,11 @@ open class NpcCombatScript(bot: Bot,
         }
         // Existing melee callers retain their click behavior before initialization.
         val selected = loadout ?: return purpose == BotGearPurpose.MELEE && bot.equipment.weapon != null
+        val equippedWeapon = bot.equipment.weapon?.id
+        if (purpose == BotGearPurpose.RANGED && selected.gear[Equipment.WEAPON] in WeaponBotGear.KARILS_CROSSBOW.ids &&
+            equippedWeapon in WeaponBotGear.KARILS_CROSSBOW.ids) {
+            selected.gear[Equipment.WEAPON] = equippedWeapon
+        }
         val weapon = selected.gear[Equipment.WEAPON]
         if (weapon == null && (trainingStyleSkill == null || purpose != BotGearPurpose.MELEE)) {
             bot.combat.target = null

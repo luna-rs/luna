@@ -19,9 +19,12 @@ import engine.bot.gear.BotCombatGearScore
 import engine.bot.gear.BotEquipmentPreferences
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
+import engine.bot.gear.RangedEquipmentUpkeep
+import engine.bot.gear.WeaponBotGear
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.item.degradable.DegradableEquipmentHandler
 import game.item.degradable.DegradableEquipmentHandler.charges
+import game.item.degradable.combat.BarrowsRepair
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.EquipmentDefinition
 import io.luna.game.model.def.ItemDefinition
@@ -90,6 +93,11 @@ internal object RangedTrainingPlan {
                 it.def.value.meetsAllRequirements(bot)
         }.flatMap { gear ->
             val weapon = WeaponDefinition.ALL.get(gear.id).orElse(null) ?: return@flatMap emptySequence()
+            if (gear.id in WeaponBotGear.KARILS_CROSSBOW.ids && gear.id != 4734 &&
+                (bot.inventory.asSequence() + bot.equipment.asSequence() + bot.bank.asSequence())
+                    .filterNotNull().none { item -> item.id == gear.id &&
+                        BarrowsRepair.repairOf(item)?.let { !RangedEquipmentUpkeep.needsRepair(it.wear, duration) } == true })
+                return@flatMap emptySequence()
             val speed = BotCombatActionHandler.allowedStyles(bot, weapon.typeDef.styles)
                 .filter { SKILL_RANGED in it.exp && it.speed > 0 }.minOfOrNull { it.speed }
                 ?: return@flatMap emptySequence()

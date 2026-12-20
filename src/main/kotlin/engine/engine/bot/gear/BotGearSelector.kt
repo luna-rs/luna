@@ -57,6 +57,13 @@ object BotGearSelector {
                 map.put(index, BotGearItem(index, it, set.purposes, set.priority()))
             }
         }
+        // Worn Karil armour retains its native combat bonuses until it breaks. Keep each wearable stage
+        // eligible for existing slot selection without treating the broken forms as alternative outfits.
+        for (id in (4928..4931) + (4940..4943) + (4946..4949)) {
+            val definition = EquipmentDefinition.ALL.get(id).orElse(null) ?: continue
+            map.put(definition.index, BotGearItem(definition.index, id, BotGearSet.KARILS.purposes,
+                BotGearSet.KARILS.priority()))
+        }
         AmuletBotGear.entries.forEach { map.putAll(AMULET, it.items()) }
         BootsBotGear.entries.forEach { map.putAll(BOOTS, it.items()) }
         CapeBotGear.entries.forEach { map.putAll(CAPE, it.items()) }
