@@ -2178,6 +2178,17 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
+     * Unowned ammunition lying in the camp, which may be picked up between kills.
+     */
+    private fun firedRounds(item: GroundItem): Boolean =
+        purpose == BotGearPurpose.RANGED && item.rangedAmmoOwner == null && item.id == loadout?.rangedAmmunition &&
+            activeZone?.area?.contains(item.position) == true
+
+    private fun safeForRounds(): Boolean =
+        isActionSafe(ActionSafety.NON_COMBAT) && bot.combat.target?.isAlive != true && !tactics.needsFood() &&
+            WildernessDefence.attackingPlayer(bot) == null
+
+    /**
      * Lets resource-gathering combat sessions retain bones while ordinary combat keeps its prayer-training behavior.
      */
     protected open fun buryLootedBones(): Boolean = true
