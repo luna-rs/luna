@@ -1,6 +1,7 @@
 package game.bot.scripts.skills
 
 import api.bot.Suspendable.waitFor
+import api.bot.inventory.ProductionContinuation
 import api.bot.script.InventoryBotScript
 import engine.bot.speech.BotConversationPool.ConversationSpeech
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
@@ -60,28 +61,26 @@ class CutLogBotScript(
          *
          * @author lare96
          */
-        class CutLogData : InventoryScriptData() {
+        class CutLogData : InventoryScriptData(), ProductionContinuation.State {
             /** Log enum retained under the existing snapshot field name. */
             var log: Log = Log.NORMAL
             /** Player recipe index retained under the existing snapshot field name. */
             var index = 0
-            var produced = false
-            var continued = false
+            override var produced = false
+            override var continued = false
 
             override fun load(data: JsonObject) {
                 super.load(data)
                 log = Log.valueOf(data.get("log").asString)
                 index = data.get("index").asInt
-                produced = data.get("produced")?.asBoolean ?: false
-                continued = data.get("continued")?.asBoolean ?: false
+                ProductionContinuation.load(data, this)
             }
 
             override fun save(data: JsonObject) {
                 super.save(data)
                 data.addProperty("log", log.name)
                 data.addProperty("index", index)
-                data.addProperty("produced", produced)
-                data.addProperty("continued", continued)
+                ProductionContinuation.save(this, data)
             }
         }
     }
@@ -94,14 +93,12 @@ class CutLogBotScript(
     private val materials = listOf(Item(log.id))
     /** Tool reserved in bank batches and requested at the shared tool-stock target when missing. */
     private val requiredTools = setOf(KNIFE)
-    private var produced = false
-    private var continued = false
+    private val continuation = productionContinuation()
 
     /** Restores the existing log/index fields, saved zones, duration, and shared retry budgets. */
     constructor(bot: Bot, data: CutLogData) : this(bot, data.log, data.index, data.duration, data.zones) {
         restoreInventoryState(data)
-        produced = data.produced
-        continued = data.continued
+        continuation.restore(data)
     }
 
     /** Checks permanent level, one owned log, and a knife across inventory and bank. */
@@ -127,7 +124,7 @@ class CutLogBotScript(
     }
 
     override suspend fun beforeInventoryInit(): Boolean {
-        if (produced && FletchingProduction.owned(bot, log.id) < 1) {
+        if (continuation.produced && FletchingProduction.owned(bot, log.id) < 1) {
             queueContinuation()
             stop()
             return false
@@ -137,15 +134,13 @@ class CutLogBotScript(
 
     /**
      * Enqueues a single forward stage before stock exhaustion cancels this coroutine.
+     * Bows go on to stringing only if the bot's personality takes it up; a bot that passes still spends the attempt.
      */
     private fun queueContinuation() {
-        if (!allowsLegacyContinuation()) return
-        if (!produced || continued || isPaused() || isTerminated() || productionRetriesExhausted() || !isActionSafe()) return
-        val remaining = remainingDuration()
-        if (remaining <= Duration.ZERO) return
-        continued = true
-        if (bow != Bow.ARROW_SHAFT && !(rand(bot.personality.intelligence) || bot.personality.isDextrous)) return
-        FletchingProduction.afterCutting(bot, bow, remaining)?.let { bot.scriptStack.softPushHead(it) }
+        continuation.queue { remaining ->
+            if (bow != Bow.ARROW_SHAFT && !(rand(bot.personality.intelligence) || bot.personality.isDextrous)) null
+            else FletchingProduction.afterCutting(bot, bow, remaining)
+        }
     }
 
     override suspend fun onInventoryBankRequested(): Boolean = requestProductionBank(hasMaterials())
@@ -162,13 +157,8 @@ class CutLogBotScript(
 
     override suspend fun onExecuteInZone(): Boolean {
         if (!productionReady(hasMaterials(), levelEligible = bot.skill(SKILL_FLETCHING).level >= requiredLevel)) return true
-        val inputBefore = bot.inventory.computeAmountForId(log.id)
-        val outputBefore = bot.inventory.computeAmountForId(bow.unstrung)
-        try {
+        continuation.track(bot.inventory, log.id, bow.unstrung) {
             attemptProduction(log.id) { startProduction() }
-        } finally {
-            if (bot.inventory.computeAmountForId(log.id) < inputBefore ||
-                bot.inventory.computeAmountForId(bow.unstrung) > outputBefore) produced = true
         }
         return true
     }
@@ -188,8 +178,7 @@ class CutLogBotScript(
     override fun snapshot(): CutLogData = CutLogData().also {
         it.log = log
         it.index = index
-        it.produced = produced
-        it.continued = continued
+        continuation.capture(it)
         saveInventoryState(it)
     }
 }

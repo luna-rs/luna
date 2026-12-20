@@ -1,6 +1,7 @@
 package game.bot.scripts.skills
 
 import api.bot.Suspendable.waitFor
+import api.bot.inventory.ProductionContinuation
 import api.bot.script.InventoryBotScript
 import api.bot.script.StationaryInventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
@@ -59,24 +60,22 @@ class MakePotionBotScript(
          *
          * @author lare96
          */
-        class PotionData : InventoryScriptData() {
+        class PotionData : InventoryScriptData(), ProductionContinuation.State {
             /** [FinishedPotion] enum name used to reconstruct the configured recipe. */
             var recipe = ""
-            var produced = false
-            var continued = false
+            override var produced = false
+            override var continued = false
 
             override fun load(data: JsonObject) {
                 super.load(data)
                 recipe = data.get("recipe")?.asString ?: ""
-                produced = data.get("produced")?.asBoolean ?: false
-                continued = data.get("continued")?.asBoolean ?: false
+                ProductionContinuation.load(data, this)
             }
 
             override fun save(data: JsonObject) {
                 super.save(data)
                 data.addProperty("recipe", recipe)
-                data.addProperty("produced", produced)
-                data.addProperty("continued", continued)
+                ProductionContinuation.save(this, data)
             }
         }
     }
@@ -85,8 +84,7 @@ class MakePotionBotScript(
     val requiredLevel = potion.level
     /** One unfinished potion and one secondary ingredient, the minimum supplies for a single conversion. */
     private val materials = listOf(potion.unfItem, potion.secondaryItem)
-    private var produced = false
-    private var continued = false
+    private val continuation = productionContinuation()
 
     /**
      * Restores the recipe, session configuration, and retry budgets from saved state.
@@ -98,8 +96,7 @@ class MakePotionBotScript(
     constructor(bot: Bot, data: PotionData) :
         this(bot, FinishedPotion.valueOf(data.recipe), data.duration, data.zones) {
         restoreInventoryState(data)
-        produced = data.produced
-        continued = data.continued
+        continuation.restore(data)
     }
 
     /**
@@ -109,7 +106,7 @@ class MakePotionBotScript(
             bot.ownsProductionSupplies(listOf(potion.unfItem))
 
     override suspend fun beforeInventoryInit(): Boolean {
-        if (produced && HerbloreProduction.owned(bot, potion.unf) < 1) {
+        if (continuation.produced && HerbloreProduction.owned(bot, potion.unf) < 1) {
             queueContinuation()
             stop()
             return false
@@ -133,12 +130,7 @@ class MakePotionBotScript(
      * Continues verified production once, retaining the remaining budget and rejecting interrupted work.
      */
     private fun queueContinuation() {
-        if (!allowsLegacyContinuation()) return
-        if (!produced || continued || isPaused() || isTerminated() || productionRetriesExhausted() || !isActionSafe()) return
-        val remaining = remainingDuration()
-        if (remaining <= Duration.ZERO) return
-        continued = true
-        HerbloreProduction.afterFinished(bot, potion, remaining)?.let { bot.scriptStack.softPushHead(it) }
+        continuation.queue { remaining -> HerbloreProduction.afterFinished(bot, potion, remaining) }
     }
 
     override suspend fun onInventoryBankRequested(): Boolean = requestProductionBank(hasMaterials())
@@ -148,13 +140,8 @@ class MakePotionBotScript(
 
     override suspend fun onExecuteInZone(): Boolean {
         if (!productionReady(hasMaterials(), levelEligible = bot.skill(SKILL_HERBLORE).level >= requiredLevel)) return true
-        val inputBefore = bot.inventory.computeAmountForId(potion.unf)
-        val outputBefore = bot.inventory.computeAmountForId(potion.id)
-        try {
+        continuation.track(bot.inventory, potion.unf, potion.id) {
             attemptProduction(materials.first().id) { startProduction() }
-        } finally {
-            if (bot.inventory.computeAmountForId(potion.unf) < inputBefore ||
-                bot.inventory.computeAmountForId(potion.id) > outputBefore) produced = true
         }
         return true
     }
@@ -174,8 +161,7 @@ class MakePotionBotScript(
 
     override fun snapshot(): PotionData = PotionData().also {
         it.recipe = potion.name
-        it.produced = produced
-        it.continued = continued
+        continuation.capture(it)
         saveInventoryState(it)
     }
 }
