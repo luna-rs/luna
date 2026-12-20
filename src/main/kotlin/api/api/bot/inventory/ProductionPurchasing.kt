@@ -9,8 +9,8 @@ import io.luna.game.model.mob.bot.Bot
 /**
  * Plans how much of each startup production supply a bot should hold for one carried batch.
  *
- * Only the calculation lives here. [api.bot.script.InventoryBotScript] still buys the recipe minimum first, then asks
- * for these targets and tops up to them within the same startup deadline. Sessions that don't plan through
+ * Only the calculation lives here. [ProductionSupplies.obtain] buys the recipe minimum first, then asks for these
+ * targets and tops up to them within the same startup deadline. Sessions that don't plan through
  * `productionWithdraw` get no targets, so legacy withdrawal lists keep their exact quantities.
  *
  * @author TheLining

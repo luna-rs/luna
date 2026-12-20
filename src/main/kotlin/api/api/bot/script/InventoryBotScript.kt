@@ -3,6 +3,7 @@ package api.bot.script
 import api.bot.bank.BankFetch
 import api.bot.inventory.ProductionContinuation
 import api.bot.inventory.ProductionPurchasing
+import api.bot.inventory.ProductionSupplies
 import api.bot.bank.Supplies
 import api.bot.bank.TripKit
 import api.bot.bank.Supply
@@ -324,26 +325,14 @@ abstract class InventoryBotScript(
     }
 
     /**
-     * Secures every recipe minimum before optional batch purchases, preserving all basket items during banking.
-     * A single deadline covers both phases. Limited funds, shop stock or a top-up timeout never discard a usable
-     * partial batch; an absent recipe minimum still allows the activity's existing preparation callback.
+     * The startup acquisition's view of this script: the saved deadline, the pause state and action safety.
      */
-    private suspend fun obtainStartupSupplies(items: List<Item>, targets: (() -> Map<Int, Int>)? = null): Boolean {
-        val minimums = items.associate { it.id to it.amount }
-        fun stocked(required: Map<Int, Int>) = required.all { (id, amount) ->
-            bot.bank.computeAmountForId(id).toLong() + bot.inventory.computeAmountForId(id) >= amount
-        }
-        if (startupSupplyDeadline == 0L) startupSupplyDeadline = System.currentTimeMillis() + SUPPLY_TRIP_TIMEOUT.inWholeMilliseconds
-        if (!stocked(minimums) && awaitActionSafety()) {
-            handler.shop.obtainWantedItems(minimums, startupSupplyDeadline)
-        }
-        val purchases = if (stocked(minimums)) targets?.invoke() else null
-        if (!isPaused() && purchases != null && !stocked(purchases) && awaitActionSafety()) {
-            val remaining = startupSupplyDeadline - System.currentTimeMillis()
-            if (remaining > 0L) withTimeoutOrNull(remaining) { handler.shop.obtainWantedItems(purchases) }
-        }
-        if (stocked(minimums) && !isPaused()) startupSupplyDeadline = 0L
-        return stocked(minimums)
+    private val startupSupplySession = object : ProductionSupplies.Session {
+        override var deadline: Long
+            get() = startupSupplyDeadline
+            set(value) { startupSupplyDeadline = value }
+        override fun isPaused() = this@InventoryBotScript.isPaused()
+        override suspend fun awaitActionSafety() = this@InventoryBotScript.awaitActionSafety()
     }
 
     /**
@@ -487,12 +476,11 @@ abstract class InventoryBotScript(
             return false
         }
         val startup = startupSupplies
-        val supplied = if (ownedSuppliesOnly || startup?.allowAcquisition == false) {
-            (startup?.items ?: withdraw).all { bot.bank.computeAmountForId(it.id).toLong() +
-                    bot.inventory.computeAmountForId(it.id) >= it.amount }
-        } else if (planned != null) (startup?.items ?: withdraw).all {
-            bot.bank.computeAmountForId(it.id).toLong() + bot.inventory.computeAmountForId(it.id) >= it.amount
-        } else obtainStartupSupplies(startup?.items ?: withdraw,
+        val required = startup?.items ?: withdraw
+        // A plan gets its supplies in preparePlannedSupplies, so here it only checks what that left.
+        val supplied = if (ownedSuppliesOnly || startup?.allowAcquisition == false || planned != null)
+            ProductionSupplies.hasMinimums(bot, required)
+        else ProductionSupplies.obtain(bot, required, startupSupplySession,
             startup?.let { plan -> { ProductionPurchasing.targets(bot, plan.items, plan.tools) } })
         if (isPaused()) return false
         if (!supplied) {
