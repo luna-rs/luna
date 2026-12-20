@@ -20,6 +20,7 @@ import io.luna.game.model.def.CombatSpellDefinition
 import io.luna.util.parser.impl.*
 import io.luna.game.model.mob.attr.AttributeMap
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.memory.BotMemory
 import org.mockito.Mockito.*
 import kotlinx.coroutines.Job
 
@@ -54,6 +55,8 @@ object InventoryProductionFixtures {
         val fixtureWorld = world
         val bot = mock(Bot::class.java, RETURNS_DEEP_STUBS)
         `when`(bot.attributes()).thenReturn(AttributeMap())
+        // Market quotes must use actual personal price memory, even when the other memory parts are mocked.
+        `when`(bot.memory.market).thenReturn(BotMemory(bot).market)
         `when`(bot.preferences.pk).thenReturn(null)
         `when`(bot.world).thenReturn(fixtureWorld)
         `when`(bot.health).thenReturn(99)
