@@ -33,6 +33,7 @@ public enum PersistentVarp {
     TEMPLE_OF_IKOV(26),
     IKOV_ARROW_CHEST(28),
     COOKS_ASSISTANT(29),
+    MONKS_FRIEND(30),
     DORICS_QUEST(31),
     ERNEST_THE_CHICKEN(32),
     ERNEST_LEVERS(33),
