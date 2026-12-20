@@ -1,6 +1,6 @@
 package game.bot.scripts
 
-import api.bot.Suspendable.waitFor
+import api.bot.inventory.ProductionExecution
 import api.bot.script.InventoryBotScript
 import api.bot.script.StationaryInventoryBotScript
 import api.bot.script.ProductionRecipe
@@ -19,10 +19,8 @@ import engine.bot.coordinator.GoldAcquisitionCoordinator
 import engine.bot.coordinator.skill.BotProductionPlanner
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.dialogue.MakeItemDialogue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Assembles crystal keys from owned tooth and loop halves using the normal item-on-item interaction.
@@ -124,13 +122,8 @@ class MakeCrystalKeyBotScript(
     }
 
     /** Uses the tooth half on the loop half, waits for its dialogue, and requests the carried balanced batch. */
-    private suspend fun startProduction(): Boolean {
-        if (!handler.inventory.useItem(TOOTH_HALF).onItem(LOOP_HALF)) return false
-        if (!waitFor(3.seconds) { MakeItemDialogue::class in bot.overlays }) return false
-        val amount = materials.minOf { bot.inventory.computeAmountForId(it.id) / it.amount }
-        handler.widgets.clickMakeItem(0, amount)
-        return true
-    }
+    private suspend fun startProduction(): Boolean =
+        ProductionExecution.makeItem(bot, TOOTH_HALF, LOOP_HALF, materials)
 
     override suspend fun finish() {
         bot.actions.first(MakeCrystalKeyActionItem::class.java)?.interrupt()

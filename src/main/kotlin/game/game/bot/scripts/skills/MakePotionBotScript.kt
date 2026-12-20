@@ -1,7 +1,7 @@
 package game.bot.scripts.skills
 
-import api.bot.Suspendable.waitFor
 import api.bot.inventory.ProductionContinuation
+import api.bot.inventory.ProductionExecution
 import api.bot.script.InventoryBotScript
 import api.bot.script.StationaryInventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
@@ -15,9 +15,7 @@ import game.skill.herblore.makePotion.MakePotionActionItem
 import game.skill.herblore.makePotion.FinishedPotion
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.dialogue.MakeItemDialogue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Mixes one finished-potion recipe from owned unfinished potions and secondary ingredients.
@@ -147,13 +145,8 @@ class MakePotionBotScript(
     }
 
     /** Uses the unfinished potion on its secondary ingredient, waits for the single-recipe dialogue, and requests the batch. */
-    private suspend fun startProduction(): Boolean {
-        if (!handler.inventory.useItem(potion.unf).onItem(potion.secondary)) return false
-        if (!waitFor(3.seconds) { MakeItemDialogue::class in bot.overlays }) return false
-        val amount = materials.minOf { bot.inventory.computeAmountForId(it.id) / it.amount }
-        handler.widgets.clickMakeItem(0, amount)
-        return true
-    }
+    private suspend fun startProduction(): Boolean =
+        ProductionExecution.makeItem(bot, potion.unf, potion.secondary, materials)
 
     override suspend fun finish() {
         bot.actions.first(MakePotionActionItem::class.java)?.takeIf { it.potion == potion }?.interrupt()

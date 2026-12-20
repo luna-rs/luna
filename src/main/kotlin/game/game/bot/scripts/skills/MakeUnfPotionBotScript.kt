@@ -1,7 +1,7 @@
 package game.bot.scripts.skills
 
-import api.bot.Suspendable.waitFor
 import api.bot.inventory.ProductionContinuation
+import api.bot.inventory.ProductionExecution
 import api.bot.script.InventoryBotScript
 import api.bot.script.ProductionPlan
 import api.bot.script.StationaryInventoryBotScript
@@ -16,9 +16,7 @@ import game.skill.herblore.makeUnfPotion.MakeUnfActionItem
 import game.skill.herblore.makeUnfPotion.UnfPotion
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.dialogue.MakeItemDialogue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Combines one configured identified herb with vials of water through the normal make-item dialogue.
@@ -180,13 +178,8 @@ class MakeUnfPotionBotScript(
     }
 
     /** Uses a water vial on the identified herb, waits for the single-recipe dialogue, and requests the batch. */
-    private suspend fun startProduction(): Boolean {
-        if (!handler.inventory.useItem(UnfPotion.VIAL_OF_WATER).onItem(potion.herb)) return false
-        if (!waitFor(3.seconds) { MakeItemDialogue::class in bot.overlays }) return false
-        val amount = materials.minOf { bot.inventory.computeAmountForId(it.id) / it.amount }
-        handler.widgets.clickMakeItem(0, amount)
-        return true
-    }
+    private suspend fun startProduction(): Boolean =
+        ProductionExecution.makeItem(bot, UnfPotion.VIAL_OF_WATER, potion.herb, materials)
 
     override suspend fun finish() {
         bot.actions.first(MakeUnfActionItem::class.java)?.interrupt()

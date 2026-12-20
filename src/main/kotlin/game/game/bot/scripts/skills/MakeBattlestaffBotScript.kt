@@ -1,6 +1,6 @@
 package game.bot.scripts.skills
 
-import api.bot.Suspendable.waitFor
+import api.bot.inventory.ProductionExecution
 import api.bot.script.InventoryBotScript
 import api.bot.script.StationaryInventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
@@ -14,9 +14,7 @@ import game.skill.crafting.battlestaffCrafting.Battlestaff
 import game.skill.crafting.battlestaffCrafting.MakeBattlestaffActionItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.dialogue.MakeItemDialogue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Assembles one configured elemental battlestaff from owned battlestaves and matching charged orbs.
@@ -116,13 +114,8 @@ class MakeBattlestaffBotScript(
     }
 
     /** Uses a battlestaff on its charged orb, waits for the dialogue, and requests the carried balanced batch. */
-    private suspend fun startProduction(): Boolean {
-        if (!handler.inventory.useItem(Battlestaff.BATTLESTAFF).onItem(battlestaff.orb)) return false
-        if (!waitFor(3.seconds) { MakeItemDialogue::class in bot.overlays }) return false
-        val amount = materials.minOf { bot.inventory.computeAmountForId(it.id) / it.amount }
-        handler.widgets.clickMakeItem(0, amount)
-        return true
-    }
+    private suspend fun startProduction(): Boolean =
+        ProductionExecution.makeItem(bot, Battlestaff.BATTLESTAFF, battlestaff.orb, materials)
 
     override suspend fun finish() {
         bot.actions.first(MakeBattlestaffActionItem::class.java)?.interrupt()
