@@ -31,7 +31,7 @@ object1(MageTrainingArena.EXIT_TELEPORT) { if (plr.arenaRoom != null) MageTraini
 // The guardians.
 npc1(MageTrainingArena.ENTRANCE_GUARDIAN) { ArenaDialogues.entranceGuardian(plr) }
 npc1(MageTrainingArena.REWARDS_GUARDIAN) { ArenaDialogues.rewardsGuardian(plr) }
-npc2(MageTrainingArena.REWARDS_GUARDIAN) {
+npc4(MageTrainingArena.REWARDS_GUARDIAN) {
     if (plr.arenaRoom == null) {
         if (MageTrainingArena.run { plr.mtaStarted }) RewardsShop.open(plr) else ArenaDialogues.rewardsGuardian(plr)
     }
