@@ -718,13 +718,26 @@ object BotProductionPlanner {
             val exits = if (merchantOutput == null) recipe.products.keys.mapNotNull { id ->
                 recoverable[id]?.takeUnless { personalOutput(bot, id) }?.let { id to it }
             }.toMap() else mapOf(merchantOutput to merchantPrice)
-            val quote = ProductionEconomics.quote(recipe, training, requested, remainingXp,
+            val quoted = ProductionEconomics.quote(recipe, training, requested, remainingXp,
                 stock, if (barPurchase != null) barBudget else budget, inputPrices, exits,
                 usePrices, allowLoss = production || training && skill in setOf(SKILL_SMITHING, SKILL_HERBLORE) &&
                     recipe.materials.all { (id, amount) -> owned(bot, id) >= amount.toLong() * requested } &&
                     recipe.tools.all { owned(bot, it) > 0L } && recipe.coinCost == 0L,
                 operationLimit = operationLimit,
-                rejected = { lastRejection = it }) ?: return@mapNotNull null
+                rejected = { lastRejection = it })
+            // A costly full order must not prevent Smithing training with the materials already in the bank.
+            // Keep the existing loss allowance for entirely owned training batches and buy nothing for this fallback.
+            val quote = quoted ?: if (training && skill == SKILL_SMITHING && lastRejection == Reason.UNECONOMIC &&
+                recipe.coinCost == 0L && recipe.tools.all { owned(bot, it) > 0L }) {
+                val ownedStock = ids.associateWith { owned(bot, it) }
+                val ownedOperations = recipe.materials.entries.fold(requested) { limit, (id, amount) ->
+                    minOf(limit.toLong(), ownedStock.getValue(id) / amount).toInt()
+                }
+                if (ownedOperations < 1) return@mapNotNull null
+                ProductionEconomics.quote(recipe, true, ownedOperations, remainingXp, ownedStock, 0L,
+                    inputPrices, exits, usePrices, allowLoss = true, operationLimit = operationLimit,
+                    rejected = { lastRejection = it }) ?: return@mapNotNull null
+            } else return@mapNotNull null
             if (aimStock == AimStock.ACQUIRE && recipe.tools.all { unnoted(it) > 0L } &&
                 recipe.materials.all { (id, quantity) -> unnoted(id) >= quantity.toLong() * quote.operations })
                 return@mapNotNull null
