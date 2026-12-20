@@ -115,7 +115,7 @@ open class DragonFireCombatAttack(
 
     override fun attack() {
         if (victim is Player) {
-            victim.overlays.closeWindows()
+            victim.overlays.closeWindows(false)
             victim.playSound(if (distantElvargFire) Sound.FIRE_WAVE_ALL else Sound.DRAGONBREATH, 1)
             message?.let { victim.sendMessage(it) }
             if (elvarg) {
