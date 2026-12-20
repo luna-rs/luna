@@ -144,6 +144,10 @@ abstract class InventoryBotScript(
                     ?.entrySet()?.associate { it.key.toInt() to it.value.asInt } ?: emptyMap()
                 require(productionBatch.all { (id, amount) -> id >= 0 && amount >= 0 &&
                     productionPlan?.let { id in it.recipe.materials || id in it.recipe.products } == true })
+                // A missing count would credit items the bot already owned, so only a complete batch is kept.
+                val stage = productionPlan?.recipe
+                if (stage != null && productionBatch.keys != stage.materials.keys + stage.products.keys)
+                    productionBatch = emptyMap()
             }
             override fun save(data: JsonObject) {
                 super.save(data)
@@ -718,7 +722,9 @@ abstract class InventoryBotScript(
     protected open fun onPlannedAcquisition(plan: ProductionPlan) {}
 
     private suspend fun preparePlannedSupplies(plan: ProductionPlan): Boolean {
-        if (plan.training && plannedGoalAvailable()) {
+        if (plan.training) {
+            // A finished stage hands the plan on and stops this script. A second check would see the next stage.
+            if (!plannedGoalAvailable()) return false
             val recipe = ProductionChainEconomics.aggregate(plan.stages)
             if (recipe != null) BotTrainingSupplies.remember(bot, plan.goalSkill,
                 recipe.materials.map { (id, amount) -> Item(id, amount) }, recipe.tools)
