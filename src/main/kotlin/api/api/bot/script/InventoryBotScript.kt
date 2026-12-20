@@ -1,6 +1,7 @@
 package api.bot.script
 
 import api.bot.bank.BankFetch
+import api.bot.inventory.ProductionContinuation
 import api.bot.bank.Supplies
 import api.bot.bank.TripKit
 import api.bot.bank.Supply
@@ -964,6 +965,19 @@ abstract class InventoryBotScript(
      * @return Whether this script can queue independent follow-up work outside its production plan.
      */
     protected fun allowsLegacyContinuation(): Boolean = !BotAim.ownsStep(bot, this)
+
+    /**
+     * A [ProductionContinuation] that reads this session's BotAim ownership, pause, retry, safety and duration state.
+     */
+    protected fun productionContinuation(): ProductionContinuation =
+        ProductionContinuation(bot, object : ProductionContinuation.Session {
+            override fun allowsIndependentContinuation() = allowsLegacyContinuation()
+            override fun isPaused() = this@InventoryBotScript.isPaused()
+            override fun isTerminated() = this@InventoryBotScript.isTerminated()
+            override fun productionRetriesExhausted() = this@InventoryBotScript.productionRetriesExhausted()
+            override fun isActionSafe() = this@InventoryBotScript.isActionSafe()
+            override fun remainingDuration() = this@InventoryBotScript.remainingDuration()
+        })
 
     /**
      * Queues one native prerequisite using owned supplies when bounded shopping cannot complete this same goal.
