@@ -71,6 +71,7 @@ object BotEquipmentPreferences {
         }.flatMap { it.ids() }
         ((costumeSets + costumeGroups + CapeBotGear.REGULAR.ids + CapeBotGear.FREMENNIK_CLOAK.ids).toSet() -
             ordinaryItems - starterCombatItems - functionalWeapons - RingBotGear.entries.flatMap { it.ids() }.toSet() -
+            BotGearSet.SPINED.equipment -
             setOf(552, 4250, 4021, 6208, 6707) - AmuletBotGear.GAMES.ids) + blackAndWhite
     }
     private val families: Map<String, Set<Int>> = run {

@@ -61,6 +61,13 @@ enum class HeadBotGear(private val priority: Int,
         BotGearPurpose.PKING
     ),
 
+    ARCHER_HELM(
+        0,
+        setOf(3749),
+        BotGearPurpose.RANGED,
+        BotGearPurpose.PKING
+    ),
+
     CAVALIER(
         0,
         setOf(

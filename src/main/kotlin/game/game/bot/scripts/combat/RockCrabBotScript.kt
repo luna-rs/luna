@@ -95,6 +95,8 @@ class RockCrabBotScript(bot: Bot,
                                                       data.slayerMaster, data.zones.filter { it in CAMPS }.toMutableList(),
                                                       data.magicOnly) {
         plannedRangedRounds = data.plannedRangedRounds
+        rangedCrystalInUse = data.rangedCrystalInUse
+        rangedCrystalExhausted = data.rangedCrystalExhausted
     }
 
     /**

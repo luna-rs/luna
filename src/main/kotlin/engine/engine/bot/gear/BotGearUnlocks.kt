@@ -1,6 +1,7 @@
 package engine.bot.gear
 
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.content.quests.QuestGates
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
@@ -47,7 +48,8 @@ class BotGearUnlocks internal constructor(gear: Collection<BotGearItem>) {
             } || requirements.any { requirement -> requirement.id == Skill.ATTACK || requirement.id == Skill.STRENGTH }
         }
 
-        fun equippable(bot: Bot): Boolean = requirements.all { bot.skill(it.id).staticLevel >= it.level }
+        fun equippable(bot: Bot): Boolean = requirements.all { bot.skill(it.id).staticLevel >= it.level } &&
+            QuestGates.canEquip(bot, gear.id, false)
     }
 
     private val byId = gear.associate { it.id to Candidate(it) }

@@ -50,7 +50,9 @@
       857, // Yew shortbow
       855, // Yew longbow
       861, // Magic shortbow
-      859 // Magic longbow
+      859, // Magic longbow
+      4236, // Oak longbow
+      6724 // Seercull
     ],
     "ammo": [
       882, // Bronze arrow
@@ -89,7 +91,9 @@
       857, // Yew shortbow
       855, // Yew longbow
       861, // Magic shortbow
-      859 // Magic longbow
+      859, // Magic longbow
+      4236, // Oak longbow
+      6724 // Seercull
     ],
     "ammo": [
       884, // Iron arrow
@@ -147,7 +151,9 @@
       857, // Yew shortbow
       855, // Yew longbow
       861, // Magic shortbow
-      859 // Magic longbow
+      859, // Magic longbow
+      4236, // Oak longbow
+      6724 // Seercull
     ],
     "ammo": [
       886, // Steel arrow
@@ -182,7 +188,8 @@
       857, // Yew shortbow
       855, // Yew longbow
       861, // Magic shortbow
-      859 // Magic longbow
+      859, // Magic longbow
+      6724 // Seercull
     ],
     "ammo": [
       888, // Mithril arrow
@@ -215,7 +222,8 @@
       857, // Yew shortbow
       855, // Yew longbow
       861, // Magic shortbow
-      859 // Magic longbow
+      859, // Magic longbow
+      6724 // Seercull
     ],
     "ammo": [
       890, // Adamant arrow
@@ -246,7 +254,8 @@
       857, // Yew shortbow
       855, // Yew longbow
       861, // Magic shortbow
-      859 // Magic longbow
+      859, // Magic longbow
+      6724 // Seercull
     ],
     "ammo": [
       892, // Rune arrow

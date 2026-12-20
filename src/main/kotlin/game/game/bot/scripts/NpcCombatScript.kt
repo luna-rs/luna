@@ -206,6 +206,8 @@ open class NpcCombatScript(bot: Bot,
     private var recoveringBossAmmo = false
     private val failedAmmoPickups = HashMap<GroundItem, Long>()
     protected var plannedRangedRounds = 0
+    protected var rangedCrystalInUse = false
+    protected var rangedCrystalExhausted = false
 
     /**
      * The candidates remaining after removing camps whose required travel tools the bot doesn't own.
@@ -680,6 +682,8 @@ open class NpcCombatScript(bot: Bot,
             var monsterRequirement: SlayerTaskType? = null
             var exactSlayerCamp = false
             var plannedRangedRounds = 0
+            var rangedCrystalInUse = false
+            var rangedCrystalExhausted = false
 
             override fun load(data: JsonObject) {
                 super.load(data)
@@ -692,6 +696,8 @@ open class NpcCombatScript(bot: Bot,
                 groupBoss = data.get("groupBoss")?.asBoolean ?: false
                 exactSlayerCamp = data.get("exactSlayerCamp")?.asBoolean ?: false
                 plannedRangedRounds = data.get("plannedRangedRounds")?.asInt?.coerceAtLeast(0) ?: 0
+                rangedCrystalInUse = data.get("rangedCrystalInUse")?.asBoolean ?: false
+                rangedCrystalExhausted = data.get("rangedCrystalExhausted")?.asBoolean ?: false
                 val builder = ImmutableSetMultimap.builder<SubZone, String>()
                 val savedNames = data.get("names")?.takeUnless { it.isJsonNull }?.asJsonObject
                 savedNames?.entrySet()?.forEach { (zoneName, npcs) ->
@@ -719,6 +725,8 @@ open class NpcCombatScript(bot: Bot,
                 if (groupBoss) data.addProperty("groupBoss", true)
                 if (exactSlayerCamp) data.addProperty("exactSlayerCamp", true)
                 if (plannedRangedRounds > 0) data.addProperty("plannedRangedRounds", plannedRangedRounds)
+                if (rangedCrystalInUse) data.addProperty("rangedCrystalInUse", true)
+                if (rangedCrystalExhausted) data.addProperty("rangedCrystalExhausted", true)
                 val savedNames = JsonObject()
                 names.asMap().forEach { (zone, npcs) ->
                     savedNames.add(zone.name, GsonUtils.toJsonTree(npcs))
@@ -760,6 +768,8 @@ open class NpcCombatScript(bot: Bot,
                                                             (data as? NpcCombatData)?.groupBoss ?: false,
                                                             (data as? NpcCombatData)?.exactSlayerCamp ?: false) {
         plannedRangedRounds = (data as? NpcCombatData)?.plannedRangedRounds ?: 0
+        rangedCrystalInUse = (data as? NpcCombatData)?.rangedCrystalInUse ?: false
+        rangedCrystalExhausted = (data as? NpcCombatData)?.rangedCrystalExhausted ?: false
     }
 
     /**
@@ -1000,8 +1010,15 @@ open class NpcCombatScript(bot: Bot,
             if (!handler.combat.switchSpellbook(spellbook)) return false
             if (slayerTask == null && !prepareMagicSupplies()) return failedMagicPreparation()
         }
-        val preparedRanged = if (fullRangedVisit && !resumed)
-            RangedTrainingPlan.stocked(bot, duration) ?: return false else null
+        val wornCrystal = bot.equipment.weapon?.id?.takeIf {
+            AmmoDefinition.NO_AMMO_WEAPONS[it]?.type == AmmoType.CRYSTAL_ARROW
+        }
+        val preparedRanged = if (fullRangedVisit && resumed && rangedCrystalInUse && !rangedCrystalExhausted &&
+            wornCrystal != null)
+            CombatLoadout.find(bot, purpose, trainingSkill = trainingStyleSkill, allowedWeapons = setOf(wornCrystal))
+                ?: return false
+        else if (fullRangedVisit && (!resumed || rangedCrystalExhausted))
+            RangedTrainingPlan.stocked(bot, duration, allowCrystal = !rangedCrystalExhausted) ?: return false else null
         if (preparedRanged == null && purpose == BotGearPurpose.RANGED && boss == null &&
             encounterTask == null && !ownedCombatSuppliesOnly &&
             CombatLoadout.find(bot, purpose, trainingSkill = trainingStyleSkill) == null) {
@@ -1223,6 +1240,7 @@ open class NpcCombatScript(bot: Bot,
             selected.runes.map { (id, amount) -> Item(id, amount * 28) }, stockTarget = 1_000)
         val ammo = selected.rangedAmmunition?.takeIf { purpose == BotGearPurpose.RANGED } ?: return
         val target = selected.gear[Equipment.WEAPON]?.let(::rangedRoundTarget) ?: return
+        if (plannedRangedRounds == 0) plannedRangedRounds = target
         if (fullRangedVisit) {
             val weapon = selected.gear[Equipment.WEAPON] ?: return
             BotTrainingSupplies.rememberRangedSession(bot, if (weapon == ammo) mapOf(ammo to target)
@@ -1503,12 +1521,18 @@ open class NpcCombatScript(bot: Bot,
         val equippedBow = bot.equipment.weapon?.id ?: -1
         val liveCrystal = AmmoDefinition.NO_AMMO_WEAPONS[weapon]?.type == AmmoType.CRYSTAL_ARROW &&
             AmmoDefinition.NO_AMMO_WEAPONS[equippedBow]?.type == AmmoType.CRYSTAL_ARROW
-        if (liveCrystal && equippedBow != weapon) {
+        if (fullRangedVisit && rangedCrystalInUse && equippedBow == -1 &&
+            AmmoDefinition.NO_AMMO_WEAPONS[weapon]?.type == AmmoType.CRYSTAL_ARROW) rangedCrystalExhausted = true
+        if (liveCrystal) {
             current.gear[Equipment.WEAPON] = equippedBow
             return true
         }
-        val selected = if (fullRangedVisit) RangedTrainingPlan.stocked(bot, remainingDuration()) ?: current
-            else CombatLoadout.find(bot, BotGearPurpose.RANGED, trainingSkill = trainingStyleSkill) ?: current
+        val selected = if (fullRangedVisit) {
+            val stocked = RangedTrainingPlan.stocked(bot, remainingDuration(), allowCrystal = !rangedCrystalExhausted)
+            if (stocked == null && rangedCrystalExhausted &&
+                AmmoDefinition.NO_AMMO_WEAPONS[weapon]?.type == AmmoType.CRYSTAL_ARROW) return false
+            stocked ?: current
+        } else CombatLoadout.find(bot, BotGearPurpose.RANGED, trainingSkill = trainingStyleSkill) ?: current
         loadout = selected
         val selectedWeapon = selected.gear[Equipment.WEAPON] ?: return false
         val rounds = selected.rangedAmmunition ?: return rangedStock(selectedWeapon) > 0
@@ -1927,6 +1951,9 @@ open class NpcCombatScript(bot: Bot,
         data.monsterRequirement = monsterRequirement
         data.exactSlayerCamp = exactSlayerCamp
         data.plannedRangedRounds = plannedRangedRounds
+        data.rangedCrystalInUse = rangedCrystalInUse
+        data.rangedCrystalExhausted = rangedCrystalExhausted || rangedCrystalInUse && bot.equipment.weapon == null &&
+            AmmoDefinition.NO_AMMO_WEAPONS[loadout?.gear?.get(Equipment.WEAPON) ?: -1]?.type == AmmoType.CRYSTAL_ARROW
         return data
     }
 
@@ -2473,6 +2500,11 @@ open class NpcCombatScript(bot: Bot,
             bankToPrepare("the weapon and shield come off for an unarmed style")
             bot.combat.target = null
             return false
+        }
+        if (fullRangedVisit && AmmoDefinition.NO_AMMO_WEAPONS[weapon ?: -1]?.type == AmmoType.CRYSTAL_ARROW) {
+            if (AmmoDefinition.NO_AMMO_WEAPONS[bot.equipment.weapon?.id ?: -1]?.type == AmmoType.CRYSTAL_ARROW)
+                rangedCrystalInUse = true
+            else if (rangedCrystalInUse && bot.equipment.weapon == null) rangedCrystalExhausted = true
         }
         if (weapon != null && bot.equipment.weapon?.id != weapon &&
             !(purpose == BotGearPurpose.RANGED &&

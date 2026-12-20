@@ -49,10 +49,14 @@ internal object RangedTrainingPlan {
      *
      * @author lare96
      */
-    data class Kit(val weapon: Int, val ammunition: Int?, val duration: Duration, val rounds: Int) {
-        val targets: Map<Int, Int> get() = if (ammunition == weapon) mapOf(weapon to rounds)
-            else if (ammunition == null) mapOf(weapon to 1)
-            else mapOf(weapon to 1, ammunition to rounds)
+    data class Kit(val weapon: Int, val ammunition: Int?, val duration: Duration, val rounds: Int,
+                   val backup: Kit? = null) {
+        val targets: Map<Int, Int> get() {
+            val primary = if (ammunition == weapon) mapOf(weapon to rounds)
+                else if (ammunition == null) mapOf(weapon to 1)
+                else mapOf(weapon to 1, ammunition to rounds)
+            return primary + backup?.targets.orEmpty()
+        }
 
         fun loadout(bot: Bot): CombatLoadout? {
             if (targets.any { (id, amount) -> bot.itemTracker.count(id) < amount }) return null
@@ -79,7 +83,8 @@ internal object RangedTrainingPlan {
     internal fun recoverRounds(carried: Int, planned: Int, nearby: Boolean): Boolean =
         nearby || planned > 0 && carried.toLong() * 4L < planned
 
-    private fun candidates(bot: Bot, duration: Duration, weaponId: Int? = null): Sequence<Kit> =
+    private fun candidates(bot: Bot, duration: Duration, weaponId: Int? = null,
+                           allowCrystal: Boolean = true): Sequence<Kit> =
         BotGearSelector.ALL_GEAR.value[Equipment.WEAPON].asSequence().filter {
             (weaponId == null || it.id == weaponId) && BotEquipmentPreferences.supports(it, setOf(purpose)) &&
                 it.def.value.meetsAllRequirements(bot)
@@ -93,8 +98,15 @@ internal object RangedTrainingPlan {
             if (self != null) {
                 if (ItemDefinition.ALL.get(gear.id).orElse(null)?.isStackable == true)
                     return@flatMap sequenceOf(Kit(gear.id, gear.id, duration, quantity))
-                return@flatMap if (self.type == AmmoType.CRYSTAL_ARROW && crystalCharges(bot, gear.id) >= quantity)
-                    sequenceOf(Kit(gear.id, null, duration, quantity)) else emptySequence()
+                if (self.type != AmmoType.CRYSTAL_ARROW || !allowCrystal) return@flatMap emptySequence()
+                val charges = crystalCharges(bot, gear.id)
+                if (charges <= 0) return@flatMap emptySequence()
+                if (charges >= quantity) return@flatMap sequenceOf(Kit(gear.id, null, duration, quantity))
+                // The first projectile can fire immediately. Reserve a banked alternative from the earliest depletion.
+                val remaining = (duration.inWholeMilliseconds - (charges - 1L) * speed * 600L).milliseconds
+                return@flatMap candidates(bot, remaining, allowCrystal = false).map { backup ->
+                    Kit(gear.id, null, duration, charges, backup)
+                }
             }
             AmmoDefinition.ALL.values.asSequence().filter { gear.id in it.weapons }.flatMap { it.ammo.asSequence() }
                 .filter { EquipmentDefinition.ALL.get(it).orElse(null)?.meetsAllRequirements(bot) == true }
@@ -119,10 +131,14 @@ internal object RangedTrainingPlan {
 
     private fun saved(bot: Bot): Kit? {
         val values = bot.plannedRangedVisit.split(',').mapNotNull(String::toLongOrNull)
-        if (values.size != 3 || values[0] !in 1L..65535L || values[1] !in -1L..65535L ||
+        if (values.size !in setOf(3, 5) || values[0] !in 1L..65535L || values[1] !in -1L..65535L ||
             values[2] <= 0L) return null
         val ammo = values[1].toInt().takeIf { it >= 0 }
-        return candidates(bot, values[2].milliseconds, values[0].toInt()).firstOrNull { it.ammunition == ammo }
+        val backupWeapon = values.getOrNull(3)?.toInt()
+        val backupAmmo = values.getOrNull(4)?.toInt()?.takeIf { it >= 0 }
+        return candidates(bot, values[2].milliseconds, values[0].toInt()).firstOrNull {
+            it.ammunition == ammo && it.backup?.weapon == backupWeapon && it.backup?.ammunition == backupAmmo
+        }
     }
 
     private fun missing(bot: Bot, kit: Kit, pending: Map<Int, Long>): Map<Int, Int> =
@@ -162,6 +178,14 @@ internal object RangedTrainingPlan {
         return total
     }
 
+    private fun score(bot: Bot, kit: Kit): Int {
+        val primary = BotCombatGearScore.weapon(bot, kit.weapon, purpose, SKILL_RANGED, kit.ammunition)
+        val backup = kit.backup ?: return primary
+        val total = kit.duration.inWholeMilliseconds.coerceAtLeast(1L)
+        val reserve = backup.duration.inWholeMilliseconds.coerceAtMost(total)
+        return ((primary * (total - reserve) + score(bot, backup) * reserve) / total).toInt()
+    }
+
     /**
      * Selects a complete visit, retaining its duration and purchase targets through earning and relogs.
      */
@@ -186,9 +210,8 @@ internal object RangedTrainingPlan {
             BotTrainingSupplies.rememberRangedSession(bot, previous.targets)
             return previous
         }
-        val ranked = candidates(bot, plannedDuration).map { kit ->
-            kit to BotCombatGearScore.weapon(bot, kit.weapon, purpose, SKILL_RANGED, kit.ammunition)
-        }.filter { it.second > 0 }.sortedWith(compareByDescending<Pair<Kit, Int>> { it.second }
+        val ranked = candidates(bot, plannedDuration).map { kit -> kit to score(bot, kit) }
+            .filter { it.second > 0 }.sortedWith(compareByDescending<Pair<Kit, Int>> { it.second }
             .thenByDescending { bot.totalItemAmount(it.first.weapon) > 0 }.thenBy { it.first.weapon }
             .thenBy { it.first.ammunition ?: -1 })
             .map { it.first }.toList()
@@ -197,6 +220,7 @@ internal object RangedTrainingPlan {
             ?: ranked.minByOrNull(::estimate)?.takeIf { estimate(it) < Long.MAX_VALUE }
             ?: return null
         bot.plannedRangedVisit = "${selected.weapon},${selected.ammunition ?: -1},${selected.duration.inWholeMilliseconds}"
+        selected.backup?.let { bot.plannedRangedVisit += ",${it.weapon},${it.ammunition ?: -1}" }
         BotTrainingSupplies.rememberRangedSession(bot, selected.targets)
         return selected
     }
@@ -204,10 +228,11 @@ internal object RangedTrainingPlan {
     /**
      * Resolves the prepared visit or a fully supplied replacement after entering or restoring the combat script.
      */
-    fun stocked(bot: Bot, duration: Duration): CombatLoadout? =
-        saved(bot)?.takeIf { it.duration >= duration }?.loadout(bot) ?: candidates(bot, duration)
+    fun stocked(bot: Bot, duration: Duration, allowCrystal: Boolean = true): CombatLoadout? =
+        saved(bot)?.takeIf { it.duration >= duration && (allowCrystal || it.ammunition != null) }?.loadout(bot)
+            ?: candidates(bot, duration, allowCrystal = allowCrystal)
             .filter { kit -> kit.targets.all { (id, amount) -> bot.itemTracker.count(id) >= amount } }
-            .maxByOrNull { BotCombatGearScore.weapon(bot, it.weapon, purpose, SKILL_RANGED, it.ammunition) }
+            .maxByOrNull { score(bot, it) }
             ?.loadout(bot)
 
     fun started(bot: Bot) {
