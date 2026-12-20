@@ -16,6 +16,7 @@ import engine.bot.coordinator.skill.SkillingCoordinator
 import engine.bot.coordinator.skill.SlayerScriptFactory
 import engine.bot.gear.BotGearProgression
 import engine.bot.gear.BotCombatGearScore
+import engine.bot.gear.RangedEquipmentUpkeep
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import api.bot.action.CombatLoadout
@@ -587,6 +588,10 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
         } else ready.randomOrNull()
         val (purpose, loadout) = selected ?: return
         if (purpose == BotGearPurpose.RANGED && rangedPlan != null) {
+            RangedEquipmentUpkeep.select(bot, rangedPlan.duration)?.let {
+                bot.scriptStack.push(it)
+                return
+            }
             if (rangedErrand != null) bot.scriptStack.push(rangedErrand)
             else createScript(bot, training, purpose, loadout, rangedPlan.duration)?.let { bot.scriptStack.push(it) }
         } else createScript(bot, training, purpose, loadout, duration)?.let { bot.scriptStack.push(it) }

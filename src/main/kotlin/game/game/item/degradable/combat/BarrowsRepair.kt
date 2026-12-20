@@ -28,6 +28,9 @@ object BarrowsRepair {
      */
     const val STAGE_CHARGES = 250
 
+    /** Combat-active game ticks consumed per charge by the native degradation handler. */
+    const val TICKS_PER_CHARGE = 90
+
     /**
      * The wear of a totally broken piece.
      */

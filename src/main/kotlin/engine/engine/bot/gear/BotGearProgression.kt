@@ -45,6 +45,7 @@ object BotGearProgression {
         val attrs = bot.attributes()
         if (attrs.has(nextEquipmentVisit.attr) && now < attrs[nextEquipmentVisit.attr]) return null
         attrs[nextEquipmentVisit.attr] = now + 10 * 60_000L
+        RangedEquipmentUpkeep.select(bot)?.let { return it }
         val targets = BotTradeIntentions.generatedEquipmentTargets(bot)
             .filter { BotGearDemand.forItem(bot, it)?.key?.startsWith("gear:") == true }
             .associateWith { 1 }.toMutableMap()

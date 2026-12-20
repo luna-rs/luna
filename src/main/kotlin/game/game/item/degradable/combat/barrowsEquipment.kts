@@ -19,7 +19,7 @@ val BARROWS_CHARGES = 250
 /**
  * The amount of combat-active time, measured in ticks, required to consume one Barrows charge.
  */
-val BARROWS_TICKS_PER_CHARGE = 90
+val BARROWS_TICKS_PER_CHARGE = BarrowsRepair.TICKS_PER_CHARGE
 
 /**
  * The number of combat-active ticks accumulated on a degradable Barrows item. One charge is consumed each time this

@@ -8,6 +8,7 @@ import engine.bot.coordinator.BotAimCombat
 import engine.bot.coordinator.CombatCoordinator
 import engine.bot.coordinator.GeneralProfitCoordinator
 import engine.bot.coordinator.RangedTrainingPlan
+import engine.bot.gear.RangedEquipmentUpkeep
 import engine.bot.coordinator.skill.BotAimJobs
 import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.controllers.Controllers.inWilderness
@@ -108,6 +109,11 @@ object BotAim {
         val goals = bot.memory.goals
         val rangedPlan = if (goals.aimSkill() == Skill.RANGED)
             RangedTrainingPlan.plan(bot, CombatCoordinator.sessionDuration(bot)) else null
+        if (goals.aimSkill() == Skill.RANGED && goals.wantsStint() && rangedPlan != null) {
+            RangedEquipmentUpkeep.select(bot, rangedPlan.duration)?.let { maintenance ->
+                return BotCoordinator { it.scriptStack.push(maintenance) }
+            }
+        }
         if (goals.aimSkill() == Skill.RANGED && rangedPlan?.loadout(bot) == null) {
             bot.stint?.let { finish(bot, it, End.AWAITING_AMMUNITION) }
             if (!goals.wantsStint()) return null
