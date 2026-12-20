@@ -5,6 +5,9 @@ import api.attr.getValue
 import api.attr.setValue
 import api.predef.*
 import api.predef.ext.*
+import game.content.myreque.MyrequeBoat
+import game.content.myreque.MyrequeQuest
+import game.content.myreque.MyrequeScene
 import game.player.Sound
 import game.skill.agility.Agility
 import game.skill.firemaking.lightSource.LightSource
@@ -54,29 +57,16 @@ val SHADE_KEYS = 3450..3469
  */
 val CLIMB_OVER = 840
 
-val HOLLOWS_BOAT = Position(3498, 3377)
-val MORTTON_BOAT = Position(3523, 3284)
-val HOLLOWS_LANDING = Position(3500, 3380)
-val MORTTON_LANDING = Position(3522, 3285)
-
 object1(6970) {
-    if (gameObject.position == HOLLOWS_BOAT) {
-        Entrances.travel(plr, MORTTON_LANDING, "You board the swamp boat.", delay = 1)
-    }
+    if (gameObject.position == MyrequeBoat.hollowsBoat) MyrequeBoat.board(plr, fromMortton = false)
 }
 
-object1(6969) { boardAtMortton(plr, gameObject) }
-object2(6969) { boardAtMortton(plr, gameObject) }
-
-fun boardAtMortton(player: Player, boat: GameObject) {
-    if (boat.position != MORTTON_BOAT) return
-    if (!player.inventory.remove(Item(995, 10))) {
-        player.sendMessage("You need 10 coins to board the swamp boat.")
-        return
-    }
-    Entrances.travel(player, HOLLOWS_LANDING, "You board the swamp boat.", delay = 1)
+object1(6969) {
+    if (gameObject.position == MyrequeBoat.morttonBoat) MyrequeBoat.board(plr, fromMortton = true)
 }
-
+object2(6969) {
+    if (gameObject.position == MyrequeBoat.morttonBoat) MyrequeBoat.board(plr, fromMortton = true)
+}
 // The rift under Mort Myre, which needs a rope tied to its edge once (A Soul's Bane).
 // TODO Once A Soul's Bane is added, only players who have talked to Launa can use the rift.
 for (rift in RIFT) {
@@ -108,8 +98,7 @@ fun openDoubleDoor(leaf: GameObject, openId: Int, partnerId: Int, partnerOpenId:
 }
 
 // The doors from Mort Myre into the Hollows, and back out (In Search of the Myreque).
-// TODO Once In Search of the Myreque is added, the doors only open once Curpile's questions have been answered
-//  ("There seems to be a strange combination on the door. It would take ages to work it out.").
+// Curpile's questions are story milestones. Ordinary travel is available at every stage.
 for ((door, open) in mapOf(5060 to 5062, 5061 to 5063, 5056 to 5058, 5057 to 5059)) {
     object1(door) {
         val leaf = gameObject
@@ -128,26 +117,28 @@ for ((door, open) in mapOf(5060 to 5062, 5061 to 5063, 5056 to 5058, 5057 to 505
                 plr.sendMessage("You open the large wooden doors and step into the muddy marsh of Mort Myre.")
             } else {
                 plr.move(Position(3500, 9811))
+                MyrequeQuest.advance(plr, MyrequeQuest.ANSWERED_QUESTIONS, MyrequeQuest.UNDERGROUND)
             }
         })
     }
 }
 
 // The false wall in the Rising Sun Inn's basement, out into the Hollows (In Search of the Myreque).
-// TODO Once In Search of the Myreque is added, the wall only gives way once Veliaf has told the player about it ("You
-//  search the wall but don't find anything of note.").
+// Searching the wall remains available before the quest.
 object1(5052) {
-    plr.sendMessage("You search the wall and find the door which Veliaf told you about.")
+    val discovered = MyrequeQuest.stage(plr) == MyrequeQuest.TOLD_EXIT && plr.position.y < gameObject.position.y
+    plr.sendMessage(if (discovered) "You search the wall and find the door which Veliaf told you about."
+        else "You search the wall and find a hidden door.")
     plr.sendMessage("You walk through.")
     plr.playSound(Sound.DOOR_OPEN)
     Entrances.replace(gameObject, 5053, 2)
     val wall = gameObject.position
     plr.move(Position(wall.x, if (plr.position.y >= wall.y) wall.y - 1 else wall.y))
+    if (discovered) MyrequeQuest.advance(plr, MyrequeQuest.TOLD_EXIT, MyrequeQuest.DISCOVERED_WALL)
 }
 
 // The stalagmite in front of the Myreque's hideout (In Search of the Myreque).
-// TODO Once In Search of the Myreque is added, players who haven't been ambushed yet go into the copy of the hideout
-//  upstairs, and the skeletal hellhound attacks those who have just been.
+// The quest uses the intact hideout copy before the ambush.
 object1(5050) {
     plr.newDialogue().text("It looks like an ordinary stalagmite, however, beyond it you can see",
                            "that there is a small cave entrance.").open()
@@ -157,7 +148,7 @@ object2(5050) {
         plr.newDialogue().text("You need an Agility level of 25 to squeeze through here.").open()
         return@object2
     }
-    Entrances.travel(plr, Position(3505, 9832), arriveDelay = true)
+    MyrequeScene.enter(plr)
 }
 
 /**

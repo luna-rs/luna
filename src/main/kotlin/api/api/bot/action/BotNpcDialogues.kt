@@ -69,6 +69,15 @@ object BotNpcDialogues {
             completed, playerSpeech, advanceSpeech, textPages, additionalSpeakers, start = start)
 
     /**
+     * Selects an answer from the choices actually displayed by a native NPC, for randomized quizzes.
+     */
+    suspend fun answerQuiz(bot: Bot, npc: Npc, timeout: Duration, allowed: () -> Boolean,
+                           completed: () -> Boolean, answer: (OptionDialogue) -> String?,
+                           start: suspend () -> Boolean): Boolean =
+        respondToSpeaker(bot, npc.id, emptyList(), timeout, { npc.state == EntityState.ACTIVE && allowed() },
+            completed, emptySet(), true, emptySet(), emptySet(), answer = answer, start = start)
+
+    /**
      * Answers a native remote speaker, such as Brian speaking through the Mystic jewel, without inventing an NPC.
      * The initiating action must open a new queue whose first observed page is this exact speaker. Every later
      * page must belong to that queue; native replacement queues require this call's preceding selected response.
@@ -91,7 +100,7 @@ object BotNpcDialogues {
                               completed: () -> Boolean, allowed: () -> Boolean,
                               start: suspend () -> Boolean): Boolean =
         respondToSpeaker(bot, null, responses, 30.seconds, allowed, completed, emptySet(),
-            true, textPages, emptySet(), openingText, start)
+            true, textPages, emptySet(), openingText, start = start)
 
     /**
      * Shares exact queue, speaker and page ownership between physical and remote native conversations.
@@ -101,6 +110,7 @@ object BotNpcDialogues {
                                          playerSpeech: Set<String>, advanceSpeech: Boolean,
                                          textPages: Set<String>, additionalSpeakers: Set<Int>,
                                          openingText: String? = null,
+                                         answer: ((OptionDialogue) -> String?)? = null,
                                          start: suspend () -> Boolean): Boolean {
         val previous = bot.dialogues
         var queue: DialogueQueue? = null
@@ -119,8 +129,9 @@ object BotNpcDialogues {
             }
             else -> false
         }
+        fun response(current: OptionDialogue) = answer?.invoke(current) ?: responses.getOrNull(next)
         fun recognized(current: DialogueInterface): Boolean = when (current) {
-            is OptionDialogue -> current === selectedPage || responses.getOrNull(next)?.let { it in current.options } == true
+            is OptionDialogue -> current === selectedPage || response(current)?.let { it in current.options } == true
             else -> speech(current, continuing = true)
         }
         try {
@@ -163,7 +174,7 @@ object BotNpcDialogues {
                         val changed = current !== page
                         page = current
                         if (current is OptionDialogue && current !== selectedPage) {
-                            val response = responses.getOrNull(next) ?: return@withTimeoutOrNull false
+                            val response = response(current) ?: return@withTimeoutOrNull false
                             if (!safe() || response !in current.options ||
                                 !bot.actionHandler.widgets.clickDialogueOption(response)) return@withTimeoutOrNull false
                             selectedPage = current
