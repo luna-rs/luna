@@ -1,5 +1,6 @@
 package engine.player.chat
 
+import game.bot.scripts.PlayerRuneRunning
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
 import io.luna.game.model.mob.bot.Bot
@@ -28,5 +29,6 @@ internal fun sendPrivateChat(sender: Player, recipient: Player, message: ByteArr
         val log = FileOutputType.PRIVATE_MESSAGE
         log.level?.let { log.logger.log(it, "{} --> {}: {}", sender.username, recipient.username, unpackedMessage) }
     }
+    PlayerRuneRunning.reply(sender, recipient, unpackedMessage)
     return true
 }

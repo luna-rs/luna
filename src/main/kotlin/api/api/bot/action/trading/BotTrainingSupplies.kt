@@ -59,7 +59,7 @@ object BotTrainingSupplies {
         val plansAhead = BotAim.plansAhead(bot)
         val batches = minOf(trips * if (plansAhead) 4 else 2, minimum.minOf { (id, quantity) ->
             val unit = bot.world.economy.getPrice(id).coerceAtLeast(1L)
-            (BotSupplyLots.limit(id, unit) / quantity).coerceAtLeast(1)
+            (BotSupplyLots.paymentLimit(unit) / quantity).coerceAtLeast(1)
         })
         val basket = minimum.mapValues { (_, quantity) ->
             Stock(quantity * minOf(trips, batches), quantity * batches)

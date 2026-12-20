@@ -1,6 +1,8 @@
 package game.bot.scripts
 
+import api.bot.Suspendable.delay
 import api.bot.action.BotActionHandler.Companion.WEB_WALK_ATTEMPTS
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript.ActionSafety
 import api.bot.webwalk.plan.BankAccess
 import api.predef.itemDef
@@ -8,12 +10,13 @@ import engine.bot.coordinator.RuneRunningCoordinator
 import engine.bot.coordinator.RuneRunningCoordinator.BATCH
 import engine.bot.coordinator.RuneRunningCoordinator.COINS
 import game.skill.runecrafting.enterAltar.Altar
+import io.luna.game.model.EntityState
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.varp.PersistentVarp
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Prepares and replenishes a 25-essence running load using native banks and shops.
@@ -27,83 +30,127 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
     private val handler = bot.actionHandler
     private val notedId get() = itemDef(essenceId).notedId.orElse(-1)
 
+    private enum class Phase { PREPARING, BANK, TO_STORE, AT_STORE, OUTBOUND, RETURNING, AT_ALTAR }
+
+    private var phase = Phase.PREPARING
+    private val altarName = altar.name.lowercase().replaceFirstChar { it.uppercaseChar() }
+
+    fun statusMessage(): String = when (phase) {
+        Phase.PREPARING -> "I'm getting my supplies ready."
+        Phase.BANK -> if (bot.bank.isOpen) "I'm at the bank getting my supplies ready."
+            else "I'm still on my way to the bank."
+        Phase.TO_STORE -> "I'm on my way to the general store."
+        Phase.AT_STORE -> "I'm getting the essence at the general store."
+        Phase.OUTBOUND, Phase.RETURNING, Phase.AT_ALTAR -> when {
+            PlayerRuneRunningTerms.inside(altar, bot.position) -> "I'm here inside the $altarName altar."
+            PlayerRuneRunningTerms.outside(altar, bot.position) -> "I'm here outside the $altarName altar."
+            phase == Phase.OUTBOUND -> "I'm heading to the $altarName altar."
+            else -> "I'm heading back to you now."
+        }
+    }
+
     fun ownedAccessItem(): Int? =
         listOf(altar.tiara, altar.talisman).firstOrNull { id ->
             RuneRunningCoordinator.owned(bot, id) > 0 || bot.equipment[Equipment.HEAD]?.id == id
         }
 
-    suspend fun prepare(accessItem: Int?, loadEssence: Boolean = true, canContinue: () -> Boolean): Boolean =
-        withTimeoutOrNull(tripTimeout) {
-            if (notedId < 0 || !canContinue() || !openBank()) return@withTimeoutOrNull false
+    suspend fun prepare(accessItem: Int?, loadEssence: Boolean = true, canContinue: () -> Boolean): Boolean {
+        phase = Phase.BANK
+        return (withTimeoutOrNull(tripTimeout) {
+            retryAfterCombat(canContinue) { prepareAtBank(accessItem, loadEssence, canContinue) }
+        } == true).also { if (it) phase = Phase.OUTBOUND }
+    }
 
-            val previousMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-            try {
-                if (!handler.banking.depositInventory() || !handler.equipment.unequipAll() ||
-                    !handler.banking.depositInventory() || !canContinue()) return@withTimeoutOrNull false
-                handler.banking.clickBankingMode(false)
-                if (accessItem != null && !handler.banking.withdraw(Item(accessItem), canContinue))
-                    return@withTimeoutOrNull false
-                if (altar == Altar.NATURE || altar == Altar.LAW) {
-                    val coins = bot.bank.computeAmountForId(COINS).coerceAtMost(1_000)
-                    if (coins < RuneRunningCoordinator.fare(altar) ||
-                        (coins > 0 && !handler.banking.withdraw(Item(COINS, coins), canContinue)))
-                        return@withTimeoutOrNull false
-                }
-                if (loadEssence) {
-                    if (!handler.banking.withdraw(Item(essenceId, BATCH), canContinue) ||
-                        bot.inventory.computeAmountForId(essenceId) != BATCH) return@withTimeoutOrNull false
-                    val notes = bot.bank.computeAmountForId(essenceId) / BATCH * BATCH
-                    if (notes > 0) {
-                        handler.banking.clickBankingMode(true)
-                        if (!handler.banking.withdraw(Item(essenceId, notes), canContinue) ||
-                            bot.inventory.computeAmountForId(notedId) != notes) return@withTimeoutOrNull false
-                    }
-                }
-            } finally {
-                if (bot.bank.isOpen) handler.banking.clickBankingMode(previousMode != 0)
-                bot.overlays.closeWindows()
+    private suspend fun prepareAtBank(accessItem: Int?, loadEssence: Boolean, canContinue: () -> Boolean): Boolean {
+        if (notedId < 0 || !canContinue()) return false
+        val loaded = BankFetch.visit(bot, bankRoute, restoreNoteMode = true, allowed = canContinue) {
+            val emptied = fetch { takeOffAll(); bankRest() }
+            if (!emptied.fetched) return@visit emptied
+            // The coins and the notes follow what the bank holds once everything carried and worn is in it.
+            val paysFare = altar == Altar.NATURE || altar == Altar.LAW
+            val coins = if (paysFare) bot.bank.computeAmountForId(COINS).coerceAtMost(1_000) else 0
+            val fare = RuneRunningCoordinator.fare(altar)
+            if (paysFare && coins < fare) return@visit BankFetch.Result.NotBanked(listOf(Item(COINS, fare - coins)))
+            val load = fetch {
+                if (accessItem != null) take(accessItem)
+                if (coins > 0) take(COINS, coins)
+                if (loadEssence) take(essenceId, BATCH)
             }
-            canContinue() && (accessItem != altar.tiara || handler.equipment.equip(altar.tiara))
-        } == true
+            val notes = if (loadEssence) bot.bank.computeAmountForId(essenceId) / BATCH * BATCH else 0
+            if (!load.fetched || notes == 0) return@visit load
+            // The notes ride beside the unnoted load, which an order's notes would put away.
+            handler.banking.clickBankingMode(true)
+            if (handler.banking.withdraw(Item(essenceId, notes), canContinue) &&
+                bot.inventory.computeAmountForId(notedId) == notes) load
+            else BankFetch.Result.NotBanked(listOf(Item(essenceId, notes)))
+        }
+        return loaded.fetched && canContinue() && (accessItem != altar.tiara || handler.equipment.equip(altar.tiara))
+    }
+
+    fun hasNotesForLoad(): Boolean = bot.inventory.computeAmountForId(notedId) >= BATCH
 
     suspend fun nextLoad(): Boolean = withTimeoutOrNull(tripTimeout) {
-        if (!ActionSafety.NON_COMBAT.allows(bot) || bot.inventory.computeAmountForId(notedId) < BATCH ||
+        if (!hasNotesForLoad() ||
             bot.inventory.computeAmountForId(essenceId) != 0) return@withTimeoutOrNull false
-        if (altar == Altar.NATURE) {
-            val shop = bot.world.shops.lookup("Karamja General Store").orElse(null) ?: return@withTimeoutOrNull false
-            if (handler.shop.travelToShop(shop) == null) return@withTimeoutOrNull false
-            try {
-                shop.unnote(bot, notedId, BATCH)
-            } finally {
-                bot.overlays.closeWindows()
-            }
-        } else {
-            if (!openBank()) return@withTimeoutOrNull false
-            val previousMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-            try {
-                handler.banking.deposit(Item(notedId, BATCH)) &&
-                        handler.banking.withdrawUnnoted(Item(essenceId, BATCH))
-            } finally {
-                if (bot.bank.isOpen) handler.banking.clickBankingMode(previousMode != 0)
-                bot.overlays.closeWindows()
-            }
+        phase = if (altar == Altar.NATURE) Phase.TO_STORE else Phase.BANK
+        val remainingNotes = bot.inventory.computeAmountForId(notedId) - BATCH
+        retryAfterCombat {
+            if (bot.inventory.computeAmountForId(essenceId) == BATCH) true
+            else if (altar == Altar.NATURE) unnoteAtStore()
+            else unnoteAtBank(remainingNotes)
         }
-    } == true && bot.inventory.computeAmountForId(essenceId) == BATCH
+    }.let { it == true && bot.inventory.computeAmountForId(essenceId) == BATCH }
+        .also { if (it) phase = Phase.RETURNING }
 
-    suspend fun walkToAltar(inside: Boolean): Boolean =
-        withTimeoutOrNull(tripTimeout) {
-            val target = if (inside) altar.zone.inside else altar.exit
-            val radius = if (inside) 3 else 2
-            val reached = handler.webWalk(target, radius, attempts = walkAttempts,
-                bank = BankAccess.NONE, fallback = false, onRetry = onRouteRetry).success
-            reached && if (inside) PlayerRuneRunningTerms.inside(altar, bot.position)
-            else PlayerRuneRunningTerms.outside(altar, bot.position)
-        } == true
+    private suspend fun unnoteAtStore(): Boolean {
+        val shop = bot.world.shops.lookup("Karamja General Store").orElse(null) ?: return false
+        if (handler.shop.travelToShopDuringCombat(shop) == null) return false
+        phase = Phase.AT_STORE
+        try {
+            return shop.unnote(bot, notedId, BATCH)
+        } finally {
+            bot.overlays.closeWindows()
+        }
+    }
 
-    suspend fun openBank(): Boolean {
-        if (bot.bank.isOpen) return true
-        val bank = handler.webWalkToNearestBank(attempts = walkAttempts, fallback = false,
-            onRetry = onRouteRetry) ?: return false
-        return handler.banking.open(bank)
+    private suspend fun unnoteAtBank(remainingNotes: Int): Boolean {
+        // The notes past the remaining ones go back for the unnoted load; the access item and fare never do.
+        val loaded = BankFetch.fetch(bot, bankRoute, restoreNoteMode = true) {
+            exactly(notedId, remainingNotes)
+            take(essenceId, BATCH)
+            keep(altar.talisman, altar.tiara, COINS)
+            makeRoom()
+        }
+        return loaded.fetched && bot.inventory.computeAmountForId(essenceId) == BATCH
+    }
+
+    private suspend fun retryAfterCombat(canContinue: () -> Boolean = { true }, action: suspend () -> Boolean): Boolean {
+        while (bot.state == EntityState.ACTIVE && bot.isAlive && canContinue()) {
+            if (!ActionSafety.COMBAT.await(bot) || !canContinue()) return false
+            val inCombat = bot.combat.inCombat()
+            val lastHit = bot.combat.lastAttackReceived
+            if (action()) return true
+            if (!inCombat && !bot.combat.inCombat() && bot.combat.lastAttackReceived == lastHit) return false
+            delay(1.seconds)
+        }
+        return false
+    }
+
+    suspend fun walkToAltar(inside: Boolean): Boolean {
+        if (phase != Phase.RETURNING && phase != Phase.AT_ALTAR) phase = Phase.OUTBOUND
+        return (withTimeoutOrNull(tripTimeout) {
+            retryAfterCombat {
+                val target = if (inside) altar.zone.inside else altar.exit
+                val radius = if (inside) 3 else 2
+                val reached = handler.webWalk(target, radius, attempts = walkAttempts,
+                    bank = BankAccess.NONE, fallback = false, onRetry = onRouteRetry).success
+                reached && if (inside) PlayerRuneRunningTerms.inside(altar, bot.position)
+                else PlayerRuneRunningTerms.outside(altar, bot.position)
+            }
+        } == true).also { if (it) phase = Phase.AT_ALTAR }
+    }
+
+    private val bankRoute = BankFetch.Route.At {
+        handler.webWalkToNearestBank(attempts = walkAttempts, fallback = false, onRetry = onRouteRetry)
     }
 }

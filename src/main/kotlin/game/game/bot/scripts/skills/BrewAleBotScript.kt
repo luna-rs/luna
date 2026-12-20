@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
+import api.bot.bank.BankFetch
 import api.bot.isRealBot
 import api.bot.script.BotScript
 import api.bot.script.DynamicBotScript
@@ -146,18 +147,11 @@ class BrewAleBotScript private constructor(
 
     private suspend fun pack(): Boolean {
         if (bot.inventory.containsAll(supplies)) return valid()
-        val bank = handler.webWalkToNearestBank(fallback = false) ?: return false
-        if (!valid() || !handler.banking.openNative(bank) { valid() }) return false
-        for (item in supplies) {
-            val missing = item.amount - bot.inventory.computeAmountForId(item.id)
-            if (missing <= 0) continue
-            val withdrawal = Item(item.id, missing)
-            if (!bot.inventory.hasSpaceForAll(listOf(withdrawal))) {
-                if (!handler.banking.depositInventory(supplies.map { it.id }.toSet())) return false
-            }
-            if (!handler.banking.withdrawUnnoted(withdrawal) { valid() }) return false
-        }
-        return valid() && bot.inventory.containsAll(supplies) && handler.widgets.clickCloseInterface()
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 1, native = true), allowed = ::valid) {
+            take(supplies)
+            makeRoom()
+        }.fetched &&
+            valid() && bot.inventory.containsAll(supplies)
     }
 
     private suspend fun start(brew: BrewRecipe): Boolean {

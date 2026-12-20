@@ -13,8 +13,10 @@ import game.content.seasonalEvents.SeasonalEventGroundItem
 import game.player.item.consume.food.Food
 import io.luna.Luna
 import io.luna.game.model.EntityState
+import io.luna.game.model.item.DeathGroundItem
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.shop.Currency
+import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
 import kotlin.math.roundToInt
@@ -34,6 +36,7 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
     companion object {
         const val VALUABLE_LOOT_VALUE = 5000L
         private const val MINIMUM_COIN_PILE = 1000
+        private const val PUBLIC_NPC_LOOT_RADIUS = 8
     }
 
     /**
@@ -105,16 +108,24 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
         item in bot.deathItems || BotSeasonalItems.isCollectible(item.def().unnotedId.orElse(item.id))
 
     /**
-     * Gives coins and wanted items from the bot's own NPC kills priority regardless of guide value.
+     * Qualifies coins, wanted items, and valuable monster drops. Post-fight scans can include nearby public drops.
      */
-    fun isPriorityNpcDrop(item: GroundItem): Boolean =
-        item.npcLootRecipient === bot &&
-            (item.id == Currency.COINS.id || bot.preferences.hasWantedItem(item.id))
+    fun isPriorityNpcDrop(item: GroundItem, guideValue: Long? = null, includePublic: Boolean = false): Boolean =
+        (item.npcLootRecipient === bot || includePublic && isNearbyPublicNpcDrop(item)) &&
+            (item.id == Currency.COINS.id || bot.preferences.hasWantedItem(item.id) ||
+                (guideValue ?: value(item)) > VALUABLE_LOOT_VALUE)
+
+    /**
+     * Limits public monster loot to expiring drops near the bot.
+     */
+    internal fun isNearbyPublicNpcDrop(item: GroundItem): Boolean =
+        item is DeathGroundItem && item.origin is Npc && item.isGlobal && item.isExpiring &&
+            item.isWithinDistance(bot, PUBLIC_NPC_LOOT_RADIUS)
 
     /**
      * Keeps personal recovery first. After player fights, a bot without healing food seeks food before other supplies
-     * and prioritizes coins and valuable gear ahead of spare consumables. Monster training favors coins and wanted
-     * items from the bot's own kills, followed by valuable and stackable loot.
+     * and prioritizes coins and valuable gear ahead of spare consumables. Monster training favors priority drops
+     * from the bot's own kills, followed by other valuable and stackable loot.
      */
     @JvmOverloads
     fun ordered(items: Iterable<GroundItem>, purpose: Purpose = Purpose.GENERAL): List<GroundItem> {
@@ -130,7 +141,7 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
                 bot.preferences.needsWantedItem(item.id) -> 3
                 purpose == Purpose.PLAYER_COMBAT ->
                     if (item.id == Currency.COINS.id || guideValue > VALUABLE_LOOT_VALUE) 4 else 5
-                purpose == Purpose.NPC_COMBAT && isPriorityNpcDrop(item) -> 4
+                purpose == Purpose.NPC_COMBAT && isPriorityNpcDrop(item, guideValue) -> 4
                 purpose == Purpose.NPC_COMBAT ->
                     if (guideValue > VALUABLE_LOOT_VALUE || item.def().isStackable) 5 else 6
                 else -> 4

@@ -12,14 +12,18 @@ import api.predef.ext.*
 import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.Shop
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.varp.PersistentVarp
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Sells actual surplus by visiting registered GP shops.
  *
  * Active supplies, personal cosmetic copies and useful equipment share marketplace retention rules. Broad default
  * wanted targets do not prevent gathered loot from being sold. Merchants never use this script. A trip starts only
- * when actual transferable surplus has an accepting GP shop, and its original quantities cap the entire visit.
- * Bots without the dumb personality use shops only after all player marketplaces run out of trading space.
+ * when actual transferable surplus has an accepting GP shop at an acceptable payout.
+ * A funded buyer is preferred before a fallback shop visit; dumb or broke bots may accept poorer payouts.
  *
  * Items are banked and withdrawn in batches, leaving room for proceeds. Each batch refreshes equipment retention;
  * each sale checks current ownership and newly recorded supply requirements. Equipped and dynamic items are protected.
@@ -33,24 +37,40 @@ import io.luna.game.model.mob.bot.Bot
  * @param targetId Optional single commodity from a targeted marketplace sale.
  * @author lare96
  */
-class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private val cashRecovery: Boolean = false) : DynamicBotScript(bot) {
+class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null,
+                           private val afterMarketAttempt: Boolean = false,
+                           duration: Duration = 20.minutes) : DynamicBotScript(bot) {
 
     private val sales = BotStoreSales(bot, handler)
-    private val minimumGuidePercent = 75
+    private val deadline = System.currentTimeMillis() + duration.inWholeMilliseconds
     private var startedTrip = false
+    private var previousBankMode: Int? = null
+    internal var soldUnits = 0L
+        private set
 
     override suspend fun run(): Boolean {
-        val surplus = saleCandidates()
-        if (surplus.isEmpty()) return true
+        val remainingTime = deadline - System.currentTimeMillis()
+        if (remainingTime > 0) withTimeoutOrNull(remainingTime) { liquidate() }
+        return true
+    }
+
+    private suspend fun liquidate() {
+        val fair = saleCandidates(fairOnly = true)
+        if (fair.isEmpty() && !bot.personality.isDumb && !BotStoreSales.isDesperate(bot)) return
         startedTrip = true
-        sales.refreshRetention()
-        for (item in if (cashRecovery) surplus.take(1) else surplus) {
+        if (!liquidatePass(fairOnly = true, surplus = fair)) return
+        if (bot.personality.isDumb || BotStoreSales.isDesperate(bot)) liquidatePass(fairOnly = false)
+    }
+
+    private suspend fun liquidatePass(fairOnly: Boolean, surplus: List<Item> = saleCandidates(fairOnly)): Boolean {
+        if (surplus.isEmpty()) return true
+        for (item in surplus) {
             val id = item.id
-            var remaining = if (cashRecovery) minOf(item.amount, 500) else item.amount
+            var remaining = item.amount
             val failedShops = HashSet<Shop>()
 
             while (remaining > 0 && canUseStore()) {
-                if (sales.rankedShops(sales.saleId(id), remaining, minimumGuidePercent).none { it !in failedShops }) {
+                if (sales.rankedShops(sales.saleId(id, fairOnly), remaining, fairOnly).none { it !in failedShops }) {
                     break
                 }
                 val available = minOf(remaining, sellableAmount(id))
@@ -61,10 +81,12 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private 
                 // Banking normalizes noted inventory items and leaves a free slot for sale proceeds.
                 if (!handler.banking.travelToBankDepositAll()) {
                     bot.log("Could not prepare inventory for selling.")
-                    return true
+                    return false
                 }
+                if (!canUseStore()) return false
                 sales.refreshRetention()
-                val saleId = sales.saleId(id)
+                val saleId = sales.saleId(id, fairOnly)
+                if (previousBankMode == null) previousBankMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
                 handler.banking.clickBankingMode(saleId != id)
                 // Withdrawal selects by id and cannot safely choose a normal item from mixed dynamic stock.
                 if (bot.bank.any { it != null && it.id == id && it.isDynamic }) break
@@ -74,16 +96,19 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private 
                 if (amount < 1 || !handler.banking.withdraw(Item(id, amount))) {
                     break
                 }
-                if (!canUseStore()) return true
+                if (!canUseStore()) return false
 
                 val before = bot.inventory.computeAmountForId(saleId)
-                for (shop in sales.rankedShops(saleId, minOf(remaining, before), minimumGuidePercent)
+                for (shop in sales.rankedShops(saleId, minOf(remaining, before), fairOnly)
                     .filterNot { it in failedShops }) {
                     if (!sales.openShop(shop, ::canUseStore)) {
                         failedShops += shop
                         continue
                     }
-                    remaining -= sellItem(shop, saleId, remaining)
+                    sales.refreshRetention()
+                    val sold = sales.sellItem(shop, saleId, remaining, canContinue = ::canUseStore,
+                        fairOnly = fairOnly, afterSale = { soldUnits += it })
+                    remaining -= sold
                     if (bot.inventory.computeAmountForId(saleId) < 1 || remaining < 1 || sellableAmount(id) < 1) {
                         break
                     }
@@ -101,19 +126,34 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private 
     /**
      * Shares actual marketplace surplus and prices while excluding stock without an accessible shop buyer.
      */
-    internal fun saleCandidates(): List<Item> {
+    internal fun saleCandidates(): List<Item> =
+        saleCandidates(fairOnly = true).ifEmpty {
+            if (bot.personality.isDumb || BotStoreSales.isDesperate(bot)) saleCandidates(fairOnly = false)
+            else emptyList()
+        }
+
+    private fun saleCandidates(fairOnly: Boolean): List<Item> {
         if (!canUseStore()) return emptyList()
-        return BotTradeManager.computeOfferItems(bot, BotTradePrice.EXACT, BotTradePurpose.SELL)
-            .filter { (targetId == null || it.item.id == targetId) &&
-                sales.hasValuableShop(sales.saleId(it.item.id), it.item.amount, minimumGuidePercent) }
-            .sortedByDescending { it.totalPrice() }.map { it.item }
+        sales.refreshRetention()
+        val candidates = BotTradeManager.computeOfferItems(bot, BotTradePrice.EXACT, BotTradePurpose.SELL)
+            .sortedByDescending { it.totalPrice() }.mapNotNull { quote ->
+                val id = quote.item.id
+                val amount = minOf(quote.item.amount, sellableAmount(id))
+                if ((targetId == null || id == targetId) && amount > 0 &&
+                    sales.hasValuableShop(sales.saleId(id, fairOnly), amount, fairOnly)) Item(id, amount) else null
+            }
+        // Cash emergencies should sacrifice the smallest possible amount of value.
+        return if (!fairOnly && !bot.personality.isDumb) candidates.sortedBy {
+            (bot.world.economy.getPrice(it.id) - sales.bestUnitPayout(sales.saleId(it.id))).coerceAtLeast(0L)
+        } else candidates
     }
 
     /**
      * Rechecks trading space before preparing a shop trip and after travel or banking may have freed a market spot.
      */
-    private fun canUseStore(): Boolean = !bot.preferences.isMerchant &&
-        (cashRecovery || bot.personality.isDumb || BotMarketplace.entries.none { it.hasAvailableTradingSpot(bot) })
+    private fun canUseStore(): Boolean = System.currentTimeMillis() < deadline && !bot.preferences.isMerchant &&
+        (startedTrip || afterMarketAttempt || bot.personality.isDumb || BotStoreSales.isDesperate(bot) ||
+            BotMarketplace.entries.none { it.hasAvailableTradingSpot(bot) })
 
     /**
      * Computes the quantity of an item that can be sold without violating its retention target.
@@ -128,27 +168,9 @@ class SellToStoreBotScript(bot: Bot, private val targetId: Int? = null, private 
         return sales.sellableAmount(id)
     }
 
-    /**
-     * Sells an item to the specified shop without exceeding the permitted sale quantity.
-     *
-     * Continues while the bot is still at the open shop and the shop accepts the item.
-     * Each transaction rechecks the current inventory
-     * quantity and retained stock before choosing a Sell-100 action or a smaller action for restricted quantities.
-     *
-     * Successful sales are counted using the actual inventory decrease. Processing stops when
-     * an action fails, makes no progress, or the shop is no longer eligible.
-     *
-     * @param shop The shop receiving the items.
-     * @param id The item id being sold.
-     * @param maxAmount The maximum quantity this invocation may sell.
-     * @return The total quantity successfully sold during this invocation.
-     */
-    private suspend fun sellItem(shop: Shop, id: Int, maxAmount: Int): Int {
-        return sales.sellItem(shop, id, maxAmount, canContinue = { canUseStore() },
-            minimumGuidePercent = minimumGuidePercent)
-    }
-
     override suspend fun finish() {
         if (startedTrip) bot.overlays.closeWindows()
+        previousBankMode?.let { bot.varpManager.setValue(PersistentVarp.WITHDRAW_AS_NOTE, it) }
+        previousBankMode = null
     }
 }

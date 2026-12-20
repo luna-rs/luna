@@ -2,6 +2,7 @@ package game.bot.scripts.skills
 
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotActionHandler
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.predef.world
 import game.content.coalTrucks.CoalTrucks
@@ -105,11 +106,9 @@ internal class CoalTruckMining(
     }
 
     private suspend fun bank(): Boolean = withTimeoutOrNull(240_000) {
-        if (!valid()) return@withTimeoutOrNull false
-        val bank = handler.webWalkToNearestBank(fallback = false) ?: return@withTimeoutOrNull false
-        if (!valid()) return@withTimeoutOrNull false
-        if (!bot.bank.isOpen && !handler.banking.openNative(bank) { valid() }) return@withTimeoutOrNull false
-        if (!handler.banking.depositInventory(Pickaxe.ID_TO_PICKAXE.keys)) return@withTimeoutOrNull false
-        valid() && coal() == 0 && !bot.inventory.isFull
+        BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 1, native = true), allowed = ::valid) {
+            keep(Pickaxe.ID_TO_PICKAXE.keys)
+            bankRest()
+        }.fetched && valid() && coal() == 0 && !bot.inventory.isFull
     } == true
 }

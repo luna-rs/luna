@@ -4,6 +4,8 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.eating.PvmEating
+import api.bot.bank.BankFetch
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import com.google.gson.JsonObject
@@ -25,7 +27,6 @@ import io.luna.game.model.Entity
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
@@ -60,7 +61,7 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
         private const val ATTEMPT = 55 * 60_000L
         private const val RETRY = 30 * 60_000L
         private const val MONKEY_BONES = 3183
-        private val food = BossFood.Policy(minimumBiteHealing = 8, requiredHealing = 180)
+        private val food = BankFood.Budget(minimumBiteHealing = 8, requiredHealing = 180)
         private var Bot.monkeyMadnessRetry by Attr.long().persist("monkey_madness_bot_retry_at")
 
         private val daero = Position(2484, 3486, 1)
@@ -98,7 +99,7 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
                 (stage > 0 || (bot.position.computeLongestDistance(GrandTree.surfaceKing) < 80 &&
                     bot.combatLevel >= 75 && bot.equipment[Equipment.WEAPON] != null &&
                     listOf(Quest.GOLD_BAR, Quest.BALL_OF_WOOL).all { bot.inventory.contains(it) || bot.bank.contains(it) } &&
-                    BossFood.plan(BossFood.stock(bot.inventory, bot.bank), food) != null))
+                    BankFood.plan(BankFood.stock(bot.inventory, bot.bank), food) != null))
         }
     }
 
@@ -165,7 +166,7 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
                 if (!settle()) return@withTimeoutOrNull false
                 if (onAtoll()) {
                     if (villageSide() && ApeAtoll.hunted(bot)) bot.walking.isRunning = bot.runEnergy >= 1.0
-                    if (bot.healthPercent < 35 && BossFood.carriedHealing(bot, food) <= 0) return@withTimeoutOrNull false
+                    if (bot.healthPercent < 35 && BankFood.carriedHealing(bot, food) <= 0) return@withTimeoutOrNull false
                 }
                 val stage = stage()
                 val captures = Quest.jailCount[bot]
@@ -216,14 +217,12 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
     private suspend fun prepareSupplies(): Boolean {
         val needed = listOf(Quest.GOLD_BAR, Quest.BALL_OF_WOOL).filterNot(::has)
         if (needed.any { !bot.bank.contains(it) }) return false
-        if (needed.isEmpty() && BossFood.carriedHealing(bot, food) >= food.requiredHealing) return true
-        if (BossFood.plan(BossFood.stock(bot.inventory, bot.bank), food) == null ||
-            !handler.banking.travelToBankOpen()) return false
-        return try {
-            needed.all { handler.banking.withdrawUnnoted(Item(it), actions::live) } && BossFood.withdraw(bot, food)
-        } finally {
-            bot.overlays.closeWindows()
-        }
+        if (needed.isEmpty() && BankFood.carriedHealing(bot, food) >= food.requiredHealing) return true
+        if (BankFood.plan(BankFood.stock(bot.inventory, bot.bank), food) == null) return false
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = actions::live) {
+            for (id in needed) take(id)
+            healing(food)
+        }.fetched
     }
 
     private suspend fun showSeal(): Boolean {

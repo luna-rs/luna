@@ -4,6 +4,8 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.predef.*
@@ -17,7 +19,6 @@ import game.content.priestInPeril.PriestInPeril
 import game.obj.entrances.Entrance
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
@@ -40,7 +41,7 @@ class NatureSpiritBotScript(bot: Bot, private val data: NatureSpiritData = Natur
         private val logs = Position(3429, 3331)
         private val ghasts = listOf(Position(3420, 3333), Position(3417, 3337), Position(3430, 3344))
         private val pouchSpawn = Position(3440, 9740, 1)
-        private val food = BossFood.Policy(minimumBiteHealing = 4, requiredHealing = 72)
+        private val food = BankFood.Budget(minimumBiteHealing = 4, requiredHealing = 72)
         private var Bot.natureSpiritRetryAt by Attr.long().persist("nature_spirit_bot_retry_at")
 
         fun eligible(bot: Bot): Boolean {
@@ -108,7 +109,7 @@ class NatureSpiritBotScript(bot: Bot, private val data: NatureSpiritData = Natur
         }
         if (bot.healthPercent < 45 && !BossFood.eat(bot, food)) {
             objective = "recover enough health to continue"
-            return BossFood.carriedHealing(bot, food) == 0 && restockFood()
+            return BankFood.carriedHealing(bot, food) == 0 && restockFood()
         }
         if (stage() in Quest.ENTERED_SWAMP..Quest.THIRD_GHAST && !Quest.ghostSpeak(bot)) {
             objective = "equip a Ghostspeak amulet"
@@ -242,8 +243,8 @@ class NatureSpiritBotScript(bot: Bot, private val data: NatureSpiritData = Natur
 
     private suspend fun prepareOrFight(): Boolean {
         val previous = stage()
-        if (previous >= Quest.FILLED_POUCH && BossFood.carriedHealing(bot, food) < 24 &&
-            BossFood.availableHealing(BossFood.stock(bot.bank), food) > 0) {
+        if (previous >= Quest.FILLED_POUCH && BankFood.carriedHealing(bot, food) < 24 &&
+            BankFood.availableHealing(BankFood.stock(bot.bank), food) > 0) {
             objective = "restock food before fighting ghasts"
             return restockFood()
         }
@@ -322,7 +323,7 @@ class NatureSpiritBotScript(bot: Bot, private val data: NatureSpiritData = Natur
         val killed = withTimeoutOrNull(75.seconds) {
             while (actions.live() && npc.isAlive && npc.state == EntityState.ACTIVE && npc.id == MortMyreGhasts.VISIBLE) {
                 if (bot.healthPercent < 45 && !BossFood.eat(bot, food) &&
-                    BossFood.carriedHealing(bot, food) == 0) return@withTimeoutOrNull false
+                    BankFood.carriedHealing(bot, food) == 0) return@withTimeoutOrNull false
                 delay(300)
             }
             !npc.isAlive
@@ -368,18 +369,13 @@ class NatureSpiritBotScript(bot: Bot, private val data: NatureSpiritData = Natur
     }
 
     private suspend fun restockFood(): Boolean {
-        val available = BossFood.availableHealing(BossFood.stock(bot.bank), food)
+        val available = BankFood.availableHealing(BankFood.stock(bot.bank), food)
         if (available == 0 || !leaveCamp()) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = actions::live)) return false
-        return try {
-            val rotten = MortMyreGhasts.ROTTEN_FOOD
-            if (actions.has(rotten) && !handler.banking.depositAll(rotten)) return false
-            BossFood.withdraw(bot, food.copy(requiredHealing = minOf(food.requiredHealing,
-                BossFood.carriedHealing(bot, food) + available)))
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        val budget = food.copy(requiredHealing = minOf(food.requiredHealing, BankFood.carriedHealing(bot, food) + available))
+        return BankFetch.fetch(bot, allowed = actions::live) {
+            putAway(MortMyreGhasts.ROTTEN_FOOD)
+            healing(budget)
+        }.fetched
     }
 
     private suspend fun carry(item: Int): Boolean {
@@ -387,13 +383,7 @@ class NatureSpiritBotScript(bot: Bot, private val data: NatureSpiritData = Natur
         val equipped = bot.equipment.computeIndexForId(item)
         if (equipped >= 0) return handler.equipment.unequip(equipped)
         if (item !in bot.bank || !leaveCamp()) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = actions::live)) return false
-        return try {
-            handler.banking.withdrawUnnoted(Item(item), actions::live)
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        return BankFetch.fetch(bot, allowed = actions::live) { take(item) }.fetched
     }
 
     private fun clickItem(action: Int, item: Int): Boolean {

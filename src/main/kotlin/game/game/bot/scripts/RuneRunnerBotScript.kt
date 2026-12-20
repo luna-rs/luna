@@ -1,7 +1,9 @@
 package game.bot.scripts
 
 import api.bot.Suspendable.delay
+import api.bot.action.BotActionHandler.Companion.WEB_WALK_ATTEMPTS
 import api.bot.action.trading.RuneRunningTrade
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.social.SocialBotScript
@@ -53,6 +55,8 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
 
     override fun allowsLoot(item: GroundItem): Boolean = false
 
+    internal fun statusMessage(): String = supplies.statusMessage()
+
     override fun canSocialize(): Boolean = delivery?.dialogue?.canSocialize(bot) == true
 
     override suspend fun init(resumed: Boolean): Boolean {
@@ -60,6 +64,7 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
         previousCombatDisabled = bot.combat.isExplicitlyDisabled
         bot.combat.isDisabled = true
         bot.combat.target = null
+        bot.combat.autoRetaliateTarget = null
         prepared = bot.inventory.computeAmountForId(essenceId) == BATCH &&
             RuneRunningCoordinator.atMeeting(bot, route)
         return false
@@ -68,23 +73,13 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
     internal fun limitReached(): Boolean = System.currentTimeMillis() >= deadline ||
             introductory && !bot.preferences.runeRunning.isIntroductory
 
-    private fun ending(): Boolean = !RuneRunningCoordinator.runnerLevelEligible(bot) ||
+    private fun ending(): Boolean = !bot.isAlive || !RuneRunningCoordinator.runnerLevelEligible(bot) ||
             introductory && bot.combatLevel >= 50 ||
             limitReached() && !RuneRunningCoordinator.partnerWithinLimit(this)
 
     override suspend fun run(): Boolean {
         bot.combat.target = null
-        if (bot.combat.inCombat()) {
-            RuneRunningCoordinator.release(this)
-            withTimeoutOrNull(30.seconds) {
-                while (bot.isAlive && bot.combat.inCombat()) {
-                    handler.combat.fleeCombat()
-                    delay(1.seconds)
-                }
-            }
-            bankEarnings()
-            return true
-        }
+        bot.combat.autoRetaliateTarget = null
         if (ending() || !RuneRunningCoordinator.hasWork(this)) {
             bankEarnings()
             return true
@@ -94,12 +89,13 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
             prepared = true
         }
         val reached = supplies.walkToAltar(inside = false)
-        if (!reached || !isActionSafe(ActionSafety.NON_COMBAT)) return failedAttempt()
+        if (!reached) return failedAttempt()
 
         val agreement = withTimeoutOrNull(2.minutes) {
-            while (!ending() && RuneRunningCoordinator.hasWork(this@RuneRunnerBotScript) &&
-                isActionSafe(ActionSafety.NON_COMBAT)) {
-                RuneRunningCoordinator.requestDelivery(this@RuneRunnerBotScript)?.let { return@withTimeoutOrNull it }
+            while (!ending() && RuneRunningCoordinator.hasWork(this@RuneRunnerBotScript)) {
+                if (isActionSafe(ActionSafety.NON_COMBAT)) {
+                    RuneRunningCoordinator.requestDelivery(this@RuneRunnerBotScript)?.let { return@withTimeoutOrNull it }
+                }
                 delay(2.seconds)
             }
             null
@@ -128,7 +124,8 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
 
     private suspend fun failedAttempt(): Boolean {
         prepared = prepared && bot.inventory.computeAmountForId(essenceId) == BATCH
-        if (++failures >= 2 || ending() || !RuneRunningCoordinator.hasWork(this)) {
+        if (!bot.combat.inCombat()) failures++
+        if (failures >= 2 || ending() || !RuneRunningCoordinator.hasWork(this)) {
             bankEarnings()
             return true
         }
@@ -139,11 +136,7 @@ class RuneRunnerBotScript(bot: Bot, data: RunnerData) : BotScript(bot), SocialBo
     private suspend fun bankEarnings() {
         if (!isActionSafe(ActionSafety.NON_COMBAT)) return
         withTimeoutOrNull(2.minutes) {
-            try {
-                if (supplies.openBank()) handler.banking.depositInventory()
-            } finally {
-                bot.overlays.closeWindows()
-            }
+            BankFetch.depositAll(bot, route = BankFetch.Route.Nearest(attempts = WEB_WALK_ATTEMPTS))
         }
     }
 

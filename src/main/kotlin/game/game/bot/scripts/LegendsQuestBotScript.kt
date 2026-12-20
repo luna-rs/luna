@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFetch
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -22,7 +23,6 @@ import game.skill.magic.chargeOrb.ChargeOrbType
 import game.skill.smithing.Smithing
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.DialogueInterface
@@ -710,22 +710,12 @@ class LegendsQuestBotScript(bot: Bot) : BotScript(bot) {
             !canWalk(jungleExit) && canWalk(survey.last())
         if ((KharaziSurvey.inJungle(bot) || amongEasternTrees) &&
             (!surface(survey.last()) || !walk(eastJungle.last().to) || !crossJungle(jungleExit))) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = ::live)) return false
-        return try {
-            val excess = listOf(1480, Water.SKETCH, Smithing.HAMMER, Water.GOLD_BAR)
-            val deposit = if (stage() >= Quest.LEARNED_ABOUT_SOURCE) excess + Caves.gems.values else excess
-            for (id in deposit) {
-                if (id !in items && has(id)) handler.banking.depositAll(id)
-            }
-            if (!missing.all { (id, amount) -> handler.banking.withdrawUnnoted(Item(id, amount), ::live) }) return false
-            val foodToWithdraw = minOf(missingFood, bot.inventory.computeRemainingSize() - 4)
-            if (!needsFood || foodToWithdraw <= 0) return true
-            handler.banking.clickBankingMode(false)
-            handler.banking.withdrawAnyFood(foodToWithdraw, minimumHeal = 5, retry = false)
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        val excess = listOf(1480, Water.SKETCH, Smithing.HAMMER, Water.GOLD_BAR)
+        return BankFetch.fetch(bot, allowed = ::live) {
+            for ((id, amount) in items) take(id, amount)
+            putAway(if (stage() >= Quest.LEARNED_ABOUT_SOURCE) excess + Caves.gems.values else excess)
+            if (needsFood) food(missingFood, minimumHeal = 5, orAny = false, leave = 4)
+        }.fetched
     }
 
     private fun obj(id: Int, at: Position): GameObject? = bot.world.locator.findObjectsOnTile(at) {

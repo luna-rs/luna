@@ -3,6 +3,7 @@ package game.bot.scripts
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
+import api.bot.bank.BankFetch
 import api.bot.script.DynamicBotScript
 import api.predef.ext.get
 import api.predef.ext.totalItemAmount
@@ -79,11 +80,11 @@ internal class BuyInitiateArmourBotScript private constructor(bot: Bot) : Dynami
         val wallet = minOf(coins(bot), quotes.values.sumOf { it.toLong() }, Int.MAX_VALUE.toLong()).toInt()
         val basket = quotes.keys.map { Item(it) } + Item(COINS, wallet)
         if (bot.inventory.computeAmountForId(COINS) < wallet || !bot.inventory.hasSpaceForAll(basket)) {
-            if (!handler.banking.travelToBankOpen() || !canBuy(bot)) return
-            if (!bot.inventory.hasSpaceForAll(basket) && !handler.banking.depositInventory(setOf(COINS))) return
-            handler.banking.clickBankingMode(noted = false)
-            val withdraw = wallet - bot.inventory.computeAmountForId(COINS)
-            if (withdraw > 0 && !handler.banking.withdraw(Item(COINS, withdraw)) { canBuy(bot) }) return
+            // Everything but the coins goes back only if the basket doesn't fit as is.
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = { canBuy(bot) }) {
+                take(COINS, wallet)
+                if (!bot.inventory.hasSpaceForAll(basket)) bankRest()
+            }.fetched) return
         }
         val overlay = handler.shop.travelToShop(shop) { canBuy(bot) } ?: return
         try {

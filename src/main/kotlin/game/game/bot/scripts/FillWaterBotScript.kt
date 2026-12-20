@@ -53,6 +53,7 @@ class FillWaterBotScript(
 ) : InventoryBotScript(bot, duration, zones) {
     override val verifiedProductionWithdrawals = true
     override val ownedSuppliesOnly: Boolean get() = productionPlan == null
+    override val restocksSameMaterials = true
     /**
      * Supported native resources and their default processing areas. A bucket can be filled with any of
      * these resources; saved source identity prevents a resumed task from selecting the wrong product.
@@ -153,7 +154,7 @@ class FillWaterBotScript(
         if (!beforeDeadline()) { stop(); return true }
         if (!isActionSafe()) return true
         if (remaining() == 0) { stop(); return true }
-        if (empty !in bot.inventory) { forceBanking = true; return true }
+        if (empty !in bot.inventory) { bankFor(); return true }
         val zone = activeZone
         val resourceObject = zone?.let {
             world.locator.findObjects(it.area.centerPosition, it.area.tileRadius) { obj ->

@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -114,13 +115,7 @@ class BlackKnightsFortressBotScript(bot: Bot, private val data: Data = Data()) :
             .map { Item(it) }
         if (missing.isEmpty()) return true
         if (!bot.inventory.hasSpaceForAll(missing)) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.openNative(bank, allowed = ::live)) return false
-        return try {
-            handler.banking.withdrawAll(missing)
-        } finally {
-            bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(native = true), allowed = ::live) { take(missing) }.fetched
     }
 
     private suspend fun advance(before: Int): Boolean = when (before) {

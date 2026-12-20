@@ -651,7 +651,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
      * be shared within one scan; ordinary pursuit and combat children continue to check the live clan policy.
      */
     private fun permitsPursuit(target: Player, clanReady: Boolean? = null): Boolean {
-        if (isRestocking() || System.currentTimeMillis() >= expireAt) return false
+        if (BotCombatActionHandler.isRuneRunner(target) || isRestocking() || System.currentTimeMillis() >= expireAt) return false
         if (isAvoidedStalledTarget(target) && !combatPolicy.canRetaliateAgainst(target)) return false
         if (huntsLuredTarget(target)) return clan.wearingCape()
         if (!allowsHuntingAt(bot.position) || !allowsHuntingAt(target.position)) return false
@@ -770,6 +770,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
     internal fun wantsToAttack(target: Player): Boolean = wantsToAttack(target, null)
 
     private fun wantsToAttack(target: Player, clanReady: Boolean?): Boolean {
+        if (BotCombatActionHandler.isRuneRunner(target)) return false
         if (huntsLuredTarget(target)) return true
         if (clan.apparentAlly(target) && !observations.canDefendClanAgainst(target)) return false
         return when (purpose) {

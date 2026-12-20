@@ -2,6 +2,7 @@ package game.bot.scripts.skills
 
 import api.bot.Suspendable.naturalDelay
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionMode
@@ -337,16 +338,13 @@ class MillFlourBotScript(
      * Withdraws supplies for [grain] grain, grinds it, collects every pot of flour in the bin, and banks the flour.
      */
     private suspend fun trip(grain: Int): Boolean {
-        val banking = bot.actionHandler.banking
-        if (!openMillBank() || !banking.depositInventory() || !isActionSafe()) return false
         if (mill == BotMill.COOKS_GUILD && !prepareGuildHat()) return false
-        banking.clickBankingMode(false)
         val pots = minOf(owned(FlourMill.POT),
             (grain + bot.flourInBin + if (ownedInputsOnly && bot.hopperFull) 1 else 0).toLong(),
             remainingFlour()).toInt()
         val wanted = listOfNotNull(if (grain > 0) Item(FlourMill.GRAIN, grain) else null, Item(FlourMill.POT, pots))
-        if (!banking.withdrawAll(wanted) || !isActionSafe()) return false
-        if (!bot.actionHandler.widgets.clickCloseInterface() || !isActionSafe()) return false
+        if (!BankFetch.fetch(bot, millBank) { wanted.forEach { exactly(it.id, it.amount) }; bankRest() }.fetched ||
+            !isActionSafe()) return false
         if (mill == BotMill.COOKS_GUILD && !enterGuild()) return false
 
         if (grain > 0 || ownedInputsOnly && bot.hopperFull) {
@@ -362,22 +360,21 @@ class MillFlourBotScript(
         while (bot.flourInBin > 0 && FlourMill.POT in bot.inventory && withinGoal() && remainingFlour() > 0L) {
             if (!collect()) return false
         }
-        return isActionSafe() && openMillBank() && banking.depositInventory()
+        return isActionSafe() && BankFetch.depositAll(bot, route = millBank).fetched
     }
 
     /**
-     * Equips the owned hat while the bank is open, then banks the displaced headgear before loading
-     * fourteen grain and fourteen pots. Failed or interrupted preparation cannot start milling.
+     * Fetches and equips the owned hat, in a bank visit of its own before the one that loads fourteen grain and
+     * fourteen pots and banks the displaced headgear. Failed or interrupted preparation cannot start milling.
      */
     private suspend fun prepareGuildHat(): Boolean {
         if (!guildEligible(bot)) return false
         if (CookingGuild.CHEFS_HAT in bot.equipment) return true
-        val banking = bot.actionHandler.banking
-        banking.clickBankingMode(false)
-        if (!banking.withdraw(Item(CookingGuild.CHEFS_HAT)) || !isActionSafe()) return false
-        if (!bot.actionHandler.widgets.clickCloseInterface() || !isActionSafe()) return false
-        if (!handler.equipment.equip(CookingGuild.CHEFS_HAT) || !isActionSafe() || !CookingGuild.canEnter(bot)) return false
-        return openMillBank() && banking.depositInventory() && isActionSafe()
+        if (!BankFetch.fetch(bot, millBank) {
+            take(CookingGuild.CHEFS_HAT)
+            bankRest()
+        }.fetched || !isActionSafe()) return false
+        return handler.equipment.equip(CookingGuild.CHEFS_HAT) && isActionSafe() && CookingGuild.canEnter(bot)
     }
 
     /**
@@ -394,21 +391,20 @@ class MillFlourBotScript(
     }
 
     /**
-     * Returns through the existing travel system when necessary, then opens the mill's local booth or banker.
+     * Returns through the existing travel system when necessary, then finds the mill's local booth or banker.
      * Zanaris bankers are stationary NPCs; its decorative bank object is on another plane and cannot open a bank.
      */
-    private suspend fun openMillBank(): Boolean {
+    private val millBank = BankFetch.Route.At {
         val arrival = mill.arrival
-        if (arrival != null && arrival !in bot.subZones && !handler.webWalkTo(arrival)) return false
-        if (!handler.webWalkTo(mill.bankStand, bank = BankAccess.NONE) || !isActionSafe()) return false
-        val bank = if (mill.bankerId != null) {
+        if (arrival != null && arrival !in bot.subZones && !handler.webWalkTo(arrival) ||
+            !handler.webWalkTo(mill.bankStand, bank = BankAccess.NONE) || !isActionSafe()) null
+        else if (mill.bankerId != null) {
             world.locator.findNpcs(mill.booth, 8) {
                 it.id == mill.bankerId && it.state == EntityState.ACTIVE && it.position.z == mill.bankStand.z
             }.minByOrNull { it.position.computeLongestDistance(bot.position) }
         } else {
             world.locator.findObjectsOnTile(mill.booth) { it.def().actions.contains("Use-quickly") }.firstOrNull()
-        } ?: return false
-        return bot.actionHandler.banking.open(bank)
+        }
     }
 
     /**

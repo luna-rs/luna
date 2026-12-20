@@ -47,7 +47,7 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
         require(!aimRestock || workingStock != null && saleLot == 0)
         require(maximumProduced > 0 && produced in 0..maximumProduced && lastPhysicalStock >= 0L &&
             deadline > 0 && minimumUnitPrice > 0 && openingOutputStock >= 0L)
-        if (workingStock == null) require(maximumProduced <= ProfitGatheringDemand.NORMAL_QUANTITY && saleLot == 0)
+        if (workingStock == null) require(saleLot == 0)
         else require(workingStock >= 0 && saleLot in 0..GatheringLiquidity.surplusTarget(workingStock, 3) &&
             maximumProduced.toLong() <= workingStock.toLong() + saleLot && !marketOnly && outputs == setOf(itemId))
     }
@@ -178,7 +178,9 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
          */
         internal fun create(bot: Bot, quote: ProfitGatheringDemand.Quote, duration: Duration,
                    outputs: Set<Int> = setOf(quote.itemId)): ProfitGatheringGoal {
-            val amount = minOf(ProfitGatheringDemand.NORMAL_QUANTITY, quote.quantity)
+            val achievable = (duration.inWholeMilliseconds / 600.0 / quote.ticksPerUnit.coerceAtLeast(1.0))
+                .toInt().coerceAtLeast(1)
+            val amount = minOf(achievable, quote.quantity)
             return ProfitGatheringGoal(UUID.randomUUID().toString(), quote.itemId, outputs,
                 amount, outputs.sumOf { physical(bot, it) },
                 System.currentTimeMillis() + duration.inWholeMilliseconds.coerceAtLeast(1L),

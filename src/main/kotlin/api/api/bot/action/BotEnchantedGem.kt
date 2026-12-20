@@ -1,6 +1,8 @@
 package api.bot.action
 
+import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotTradeIntentions
+import api.predef.ext.totalItemAmount
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.skill.slayer.EnchantedGem
 import game.skill.slayer.Slayer.activeSlayerTask
@@ -64,8 +66,8 @@ object BotEnchantedGem {
      *
      * @return Whether the bot owns a gem afterwards.
      */
-    suspend fun buy(bot: Bot, master: Npc, allowed: () -> Boolean): Boolean {
-        if (owned(bot)) return true
+    suspend fun buy(bot: Bot, master: Npc, supplies: Map<Int, Int> = emptyMap(), allowed: () -> Boolean): Boolean {
+        if (owned(bot) && supplies.isEmpty()) return true
         val shop = if (bot.inventory.computeAmountForId(COINS) > 0 && allowed())
             bot.world.shops.lookup(SHOP).orElse(null) else null
         val handler = bot.actionHandler
@@ -73,6 +75,13 @@ object BotEnchantedGem {
         if (shop != null && visit != null) {
             try {
                 if (allowed() && !owned(bot)) handler.shop.buyQuoted(shop, EnchantedGem.ID, 1, PRICE_LIMIT)
+                for ((id, target) in supplies) {
+                    if (!allowed()) break
+                    val missing = target - bot.totalItemAmount(id)
+                    val budget = BotCashBudget.optionalCoins(bot).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    if (missing > 0 && budget > 0 && shop.items.computeAmountForId(shop.stockIdFor(id)) > 0)
+                        handler.shop.buyUpTo(shop, id, missing, budget)
+                }
             } finally {
                 if (bot.overlays.getOverlay(ShopInterface::class.java) === visit) bot.overlays.closeWindows()
             }

@@ -2,6 +2,7 @@ package game.bot.scripts.skills
 
 import api.bot.action.BotSupplySources
 import api.bot.action.stockIdFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.ProductionPlan
 import api.predef.itemDef
@@ -46,7 +47,7 @@ internal object HerbloreVialRefill {
                 note >= 0 && bot.inventory.contains(note)
             }) return true
         return withTimeoutOrNull(remaining) {
-            ActionSafety.NON_COMBAT.await(bot) && bot.actionHandler.banking.travelToBankDepositAll()
+            ActionSafety.NON_COMBAT.await(bot) && BankFetch.depositAll(bot).fetched
         } == true
     }
 
@@ -63,9 +64,12 @@ internal object HerbloreVialRefill {
         val remaining = plan.deadline - System.currentTimeMillis()
         if (remaining <= 0L) return
         withTimeoutOrNull(minOf(remaining, 90_000L)) {
-            if (!handler.banking.travelToBankDepositAll() || !safe()) return@withTimeoutOrNull
-            handler.banking.clickBankingMode(false)
-            if (!handler.banking.withdraw(Item(coins, allowance), ::safe)) return@withTimeoutOrNull
+            val purse = minOf(allowance, bot.inventory.computeAmountForId(coins) + bot.bank.computeAmountForId(coins))
+            if (purse < 1 || !BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = ::safe) {
+                take(coins, purse)
+                bankRest()
+            }.fetched)
+                return@withTimeoutOrNull
 
             for ((shop, _) in shops) {
                 if (!safe() || missing() == 0) break

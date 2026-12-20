@@ -1,6 +1,7 @@
 package game.bot.scripts.skills
 
-import api.bot.script.TripNeed
+import api.bot.bank.Supplies
+import api.bot.bank.Supply
 import api.bot.Suspendable.naturalMicroDelay
 import api.bot.Suspendable.waitFor
 import api.bot.script.BotScriptData
@@ -339,8 +340,8 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
             bot.log("No ${itemName(log.id)} or tinderbox left in inventory; requesting bank trip.")
             lane = null
             val missing = listOfNotNull(
-                TripNeed.Items(TINDERBOX, filled = false).takeIf { TINDERBOX !in bot.inventory },
-                TripNeed.Items(log.id, filled = false).takeIf { prepared == null && log.id !in bot.inventory }
+                Supplies.asked(TINDERBOX).takeIf { TINDERBOX !in bot.inventory },
+                Supplies.asked(log.id).takeIf { prepared == null && log.id !in bot.inventory }
             )
             bankFor(*missing.toTypedArray())
             return true
@@ -454,8 +455,8 @@ class FiremakingBotScript(bot: Bot, val log: Log, duration: Duration, zones: Mut
     override suspend fun arrivalFocus(zone: SubZone): Position? =
         FiremakingSpot.ZONE_TO_SPOT[zone]?.lanes?.randomOrNull()?.start
 
-    override suspend fun onBankCantHelp(need: TripNeed) {
-        if (log.id in need.ids) restockLogs() else super.onBankCantHelp(need)
+    override suspend fun onBankCantHelp(supply: Supply) {
+        if (log.id in supply.ids) restockLogs() else super.onBankCantHelp(supply)
     }
 
     /**

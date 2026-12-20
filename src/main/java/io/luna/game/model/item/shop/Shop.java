@@ -1,6 +1,7 @@
 package io.luna.game.model.item.shop;
 
 import api.shop.dsl.ShopHandler.PendingShopItem;
+import api.bot.action.trading.BotStoreSales;
 import com.google.common.base.Preconditions;
 import io.luna.game.model.World;
 import io.luna.game.model.def.ItemDefinition;
@@ -493,6 +494,10 @@ public final class Shop {
         }
 
         int totalValue = salePayout(stockItem.getId(), sellAmount);
+        if (currency == Currency.COINS && player instanceof Bot bot && api.bot.BotTypes.isRealBot(bot) && !bot.isTemporary()
+                && !BotStoreSales.acceptsPayout(bot, sellItem.getId(), sellAmount, totalValue)) {
+            return false;
+        }
         ItemContainer prepared = inventory.workingCopy();
         if (totalValue == 0 || !prepared.removeExactly(index, sellItem) ||
                 !prepared.addExactly(new Item(currency.getId(), totalValue))) {

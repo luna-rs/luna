@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -14,7 +15,6 @@ import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.GroundItem
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
@@ -118,18 +118,12 @@ class ImpCatcherBotScript(bot: Bot, private val data: ImpCatcherData = ImpCatche
         if (missing.isEmpty()) return true
         val banked = missing.filter { bot.bank.contains(it) }
         if (banked.isEmpty() && bot.inventory.computeRemainingSize() >= missing.size) return true
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank)) return false
-        try {
-            for (item in bot.inventory.filterNotNull().filter { it.id !in Quest.beads }) {
-                if (bot.inventory.computeRemainingSize() >= missing.size) break
-                if (!handler.banking.deposit(item)) return false
-            }
-            return bot.inventory.computeRemainingSize() >= missing.size &&
-                banked.all { handler.banking.withdrawUnnoted(Item(it), ::live) }
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, allowed = ::live) {
+            for (bead in banked) take(bead)
+            keep(Quest.beads)
+            spare = missing.size - banked.size
+            makeRoom()
+        }.fetched
     }
 
     private suspend fun collectBeads(): Boolean {

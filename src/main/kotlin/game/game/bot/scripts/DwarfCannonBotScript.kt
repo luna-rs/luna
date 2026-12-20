@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -13,7 +14,6 @@ import game.content.dwarfMulticannon.DwarfMulticannon.NULODION
 import game.obj.entrances.Entrance
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.OptionDialogue
@@ -248,17 +248,7 @@ class DwarfCannonBotScript(bot: Bot, private val data: DwarfCannonData = DwarfCa
 
     private suspend fun makeSpace(slots: Int): Boolean {
         if (bot.inventory.computeRemainingSize() >= slots) return true
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank)) return false
-        try {
-            while (bot.inventory.computeRemainingSize() < slots) {
-                val item = bot.inventory.filterNotNull().firstOrNull { it.id !in storyItems } ?: return false
-                if (!handler.banking.deposit(Item(item.id, item.amount))) return false
-            }
-            return true
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        return BankFetch.makeRoom(bot, slots, storyItems).fetched
     }
 
     private suspend fun await(timeout: Long = 12_000, done: () -> Boolean): Boolean = withTimeoutOrNull(timeout) {

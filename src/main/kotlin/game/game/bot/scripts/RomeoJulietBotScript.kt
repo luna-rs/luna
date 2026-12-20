@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -148,17 +149,13 @@ class RomeoJulietBotScript(bot: Bot) : BotScript(bot) {
         if (bot.inventory.contains(id)) return true
         val banked = bot.bank.contains(id)
         if (banked || !bot.inventory.hasSpaceFor(Item(id))) {
-            val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            if (!live() || !handler.banking.open(bank)) return false
-            if (!bot.inventory.hasSpaceFor(Item(id))) {
-                val deposit = bot.inventory.filterNotNull().firstOrNull { it.id !in questItems }
-                if (deposit == null || !handler.banking.deposit(deposit)) {
-                    handler.widgets.clickCloseInterface()
-                    return false
-                }
-            }
-            val withdrawn = !banked || handler.banking.withdrawUnnoted(Item(id), ::live)
-            if (!handler.widgets.clickCloseInterface() || !withdrawn) return false
+            // Not banked: room to pick it up.
+            val fetched = BankFetch.fetch(bot, allowed = ::live) {
+                if (banked) take(id) else spare = 1
+                keep(questItems)
+                makeRoom()
+            }.fetched
+            if (!fetched) return false
         }
         return bot.inventory.contains(id) || acquire()
     }

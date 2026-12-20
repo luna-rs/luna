@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFetch
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.zone.SubZone
@@ -51,7 +52,7 @@ class RechargeIbanBotScript(bot: Bot, duration: Duration,
     override suspend fun beforeInventoryInit(): Boolean {
         if (!isEligible()) return false
         if (bot.equipment[Equipment.WEAPON]?.id == IbanStaff.STAFF) {
-            if (bot.inventory.isFull && !handler.banking.travelToBankDepositAll()) return false
+            if (bot.inventory.isFull && !BankFetch.depositAll(bot).fetched) return false
             if (bot.bank.isOpen && !handler.widgets.clickCloseInterface()) return false
             if (!handler.equipment.unequip(Equipment.WEAPON) || IbanStaff.STAFF !in bot.inventory) return false
         }

@@ -1,6 +1,7 @@
 package game.bot.scripts
 
 import api.bot.action.BotCombatActionHandler
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -128,16 +129,18 @@ class RangingGuildBotScript(bot: Bot, private val data: ArcheryData = ArcheryDat
         return withTimeoutOrNull(180_000) {
             val bow = if (bot.count == 11) null else ownedBow(bot) ?: return@withTimeoutOrNull true
             if (inside(bot.position) && !gate(false)) return@withTimeoutOrNull true
-            if (!handler.banking.travelToBankDepositAll() || !live()) return@withTimeoutOrNull true
-            if (bow != null && bot.equipment.computeIdForIndex(Equipment.WEAPON) != bow &&
-                !handler.banking.withdraw(Item(bow))) return@withTimeoutOrNull true
+            fun owned(id: Int) = bot.bank.computeAmountForId(id) + bot.inventory.computeAmountForId(id)
             val fee = if (bot.count == 0) 200 else 100
-            if ((bot.count == 0 || bot.bank.computeAmountForId(995) >= fee) &&
-                !handler.banking.withdraw(Item(995, fee))) return@withTimeoutOrNull true
-            if (bot.count in 1..10 && bot.bank.contains(882) && !handler.banking.withdraw(Item(882, 10)))
-                return@withTimeoutOrNull true
-            if (bot.bank.contains(1464) && !handler.banking.withdrawAll(1464)) return@withTimeoutOrNull true
-            if (!handler.widgets.clickCloseInterface() || !live()) return@withTimeoutOrNull true
+            val items = buildList {
+                if (bow != null && bot.equipment.computeIdForIndex(Equipment.WEAPON) != bow) add(Item(bow))
+                if (bot.count == 0 || owned(995) >= fee) add(Item(995, fee))
+                if (bot.count in 1..10 && owned(882) > 0) add(Item(882, minOf(10, owned(882))))
+                if (owned(1464) > 0) add(Item(1464, owned(1464)))
+            }
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = ::live) {
+                take(items)
+                bankRest()
+            }.fetched || !live()) return@withTimeoutOrNull true
             if (bow != null && bot.equipment.computeIdForIndex(Equipment.WEAPON) != bow && !handler.equipment.equip(bow))
                 return@withTimeoutOrNull true
             if (!handler.webWalkTo(RangingGuildGate.OUTSIDE, bank = BankAccess.NONE) || !live() || !gate(true))

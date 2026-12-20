@@ -7,6 +7,7 @@ import api.bot.Suspendable.naturalDecisionDelay
 import api.bot.Suspendable.waitFor
 import api.bot.Suspendable.delay
 import api.bot.action.PkRiskBudget
+import api.bot.bank.BankFetch
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.crossing.AbyssCrossing
 import api.bot.webwalk.walk.crossing.AltarCrossing
@@ -334,8 +335,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
 
     override suspend fun equipment(): BotGearLocator? {
         if (viaAbyss) {
-            if (!handler.banking.travelToBankOpen() || !handler.banking.depositInventory() ||
-                !handler.equipment.unequipAll() || !handler.banking.depositInventory()) stop()
+            if (!BankFetch.depositAll(bot, worn = true).fetched) stop()
             return null
         }
         return super.equipment()?.also {
@@ -482,7 +482,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
                 return false
             }
             cachedBank = null
-            forceBanking = true
+            bankToPrepare("taking the essence just prepared")
             return requestProductionBank(false)
         }
         return requestProductionBank(hasEssence())
@@ -523,7 +523,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
             val pouch = pouches.firstOrNull { bot.attributes()[it.essence] > 0 &&
                     bot.attributes()[it.essenceId] == essence && it.ids.any { id -> bot.inventory.contains(id) } }
             if (pouch == null) {
-                forceBanking = true
+                bankToPrepare("out of essence")
                 return true
             }
             val pouchId = pouch.ids.first { bot.inventory.contains(it) }
@@ -552,7 +552,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
         val input = essence!!
         val before = bot.inventory.computeAmountForId(input)
         val plan = productionPlan
-        val offer = if (!viaAbyss && plan?.saleGuard == null && plan?.hasNextStage() != true && bot.scriptStack.size() == 1 &&
+        val offer = if (!viaAbyss && plan?.saleGuard == null && plan?.hasNextStage() != true &&
             (plan?.remainingOperations ?: 0) <= before) Route(altar, input) else null
         if (offer != null) {
             runnerOffer = offer

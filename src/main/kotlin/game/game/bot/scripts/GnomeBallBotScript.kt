@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFetch
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
@@ -148,10 +149,12 @@ class GnomeBallBotScript(bot: Bot, private var attempted: Boolean = false,
             return false
         }
         return withTimeoutOrNull(180_000) {
-            if (!handler.banking.travelToBankDepositAll() || !handler.widgets.clickCloseInterface() ||
-                !handler.equipment.unequipAll() || !handler.banking.travelToBankDepositAll() ||
-                !handler.banking.withdrawAnyFood(8, minimumHeal = 3)) return@withTimeoutOrNull true
-            if (!handler.widgets.clickCloseInterface() || !isActionSafe()) return@withTimeoutOrNull true
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+                takeOffAll()
+                food(8, minimumHeal = 3)
+                bankRest()
+            }.fetched ||
+                !isActionSafe()) return@withTimeoutOrNull true
             entering = true
             val arrived = handler.webWalkTo(SubZone.GNOME_BALL_PITCH)
             ownedSession = GnomeBall.session(bot)

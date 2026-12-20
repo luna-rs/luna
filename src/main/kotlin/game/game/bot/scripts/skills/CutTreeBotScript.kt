@@ -10,6 +10,10 @@ import api.bot.script.BotAim
 import io.luna.game.model.mob.bot.Bot
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
+import api.bot.bank.Supplies
+import api.bot.bank.Supply
+import api.bot.bank.TripKit
+import api.bot.bank.plus
 import api.bot.social.SocialBotScript
 import engine.bot.speech.BotConversationPool.ConversationSpeech
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
@@ -30,7 +34,6 @@ import game.skill.woodcutting.cutTree.Tree
 import game.skill.woodcutting.cutTree.TreeStump
 import game.skill.woodcutting.searchNest.Nest
 import game.content.hardwoodGrove.HardwoodGrove
-import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.ShopInterface
 import io.luna.game.model.Position
 import io.luna.game.model.`object`.GameObject
@@ -173,22 +176,14 @@ class CutTreeBotScript(bot: Bot, val trees: Set<Tree>, duration: Duration, zones
     }
 
     override suspend fun onBankOpenSkilling(initial: Boolean) {
-        if (!hardwood) return
-        val sticks = minOf(GROVE_STOCK_TARGET, bot.bank.computeAmountForId(HardwoodGrove.STICKS))
-        if (sticks > 0 && !handler.banking.withdraw(Item(HardwoodGrove.STICKS, sticks))) {
-            stop()
-            return
-        }
-        if (bot.inventory.computeAmountForId(HardwoodGrove.STICKS) >= HardwoodGrove.FEE) return
-        var remaining = GROVE_GEM_LIMIT
-        if (!bot.preferences.isMerchant) for (id in GROVE_GEMS) {
-            val amount = minOf(remaining, bot.bank.computeAmountForId(id))
-            if (amount > 0 && handler.banking.withdraw(Item(id, amount))) {
-                remaining -= amount
-            }
-        }
-        if (GROVE_GEMS.none { it in bot.inventory }) missingGroveFee()
+        if (hardwood && bot.inventory.computeAmountForId(HardwoodGrove.STICKS) < HardwoodGrove.FEE &&
+            GROVE_GEMS.none { it in bot.inventory }) missingGroveFee()
     }
+
+    /**
+     * The tool and, for hardwood, the grove's entry fee.
+     */
+    override fun tripKit(): TripKit? = if (!hardwood) super.tripKit() else super.tripKit() + TripKit(*groveFee())
 
     override suspend fun beforeZoneWork(): Boolean {
         if (logTrainingPlan != null && (!logTrainingActive(logTrainingPlan) || logTrainingReady(logTrainingPlan))) {
@@ -198,7 +193,9 @@ class CutTreeBotScript(bot: Bot, val trees: Set<Tree>, duration: Duration, zones
         if (hardwood && !SubZone.TAI_BWO_WANNAI_HARDWOOD_GROVE.area.contains(bot.position) &&
             bot.inventory.computeAmountForId(HardwoodGrove.STICKS) < HardwoodGrove.FEE &&
             GROVE_GEMS.none { it in bot.inventory }) {
-            if (groveSuppliesOwned(bot)) forceBanking = true else missingGroveFee()
+            // The trip is for the one the bot pays with: gems when they are listed, since its sticks can't pay then.
+            // Asked for both, a bot paying in gems would give up at the bank over the sticks.
+            if (groveSuppliesOwned(bot)) bankFor(groveFee().last()) else missingGroveFee()
         }
         return false
     }
@@ -241,6 +238,23 @@ class CutTreeBotScript(bot: Bot, val trees: Set<Tree>, duration: Duration, zones
         } finally {
             if (bot.overlays.getOverlay(ShopInterface::class.java) === shop) bot.overlays.closeWindows()
         }
+    }
+
+    /**
+     * The grove's entry fee, paid in trading sticks or in gems. Either is enough for the trip. Gems are only taken when
+     * the bot's sticks, carried and banked, can't pay one entry.
+     */
+    private fun groveFee(): Array<Supply> {
+        val sticks = bot.inventory.computeAmountForId(HardwoodGrove.STICKS) +
+            bot.bank.computeAmountForId(HardwoodGrove.STICKS)
+        val gems = if (bot.preferences.isMerchant || sticks >= HardwoodGrove.FEE) emptySet() else GROVE_GEMS.toSet()
+        return listOfNotNull(
+            Supplies.item(HardwoodGrove.STICKS, fill = GROVE_STOCK_TARGET, least = HardwoodGrove.FEE, required = false,
+                whenNone = Supply.WhenNone.Do(::missingGroveFee)),
+            gems.takeIf { it.isNotEmpty() }?.let {
+                Supplies.item(it, fill = GROVE_GEM_LIMIT, required = false, whenNone = Supply.WhenNone.Do(::missingGroveFee))
+            }
+        ).toTypedArray()
     }
 
     /**

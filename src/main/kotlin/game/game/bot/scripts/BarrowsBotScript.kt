@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFetch
 import api.bot.zone.SubZone
 
 import api.bot.Suspendable.delay
@@ -321,14 +322,17 @@ class BarrowsBotScript(bot: Bot, private var attempted: Boolean = false,
             } != true) return false
         val planned = plan(bot) ?: return false
         val success = withTimeoutOrNull(180_000) {
-            if (!BotGearLocator(bot, planned.base, clearUnselected = true).locateAndEquip() || !handler.banking.travelToBankDepositAll())
-                return@withTimeoutOrNull false
-            val missing = planned.requirements.mapNotNull { (id, amount) ->
-                (amount - CombatLoadout.carried(bot, id)).takeIf { it > 0 }?.let { Item(id, it) }
+            if (!BotGearLocator(bot, planned.base, clearUnselected = true).locateAndEquip()) return@withTimeoutOrNull false
+            // What the bot wears counts; the inventory is filled up to the rest.
+            val items = planned.requirements.mapNotNull { (id, amount) ->
+                val worn = CombatLoadout.carried(bot, id) - bot.inventory.computeAmountForId(id)
+                (amount - worn).takeIf { it > 0 }?.let { Item(id, it) }
             }
-            if (!handler.banking.withdrawAll(missing) ||
-                !handler.banking.withdrawAnyFood(amount = FOOD_COUNT, minimumHeal = 16, retry = false) ||
-                !handler.widgets.clickCloseInterface()) return@withTimeoutOrNull false
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+                take(items)
+                food(FOOD_COUNT, minimumHeal = 16, orAny = false)
+                bankRest()
+            }.fetched) return@withTimeoutOrNull false
             planned.requirements.all { (id, amount) -> CombatLoadout.carried(bot, id) >= amount } &&
                 food(bot, true) >= FOOD_COUNT
         } == true
@@ -424,7 +428,7 @@ class BarrowsBotScript(bot: Bot, private var attempted: Boolean = false,
             if (event != null) return true
             withTimeoutOrNull(30_000) {
                 if (bot.combat.inCombat()) handler.combat.fleeCombat()
-                if (awaitActionSafety(ActionSafety.NON_COMBAT)) handler.banking.travelToBankDepositAll()
+                if (awaitActionSafety(ActionSafety.NON_COMBAT)) BankFetch.depositAll(bot)
             }
             return true
         }

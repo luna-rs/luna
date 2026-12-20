@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotTaverleyKeys
 import api.bot.action.trading.ExactBotTrade
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.zone.SubZone
 import api.combat.death.DeathHookHandler.deathItems
@@ -355,60 +356,29 @@ class HeroesQuestBotScript(bot: Bot,
         return actions.await { actions.has(result) }
     }
 
-    private suspend fun openBank(): Boolean {
-        if (bot.bank.isOpen) return true
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        return handler.banking.open(bank)
-    }
-
     private suspend fun reserveInventory(slots: Int): Boolean {
         if (bot.inventory.computeRemainingSize() >= slots) return true
-        if (!openBank()) return false
-        try {
-            val candidates = bot.inventory.filterNotNull().filter { item ->
-                val id = item.id
-                id !in questSupplies && item.equipDef == null && id !in Food.ID_TO_FOOD &&
-                    id !in Potion.DOSE_TO_POTION && id !in Rune.ID_TO_RUNE && id !in CombinationRune.ID_TO_RUNE
-            }.map { it.id }.distinct()
-            for (id in candidates) {
-                if (bot.inventory.computeRemainingSize() >= slots) break
-                if (!handler.banking.depositAll(id)) return false
-            }
-            return bot.inventory.computeRemainingSize() >= slots
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        val keep = bot.inventory.filterNotNull().filterNot { item ->
+            val id = item.id
+            id !in questSupplies && item.equipDef == null && id !in Food.ID_TO_FOOD &&
+                id !in Potion.DOSE_TO_POTION && id !in Rune.ID_TO_RUNE && id !in CombinationRune.ID_TO_RUNE
+        }.mapTo(hashSetOf()) { it.id }
+        return BankFetch.makeRoom(bot, slots, keep).fetched
     }
 
     private suspend fun retrieveBanked(ids: List<Int>): Boolean {
         val needed = ids.filter { bot.bank.contains(it) && !actions.has(it) && !bot.equipment.contains(it) }
         if (needed.isEmpty()) return true
-        if (!openBank()) return false
-        return try {
-            handler.banking.withdrawAll(needed.map {
-                Item(it, if (it == FISHING_BAIT) minOf(10, bot.bank.computeAmountForId(it)) else 1)
-            })
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        return BankFetch.fetch(bot) {
+            for (id in needed) take(id, if (id == FISHING_BAIT) minOf(10, bot.bank.computeAmountForId(id)) else 1)
+            makeRoom()
+        }.fetched
     }
 
     private suspend fun bankForbiddenGear(): Boolean {
         if (!Entrana.isCarryingForbidden(bot)) return true
-        if (!openBank()) return false
-        try {
-            for (id in bot.inventory.filterNotNull().filter(Entrana::isForbidden).map { it.id }.distinct()) {
-                if (!handler.banking.depositAll(id)) return false
-            }
-            val equipped = bot.equipment.filterNotNull().filter(Entrana::isForbidden)
-            for (item in equipped) {
-                val slot = item.equipDef?.index ?: return false
-                if (!handler.equipment.unequip(slot) || !handler.banking.depositAll(item.id)) return false
-            }
-            return !Entrana.isCarryingForbidden(bot)
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        val forbidden = (bot.inventory.filterNotNull() + bot.equipment.filterNotNull()).filter(Entrana::isForbidden)
+        return BankFetch.store(bot, forbidden.map { it.id }).fetched && !Entrana.isCarryingForbidden(bot)
     }
 
     private fun optionAvailable(option: String) =

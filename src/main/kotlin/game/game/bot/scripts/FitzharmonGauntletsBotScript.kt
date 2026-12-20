@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.DynamicBotScript
 import game.content.familyCrest.FamilyCrestQuest
 import game.content.familyCrest.FitzharmonDialogue
@@ -70,13 +71,7 @@ internal class FitzharmonGauntletsBotScript private constructor(bot: Bot) : Dyna
             val handler = bot.actionHandler
             if (bot.equipment.contains(steel)) return handler.equipment.unequip(Equipment.HANDS)
             if (!bot.bank.contains(steel)) return false
-            val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            if (!handler.banking.open(bank) { allowed(bot, son) }) return false
-            return try {
-                handler.banking.withdrawUnnoted(Item(steel.id)) { allowed(bot, son) }
-            } finally {
-                if (bot.bank.isOpen) bot.overlays.closeWindows()
-            }
+            return BankFetch.fetch(bot, allowed = { allowed(bot, son) }) { take(steel.id) }.fetched
         }
 
         private suspend fun talk(bot: Bot, son: Son, npcId: Int, position: Position, option: String,

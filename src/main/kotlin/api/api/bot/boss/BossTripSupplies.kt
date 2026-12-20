@@ -6,6 +6,8 @@ import api.bot.action.BotSupplyPurchase
 import api.bot.action.BotSupplySources
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTradePurpose
+import api.bot.bank.BankFetch
+import api.bot.bank.BankFood
 import api.bot.isRealBot
 import api.predef.firemaking
 import api.predef.ext.totalItemAmount
@@ -129,17 +131,17 @@ internal class BossTripSupplies(private val bot: Bot) {
         }
     }
 
-    private suspend fun buyFood(policy: BossFood.Policy, allowed: () -> Boolean) {
+    private suspend fun buyFood(policy: BankFood.Budget, allowed: () -> Boolean) {
         repeat(4) {
             if (!allowed()) return
-            val owned = BossFood.stock(bot.inventory, bot.bank)
-            val currentHealing = BossFood.availableHealing(owned, policy)
+            val owned = BankFood.stock(bot.inventory, bot.bank)
+            val currentHealing = BankFood.availableHealing(owned, policy)
             if (currentHealing >= policy.requiredHealing) return
             val options = meals.asSequence().flatMap { id ->
-                val portion = BossFood.portion(id)?.takeIf { it.biteHealing >= policy.minimumBiteHealing }
+                val portion = BankFood.portion(id)?.takeIf { it.biteHealing >= policy.minimumBiteHealing }
                     ?: return@flatMap emptySequence()
                 val amount = owned[id]?.coerceAtMost(20) ?: 0
-                fun healing(units: Int) = BossFood.availableHealing(owned + (id to (amount + units)), policy)
+                fun healing(units: Int) = BankFood.availableHealing(owned + (id to (amount + units)), policy)
                 val minUseful = ((policy.requiredHealing - currentHealing + portion.healing - 1) / portion.healing)
                 val target = (minUseful..20).firstOrNull { healing(it) >= policy.requiredHealing } ?: 20
                 largestQuotes(id, target).asSequence().mapNotNull { quote ->
@@ -189,7 +191,7 @@ internal class BossTripSupplies(private val bot: Bot) {
     }
 
     private suspend fun bankNotes(notes: Set<Int>) {
-        if (bot.inventory.any { it != null && it.id in notes }) bot.actionHandler.banking.travelToBankDepositAll()
+        if (bot.inventory.any { it != null && it.id in notes }) BankFetch.depositAll(bot)
     }
 
     private fun quote(id: Int, quantity: Int, alternate: Boolean): BotSupplyPurchase.Quote? {

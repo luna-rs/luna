@@ -16,6 +16,7 @@ import api.predef.*
 import api.predef.ext.totalItemAmount
 import game.bot.scripts.BlastFurnaceBotScript
 import game.bot.scripts.skills.HerbloreVialRefill
+import game.bot.scripts.skills.BlowGlassBotScript
 import game.bot.scripts.skills.CutTreeBotScript
 import game.bot.scripts.skills.CraftRuneBotScript
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
@@ -24,18 +25,22 @@ import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
 import game.skill.runecrafting.equipTiara.Tiara
 import game.skill.fletching.attachArrow.Arrow
+import game.skill.magic.Rune
+import io.luna.game.model.def.AmmoDefinition
 import game.skill.woodcutting.Woodcutting
 import game.skill.woodcutting.cutTree.Axe
 import game.skill.woodcutting.cutTree.Tree
 import io.luna.Luna
 import game.skill.herblore.makeUnfPotion.UnfPotion
 import game.skill.smithing.BarType
+import game.item.degradable.jewellery.RingOfForging.ringOfForgingCharges
 import engine.bot.economy.BotProductionUses
 import engine.bot.economy.BotProductionMetrics
 import engine.bot.economy.BotProductionMetrics.Reason
 import engine.bot.economy.BotProductionMetrics.Source
 import engine.bot.gear.BotItemTracker.Companion.itemOwnershipRevision
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.skill.crafting.glassMaking.GlassMaterial
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.def.EquipmentDefinition
 import io.luna.game.model.mob.Skill
@@ -405,7 +410,8 @@ object BotProductionPlanner {
                 if (ownedLogs.isNotEmpty() && trainingLogId(recipe)?.let { it !in ownedLogs } == true) continue
                 val paths = if (directOnly || singlePurchaseBatch) listOf(listOf(ProductionStage(recipe, 1)))
                 else ProductionRecipePaths.forRecipe(recipe, ::describe, allowOtherSkills,
-                    trainingPrerequisites = training && ProductionTrainingPrerequisites.input(recipe) != null,
+                    trainingPrerequisites = ProductionTrainingPrerequisites.input(recipe) != null &&
+                        (training || recipe.key.startsWith("staff:") || recipe.key.startsWith("charge-orb:")),
                     balanceShafts = training && skill == SKILL_FLETCHING) {
                     allowOtherSkills || skill != SKILL_COOKING || it.experience == 0.0
                 }
@@ -521,6 +527,7 @@ object BotProductionPlanner {
         val scored = pipelines.mapNotNull { path ->
             val native = path.stages.first().recipe
             val recipe = path.economy
+            val crystalKeys = ProductionEconomics.isCrystalKeyAssembly(recipe)
             val barPurchase = if (selectSmithing && !ownedSmithing)
                 path.stages.singleOrNull()?.recipe?.materials?.entries?.firstOrNull { (id, amount) ->
                     id in BarType.ID_TO_BAR && owned(bot, id) < amount
@@ -545,7 +552,8 @@ object BotProductionPlanner {
             } else ids.associateWith { id -> if (fixedTrainingBatch) 1L else ceiling(id) }.toMutableMap()
             if (barPurchase != null) inputPrices[barPurchase] = barSources.getValue(barPurchase).maxOf { it.unitPrice }
             val inventorySize = bot.inventory.capacity()
-            val capacity = if (production) {
+            val orbWork = finalStage.recipe.key == "glass:UNPOWERED_ORB" || finalStage.recipe.key.startsWith("charge-orb:") || finalStage.recipe.key.startsWith("staff:")
+            val capacity = if (production || orbWork) {
                 val loads = path.stages.map { batchCapacity(it.recipe, inventorySize) }
                 if (loads.any { it < 1 }) 0 else {
                     val ticks = path.stages.zip(loads).sumOf { (stage, load) ->
@@ -556,7 +564,7 @@ object BotProductionPlanner {
                 }
             } else if (path.stages.size == 1) {
                 val load = batchCapacity(recipe, inventorySize)
-                if (bankedRunecrafting || fundedBinding || selectSmithing) {
+                if (bankedRunecrafting || fundedBinding || selectSmithing || crystalKeys) {
                     workCapacity(recipe, load, workMillis, operationLimit)
                 } else load
             } else {
@@ -573,6 +581,11 @@ object BotProductionPlanner {
             } ?: operationLimit
             var requested = if (production) minOf(capacity, outputOperations(finalStage, outputDeficits))
                 else minOf(capacity, stockLimit ?: operationLimit, useLimit)
+            if (training && keyPrefix == "glass:UNPOWERED_ORB") {
+                val orb = GlassMaterial.UNPOWERED_ORB.id
+                val target = bot.preferences.getWantedItem(orb)?.target ?: 0
+                requested = minOf(requested.toLong(), (target - count(orb)).coerceAtLeast(0L)).toInt()
+            }
             if (CleaningCloth.KARAMJAN_RUM in recipe.materials) {
                 val ownedBatches = recipe.materials.minOf { (id, amount) -> unnoted(id) / amount }
                 requested = minOf(requested.toLong(), ownedBatches).toInt()
@@ -582,6 +595,9 @@ object BotProductionPlanner {
                 val offered = barSources.getValue(barPurchase).sumOf { it.quantity.toLong() }
                 val available = (count(barPurchase) + offered) / recipe.materials.getValue(barPurchase)
                 requested = minOf(requested.toLong(), available).toInt()
+            }
+            path.stages.firstOrNull { it.recipe.key == "smelt:IRON_FORGING" }?.let {
+                requested = minOf(requested, bot.ringOfForgingCharges / it.operations)
             }
             if (training && requested > 0) {
                 requested = ProductionRecipePaths.trainingOperationLimit(path.stages, requested,
@@ -652,7 +668,7 @@ object BotProductionPlanner {
                 recipe.valuedProducts.getValue(merchantOutput)
             } else 0
             if (merchantOutput != null) {
-                if (!fundedRunecrafting)
+                if (!fundedRunecrafting && !crystalKeys)
                     requested = minOf(requested, 4 + (8 * bot.personality.intelligence.coerceIn(0.0, 1.0)).toInt())
                 for ((id, amount) in recipe.materials) {
                     val limit = inputPrices.getValue(id)
@@ -704,7 +720,10 @@ object BotProductionPlanner {
             }.toMap() else mapOf(merchantOutput to merchantPrice)
             val quote = ProductionEconomics.quote(recipe, training, requested, remainingXp,
                 stock, if (barPurchase != null) barBudget else budget, inputPrices, exits,
-                usePrices, allowLoss = production, operationLimit = operationLimit,
+                usePrices, allowLoss = production || training && skill in setOf(SKILL_SMITHING, SKILL_HERBLORE) &&
+                    recipe.materials.all { (id, amount) -> owned(bot, id) >= amount.toLong() * requested } &&
+                    recipe.tools.all { owned(bot, it) > 0L } && recipe.coinCost == 0L,
+                operationLimit = operationLimit,
                 rejected = { lastRejection = it }) ?: return@mapNotNull null
             if (aimStock == AimStock.ACQUIRE && recipe.tools.all { unnoted(it) > 0L } &&
                 recipe.materials.all { (id, quantity) -> unnoted(id) >= quantity.toLong() * quote.operations })
@@ -734,8 +753,12 @@ object BotProductionPlanner {
                 val buyer = finalStage.recipe.valuedProducts.keys.any { id ->
                     requestedOrders.getOrPut(id) { ProductionCoordinator.orderedQuantity(bot, productionOutput(id)) } > 0
                 }
-                ProductionCoordinator.recipeWeight(bot, quote.operations.toDouble() / needed,
+                val weight = ProductionCoordinator.recipeWeight(bot, quote.operations.toDouble() / needed,
                     ticks * quote.operations, recipe.materials.all { (id, amount) -> (stock[id] ?: 0L) >= amount }, buyer)
+                val combatSupply = buyer && finalStage.recipe.valuedProducts.keys.any { id ->
+                    id in Rune.ID_TO_RUNE || id in Arrow.IDS || AmmoDefinition.ALL.values.any { id in it.ammo }
+                }
+                if (combatSupply) weight * 2.0 else weight
             } else if (fixedTrainingBatch) {
                 val travel = path.stages.sumOf {
                     ProductionTrainingPrerequisites.stationTicks(bot, it.recipe) ?: return@mapNotNull null
@@ -747,11 +770,17 @@ object BotProductionPlanner {
             else if (guard != null) (quote.outputValue.toDouble() * quote.operations - guard.batchCost) /
                 (ticks * quote.operations + NativeProductionOpportunities.overhead(bot, recipe))
             else (quote.outputValue - quote.inputValue).toDouble() / ticks
+            val prioritizedScore = when {
+                merchantOutput == null && finalStage.recipe.key == "glass:UNPOWERED_ORB" && count(BlowGlassBotScript.MOLTEN_GLASS) > 0 && count(567) < (bot.preferences.getWantedItem(567)?.target ?: 0) -> score * 3.0
+                merchantOutput == null && finalStage.recipe.key.startsWith("charge-orb:") -> score * 2.0
+                else -> score
+            }
             val stocked = recipe.materials.all { (id, amount) -> (stock[id] ?: 0L) >= amount } &&
                 recipe.tools.all { (stock[it] ?: 0L) > 0L }
-            Candidate(path, quote, inputPrices, usePrices, stockLimit != null, stocked, score, guard,
+            Candidate(path, quote, inputPrices, usePrices, stockLimit != null, stocked, prioritizedScore, guard,
                 refillVials && quote.operations > HerbloreVialRefill.owned(bot, water), fixedTrainingBatch, barPurchase)
         }
+        if (scored.isEmpty()) return rejected(lastRejection)
         val compared = scored.filterNot { it.fixedTrainingBatch } + scored.filter { it.fixedTrainingBatch }
             .groupBy { it.path.stages.last().recipe.key }.values.map { choices -> choices.maxBy { it.score } }
         fun soldLog(candidate: Candidate): Boolean =
@@ -912,6 +941,10 @@ object BotProductionPlanner {
             if (plan.fixedTrainingBatch) return true
         }
         val recipe = plan.economicRecipe() ?: return false
+        if (plan.training && plan.goalSkill in setOf(SKILL_SMITHING, SKILL_HERBLORE) &&
+            plan.maximumCoins == 0L && recipe.coinCost == 0L &&
+            recipe.materials.all { (id, amount) -> owned(bot, id) >= amount } &&
+            recipe.tools.all { owned(bot, it) > 0L }) return true
         if (plan.mode == ProductionMode.PRODUCTION) {
             // Procurement holds the saved ceilings and records actual payments. Production only needs room for
             // the remaining native fees, even when current resale prices or quoted input tiers change.

@@ -8,7 +8,6 @@ import engine.bot.gear.BotGearPurpose.MELEE
 import engine.bot.gear.BotGearPurpose.RANGED
 import io.luna.game.model.def.CombatSpellDefinition
 import io.luna.game.model.def.EquipmentDefinition
-import io.luna.game.model.def.WeaponDefinition
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.mob.MobReference
 import io.luna.game.model.mob.Player
@@ -257,8 +256,7 @@ internal class PkCombatSwitcher(private val bot: Bot, private val handler: BotAc
         if (!equipment.meetsAllRequirements(bot) ||
             equipment.isTwoHanded && currentWeapon != null && currentWeapon.id != weapon &&
             bot.equipment.shield != null && bot.inventory.isFull) return null
-        val type = WeaponDefinition.ALL.get(weapon).orElse(null)?.typeDef ?: return null
-        val style = pkPhysicalStyle(bot, purpose, type) ?: return null
+        val style = pkPhysicalStyle(bot, purpose, weapon) ?: return null
         if (style.range < 1) return null
         return InteractionPolicy(if (purpose == RANGED) InteractionType.LINE_OF_SIGHT else InteractionType.SIZE,
             style.range)
@@ -372,7 +370,8 @@ internal class PkCombatSwitcher(private val bot: Bot, private val handler: BotAc
                 if (!combat.selectAndUseSpell(spell.spell)) return false
             } else if (!combat.setAutocastSpell(spell)) return false
         } else {
-            val style = pkPhysicalStyle(bot, purpose, bot.combat.weapon.typeDef) ?: return false
+            val weapon = bot.equipment.weapon?.id ?: return false
+            val style = pkPhysicalStyle(bot, purpose, weapon, selected.gear[Equipment.AMMUNITION]) ?: return false
             bot.combat.weapon.changeStyle(style.button)
         }
         return canContinue.asBoolean && ready(purpose, selected)

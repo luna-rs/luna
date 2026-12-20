@@ -1,7 +1,8 @@
 package game.bot.scripts.skills
 
-import api.bot.script.TripKit
-import api.bot.script.TripNeed
+import api.bot.bank.plus
+import api.bot.bank.Supplies
+import api.bot.bank.Supply
 import io.luna.game.model.mob.bot.Bot
 import api.bot.script.BotScriptData
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
@@ -118,7 +119,7 @@ class PickpocketBotScript(
     override suspend fun onExecuteSkilling(searching: Boolean) {
         if (bot.emotions.isNervousAboutHp && !handler.inventory.eatAnyFood()) {
             bot.log("No food in inventory, banking for more.")
-            bankFor(TripNeed.Food())
+            bankFor(Supplies.food())
         } else if (focus != null) {
             handler.interactions.interact(2, focus)
         }
@@ -130,12 +131,11 @@ class PickpocketBotScript(
      * Food for getting hurt, about a quarter of the free space. The bot steals without it when the bank has none,
      * and only needs it once it is hurt ([bankFor]), or when it starts out hurt.
      */
-    override fun tripKit() = TripKit(TripNeed.Food(fill = (bot.inventory.computeRemainingSize() * 0.25).toInt(),
-                                                   required = bot.emotions.isNervousAboutHp))
+    override fun tripKit() = super.tripKit() + Supplies.spareFood(bot, 0.25, required = bot.emotions.isNervousAboutHp)
 
-    override suspend fun onBankCantHelp(need: TripNeed) {
-        if (need is TripNeed.Food) bot.preferences.allSuitableFood().forEach { bot.preferences.addWantedItem(it.id, 750) }
-        super.onBankCantHelp(need)
+    override suspend fun onBankCantHelp(supply: Supply) {
+        if (supply is Supply.Food) bot.preferences.allSuitableFood().forEach { bot.preferences.addWantedItem(it.id, 750) }
+        super.onBankCantHelp(supply)
     }
 
     override suspend fun equipment(): BotGearLocator {

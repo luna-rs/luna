@@ -16,7 +16,8 @@ import kotlin.time.Duration.Companion.seconds
 class RuneRunningWaitBotScript(
     bot: Bot,
     internal val introductory: Boolean,
-    internal val runnerDuration: Duration = RuneRunningCoordinator.standardSessionDuration()
+    internal val runnerDuration: Duration = RuneRunningCoordinator.standardSessionDuration(),
+    internal val directHire: Boolean = false
 ) : BotScript(bot) {
 
     override val actionSafety = ActionSafety.COMBAT

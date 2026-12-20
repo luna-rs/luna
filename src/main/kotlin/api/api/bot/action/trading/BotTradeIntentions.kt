@@ -1,5 +1,7 @@
 package api.bot.action.trading
 
+import api.bot.action.BotCombatActionHandler
+
 import game.bot.scripts.CannonBotSupport
 import game.content.dwarfMulticannon.DwarfMulticannon.CANNONBALL
 
@@ -14,6 +16,7 @@ import api.predef.ext.allSuitableFood
 import api.predef.ext.canUseWantedItem
 import api.predef.ext.totalItemAmount
 import api.predef.SKILL_MAGIC
+import api.predef.SKILL_RANGED
 import api.predef.equipDef
 import api.predef.prayer
 import game.player.item.consume.food.Food
@@ -239,8 +242,7 @@ object BotTradeIntentions {
             val id = definition.unnotedId.orElse(item.id)
             if (id == 995 || item.amount <= 0 || !definition.isTradeable) continue
             val minimum = if (id in tools && !BotReusableItems.isReusable(id)) 1 else item.amount
-            val reserve = if (id in tools) 1 else if (stockpiler) stockTarget.coerceAtMost(2_000)
-                else stockTarget.coerceAtMost(112)
+            val reserve = if (id in tools) 1 else stockTarget.coerceAtLeast(minimum)
             val target = BotReusableItems.personalTarget(id, minimum, reserve)
             mergeSupplyTarget(current, id, minimum, target, now + supplyHorizon(stockpiler))
         }
@@ -446,7 +448,8 @@ object BotTradeIntentions {
             if (BotTradeBuyingPolicy.satisfiedEquipment(bot, id)) continue
             val cosmetic = BotEquipmentPreferences.isCosmetic(id)
             val urgentUpgrade = id in progression &&
-                bot.preferences.getWantedItem(id)?.priority == WantedItemPriority.URGENT
+                (bot.preferences.getWantedItem(id)?.priority == WantedItemPriority.URGENT ||
+                    equipDef(id).index == Equipment.WEAPON && BotGearDemand.forItem(bot, id)?.fallback == null)
             result.putIfAbsent(id, definition(id, -1, 1,
                 if (urgentUpgrade) WantedItemPriority.URGENT
                 else if (id in completion && id !in progression) WantedItemPriority.STANDARD
@@ -476,7 +479,16 @@ object BotTradeIntentions {
                                  includeSatisfied: Boolean = false) {
         if (bot.preferences.isSkiller) return
         val purpose = BotEquipmentPreferences.planningPurpose(bot)
-        if (purpose == BotGearPurpose.MELEE) return
+        if (purpose == BotGearPurpose.MELEE &&
+            !BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)) return
+        if (purpose == BotGearPurpose.MELEE) {
+            val ammunition = CombatLoadout.find(bot, BotGearPurpose.RANGED, trainingSkill = SKILL_RANGED)?.rangedAmmunition
+                ?: CombatLoadout.missingAmmunition(bot, SKILL_RANGED) ?: return
+            val target = 300
+            if (includeSatisfied || bot.totalItemAmount(ammunition) < target)
+                result.putIfAbsent(ammunition, definition(ammunition, 50, target, WantedItemPriority.HIGH))
+            return
+        }
         val ownedWeapons = BotGearSelector.ALL_GEAR.value[Equipment.WEAPON].filter {
             ItemDefinition.ALL.get(it.id).isPresent && bot.totalItemAmount(it.id) > 0 && bot.canUseWantedItem(it.id) &&
                 BotEquipmentPreferences.supports(it, setOf(purpose))
@@ -490,8 +502,8 @@ object BotTradeIntentions {
             result.putIfAbsent(id, definition(id, minOf(target, perUse * 10), target, WantedItemPriority.HIGH))
         }
         if (purpose == BotGearPurpose.RANGED) {
-            val ammo = AmmoDefinition.ALL.values.filter { weapon in it.weapons }.sortedByDescending { it.strength }
-                .flatMap { it.ammo }.firstOrNull { bot.canUseWantedItem(it) }
+            val ammo = CombatLoadout.ammunition(bot, weapon)
+                ?: CombatLoadout.missingAmmunition(bot, SKILL_RANGED)
             if (ammo != null) add(ammo, 1)
         } else if (purpose == BotGearPurpose.MAGIC) {
             val spell = CombatSpellDefinition.getSpells().values.filter {
@@ -533,8 +545,8 @@ object BotTradeIntentions {
             val best = BotGearSelector.ALL_GEAR.value[candidate.index].asSequence().filter {
                 ItemDefinition.ALL.get(it.id).isPresent && bot.totalItemAmount(it.id) > 0 &&
                     bot.canUseWantedItem(it.id) && BotEquipmentPreferences.supports(it, setOf(purpose))
-            }.maxOfOrNull { it.calculateScore() }
-            best == null || candidate.calculateScore() >= best
+            }.maxOfOrNull { BotEquipmentPreferences.score(bot, it, purpose) }
+            best == null || BotEquipmentPreferences.score(bot, candidate, purpose) >= best
         }
     }
 

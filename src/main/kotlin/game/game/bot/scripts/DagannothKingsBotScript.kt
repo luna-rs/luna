@@ -3,6 +3,7 @@ package game.bot.scripts
 import api.bot.Suspendable.delay
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotLootActionHandler
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -44,6 +45,7 @@ class DagannothKingsBotScript(bot: Bot, private var attempted: Boolean = false,
         private val OUTSIDE_LAIR = Position(1911, 4367)
         private val RETURN_BANK = Position(2726, 3493)
         private val KINGS = setOf(2881, 2882, 2883)
+        private const val LOOT_RADIUS = 6
 
         /**
          * Uses the existing shared lair, without creating a private copy or teleporting into the encounter.
@@ -91,7 +93,11 @@ class DagannothKingsBotScript(bot: Bot, private var attempted: Boolean = false,
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
     override fun allowsLoot(item: GroundItem): Boolean = looting && !retreating && inside(bot.position) &&
-        item in bot.viewableItems && item.isVisibleTo(bot)
+        seesLoot(item)
+
+    private fun seesLoot(item: GroundItem): Boolean =
+        item.isWithinDistance(bot, LOOT_RADIUS) && item.isVisibleTo(bot) &&
+            (item in bot.viewableItems || handler.loot.isNearbyPublicNpcDrop(item))
 
     override suspend fun init(resumed: Boolean): Boolean {
         cleanup = false
@@ -213,7 +219,7 @@ class DagannothKingsBotScript(bot: Bot, private var attempted: Boolean = false,
             clearMagic()
             // The return reserve is spent on leaving by the ladder, never on another kill.
             if (inside(bot.position) && !guardedTravel(OUTSIDE_LAIR, 60_000)) return true
-            if (guardedTravel(RETURN_BANK, 480_000) && isActionSafe()) handler.banking.travelToBankDepositAll()
+            if (guardedTravel(RETURN_BANK, 480_000) && isActionSafe()) BankFetch.depositAll(bot).fetched
             return true
         }
         val kings = world.locator.findNpcs(bot, 20) {
@@ -231,10 +237,10 @@ class DagannothKingsBotScript(bot: Bot, private var attempted: Boolean = false,
             kings.none { it.isAlive && it.combat.target === bot }
         if (canLoot()) {
             val purpose = BotLootActionHandler.Purpose.NPC_COMBAT
-            val items = handler.loot.ordered(bot.viewableItems.filter {
-                it.position.isWithinDistance(bot.position, 6) && it.isVisibleTo(bot) &&
-                    it.state == EntityState.ACTIVE &&
-                    (handler.loot.isPriorityNpcDrop(it) || it.id in setOf(6731, 6733, 6735, 6737, 6739, 6729, 6155) ||
+            val items = handler.loot.ordered(world.locator.findItems(bot, LOOT_RADIUS) {
+                it.state == EntityState.ACTIVE && seesLoot(it) &&
+                    (handler.loot.isPriorityNpcDrop(it, includePublic = true) ||
+                        it.id in setOf(6731, 6733, 6735, 6737, 6739, 6729, 6155) ||
                         handler.loot.value(it) >= 10_000)
             }, purpose)
             looting = true

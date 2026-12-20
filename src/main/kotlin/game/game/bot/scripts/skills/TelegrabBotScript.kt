@@ -42,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Collects a selected world-spawned item through native Telekinetic Grab packets.
- * Profit trips collect wine or isolated spawns. Saved Herblore ingredient trips can still finish.
+ * Magic training and profit trips collect wine; profitable isolated spawns and saved Herblore trips are also supported.
  * Rune plans respect staffs and combination runes, reserve output space and carry one inventory's casts.
  * Native spell actions own costs, XP and collection; only a received item counts as progress.
  *
@@ -374,7 +374,7 @@ class TelegrabBotScript(bot: Bot, val itemId: Int, val profit: Boolean, duration
             return true
         }
         if (outputStock() >= collectionGoal()) {
-            if (herbloreContinuation) forceBanking = true else stop()
+            if (herbloreContinuation) bankToUnload() else stop()
             return true
         }
         if (bot.inWilderness() && !wildernessSafe()) {

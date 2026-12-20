@@ -1,6 +1,7 @@
 package game.bot.scripts
 
 import api.bot.action.BotJungleCure
+import api.bot.action.BotCombatActionHandler
 import api.bot.action.eating.PvmEating
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.ReflexBotScript
@@ -44,6 +45,8 @@ class PoisonReflexScript(bot: Bot) : ReflexBotScript(bot) {
      */
     private var drinkAt = 0L
 
+    override val keepsWalking get() = BotCombatActionHandler.isRuneRunner(bot) && BotJungleCure.carries(bot)
+
     override fun shouldReact(): Boolean {
         if (!bot.status.isPoisoned() || bot.status.isAntiPoison()) {
             fetched = false
@@ -59,7 +62,8 @@ class PoisonReflexScript(bot: Bot) : ReflexBotScript(bot) {
         if (BotJungleCure.carries(bot)) {
             return world.currentTick >= drinkAt
         }
-        return !fetched && bot.scriptStack.current() !is FetchCureBotScript && FetchCureBotScript.outlasts(bot)
+        return !BotCombatActionHandler.isRuneRunner(bot) && !fetched &&
+            bot.scriptStack.current() !is FetchCureBotScript && FetchCureBotScript.outlasts(bot)
     }
 
     override suspend fun run(): Boolean {

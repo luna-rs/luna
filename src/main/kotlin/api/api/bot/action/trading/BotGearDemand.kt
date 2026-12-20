@@ -180,7 +180,7 @@ object BotGearDemand {
      * Reads real finite stock without reserving it. The purchase owner must still enforce its captured price.
      */
     fun sourcePrice(bot: Bot, id: Int, maximumCoins: Int = allowance(bot)): Long? {
-        return BotSupplySources.quote(bot, id, 1)?.totalCoins?.takeIf { it in 1..maximumCoins.toLong() }
+        return BotSupplySources.reachableQuote(bot, id, 1)?.totalCoins?.takeIf { it in 1..maximumCoins.toLong() }
     }
 
     /**
@@ -205,6 +205,28 @@ object BotGearDemand {
         return need.also {
             state(bot)[key] = it
             saveNeeds(bot)
+        }
+    }
+
+    /**
+     * Gives earning activities a reason to fund an obtainable improvement beyond the starter cash threshold.
+     * Only active core combat needs count; a settled or already funded upgrade does not prolong the earning goal.
+     */
+    @JvmStatic
+    fun needsFunding(bot: Bot): Boolean {
+        if (bot.preferences.isSkiller) return false
+        val role = "gear:${BotEquipmentPreferences.planningPurpose(bot).name}:"
+        val unfunded = current(bot).filter { need ->
+            val slot = need.key.substringAfterLast(':').toIntOrNull()
+            need.key.startsWith(role) && slot in setOf(Equipment.WEAPON, Equipment.CHEST, Equipment.LEGS) &&
+                need.selected < 0 && need.alternatives.none { bot.totalItemAmount(it) > 0 }
+        }
+        if (unfunded.isEmpty()) return false
+        val budget = equipmentAllowance(bot)
+        return unfunded.any { need ->
+            need.alternatives.asSequence().filter { usableNow(bot, it) }.map {
+                    bot.world.economy.getPrice(it)
+                }.filter { it > 0 }.minOrNull()?.let { it > budget } == true
         }
     }
 

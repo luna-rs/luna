@@ -4,13 +4,13 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.isRealBot
 import api.bot.script.DynamicBotScript
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.controllers.Controllers.inWilderness
 import game.content.seasonalEvents.ChristmasCracker
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
 import kotlinx.coroutines.withTimeoutOrNull
@@ -78,15 +78,9 @@ class PullChristmasCrackerBotScript private constructor(
     }
 
     private suspend fun withdrawCracker(): Boolean {
-        try {
-            if (!handler.banking.travelToBankOpen()) return false
-            if (ChristmasCracker.NOTED_ID in bot.inventory &&
-                !handler.banking.depositAll(ChristmasCracker.NOTED_ID)) {
-                return false
-            }
-            return handler.banking.withdrawUnnoted(Item(ChristmasCracker.ID)) { !bot.inWilderness() }
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome, allowed = { !bot.inWilderness() }) {
+            more(ChristmasCracker.ID)
+            putAway(ChristmasCracker.NOTED_ID)
+        }.fetched
     }
 }

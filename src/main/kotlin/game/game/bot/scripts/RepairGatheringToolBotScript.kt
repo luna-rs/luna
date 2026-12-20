@@ -1,6 +1,7 @@
 package game.bot.scripts
 
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.StationaryInventoryBotScript
@@ -149,14 +150,12 @@ class RepairGatheringToolBotScript(
     override suspend fun beforeInventoryInit(): Boolean {
         if (!broken || bot.equipment[Equipment.WEAPON]?.id != inputId) return true
         if (!isActionSafe()) return false
-        var bank = bot.overlays.getOverlay(BankInterface::class.java)
+        val bank = bot.overlays.getOverlay(BankInterface::class.java)
         if (bot.overlays.hasWindow() && bank == null) return false
         if (bot.inventory.isFull) {
-            if (!handler.banking.travelToBankOpen()) return false
-            bank = bot.overlays.getOverlay(BankInterface::class.java) ?: return false
-            if (!handler.banking.depositInventory()) return false
-        }
-        if (bank != null) {
+            // The visit reuses a bank already open and closes it after.
+            if (!BankFetch.depositAll(bot).fetched) return false
+        } else if (bank != null) {
             if (!isActionSafe() || bot.overlays.getOverlay(BankInterface::class.java) !== bank ||
                 bot.overlays.containsType(OverlayType.INPUT) || !handler.widgets.clickCloseInterface()) return false
         }

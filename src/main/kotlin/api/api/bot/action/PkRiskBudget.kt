@@ -11,8 +11,8 @@ import kotlin.math.roundToInt
 
 /**
  * A read-only GP assessment of the bot's current PK loadout against its owned item wealth.
- * Only items actually lost under the default death rules consume the allowance. Dedicated PKers may risk
- * all owned functional gear, while cosmetic items remain protected. Bank stock and retained
+ * Only items actually lost under the default death rules consume the allowance. PKers retain working capital
+ * and scale their target and maximum loss with wealth, confidence and account identity. Bank stock and retained
  * tradeable items contribute to wealth, but never to death loss. Non-tradeable items have no liquid GP value.
  * Values use one cached economy guide price per unnoted item, including coins at one GP each.
  * Arbitrary precision totals avoid overflow when several maximum-size stacks are owned.
@@ -24,11 +24,16 @@ import kotlin.math.roundToInt
  * @author lare96
  */
 data class PkRiskBudget(val basisPoints: Int, val wealth: BigInteger, val deathLoss: BigInteger,
-                        val hasProtectedCosmetics: Boolean = false) {
+                        val hasProtectedCosmetics: Boolean = false,
+                        val targetBasisPoints: Int = basisPoints * 2 / 3) {
     /**
      * Whole-GP allowance, rounded down so the approved percentage is never exceeded.
      */
     val maximumLoss: BigInteger = wealth.multiply(BigInteger.valueOf(basisPoints.toLong())) / BigInteger.valueOf(10_000)
+
+    /** A preferred outing loss for comparing useful kits. A cheaper kit can still depart. */
+    val targetLoss: BigInteger = wealth.multiply(BigInteger.valueOf(targetBasisPoints.coerceIn(0, basisPoints).toLong())) /
+        BigInteger.valueOf(10_000)
 
     /**
      * Whether an eligible bot can afford the current loadout's actual loss, including the exact budget boundary.
@@ -53,7 +58,7 @@ data class PkRiskBudget(val basisPoints: Int, val wealth: BigInteger, val deathL
          * Optional proposed containers are valued against actual owned wealth, without adding proposed items to wealth.
          * Planning may protect the cheapest guide-valued units within equal native base-value groups, bounding loss
          * across equipment-switch ordering. Live assessments retain the actual native container order.
-         * Dedicated PKers permit their full owned wealth while retaining cosmetic gear, except the assigned team cape.
+         * Dedicated PKers retain cosmetic gear, except the assigned team cape, and budget for repeatable outings.
          * This does not authorize ownership, withdrawals or controller-specific deaths.
          */
         fun assess(bot: Bot, losesItems: Boolean, inventory: List<Item> = bot.inventory.filterNotNull(),
@@ -90,11 +95,22 @@ data class PkRiskBudget(val basisPoints: Int, val wealth: BigInteger, val deathL
                 .distinctBy { EssencePouch.ID_TO_POUCH[it.id] }
             val wealth = value(ownedInventory + ownedEquipment + bank) + value(pouchContents(ownedPouches))
             val pkEligible = !bot.preferences.isSkiller && bot.preferences.pk != null
+            val appetite = basisPoints(bot.personality.confidence, bot.personality.intelligence,
+                bot.preferences.activities[BotActivity.PKING] ?: 0.0)
+            val target = when {
+                shareOverride != null -> shareOverride.coerceIn(0, 10_000) * 2 / 3
+                !pkEligible -> 0
+                !bot.preferences.isPker -> appetite * 2 / 3
+                wealth < BigInteger.valueOf(25_000) -> (appetite / 5).coerceIn(100, 500)
+                wealth < BigInteger.valueOf(500_000) -> (appetite + 250).coerceIn(1000, 2000)
+                else -> (appetite + 750).coerceIn(1500, 3500)
+            }
             val share = shareOverride?.coerceIn(0, 10_000) ?: when {
                 !pkEligible -> 0
-                bot.preferences.isPker -> 10_000
-                else -> basisPoints(bot.personality.confidence, bot.personality.intelligence,
-                    bot.preferences.activities[BotActivity.PKING] ?: 0.0)
+                !bot.preferences.isPker -> appetite
+                // New accounts may afford a basic weapon and food even below the usual preferred loss.
+                wealth < BigInteger.valueOf(25_000) -> maxOf(1500, target + 500)
+                else -> (target + 500).coerceAtMost(3500)
             }
             val protectCosmetics = shareOverride == null && pkEligible && bot.preferences.isPker
             val clanCape by lazy { PkClanPolicy(bot).cape }
@@ -113,7 +129,7 @@ data class PkRiskBudget(val basisPoints: Int, val wealth: BigInteger, val deathL
                 val hasProtectedCosmetics = protectCosmetics && (inventory + equipment).any {
                     BotEquipmentPreferences.isCosmetic(it.id) && it.unnotedItemDef.id() != clanCape
                 }
-                PkRiskBudget(share, wealth, lost, hasProtectedCosmetics)
+                PkRiskBudget(share, wealth, lost, hasProtectedCosmetics, target)
             }
         }
     }

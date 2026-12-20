@@ -220,7 +220,8 @@ open class NpcDropGatheringScript(
 
     override fun isLoot(item: GroundItem): Boolean =
         (item.id == itemId || item.id == notedItemId) && !goalReached() &&
-            (equipmentPlan == null || !item.view.isGlobal && item.view.any { it === bot })
+            (equipmentPlan == null || handler.loot.isNearbyPublicNpcDrop(item) ||
+                !item.view.isGlobal && item.view.any { it === bot })
 
     override fun buryLootedBones(): Boolean = false
 
@@ -233,7 +234,7 @@ open class NpcDropGatheringScript(
                 plan.engagements >= EquipmentDropPlan.MAX_KILLS) return false
         }
         if (bot.inventory.isFull || goalReached()) {
-            forceBanking = true
+            bankToUnload()
             return false
         }
         return super.onAssignFocus(newFocus)
@@ -258,7 +259,7 @@ open class NpcDropGatheringScript(
         if (goalReached()) {
             collectCreditedLoot()
             if (carryingResource()) {
-                forceBanking = true
+                bankToUnload()
             } else {
                 queueSale()
                 stop()
@@ -268,13 +269,13 @@ open class NpcDropGatheringScript(
         return super.beforeZoneWork()
     }
 
-    override suspend fun onBankOpen(initial: Boolean) {
+    override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         if (goalReached()) {
             queueSale()
             stop()
-            return
+            return false
         }
-        super.onBankOpen(initial)
+        return super.beforeKitTopUp(initial)
     }
 
     override suspend fun completed() {

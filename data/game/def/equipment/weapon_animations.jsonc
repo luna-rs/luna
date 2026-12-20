@@ -10,6 +10,42 @@
 */
 [
   {
+    "ids": [
+      4718, // Dharok's greataxe
+      4886, // Dharok's axe 100
+      4887, // Dharok's axe 75
+      4888, // Dharok's axe 50
+      4889 // Dharok's axe 25
+    ],
+    "styles": [
+      {
+        "type": "BATTLEAXE_CHOP",
+        "attack": 2066,
+        "defend": 424
+      },
+      {
+        "type": "BATTLEAXE_HACK",
+        "attack": 2066,
+        "defend": 424
+      },
+      {
+        "type": "BATTLEAXE_SMASH",
+        "attack": 2067,
+        "defend": 424
+      },
+      {
+        "type": "BATTLEAXE_BLOCK",
+        "attack": 2066,
+        "defend": 424
+      }
+    ],
+    "model": {
+      "standing": 2065,
+      "walking": 2064,
+      "running": 2563
+    }
+  },
+  {
     "ids": [732],
     "styles": [
       { "type": "THROWN_AXE_ACCURATE", "attack": 385, "defend": 424 },

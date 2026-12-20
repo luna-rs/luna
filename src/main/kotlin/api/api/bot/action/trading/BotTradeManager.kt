@@ -1,7 +1,6 @@
 package api.bot.action.trading
 
 import api.attr.Attr
-import api.bot.action.BotBankSpace
 import api.bot.action.trading.BotTradeSpeechPool.BotTradeSpeech
 import api.predef.*
 import api.predef.ext.*
@@ -14,7 +13,6 @@ import io.luna.game.model.def.WantedItemDefinition.WantedItemPriority
 import io.luna.game.model.item.Item
 import io.luna.game.model.item.economy.WorldEconomy
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.bot.brain.BotActivityWeights
 import io.luna.game.model.mob.bot.io.BotOutputMessageHandler.ChatColor
 import io.luna.game.model.mob.bot.io.BotOutputMessageHandler.ChatEffect
 import io.luna.util.NumberUtils
@@ -209,30 +207,23 @@ object BotTradeManager {
      * Sizes direct market lots against funded buyers and competing advertisements.
      */
     private fun sizeRoutineSales(bot: Bot, stock: List<BotTradeItem>): List<BotTradeItem> {
-        val fullSurplus by lazy {
-            BotActivityWeights.needsStarterCoins(bot) || bot.bank.computeRemainingSize() <= BotBankSpace.START_FREE_SLOTS ||
-                BotMerchantCapital.active(bot) && BotMerchantCapital.snapshot(bot).let { it.cashRecovery || it.stockHeavy }
-        }
         val traders by lazy { NativeOutputDemand.traders(bot).toList() }
         val bids by lazy { traders.mapNotNull { it.nativeProfitBid() }.groupBy { it.item.id } }
-        val fraction = BotTradeIntentions.budgetFraction(bot, BotTradePurpose.BUY)
         return stock.mapNotNull { quote ->
             val id = quote.item.id
             if (bulkSupply(quote)) {
                 if (quote.price < 1L) return@mapNotNull null
-                val limit = BotSupplyLots.limit(id, quote.price)
+                val limit = BotSupplyLots.paymentLimit(quote.price)
                 val funded = bids[id].orEmpty().filter { it.price >= quote.price }
                     .sumOf { it.item.amount.toLong() }.coerceAtMost(limit.toLong()).toInt()
                 val advertised = traders.mapNotNull { it.profitGatheringSupply(id) }.filter { it.price <= quote.price }
                     .sumOf { it.item.amount.toLong() }.coerceAtMost(limit.toLong()).toInt()
-                val amount = BotSupplyLots.saleQuantity(quote.item.amount, limit, funded, advertised)
-                return@mapNotNull if (amount >= BotSupplyLots.MIN_LOT)
+                val amount = BotSupplyLots.saleQuantity(quote.item.amount, limit, funded, advertised,
+                    bot.memory?.market?.learnedSaleQuantity(id) ?: 0)
+                return@mapNotNull if (amount > 0)
                     BotTradeItem(Item(id, amount), quote.price, quote.purpose, bot) else null
             }
-            if (fullSurplus) return@mapNotNull quote
-            val amount = (quote.item.amount * fraction).toInt().coerceAtLeast(1)
-            if (amount == quote.item.amount || !hasNativeSaleStock(bot, id, amount)) quote
-            else BotTradeItem(Item(id, amount), quote.price, quote.purpose, bot)
+            quote
         }
     }
 
@@ -650,7 +641,7 @@ object BotTradeManager {
         }
     }
 
-    private fun saleableAmount(bot: Bot, id: Int, offered: Collection<Item>, reserves: Map<Int, Int>,
+    internal fun saleableAmount(bot: Bot, id: Int, offered: Collection<Item>, reserves: Map<Int, Int>,
                                minedFireEssenceReserve: Int? = null): Int {
         val definition = ItemDefinition.ALL.get(id).orElse(null) ?: return 0
         val base = definition.unnotedId.orElse(id)

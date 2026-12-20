@@ -1,6 +1,7 @@
 package engine.bot.coordinator.skill
 
 import api.bot.action.BotCombatActionHandler
+import api.bot.action.trading.BotGearDemand
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotGoals
@@ -14,6 +15,8 @@ import api.predef.ext.wantedItemsToAcquire
 import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.skills.BrewAleBotScript
+import game.bot.scripts.MakeCrystalKeyBotScript
+import game.bot.scripts.OpenCrystalChestBotScript
 import game.bot.scripts.skills.CleaningClothSupplyScript
 import game.bot.scripts.skills.MillFlourBotScript
 import game.content.flourMill.FlourMill
@@ -46,6 +49,11 @@ object ProductionCoordinator : BotCoordinator {
                         skillWeights: Map<Int, Double>? = null, allowRunecrafting: Boolean = true): BotScript? {
         if (!BotScript.ActionSafety.NON_COMBAT.allows(bot) || bot.inWilderness()) return null
         val deficits = if (mode == ProductionMode.PRODUCTION) outputDeficits(bot) else emptyMap()
+        if (mode == ProductionMode.PROFIT) {
+            (MakeCrystalKeyBotScript.selectProfit(bot, duration) ?: OpenCrystalChestBotScript.selectProfit(bot, duration))?.let { return it }
+        } else if ((deficits[1631] ?: 0) > 0) {
+            OpenCrystalChestBotScript.selectOwned(bot, duration, deficits.getValue(1631))?.let { return it }
+        }
         val weights = productionSkills.asSequence()
             .filter { (allowRunecrafting || it != SKILL_RUNECRAFTING) && BotCombatActionHandler.mayGainExperience(bot, it) }
             .associateWith { skillWeights?.get(it) ?: (if (it in bot.preferences.skills) 1.5 else 1.0) }
@@ -152,6 +160,19 @@ object ProductionCoordinator : BotCoordinator {
         for (id in BotTradeIntentions.supplyDemandIds(bot, now)) {
             val supply = BotTradeIntentions.supplyDemand(bot, id, now) ?: continue
             desired.merge(id, supply.target.toLong(), ::maxOf)
+        }
+        for (aspiration in BotTradeIntentions.generatedEquipmentAspirations(bot)) {
+            val need = BotGearDemand.forItem(bot, aspiration) ?: continue
+            if (BotGearDemand.deficit(bot, aspiration) == 0) continue
+            val craftable = (listOf(need.aspiration, need.selected) + need.alternatives).distinct().firstOrNull { id ->
+                id >= 0 && owned(id) == 0L && bot.canUseWantedItem(id) &&
+                    ProductionCatalogue.byOutput[id].orEmpty().any { entry ->
+                        val recipe = entry.describe(bot) ?: return@any false
+                        bot.skill(recipe.skill).staticLevel >= recipe.level &&
+                            BotCombatActionHandler.mayGainExperience(bot, recipe.skill)
+                    }
+            } ?: continue
+            desired.merge(craftable, 1L, ::maxOf)
         }
         val deficits = HashMap<Int, Int>()
         for ((id, target) in desired) {

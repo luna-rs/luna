@@ -14,6 +14,8 @@ import api.predef.SKILL_AGILITY
 import api.predef.SKILL_FARMING
 import api.predef.SKILL_FIREMAKING
 import api.predef.SKILL_FISHING
+import api.predef.SKILL_HERBLORE
+import api.predef.herblore
 import api.predef.SKILL_MINING
 import api.predef.SKILL_RUNECRAFTING
 import api.predef.SKILL_SLAYER
@@ -23,6 +25,7 @@ import engine.bot.coordinator.skill.BotProductionPlanner.AimStock
 import game.bot.scripts.skills.AgilityBotCourse
 import game.bot.scripts.skills.AgilityBotScript
 import game.bot.scripts.skills.SlayerBotScript
+import game.bot.scripts.DruidicRitualBotScript
 import game.skill.fishing.catchFish.Tool
 import game.skill.mining.Pickaxe
 import game.skill.woodcutting.cutTree.Axe
@@ -59,6 +62,7 @@ object BotAimJobs {
                 recipe.coinCost <= carried(995) && recipe.tools.all { carried(it) > 0L } &&
                     recipe.materials.all { (id, amount) -> carried(id) >= amount }
             }) return 1.0
+        if (skill == SKILL_HERBLORE && HerbloreScriptFactory.shouldUseDruidicFallback(bot, bot.herblore.staticLevel)) return 0.65
         if (!mayRestock) return 0.0
 
         val sources = ProductionTrainingSupplies(bot)
@@ -106,7 +110,7 @@ object BotAimJobs {
             skill == SKILL_FARMING -> FarmingScriptFactory.aimVisit(bot, duration, acquire = false)
             skill == SKILL_RUNECRAFTING -> RunecraftingScriptFactory.getAimScript(bot, duration, AimStock.OWNED)
             productionAim(skill) -> BotProductionPlanner.select(bot, skill, level, true, duration,
-                aimStock = AimStock.OWNED)
+                aimStock = AimStock.OWNED) ?: if (skill == SKILL_HERBLORE && HerbloreScriptFactory.shouldUseDruidicFallback(bot, level)) DruidicRitualBotScript(bot) else null
             skill == SKILL_SLAYER -> SlayerBotScript(bot, duration).takeIf { ordinaryReadiness(bot, skill) > 0.0 }
             else -> SkillingCoordinator.factories[skill]?.getTrainingScript(bot, level, ArrayList())
         }

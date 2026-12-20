@@ -1,12 +1,12 @@
 package api.bot.webwalk.walk.crossing
 
+import api.bot.bank.Supplies
 import api.bot.Suspendable.waitFor
 import api.bot.webwalk.generate.YanilleDungeonCrossingSpec
 import api.bot.webwalk.plan.PlanLeg
 import api.bot.webwalk.walk.LegContext
 import api.predef.agility
 import api.predef.hitpoints
-import game.player.item.consume.potion.Potion
 import game.skill.agility.yanille.YanilleDungeon
 import io.luna.game.action.ActionType
 import io.luna.game.model.EntityState
@@ -27,14 +27,7 @@ object YanilleDungeonCrossing : CrossingHandler {
     val LEVELS = setOf(40, 49, 57, 67)
 
     // Route generation reads the crossing flags before item definitions are loaded.
-    private val antipoisons by lazy {
-        listOf(
-            Potion.ANTIDOTE_PLUS_PLUS,
-            Potion.ANTIDOTE_PLUS,
-            Potion.SUPER_ANTIPOISON,
-            Potion.ANTIPOISON_POTION
-        ).flatMap { it.doses.reversed() }
-    }
+    private val antipoisons by lazy { Supplies.ANTIPOISONS }
 
     fun flag(level: Int) = "yanille_agility_$level"
 

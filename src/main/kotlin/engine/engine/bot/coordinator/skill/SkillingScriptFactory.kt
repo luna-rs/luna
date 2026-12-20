@@ -110,14 +110,18 @@ abstract class SkillingScriptFactory(val skillId: Int) {
             BlastFurnaceBotScript.select(bot, skillId, getDuration(bot, skillId).inWholeMilliseconds)?.let { return it }
         }
         if (skillId in setOf(SKILL_CRAFTING, SKILL_FLETCHING, SKILL_HERBLORE, SKILL_COOKING)) {
-            if (skillId == SKILL_CRAFTING && training)
+            if (skillId == SKILL_CRAFTING && training) {
+                CraftingScriptFactory.getOrbTrainingScript(bot, level, getDuration(bot, skillId))?.let { return it }
                 StarterLeatherBotScript.select(bot, level, getDuration(bot, skillId))?.let { return it }
+            }
             if (skillId == SKILL_COOKING && !training)
                 CookingScriptFactory.getOwnedMillingScript(bot)?.let { return it }
             val duration = getDuration(bot, skillId)
             return BotProductionPlanner.select(bot, skillId, level, training, duration)
                 ?: if (skillId == SKILL_FLETCHING && training)
                     BotProductionPlanner.collectTrainingLogs(bot, skillId, level, duration) ?: VoidBotScript(bot)
+                else if (skillId == SKILL_HERBLORE && training)
+                    HerbloreScriptFactory.getTrainingScript(bot, level, zones)
                 else VoidBotScript(bot)
         }
         return if (training) {

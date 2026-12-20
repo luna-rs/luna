@@ -5,6 +5,8 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.bot.webwalk.plan.BankAccess
@@ -20,7 +22,6 @@ import game.skill.mining.Pickaxe
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.DialogueInterface
@@ -43,7 +44,7 @@ class KnightsSwordBotScript(bot: Bot, private val data: Data = Data()) : BotScri
         private val caveEntrance = Position(3008, 3150)
         private val caveExit = Position(3008, 9550)
         private val iceChamber = SubZone.ASGARNIAN_ICE.inside
-        private val food = BossFood.Policy(minimumBiteHealing = 5, requiredHealing = 24)
+        private val food = BankFood.Budget(minimumBiteHealing = 5, requiredHealing = 24)
         private val rockIds = Ore.BLURITE.rocks.map { it.first }.toSet()
         private var Bot.knightsSwordRetryAt by Attr.long().persist("knights_sword_bot_retry_at")
 
@@ -248,11 +249,7 @@ class KnightsSwordBotScript(bot: Bot, private val data: Data = Data()) : BotScri
         if (has(id, quantity)) return true
         val missing = quantity - bot.inventory.computeAmountForId(id)
         if (bot.bank.computeAmountForId(id) < missing || bot.inventory.computeRemainingSize() < missing) return false
-        return try {
-            handler.banking.travelToBankWithdraw(listOf(Item(id, missing))) && has(id, quantity)
-        } finally {
-            if (bot.bank.isOpen) handler.widgets.clickCloseInterface()
-        }
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome) { take(id, quantity) }.fetched
     }
 
     private suspend fun talk(id: Int, position: Position, options: List<String> = emptyList(), portrait: Int = id,

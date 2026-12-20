@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFetch
 import api.bot.isRealBot
 
 import api.bot.Suspendable.delay
@@ -289,19 +290,19 @@ class WildernessScavengeBotScript(bot: Bot, data: ScavengeData) : BotScript(bot)
     private suspend fun bankLoot(): Boolean {
         collecting = false
         if (bot.inWilderness() || !ActionSafety.NON_COMBAT.allows(bot)) return false
-        try {
-            if (!handler.webWalkTo(SubZone.HOME, bank = BankAccess.NONE) ||
-                !handler.banking.open(handler.banking.homeBank()) || !ActionSafety.NON_COMBAT.allows(bot)) return false
-            if (!handler.banking.depositInventory() || !ActionSafety.NON_COMBAT.allows(bot)) return false
-            if (!handler.equipment.unequipAll() || !ActionSafety.NON_COMBAT.allows(bot)) return false
-            if (!handler.banking.depositInventory() || !ActionSafety.NON_COMBAT.allows(bot)) return false
-            if (!ending()) handler.banking.withdrawAnyFood(4, minimumHeal = 1, retry = false)
-            // A nearly penniless account must not endlessly repack the same unaffordable food risk.
-            if (!withinRiskBudget() && !handler.banking.depositInventory()) return false
-            return ActionSafety.NON_COMBAT.allows(bot)
-        } finally {
-            bot.overlays.closeWindows()
+        val home = BankFetch.Route.At {
+            if (handler.webWalkTo(SubZone.HOME, bank = BankAccess.NONE)) handler.banking.homeBank() else null
         }
+        return BankFetch.visit(bot, home, allowed = { ActionSafety.NON_COMBAT.allows(bot) }) {
+            // The bot goes on without food if the bank has none.
+            val packed = fetch {
+                takeOffAll()
+                if (!ending()) food(4, minimumHeal = 1, orAny = false, least = 0)
+                bankRest()
+            }
+            // A nearly penniless account must not endlessly repack the same unaffordable food risk.
+            if (packed.fetched && !withinRiskBudget()) depositAll() else packed
+        }.fetched && ActionSafety.NON_COMBAT.allows(bot)
     }
 
     override fun paused() {

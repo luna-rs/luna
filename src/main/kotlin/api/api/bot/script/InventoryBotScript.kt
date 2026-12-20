@@ -1,5 +1,9 @@
 package api.bot.script
 
+import api.bot.bank.BankFetch
+import api.bot.bank.Supplies
+import api.bot.bank.TripKit
+import api.bot.bank.Supply
 import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.bot.action.trading.NativeOutputDemand
 import game.bot.scripts.trading.NativeProductionSaleScript
@@ -181,6 +185,9 @@ abstract class InventoryBotScript(
      * Records one terminal boundary for this finite owner, without retaining a history or querying market state.
      */
     private fun recordProductionOutcome(reason: Reason) {
+        if (reason == Reason.MATERIALS_UNAVAILABLE || reason == Reason.ACQUISITION_EXHAUSTED) {
+            (productionPlan?.goalSkill ?: trainingGoal ?: trainingSkill)?.let { bot.memory.diary.supplyFailure(it) }
+        }
         val plan = productionPlan ?: return
         if (productionOutcomeRecorded) return
         productionOutcomeRecorded = true
@@ -313,7 +320,7 @@ abstract class InventoryBotScript(
             }
         }
         startupSupplies = StartupSupplies(items, tools.toSet(), requestMissing && !ownedSuppliesOnly, prepareMissing)
-        forceBanking = true
+        bankToPrepare("taking the startup supplies")
         return items
     }
 
@@ -428,14 +435,16 @@ abstract class InventoryBotScript(
      * whether a trip is worth making, and keeps the tools from counting as something to put away.
      */
     override fun tripKit(): TripKit? = if (!restocksSameMaterials) null else
-        TripKit(withdraw.map { TripNeed.Items(it.id, fill = it.amount, least = 1, filled = false) })
+        TripKit(withdraw.map { Supplies.asked(it.id, fill = it.amount) }, coversRestock = true)
 
     /**
      * The bank holds none of a material that ran out, and there is nothing to put away. At the bank this session would
-     * stop for the same reason ([onBankOpen]), so it stops here instead.
+     * stop for the same reason ([onBankOpen]), so it stops here instead. A supply that isn't part of the batch, such as
+     * the jungle cure, is left to the parent.
      */
-    override suspend fun onBankCantHelp(need: TripNeed) {
-        bot.log("The bank has no ${need.what} for another batch. Stopping script.")
+    override suspend fun onBankCantHelp(supply: Supply) {
+        if (supply !in tripKit()?.supplies.orEmpty()) return super.onBankCantHelp(supply)
+        bot.log("The bank has no ${supply.what} for another batch. Stopping script.")
         recordProductionOutcome(Reason.MATERIALS_UNAVAILABLE)
         stop()
     }
@@ -631,7 +640,7 @@ abstract class InventoryBotScript(
         if (withdraw.isEmpty()) {
             // Some harvesting visits need only empty inventory space after depositing their produce.
             bankFailures = 0
-            if (verifiedProductionWithdrawals) forceBanking = false
+            if (verifiedProductionWithdrawals) cancelBankTrip()
             return
         }
         if (!bot.bank.containsAll(withdraw)) {
@@ -649,7 +658,7 @@ abstract class InventoryBotScript(
             stop()
         } else {
             bankFailures = 0
-            if (verifiedProductionWithdrawals) forceBanking = false
+            if (verifiedProductionWithdrawals) cancelBankTrip()
             if (productionPlan != null) capturePlannedBatch()
         }
     }
@@ -814,7 +823,7 @@ abstract class InventoryBotScript(
             if (!hasNotes) return true
             val remaining = minOf(plan.deadline - System.currentTimeMillis(), SUPPLY_TRIP_TIMEOUT.inWholeMilliseconds)
             val normalized = withTimeoutOrNull(remaining.coerceAtLeast(1L)) {
-                handler.banking.travelToBankDepositAll()
+                BankFetch.depositAll(bot).fetched
             } == true
             if (normalized && awaitActionSafety()) return true
             stopPlannedProduction()
@@ -822,10 +831,10 @@ abstract class InventoryBotScript(
         }
         if (!normalizeNotes()) return false
         val bankedRunecrafting = plan.training && plan.recipe.skill == SKILL_RUNECRAFTING
-        val bankSupplies = bankedRunecrafting || plan.tiaraSale
+        val bankSupplies = bankedRunecrafting || plan.tiaraSale || plan.crystalKeyAssembly
         fun owned(id: Int) = bot.inventory.computeAmountForId(id).toLong() + bot.bank.computeAmountForId(id)
         fun supplied() = if (plan.recipes.size > 1 || plan.fixedTrainingBatch ||
-            plan.mode == ProductionMode.PRODUCTION || plan.tiaraSale)
+            plan.mode == ProductionMode.PRODUCTION || plan.tiaraSale || plan.crystalKeyAssembly)
             plan.targets().all { (id, amount) -> owned(id) >= amount }
             else plan.recipe.materials.all { (id, amount) -> owned(id) >= amount } &&
                 plan.recipe.tools.all { owned(it) > 0L }
@@ -853,7 +862,7 @@ abstract class InventoryBotScript(
         onPlannedAcquisition(plan)
         if (!awaitActionSafety() || System.currentTimeMillis() >= plan.supplyDeadline) {
             if (bankedRunecrafting && isActionSafe() && ready()) return true
-            if (plan.tiaraSale && isActionSafe() && plan.useOwnedProductionBatch(::owned, owned(995)) && ready())
+            if ((plan.tiaraSale || plan.crystalKeyAssembly) && isActionSafe() && plan.useOwnedProductionBatch(::owned, owned(995)) && ready())
                 return true
             if (queueMissingPlannedPreparation(plan)) return false
             if (isActionSafe() && !supplied() && BotProductionPlanner.remainsUseful(bot, plan))
@@ -898,7 +907,7 @@ abstract class InventoryBotScript(
             if (note < 0 || !bot.inventory.contains(note)) return true
             val remaining = plan.deadline - System.currentTimeMillis()
             if (remaining <= 0L) return false
-            return withTimeoutOrNull(remaining) { handler.banking.travelToBankDepositAll() } == true
+            return withTimeoutOrNull(remaining) { BankFetch.depositAll(bot).fetched } == true
         }
         if (!ready()) {
             val allowance = minOf(60_000L, plan.deadline - System.currentTimeMillis()).coerceAtLeast(0L)

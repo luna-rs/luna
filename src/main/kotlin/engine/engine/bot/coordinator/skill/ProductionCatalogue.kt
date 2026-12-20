@@ -7,6 +7,7 @@ import api.bot.zone.SubZone
 import api.predef.*
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.bot.scripts.FillWaterBotScript
+import game.bot.scripts.MakeCrystalKeyBotScript
 import game.bot.scripts.skills.*
 import game.item.weaponPoison.CleaningCloth
 import game.player.item.consume.potion.PotionFamily
@@ -44,6 +45,7 @@ import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
 import game.skill.runecrafting.equipTiara.Tiara
 import game.skill.smithing.BarType
+import game.item.degradable.jewellery.RingOfForging
 import game.skill.smithing.Smithing
 import game.skill.smithing.smithBar.SmithingTable
 import io.luna.game.model.item.Item
@@ -94,6 +96,7 @@ internal object ProductionCatalogue {
      */
     val entries: List<Entry> by lazy {
         buildList {
+            add(fixed(MakeCrystalKeyBotScript.recipe) { bot, duration -> MakeCrystalKeyBotScript(bot, duration) }.copy(profitOnly = true))
             Gem.entries.forEach { gem ->
                 add(Entry(SKILL_CRAFTING, { bot ->
                     val chance = gem.chance
@@ -272,6 +275,13 @@ internal object ProductionCatalogue {
                     .copy(productProbability = if (bar == BarType.IRON) 0.5 else 1.0), { bot, duration ->
                     SmeltOreBotScript(bot, bar, duration, ProductionZones.FURNACES.toMutableList()) }))
             }
+            add(Entry(SKILL_SMITHING, { bot ->
+                if (!bot.itemTracker.contains(RingOfForging.ID)) null else
+                    recipe("smelt:IRON_FORGING", SKILL_SMITHING, BarType.IRON.level, BarType.IRON.oreList,
+                        BarType.IRON.id, BarType.IRON.smeltXp)
+            }, { bot, duration ->
+                SmeltOreBotScript(bot, BarType.IRON, duration, ProductionZones.FURNACES.toMutableList())
+            }, setOf(BarType.IRON.id), BarType.IRON.oreList.mapTo(hashSetOf()) { it.id }))
             add(fixed(recipe(MakeCannonballBotScript.RECIPE_KEY, SKILL_SMITHING, 35, listOf(Item(2353)), 2, 25.6,
                 setOf(4), 4), { bot, duration -> MakeCannonballBotScript(bot, duration) }))
 

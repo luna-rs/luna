@@ -7,6 +7,8 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotSupplySources
 import api.bot.action.PkRiskBudget
 import api.bot.action.trading.BotTradeIntentions
+import api.bot.bank.BankFetch
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
@@ -55,7 +57,7 @@ class MageArenaBotScript(bot: Bot, private val data: ArenaData = ArenaData()) : 
         private const val PRAYER_POTION = 2434
         private const val CHALLENGE_CASTS = 200
         private const val MAXIMUM_FOOD_SLOTS = 20
-        private val foodPolicy = BossFood.Policy(minimumBiteHealing = 10, requiredHealing = 240)
+        private val foodPolicy = BankFood.Budget(minimumBiteHealing = 10, requiredHealing = 240)
         private var Bot.arenaRetryAt by Attr.long().persist("bot_mage_arena_retry_at")
 
         fun eligible(bot: Bot): Boolean = bot.state == EntityState.ACTIVE && bot.isAlive &&
@@ -178,8 +180,7 @@ class MageArenaBotScript(bot: Bot, private val data: ArenaData = ArenaData()) : 
      * A trading child may pause preparation. On return, only quantities still missing are requested.
      */
     private suspend fun prepare(): Boolean {
-        if (!handler.banking.travelToBankDepositAll() || !handler.equipment.unequipAll() ||
-            !handler.banking.depositInventory()) return false
+        if (!BankFetch.depositAll(bot, worn = true).fetched) return false
         val stage = MageArena.stage(bot)
         val supplies = buildMap {
             put(PRAYER_POTION, 3)
@@ -191,19 +192,19 @@ class MageArenaBotScript(bot: Bot, private val data: ArenaData = ArenaData()) : 
         }
         if (!obtainSupplies(supplies)) return false
         val food = foodPurchases() ?: return false
-        if (!obtainSupplies(food) || !handler.banking.travelToBankDepositAll()) return false
-        handler.banking.clickBankingMode(noted = false)
+        if (!obtainSupplies(food)) return false
 
         val cape = MageArena.ownedGod(bot)?.cape
         val equipment = listOfNotNull(
             AIR_STAFF.takeIf { stage < MageArena.COMPLETE },
             cape,
             god.staff.takeIf { stage >= MageArena.STAFF_GIVEN })
-        val loadout = supplies + equipment.associateWith { 1 }
-        for ((id, amount) in loadout) {
-            if (!handler.banking.withdraw(Item(id, amount)) || bot.inventory.computeAmountForId(id) < amount) return false
-        }
-        return BossFood.withdraw(bot, foodPolicy) && handler.widgets.clickCloseInterface() &&
+        val loadout = (supplies + equipment.associateWith { 1 }).map { (id, amount) -> Item(id, amount) }
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+            take(loadout)
+            healing(foodPolicy)
+            bankRest()
+        }.fetched &&
             equipment.all { equip(it) } && live() && !bot.combat.inCombat() && !bot.inWilderness()
     }
 
@@ -228,19 +229,19 @@ class MageArenaBotScript(bot: Bot, private val data: ArenaData = ArenaData()) : 
      * Requests only the quantities needed by the shared healing plan within the trip's physical food slots.
      */
     private fun foodPurchases(): Map<Int, Int>? {
-        val owned = BossFood.stock(bot.inventory, bot.bank)
-        if (BossFood.plan(owned, foodPolicy) != null) return emptyMap()
+        val owned = BankFood.stock(bot.inventory, bot.bank)
+        if (BankFood.plan(owned, foodPolicy) != null) return emptyMap()
         val coins = bot.totalItemAmount(995)
         if (coins == 0) return null
         val ids = Food.ID_TO_FOOD.keys.filterTo(linkedSetOf()) { id ->
-            (BossFood.portion(id)?.biteHealing ?: 0) >= foodPolicy.minimumBiteHealing
+            (BankFood.portion(id)?.biteHealing ?: 0) >= foodPolicy.minimumBiteHealing
         }
         val shops = BotSupplySources.quotes(bot, ids, MAXIMUM_FOOD_SLOTS).map { (id, quote) ->
             Triple(id, quote.quantity, quote.maximumUnitPrice)
         }
         val trades = TradeBotScript.carriedSupply(bot, ids).map { Triple(it.id, it.quantity, it.unitPrice) }
         val sources = (shops + trades).sortedWith(compareBy<Triple<Int, Int, Long>> { (id, _, price) ->
-            price.toDouble() / BossFood.portion(id)!!.healing
+            price.toDouble() / BankFood.portion(id)!!.healing
         }
             .thenBy { it.first })
         val available = owned.toMutableMap()
@@ -251,7 +252,7 @@ class MageArenaBotScript(bot: Bot, private val data: ArenaData = ArenaData()) : 
             val stocked = (available[id] ?: 0).coerceAtMost(MAXIMUM_FOOD_SLOTS)
             for (amount in stocked + 1..minOf(MAXIMUM_FOOD_SLOTS, stocked + additional)) {
                 available[id] = amount
-                val plan = BossFood.plan(available, foodPolicy) ?: continue
+                val plan = BankFood.plan(available, foodPolicy) ?: continue
                 return plan.filter { it.amount > (owned[it.id] ?: 0) }.associate { it.id to it.amount }
             }
         }
@@ -271,7 +272,7 @@ class MageArenaBotScript(bot: Bot, private val data: ArenaData = ArenaData()) : 
      * Sends native manual spell selections and attack clicks, then observes progression instead of awarding it.
      */
     private suspend fun fight(target: Npc, spell: CombatSpell): Boolean {
-        if (!safe() || bot.healthPercent < 35 || BossFood.carriedHealing(bot, foodPolicy) <= foodPolicy.minimumBiteHealing * 2 ||
+        if (!safe() || bot.healthPercent < 35 || BankFood.carriedHealing(bot, foodPolicy) <= foodPolicy.minimumBiteHealing * 2 ||
             Magic.spellCost(bot, spell.def.level, spell.def.required) !is SpellCost.Castable) return false
         bot.combat.prayers.activateIfOff(CombatPrayer.PROTECT_FROM_MAGIC)
         handler.potions.drink(true, false, prayerBelow = 15)

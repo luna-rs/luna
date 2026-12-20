@@ -8,13 +8,14 @@ import api.bot.zone.SubZone
 import api.predef.*
 import com.google.gson.JsonObject
 import engine.bot.coordinator.BankResourceCoordinator
-import engine.bot.coordinator.skill.MiningScriptFactory
+import engine.bot.coordinator.skill.ProductionGathering
 import engine.bot.coordinator.skill.SmithingScriptFactory
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.bot.gear.BotGearLocator
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
 import game.skill.smithing.BarType
+import game.item.degradable.jewellery.RingOfForging
 import game.skill.smithing.Smithing
 import io.luna.game.action.ActionType
 import io.luna.game.model.item.Equipment.HANDS
@@ -131,9 +132,11 @@ class SmeltOreBotScript(
         }
 
         // Goldsmith gauntlets.
-        return BotGearSelector.find(bot, purpose)
-            .replace(HANDS, 776)
-            .buildLocator()
+        val gear = BotGearSelector.find(bot, purpose).replace(HANDS, 776)
+        if (selectedBar == BarType.IRON && bot.itemTracker.contains(RingOfForging.ID)) {
+            gear.replace(io.luna.game.model.item.Equipment.RING, RingOfForging.ID)
+        }
+        return gear.buildLocator()
     }
 
     override fun bankWithdraw(): List<Item> = withdraw()
@@ -166,15 +169,8 @@ class SmeltOreBotScript(
 
         bot.log("No smeltable ore combinations could be found in the bank.")
         if (bankRelief) { stop(); return emptyList() }
-        bot.scriptStack.pushTail(
-            MiningScriptFactory.getScript(
-                bot,
-                bot.mining.staticLevel,
-                mutableListOf(),
-                randBoolean()
-            ),
-            2
-        )
+        ProductionGathering.forSkill(bot, SKILL_SMITHING, bot.smithing.staticLevel, duration)
+            ?.let { bot.scriptStack.pushTail(it, 2) }
         stop()
         return emptyList()
     }
@@ -189,6 +185,10 @@ class SmeltOreBotScript(
             stop()
             return true
         }
+        if (productionPlan?.recipe?.key == "smelt:IRON_FORGING" && !RingOfForging.isWorn(bot)) {
+            stop()
+            return true
+        }
         val zone = activeZone!!
         val bar = smelting
 
@@ -199,7 +199,7 @@ class SmeltOreBotScript(
         }
 
         if (!bot.inventory.containsAll(bar.oreList) && bot.actions.size(ActionType.WEAK) == 0) {
-            forceBanking = true
+            bankFor()
             return true
         }
 

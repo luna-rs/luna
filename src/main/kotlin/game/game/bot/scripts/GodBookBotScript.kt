@@ -5,6 +5,7 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.predef.ext.totalItemAmount
 import game.content.godBooks.GodBook
@@ -12,7 +13,6 @@ import game.content.questRewards.QuestRewards
 import game.content.quests.Quest
 import game.content.quests.QuestGates
 import io.luna.game.model.EntityState
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -133,22 +133,17 @@ class GodBookBotScript private constructor(bot: Bot, private val book: GodBook) 
         if (slot >= 0) {
             return makeRoom(keep) && handler.equipment.unequip(slot) && bot.inventory.contains(book.damaged)
         }
-        if (!bot.bank.contains(book.damaged) || !handler.banking.travelToBankOpen()) return false
-        return try {
-            (bot.inventory.computeRemainingSize() > 0 || handler.banking.depositInventory(keep)) &&
-                handler.banking.withdrawUnnoted(Item(book.damaged))
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        if (!bot.bank.contains(book.damaged)) return false
+        // Everything but the page goes back only when no slot is free.
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+            take(book.damaged)
+            keep(keep)
+            if (bot.inventory.computeRemainingSize() == 0) bankRest()
+        }.fetched
     }
 
     private suspend fun makeRoom(keep: Set<Int>): Boolean {
         if (bot.inventory.computeRemainingSize() > 0) return true
-        if (!handler.banking.travelToBankOpen()) return false
-        return try {
-            handler.banking.depositInventory(keep) && bot.inventory.computeRemainingSize() > 0
-        } finally {
-            if (bot.bank.isOpen) bot.overlays.closeWindows()
-        }
+        return BankFetch.depositAll(bot, keep).fetched && bot.inventory.computeRemainingSize() > 0
     }
 }

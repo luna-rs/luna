@@ -40,6 +40,9 @@ class OpenCrystalChestAction(plr: Player, val gameObject: GameObject, private va
     }
 
     override fun onFinished() {
+        if (state == State.SEARCHING) {
+            world.addObject(172, gameObject.position, gameObject.objectType, gameObject.direction, mob)
+        }
         mob.unlock()
     }
 

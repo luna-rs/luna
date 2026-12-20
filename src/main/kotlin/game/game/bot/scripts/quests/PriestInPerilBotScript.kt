@@ -1,6 +1,7 @@
 package game.bot.scripts.quests
 
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.predef.attack
 import api.attr.getValue
@@ -12,7 +13,6 @@ import game.content.priestInPeril.PriestInPerilDialogue as Story
 import game.content.priestInPeril.SalveMonument
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.DialogueInterface
@@ -224,12 +224,6 @@ class PriestInPerilBotScript(bot: Bot, private val data: PriestInPerilData = Pri
 
     private suspend fun withdraw(id: Int, amount: Int): Boolean {
         if (bot.bank.computeAmountForId(id) < amount) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!handler.banking.open(bank, allowed = actions::live)) return false
-        try {
-            return handler.banking.withdrawUnnoted(Item(id, amount), actions::live)
-        } finally {
-            handler.widgets.clickCloseInterface()
-        }
+        return BankFetch.fetch(bot, allowed = actions::live) { more(id, amount) }.fetched
     }
 }

@@ -13,6 +13,8 @@ import api.predef.*
 import api.predef.ext.totalItemAmount
 import com.google.common.collect.HashMultimap
 import engine.bot.coordinator.skill.SkillingCoordinator
+import engine.bot.coordinator.skill.SlayerScriptFactory
+import engine.bot.gear.BotGearProgression
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import api.bot.action.CombatLoadout
@@ -38,6 +40,7 @@ import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.skills.HerbGatheringScript
 import game.skill.slayer.SlayerTaskType
 import io.luna.game.model.mob.bot.Bot
+import io.luna.util.RandomUtils
 import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.combat.CombatSpell
 import io.luna.game.model.mob.bot.brain.BotActivity
@@ -282,6 +285,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
         internal fun magicTrainingScript(bot: Bot, training: Boolean, duration: Duration): BotScript? {
             if (bot.preferences.isSkiller || !BotCombatActionHandler.mayGainExperience(bot, SKILL_MAGIC) ||
                 training && !BotCombatActionHandler.wantsToTrain(bot, SKILL_MAGIC)) return null
+            if (training && BotAimCombat.readiness(bot, SKILL_MAGIC) <= 0.0) return null
             val loadout = listOf(Spellbook.REGULAR, Spellbook.ANCIENT).mapNotNull {
                 CombatLoadout.find(bot, BotGearPurpose.MAGIC, spellbook = it, minimumCasts = 1)
             }.randomOrNull() ?: CombatLoadout(arrayOfNulls(14), CombatSpell.WIND_STRIKE.def)
@@ -453,6 +457,10 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             return
         }
         if (training && BotCombatActionHandler.wantedCombatSkills(bot).isEmpty()) return
+        BotGearProgression.activityErrand(bot)?.let {
+            bot.scriptStack.push(it)
+            return
+        }
         if (training && BotCombatActionHandler.wantsToTrain(bot, SKILL_STRENGTH)) {
             BlastFurnaceBotScript.select(bot, SKILL_STRENGTH, 45.minutes.inWholeMilliseconds)?.let {
                 it.trainingGoal = SKILL_STRENGTH
@@ -464,7 +472,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             bot.scriptStack.push(it)
             return
         }
-        EquipmentDropJobs.candidate(bot)?.let {
+        EquipmentDropJobs.candidate(bot, personalOnly = training)?.let {
             bot.scriptStack.push(it)
             return
         }
@@ -474,6 +482,10 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
         }
         val duration = if (bot.preferences.likesActivity(BotActivity.TRAINING_COMBAT) ||
             bot.preferences.likesActivity(BotActivity.PROFIT_COMBAT)) rand(100, 350).minutes else rand(45, 120).minutes
+        SlayerScriptFactory.combatOuting(bot, duration, training)?.let {
+            bot.scriptStack.push(it)
+            return
+        }
         if (!training && rand(0.25)) {
             BossRecruitment.candidate(bot, duration)?.let {
                 bot.scriptStack.push(it)
@@ -534,12 +546,22 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             .mapNotNull { purpose ->
                 val ancient = if (purpose == BotGearPurpose.MAGIC && rand(0.95)) ancientMagicLoadout(bot) else null
                 val loadout = ancient ?: CombatLoadout.find(bot, purpose)
-                if (loadout == null && purpose == BotGearPurpose.RANGED) {
-                    BotAimCombat.rememberRangedShortage(bot, training)
-                }
+                    ?: if (purpose == BotGearPurpose.RANGED) BotAimCombat.rangedPreparation(bot, training) else null
                 loadout?.let { purpose to it }
             }
-        val (purpose, loadout) = ready.randomOrNull() ?: return
+        val selected = if (training) {
+            val highest = maxOf(bot.attack.staticLevel, bot.strength.staticLevel, bot.ranged.staticLevel, bot.magic.staticLevel)
+            val weights = ready.associateWith { (purpose, _) ->
+                val level = when (purpose) {
+                    BotGearPurpose.RANGED -> bot.ranged.staticLevel
+                    BotGearPurpose.MAGIC -> bot.magic.staticLevel
+                    else -> minOf(bot.attack.staticLevel, bot.strength.staticLevel)
+                }
+                1.0 + (highest - level).coerceIn(0, 30) / 20.0
+            }
+            RandomUtils.weightedRoll(weights)
+        } else ready.randomOrNull()
+        val (purpose, loadout) = selected ?: return
         createScript(bot, training, purpose, loadout, duration)?.let { bot.scriptStack.push(it) }
     }
 }

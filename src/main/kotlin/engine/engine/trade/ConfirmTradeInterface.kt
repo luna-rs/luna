@@ -63,7 +63,7 @@ class ConfirmTradeInterface(val offer: OfferTradeInterface) : InventoryOverlayIn
         other.sendText(itemText, 3558)
 
         // Display total value.
-        val totalValue = NumberUtils.formatPrice(offer.displayedItems.filterNotNull().sumOf { world.economy.getTotalPrice(it) })
+        val totalValue = NumberUtils.formatPrice(tradingItems.filterNotNull().sumOf { world.economy.getTotalPrice(it) })
         val text = "Total value ~ $totalValue"
         plr.sendText(text, 3533)
         other.sendText(text, 3534)
@@ -105,16 +105,10 @@ class ConfirmTradeInterface(val offer: OfferTradeInterface) : InventoryOverlayIn
         }
 
         if (confirm.accepted) {
-            val playerDelivery = offer.itemsForDelivery(confirm.offer)
-            val otherDelivery = confirm.offer.itemsForDelivery(offer)
-            if (playerDelivery == null || otherDelivery == null) {
-                plr.overlays.closeWindows()
-                return
-            }
             val otherItems = TradeItemContainer()
             val plrItems = TradeItemContainer()
-            otherItems.addAll(otherDelivery)
-            plrItems.addAll(playerDelivery)
+            otherItems.addAll(confirm.tradingItems)
+            plrItems.addAll(tradingItems)
             val plrInventory = plr.inventory.afterReceiving(otherItems)
             val otherInventory = other.inventory.afterReceiving(plrItems)
             if (plrInventory == null || otherInventory == null) {
@@ -179,7 +173,7 @@ class ConfirmTradeInterface(val offer: OfferTradeInterface) : InventoryOverlayIn
      * Returns the text of the items that will be displayed on confirmation screens.
      */
     private fun computeItemsText(): String {
-        val displayed = offer.displayedItems.filterNotNull()
+        val displayed = tradingItems.filterNotNull()
         if (displayed.isEmpty()) {
             // Size is 0, lookup not needed.
             return "Absolutely nothing!"

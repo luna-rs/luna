@@ -1,5 +1,7 @@
 package engine.bot.coordinator.skill
 
+import api.bot.action.BotSupplySources
+import api.bot.action.trading.BotCashBudget
 import api.bot.script.InventoryBotScript
 import api.bot.script.BotScript
 import api.bot.zone.SubZone
@@ -9,6 +11,8 @@ import game.bot.scripts.skills.IdentifyHerbBotScript
 import game.bot.scripts.skills.GrindIngredientBotScript
 import game.bot.scripts.skills.MakePotionBotScript
 import game.bot.scripts.SinisterChestBotScript
+import game.bot.scripts.DruidicRitualBotScript
+import game.bot.scripts.skills.HerbGatheringScript
 import game.skill.herblore.makePotion.FinishedPotion
 import game.bot.scripts.skills.MakeUnfPotionBotScript
 import game.bot.scripts.skills.HerbloreProduction
@@ -31,8 +35,36 @@ import io.luna.game.model.mob.bot.Bot
  */
 object HerbloreScriptFactory : SkillingScriptFactory(SKILL_HERBLORE) {
     override fun getTrainingScript(bot: Bot, level: Int, zones: MutableList<SubZone>): BotScript {
+        val duration = getDuration(bot, skillId)
+        if (shouldUseDruidicFallback(bot, level)) return DruidicRitualBotScript(bot)
         getProductionScript(bot, level, true)?.let { return it }
-        return IdentifyHerbBotScript(bot, Herb.GUAM_LEAF, getDuration(bot, skillId))
+        HerbGatheringScript.profitCandidate(bot, duration)?.let { return it }
+        return IdentifyHerbBotScript(bot, Herb.GUAM_LEAF, duration)
+    }
+
+    /**
+     * Uses the quest when no complete starter potion basket can be funded from owned supplies and current shops.
+     */
+    internal fun shouldUseDruidicFallback(bot: Bot, level: Int): Boolean {
+        if (level >= 3 || !DruidicRitualBotScript.eligible(bot, trainingFallback = true)) return false
+        val potion = FinishedPotion.ATTACK_POTION
+        val guam = UnfPotion.GUAM
+        val baskets = listOf(listOf(potion.unf, potion.secondary), listOf(guam.herb, 227, potion.secondary),
+            listOf(Herb.GUAM_LEAF.id, 227, potion.secondary))
+        val budget = BotCashBudget.optionalCoins(bot)
+        return baskets.none { basket ->
+            var remaining = budget
+            basket.all { id ->
+                if (bot.itemTracker.count(id) > 0) true else {
+                    val native = BotSupplySources.reachableQuote(bot, id, 1)?.totalCoins
+                    val quote = native
+                    if (quote == null || quote > remaining) false else {
+                        remaining -= quote
+                        true
+                    }
+                }
+            }
+        }
     }
 
     override fun getProfitScript(bot: Bot, level: Int, zones: MutableList<SubZone>): BotScript {

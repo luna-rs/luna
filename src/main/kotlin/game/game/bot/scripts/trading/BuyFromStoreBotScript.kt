@@ -7,6 +7,7 @@ import api.bot.action.trading.BotMerchantProceeds
 import api.bot.action.trading.BotMerchantCapital
 import api.bot.action.trading.BotFoodDemand
 import api.bot.action.trading.BotTradeSelection
+import api.bot.bank.BankFetch
 import api.bot.script.DynamicBotScript
 import api.predef.*
 import api.predef.ext.*
@@ -110,7 +111,7 @@ class BuyFromStoreBotScript(bot: Bot, private val shoppingBudget: Int? = null) :
         }
 
         if (bot.inventory.isFull) {
-            if (handler.banking.travelToBankDepositAll()) {
+            if (BankFetch.depositAll(bot).fetched) {
                 bot.log("Clearing full inventory and preparing.")
                 prepareInventory(budget)
                 return false
@@ -188,30 +189,19 @@ class BuyFromStoreBotScript(bot: Bot, private val shoppingBudget: Int? = null) :
      * Frees inventory space and makes the shopping budget available as carried coins when possible.
      */
     private suspend fun prepareInventory(budget: Int): Boolean {
-        var carriedCoins = bot.inventory.computeAmountForId(COINS_ID)
         val hasNonCoins = bot.inventory.any { it != null && it.id != COINS_ID }
 
         // Avoid a needless banking trip when the bot already has clean inventory space and enough carried GP.
-        if (!hasNonCoins && carriedCoins >= budget) {
+        if (!hasNonCoins && bot.inventory.computeAmountForId(COINS_ID) >= budget) {
             return true
         }
 
-        if (!handler.banking.travelToBankOpen()) {
-            // Failing to bank does not necessarily kill the trip. We can still shop with whatever GP is carried.
-            return carriedCoins > 0
-        }
-
-        if (hasNonCoins) {
+        // Failing to bank does not necessarily kill the trip. We can still shop with whatever GP is carried, and a bank
+        // that holds less than the budget gives what it has.
+        BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+            take(COINS_ID, budget)
             // Keep coins carried while clearing space for potentially non-stackable purchases.
-            handler.banking.depositInventory(setOf(COINS_ID))
-        }
-
-        carriedCoins = bot.inventory.computeAmountForId(COINS_ID)
-
-        val missingCoins = (budget - carriedCoins).coerceAtLeast(0)
-        if (missingCoins > 0) {
-            // The banking handler already clamps withdrawals when the bank contains less than the requested amount.
-            handler.banking.withdraw(Item(COINS_ID, missingCoins))
+            if (hasNonCoins) bankRest()
         }
 
         return bot.inventory.computeAmountForId(COINS_ID) > 0

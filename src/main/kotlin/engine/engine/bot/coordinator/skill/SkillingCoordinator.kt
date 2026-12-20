@@ -10,6 +10,9 @@ import api.bot.script.ProductionMode
 import api.bot.script.VoidBotScript
 import api.bot.zone.SubZone
 import api.predef.SKILL_MAGIC
+import api.predef.SKILL_HERBLORE
+import api.predef.SKILL_SMITHING
+import api.predef.SKILL_SLAYER
 import api.predef.SKILL_FARMING
 import api.predef.SKILL_FISHING
 import api.predef.SKILL_MINING
@@ -173,6 +176,11 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
 
         if (training) {
             weights.computeIfPresent(SKILL_MAGIC) { _, old -> old * MAGIC_TRAINING_WEIGHT_MULTIPLIER }
+            val average = factories.keys.map { bot.skill(it).staticLevel }.average()
+            for (skill in listOf(SKILL_SMITHING, SKILL_HERBLORE, SKILL_SLAYER)) {
+                val deficit = (average - bot.skill(skill).staticLevel).coerceIn(0.0, 20.0)
+                weights.computeIfPresent(skill) { _, old -> old * (1.0 + deficit / 20.0) }
+            }
         } else {
             val thievingMultiplier = THIEVING_PROFIT_WEIGHT_MULTIPLIER *
                 (if (BotActivityWeights.needsStarterCoins(bot) && hasThievingFood(bot))
@@ -229,6 +237,7 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
                     if (script is VoidBotScript) RunecraftingStage.NO_PLAN else RunecraftingStage.PLAN)
                 if (script is VoidBotScript) continue
             }
+            if (script is VoidBotScript) continue
             if (training || script !is VoidBotScript) {
                 if (training) bot.memory.diary.training(selectedSkill)
                 else bot.memory.diary.profitSkill(selectedSkill)

@@ -5,6 +5,8 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
@@ -52,7 +54,7 @@ class DragonSlayerBotScript(bot: Bot, private val data: DragonSlayerData = Drago
         private const val QUEST_REWARD_XP = 18_650.0
         private const val ATTEMPT_MS = 18 * 60_000L
         private const val COOLDOWN_MS = 60 * 60_000L
-        private val food = BossFood.Policy(minimumBiteHealing = 10, requiredHealing = 120)
+        private val food = BankFood.Budget(minimumBiteHealing = 10, requiredHealing = 120)
         private var Bot.dragonSlayerRetryAt by Attr.long().persist("dragon_slayer_bot_retry_at")
 
         private val guild = Position(3191, 3362)
@@ -77,7 +79,7 @@ class DragonSlayerBotScript(bot: Bot, private val data: DragonSlayerData = Drago
                 bot.controllers.primary.javaClass != PlayerController::class.java ||
                 System.currentTimeMillis() < bot.dragonSlayerRetryAt || bot.equipment[Equipment.WEAPON] == null ||
                 bot.skill(Skill.ATTACK).staticLevel < 45 || bot.skill(Skill.HITPOINTS).staticLevel < 45 ||
-                BossFood.carriedHealing(bot, food) < food.requiredHealing) return false
+                BankFood.carriedHealing(bot, food) < food.requiredHealing) return false
             if (listOf(Skill.STRENGTH, Skill.DEFENCE).any {
                     BotCombatActionHandler.limitExperience(bot, bot.skill(it), QUEST_REWARD_XP) < QUEST_REWARD_XP
                 }) return false
@@ -223,13 +225,9 @@ class DragonSlayerBotScript(bot: Bot, private val data: DragonSlayerData = Drago
 
     private suspend fun withdraw(items: List<Item>): Boolean {
         if (!bot.inventory.hasSpaceForAll(items)) return false
-        if (!bot.bank.isOpen) {
-            val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            if (!handler.banking.openNative(bank)) return false
-        }
-        val withdrawn = handler.banking.withdrawAll(items)
-        bot.overlays.closeWindows()
-        return withdrawn
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(native = true), allowed = ::live) {
+            for (item in items) more(item.id, item.amount)
+        }.fetched
     }
 
     private suspend fun hint(flag: PersistentVarp, option: String): Boolean =

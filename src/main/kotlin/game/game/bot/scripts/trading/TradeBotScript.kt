@@ -6,6 +6,7 @@ import engine.controllers.Controllers.inWilderness
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.action.trading.*
+import api.bot.bank.BankFetch
 import game.player.item.consume.food.Food
 import api.bot.action.trading.BotCashBudget
 import api.bot.action.trading.BotTradeManager.tradeRequests
@@ -681,7 +682,7 @@ class TradeBotScript(bot: Bot,
         previousBankMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
         bot.speechStack.suppressGeneral(this)
         // Zoned scripts skip initial banking on resume; explicitly prepare again in that case.
-        forceBanking = resumed
+        if (resumed) bankToPrepare("setting up again after resuming") else cancelBankTrip()
         return true
     }
 
@@ -768,7 +769,7 @@ class TradeBotScript(bot: Bot,
         carriedOffer = stock
         expected = emptyList()
         prepared = stock.isNotEmpty()
-        forceBanking = false
+        cancelBankTrip()
         return prepared
     }
 
@@ -798,35 +799,41 @@ class TradeBotScript(bot: Bot,
         val desired = minOf(available, context.plan?.quantity ?: 0,
             context.entry.remainingQuantity(context.offer) ?: Int.MAX_VALUE)
         if (desired <= 0) return null
-        var carried = reactiveSaleStock(id).values.sumOf { it.toLong() }
+        val carried = reactiveSaleStock(id).values.sumOf { it.toLong() }
         if (carried < desired) {
             if (bot.inventory.computeRemainingSize() <= 1) return null
             val banks = PlayerTradeArea.fetchBanks(buyer)
             if (banks.isEmpty()) return null
             val name = itemName(id)
             if (!PlayerTradeAdvertisementMessages.counteroffer(bot, buyer, "I'll fetch $name from my bank.")) return null
-            previousBankMode = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
-            if (!banks.any { handler.banking.open(it, local = true, allowed = ::current) } || !current()) return null
-            handler.banking.clickBankingMode(true)
-            PlayerTradeSaleStock.refresh(bot)
-            val physicalIds = listOf(id, itemDef(id).notedId.orElse(-1)).filter { it >= 0 }
-            for (physicalId in physicalIds) {
-                if (!current()) return null
-                if (bot.bank.any { it != null && it.id == physicalId && it.isDynamic }) continue
-                val safe = minOf(desired, PlayerTradeSaleStock.available(bot, id))
-                carried = reactiveSaleStock(id).values.sumOf { it.toLong() }
-                val missing = (safe.toLong() - carried).coerceAtLeast(0).toInt()
-                if (missing <= 0) break
-                val definition = itemDef(physicalId)
-                val capacity = if (definition.isStackable || definition.notedId.isPresent)
-                    if (bot.inventory.computeRemainingSize() > 1 ||
-                        bot.inventory.computeAmountForId(definition.notedId.orElse(physicalId)) > 0) Int.MAX_VALUE else 0
-                else (bot.inventory.computeRemainingSize() - 1).coerceAtLeast(0)
-                val amount = minOf(missing, bot.bank.computeAmountForId(physicalId), capacity)
-                if (amount > 0 && !handler.banking.withdraw(Item(physicalId, amount), ::current)) return null
-                if (!current()) return null
+            var fetched: BankFetch.Result = BankFetch.Result.NoBank
+            for (bank in banks) {
+                fetched = BankFetch.visit(bot, BankFetch.Route.At(local = true) { bank }, restoreNoteMode = true,
+                                          allowed = ::current) {
+                    PlayerTradeSaleStock.refresh(bot)
+                    // Bank.withdraw selects by id, so a mixed stack could hand over dynamic instances.
+                    if (bot.bank.any { it != null && it.id == id && it.isDynamic }) {
+                        return@visit BankFetch.Result.Fetched
+                    }
+                    val safe = minOf(desired, PlayerTradeSaleStock.available(bot, id))
+                    val missing = (safe.toLong() - reactiveSaleStock(id).values.sumOf { it.toLong() })
+                        .coerceAtLeast(0).toInt()
+                    val definition = itemDef(id)
+                    val capacity = if (definition.isStackable || definition.notedId.isPresent)
+                        if (bot.inventory.computeRemainingSize() > 1 ||
+                            bot.inventory.computeAmountForId(definition.notedId.orElse(id)) > 0) Int.MAX_VALUE else 0
+                    else (bot.inventory.computeRemainingSize() - 1).coerceAtLeast(0)
+                    val amount = minOf(missing, bot.bank.computeAmountForId(id), capacity)
+                    // Banks hold no notes, so the unnoted id is withdrawn, as notes when it has them.
+                    handler.banking.clickBankingMode(true)
+                    if (amount <= 0 || handler.banking.withdraw(Item(id, amount), ::current)) BankFetch.Result.Fetched
+                    else BankFetch.Result.NotBanked(listOf(Item(id, amount)))
+                }
+                if (fetched != BankFetch.Result.NoBank) break
             }
-            closePurchaseBank()
+            // The visit puts the note mode back itself; a reactive fetch has always cleared the saved mode.
+            previousBankMode = null
+            if (!fetched.fetched || !current()) return null
             if (!current() || !handler.interactions.approachLocally(buyer,
                     handler.interactions.interactionPolicy(TRADE.index, buyer)) || !current()) return null
         }
@@ -884,7 +891,7 @@ class TradeBotScript(bot: Bot,
         if (playerCoins() == 0) return false
         tradePrice = resolveTradePrice()
         prepared = true
-        forceBanking = false
+        cancelBankTrip()
         return true
     }
 
@@ -918,7 +925,7 @@ class TradeBotScript(bot: Bot,
         bot.overlays.closeWindows()
         if (browsing) {
             prepared = true
-            forceBanking = false
+            cancelBankTrip()
             return
         }
         val tile = reserveTradingSpot()
@@ -1006,7 +1013,8 @@ class TradeBotScript(bot: Bot,
         }
         if (purchaseTarget == null && !bot.preferences.isMerchant) {
             if (buying) bot.scriptStack.push(BuyFromStoreBotScript(bot))
-            else if (bot.personality.isDumb) bot.scriptStack.push(SellToStoreBotScript(bot))
+            else if (bot.personality.isDumb || BotStoreSales.isDesperate(bot))
+                bot.scriptStack.push(SellToStoreBotScript(bot, afterMarketAttempt = true))
             else storeOverflow()?.let { bot.scriptStack.push(it) }
         }
     }
@@ -1016,7 +1024,7 @@ class TradeBotScript(bot: Bot,
      */
     private fun storeOverflow(): SellToStoreBotScript? {
         if (!marketOverflow || buying || bot.preferences.isMerchant || fundedSale != null) return null
-        return SellToStoreBotScript(bot, saleTarget).takeIf { it.saleCandidates().isNotEmpty() }
+        return SellToStoreBotScript(bot, saleTarget, afterMarketAttempt = true).takeIf { it.saleCandidates().isNotEmpty() }
     }
 
     override suspend fun executeInZone(): Boolean = executeTradeInZone()
@@ -1129,7 +1137,7 @@ class TradeBotScript(bot: Bot,
         if (ordinaryVisit && prepared) visitBudget.ready(System.currentTimeMillis())
         sampleMarketExperience()
         if (!prepared) {
-            forceBanking = true
+            bankToPrepare("not ready to trade")
             return true
         }
         if (considerPlayerScam()) return true
@@ -1224,7 +1232,11 @@ class TradeBotScript(bot: Bot,
         marketExperience.clear()
         prepared = false
         prepared = reactivePlayer == null && computeOfferAndExpected() && refreshCarriedStock()
-        forceBanking = !prepared || bot.inventory.computeRemainingSize() <= 1
+        if (!prepared || bot.inventory.computeRemainingSize() <= 1) {
+            bankToPrepare("restocking what it trades")
+        } else {
+            cancelBankTrip()
+        }
     }
 
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean =
@@ -1952,7 +1964,11 @@ class TradeBotScript(bot: Bot,
                 if (reactivePlayer == null && computeOfferAndExpected()) {
                     // Keep the market position while carried supplies can fund another exchange.
                     prepared = refreshCarriedStock()
-                    forceBanking = !prepared || bot.inventory.computeRemainingSize() <= 1
+                    if (!prepared || bot.inventory.computeRemainingSize() <= 1) {
+                        bankToPrepare("restocking what it trades")
+                    } else {
+                        cancelBankTrip()
+                    }
                 }
             }
         } finally {

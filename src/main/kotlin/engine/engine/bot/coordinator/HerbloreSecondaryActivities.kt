@@ -14,6 +14,8 @@ import game.bot.scripts.skills.GrindIngredientBotScript
 import game.bot.scripts.trading.BuyHerbloreSecondaryBotScript
 import game.skill.herblore.grindIngredient.Ingredient
 import game.skill.herblore.makePotion.FinishedPotion
+import game.skill.herblore.makeUnfPotion.UnfPotion
+import game.skill.herblore.identifyHerb.Herb
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotActivity
 import kotlin.math.roundToInt
@@ -53,7 +55,11 @@ internal object HerbloreSecondaryActivities {
      * Adds a small personality-based reserve to the configured wanted quantity.
      */
     fun personalTarget(bot: Bot, id: Int): Int {
-        val wanted = bot.preferences.getWantedItem(id)?.target() ?: return 0
+        val configured = bot.preferences.getWantedItem(id)?.target() ?: 0
+        val explicit = bot.preferences.getExplicitWantedItem(id)?.target() ?: 0
+        val reserve = potionReserve(bot, id)
+        val wanted = if (bot.preferences.isMerchant) maxOf(configured, reserve)
+            else maxOf(explicit, reserve, minOf(configured, 14))
         if (wanted <= 0) return 0
         val affinity = if (bot.preferences.isMerchant) 1.0
             else (bot.preferences.activities[BotActivity.MERCHANTING]?.takeIf { it.isFinite() } ?: 0.0).coerceIn(0.0, 1.0)
@@ -65,7 +71,14 @@ internal object HerbloreSecondaryActivities {
     private fun potionReserve(bot: Bot, id: Int): Int {
         val level = bot.herblore.staticLevel
         return potionsBySecondary[id].orEmpty().asSequence().filter { it.level <= level }.map { it.unf }
-            .distinct().sumOf { ProfitGatheringGoal.physical(bot, it) }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            .distinct().sumOf { unfinished ->
+                val preparation = UnfPotion.entries.firstOrNull { it.id == unfinished && it.level <= level }
+                val clean = preparation?.let { ProfitGatheringGoal.physical(bot, it.herb) } ?: 0L
+                val dirty = preparation?.let { recipe -> Herb.entries.firstOrNull {
+                    it.identified == recipe.herb && it.level <= level
+                } }?.let { ProfitGatheringGoal.physical(bot, it.id) } ?: 0L
+                ProfitGatheringGoal.physical(bot, unfinished) + clean + dirty
+            }.coerceAtMost(100L).toInt()
     }
 
     fun general(bot: Bot, duration: Duration): BotScript? {

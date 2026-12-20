@@ -644,16 +644,19 @@ public final class BotScheduleService extends AbstractScheduledService {
                 return true;
             }
 
-            // Attempt a logout if ready.
+            // Claim the due request before dispatch so the game-thread callback can reschedule it.
             Instant logoutAt = entry.getValue();
-            if (Instant.now().isAfter(logoutAt)) {
+            if (Instant.now().isAfter(logoutAt) && logoutRequests.remove(usernameHash, logoutAt)) {
                 world.getPlayer(entry.getKey())
                         .filter(plr -> api.bot.BotTypes.isRealBot(plr))
                         .ifPresent(value -> world.getContext().getGame().sync(() -> {
                             Bot bot = value.asBot();
                             BotScript script = bot.getScriptStack().current();
 
-                            if (script instanceof LogoutBotScript) {
+                            if (bot.isRuneRunning()) {
+                                // Retry after the rune-running job has had time to finish.
+                                addLogoutRequest(usernameHash, Instant.now().plus(1, ChronoUnit.MINUTES));
+                            } else if (script instanceof LogoutBotScript) {
                                 bot.forceLogout();
                             } else if (script instanceof CombatBotScript) {
                                 // We're in combat. Push a logout script to run after combat completes.
@@ -669,7 +672,6 @@ public final class BotScheduleService extends AbstractScheduledService {
                                 logoutRequests.putIfAbsent(usernameHash, Instant.now().plus(10, ChronoUnit.MINUTES));
                             }
                         }));
-                return true;
             }
             return false;
         });

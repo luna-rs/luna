@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.zone.SubZone
@@ -14,6 +15,7 @@ import game.content.partyRoom.PartyRoom
 import game.content.partyRoom.dropParty.DropPartyInterface
 import game.content.partyRoom.dropParty.DropPartyOption
 import game.content.partyRoom.dropParty.DropPartyOption.depositItems
+import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotActivity
@@ -23,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Considers occasional donations shared by social and minigame dispatch. Both personality paths donate only surplus
  * above existing retention goals. A thirty-minute consideration cooldown and a one-in-four roll avoid repeated trips.
- * Donations are capped at 100,000 economy value and eight non-stackable items per visit.
+ * Donations are capped at 100,000 economy value and eight items per visit when the donation form cannot stack.
  *
  * @author lare96
  */
@@ -60,8 +62,17 @@ object PartyRoomDonations {
         val price = world.economy.getRealPrice(wanted.id)
         if (!definition.isTradeable || definition.isNoted || price <= 0.0 || !price.isFinite()) return@mapNotNull null
         val affordable = (100_000.0 / price).toInt()
-        val count = minOf(surplus, affordable, if (definition.isStackable) Int.MAX_VALUE else 8)
+        val count = minOf(surplus, affordable, if (depositDefinition(definition).isStackable) Int.MAX_VALUE else 8)
         if (count > 0) Item(wanted.id, count) else null
+    }
+
+    /**
+     * Uses the bank note when the chest accepts it, or the ordinary form if no tradeable note exists.
+     */
+    internal fun depositDefinition(definition: ItemDefinition): ItemDefinition {
+        val noteId = definition.notedId
+        if (noteId.isEmpty) return definition
+        return itemDef(noteId.asInt).takeIf { it.isTradeable } ?: definition
     }
 }
 
@@ -129,23 +140,26 @@ class DepositPartyRoomItemBotScript(
     override suspend fun run(): Boolean {
         if (attempted || System.currentTimeMillis() >= deadline || amount <= 0 || bot.depositItems.size() != 0) return true
         withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(1)) {
-            if (!handler.banking.travelToBankDepositAll()) return@withTimeoutOrNull
             val surplus = PartyRoomDonations.candidates(bot).firstOrNull { it.id == itemId }?.amount ?: return@withTimeoutOrNull
             val quantity = minOf(amount, surplus)
-            handler.banking.clickBankingMode(false)
-            if (!handler.banking.travelToBankWithdraw(listOf(Item(itemId, quantity)))) return@withTimeoutOrNull
-            if (!handler.widgets.clickCloseInterface() || !handler.webWalkTo(SubZone.PARTY_ROOM)) return@withTimeoutOrNull
+            val depositId = PartyRoomDonations.depositDefinition(itemDef(itemId)).id()
+            // The chest takes exactly the quantity, in the form it is given in.
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome, restoreNoteMode = true) {
+                if (depositId != itemId) notes(itemId, quantity) else exactly(itemId, quantity)
+                bankRest()
+            }.fetched) return@withTimeoutOrNull
+            if (!handler.webWalkTo(SubZone.PARTY_ROOM)) return@withTimeoutOrNull
             val chest = world.locator.findObjects(PartyRoom.TELEPORT_POSITIONS.first(), 20) { it.id == 2417 }
                 .firstOrNull() ?: return@withTimeoutOrNull
             if (!handler.interactions.interact(1, chest) ||
                 !waitFor(5.seconds) { bot.overlays.has(DropPartyInterface::class.java) }) return@withTimeoutOrNull
             // Travel can consume or acquire items. Never stage more than the original quantity or live surplus.
             val allowed = PartyRoomDonations.candidates(bot).firstOrNull { it.id == itemId }?.amount ?: return@withTimeoutOrNull
-            val held = bot.inventory.computeAmountForId(itemId)
+            val held = bot.inventory.computeAmountForId(depositId)
             if (held <= 0 || held > quantity || held > allowed || bot.depositItems.size() != 0) return@withTimeoutOrNull
-            val index = bot.inventory.computeIndexForId(itemId)
-            if (!output.sendItemWidgetClick(4, index, 5064, itemId) ||
-                !waitFor(5.seconds) { bot.depositItems.computeAmountForId(itemId) == held }) return@withTimeoutOrNull
+            val index = bot.inventory.computeIndexForId(depositId)
+            if (!output.sendItemWidgetClick(4, index, 5064, depositId) ||
+                !waitFor(5.seconds) { bot.depositItems.computeAmountForId(depositId) == held }) return@withTimeoutOrNull
             attempted = true
             output.clickButton(2246)
             waitFor(5.seconds) { bot.depositItems.size() == 0 }

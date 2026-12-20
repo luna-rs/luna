@@ -1,6 +1,5 @@
 package engine.bot.coordinator
 
-import api.bot.action.trading.BotMarketplace
 import api.bot.action.trading.MerchantStoreBargains
 import api.bot.script.BotScript
 import api.bot.script.DynamicBotScript
@@ -34,11 +33,9 @@ import game.bot.scripts.VialWaterProfitBotScript
 import game.bot.scripts.WildernessScavengeBotScript
 import game.bot.scripts.skills.DecantPotionBotScript
 import game.bot.scripts.trading.BuyStoreBargainBotScript
-import game.bot.scripts.trading.SellToStoreBotScript
 import game.skill.smithing.Smithing.DRAGON_SQUARE_SHIELD
 import game.skill.woodcutting.searchNest.Nest
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.bot.brain.BotActivityWeights
 import io.luna.game.model.mob.bot.brain.BotBrain.BotCoordinator
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration
@@ -59,10 +56,6 @@ object GeneralProfitCoordinator : BotCoordinator {
     private const val EGG = 1944
     private const val MAX_RAW_FLAX_STOCK = 112
     private const val MAX_EGG_STOCK = 32
-
-    private val chestPositions by lazy {
-        world.objects.filter { it.id == OpenCrystalChestBotScript.CHEST }.map { it.position }
-    }
 
     override fun accept(bot: Bot) {
         getOuting(bot, includeSlayer = true)?.let { bot.scriptStack.push(it) }
@@ -99,32 +92,31 @@ object GeneralProfitCoordinator : BotCoordinator {
     private fun regularJobs(bot: Bot, duration: Duration, starter: BotScript?, allowRunecrafting: Boolean,
                             includeSlayer: Boolean): List<() -> BotScript?> {
         val first = mutableListOf<() -> BotScript?>()
+        val needsCoins = GoldAcquisitionCoordinator.needsCoins(bot)
+        first += { GoldAcquisitionCoordinator.liquidation(bot, duration) }
         starter?.let { first += { it } }
         val dragonShieldReady = JoinDragonShieldBotScript.eligible(bot)
         val prioritizeShield = dragonShieldReady && owned(bot, DRAGON_SQUARE_SHIELD) == 0L
         if (prioritizeShield) first += { JoinDragonShieldBotScript(bot, 20.minutes).takeIf { JoinDragonShieldBotScript.eligible(bot) } }
-        val needsCoins = BotActivityWeights.needsStarterCoins(bot)
         val sell = { MerchantingCoordinator.getSellingScript(bot) }
         if (needsCoins) {
             first += GoldAcquisitionCoordinator.jobs(bot, allowRunecrafting)
             first += sell
         }
+        first += { MakeCrystalKeyBotScript.selectProfit(bot, duration) }
+        first += { OpenCrystalChestBotScript.selectProfit(bot, duration) }
 
         val candidates = mutableListOf<() -> BotScript?>(
             { MerchantStoreBargains.poll(bot)?.let { BuyStoreBargainBotScript(bot, it) } },
-            {
-                if (!bot.preferences.isMerchant && (bot.personality.isDumb ||
-                        MerchantingCoordinator.sellingPurpose(bot) == null &&
-                        BotMarketplace.entries.none { it.hasAvailableTradingSpot(bot) }))
-                    SellToStoreBotScript(bot).takeIf { it.saleCandidates().isNotEmpty() }
-                else null
-            },
             { DecantPotionBotScript.select(bot, duration, forProfit = true) },
             { TelegrabProfit.select(bot, duration) }
         )
         if (allowRunecrafting) candidates += { RunecraftingScriptFactory.highRuneProfitScript(bot, duration) }
         if (!needsCoins) candidates += sell
         if (includeSlayer) candidates += { SlayerScriptFactory.generalOuting(bot, duration) }
+        if (!needsCoins && !bot.isEarlyGame()) {
+            candidates += { RuneRunningCoordinator.profitScript(bot, prioritize = true) }
+        }
         if (bot.isEarlyGame()) {
             candidates += listOf(
                 { RuneRunningCoordinator.profitScript(bot) },
@@ -140,14 +132,6 @@ object GeneralProfitCoordinator : BotCoordinator {
                 }
             )
         }
-        if (owned(bot, OpenCrystalChestBotScript.KEY) > 0) {
-            candidates += {
-                chestPositions.minByOrNull { it.computeLongestDistance(bot.position) }?.let {
-                    OpenCrystalChestBotScript(bot, it, duration)
-                }
-            }
-        }
-        candidates += { MakeCrystalKeyBotScript(bot, duration).takeIf { it.isEligible() } }
         if (dragonShieldReady && !prioritizeShield) candidates += { JoinDragonShieldBotScript(bot, 20.minutes) }
         candidates += { TradeMolePartsBotScript(bot, duration).takeIf { it.isEligible() } }
         candidates += { HerbloreSecondaryActivities.profit(bot, duration) }
@@ -187,8 +171,9 @@ object GeneralProfitCoordinator : BotCoordinator {
             override suspend fun run(): Boolean {
                 if (!canWork(bot)) return true
                 if (attempted) {
-                    if (next.workContinued || experience != accountExperience() || stock != bot.itemTracker)
-                        return true
+                    val completedWork = (next as? SurplusLiquidationScript)?.madeProgress
+                        ?: (next.workContinued || experience != accountExperience() || stock != bot.itemTracker)
+                    if (completedWork) return true
                     val regular = nextRegular()
                     if (regular == null) {
                         fallback()?.let { bot.scriptStack.softPushHead(it) }

@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.bank.BankFetch
 import api.attr.Attr
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
@@ -109,7 +110,7 @@ class MorttonPrayerBotScript private constructor(bot: Bot, private val deadline:
             cremateBatch(ShadeRewards.PHRIN_REMAINS)
         }
         val opened = openChests()
-        return handler.banking.travelToBankDepositAll() && (burnt || opened)
+        return BankFetch.depositAll(bot).fetched && (burnt || opened)
     }
 
     private suspend fun cremateBatch(remains: Int): Boolean {
@@ -137,7 +138,7 @@ class MorttonPrayerBotScript private constructor(bot: Bot, private val deadline:
         val sacred = FlamtaerTemple.sacredOils.take(3).firstOrNull { bot.totalItemAmount(it) >= count }
         val oil = sacred ?: FlamtaerTemple.sacredOils[1]
         val missing = (count - bot.totalItemAmount(oil)).coerceAtLeast(0)
-        if (!handler.banking.travelToBankDepositAll()) return
+        if (!BankFetch.depositAll(bot).fetched) return
         if (missing > 0 && !blessOil(missing)) return
         if (!bankLoad(listOf(Item(logs.wood, count), Item(oil, count)))) return
         repeat(count) {
@@ -247,14 +248,11 @@ class MorttonPrayerBotScript private constructor(bot: Bot, private val deadline:
     }
 
     private suspend fun bankLoad(items: List<Item>, withFood: Boolean = false): Boolean {
-        val banking = handler.banking
-        if (!banking.travelToBankDepositAll()) return false
-        banking.clickBankingMode(false)
-        for (item in items) {
-            if (!banking.withdrawUnnoted(item) || carried(item.id) < item.amount) return false
-        }
-        if (withFood) banking.withdrawAnyFood(6, retry = false)
-        return handler.widgets.clickCloseInterface()
+        return BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+            take(items)
+            if (withFood) food(6, orAny = false, least = 0)
+            bankRest()
+        }.fetched
     }
 
     private fun carried(id: Int): Int = bot.inventory.computeAmountForId(id)

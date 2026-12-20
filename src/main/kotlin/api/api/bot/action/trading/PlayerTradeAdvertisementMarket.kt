@@ -1,6 +1,7 @@
 package api.bot.action.trading
 
 import api.bot.GameCoroutineScope
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript.ActionSafety
 import api.bot.isRealBot
 import api.bot.social.BotDirectedNotices
@@ -17,7 +18,6 @@ import engine.trade.tradingWith
 import game.bot.scripts.trading.TradeBotScript
 import io.luna.game.model.Entity
 import io.luna.game.model.EntityState
-import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
@@ -273,11 +273,12 @@ internal class PlayerTradeAdvertisementMarket(
         GameCoroutineScope.launch {
             var funded = false
             try {
-                if (!bot.actionHandler.banking.open(bank, local = true, allowed = ::allowed) ||
-                    !allowed() || BotGearDemand.equipmentNeed(bot, gear.id) == null ||
-                    gear.coins > BotGearDemand.equipmentPriceCeiling(bot, gear.id)) return@launch
-                val needed = gear.coins - bot.inventory.computeNonDynamicAmountForId(COINS)
-                funded = (needed <= 0 || bot.actionHandler.banking.withdrawUnnoted(Item(COINS, needed), ::allowed)) &&
+                funded = BankFetch.visit(bot, BankFetch.Route.At(local = true) { bank }, allowed = ::allowed) {
+                    val needed = gear.coins - bot.inventory.computeNonDynamicAmountForId(COINS)
+                    if (BotGearDemand.equipmentNeed(bot, gear.id) == null ||
+                        gear.coins > BotGearDemand.equipmentPriceCeiling(bot, gear.id)) BankFetch.Result.Interrupted
+                    else fetch { if (needed > 0) more(COINS, needed) }
+                }.fetched &&
                     allowed() && BotGearDemand.equipmentNeed(bot, gear.id) != null &&
                     bot.inventory.computeNonDynamicAmountForId(COINS) >= gear.coins
             } finally {

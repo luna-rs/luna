@@ -4,6 +4,8 @@ import api.predef.*
 import api.predef.ext.canUseWantedItem
 import api.predef.ext.totalItemAmount
 
+import engine.bot.gear.BotCombatGearScore
+import engine.bot.gear.BotEquipmentPreferences
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
@@ -67,18 +69,21 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
          */
         fun ammunition(bot: Bot, weapon: Int, carriedOnly: Boolean = false, required: Int? = null): Int? {
             fun stock(id: Int) = if (carriedOnly) carried(bot, id) else bot.itemTracker.count(id)
-            return AmmoDefinition.ALL.values.filter { weapon in it.weapons }.sortedByDescending { it.strength }
-                .firstNotNullOfOrNull { definition ->
-                    definition.ammo.filter {
-                        (required == null || it == required) && stock(it) > 0 && equipDef(it).meetsAllRequirements(bot)
-                    }.maxWithOrNull(compareBy<Int> { stock(it) }.thenBy(BotWeaponPoison::severity))
-                }
+            return compatibleAmmo(weapon).flatMap { definition ->
+                definition.ammo.filter { id ->
+                    (required == null || id == required) && stock(id) > 0 && equipDef(id).meetsAllRequirements(bot)
+                }.map { id -> id to definition.strength }
+            }.maxWithOrNull(compareBy<Pair<Int, Int>> { (id, strength) ->
+                if (carriedOnly || required != null) strength.toLong()
+                else strength.toLong() * stock(id).coerceAtMost(100)
+            }.thenBy { stock(it.first) }.thenBy { BotWeaponPoison.severity(it.first) })?.first
         }
 
         private fun compatibleAmmo(weapon: Int) = AmmoDefinition.ALL.values.filter { weapon in it.weapons }
 
         /** Finds a working supply to request for an owned, equippable ranged weapon. */
-        fun missingAmmunition(bot: Bot, trainingSkill: Int? = null): Int? {
+        fun missingAmmunition(bot: Bot, trainingSkill: Int? = null,
+                              acceptable: (Int) -> Boolean = { true }): Int? {
             val candidates = HashMap<Int, Int>()
             val selected = BotGearSelector.find(bot, setOf(BotGearPurpose.RANGED)) reject@{ item ->
                 if (item.index != Equipment.WEAPON) return@reject true
@@ -89,7 +94,7 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                     .firstOrNull { id ->
                         ItemDefinition.ALL.get(id).orElse(null)?.isTradeable == true &&
                             EquipmentDefinition.ALL.get(id).orElse(null)?.meetsAllRequirements(bot) == true &&
-                            bot.canUseWantedItem(id)
+                            bot.canUseWantedItem(id) && acceptable(id)
                     } ?: return@reject true
                 candidates[item.id] = ammo
                 false
@@ -120,14 +125,16 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                 val id = item.element
                 WeaponDefinition.ALL.get(id).orElse(null)?.type == Weapon.STAFF &&
                     EquipmentDefinition.ALL.get(id).orElse(null)?.meetsAllRequirements(bot) == true &&
-                    bestSpell(bot, id, spellbook, null, Int.MAX_VALUE, 1) { bot.itemTracker.count(it) } != null
+                    bestSpell(bot, id, spellbook, null, Int.MAX_VALUE, 1, { bot.itemTracker.count(it) }) != null
             }
         }
 
         private fun bestSpell(bot: Bot, weapon: Int, spellbook: Spellbook, requested: CombatSpell?,
-                              maximumHit: Int, minimumCasts: Int, available: ((Int) -> Int)?): CombatSpellDefinition? =
+                              maximumHit: Int, minimumCasts: Int, available: ((Int) -> Int)?,
+                              minimumHit: Int = 0,
+                              score: ((CombatSpellDefinition, Int) -> Double)? = null): CombatSpellDefinition? =
             CombatSpellDefinition.getSpells().values.filter { definition ->
-                definition.spellbook == spellbook && definition.level <= bot.magic.level && definition.maxHit <= maximumHit &&
+                definition.spellbook == spellbook && definition.level <= bot.magic.level && definition.maxHit in minimumHit..maximumHit &&
                     ((definition.spell.name.substringAfterLast('_') in setOf("STRIKE", "BOLT", "BLAST", "WAVE") &&
                         definition.spell.name.substringBefore('_') in setOf("WIND", "WATER", "EARTH", "FIRE")) ||
                         (definition.spellbook == Spellbook.ANCIENT && definition.maxHit > 0 &&
@@ -143,7 +150,8 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                     (available == null || runeCosts(definition, weapon).all { (id, amount) ->
                         available(id).toLong() >= amount.toLong() * minimumCasts
                     })
-            }.maxByOrNull { it.maxHit }
+            }.maxWithOrNull(compareBy<CombatSpellDefinition> { score?.invoke(it, weapon) ?: it.maxHit.toDouble() }
+                .thenBy { it.maxHit })
 
         /**
          * Selects usable owned gear without creating supplies or silently changing combat purpose.
@@ -159,7 +167,9 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                  maximumSpellHit: Int = Int.MAX_VALUE, requiredEquipment: Map<Int, Int> = emptyMap(),
                  requiredAmmo: Int? = null, allowedWeapons: Set<Int> = emptySet(),
                  spellbook: Spellbook = bot.spellbook, minimumCasts: Int = 1,
-                 requireRunes: Boolean = true, trainingSkill: Int? = null): CombatLoadout? {
+                 requireRunes: Boolean = true, trainingSkill: Int? = null, minimumSpellHit: Int = 0,
+                 magicScore: ((CombatSpellDefinition, Int) -> Double)? = null,
+                 allowUnarmed: Boolean = false): CombatLoadout? {
             if (minimumCasts < 1) return null
             if (purpose !in setOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC)) return null
             if (bot.preferences.isSkiller) return null
@@ -174,7 +184,8 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                 if (carriedOnly) bot.inventory.computeAmountForId(id) else bot.itemTracker.count(id)
             }
             fun spellFor(weapon: Int): CombatSpellDefinition? = spellChoices.getOrPut(weapon) {
-                bestSpell(bot, weapon, spellbook, requested, maximumSpellHit, minimumCasts, availableRunes)
+                bestSpell(bot, weapon, spellbook, requested, maximumSpellHit, minimumCasts, availableRunes,
+                    minimumSpellHit, magicScore)
             }
             val preferredStaff = if (purpose == BotGearPurpose.MAGIC) {
                 val stock = bot.inventory.filterNotNull() + bot.equipment.filterNotNull() +
@@ -187,10 +198,16 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                             definition.meetsAllRequirements(bot) &&
                                 (Equipment.SHIELD !in requiredEquipment || !definition.isTwoHanded)
                         } == true && spellFor(id) != null
-                }.maxWithOrNull(compareBy<Int> { spellFor(it)!!.maxHit }
+                }.maxWithOrNull(compareBy<Int> { magicScore?.invoke(spellFor(it)!!, it) ?: spellFor(it)!!.maxHit.toDouble() }
+                    .thenBy { spellFor(it)!!.maxHit }
                     .thenBy { equipDef(it).getBonus(EquipmentBonus.MAGIC_ATTACK.index) })
             } else null
-            val selected = BotGearSelector.find(bot, setOf(purpose)) reject@{ item ->
+            val selected = BotGearSelector.find(bot, setOf(purpose), scoreOverride = { item ->
+                if (item.index == Equipment.WEAPON && purpose != BotGearPurpose.MAGIC)
+                    BotCombatGearScore.weapon(bot, item.id, purpose, trainingSkill,
+                        if (purpose == BotGearPurpose.RANGED) ammunition(bot, item.id, carriedOnly, requiredAmmo) else null)
+                else BotEquipmentPreferences.score(bot, item, purpose)
+            }) reject@{ item ->
                 if (carriedOnly && carried(bot, item.id) == 0) true
                 else if (requiredEquipment[item.index]?.let { it != item.id } == true) true
                 else if (item.index != Equipment.WEAPON) false else {
@@ -209,7 +226,7 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                         }
                         BotGearPurpose.MAGIC -> type != Weapon.STAFF || spellFor(item.id) == null ||
                             preferredStaff != null && item.id != preferredStaff
-                        else -> type in bows || type in thrown
+                        else -> type in bows || type in thrown || type in setOf(Weapon.UNARMED, Weapon.PICKAXE, Weapon.SICKLE)
                     }
                 }
             }
@@ -217,8 +234,13 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
             val weapon = selected.equipment[Equipment.WEAPON]
             if ((allowedWeapons.isNotEmpty() || Equipment.SHIELD in requiredEquipment) && weapon == null) return null
             if (purpose != BotGearPurpose.MELEE && weapon == null) return null
-            if (purpose == BotGearPurpose.MELEE && weapon == null &&
-                !hasAllowedStyle(bot, WeaponDefinition.getUnarmed(), trainingSkill)) return null
+            if (weapon == null) {
+                // Only a named melee training aim may knowingly use an unarmed loadout.
+                if (!allowUnarmed || trainingSkill == null ||
+                    !hasAllowedStyle(bot, WeaponDefinition.getUnarmed(), trainingSkill)) return null
+                selected.equipment[Equipment.SHIELD] = null
+                selected.equipment[Equipment.AMMUNITION] = null
+            }
             if (purpose == BotGearPurpose.RANGED && weapon != null &&
                 weapon !in AmmoDefinition.NO_AMMO_WEAPONS) {
                 selected.equipment[Equipment.AMMUNITION] = ammunition(bot, weapon, carriedOnly, requiredAmmo) ?: return null

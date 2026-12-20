@@ -4,6 +4,7 @@ import api.bot.Suspendable.naturalDecisionDelay
 import api.bot.Suspendable.naturalMicroDelay
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
+import api.bot.bank.BankFetch
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.ownsProductionSupplies
 import api.bot.script.productionBatch
@@ -275,7 +276,7 @@ class SpinTextileBotScript(
     private suspend fun normalizeTradedFlax(): Boolean {
         if (bot.inventory.contains(FLAX + 1) && isActionSafe()) {
             return withTimeoutOrNull(minOf(120.seconds, supplyTime())) {
-                handler.banking.travelToBankDepositAll()
+                BankFetch.depositAll(bot).fetched
             } == true
         }
         return !bot.inventory.contains(FLAX + 1)

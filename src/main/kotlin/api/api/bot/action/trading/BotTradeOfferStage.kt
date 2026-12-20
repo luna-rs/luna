@@ -14,6 +14,7 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.overlay.NumberInput
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -55,7 +56,10 @@ class BotTradeOfferStage(
      * @param validate Checks that both participants' offers still match the accepted basket.
      * @return The confirmation stage, or `null` when the offer changed, closed, or timed out.
      */
-    suspend fun offerAndAwait(validate: () -> Boolean = { true }): BotTradeConfirmStage? {
+    suspend fun offerAndAwait(validate: () -> Boolean = { true }): BotTradeConfirmStage? =
+        offerAndAwait(OFFER_WAIT_SECONDS.seconds, validate)
+
+    internal suspend fun offerAndAwait(responseWindow: Duration, validate: () -> Boolean): BotTradeConfirmStage? {
         bot.log("Added items to offer screen.")
         if (randBoolean()) {
             bot.naturalDecisionDelay()
@@ -86,7 +90,7 @@ class BotTradeOfferStage(
             }
             offered = true
 
-            val changed = waitFor(OFFER_WAIT_SECONDS.seconds) {
+            val changed = waitFor(responseWindow) {
                 ConfirmTradeInterface::class in bot.overlays ||
                         bot.overlays[OfferTradeInterface::class] !== offerInterface || !validate()
             }

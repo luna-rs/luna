@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
@@ -15,7 +16,6 @@ import game.content.plagueCity.PlagueCityDialogue as Dialogue
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.`object`.GameObject
@@ -244,13 +244,7 @@ class PlagueCityBotScript(bot: Bot, private val data: PlagueCityData = PlagueCit
 
     private suspend fun withdraw(id: Int): Boolean {
         if (!bot.bank.contains(id)) return false
-        val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-        if (!live() || !handler.banking.open(bank)) return false
-        return try {
-            handler.banking.withdrawUnnoted(Item(id), ::live)
-        } finally {
-            bot.overlays.closeWindows()
-        }
+        return BankFetch.fetch(bot, allowed = ::live) { more(id) }.fetched
     }
 
     private suspend fun collect(id: Int, at: Position, radius: Int): Boolean {

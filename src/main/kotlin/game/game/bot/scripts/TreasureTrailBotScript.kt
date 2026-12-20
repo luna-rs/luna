@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFetch
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -197,15 +198,18 @@ class TreasureTrailBotScript(bot: Bot, private val data: TrailData = TrailData()
             bot.combat.magic.refreshAutocast()
             if (!handler.combat.prepareTrainingStyle()) return@withTimeoutOrNull false
         }
-        if (!handler.banking.travelToBankDepositAll() || !awaitActionSafety(ActionSafety.NON_COMBAT)) return@withTimeoutOrNull false
-        handler.banking.clickBankingMode(false)
         val optional = (TrailNavigation.equipment + listOf(current.key, current.auxiliary))
-            .filter { it > 0 && bot.bank.contains(it) }
-        if (!handler.banking.withdrawAll((listOf(id, SPADE) + optional).distinct().map { Item(it) })) return@withTimeoutOrNull false
-        if (combat && (!handler.banking.withdrawAnyFood(8, minimumHeal = 12, retry = false) ||
-                bot.inventory.filterNotNull().count { (Food.ID_TO_FOOD[it.id]?.heal ?: 0) >= 12 } < 4)) return@withTimeoutOrNull false
+            .filter { it > 0 && (bot.bank.contains(it) || bot.inventory.contains(it)) }
+        val items = (listOf(id, SPADE) + optional).distinct().map { Item(it) }
+        if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+            take(items)
+            if (combat) food(8, minimumHeal = 12, orAny = false)
+            bankRest()
+        }.fetched ||
+            combat && bot.inventory.filterNotNull().count { (Food.ID_TO_FOOD[it.id]?.heal ?: 0) >= 12 } < 4)
+            return@withTimeoutOrNull false
         if (combat) combatPreparedFor = current.id
-        bot.inventory.contains(id) && bot.inventory.contains(SPADE) && handler.widgets.clickCloseInterface()
+        bot.inventory.contains(id) && bot.inventory.contains(SPADE)
     } == true
 
     /**
@@ -437,7 +441,7 @@ class TreasureTrailBotScript(bot: Bot, private val data: TrailData = TrailData()
         if (data.failures > 0 || data.remainingMillis <= 0) bot.trailRetryAt = System.currentTimeMillis() + 30L * 60 * 1000
         withTimeoutOrNull(60_000) {
             if (bot.inWilderness()) handler.combat.fleeWilderness()
-            if (awaitActionSafety(ActionSafety.NON_COMBAT)) handler.banking.travelToBankDepositAll()
+            if (awaitActionSafety(ActionSafety.NON_COMBAT)) BankFetch.depositAll(bot)
         }
     }
 

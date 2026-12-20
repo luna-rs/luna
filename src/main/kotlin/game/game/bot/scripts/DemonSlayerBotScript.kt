@@ -4,6 +4,8 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
+import api.bot.bank.BankFetch
+import api.bot.bank.BankFood
 import api.bot.boss.BossFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
@@ -37,7 +39,7 @@ class DemonSlayerBotScript(bot: Bot, private val data: DemonSlayerData = DemonSl
         private const val ATTEMPT_MS = 18 * 60_000L
         private const val RETRY_MS = 60 * 60_000L
         private const val SINK = 874
-        private val food = BossFood.Policy(minimumBiteHealing = 3, requiredHealing = 0)
+        private val food = BankFood.Budget(minimumBiteHealing = 3, requiredHealing = 0)
         private var Bot.retryAt by Attr.long().persist("demon_slayer_bot_retry_at")
 
         private val aris = Position(3203, 3424)
@@ -226,13 +228,9 @@ class DemonSlayerBotScript(bot: Bot, private val data: DemonSlayerData = DemonSl
 
     private suspend fun withdraw(item: Item): Boolean {
         if (!bot.inventory.hasSpaceFor(item)) return false
-        if (!bot.bank.isOpen) {
-            val bank = handler.webWalkToNearestBank(attempts = 2, fallback = false) ?: return false
-            if (!handler.banking.openNative(bank)) return false
-        }
-        val result = handler.banking.withdrawAll(listOf(item))
-        bot.overlays.closeWindows()
-        return result
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(native = true), allowed = ::live) {
+            more(item.id, item.amount)
+        }.fetched
     }
 
     private suspend fun talk(id: Int, at: Position, vararg options: String, done: () -> Boolean): Boolean {

@@ -62,8 +62,8 @@ object ApeAtoll {
     private val patrolRoute = listOf(Position(2768, 2798), Position(2770, 2798), Position(2772, 2801),
         Position(2772, 2796), Position(2771, 2796), Position(2772, 2796), Position(2772, 2801), Position(2772, 2796),
         Position(2771, 2796), Position(2772, 2796), Position(2772, 2801), Position(2770, 2798), Position(2768, 2798))
-    private val patrolRest = Position(2767, 2802)
-    private val shortStops = setOf(Position(2768, 2798), Position(2770, 2798))
+    private const val PATROL_PAUSE = 6L
+    private val shortStops = setOf(Position(2768, 2798), Position(2770, 2798), Position(2771, 2796), Position(2772, 2796))
 
     /**
      * The world tick before which nobody calls the guards on this player again.
@@ -588,50 +588,41 @@ object ApeAtoll {
         }
     }
 
-    private fun pause(stop: Position, teleported: Boolean) = when {
-        stop !in shortStops -> 6
-        teleported -> 2
-        else -> 0
-    }
-
     /**
-     * Trefaji and Aberab take turns walking the jail's round while the other waits in the corner.
+     * Trefaji and Aberab take turns walking the jail's round while the other waits at its spawn.
      */
     private fun patrol(now: Long) {
-        for ((id, round) in rounds) {
-            val guard = actor(id) ?: continue
-            if (round.index == RESTING) continue
-            if (round.since == 0L) round.since = now
-            if (round.index < patrolRoute.size) {
-                val stop = patrolRoute[round.index]
-                if (guard.position == stop) {
-                    round.index++
-                    round.since = now + pause(stop, false)
-                } else if (now >= round.since + 6) {
-                    guard.move(stop)
-                    round.index++
-                    round.since = now + pause(stop, true)
-                }
-            }
-            if (now < round.since) continue
-            if (round.index >= patrolRoute.size) {
-                if (now >= round.since + 50) guard.move(patrolRest)
-                else if (!guard.navigator.isActive && guard.position != patrolRest) {
-                    guard.navigator.navigate(patrolRest, false)
-                }
-                val other = rounds.keys.first { it != id }
-                val relief = actor(other)
-                if (guard.position.x in 2764..2769 && guard.position.y in 2800..2804 && relief != null &&
-                    relief.position.isWithinDistance(guard.position, 5)) {
-                    rounds.getValue(other).apply {
-                        index = 0
-                        since = now
-                    }
-                    round.index = RESTING
-                }
+        val (id, round) = rounds.entries.first { it.value.index != RESTING }
+        val guard = actor(id) ?: return
+        if (now < round.since) return
+
+        if (round.index < patrolRoute.size) {
+            val stop = patrolRoute[round.index]
+            if (guard.position == stop) {
+                round.index++
+                round.since = now + if (stop in shortStops) 0 else PATROL_PAUSE
             } else if (!guard.navigator.isActive) {
-                guard.navigator.navigate(patrolRoute[round.index], false)
+                // A blocked route may clear when a prisoner moves. Never teleport to a waypoint.
+                guard.navigator.navigate(stop, false)
             }
+            return
+        }
+
+        if (guard.position != guard.basePosition) {
+            if (!guard.navigator.isActive) guard.navigator.navigate(guard.basePosition, false)
+            return
+        }
+
+        val other = rounds.keys.first { it != id }
+        val relief = actor(other) ?: return
+        if (relief.position != relief.basePosition) {
+            if (!relief.navigator.isActive) relief.navigator.navigate(relief.basePosition, false)
+            return
+        }
+        round.index = RESTING
+        rounds.getValue(other).apply {
+            index = 0
+            since = now + PATROL_PAUSE
         }
     }
 

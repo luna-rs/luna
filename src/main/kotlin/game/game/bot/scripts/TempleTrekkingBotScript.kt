@@ -8,7 +8,8 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
 import api.bot.action.PvmFight
 import api.bot.action.eating.PvmEating
-import api.bot.boss.BossFood
+import api.bot.bank.BankFetch
+import api.bot.bank.BankFood
 import api.bot.script.BotScript
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.WebWalker
@@ -62,7 +63,7 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
     companion object {
         private val villagers = Position(3481, 3241)
         private val banker = QuestBank.BURGH_DE_ROTT.anchor
-        private val foodPolicy = BossFood.Policy(minimumBiteHealing = 8, requiredHealing = 90)
+        private val foodPolicy = BankFood.Budget(minimumBiteHealing = 8, requiredHealing = 90)
         private val chat = GameChatboxMessageWriter::class.java
         private const val SPARE_SLOTS = 12
         private const val CONTINUE = 13832
@@ -97,9 +98,9 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
             } ?: return null
             val logs = Puzzles.LOGS.flatMap { id -> List(minOf(6L, owned(bot, id)).toInt()) { id } }.take(6)
             if (logs.size < 3) return null
-            val stock = BossFood.stock(bot.inventory, bot.bank)
+            val stock = BankFood.stock(bot.inventory, bot.bank)
             val foodSlots = bot.inventory.capacity() - SPARE_SLOTS - logs.size - 2 // Knife and any replaced weapon.
-            val food = BossFood.plan(stock, foodPolicy, slots = foodSlots) ?: return null
+            val food = BankFood.plan(stock, foodPolicy, slots = foodSlots) ?: return null
             val toPack = (6 - TrekEvents.food(bot).size).coerceAtLeast(0)
             val villagerFood = TrekEvents.FOODS.firstNotNullOfOrNull { id ->
                 val surplus = owned(bot, id) - food.filter { it.id == id }.sumOf { it.amount }
@@ -167,15 +168,8 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
         val axeReady = bot.equipment[Equipment.WEAPON]?.id == plan.axe
         val required = if (axeReady) supplies else supplies + Item(plan.axe)
         if (!bot.inventory.containsAll(required) || bot.inventory.computeRemainingSize() < SPARE_SLOTS) {
-            if (!handler.banking.travelToBankOpen()) return false
-            try {
-                if (!handler.banking.depositInventory()) return false
-                for (item in required) {
-                    if (!handler.banking.withdrawUnnoted(item)) return false
-                }
-            } finally {
-                if (bot.bank.isOpen) bot.overlays.closeWindows()
-            }
+            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) { take(required); bankRest() }.fetched)
+                return false
         }
         if (!axeReady && !handler.equipment.equip(plan.axe)) return false
         val weapon = bot.combat.weapon
@@ -187,12 +181,8 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
 
     private suspend fun packVillagerFood(food: Item): Boolean {
         if (bot.inventory.computeAmountForId(food.id) != food.amount) {
-            if (!handler.banking.travelToBankOpen()) return false
-            try {
-                if (!handler.banking.depositInventory() || !handler.banking.withdrawUnnoted(food)) return false
-            } finally {
-                if (bot.bank.isOpen) bot.overlays.closeWindows()
-            }
+            val packed = BankFetch.fetch(bot, BankFetch.Route.OrHome) { exactly(food.id, food.amount); bankRest() }
+            if (!packed.fetched) return false
         }
         val npc = reachVillager() ?: return false
         val villager = TrekVillager.of(npc.id) ?: return false

@@ -1,5 +1,7 @@
 package game.bot.scripts.skills
 
+import api.bot.bank.Supplies
+import api.bot.bank.TripKit
 import api.bot.zone.SubZone
 import com.google.common.collect.ImmutableSetMultimap
 import com.google.common.collect.SetMultimap
@@ -111,7 +113,7 @@ class CollectHidesBotScript(bot: Bot, duration: Duration, zones: MutableList<Sub
     override suspend fun onAssignFocus(newFocus: Npc): Boolean {
         if (bot.inventory.isFull) {
             // Bank before attacking another cow. A fight started now cancels the walk out of the field.
-            forceBanking = true
+            bankToUnload()
             return false
         }
         return super.onAssignFocus(newFocus)
@@ -119,23 +121,31 @@ class CollectHidesBotScript(bot: Bot, duration: Duration, zones: MutableList<Sub
 
     private fun goalReached() = bot.itemTracker.count(COWHIDE) >= (stockTarget ?: hideTarget(bot))
 
-    override suspend fun withdrawBoundedFood(): Boolean {
-        if (!handler.inventory.hasAnyFood()) handler.banking.withdrawAnyFood(minOf(stockTarget ?: 1, 5))
-        return !tactics.needsFood()
+    override suspend fun withdrawBoundedFood(): Boolean = !tactics.needsFood()
+
+    /**
+     * A bot collecting towards a stock target fights on its own supplies and takes a little food along, at most five
+     * pieces. It fights without when the bank has none. The combat hook restocks more than the kit lists.
+     */
+    override fun tripKit(): TripKit? {
+        val kit = super.tripKit()
+        val target = stockTarget ?: return kit
+        val food = Supplies.food(fill = minOf(target, 5), required = false)
+        return TripKit(kit?.supplies.orEmpty() + food, coversRestock = false)
     }
 
     override suspend fun beforeZoneWork(): Boolean {
-        if (stockTarget != null && goalReached()) forceBanking = true
+        if (stockTarget != null && goalReached()) bankToUnload()
         return super.beforeZoneWork()
     }
 
-    override suspend fun onBankOpen(initial: Boolean) {
+    override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         if (pickUpHides && goalReached()) {
             bot.log("Collected ${stockTarget ?: hideTarget(bot)} cowhides. Ending script.")
             stop()
-            return
+            return false
         }
-        super.onBankOpen(initial)
+        return super.beforeKitTopUp(initial)
     }
 
     override suspend fun onBankRequestedTargeting(initial: Boolean): Boolean {

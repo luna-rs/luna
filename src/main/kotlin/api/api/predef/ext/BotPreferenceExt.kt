@@ -4,6 +4,7 @@ import api.bot.action.trading.BotTradeIntentions
 import api.predef.*
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.player.item.consume.food.Food
+import game.skill.crafting.battlestaffCrafting.Battlestaff
 import game.skill.mining.Pickaxe
 import game.skill.runecrafting.craftRune.CraftableRune
 import game.skill.runecrafting.enterAltar.Altar
@@ -146,6 +147,7 @@ fun BotPreference.wantedItemsToAcquire(): List<WantedItemDefinition> {
  * Items without known requirements remain eligible as supplies or merchant stock.
  */
 fun Bot.canUseWantedItem(id: Int): Boolean {
+    if (id == Battlestaff.BATTLESTAFF && crafting.staticLevel >= Battlestaff.WATER.level) return true
     Pickaxe.ID_TO_PICKAXE[id]?.let { return mining.staticLevel >= it.level }
     Axe.values().firstOrNull { it.id == id }?.let { return woodcutting.staticLevel >= it.level }
     Altar.TIARA_TO_ALTAR[id]?.takeUnless { it == Altar.DEATH }?.let { altar ->

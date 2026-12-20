@@ -1,6 +1,10 @@
 package game.bot.scripts
 
 import api.bot.Suspendable.waitFor
+import api.bot.bank.BankFetch
+import api.bot.bank.TripKit
+import api.bot.bank.Supplies
+import api.bot.bank.Supply
 import api.bot.script.ZonedBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.bot.webwalk.plan.BankAccess
@@ -12,7 +16,6 @@ import game.content.yanilleDungeon.SinisterChest
 import game.skill.thieving.lockedDoor.YanilleDoorAction
 import io.luna.game.action.ActionType
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -92,39 +95,38 @@ class SinisterChestBotScript(bot: Bot, duration: Duration,
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean =
         handler.webWalkTo(zone = zone, bank = bank, attempts = 4, fallback = false)
 
+    /**
+     * A lockpick when the pipe is out of reach, an antipoison before food fills the inventory, one key and four pieces
+     * of food. Without good food the script stops: a food errand would come back to the same short bank.
+     */
+    override fun tripKit() = TripKit(listOfNotNull(
+        Supplies.item(YanilleDoorAction.LOCKPICK).takeIf { bot.agility.staticLevel < 49 || bot.agility.level < 49 },
+        Supplies.antipoison(),
+        Supplies.item(SinisterChest.KEY),
+        Supplies.food(fill = 4, minimumHeal = 10, whenNone = Supply.WhenNone.Stop)))
+
     override suspend fun onBankOpen(initial: Boolean) {
-        if (failures >= MAX_FAILURES || keys(bot) == 0L || !accessReady(bot)) {
-            stop()
-            return
-        }
-        handler.banking.clickBankingMode(false)
-        if ((bot.agility.staticLevel < 49 || bot.agility.level < 49) &&
-            (!handler.banking.withdraw(Item(YanilleDoorAction.LOCKPICK)) ||
-                YanilleDoorAction.LOCKPICK !in bot.inventory)) {
-            stop()
-            return
-        }
-        if (!YanilleDungeonBotSupplies.withdrawAntipoison(bot) ||
-            !handler.banking.withdraw(Item(SinisterChest.KEY)) || SinisterChest.KEY !in bot.inventory ||
-            !handler.banking.withdrawAnyFood(amount = 4, minimumHeal = 10, retry = false) ||
-            !handler.inventory.hasAnyFood(minimumHeal = 10) || bot.inventory.computeRemainingSize() < 8) stop()
+        if (failures >= MAX_FAILURES || !accessReady(bot) || bot.inventory.computeRemainingSize() < 8) stop()
     }
 
     override suspend fun beforeZoneWork(): Boolean {
         if (bot.overlays.hasWindow()) return false
         if (!YanilleDungeonBotSupplies.eatIfHurt(bot) ||
             (bot.status.isPoisoned() && !YanilleDungeonBotSupplies.protect(bot))) {
-            forceBanking = true
+            retreatToBank("hurt or poisoned without food or antipoison")
         }
-        if (SinisterChest.KEY !in bot.inventory) forceBanking = true
+        if (SinisterChest.KEY !in bot.inventory) bankFor()
         return false
     }
 
     override suspend fun executeInZone(): Boolean {
         if (bot.actions.size(ActionType.WEAK) > 0 || bot.isLocked) return true
-        if (SinisterChest.KEY !in bot.inventory || bot.inventory.computeRemainingSize() < 8 ||
-            !YanilleDungeonBotSupplies.eatIfHurt(bot)) {
-            forceBanking = true
+        if (SinisterChest.KEY !in bot.inventory || bot.inventory.computeRemainingSize() < 8) {
+            bankFor()
+            return true
+        }
+        if (!YanilleDungeonBotSupplies.eatIfHurt(bot)) {
+            retreatToBank("hurt without food")
             return true
         }
         val opened = withTimeoutOrNull(90_000) {
@@ -147,13 +149,17 @@ class SinisterChestBotScript(bot: Bot, duration: Duration,
             } && herbs.all { (id, amount) -> bot.inventory.computeAmountForId(id) == previous.getValue(id) + amount }
         } == true
         if (opened) failures = 0 else if (isActionSafe()) failures++
-        forceBanking = true
+        if (!bot.status.isAntiPoison() && YanilleDungeonBotSupplies.antipoisons.none { it in bot.inventory }) {
+            retreatToBank("no antipoison left")
+        } else {
+            bankFor()
+        }
         return true
     }
 
     override suspend fun beforeLeavingZone(): Boolean {
         if (bot.actions.first(OpenSinisterChestAction::class.java) != null || bot.isLocked) return false
-        return SinisterChest.HERBS.none { it in bot.inventory } || handler.banking.travelToBankDepositAll()
+        return SinisterChest.HERBS.none { it in bot.inventory } || BankFetch.depositAll(bot).fetched
     }
 
     override fun snapshot(): ChestData = ChestData().also {

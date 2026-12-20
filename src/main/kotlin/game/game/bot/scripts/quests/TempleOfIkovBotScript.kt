@@ -3,7 +3,8 @@ package game.bot.scripts.quests
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
-import api.bot.boss.BossFood
+import api.bot.bank.BankFetch
+import api.bot.bank.BankFood
 import api.bot.script.BotScript
 import com.google.gson.JsonObject
 import game.content.templeOfIkov.IkovDialogue
@@ -11,7 +12,6 @@ import game.content.templeOfIkov.IkovDungeon
 import game.content.templeOfIkov.TempleOfIkov as Quest
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.DialogueInterface
@@ -32,7 +32,7 @@ class TempleOfIkovBotScript(bot: Bot, private val data: Data = Data()) : BotScri
         private val guardian = Position(2638, 9901)
         private val bows = listOf(857, 855, 861, 859)
         private val ordinaryArrows = listOf(892, 890, 888, 886, 884, 882)
-        private val food = BossFood.Policy(minimumBiteHealing = 5, requiredHealing = 60)
+        private val food = BankFood.Budget(minimumBiteHealing = 5, requiredHealing = 60)
         private var Bot.ikovRetryAt by Attr.long().persist("ikov_bot_retry_at")
 
         fun eligible(bot: Bot): Boolean {
@@ -143,8 +143,9 @@ class TempleOfIkovBotScript(bot: Bot, private val data: Data = Data()) : BotScri
     private suspend fun prepareSupplies(): Boolean {
         if (!equipBow() || !IkovDialogue.crossingPaid(bot) &&
             !supply(IkovDialogue.LIMPWURT_ROOTS, IkovDialogue.ROOT_FEE)) return false
-        if (BossFood.carriedHealing(bot, food) >= food.requiredHealing) return true
-        return bank { BossFood.withdraw(bot, food) }
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 1), allowed = actions::live) {
+            healing(food)
+        }.fetched
     }
 
     private suspend fun pendantOfLucien(): Boolean = ensurePendant(Quest.LUCIEN_PENDANT) {
@@ -271,18 +272,9 @@ class TempleOfIkovBotScript(bot: Bot, private val data: Data = Data()) : BotScri
         val missing = count - bot.inventory.computeAmountForId(id)
         if (missing <= 0) return true
         if (bot.bank.computeAmountForId(id) < missing) return false
-        return bank { handler.banking.withdrawUnnoted(Item(id, missing), actions::live) }
+        return BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 1), allowed = actions::live) {
+            take(id, count)
+        }.fetched
     }
 
-    private suspend fun bank(action: suspend () -> Boolean): Boolean {
-        if (!bot.bank.isOpen) {
-            val banker = handler.webWalkToNearestBank(fallback = false) ?: return false
-            if (!handler.banking.open(banker, allowed = actions::live)) return false
-        }
-        return try {
-            action()
-        } finally {
-            if (bot.bank.isOpen) handler.widgets.clickCloseInterface()
-        }
-    }
 }

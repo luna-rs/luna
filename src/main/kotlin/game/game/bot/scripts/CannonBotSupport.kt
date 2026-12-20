@@ -1,5 +1,6 @@
 package game.bot.scripts
 
+import api.bot.bank.BankFetch
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -259,15 +260,14 @@ object CannonBotSupport {
             // Existing food reflexes finish healing after an owned-food withdrawal.
             if (bot.emotions.isNervousAboutHp) {
                 if (!handler.inventory.eatAnyFood()) {
-                    if (!handler.banking.travelToBankDepositAll()) return@withTimeoutOrNull false
-                    handler.banking.withdrawAnyFood(amount = 8)
+                    BankFetch.fetch(bot, BankFetch.Route.OrHome) { food(8, least = 0); bankRest() }
                 }
                 return@withTimeoutOrNull false
             }
             var cannon = Cannon.ALL[bot.username]
             val stage = cannon?.stage ?: bot.cannonStage ?: return@withTimeoutOrNull false
             if (!pickupFits(bot, stage, cannon?.ammo ?: 0)) {
-                if (!handler.banking.travelToBankDepositAll()) return@withTimeoutOrNull false
+                if (!BankFetch.depositAll(bot).fetched) return@withTimeoutOrNull false
             }
             cannon = Cannon.ALL[bot.username]
             if (cannon != null) {

@@ -5,6 +5,7 @@ import api.bot.script.VoidBotScript
 import api.bot.zone.SubZone
 import api.predef.*
 import engine.bot.coordinator.CombatCoordinator
+import engine.bot.coordinator.BotAimCombat
 import engine.bot.coordinator.TelegrabProfit
 import game.bot.scripts.skills.AlchemyBotScript
 import game.bot.scripts.RechargeIbanBotScript
@@ -18,6 +19,7 @@ import game.bot.scripts.skills.TeleportTrainingBotScript
 import game.bot.scripts.skills.TeleOtherBotScript
 import game.skill.magic.teleOther.TeleOtherType
 import game.skill.magic.telekineticGrab.TelekineticGrabAction
+import game.bot.scripts.skills.TelegrabBotScript
 import game.skill.magic.bonesToItems.BonesToItemsType
 import game.skill.magic.chargeOrb.ChargeOrbType
 import game.skill.magic.lowHighAlch.AlchemyType
@@ -57,8 +59,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
      * Selects a safe city teleport from owned rune costs without changing the bot's equipped staff or spellbook.
      * The inherited policy preserves casual variety and prefers higher-level available spells for efficient bots.
      */
-    internal fun getTeleportScript(bot: Bot, level: Int): TeleportTrainingBotScript? {
-        val duration = getDuration(bot, skillId)
+    internal fun getTeleportScript(bot: Bot, level: Int, duration: Duration = getDuration(bot, skillId)): TeleportTrainingBotScript? {
         val options = TeleportTrainingBotScript.SITES.keys.map { TeleportTrainingBotScript(bot, it, duration) }
             .filter { it.isEligible() }
         return getBestActivity(bot, level, { it.spell.level }, options)
@@ -78,18 +79,20 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
      * Alchemy receives the highest weight in both modes once the lowest spell is unlocked.
      */
     internal fun methodWeights(bot: Bot, level: Int, profit: Boolean): Map<Method, Double> = buildMap {
-        if (!bot.preferences.isSkiller) put(Method.COMBAT, if (profit) 2.0 else 4.0)
+        if (!bot.preferences.isSkiller && (profit || BotAimCombat.readiness(bot, SKILL_MAGIC) > 0.0))
+            put(Method.COMBAT, if (profit) 2.0 else 4.0)
         if (level >= AlchemyType.HIGH.level ||
             !profit && level >= AlchemyType.LOW.level && AlchemyBotScript.lowTrainingAllowed(bot))
             put(Method.ALCHEMY, if (profit) 10.0 else 12.0)
-        if (profit && level >= TelekineticGrabAction.LEVEL) put(Method.TELEGRAB, 4.0)
-        if (level >= 56) put(Method.ORBS, 2.0)
+        if (level >= TelekineticGrabAction.LEVEL) put(Method.TELEGRAB, if (profit) 4.0 else 3.0)
+        if (level >= 56) put(Method.ORBS, 6.0)
         if (level >= 7) put(Method.ENCHANTING, 1.0)
         if (level >= SuperheatItemAction.LEVEL) put(Method.SUPERHEAT, 1.0)
         if (level >= 15) put(Method.BONES, 1.0)
         if (!profit) {
             if (!bot.preferences.isSkiller) {
-                put(Method.SPLASH, if (SplashBotScript.chooseEquipment(bot) != null) 10.0 else 4.0)
+                val casts = SplashBotScript.availableCasts(bot)
+                if (casts > 0) put(Method.SPLASH, if (casts >= 100) 10.0 else 3.0)
             }
             if (level >= 25) put(Method.TELEPORT, 1.0)
             if (level >= 74) put(Method.TELEOTHER, 0.5)
@@ -100,39 +103,57 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
      * Resolves at most one candidate per method, retaining each method's native eligibility checks.
      * Supply and reserve planning runs only when its method is actually drawn.
      */
-    private fun selectScript(bot: Bot, level: Int, profit: Boolean, includeProduction: Boolean = true): BotScript {
-        getIbanRechargeScript(bot)?.let { return it }
+    private fun selectScript(bot: Bot, level: Int, profit: Boolean, includeProduction: Boolean = true,
+                             excluded: Set<Method> = emptySet(), durationLimit: Duration? = null): BotScript {
+        if (excluded.isEmpty()) getIbanRechargeScript(bot)?.let { return it }
+        val duration = durationLimit ?: getDuration(bot, skillId)
+        if (duration <= Duration.ZERO) return VoidBotScript(bot)
         val remaining = methodWeights(bot, level, profit).toMutableMap()
+        remaining.keys.removeAll(excluded)
         if (!includeProduction) remaining.keys.removeAll(setOf(Method.ORBS, Method.ENCHANTING, Method.SUPERHEAT, Method.BONES))
         while (remaining.isNotEmpty()) {
             val method = RandomUtils.weightedRoll(remaining) ?: break
             remaining.remove(method)
             val script = when (method) {
-                Method.COMBAT -> CombatCoordinator.magicTrainingScript(bot, !profit, getDuration(bot, skillId))
-                Method.SPLASH -> SplashBotScript(bot)
-                Method.ALCHEMY -> getAlchemyScript(bot, level, profit)
-                Method.TELEGRAB -> TelegrabProfit.select(bot, getDuration(bot, skillId))
+                Method.COMBAT -> CombatCoordinator.magicTrainingScript(bot, !profit, duration)
+                Method.SPLASH -> if (durationLimit == null) SplashBotScript(bot) else SplashBotScript(bot, duration)
+                Method.ALCHEMY -> getAlchemyScript(bot, level, profit, duration)
+                Method.TELEGRAB -> if (profit) TelegrabProfit.select(bot, duration)
+                else TelegrabBotScript(bot, TelegrabBotScript.WINE, false, duration,
+                    TelegrabBotScript.wineZones(bot)).takeIf { it.zones.isNotEmpty() && it.isEligible() }
                 Method.ORBS -> BotProductionPlanner.select(bot, SKILL_MAGIC, level, !profit,
-                    getDuration(bot, skillId), "charge-orb:")
+                    duration, "charge-orb:")
                 Method.ENCHANTING -> BotProductionPlanner.select(bot, SKILL_MAGIC, level, !profit,
-                    getDuration(bot, skillId), "enchant:")
+                    duration, "enchant:")
                 Method.SUPERHEAT -> BotProductionPlanner.select(bot, SKILL_MAGIC, level, !profit,
-                    getDuration(bot, skillId), "superheat:")
-                Method.BONES -> getBonesToFoodScript(bot, level)
-                Method.TELEPORT -> getTeleportScript(bot, level)
+                    duration, "superheat:")
+                Method.BONES -> getBonesToFoodScript(bot, level, duration)
+                Method.TELEPORT -> getTeleportScript(bot, level, duration)
                 Method.TELEOTHER -> {
-                    val choices = TeleOtherType.entries.map { TeleOtherBotScript(bot, it, getDuration(bot, skillId)) }
+                    val choices = TeleOtherType.entries.map { TeleOtherBotScript(bot, it, duration) }
                         .filter { it.isEligible() }
                     getBestActivity(bot, level, { it.type.level }, choices)
                 }
             }
             if (script != null) return script
         }
-        return if (profit) VoidBotScript(bot) else SplashBotScript(bot)
+        return VoidBotScript(bot)
     }
 
     /**
-     * Restocks a nearly exhausted owned staff through the native well, without starting or completing a quest.
+     * Reconsiders utility and production spells when combat preparation failed.
+     */
+    internal fun afterFailedCombat(bot: Bot, duration: Duration): BotScript? =
+        selectScript(bot, bot.magic.staticLevel, profit = false, excluded = setOf(Method.COMBAT, Method.SPLASH),
+            durationLimit = duration)
+            .takeUnless { it is VoidBotScript }?.also { it.trainingGoal = skillId }
+
+    internal fun afterFailedSplash(bot: Bot, duration: Duration): BotScript? =
+        selectScript(bot, bot.magic.staticLevel, profit = false, excluded = setOf(Method.SPLASH), durationLimit = duration)
+            .takeUnless { it is VoidBotScript }?.also { it.trainingGoal = skillId }
+
+    /**
+     * Restocks a nearly exhausted owned staff through the native well, without starting a quest.
      */
     private fun getIbanRechargeScript(bot: Bot): RechargeIbanBotScript? =
         RechargeIbanBotScript(bot, getDuration(bot, skillId)).takeIf { IbanStaff.remaining(bot) < 20 && it.isEligible() }
@@ -141,8 +162,7 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
      * Selects an eligible native food-conversion spell with the normal level/personality policy. Existing stock
      * limits preparation sessions; missing inputs leave other Magic activities available.
      */
-    internal fun getBonesToFoodScript(bot: Bot, level: Int): BonesToFoodBotScript? {
-        val duration = getDuration(bot, skillId)
+    internal fun getBonesToFoodScript(bot: Bot, level: Int, duration: Duration = getDuration(bot, skillId)): BonesToFoodBotScript? {
         val options = BonesToItemsType.entries.map { BonesToFoodBotScript(bot, it, duration) }
             .filter { it.isEligible() }
         return getBestActivity(bot, level, { it.type.level }, options)
@@ -219,5 +239,19 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
         }
 
         return AlchemyBotScript(bot, type, duration, profit = profit).takeIf { it.isEligible() }
+    }
+
+    /**
+     * Recovers working cash using already-owned targets and casting supplies, without funding a new purchase.
+     */
+    internal fun cashRecoveryAlchemy(bot: Bot, duration: Duration): AlchemyBotScript? {
+        val level = bot.magic.staticLevel
+        if (level >= AlchemyType.HIGH.level) {
+            val high = AlchemyBotScript(bot, AlchemyType.HIGH, duration, profit = true, cashRecovery = true)
+            if (high.isEligible()) return high
+        }
+        if (level < AlchemyType.LOW.level) return null
+        return AlchemyBotScript(bot, AlchemyType.LOW, duration, profit = true, cashRecovery = true)
+            .takeIf { it.isEligible() }
     }
 }

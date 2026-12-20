@@ -1,6 +1,9 @@
 package game.bot.scripts.skills
 
+import api.bot.bank.Supplies
+import game.bot.scripts.YanilleDungeonBotSupplies
 import api.bot.Suspendable.waitFor
+import api.bot.bank.TripKit
 import api.bot.script.ZonedBotScript
 import api.bot.action.BotPotionSupport
 import api.bot.action.BotPotionTrip
@@ -20,7 +23,6 @@ import game.skill.agility.Agility.courseProgress
 import game.skill.agility.pyramid.AgilityPyramid
 import game.skill.agility.yanille.YanilleDungeon
 import game.player.item.consume.potion.Potion
-import game.player.item.consume.food.Food
 import game.skill.agility.skullball.Skullball
 import game.skill.agility.pyramid.AgilityPyramid.pyramidTopTaken
 import game.item.greegree.Greegree
@@ -83,8 +85,12 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
         /**
          * Real carried cures protect the optional fall recovery through the poison-spider cave.
          */
-        internal val YANILLE_ANTIPOISONS = listOf(Potion.ANTIDOTE_PLUS_PLUS, Potion.ANTIDOTE_PLUS,
-            Potion.SUPER_ANTIPOISON, Potion.ANTIPOISON_POTION).flatMap { it.doses.reversed() }
+        internal val YANILLE_ANTIPOISONS = Supplies.ANTIPOISONS
+
+        /**
+         * Food a bot carries on dangerous courses.
+         */
+        private const val COURSE_FOOD = 8
 
         /**
          * Checks owned admission equipment and whether a fully healed bot can survive the course's largest fall.
@@ -210,7 +216,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
             return false
         }
         if (escaping && (!handler.inventory.hasAnyFood() || YANILLE_ANTIPOISONS.none { bot.inventory.contains(it) }))
-            forceBanking = true
+            bankFor()
         val recoveredStep = if (landing == null && !rewardPending) course.recoveryStep(bot.position) else null
         if (recoveredStep != null) {
             step = recoveredStep
@@ -241,10 +247,27 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
             bank = bank, fallback = !course.isYanille)
     }
 
+    /**
+     * The Yanille courses carry food and a cure for the spider cave below them. Neither is asked for mid-obstacle or
+     * while climbing out of a fall, so the bot banks only once it is back on the course. The other courses that hurt
+     * carry food, which [onBankOpen] ends the session without. The Gnome Stronghold course carries nothing.
+     */
+    override fun tripKit(): TripKit? {
+        if (course == AgilityBotCourse.GNOME_STRONGHOLD) return null
+        if (!course.isYanille) {
+            // The bank hook also takes pies, potions and a greegree, which the kit doesn't list.
+            return TripKit(listOf(Supplies.food(fill = COURSE_FOOD, required = false)), coversRestock = false)
+        }
+        val settled = !recovering && landing == null
+        return YanilleDungeonBotSupplies.kit(Supplies.food(fill = COURSE_FOOD, required = settled), required = settled)
+    }
+
     override suspend fun onBankRequested(initial: Boolean): Boolean {
         if (course.isYanille) {
-            return !recovering && landing == null && (!handler.inventory.hasAnyFood() ||
-                YANILLE_ANTIPOISONS.none { bot.inventory.contains(it) } || initial && (summerPies.canStock() || runEnergy.canStock()))
+            // A retreat with nothing short, as when eating didn't help, would otherwise wait here for good.
+            val settled = !recovering && landing == null
+            return tripKit()!!.short(bot).isNotEmpty() ||
+                settled && (retreating || initial && (summerPies.canStock() || runEnergy.canStock()))
         }
         if (!initial || recovering || landing != null || rewardPending || bot.position.z != 0) return false
         val requested = summerPies.canStock() || runEnergy.canStock() || when (course) {
@@ -264,13 +287,6 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
     }
 
     override suspend fun onBankOpen(initial: Boolean) {
-        if (course.isYanille && YANILLE_ANTIPOISONS.none { bot.inventory.contains(it) }) {
-            val cure = YANILLE_ANTIPOISONS.firstOrNull { bot.bank.contains(it) }
-            if (cure == null || !handler.banking.withdraw(Item(cure)) || !bot.inventory.contains(cure)) {
-                stop()
-                return
-            }
-        }
         if (course == AgilityBotCourse.APE_ATOLL && bot.equipment.weapon?.id !in NINJA_GREEGREES) {
             val greegree = NINJA_GREEGREES.firstOrNull { bot.inventory.contains(it) || bot.bank.contains(it) }
             // Holding a greegree outside Ape Atoll or the zoo is rejected by the native equipment handler.
@@ -284,16 +300,10 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
             return
         }
         summerPies.withdraw()
-        if (course != AgilityBotCourse.GNOME_STRONGHOLD) {
-            val remainingFood = 8 - bot.inventory.count { it != null && it.id in Food.ID_TO_FOOD }
-            if (remainingFood > 0 && !handler.banking.withdrawAnyFood(remainingFood) && !handler.inventory.hasAnyFood()) {
-                bot.preferences.allSuitableFood().forEach {
-                    if (!course.isYanille || bot.preferences.getWantedItem(it.id) == null)
-                        bot.preferences.addWantedItem(it.id, 24)
-                }
-                stop()
-                return
-            }
+        if (course != AgilityBotCourse.GNOME_STRONGHOLD && !course.isYanille && !handler.inventory.hasAnyFood()) {
+            bot.preferences.allSuitableFood().forEach { bot.preferences.addWantedItem(it.id, 24) }
+            stop()
+            return
         }
         runEnergy.prepare { !isPaused() && !isTerminated() }
         if (bot.inventory.computeRemainingSize() >= 4 && course.steps.any { it.obstacle?.failure != null } &&
@@ -323,13 +333,14 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
                 }
                 return true
             }
-            forceBanking = true
+            retreatToBank("poisoned without a cure")
         }
         if (recovering) {
             if (course.isYanille && bot.healthPercent <= 50 && handler.inventory.hasAnyFood()) {
                 val health = bot.health
                 if (handler.inventory.eatAnyFood() && bot.health > health) return true
-                forceBanking = true
+                // A retreat, since the bank hook holds back any other trip while the bot still carries food and a cure.
+                retreatToBank("hurt while recovering, and eating didn't help")
             }
             if (!recover()) {
                 if (!failedAttempt()) stop()
@@ -369,7 +380,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
             val health = bot.health
             if (!handler.inventory.eatAnyFood() || bot.health <= health) {
                 if (course.isYanille) {
-                    forceBanking = true
+                    retreatToBank("hurt without food")
                     return true
                 }
                 bot.log("Agility supplies exhausted; ending the session before another damaging obstacle.")
@@ -613,12 +624,14 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
     private suspend fun recover(): Boolean {
         course.recoveryStep(bot.position)?.let { step = it }
         if (course.isYanille && YanilleAgilityTraining.inSpiderCave(bot.position)) {
-            if (!handler.inventory.hasAnyFood() || YANILLE_ANTIPOISONS.none { bot.inventory.contains(it) })
-                forceBanking = true
+            val restock = forceBanking || !handler.inventory.hasAnyFood() ||
+                YANILLE_ANTIPOISONS.none { bot.inventory.contains(it) }
             if (!AgilityCourseTravel.yanilleSpiderExit(bot)) return false
-            if (forceBanking) {
+            if (restock) {
                 recovering = false
                 failures = 0
+                // Asked once out of the cave, where the kit counts its supplies as required again.
+                bankFor()
                 return true
             }
         }

@@ -11,7 +11,7 @@ import io.luna.game.model.item.Item
 enum class UnfPotion(val id: Int, val herb: Int, val level: Int) {
     GUAM(id = 91,
          herb = 249,
-         level = 3),
+         level = 1),
     MARRENTILL(id = 93,
                herb = 251,
                level = 5),

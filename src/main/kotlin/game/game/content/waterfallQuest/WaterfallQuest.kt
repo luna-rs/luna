@@ -82,6 +82,7 @@ object WaterfallQuest {
     private val reward = listOf(Item(DIAMOND, 2), Item(GOLD_BAR, 2), Item(MITHRIL_SEEDS, 40))
     private val progress = QuestProgress(PersistentVarp.WATERFALL_QUEST, COMPLETE, 1)
     private val golrieDoorType = DoorType(GOLRIE_DOOR, 1543, null, null, null, 3)
+    private val puzzleDoorType = DoorType(PUZZLE_DOOR, 2003, null, null, null, 3)
 
     val almera = Position(2522, 3498)
     val hudon = Position(2511, 3484)
@@ -272,22 +273,53 @@ object WaterfallQuest {
         }
     }
 
-    fun crossPuzzleDoor(player: Player, door: GameObject, keyed: Boolean) {
-        val southOfDoor = player.y <= door.position.y
-        QuestDoors.cross(player, door) {
-            when {
-                door.position == puzzleDoor && southOfDoor && keyed && player.inventory.contains(DUNGEON_KEY) -> {
-                    advance(player, ENTERED_DUNGEON, ENTERED_PUZZLE)
-                    if (stage(player) >= RAISED_ROOM) {
-                        player.world.scheduleOnce(1) {
-                            if (player.isAlive && player.position == puzzleDoor.translate(0, 1)) {
-                                player.move(raisedDoor.translate(0, 1))
-                            }
+    /**
+     * Opens the chamber door for one player and allows visitors to leave freely.
+     */
+    fun crossPuzzleDoor(player: Player, door: GameObject) {
+        if (door.position != puzzleDoor && door.position != raisedDoor) {
+            QuestDoors.cross(player, door)
+        } else if (player.actions.first(PuzzleCrossing::class.java) == null) {
+            player.submitAction(PuzzleCrossing(player, door))
+        }
+    }
+
+    /**
+     * Checks each player's quest progress and key before entering Baxtorian's chamber.
+     *
+     * @author lare96
+     */
+    private class PuzzleCrossing(player: Player, door: GameObject) : DoorPassageAction(player, door, puzzleDoorType) {
+        private val doorPosition = door.position
+
+        override fun checkAccess(entering: Boolean): Boolean {
+            if (mob.y > doorPosition.y) return true
+            val current = stage(mob)
+            if (current >= if (doorPosition == raisedDoor) RAISED_ROOM else ENTERED_PUZZLE) return true
+            if (doorPosition == puzzleDoor && current == ENTERED_DUNGEON && mob.inventory.contains(DUNGEON_KEY)) {
+                return true
+            }
+            mob.sendMessage("The door is locked.")
+            return false
+        }
+
+        override fun onPassage(entering: Boolean) {
+            val northward = mob.y <= doorPosition.y
+            if (doorPosition == puzzleDoor && northward) {
+                if (stage(mob) == ENTERED_DUNGEON) {
+                    advance(mob, ENTERED_DUNGEON, ENTERED_PUZZLE)
+                    mob.sendMessage("The key fits the lock.")
+                }
+                if (stage(mob) >= RAISED_ROOM) {
+                    world.scheduleOnce(1) {
+                        if (mob.isAlive && mob.position == puzzleDoor.translate(0, 1)) {
+                            mob.move(raisedDoor.translate(0, 1))
                         }
                     }
                 }
-                door.position == raisedDoor && !southOfDoor -> player.world.scheduleOnce(1) {
-                    if (player.isAlive && player.position == raisedDoor) player.move(puzzleDoor)
+            } else if (doorPosition == raisedDoor && !northward) {
+                world.scheduleOnce(1) {
+                    if (mob.isAlive && mob.position == raisedDoor) mob.move(puzzleDoor)
                 }
             }
         }
@@ -296,7 +328,12 @@ object WaterfallQuest {
     fun placeRune(player: Player, pillar: GameObject, rune: Int, slot: Int) {
         val pillarIndex = pillars.indexOf(pillar.position)
         val runeIndex = runes.indexOf(rune)
-        if (stage(player) != ENTERED_PUZZLE || pillarIndex < 0 || runeIndex < 0) return
+        if (pillarIndex < 0 || runeIndex < 0) return
+        if (stage(player) < ENTERED_PUZZLE) {
+            player.sendMessage("You need to enter the chamber through its locked door with the key first.")
+            return
+        }
+        if (stage(player) != ENTERED_PUZZLE) return
         if (placed(player, pillarIndex, runeIndex)) {
             player.sendMessage("You remember putting that type of rune there.")
             return

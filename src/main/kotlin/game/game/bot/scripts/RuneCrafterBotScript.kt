@@ -4,6 +4,7 @@ import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotActionHandler.Companion.WEB_WALK_ATTEMPTS
 import api.bot.action.trading.RuneRunningTrade
+import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.social.SocialBotScript
@@ -19,9 +20,7 @@ import engine.bot.coordinator.RuneRunningCoordinator.Route
 import game.skill.runecrafting.enterAltar.Altar
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.GroundItem
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.varp.PersistentVarp
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -137,27 +136,16 @@ class RuneCrafterBotScript(bot: Bot, data: CrafterData) : BotScript(bot), Social
     }
 
     private suspend fun pack(offer: HostTerms): Boolean = withTimeoutOrNull(RuneRunningCoordinator.tripTimeout(altar)) {
-        val previous = bot.varpManager.getValue(PersistentVarp.WITHDRAW_AS_NOTE)
         val entryItem = if (offer.tiara) altar.tiara else altar.talisman
-        try {
-            if (ending() || !openBank() || !handler.banking.depositInventory() ||
-                !handler.equipment.unequipAll() || !handler.banking.depositInventory())
-                return@withTimeoutOrNull false
-            handler.banking.clickBankingMode(false)
-            if (!handler.banking.withdraw(Item(entryItem))) return@withTimeoutOrNull false
-            val gold = offer.loads * offer.fee + RuneRunningCoordinator.fare(altar)
-            if (!handler.banking.withdraw(Item(COINS, gold)) || bot.inventory.computeAmountForId(COINS) != gold)
-                return@withTimeoutOrNull false
-            val note = itemDef(essenceId).notedId.orElse(-1)
-            if (note < 0) return@withTimeoutOrNull false
-            handler.banking.clickBankingMode(true)
-            val amount = offer.loads * BATCH
-            if (!handler.banking.withdraw(Item(essenceId, amount)) ||
-                bot.inventory.computeAmountForId(note) != amount) return@withTimeoutOrNull false
-        } finally {
-            if (bot.bank.isOpen) handler.banking.clickBankingMode(previous != 0)
-            bot.overlays.closeWindows()
-        }
+        val gold = offer.loads * offer.fee + RuneRunningCoordinator.fare(altar)
+        if (ending() || itemDef(essenceId).notedId.orElse(-1) < 0) return@withTimeoutOrNull false
+        if (!BankFetch.fetch(bot, bankRoute, restoreNoteMode = true) {
+            take(entryItem)
+            exactly(COINS, gold)
+            notes(essenceId, offer.loads * BATCH)
+            takeOffAll()
+            bankRest()
+        }.fetched) return@withTimeoutOrNull false
         (!offer.tiara || handler.equipment.equip(entryItem)) &&
             isActionSafe(ActionSafety.NON_COMBAT)
     } == true
@@ -190,20 +178,15 @@ class RuneCrafterBotScript(bot: Bot, data: CrafterData) : BotScript(bot), Social
     private suspend fun bankRemainder() {
         if (!isActionSafe(ActionSafety.NON_COMBAT)) return
         withTimeoutOrNull(2.minutes) {
-            try {
-                if (openBank()) handler.banking.depositInventory()
-            } finally {
-                bot.overlays.closeWindows()
-            }
+            if (!bot.bank.isOpen && altar == Altar.NATURE &&
+                !handler.webWalkTo(Zone.DRAYNOR, bank = BankAccess.NONE, fallback = false)) return@withTimeoutOrNull
+            BankFetch.depositAll(bot, route = BankFetch.Route.Nearest(attempts = WEB_WALK_ATTEMPTS))
         }
     }
 
-    private suspend fun openBank(): Boolean {
-        if (bot.bank.isOpen) return true
-        if (altar == Altar.NATURE && !handler.webWalkTo(Zone.DRAYNOR, bank = BankAccess.NONE, fallback = false))
-            return false
-        val bank = handler.webWalkToNearestBank(attempts = WEB_WALK_ATTEMPTS, fallback = false) ?: return false
-        return handler.banking.open(bank)
+    private val bankRoute = BankFetch.Route.At {
+        if (altar == Altar.NATURE && !handler.webWalkTo(Zone.DRAYNOR, bank = BankAccess.NONE, fallback = false)) null
+        else handler.webWalkToNearestBank(attempts = WEB_WALK_ATTEMPTS, fallback = false)
     }
 
     override fun paused() {
