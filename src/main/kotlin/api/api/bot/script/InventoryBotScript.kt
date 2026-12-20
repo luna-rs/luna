@@ -2,6 +2,7 @@ package api.bot.script
 
 import api.bot.bank.BankFetch
 import api.bot.inventory.ProductionContinuation
+import api.bot.inventory.ProductionPurchasing
 import api.bot.bank.Supplies
 import api.bot.bank.TripKit
 import api.bot.bank.Supply
@@ -11,9 +12,6 @@ import game.bot.scripts.trading.NativeProductionSaleScript
 
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotSupplySources
-import api.bot.action.sourcesForStock
-import api.bot.action.stockForms
-import api.bot.action.stockIdFor
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTrainingSupplies
 import api.bot.action.trading.BotReusableItems
@@ -326,59 +324,6 @@ abstract class InventoryBotScript(
     }
 
     /**
-     * Plans balanced recipe quantities using real stackability and one reserved currency slot. Tools stay at one
-     * copy; stock targets, carried capacity, accessible shop stock and actual currency balances limit each batch.
-     * Native purchases recheck the quotes after travel. Legacy withdrawal lists retain their exact quantities.
-     */
-    private fun startupPurchaseTargets(startup: StartupSupplies): Map<Int, Int> {
-        val materials = startup.items.filterNot { it.id in startup.tools }
-        val stackedSlots = materials.count { it.itemDef.isStackable }
-        val looseSlots = materials.filterNot { it.itemDef.isStackable }.sumOf { it.amount.toLong() }
-        val availableSlots = (bot.inventory.capacity() - 1 - startup.tools.size - stackedSlots).coerceAtLeast(0)
-        val capacity = if (looseSlots == 0L) 1_000 else (availableSlots / looseSlots).coerceAtMost(1_000).toInt()
-        val stockLimit = materials.minOfOrNull { item ->
-            val target = bot.preferences.getWantedItem(item.id)?.target()?.coerceAtLeast(item.amount) ?: 1_000
-            (target / item.amount).coerceAtLeast(1)
-        } ?: 1
-        fun owned(id: Int) = stockForms(id).sumOf { stockId ->
-            bot.bank.computeNonDynamicAmountForId(stockId).toLong() + bot.inventory.computeNonDynamicAmountForId(stockId)
-        }
-        fun affordable(operations: Int): Boolean {
-            val costs = HashMap<Int, Long>()
-            for (item in materials) {
-                var missing = (item.amount.toLong() * operations - owned(item.id)).coerceAtLeast(0)
-                if (missing == 0L) continue
-                val shops = bot.world.shops.sourcesForStock(item.id).asSequence().filter { it.npcSellers.isNotEmpty() }
-                    .map { shop -> shop to shop.stockIdFor(item.id) }
-                    .filter { (shop, stockId) -> shop.items.computeAmountForId(stockId) > 0 }
-                    .sortedWith(compareBy({ it.first.currency.id != 995 },
-                        { (shop, stockId) -> shop.computeBuyValue(stockId, 1).orElse(Int.MAX_VALUE) }))
-                for ((shop, stockId) in shops) {
-                    val amount = minOf(missing, shop.items.computeAmountForId(stockId).toLong()).toInt()
-                    val quote = shop.computeBuyValue(stockId, amount).orElse(-1)
-                    if (quote < 0) continue
-                    val currency = shop.currency.id
-                    val cost = (costs[currency] ?: 0L) + quote
-                    if (cost > owned(currency)) return false
-                    costs[currency] = cost
-                    missing -= amount
-                    if (missing == 0L) break
-                }
-                if (missing > 0) return false
-            }
-            return true
-        }
-        var operations = 1
-        var limit = minOf(capacity, stockLimit).coerceAtLeast(1)
-        while (operations < limit) {
-            val candidate = operations + (limit - operations + 1) / 2
-            if (affordable(candidate)) operations = candidate else limit = candidate - 1
-        }
-        return startup.items.associate { item -> item.id to
-            if (item.id in startup.tools) 1 else (item.amount.toLong() * operations).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
-    }
-
-    /**
      * Secures every recipe minimum before optional batch purchases, preserving all basket items during banking.
      * A single deadline covers both phases. Limited funds, shop stock or a top-up timeout never discard a usable
      * partial batch; an absent recipe minimum still allows the activity's existing preparation callback.
@@ -548,7 +493,7 @@ abstract class InventoryBotScript(
         } else if (planned != null) (startup?.items ?: withdraw).all {
             bot.bank.computeAmountForId(it.id).toLong() + bot.inventory.computeAmountForId(it.id) >= it.amount
         } else obtainStartupSupplies(startup?.items ?: withdraw,
-            startup?.let { plan -> { startupPurchaseTargets(plan) } })
+            startup?.let { plan -> { ProductionPurchasing.targets(bot, plan.items, plan.tools) } })
         if (isPaused()) return false
         if (!supplied) {
             bot.log("Could not obtain the minimum production supplies.")
