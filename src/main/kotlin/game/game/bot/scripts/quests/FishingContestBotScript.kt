@@ -6,8 +6,8 @@ import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.QuestBotScript
 import api.predef.fishing
 import com.google.gson.JsonObject
 import game.content.fishingContest.FishingContest as Quest
@@ -22,7 +22,6 @@ import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.DialogueInterface
 import io.luna.game.model.`object`.GameObject
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -31,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class FishingContestBotScript(bot: Bot) : BotScript(bot) {
+class FishingContestBotScript(bot: Bot) : QuestBotScript(bot) {
     companion object {
         private val vine = Position(2631, 3498)
         private val pipe = Position(2637, 3446)
@@ -86,46 +85,51 @@ class FishingContestBotScript(bot: Bot) : BotScript(bot) {
         FISH("catch a giant carp")
     }
 
-    var failure: String? = null
-        private set
-
     override fun snapshot(): FishingContestData = FishingContestData()
 
-    override suspend fun run(): Boolean {
-        var step = Step.START
-        val completed = withTimeoutOrNull(16.minutes) {
-            var failures = 0
-            while (Quest.stage(bot) < Quest.COMPLETE && awaitActionSafety()) {
-                val stage = Quest.stage(bot)
-                step = nextStep(stage)
-                val progress = when (step) {
-                    Step.START -> talkDwarf(startChoices) { Quest.stage(bot) > stage && dialogueClosed() }
-                    Step.TROPHY -> returnTrophy()
-                    Step.SUBMIT -> talkBonzo(listOf(Contest.SUBMIT)) {
-                        (Quest.stage(bot) == Quest.WON || !Contest.inRound(bot)) && dialogueClosed()
-                    }
-                    Step.PASS -> talkDwarf(listOf(Dialogue.REPLACE_PASS)) { has(Quest.PASS) && dialogueClosed() }
-                    Step.SUPPLIES -> prepare(supplies())
-                    Step.ROOM -> prepare(emptyMap())
-                    Step.WORMS -> dig()
-                    Step.GARLIC -> getGarlic()
-                    Step.PAY -> talkBonzo(listOf(Contest.ENTER)) { Contest.inRound(bot) && dialogueClosed() }
-                    Step.PIPE -> garlic()
-                    Step.FISH -> fish()
+    override val questName = "Fishing Contest"
+
+    // No saved deadline: every pass starts past it, so each one gets exactly the in-memory budget.
+    override val attemptDeadline = 0L
+    override val minimumAttemptTime = 16.minutes
+    override val retryCooldown = 15.minutes
+    override val startObjective = Step.START.description
+
+    override fun questStage() = Quest.stage(bot)
+
+    override fun questComplete() = Quest.stage(bot) == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.fishingContestRetryAt = timestamp
+    }
+
+    override suspend fun executeQuest(): Boolean {
+        var failures = 0
+        while (Quest.stage(bot) < Quest.COMPLETE && awaitActionSafety()) {
+            val stage = Quest.stage(bot)
+            val step = nextStep(stage)
+            objective = step.description
+            val progress = when (step) {
+                Step.START -> talkDwarf(startChoices) { Quest.stage(bot) > stage && dialogueClosed() }
+                Step.TROPHY -> returnTrophy()
+                Step.SUBMIT -> talkBonzo(listOf(Contest.SUBMIT)) {
+                    (Quest.stage(bot) == Quest.WON || !Contest.inRound(bot)) && dialogueClosed()
                 }
-                if (!live()) continue
-                failures = if (progress) 0 else failures + 1
-                if (failures >= 3) break
-                if (!progress) delay(600)
+                Step.PASS -> talkDwarf(listOf(Dialogue.REPLACE_PASS)) { has(Quest.PASS) && dialogueClosed() }
+                Step.SUPPLIES -> prepare(supplies())
+                Step.ROOM -> prepare(emptyMap())
+                Step.WORMS -> dig()
+                Step.GARLIC -> getGarlic()
+                Step.PAY -> talkBonzo(listOf(Contest.ENTER)) { Contest.inRound(bot) && dialogueClosed() }
+                Step.PIPE -> garlic()
+                Step.FISH -> fish()
             }
-            Quest.stage(bot) == Quest.COMPLETE
-        } == true
-        if (!completed) {
-            failure = "Could not ${step.description} at ${bot.position}, quest stage ${Quest.stage(bot)}."
-            bot.log("Fishing Contest: $failure")
-            bot.fishingContestRetryAt = System.currentTimeMillis() + 15.minutes.inWholeMilliseconds
+            if (!live()) continue
+            failures = if (progress) 0 else failures + 1
+            if (failures >= 3) break
+            if (!progress) delay(600)
         }
-        return true
+        return Quest.stage(bot) == Quest.COMPLETE
     }
 
     private fun nextStep(stage: Int): Step = when {

@@ -5,9 +5,8 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import api.bot.script.QuestBotScript
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.clockTower.ClockTower as Quest
 import game.content.clockTower.ClockTower.Cog
 import game.content.clockTower.ClockTowerDungeon as Dungeon
@@ -23,13 +22,13 @@ import io.luna.game.model.`object`.GameObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** Fits all four cogs using ordinary ladders, pickups, dialogue and item interactions. */
-class ClockTowerBotScript(bot: Bot, private val data: ClockTowerData = ClockTowerData()) : BotScript(bot) {
+class ClockTowerBotScript(bot: Bot, private val data: ClockTowerData = ClockTowerData()) : QuestBotScript(bot) {
     companion object {
         private const val ATTEMPT_MS = 18 * 60_000L
-        private const val RETRY_MS = 30 * 60_000L
         private val kojo = Position(2569, 3249)
         private val cellarEntrance = Position(2566, 3242)
         private val stairs = Position(2572, 3240)
@@ -51,55 +50,49 @@ class ClockTowerBotScript(bot: Bot, private val data: ClockTowerData = ClockTowe
         }
     }
 
-    class ClockTowerData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class ClockTowerData : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val ignoredLoot = Quest.cogItems + Dungeon.RAT_POISON
-    var failure: String? = null
-        private set
+    override val questName = "Clock Tower"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 30.minutes
+    override val startObjective = "speak to Brother Kojo"
+
+    override fun questStage() = Quest.stage(bot)
+
+    override fun questComplete() = questStage() >= Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.clockTowerRetryAt = timestamp
+    }
 
     override fun snapshot() = data
 
-    override suspend fun run(): Boolean {
+    override suspend fun executeQuest(): Boolean {
         val offset = bot.username.hashCode().mod(Cog.entries.size)
         val order = Cog.entries.drop(offset) + Cog.entries.take(offset)
-        var objective = "speak to Brother Kojo"
-        val finished = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            while (live() && Quest.stage(bot) < Quest.COMPLETE) {
-                val carried = Cog.entries.firstOrNull { has(it.item) }
-                val next = carried ?: order.firstOrNull { !Quest.placed(bot, it) }
-                objective = when {
-                    Quest.stage(bot) == 0 -> "ask Brother Kojo about the clock"
-                    next == null -> "return to Brother Kojo for the reward"
-                    carried != null -> "fit the ${next.colour} cog"
-                    else -> "recover the ${next.colour} cog"
-                }
-                bot.log("Clock Tower: $objective.")
-                if (!advance(next)) {
-                    delay(1_200)
-                    if (!live() || !advance(next)) return@withTimeoutOrNull false
-                }
+        while (live() && Quest.stage(bot) < Quest.COMPLETE) {
+            val carried = Cog.entries.firstOrNull { has(it.item) }
+            val next = carried ?: order.firstOrNull { !Quest.placed(bot, it) }
+            attempt.note(when {
+                Quest.stage(bot) == 0 -> "ask Brother Kojo about the clock"
+                next == null -> "return to Brother Kojo for the reward"
+                carried != null -> "fit the ${next.colour} cog"
+                else -> "recover the ${next.colour} cog"
+            })
+            val before = progress()
+            if (!advance(next)) {
+                delay(1_200)
+                if (!live() || progress() == before && !advance(next) && progress() == before) return false
             }
-            Quest.stage(bot) == Quest.COMPLETE
-        } == true
-
-        if (!finished && Quest.stage(bot) < Quest.COMPLETE) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${Quest.stage(bot)}."
-            bot.log("Clock Tower: $failure")
-            bot.clockTowerRetryAt = System.currentTimeMillis() + RETRY_MS
         }
-        return true
+        return Quest.stage(bot) == Quest.COMPLETE
     }
+
+    /** The stage, carried cogs and placed cogs: picking a cog up moves no stage, so the stage alone would miss it. */
+    private fun progress() =
+        Triple(Quest.stage(bot), Cog.entries.filter { has(it.item) }, Cog.entries.filter { Quest.placed(bot, it) })
 
     private suspend fun advance(cog: Cog?): Boolean = when {
         Quest.stage(bot) == 0 -> talk(true)

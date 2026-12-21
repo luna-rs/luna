@@ -5,12 +5,11 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
+import api.bot.script.QuestBotScript
 import api.predef.*
 import api.predef.ext.*
-import com.google.gson.JsonObject
 import engine.combat.prayer.CombatPrayer
+import game.bot.scripts.quests.QuestAttemptData
 import game.bot.scripts.skills.CraftJewelleryBotScript
 import game.content.familyCrest.FamilyCrestQuest as Quest
 import game.content.familyCrest.FitzharmonDialogue as Dialogue
@@ -31,6 +30,7 @@ import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.interact.InteractionPolicy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -38,10 +38,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class FamilyCrestBotScript(bot: Bot, private val data: CrestData = CrestData()) : BotScript(bot) {
+class FamilyCrestBotScript(bot: Bot, private val data: CrestData = CrestData()) : QuestBotScript(bot) {
     companion object {
         private const val ATTEMPT_MS = 35 * 60_000L
-        private const val RETRY_MS = 30 * 60_000L
         private const val GEM_TRADER = 540
         private const val RUBY = 1603
         private val dimintheis = FamilyCrest.dimintheisPosition
@@ -88,49 +87,52 @@ class FamilyCrestBotScript(bot: Bot, private val data: CrestData = CrestData()) 
      *
      * @author lare96
      */
-    class CrestData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline")?.asLong ?: deadline
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class CrestData : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse: Boolean
         get() = Quest.stage(bot) != Quest.JOHNATHON_CURED || !bot.position.isWithinDistance(chronozon, 12) ||
             bot.combat.lastCombatWith is Player
     override val ignoredLoot = Quest.parts.toSet()
-    var failure: String? = null
-        private set
+    override val questName = "Family Crest"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 30.minutes
+    override val startObjective = "proceed"
+
+    override fun questStage() = Quest.stage(bot)
+
+    /**
+     * Nothing is left once the quest is complete and no steel gauntlets wait to be enchanted. A pass that starts with
+     * only the enchant left still makes its one attempt at it.
+     */
+    override fun questComplete() =
+        Quest.stage(bot) == Quest.COMPLETE && !FitzharmonGauntletsBotScript.needsEnchanting(bot)
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.familyCrestRetryAt = timestamp
+    }
+
+    /**
+     * Records an unfinished pass only while the bot is live and the quest itself is incomplete. A failed enchant is
+     * left to [FitzharmonGauntletsBotScript], which keeps its own retry time.
+     */
+    override fun recordsFailure() = live() && Quest.stage(bot) != Quest.COMPLETE
 
     override fun snapshot() = data
 
-    override suspend fun run(): Boolean {
-        val done = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            while (live() && Quest.stage(bot) < Quest.COMPLETE) {
-                val stage = Quest.stage(bot)
-                bot.log("Family Crest: working on saved stage $stage.")
-                if (!step(stage)) {
-                    delay(1800)
-                    if (live() && Quest.stage(bot) == stage && !step(stage)) return@withTimeoutOrNull false
-                }
+    override suspend fun executeQuest(): Boolean {
+        while (live() && Quest.stage(bot) < Quest.COMPLETE) {
+            val stage = Quest.stage(bot)
+            bot.log("Family Crest: working on saved stage $stage.")
+            if (!step(stage)) {
+                delay(1800)
+                if (live() && Quest.stage(bot) == stage && !step(stage) && Quest.stage(bot) == stage) return false
             }
-            if (Quest.stage(bot) != Quest.COMPLETE) return@withTimeoutOrNull false
-            if (!FitzharmonGauntletsBotScript.needsEnchanting(bot)) return@withTimeoutOrNull true
-            if (bot.overlays.hasWindow()) bot.overlays.closeWindows()
-            FitzharmonGauntletsBotScript.enchant(bot)
-        } == true
-        if (!done && live()) {
-            failure = "Could not proceed at ${bot.position}, quest stage ${Quest.stage(bot)}."
-            bot.log("Family Crest: $failure")
-            bot.familyCrestRetryAt = System.currentTimeMillis() + RETRY_MS
         }
-        return true
+        if (Quest.stage(bot) != Quest.COMPLETE) return false
+        if (!FitzharmonGauntletsBotScript.needsEnchanting(bot)) return true
+        if (bot.overlays.hasWindow()) bot.overlays.closeWindows()
+        return FitzharmonGauntletsBotScript.enchant(bot)
     }
 
     private suspend fun step(stage: Int): Boolean {

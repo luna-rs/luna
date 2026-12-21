@@ -7,55 +7,8 @@ import engine.bot.coordinator.skill.SlayerScriptFactory
 import game.bot.scripts.BuyCannonBotScript
 import game.bot.scripts.BuyInitiateArmourBotScript
 import game.bot.scripts.ChampionsChallengeBotScript
-import game.bot.scripts.CooksAssistantBotScript
-import game.bot.scripts.BlackKnightsFortressBotScript
-import game.bot.scripts.DemonSlayerBotScript
-import game.bot.scripts.DoricsQuestBotScript
-import game.bot.scripts.MonksFriendBotScript
-import game.bot.scripts.quests.FishingContestBotScript
-import game.bot.scripts.PiratesTreasureBotScript
-import game.bot.scripts.GertrudesCatBotScript
-import game.bot.scripts.quests.TempleOfIkovBotScript
-import game.bot.scripts.quests.MyrequeBotScript
-import game.bot.scripts.quests.NatureSpiritBotScript
-import game.bot.scripts.quests.ShadesOfMorttonBotScript
-import game.bot.scripts.quests.PriestInPerilBotScript
-import game.bot.scripts.KnightsSwordBotScript
-import game.bot.scripts.LegendsQuestBotScript
-import game.bot.scripts.DragonSlayerBotScript
-import game.bot.scripts.DwarfCannonBotScript
-import game.bot.scripts.ClockTowerBotScript
-import game.bot.scripts.ElementalWorkshopBotScript
-import game.bot.scripts.BiohazardBotScript
-import game.bot.scripts.UndergroundPassBotScript
-import game.bot.scripts.PlagueCityBotScript
-import game.bot.scripts.GrandTreeBotScript
-import game.bot.scripts.quests.TreeGnomeVillageBotScript
-import game.bot.scripts.quests.MonkeyMadnessBotScript
-import game.bot.scripts.RestlessGhostBotScript
-import game.bot.scripts.WitchsHouseBotScript
-import game.bot.scripts.WitchsPotionBotScript
-import game.bot.scripts.FamilyCrestBotScript
 import game.bot.scripts.FitzharmonGauntletsBotScript
-import game.bot.scripts.WaterfallQuestBotScript
-import game.bot.scripts.FremennikTrialsBotScript
-import game.bot.scripts.DruidicRitualBotScript
 import game.bot.scripts.DruidPouchBotScript
-import game.bot.scripts.VampireSlayerBotScript
-import game.bot.scripts.PrinceAliRescueBotScript
-import game.bot.scripts.RomeoJulietBotScript
-import game.bot.scripts.SheepShearerBotScript
-import game.bot.scripts.RuneMysteriesBotScript
-import game.bot.scripts.quests.HeroesQuestBotScript
-import game.bot.scripts.quests.ThroneOfMiscellaniaBotScript
-import game.bot.scripts.quests.MerlinsCrystalBotScript
-import game.bot.scripts.quests.ShieldOfArravBotScript
-import game.bot.scripts.ErnestTheChickenBotScript
-import game.bot.scripts.ImpCatcherBotScript
-import game.bot.scripts.JunglePotionBotScript
-import game.bot.scripts.ShiloVillageBotScript
-import game.bot.scripts.GoblinDiplomacyBotScript
-import game.bot.scripts.MurderMysteryBotScript
 import game.bot.scripts.TempleTrekkingBotScript
 import game.bot.scripts.GodBookBotScript
 import game.bot.scripts.TreasureTrailBotScript
@@ -98,6 +51,7 @@ import kotlin.time.Duration.Companion.minutes
  * Herblore supply runs bank secondaries toward the bot's wanted stock.
  * These tasks do not depend on a Crafting or combat preference.
  * Owned clue scrolls and caskets across all three tiers enable bounded Treasure Trails with an owned spade.
+ * [QuestCoordinator] selects quests, in two steps with the Family Crest gauntlets and Treasure Trails between them.
  * Low-combat accounts can occasionally deliver essence to a funded skiller Runecrafter for rune payments.
  * Supply-ready Slayer is available after the existing general activities.
  * Minigames retain their separate category. No work is queued when supplies or applicable content are absent.
@@ -140,56 +94,10 @@ object GeneralActivityCoordinator : BotCoordinator {
             EquipmentDropJobs.ancientStaffCandidate(bot)?.let { return it }
         }
         bot.actionHandler.prayerRestoration.preparation()?.let { return it }
-        if (MonkeyMadnessBotScript.eligible(bot)) return MonkeyMadnessBotScript(bot)
-        if (LegendsQuestBotScript.eligible(bot)) return LegendsQuestBotScript(bot)
+        QuestCoordinator.leading(bot)?.let { return it }
         FitzharmonGauntletsBotScript.select(bot)?.let { return it }
         if (TreasureTrailBotScript.eligible(bot)) return TreasureTrailBotScript(bot)
-        if (BlackKnightsFortressBotScript.eligible(bot)) return BlackKnightsFortressBotScript(bot)
-        if (DemonSlayerBotScript.eligible(bot)) return DemonSlayerBotScript(bot)
-        if (DragonSlayerBotScript.eligible(bot)) return DragonSlayerBotScript(bot)
-        if (VampireSlayerBotScript.eligible(bot)) return VampireSlayerBotScript(bot)
-        if (PrinceAliRescueBotScript.eligible(bot)) return PrinceAliRescueBotScript(bot)
-        if (ImpCatcherBotScript.eligible(bot)) return ImpCatcherBotScript(bot)
-        if (GoblinDiplomacyBotScript.eligible(bot)) return GoblinDiplomacyBotScript(bot)
-        if (MurderMysteryBotScript.eligible(bot)) return MurderMysteryBotScript(bot)
-        if (PriestInPerilBotScript.eligible(bot)) return PriestInPerilBotScript(bot)
-        if (MyrequeBotScript.eligible(bot)) return MyrequeBotScript(bot)
-        if (NatureSpiritBotScript.eligible(bot)) return NatureSpiritBotScript(bot)
-        if (ShadesOfMorttonBotScript.eligible(bot)) return ShadesOfMorttonBotScript(bot)
-        if (GertrudesCatBotScript.eligible(bot)) return GertrudesCatBotScript(bot)
-        if (TempleOfIkovBotScript.eligible(bot)) return TempleOfIkovBotScript(bot,
-            TempleOfIkovBotScript.Data(rand().nextBoolean()))
-        if (RomeoJulietBotScript.eligible(bot)) return RomeoJulietBotScript(bot)
-        if (SheepShearerBotScript.eligible(bot)) return SheepShearerBotScript(bot)
-        if (CooksAssistantBotScript.eligible(bot)) return CooksAssistantBotScript(bot)
-        if (MonksFriendBotScript.eligible(bot)) return MonksFriendBotScript(bot)
-        if (DoricsQuestBotScript.eligible(bot)) return DoricsQuestBotScript(bot)
-        if (FishingContestBotScript.eligible(bot)) return FishingContestBotScript(bot)
-        if (PiratesTreasureBotScript.eligible(bot)) return PiratesTreasureBotScript(bot)
-        if (KnightsSwordBotScript.eligible(bot)) return KnightsSwordBotScript(bot)
-        if (UndergroundPassBotScript.eligible(bot)) return UndergroundPassBotScript(bot)
-        if (PlagueCityBotScript.eligible(bot)) return PlagueCityBotScript(bot)
-        if (BiohazardBotScript.eligible(bot)) return BiohazardBotScript(bot)
-        if (WitchsHouseBotScript.eligible(bot)) return WitchsHouseBotScript(bot)
-        if (WitchsPotionBotScript.eligible(bot)) return WitchsPotionBotScript(bot)
-        if (TreeGnomeVillageBotScript.eligible(bot)) return TreeGnomeVillageBotScript(bot)
-        if (GrandTreeBotScript.eligible(bot)) return GrandTreeBotScript(bot)
-        if (RuneMysteriesBotScript.eligible(bot)) return RuneMysteriesBotScript(bot)
-        if (HeroesQuestBotScript.eligible(bot)) return HeroesQuestBotScript(bot)
-        if (ThroneOfMiscellaniaBotScript.eligible(bot)) return ThroneOfMiscellaniaBotScript(bot)
-        if (ShieldOfArravBotScript.eligible(bot)) return ShieldOfArravBotScript(bot)
-        if (MerlinsCrystalBotScript.eligible(bot)) return MerlinsCrystalBotScript(bot)
-        if (ErnestTheChickenBotScript.eligible(bot)) return ErnestTheChickenBotScript(bot)
-        if (DruidicRitualBotScript.eligible(bot)) return DruidicRitualBotScript(bot)
-        if (JunglePotionBotScript.eligible(bot)) return JunglePotionBotScript(bot)
-        if (ShiloVillageBotScript.eligible(bot)) return ShiloVillageBotScript(bot)
-        if (DwarfCannonBotScript.eligible(bot)) return DwarfCannonBotScript(bot)
-        if (ClockTowerBotScript.eligible(bot)) return ClockTowerBotScript(bot)
-        if (ElementalWorkshopBotScript.eligible(bot)) return ElementalWorkshopBotScript(bot)
-        if (FamilyCrestBotScript.eligible(bot)) return FamilyCrestBotScript(bot)
-        if (WaterfallQuestBotScript.eligible(bot)) return WaterfallQuestBotScript(bot)
-        if (FremennikTrialsBotScript.eligible(bot)) return FremennikTrialsBotScript(bot)
-        if (RestlessGhostBotScript.eligible(bot)) return RestlessGhostBotScript(bot)
+        QuestCoordinator.remaining(bot)?.let { return it }
         ChampionsChallengeBotScript.select(bot)?.let { return it }
         TempleTrekkingBotScript.select(bot)?.let { return it }
         DruidPouchBotScript.select(bot)?.let { return it }

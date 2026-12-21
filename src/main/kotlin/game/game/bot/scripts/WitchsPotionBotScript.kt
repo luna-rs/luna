@@ -8,9 +8,8 @@ import api.bot.action.BotNpcDialogues
 import api.bot.action.stockForms
 import api.bot.action.stockIdFor
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import api.bot.script.QuestBotScript
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.witchsPotion.HettyDialogue
 import game.content.witchsPotion.WitchsPotion as Quest
 import game.skill.cooking.cookFood.Cooking
@@ -29,6 +28,7 @@ import io.luna.game.model.mob.dialogue.DialogueInterface
 import io.luna.game.model.mob.dialogue.TextDialogue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -36,10 +36,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class WitchsPotionBotScript(bot: Bot, private val data: Data = Data()) : BotScript(bot) {
+class WitchsPotionBotScript(bot: Bot, private val data: Data = Data()) : QuestBotScript(bot) {
     companion object {
         private const val ATTEMPT_MS = 10 * 60_000L
-        private const val RETRY_MS = 30 * 60_000L
         private const val COINS = 995
         private const val ONION_PLANT = 3366
         private const val RANGE = 9682
@@ -74,43 +73,41 @@ class WitchsPotionBotScript(bot: Bot, private val data: Data = Data()) : BotScri
      *
      * @author lare96
      */
-    class Data : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class Data : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
     override fun allowsLoot(item: GroundItem) = item.id == Quest.RATS_TAIL && !has(item.id)
     override fun snapshot() = data
 
-    var failure: String? = null
-        private set
-    private var objective = "speak to Hetty"
+    override val questName = "Witch's Potion"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 30.minutes
+    override val startObjective = "speak to Hetty"
+    override val keepsObjective = true
 
-    override suspend fun run(): Boolean {
-        val finished = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            while (live() && Quest.stage(bot) != Quest.COMPLETE) {
-                val stage = Quest.stage(bot)
-                if (step(stage)) continue
-                delay(1_200)
-                if (Quest.stage(bot) == stage && !step(stage)) return@withTimeoutOrNull false
-            }
-            Quest.stage(bot) == Quest.COMPLETE
-        } == true
-        if (!finished && live()) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${Quest.stage(bot)}."
-            bot.log("Witch's Potion: $failure")
-            bot.retryAt = System.currentTimeMillis() + RETRY_MS
+    override fun questStage() = Quest.stage(bot)
+
+    override fun questComplete() = Quest.stage(bot) == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.retryAt = timestamp
+    }
+
+    /**
+     * Records an unfinished pass only while the bot is live and the quest is still incomplete.
+     */
+    override fun recordsFailure() = live() && !questComplete()
+
+    override suspend fun executeQuest(): Boolean {
+        while (live() && Quest.stage(bot) != Quest.COMPLETE) {
+            val stage = Quest.stage(bot)
+            if (step(stage)) continue
+            delay(1_200)
+            // Some steps walk before they check that the bot is live.
+            if (Quest.stage(bot) == stage && (!live() || !step(stage) && Quest.stage(bot) == stage)) return false
         }
-        return true
+        return Quest.stage(bot) == Quest.COMPLETE
     }
 
     private suspend fun step(stage: Int): Boolean = when (stage) {

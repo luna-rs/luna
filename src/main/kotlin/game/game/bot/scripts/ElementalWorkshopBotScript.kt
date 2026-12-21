@@ -4,13 +4,13 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.script.BotScript
-import api.bot.script.BotScriptData
 import api.predef.crafting
 import api.predef.hitpoints
 import api.predef.mining
 import api.predef.smithing
 import com.google.gson.JsonObject
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.elementalWorkshop.ElementalWorkshop as Quest
 import game.content.elementalWorkshop.WorkshopMachinery as Workshop
 import game.player.book.BookInterface
@@ -72,17 +72,16 @@ class ElementalWorkshopBotScript(bot: Bot, private val data: WorkshopData = Work
      *
      * @author lare96
      */
-    class WorkshopData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
+    class WorkshopData : QuestAttemptData(ATTEMPT_MS) {
         var shieldOnly = false
 
         override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
+            super.load(data)
             shieldOnly = data.get("shieldOnly")?.asBoolean ?: false
         }
 
         override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
+            super.save(data)
             data.addProperty("shieldOnly", shieldOnly)
         }
     }

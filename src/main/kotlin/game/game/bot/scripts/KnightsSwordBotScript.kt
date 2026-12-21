@@ -8,7 +8,7 @@ import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
-import api.bot.script.BotScript
+import api.bot.script.QuestBotScript
 import api.bot.webwalk.plan.BankAccess
 import api.bot.zone.SubZone
 import engine.obj.Trapdoor
@@ -28,6 +28,7 @@ import io.luna.game.model.mob.dialogue.DialogueInterface
 import io.luna.game.model.mob.interact.InteractionPolicy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -36,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class KnightsSwordBotScript(bot: Bot, private val data: Data = Data()) : BotScript(bot) {
+class KnightsSwordBotScript(bot: Bot, private val data: Data = Data()) : QuestBotScript(bot) {
     companion object {
         private val squire = Position(2977, 3342)
         private val reldo = Position(3209, 3495)
@@ -75,29 +76,32 @@ class KnightsSwordBotScript(bot: Bot, private val data: Data = Data()) : BotScri
      */
     class Data : QuestAttemptData(20.minutes.inWholeMilliseconds)
 
-    var failure: String? = null
-        private set
-    private var objective = "start the quest with the Squire"
-
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
+    override val questName = "The Knight's Sword"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 15.minutes
+    override val startObjective = "start the quest with the Squire"
+    override val keepsObjective = true
+    override val minimumAttemptTime = 1.milliseconds
+
+    override fun questStage() = stage()
+
+    override fun questComplete() = stage() == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.knightsSwordRetryAt = timestamp
+    }
+
     override fun snapshot() = data
 
-    override suspend fun run(): Boolean {
-        val finished = withTimeoutOrNull((data.deadline - System.currentTimeMillis()).coerceAtLeast(1)) {
-            var failures = 0
-            while (stage() < Quest.COMPLETE && awaitActionSafety(if (inCave()) ActionSafety.COMBAT else ActionSafety.NON_COMBAT)) {
-                if (step()) failures = 0 else if (++failures == 3) break
-                delay(600)
-            }
-            stage() == Quest.COMPLETE
-        } == true
-        if (!finished) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${stage()}."
-            bot.log("The Knight's Sword: $failure")
-            bot.knightsSwordRetryAt = System.currentTimeMillis() + 15.minutes.inWholeMilliseconds
+    override suspend fun executeQuest(): Boolean {
+        var failures = 0
+        while (stage() < Quest.COMPLETE && awaitActionSafety(if (inCave()) ActionSafety.COMBAT else ActionSafety.NON_COMBAT)) {
+            if (step()) failures = 0 else if (++failures == 3) break
+            delay(600)
         }
-        return true
+        return stage() == Quest.COMPLETE
     }
 
     private fun stage() = Quest.stage(bot)

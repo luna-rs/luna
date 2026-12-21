@@ -6,8 +6,7 @@ import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.dwarfCannon.DwarfCannon as Quest
 import game.content.dwarfMulticannon.DwarfMulticannon.AMMO_MOULD
 import game.content.dwarfMulticannon.DwarfMulticannon.NULODION
@@ -55,17 +54,7 @@ class DwarfCannonBotScript(bot: Bot, private val data: DwarfCannonData = DwarfCa
      *
      * @author lare96
      */
-    class DwarfCannonData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class DwarfCannonData : QuestAttemptData(ATTEMPT_MS)
 
     var failure: String? = null
         private set
@@ -80,12 +69,12 @@ class DwarfCannonBotScript(bot: Bot, private val data: DwarfCannonData = DwarfCa
                 bot.log("Dwarf Cannon: stage $before.")
                 if (!step(before) && stage() == before) {
                     delay(1_200)
-                    if (!live() || !step(before) && stage() == before) return@withTimeoutOrNull false
+                    if (!live() || stage() == before && !step(before) && stage() == before) return@withTimeoutOrNull false
                 }
             }
             stage() == Quest.COMPLETE
         } == true
-        if (!finished) {
+        if (!finished && stage() != Quest.COMPLETE) {
             failure = "Could not continue Dwarf Cannon at stage ${stage()} from ${bot.position}."
             bot.dwarfCannonRetryAt = System.currentTimeMillis() + RETRY_MS
             bot.log(failure!!)

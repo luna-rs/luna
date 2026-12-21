@@ -6,8 +6,7 @@ import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.witchsHouse.WitchsExperiment
 import game.content.witchsHouse.WitchsGarden
 import game.content.witchsHouse.WitchsHouse as Quest
@@ -72,17 +71,7 @@ class WitchsHouseBotScript(bot: Bot, private val data: WitchsHouseData = WitchsH
      *
      * @author lare96
      */
-    class WitchsHouseData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class WitchsHouseData : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
@@ -130,7 +119,7 @@ class WitchsHouseBotScript(bot: Bot, private val data: WitchsHouseData = WitchsH
             }
             stage() == Quest.COMPLETE
         } == true
-        if (!finished && live()) {
+        if (!finished && live() && stage() != Quest.COMPLETE) {
             failure = "Could not $objective at ${bot.position} (stage ${stage()})."
             bot.log("Witch's House: $failure")
             bot.retryAt = System.currentTimeMillis() + RETRY_MS

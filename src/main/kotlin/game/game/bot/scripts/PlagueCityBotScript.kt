@@ -5,9 +5,8 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import api.bot.script.QuestBotScript
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.plagueCity.PlagueCity as Quest
 import game.content.plagueCity.PlagueCity.cellUnlocked
 import game.content.plagueCity.PlagueCity.questPipeUsed
@@ -21,6 +20,7 @@ import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.`object`.GameObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -28,10 +28,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class PlagueCityBotScript(bot: Bot, private val data: PlagueCityData = PlagueCityData()) : BotScript(bot) {
+class PlagueCityBotScript(bot: Bot, private val data: PlagueCityData = PlagueCityData()) : QuestBotScript(bot) {
     companion object {
         private const val ATTEMPT_MS = 20 * 60_000L
-        private const val RETRY_MS = 30 * 60_000L
         private val sink = Position(2573, 3334)
         private val berryWood = Position(2646, 3483)
         private val jethick = Position(2540, 3305)
@@ -52,44 +51,53 @@ class PlagueCityBotScript(bot: Bot, private val data: PlagueCityData = PlagueCit
      *
      * @author lare96
      */
-    class PlagueCityData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class PlagueCityData : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.NON_COMBAT
     override val ignoredLoot = setOf(Quest.PICTURE, Quest.BOOK, Quest.WARRANT, Quest.KEY, Quest.CURE, Quest.NOTE,
         Quest.SCROLL, Quest.MASK)
-    var failure: String? = null
-        private set
+    override val questName = "Plague City"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 30.minutes
+    override val startObjective = "proceed"
+
+    /**
+     * Whether a pass of this attempt has started work. A restored attempt whose deadline had already passed never does.
+     */
+    private var started = false
+
+    override fun questStage() = Quest.stage(bot)
+
+    /**
+     * With quest gates on, a complete quest still has Edmond's scroll to read.
+     */
+    override fun questComplete() = Quest.stage(bot) >= Quest.COMPLETE && !Quest.shouldReadScroll(bot)
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.retryAt = timestamp
+    }
+
+    /**
+     * Records an unfinished pass only while the bot is live and work is left. Once the quest itself is complete, an
+     * attempt that never started records nothing, so the unread scroll waits for a fresh attempt instead of a cooldown.
+     */
+    override fun recordsFailure() = live() && !questComplete() && (started || Quest.stage(bot) < Quest.COMPLETE)
 
     override fun snapshot() = data
 
-    override suspend fun run(): Boolean {
-        val finished = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            while (live() && (Quest.stage(bot) < Quest.COMPLETE || Quest.shouldReadScroll(bot))) {
-                val stage = Quest.stage(bot)
-                bot.log("Plague City: working on saved stage $stage.")
-                if (!step(stage)) {
-                    delay(1200)
-                    if (!live() || (Quest.stage(bot) == stage && !step(stage))) return@withTimeoutOrNull false
-                }
+    override suspend fun executeQuest(): Boolean {
+        started = true
+        while (live() && (Quest.stage(bot) < Quest.COMPLETE || Quest.shouldReadScroll(bot))) {
+            val stage = Quest.stage(bot)
+            bot.log("Plague City: working on saved stage $stage.")
+            if (!step(stage)) {
+                delay(1200)
+                // The scroll is retried only while it is still due.
+                if (!live() || (Quest.stage(bot) == stage && !questComplete() && !step(stage) &&
+                        Quest.stage(bot) == stage)) return false
             }
-            Quest.stage(bot) >= Quest.COMPLETE && !Quest.shouldReadScroll(bot)
-        } == true
-        if (!finished && live()) {
-            failure = "Could not proceed at ${bot.position}, quest stage ${Quest.stage(bot)}."
-            bot.log("Plague City: $failure")
-            bot.retryAt = System.currentTimeMillis() + RETRY_MS
         }
-        return true
+        return Quest.stage(bot) >= Quest.COMPLETE && !Quest.shouldReadScroll(bot)
     }
 
     private suspend fun step(stage: Int): Boolean = when (stage) {

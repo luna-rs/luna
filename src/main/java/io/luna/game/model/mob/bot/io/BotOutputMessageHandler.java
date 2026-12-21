@@ -13,7 +13,9 @@ import io.luna.game.model.mob.dialogue.DialogueInterface;
 import io.luna.game.model.mob.dialogue.DialogueQueue;
 import io.luna.game.model.mob.dialogue.DialogueUtils;
 import io.luna.game.model.mob.dialogue.OptionDialogue;
+import io.luna.game.model.mob.overlay.AbstractOverlaySet;
 import io.luna.game.model.mob.overlay.OverlayType;
+import io.luna.game.model.mob.overlay.StandardInterface;
 import io.luna.game.model.object.GameObject;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.codec.ByteOrder;
@@ -290,6 +292,31 @@ public final class BotOutputMessageHandler {
         ByteMessage msg = ByteMessage.raw();
         client.queueSimulated(new GameMessage(110, MessageType.FIXED, msg));
         return true;
+    }
+
+    /**
+     * Queues the {@link CloseInterfaceMessageReader} packet for the current opening of {@code window} only. The packet
+     * is handled in a later input phase, and if {@code window} has been closed, replaced or reopened by then, or an
+     * input box covers it, the packet is dropped before any handler sees it, so it never closes what took its place.
+     *
+     * @param window The open window to close.
+     * @return {@code true} if queued, {@code false} if {@code window} isn't the open window or an input box covers it.
+     */
+    public boolean sendCloseInterface(StandardInterface window) {
+        if (!isOpenWindow(window)) {
+            return false;
+        }
+        long opening = window.getOpenCount();
+        ByteMessage msg = ByteMessage.raw();
+        client.queueSimulated(new GameMessage(110, MessageType.FIXED, msg,
+                () -> isOpenWindow(window) && window.getOpenCount() == opening));
+        return true;
+    }
+
+    private boolean isOpenWindow(StandardInterface window) {
+        AbstractOverlaySet overlays = bot.getOverlays();
+        return window != null && window.isOpen() && overlays.getOverlay(OverlayType.WIDGET_STANDARD) == window &&
+                !overlays.containsType(OverlayType.INPUT);
     }
 
     /**

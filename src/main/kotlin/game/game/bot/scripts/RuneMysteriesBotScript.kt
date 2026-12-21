@@ -7,8 +7,7 @@ import api.bot.action.BotNpcDialogues
 import api.bot.Suspendable.waitFor
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.dragonSlayer.DragonSlayerDialogue
 import game.content.runeMysteries.RuneMysteries as Quest
 import game.content.runeMysteries.RuneMysteriesDialogue as Dialogue
@@ -48,17 +47,7 @@ class RuneMysteriesBotScript(bot: Bot, private val data: RuneMysteriesData = Run
      *
      * @author lare96
      */
-    class RuneMysteriesData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class RuneMysteriesData : QuestAttemptData(ATTEMPT_MS)
 
     /**
      * Locates each quest contact near the NPC's ordinary world spawn.
@@ -86,7 +75,7 @@ class RuneMysteriesBotScript(bot: Bot, private val data: RuneMysteriesData = Run
             }
             stage() == Quest.COMPLETE
         } == true
-        if (!finished) {
+        if (!finished && stage() != Quest.COMPLETE) {
             failure = "Could not finish stage ${stage()} at ${bot.position}."
             bot.log("Rune Mysteries: $failure")
             bot.runeMysteriesRetryAt = System.currentTimeMillis() + RETRY_MS

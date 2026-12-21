@@ -6,12 +6,11 @@ import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
+import api.bot.script.QuestBotScript
 import api.bot.webwalk.plan.BankAccess
 import api.bot.zone.SubZone
-import com.google.gson.JsonObject
 import engine.spawn.PersistentGroundItem
+import game.bot.scripts.quests.QuestAttemptData
 import game.bot.scripts.skills.MillFlourBotScript.Companion.BotMill
 import game.content.cooksAssistant.CooksAssistant as Quest
 import game.content.cooksAssistant.CooksAssistantDialogue as Dialogue
@@ -24,7 +23,7 @@ import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.MakeItemDialogue
 import io.luna.game.model.mob.interact.InteractionPolicy
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -33,10 +32,10 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class CooksAssistantBotScript(bot: Bot, private val data: CooksAssistantData = CooksAssistantData()) : BotScript(bot) {
+class CooksAssistantBotScript(bot: Bot, private val data: CooksAssistantData = CooksAssistantData()) :
+    QuestBotScript(bot) {
     companion object {
         private const val ATTEMPT_MS = 15 * 60_000L
-        private const val RETRY_MS = 30 * 60_000L
         private const val BUCKET = 1925
         private const val DAIRY_COW = 8689
         private const val WHEAT = 313
@@ -64,53 +63,30 @@ class CooksAssistantBotScript(bot: Bot, private val data: CooksAssistantData = C
      *
      * @author lare96
      */
-    class CooksAssistantData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
-
-    var failure: String? = null
-        private set
+    class CooksAssistantData : QuestAttemptData(ATTEMPT_MS)
 
     override val allowsPaidTravel = false
+    override val questName = "Cook's Assistant"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 30.minutes
+
+    override fun questStage() = Quest.stage(bot)
+
+    override fun questComplete() = questStage() >= Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.cooksAssistantRetryAt = timestamp
+    }
 
     override fun snapshot() = data
 
-    override suspend fun run(): Boolean {
-        if (Quest.stage(bot) == Quest.COMPLETE) return true
-        var objective = "start the quest"
-        suspend fun step(description: String, action: suspend () -> Boolean): Boolean {
-            objective = description
-            bot.log("Cook's Assistant: $objective.")
-            repeat(2) {
-                if (!live()) return false
-                if (action()) return true
-            }
-            return false
-        }
-
-        val finished = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            if (Quest.stage(bot) == Quest.NOT_STARTED && !step("speak to the Cook") { talk(starting = true) }) {
-                return@withTimeoutOrNull false
-            }
-            step("get a pot of flour") { carry(Quest.FLOUR, ::millFlour) } &&
-                step("get an egg") { carry(Quest.EGG) { take(Quest.EGG, eggSpawns) } } &&
-                step("get a bucket of milk") { carry(Quest.MILK, ::milkCow) } &&
-                step("hand the ingredients to the Cook") { talk(starting = false) }
-        } == true
-        if (!finished && Quest.stage(bot) < Quest.COMPLETE) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${Quest.stage(bot)}."
-            bot.log("Cook's Assistant: $failure")
-            bot.cooksAssistantRetryAt = System.currentTimeMillis() + RETRY_MS
-        }
-        return true
+    override suspend fun executeQuest(): Boolean {
+        if (Quest.stage(bot) == Quest.NOT_STARTED &&
+            !attempt.step("speak to the Cook", tries = 2, live = ::live) { talk(starting = true) }) return false
+        return attempt.step("get a pot of flour", tries = 2, live = ::live) { carry(Quest.FLOUR, ::millFlour) } &&
+            attempt.step("get an egg", tries = 2, live = ::live) { carry(Quest.EGG) { take(Quest.EGG, eggSpawns) } } &&
+            attempt.step("get a bucket of milk", tries = 2, live = ::live) { carry(Quest.MILK, ::milkCow) } &&
+            attempt.step("hand the ingredients to the Cook", tries = 2, live = ::live) { talk(starting = false) }
     }
 
     private fun live() = bot.state == EntityState.ACTIVE && bot.isAlive && !bot.combat.inCombat()

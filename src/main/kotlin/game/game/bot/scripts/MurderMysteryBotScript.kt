@@ -7,8 +7,7 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.murderMystery.MurderDialogue as Dialogue
 import game.content.murderMystery.MurderEvidence as Evidence
 import game.content.murderMystery.MurderMystery as Quest
@@ -63,17 +62,7 @@ class MurderMysteryBotScript(bot: Bot, private val data: Data = Data()) : BotScr
      *
      * @author lare96
      */
-    class Data : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline")?.asLong ?: deadline
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class Data : QuestAttemptData(ATTEMPT_MS)
 
     override fun snapshot(): Data = data
 

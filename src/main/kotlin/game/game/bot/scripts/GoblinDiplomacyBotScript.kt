@@ -6,9 +6,8 @@ import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import api.bot.script.QuestBotScript
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.goblinDiplomacy.GoblinDiplomacy as Quest
 import game.content.goblinDiplomacy.GoblinGenerals as Generals
 import game.skill.crafting.dyeing.AggieDye
@@ -29,6 +28,7 @@ import io.luna.game.model.mob.dialogue.DialogueInterface
 import io.luna.game.model.mob.dialogue.OptionDialogue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -36,10 +36,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class GoblinDiplomacyBotScript(bot: Bot, private val data: Data = Data()) : BotScript(bot) {
+class GoblinDiplomacyBotScript(bot: Bot, private val data: Data = Data()) : QuestBotScript(bot) {
     companion object {
         private const val ATTEMPT_MS = 25 * 60_000L
-        private const val RETRY_MS = 30 * 60_000L
         private const val AGGIE = 922
         private const val WYSON = 36
         private const val ONION_PLANT = 3366
@@ -99,22 +98,22 @@ class GoblinDiplomacyBotScript(bot: Bot, private val data: Data = Data()) : BotS
      *
      * @author lare96
      */
-    class Data : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class Data : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
-    var failure: String? = null
-        private set
+    override val questName = "Goblin Diplomacy"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 30.minutes
+    override val startObjective = "hear the bartender's rumour"
+
+    override fun questStage() = Quest.stage(bot)
+
+    override fun questComplete() = questStage() == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.goblinDiplomacyRetryAt = timestamp
+    }
 
     override fun snapshot() = data
 
@@ -122,35 +121,26 @@ class GoblinDiplomacyBotScript(bot: Bot, private val data: Data = Data()) : BotS
         item.id == GOBLIN_MAIL && count(GOBLIN_MAIL) < missingMail(bot, Quest.stage(bot)) ||
             item.id == AggieDye.RED.ingredient && count(item.id) < AggieDye.RED.amount
 
-    override suspend fun run(): Boolean {
-        var objective = "hear the bartender's rumour"
-        val finished = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            while (live() && Quest.stage(bot) != Quest.COMPLETE) {
-                val stage = Quest.stage(bot)
-                objective = when (stage) {
-                    0 -> "hear the bartender's rumour"
-                    Quest.STARTED -> "offer to help the generals"
-                    Quest.NEED_ORANGE -> "prepare the armour and present the orange mail"
-                    Quest.NEED_BLUE -> "present the blue mail"
-                    Quest.NEED_BROWN -> "present the brown mail"
-                    else -> "hear the generals' decision"
-                }
-                val advanced = when (stage) {
-                    0 -> startQuest()
-                    Quest.STARTED -> talkToGenerals(stage)
-                    Quest.GAVE_BROWN -> ensureInventory(emptyList(), 1) && talkToGenerals(stage)
-                    else -> prepareTrials(stage) && talkToGenerals(stage)
-                }
-                if (!advanced) return@withTimeoutOrNull false
+    override suspend fun executeQuest(): Boolean {
+        while (live() && Quest.stage(bot) != Quest.COMPLETE) {
+            val stage = Quest.stage(bot)
+            objective = when (stage) {
+                0 -> "hear the bartender's rumour"
+                Quest.STARTED -> "offer to help the generals"
+                Quest.NEED_ORANGE -> "prepare the armour and present the orange mail"
+                Quest.NEED_BLUE -> "present the blue mail"
+                Quest.NEED_BROWN -> "present the brown mail"
+                else -> "hear the generals' decision"
             }
-            Quest.stage(bot) == Quest.COMPLETE
-        } == true
-        if (!finished && Quest.stage(bot) != Quest.COMPLETE) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${Quest.stage(bot)}."
-            bot.log("Goblin Diplomacy: $failure")
-            bot.goblinDiplomacyRetryAt = System.currentTimeMillis() + RETRY_MS
+            val advanced = when (stage) {
+                0 -> startQuest()
+                Quest.STARTED -> talkToGenerals(stage)
+                Quest.GAVE_BROWN -> ensureInventory(emptyList(), 1) && talkToGenerals(stage)
+                else -> prepareTrials(stage) && talkToGenerals(stage)
+            }
+            if (!advanced) return false
         }
-        return true
+        return Quest.stage(bot) == Quest.COMPLETE
     }
 
     private suspend fun startQuest(): Boolean {

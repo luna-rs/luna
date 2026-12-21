@@ -46,6 +46,8 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
         private val square = Position(3207, 3428)
         private val curator = Position(3255, 3445)
         private val king = Position(3222, 3476)
+        private val questItems = listOf(Quest.BOOK, Quest.REPORT, Quest.STORE_KEY, Quest.CROSSBOW, Quest.PHOENIX_HALF,
+            Quest.BLACK_ARM_HALF, Quest.CERTIFICATE)
         private var Bot.arravRetryAt by Attr.long().persist("shield_of_arrav_bot_retry_at")
 
         fun eligible(bot: Bot): Boolean = !Quest.completed(bot) && ActionSafety.NON_COMBAT.allows(bot) &&
@@ -103,9 +105,12 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
         data.phoenix = phoenixSide
         val finished = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
             while (actions.live() && !Quest.completed(bot)) {
+                val before = progress()
                 if (!step()) {
                     delay(600)
-                    if (!step()) return@withTimeoutOrNull false
+                    if (!actions.live() || progress() == before && !step() && progress() == before) {
+                        return@withTimeoutOrNull false
+                    }
                 }
             }
             Quest.completed(bot)
@@ -116,6 +121,11 @@ class ShieldOfArravBotScript(bot: Bot, private val data: ArravData = ArravData()
             bot.arravRetryAt = System.currentTimeMillis() + 30 * 60_000L
         }
         return true
+    }
+
+    /** Both gang stages and the quest items held, banked ones included, so a bank withdrawal is not progress. */
+    private fun progress() = listOf(Quest.phoenixStage(bot), Quest.blackArmStage(bot)) + questItems.map {
+        bot.inventory.computeAmountForId(it) + bot.bank.computeAmountForId(it)
     }
 
     private suspend fun step(): Boolean {

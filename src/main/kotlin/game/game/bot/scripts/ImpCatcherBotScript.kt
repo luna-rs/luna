@@ -6,9 +6,8 @@ import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import api.bot.script.QuestBotScript
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.impCatcher.ImpCatcher as Quest
 import game.content.impCatcher.ImpCatcherDialogue as Dialogue
 import io.luna.game.model.EntityState
@@ -21,6 +20,7 @@ import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -28,10 +28,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class ImpCatcherBotScript(bot: Bot, private val data: ImpCatcherData = ImpCatcherData()) : BotScript(bot) {
+class ImpCatcherBotScript(bot: Bot, private val data: ImpCatcherData = ImpCatcherData()) : QuestBotScript(bot) {
     companion object {
         private const val ATTEMPT_MS = 25 * 60_000L
-        private const val RETRY_MS = 30 * 60_000L
         private const val IMP = 708
         private val tower = Position(3103, 3163, 2)
         private val impCamp = Position(3011, 3312)
@@ -57,43 +56,33 @@ class ImpCatcherBotScript(bot: Bot, private val data: ImpCatcherData = ImpCatche
      *
      * @author lare96
      */
-    class ImpCatcherData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class ImpCatcherData : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
-    var failure: String? = null
-        private set
+    override val questName = "Imp Catcher"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 30.minutes
+    override val startObjective = "ask Wizard Mizgog for a quest"
+
+    override fun questStage() = Quest.stage(bot)
+
+    override fun questComplete() = questStage() == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.impCatcherRetryAt = timestamp
+    }
 
     override fun allowsLoot(item: GroundItem) = item.id in Quest.beads && !bot.inventory.contains(item.id)
 
     override fun snapshot() = data
 
-    override suspend fun run(): Boolean {
-        if (Quest.stage(bot) == Quest.COMPLETE) return true
-        var objective = "ask Wizard Mizgog for a quest"
-        val finished = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            if (Quest.stage(bot) == 0 && !talk(starting = true)) return@withTimeoutOrNull false
-            objective = "collect the missing beads"
-            if (!prepareInventory() || !collectBeads()) return@withTimeoutOrNull false
-            objective = "return the four beads to Wizard Mizgog"
-            talk(starting = false)
-        } == true
-        if (!finished && Quest.stage(bot) != Quest.COMPLETE) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${Quest.stage(bot)}."
-            bot.log("Imp Catcher: $failure")
-            bot.impCatcherRetryAt = System.currentTimeMillis() + RETRY_MS
-        }
-        return true
+    override suspend fun executeQuest(): Boolean {
+        if (Quest.stage(bot) == 0 && !talk(starting = true)) return false
+        objective = "collect the missing beads"
+        if (!prepareInventory() || !collectBeads()) return false
+        objective = "return the four beads to Wizard Mizgog"
+        return talk(starting = false)
     }
 
     private suspend fun talk(starting: Boolean): Boolean {

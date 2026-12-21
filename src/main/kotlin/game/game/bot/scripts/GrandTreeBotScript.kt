@@ -7,9 +7,8 @@ import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import api.bot.script.QuestBotScript
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.gnomeGliders.GliderSite
 import game.content.gnomeGliders.GnomeGliders.GliderMap
 import game.content.grandTree.GrandTree as Quest
@@ -31,6 +30,7 @@ import io.luna.game.model.mob.overlay.StandardInterface
 import io.luna.game.model.`object`.GameObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -38,10 +38,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class GrandTreeBotScript(bot: Bot, private val data: GrandTreeData = GrandTreeData()) : BotScript(bot) {
+class GrandTreeBotScript(bot: Bot, private val data: GrandTreeData = GrandTreeData()) : QuestBotScript(bot) {
     companion object {
         private const val ATTEMPT_MS = 30 * 60_000L
-        private const val RETRY_MS = 30 * 60_000L
         private val pilot = Position(2464, 3501, 3)
         private val treeLadder = Position(2466, 3495)
         private val food = BankFood.Budget(minimumBiteHealing = 8, requiredHealing = 48)
@@ -64,45 +63,42 @@ class GrandTreeBotScript(bot: Bot, private val data: GrandTreeData = GrandTreeDa
      *
      * @author lare96
      */
-    class GrandTreeData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class GrandTreeData : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val ignoredLoot = Quest.evidence
     override fun snapshot() = data
 
-    var failure: String? = null
-        private set
+    override val questName = "The Grand Tree"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 30.minutes
+    override val startObjective = "proceed"
 
-    override suspend fun run(): Boolean {
-        val completed = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            while (live() && stage() < Quest.COMPLETE) {
-                val before = stage()
-                bot.log("The Grand Tree: working on saved stage $before.")
-                if (!step(before) && stage() == before) {
-                    delay(1_200)
-                    if (!live() || (stage() == before && !step(before) && stage() == before)) {
-                        return@withTimeoutOrNull false
-                    }
+    override fun questStage() = stage()
+
+    override fun questComplete() = stage() == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.retryAt = timestamp
+    }
+
+    /**
+     * Records an unfinished pass only while the bot is live and the quest is still incomplete.
+     */
+    override fun recordsFailure() = live() && !questComplete()
+
+    override suspend fun executeQuest(): Boolean {
+        while (live() && stage() < Quest.COMPLETE) {
+            val before = stage()
+            bot.log("The Grand Tree: working on saved stage $before.")
+            if (!step(before) && stage() == before) {
+                delay(1_200)
+                if (!live() || (stage() == before && !step(before) && stage() == before)) {
+                    return false
                 }
             }
-            stage() == Quest.COMPLETE
-        } == true
-        if (!completed && live()) {
-            failure = "Could not proceed at ${bot.position}, quest stage ${stage()}."
-            bot.log("The Grand Tree: $failure")
-            bot.retryAt = System.currentTimeMillis() + RETRY_MS
         }
-        return true
+        return stage() == Quest.COMPLETE
     }
 
     private suspend fun step(before: Int): Boolean {

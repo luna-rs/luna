@@ -8,9 +8,8 @@ import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import api.bot.script.QuestBotScript
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.vampireSlayer.CountDraynor
 import game.content.vampireSlayer.VampireDialogue
 import game.content.vampireSlayer.VampireProps
@@ -27,6 +26,8 @@ import io.luna.game.model.mob.interact.InteractionPolicy
 import io.luna.game.model.`object`.GameObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -34,10 +35,10 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class VampireSlayerBotScript(bot: Bot, private val data: VampireSlayerData = VampireSlayerData()) : BotScript(bot) {
+class VampireSlayerBotScript(bot: Bot, private val data: VampireSlayerData = VampireSlayerData()) :
+    QuestBotScript(bot) {
     companion object {
         private const val ATTEMPT_MS = 12 * 60_000L
-        private const val COOLDOWN_MS = 30 * 60_000L
         private const val BARTENDER = 733
         private const val BEER_OPTION = "A glass of your finest ale please."
         private const val COINS = 995
@@ -70,54 +71,36 @@ class VampireSlayerBotScript(bot: Bot, private val data: VampireSlayerData = Vam
      *
      * @author lare96
      */
-    class VampireSlayerData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class VampireSlayerData : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
-    var failure: String? = null
-        private set
+    override val questName = "Vampire Slayer"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 30.minutes
+    override val startObjective = "prepare supplies"
+
+    override fun questStage() = stage()
+
+    override fun questComplete() = stage() == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.vampireSlayerRetryAt = timestamp
+    }
 
     override fun snapshot(): VampireSlayerData = data
 
-    override suspend fun run(): Boolean {
-        if (stage() == Quest.COMPLETE) return true
-        var objective = "prepare supplies"
-        suspend fun step(label: String, action: suspend () -> Boolean): Boolean {
-            objective = label
-            bot.log("Vampire Slayer: $label.")
-            repeat(3) {
-                if (!live()) return false
-                if (action()) return true
-                delay(600)
-            }
-            return false
-        }
-
-        val finished = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            if (!step("prepare supplies", ::prepare)) return@withTimeoutOrNull false
-            if (stage() == 0 && !step("speak to Morgan", ::startQuest)) return@withTimeoutOrNull false
-            if (stage() == Quest.STARTED && !step("ask Dr Harlow for help", ::askHarlow)) return@withTimeoutOrNull false
-            if (!has(Quest.STAKE) && !step("bring Dr Harlow a beer", ::getStake)) return@withTimeoutOrNull false
-            if (!has(Quest.GARLIC) && !step("search Morgan's cupboard", ::getGarlic)) return@withTimeoutOrNull false
-            step("defeat Count Draynor", ::fight)
-        } == true
-        if (!finished && stage() != Quest.COMPLETE) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${stage()}."
-            bot.log("Vampire Slayer: $failure")
-            bot.vampireSlayerRetryAt = System.currentTimeMillis() + COOLDOWN_MS
-        }
-        return true
+    override suspend fun executeQuest(): Boolean {
+        if (!step("prepare supplies", ::prepare)) return false
+        if (stage() == 0 && !step("speak to Morgan", ::startQuest)) return false
+        if (stage() == Quest.STARTED && !step("ask Dr Harlow for help", ::askHarlow)) return false
+        if (!has(Quest.STAKE) && !step("bring Dr Harlow a beer", ::getStake)) return false
+        if (!has(Quest.GARLIC) && !step("search Morgan's cupboard", ::getGarlic)) return false
+        return step("defeat Count Draynor", ::fight)
     }
+
+    private suspend fun step(label: String, action: suspend () -> Boolean): Boolean =
+        attempt.step(label, tries = 3, pause = 600.milliseconds, live = ::live, action = action)
 
     private suspend fun prepare(): Boolean {
         if (!leaveMorganUpperFloor()) return false

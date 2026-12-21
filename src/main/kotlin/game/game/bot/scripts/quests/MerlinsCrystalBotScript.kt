@@ -61,7 +61,9 @@ class MerlinsCrystalBotScript(bot: Bot, private val data: QuestAttemptData = Que
                 bot.log("Merlin's Crystal: stage $stage.")
                 if (!step(stage)) {
                     delay(600)
-                    if (Quest.stage(bot) == stage && !step(stage)) return@withTimeoutOrNull false
+                    if (!actions.live() || Quest.stage(bot) == stage && !step(stage) && Quest.stage(bot) == stage) {
+                        return@withTimeoutOrNull false
+                    }
                 }
             }
             Quest.stage(bot) == Quest.COMPLETE
