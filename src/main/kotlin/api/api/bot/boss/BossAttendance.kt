@@ -24,8 +24,9 @@ internal object BossAttendance {
     }.size
 
     /**
-     * Each bot chooses its own headcount from its current confidence, independently of its former host.
+     * Each bot chooses its own headcount from its current confidence and the size of a party for this boss,
+     * independently of its former host.
      */
     fun enough(bot: Bot, target: BossTarget): Boolean =
-        companions(bot, target) >= BossReadiness.requiredCompanions(bot.personality.confidence)
+        companions(bot, target) >= BossReadiness.fightCompanions(bot, target)
 }

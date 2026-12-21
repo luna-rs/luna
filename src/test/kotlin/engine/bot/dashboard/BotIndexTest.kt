@@ -200,10 +200,10 @@ class BotIndexTest {
         val mole = snapshot.trips.first { it.boss == "Giant Mole" && !it.group }
         assertEquals(1, mole.ready)
         val hitpoints = mole.floors.first { it.stat == "Hitpoints" }
-        assertEquals(BossFloorSnapshot("Hitpoints", 60, 1, 1), hitpoints)
-        assertEquals(CloseBotSnapshot("weak", 10), mole.closest.first())
+        assertEquals(BossFloorSnapshot("Hitpoints", 90, 1, 1), hitpoints)
+        assertEquals(CloseBotSnapshot("weak", 40), mole.closest.first())
         assertEquals(listOf("weak", "new"), mole.closest.map { it.bot })
-        assertEquals(8, snapshot.trips.size)
+        assertEquals(5, snapshot.trips.size)
     }
 
     @Test fun saveOfAnOfflineBotFillsItsPage() {

@@ -2,6 +2,7 @@ package game.bot.scripts
 
 import api.bot.action.BotLightSources
 import api.bot.boss.BossFood
+import api.bot.boss.BossReadiness
 import api.bot.boss.BossTarget
 import api.predef.hitpoints
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
@@ -40,7 +41,8 @@ internal object GiantMoleTrip {
     /**
      * Admission requires enough real remaining healing for this solo or grouped outing.
      */
-    fun ready(bot: Bot, group: Boolean = false): Boolean = bot.hitpoints.staticLevel >= (if (group) 45 else 60) &&
+    fun ready(bot: Bot, group: Boolean = false): Boolean = bot.hitpoints.staticLevel >=
+        BossReadiness.hitpointsFloor(BossTarget.MOLE, group) &&
         suppliesOwned(bot) && BossFood.ownedReady(bot, BossTarget.MOLE, group)
 
     /**

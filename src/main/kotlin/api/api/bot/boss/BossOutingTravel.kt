@@ -47,8 +47,10 @@ internal object BossOutingTravel {
                 }
                 if (token.phase == BossOutings.Phase.RECRUITING) {
                     val host = token.session.host
-                    if (bot === host) BossOutingSpeechPool.advertise(bot, target, token.session.openSlots)
-                    else if (token.session.bank.area.contains(host.position) &&
+                    if (bot === host) {
+                        BossOutingSpeechPool.advertise(bot, target, token.session.openSlots)
+                        BossOutingSpeechPool.yell(bot)
+                    } else if (token.session.bank.area.contains(host.position) &&
                         host.position.z == bot.position.z &&
                         !bot.isWithinDistance(host, BossOutings.MEETING_DISTANCE - 2)) {
                         // The bank area is far larger than the meeting distance, so close the gap to the host.

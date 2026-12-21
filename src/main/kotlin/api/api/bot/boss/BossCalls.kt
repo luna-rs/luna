@@ -79,7 +79,7 @@ object BossCalls {
             if (gathering.any { it.target == target } || (nextHostAt[target] ?: 0L) > now) continue
             val hosts = ready.filter {
                 it.bossHostAt <= now && BossOutings.member(it) == null &&
-                    ready.size > BossReadiness.requiredCompanions(it) && interruptible(it)
+                    ready.size > target.companions && interruptible(it)
             }.sortedBy { it.position.computeLongestDistance(BossRecruitment.meetingBank(it, target).inside) }
             for (bot in hosts) {
                 if (!suppliedCompanions(target, bot, ready, now, checks)) continue
@@ -164,7 +164,7 @@ object BossCalls {
      */
     private fun suppliedCompanions(target: BossTarget, host: Bot, ready: List<Bot>, now: Long,
                                    checks: IntArray): Boolean {
-        val needed = BossReadiness.requiredCompanions(host)
+        val needed = target.companions
         if (ready.count { it !== host } < needed) return false
         var found = 0
         for (other in ready) {

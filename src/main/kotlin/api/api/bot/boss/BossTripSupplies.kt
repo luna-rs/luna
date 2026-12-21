@@ -44,6 +44,12 @@ internal class BossTripSupplies(private val bot: Bot) {
         private val meals = listOf(Food.PLAIN_PIZZA, Food.APPLE_PIE, Food.MEAT_PIZZA, Food.PINEAPPLE_PIZZA,
             Food.BASS, Food.TUNA, Food.LOBSTER, Food.SWORDFISH, Food.CHOCOLATE_BOMB, Food.SHARK,
             Food.SEA_TURTLE, Food.MANTA_RAY, Food.TUNA_POTATO).map { it.id }
+
+        /**
+         * The least defence of each piece to buy. Together they reach [BossReadiness.armourFloor].
+         */
+        private val MELEE_ARMOUR = mapOf(Equipment.CHEST to 55, Equipment.LEGS to 29, Equipment.HEAD to 16)
+        private val RANGED_ARMOUR = mapOf(Equipment.CHEST to 30, Equipment.LEGS to 15)
         private val retryAt = Attr.map<BossTarget, Long>()
 
         fun supports(target: BossTarget): Boolean = target == BossTarget.MOLE || target == BossTarget.KBD
@@ -99,7 +105,7 @@ internal class BossTripSupplies(private val bot: Bot) {
         if (!shopping()) return
         buyFood(BossFood.policy(target, group), ::shopping)
         if (shopping() && BossReadiness.loadout(bot, target, group, purpose) == null) {
-            buyGear(target, purpose, ::shopping)
+            buyGear(target, group, purpose, ::shopping)
         }
         if (BossReadiness.ready(bot, target, group, purpose)) bot.attributes()[retryAt.attr].remove(target)
     }
@@ -156,12 +162,22 @@ internal class BossTripSupplies(private val bot: Bot) {
         }
     }
 
-    private suspend fun buyGear(target: BossTarget, purpose: BotGearPurpose, allowed: () -> Boolean) {
-        for (slot in listOf(Equipment.WEAPON, Equipment.CHEST, Equipment.LEGS)) {
+    /**
+     * Buys the cheapest pieces that together meet [BossReadiness.gearReady], leaving out slots the bot owns one for.
+     */
+    private suspend fun buyGear(target: BossTarget, group: Boolean, purpose: BotGearPurpose, allowed: () -> Boolean) {
+        val armour = when (purpose) {
+            BotGearPurpose.MELEE -> MELEE_ARMOUR
+            BotGearPurpose.RANGED -> RANGED_ARMOUR
+            else -> mapOf(Equipment.CHEST to 0, Equipment.LEGS to 0)
+        }
+        for (slot in listOf(Equipment.WEAPON) + armour.keys) {
             if (!allowed()) return
             val options = BotGearSelector.ALL_GEAR.value[slot].filter { item ->
                 item.def.value.meetsAllRequirements(bot) && BotEquipmentPreferences.supports(item, setOf(purpose)) &&
-                    (slot != Equipment.WEAPON || usableWeapon(item.id, target, purpose))
+                    if (slot == Equipment.WEAPON) usableWeapon(item.id, target, purpose) &&
+                        BossReadiness.weaponPower(bot, item.id, purpose) >= BossReadiness.weaponFloor(target, group)
+                    else BossReadiness.armourDefence(listOf(item.id)) >= armour.getValue(slot)
             }.map { it.id }.distinct()
             buyOne(options, allowed)
         }
@@ -171,7 +187,9 @@ internal class BossTripSupplies(private val bot: Bot) {
         }.mapTo(hashSetOf()) { it.id }
         val ammo = AmmoDefinition.ALL.values.asSequence().filter { definition -> definition.weapons.any { it in weapons } }
             .flatMap { it.ammo.asSequence() }.filter {
-                EquipmentDefinition.ALL.get(it).map { def -> def.meetsAllRequirements(bot) }.orElse(false)
+                EquipmentDefinition.ALL.get(it).map { def -> def.meetsAllRequirements(bot) }.orElse(false) &&
+                    weapons.any { weapon -> BossReadiness.weaponPower(bot, weapon, purpose, it) >=
+                        BossReadiness.weaponFloor(target, group) }
             }.distinct().toList()
         if (ammo.any { bot.totalItemAmount(it) >= 100 }) return
         val quote = ammo.flatMap { id -> quotes(id, 100 - bot.totalItemAmount(id)) }

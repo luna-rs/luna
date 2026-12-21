@@ -24,7 +24,7 @@ internal object KalphiteQueenTrip {
     /**
      * The least level in Attack, Strength, Defence and Hitpoints.
      */
-    fun combatFloor(group: Boolean): Int = if (group) 70 else 85
+    fun combatFloor(group: Boolean): Int = if (group) 80 else 85
 
     /**
      * The least Prayer level.
@@ -34,7 +34,7 @@ internal object KalphiteQueenTrip {
     /**
      * Uses unboosted levels so a temporary potion cannot qualify an underlevelled bot.
      */
-    fun levelsReady(bot: Bot, group: Boolean = false): Boolean = bot.combatLevel >= (if (group) 90 else 110) &&
+    fun levelsReady(bot: Bot, group: Boolean = false): Boolean = bot.combatLevel >= (if (group) 95 else 110) &&
         minOf(bot.attack.staticLevel, bot.strength.staticLevel, bot.defence.staticLevel,
             bot.hitpoints.staticLevel) >= combatFloor(group) && bot.prayer.staticLevel >= prayerFloor(group)
 

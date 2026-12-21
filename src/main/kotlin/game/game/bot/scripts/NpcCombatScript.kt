@@ -258,7 +258,7 @@ open class NpcCombatScript(bot: Bot,
      * Keeps only an already engaged target when personal experience and carried healing support its remaining fight.
      */
     private fun supportedBossFight(boss: BossTarget): Boolean {
-        if (!groupBoss || BossReadiness.levelsReady(bot, boss, false, purpose)) return true
+        if (!groupBoss || BossReadiness.readyAlone(bot, boss, purpose, loadout)) return true
         if (companyObservedTick != bot.world.currentTick) {
             companyObservedTick = bot.world.currentTick
             companyAvailable = BossAttendance.enough(bot, boss)
@@ -1195,7 +1195,8 @@ open class NpcCombatScript(bot: Bot,
                 (slayerTask == SlayerTaskType.ZYGOMITE && it.id in Zygomites.FORMS ||
                 slayerTask == SlayerTaskType.WALL_BEAST && it.id == WallBeasts.DORMANT || it.combat.isAttackable)
                     && bot.combat.checkMultiCombat(it)
-                     && (slayerCamp?.projectileOnly == true || it.id == WallBeasts.DORMANT ||
+                     // Bridged ground, such as the south of the Mole's lair, can be walked on but is flagged as blocked.
+                     && (bossTarget != null || slayerCamp?.projectileOnly == true || it.id == WallBeasts.DORMANT ||
                          !ctx.cache.mapIndexTable.getTile(it.position).isBlocked)
         }
 
@@ -1739,7 +1740,7 @@ open class NpcCombatScript(bot: Bot,
             var token = previousOuting?.takeIf { BossOutings.member(bot) === it }
             if (token == null) {
                 if (previousOuting != null && !bossCompanyEstablished && bossArrivalUntil == 0L) return false
-                if (groupBoss && !BossReadiness.levelsReady(bot, boss, false, purpose) &&
+                if (groupBoss && !BossReadiness.readyAlone(bot, boss, purpose, loadout) &&
                     !BossAttendance.enough(bot, boss)) {
                     if (!bossCompanyEstablished) return false
                     val meetingBank = previousOuting?.session?.bank ?: BossRecruitment.meetingBank(bot, boss)
@@ -2376,7 +2377,7 @@ open class NpcCombatScript(bot: Bot,
             }
         }
         val boss = bossTarget
-        if (boss != null && groupBoss && !forceBanking && !BossReadiness.levelsReady(bot, boss, false, purpose) &&
+        if (boss != null && groupBoss && !forceBanking && !BossReadiness.readyAlone(bot, boss, purpose, loadout) &&
             outingMembership?.let { BossOutings.member(bot) === it } != true &&
             (leavingUnsupportedBoss || !supportedBossFight(boss))) {
             bot.combat.target = null
@@ -2490,7 +2491,7 @@ open class NpcCombatScript(bot: Bot,
         }
         val boss = bossTarget
         if (leavingUnsupportedBoss || boss != null && groupBoss &&
-            (forceBanking || !BossReadiness.levelsReady(bot, boss, false, purpose) && !supportedBossFight(boss))) {
+            (forceBanking || !BossReadiness.readyAlone(bot, boss, purpose, loadout) && !supportedBossFight(boss))) {
             bot.combat.target = null
             bot.combat.autoRetaliateTarget = null
             return false

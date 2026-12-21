@@ -112,7 +112,10 @@ internal object BotCombatGearScore {
             }
     }
 
-    private fun rangedStrength(bot: Bot, weapon: Int, ammo: Int?): Int? {
+    /**
+     * The ranged strength of a weapon with its ammunition, or with the best that this account may use if none is given.
+     */
+    fun rangedStrength(bot: Bot, weapon: Int, ammo: Int?): Int? {
         AmmoDefinition.NO_AMMO_WEAPONS[weapon]?.let { return it.strength }
         if (ammo != null) return AmmoDefinition.AMMO_REQUIRING_WEAPONS[ammo]
             ?.takeIf { weapon in it.weapons }?.strength

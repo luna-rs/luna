@@ -60,6 +60,9 @@ class BossOutingsTest {
         return bot
     }
 
+    private fun fill(session: BossOutings.Session): List<BossOutings.Member> =
+        List(session.openSlots) { BossOutings.join(bot("companion $it"), session)!! }
+
     @Test
     fun aNewPartyIsListedAsRecruitingUntilItsLeaseEnds() {
         val host = bot("host")
@@ -82,7 +85,7 @@ class BossOutingsTest {
         assertNotNull(member)
         assertSame(session, member!!.session)
         assertEquals(now + BossOutings.JOIN_GRACE_MILLIS, session.deadline)
-        // The host wants two companions, so the party still recruits.
+        // The Mole takes three companions, so the party still recruits.
         assertEquals(listOf(session), BossOutings.recruiting())
     }
 
@@ -105,7 +108,7 @@ class BossOutingsTest {
     fun aFullPartyTakesNoMoreRecruitsAndIsNotListed() {
         val host = bot("host", confidence = 0.9)
         val session = BossOutings.joinOrCreate(host, BossTarget.KBD, SubZone.EDGEVILLE_MAIN)!!.session
-        assertNotNull(BossOutings.join(bot("companion", confidence = 0.9), session))
+        fill(session)
         assertTrue(BossOutings.recruiting().isEmpty())
         // Still gathering at the bank, so no second party for the same boss should start.
         assertEquals(listOf(session), BossOutings.recruiting(withRoom = false))
@@ -130,11 +133,10 @@ class BossOutingsTest {
     fun aRecruitThatGivesUpFreesItsPlace() {
         val host = bot("host", confidence = 0.9)
         val session = BossOutings.joinOrCreate(host, BossTarget.MOLE, bank)!!.session
-        val recruit = bot("recruit")
-        val member = BossOutings.join(recruit, session)!!
+        val members = fill(session)
         assertTrue(BossOutings.recruiting().isEmpty())
 
-        BossOutings.cancel(member)
+        BossOutings.cancel(members.first())
         assertEquals(listOf(session), BossOutings.recruiting())
         assertNotNull(BossOutings.join(bot("replacement"), session))
     }
@@ -163,22 +165,45 @@ class BossOutingsTest {
     }
 
     @Test
-    fun aCautiousRecruitMakesThePartyWaitForMore() {
-        val host = bot("host", confidence = 0.9)
+    fun thePartySizeBelongsToTheBossAndNotToTheConfidenceOfItsMembers() {
+        for (target in BossTarget.entries) {
+            val session = BossOutings.joinOrCreate(bot("host $target", confidence = 0.9), target, bank)!!.session
+            assertEquals(target.companions, session.requiredCompanions)
+            assertEquals(target.companions, session.openSlots)
+        }
+    }
+
+    @Test
+    fun aCompletePartyWaitsForPlayersAfterItsHostCalledThem() {
+        val host = bot("host")
         val session = BossOutings.joinOrCreate(host, BossTarget.MOLE, bank)!!.session
-        assertNotNull(BossOutings.join(bot("cautious", confidence = 0.1), session))
-        assertEquals(3, session.requiredCompanions)
-        assertEquals(listOf(session), BossOutings.recruiting())
+        BossOutings.holdForPlayers(session)
+        val members = fill(session) + BossOutings.member(host)!!
+        members.forEach { BossOutings.markPrepared(it.bot) }
+        assertEquals(BossOutings.Phase.RECRUITING, session.phase)
+
+        now += BossOutings.CALL_HOLD_MILLIS
+        // A repeated yell does not hold the party again.
+        BossOutings.holdForPlayers(session)
+        BossOutings.markPrepared(host)
+        assertEquals(BossOutings.Phase.TRAVELLING, session.phase)
+    }
+
+    @Test
+    fun aFightOutlastsTheLossOfOneMember() {
+        for (target in BossTarget.entries) for (confidence in listOf(0.0, 0.5, 1.0)) {
+            val wanted = BossReadiness.fightCompanions(bot("member", confidence), target)
+            assertTrue(wanted in 1 until target.companions) { "$target at $confidence wants $wanted" }
+        }
     }
 
     @Test
     fun aPartyThatSetsOffIsNoLongerRecruiting() {
         val host = bot("host", confidence = 0.9)
         val session = BossOutings.joinOrCreate(host, BossTarget.MOLE, bank)!!.session
-        val companion = bot("companion", confidence = 0.9)
-        BossOutings.join(companion, session)
+        val members = fill(session)
         BossOutings.markPrepared(host)
-        BossOutings.markPrepared(companion)
+        members.forEach { BossOutings.markPrepared(it.bot) }
         assertEquals(BossOutings.Phase.TRAVELLING, session.phase)
         assertTrue(BossOutings.recruiting().isEmpty())
         assertFalse(BossOutings.canJoin(bot("late"), session))

@@ -40,7 +40,7 @@ object BossRecruitment : BotChatHandler {
 
     /**
      * Builds an outing to [target] that this bot can start now, either fully supplied or able to buy what it lacks.
-     * A bot whose levels allow a solo trip goes alone unless [forceGroup] asks it to host a party.
+     * A bot whose levels and gear allow a solo trip goes alone unless [forceGroup] asks it to host a party.
      */
     internal fun hostScript(bot: Bot, target: BossTarget, duration: Duration,
                             forceGroup: Boolean = false): NpcCombatScript? {
@@ -52,7 +52,7 @@ object BossRecruitment : BotChatHandler {
         val purpose = styles.firstOrNull {
             BossReadiness.levelsReady(bot, target, true, it) && BossReadiness.loadout(bot, target, true, it) != null
         } ?: disciplines.firstOrNull { BossReadiness.levelsReady(bot, target, true, it) } ?: return null
-        val group = forceGroup || !BossReadiness.levelsReady(bot, target, false, purpose)
+        val group = forceGroup || BossReadiness.loadout(bot, target, false, purpose) == null
         return script(bot, target, purpose, duration, group)
     }
 

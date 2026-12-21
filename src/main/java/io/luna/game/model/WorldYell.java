@@ -5,6 +5,7 @@ import com.google.common.cache.CacheBuilder;
 import engine.player.punishment.PunishmentHandler;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode;
+import io.luna.game.model.mob.bot.Bot;
 import io.luna.util.StringUtils;
 import io.luna.util.logging.LoggingSettings.FileOutputType;
 
@@ -90,6 +91,15 @@ public final class WorldYell {
         if (!publish(player, player.getUsername(), player.getUsernameHash(), text, false)) {
             player.sendMessage("Wait a few seconds before yelling again.");
         }
+    }
+
+    /**
+     * Submits a message that a bot wants every player to see. Bots get no feedback in their chatbox.
+     *
+     * @return {@code false} if the text is not valid or the bot yelled a few seconds ago.
+     */
+    public boolean sendFromBot(Bot bot, String text) {
+        return isValid(text) && publish(bot, bot.getUsername(), bot.getUsernameHash(), text, false);
     }
 
     /**

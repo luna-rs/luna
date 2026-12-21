@@ -6,5 +6,11 @@
     "Getting a group for {boss}, {needed} spots left",
     "Who wants to come to {boss}? Need {needed} more",
     "Looking for {needed} more for {boss}, follow us when we leave!"
+  ],
+  "YELL": [
+    "Group going to {boss}, meet at {bank}, all welcome!",
+    "{boss} trip gathering at {bank}, come along!",
+    "Anyone want to fight {boss}? We meet at {bank}",
+    "Leaving for {boss} soon from {bank}, join us"
   ]
 }

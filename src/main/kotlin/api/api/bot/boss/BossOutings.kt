@@ -18,6 +18,7 @@ object BossOutings {
     const val MAX_RECRUITMENT_MILLIS = 20 * 60_000L
     const val ARRIVAL_GRACE_MILLIS = 3 * 60_000L
     const val STRAGGLER_MILLIS = 60_000L
+    const val CALL_HOLD_MILLIS = 2 * 60_000L
     const val TRAVEL_MILLIS = 10 * 60_000L
     const val FORMATION_DISTANCE = 12
     const val MEETING_DISTANCE = 8
@@ -63,6 +64,7 @@ object BossOutings {
         internal var hostArrived = false
         internal var departureSize = 0
         internal var arrivals = 0
+        internal var holdUntil = 0L
         internal var separatedAt: Long? = null
         var travelDeadline: Long? = null
             internal set
@@ -71,10 +73,9 @@ object BossOutings {
         val members: List<Member> get() = roster.toList()
 
         /**
-         * The roster must cover each member's fight quorum, including the most cautious recruit.
+         * How many members the party needs beside its host before it sets off.
          */
-        val requiredCompanions: Int get() = roster.maxOfOrNull { BossReadiness.requiredCompanions(it.bot) }
-            ?: BossReadiness.requiredCompanions(host)
+        val requiredCompanions: Int get() = target.companions
 
         internal val openSlots: Int get() = (requiredCompanions + 1 - roster.size).coerceAtLeast(0)
 
@@ -161,6 +162,16 @@ object BossOutings {
         membership.prepared = true
         refresh(membership.session)
         return memberships[bot] === membership
+    }
+
+    /**
+     * Keeps a party at its bank for [CALL_HOLD_MILLIS] after its host first called players from across the world, even
+     * when it is complete, so that they can get there. The hold always ends before the lease does.
+     */
+    internal fun holdForPlayers(session: Session) {
+        if (session.holdUntil != 0L) return
+        extend(session, ARRIVAL_GRACE_MILLIS)
+        session.holdUntil = minOf(clock() + CALL_HOLD_MILLIS, session.deadline - STRAGGLER_MILLIS)
     }
 
     /**
@@ -251,7 +262,7 @@ object BossOutings {
         session.roster.toList().filter { !active(it.bot) }.forEach(::remove)
         if (session.roster.isEmpty()) { close(session); return }
         if (session.phase == Phase.RECRUITING) {
-            if (session.openSlots > 0 || session.roster.any {
+            if (session.openSlots > 0 || now < session.holdUntil || session.roster.any {
                     !it.prepared || !session.bank.area.contains(it.bot.position) ||
                         !it.bot.isWithinDistance(session.host, MEETING_DISTANCE)
                 }) return

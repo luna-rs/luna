@@ -3,7 +3,7 @@ package engine.bot.dashboard
 import api.bot.boss.BossReadiness
 import api.bot.boss.BossTarget
 import com.google.common.collect.ImmutableList
-import game.bot.scripts.KalphiteQueenTrip
+import engine.bot.gear.BotGearPurpose
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType
 import java.time.Instant
@@ -110,13 +110,14 @@ internal fun levelFloors(target: BossTarget, group: Boolean): List<LevelFloor>? 
     floors += if (target in BossReadiness.MELEE_ONLY) {
         LevelFloor("Attack and Strength", offence, melee)
     } else {
+        // Magic takes some levels more than the other styles, so it counts for that much less.
+        val magicExtra = BossReadiness.offenceFloor(target, group, BotGearPurpose.MAGIC) -
+            BossReadiness.offenceFloor(target, group)
         LevelFloor("Best attack style", offence) {
-            maxOf(melee(it), it.levels[Skill.RANGED], it.levels[Skill.MAGIC])
+            maxOf(melee(it), it.levels[Skill.RANGED], it.levels[Skill.MAGIC] - magicExtra)
         }
     }
-    if (target == BossTarget.KALPHITE_QUEEN) {
-        floors += LevelFloor("Defence", KalphiteQueenTrip.combatFloor(group)) { it.levels[Skill.DEFENCE] }
-        floors += LevelFloor("Prayer", KalphiteQueenTrip.prayerFloor(group)) { it.levels[Skill.PRAYER] }
-    }
+    floors += LevelFloor("Defence", BossReadiness.defenceFloor(target, group)) { it.levels[Skill.DEFENCE] }
+    floors += LevelFloor("Prayer", BossReadiness.prayerFloor(target, group)) { it.levels[Skill.PRAYER] }
     return floors
 }

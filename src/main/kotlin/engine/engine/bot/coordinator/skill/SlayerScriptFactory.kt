@@ -4,6 +4,8 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.CombatLoadout
 import api.bot.action.BotSupplySources
 import api.bot.action.trading.BotCashBudget
+import api.bot.boss.BossReadiness
+import api.bot.boss.BossTarget
 import api.bot.script.BotScript
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.findsDangerous
@@ -280,6 +282,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
      * preference for high tiers: a strong bot must still be able to finish an assigned chicken task.
      * Specialist readiness uses the selected owned loadout, rather than rejecting all dragon assignments or
      * dispatching an unusable ranged/Magic Queen trip. Missing equipment preserves the existing assignment.
+     * A boss that shares its kind with the task counts only for a bot that may fight it alone.
      * Matching entries in a shared subzone contribute all of their assignment names instead of replacing one another.
      */
     private fun camps(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose,
@@ -289,7 +292,9 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         val hasDragonShield = hasDragonShield(bot, loadout)
         val queenReady = purpose == BotGearPurpose.MELEE && KalphiteQueenTrip.ready(bot, loadout)
         return ordinaryCamps(task).filter { (camp, _) ->
-            camp.minimum <= readiness && CombatCoordinator.canUseCamp(camp.zone, purpose, hasDragonShield, queenReady) &&
+            val boss = BossTarget.entries.firstOrNull { it.zone == camp.zone }
+            (boss == null || BossReadiness.ready(bot, boss, false, purpose)) &&
+                camp.minimum <= readiness && CombatCoordinator.canUseCamp(camp.zone, purpose, hasDragonShield, queenReady) &&
                 camp.zone.entryBlocker(bot) == null && NpcCombatScript.campSuppliesOwned(bot, camp.zone)
         }.groupBy({ it.first.zone }, { it.second }).mapValues { (_, names) -> names.flatten().toSet() }
     }
