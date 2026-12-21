@@ -36,22 +36,22 @@ inside it.
 ## The home page
 
 The first page shows every online bot and follows them live: what everybody is doing, where they are, what just
-happened, and a card for each bot. Nothing on it changes the game.
+happened, and a table of all of them. Nothing on it changes the game.
 
 * The **bar** at the top is split by how many bots are in each activity. An activity's color and shape are the same
   everywhere on the dashboard. The legend below the bar also lists the activities that no bot is doing, with a 0. Click
   either to see only that activity, and again to see all.
 * Search for parts of a username, activity, script, zone or subzone. Every word has to match. Zones and scripts have a
   dropdown each, with counts.
-* The filters apply to everything on the page, also on the [table](#the-table) and the [map](#the-map), and stay when
-  you switch between them. The bar and the dropdowns count what the search and the other filters let through, and bots
-  without a value count as `No activity`, `No zone` or `No script`.
-* The **cards** are grouped by activity or by zone, with the largest group first. The order of the groups stays while
-  the pointer or the keyboard is in the cards. A bot that does something else slides to its new group, unless the system
-  asks for reduced motion or more than 20 move at once.
-* Click a card to open the bot at `#/bot/<username>`, or its arrow with the middle mouse button for a new tab.
-* Point at a card to see the bot's marker on the map, if it is on the part and plane that the map shows, and at a marker
-  to see its card. The mouse wheel scrolls the page here. Zoom the map with its buttons or the keyboard.
+* The filters apply to everything on the page, also on the large [map](#the-map), and stay when you switch to it. The
+  bar and the dropdowns count what the search and the other filters let through, and bots without a value count as
+  `No activity`, `No zone` or `No script`.
+* The **table** below the map has a row for each bot. Click a column's title to sort by it, and again to turn the order
+  around. Bots without a value come last. The filters and the titles stay in view while the page scrolls. In a window
+  that is too narrow for all columns, the table scrolls by itself below its titles, and the filters scroll away.
+* Click a row to open the bot at `#/bot/<username>`, or its arrow with the middle mouse button for a new tab.
+* Point at a row to see the bot's marker on the map, if it is on the part and plane that the map shows, and at a marker
+  to see its row. The mouse wheel scrolls the page here. Zoom the map with its buttons or the keyboard.
 * The time of the last update is in the top right corner, with a warning once it is more than 5 seconds old. A lost
   connection comes back by itself.
 
@@ -67,11 +67,6 @@ skill are one entry.
 
 The feed shows the newest 100 entries, and the buttons above it narrow it down to one kind. The filters of the page look
 at what the bot was doing, and where, when it happened.
-
-### The table
-
-`#/table`, or `Table` above the cards, lists the bots in rows. Click a column's title to sort by it, and again to turn
-the order around. Bots without a value come last.
 
 ### The map
 

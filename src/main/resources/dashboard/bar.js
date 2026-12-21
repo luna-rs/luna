@@ -114,6 +114,6 @@ class Entry {
 /**
  * Writes the name of an activity, also for the bots that have none.
  */
-export function activityText(name) {
+function activityText(name) {
   return name === NONE ? 'No activity' : label(name);
 }

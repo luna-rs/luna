@@ -216,11 +216,16 @@ header nav a[aria-current] {
   padding: 0 1.25rem 1.25rem;
 }
 
-/* The home page scrolls as a whole, so that the cards can fill the window. Nothing may scroll along with a card that moves. */
+/*
+ * The home page scrolls as a whole, so that the table can fill the window. Rows trade places all the time, so the browser
+ * must not scroll along with one of them. The padding keeps a row that gets the keyboard focus out from under the titles.
+ */
 #fleet[data-view='home'] {
   overflow-y: auto;
   overflow-anchor: none;
-  grid-template: auto auto clamp(20rem, 60dvh, 54rem) auto / minmax(0, 1fr) 25rem;
+  scroll-padding-top: calc(var(--toolbar, 0px) + 2.75rem);
+  grid-template: auto auto clamp(20rem, 48dvh, 54rem) auto / minmax(0, 1fr) 25rem;
+  align-content: start;
 }
 
 #fleet > :is(.toolbar, #activities, #list) {
@@ -498,13 +503,6 @@ header nav a[aria-current] {
   text-decoration: underline;
 }
 
-#list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-height: 0;
-}
-
 #fleet[data-view='bosses'] {
   overflow-y: auto;
   grid-template: auto auto / minmax(0, 1fr);
@@ -540,130 +538,7 @@ header nav a[aria-current] {
   margin-top: 0.75rem;
 }
 
-#list .tools {
-  justify-content: flex-end;
-}
-
-#grouping {
-  margin-right: auto;
-}
-
-.group + .group {
-  margin-top: 1rem;
-}
-
-.group h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-bottom: 0.4rem;
-  font-size: 0.875rem;
-  font-weight: 650;
-}
-
-.group .number {
-  color: var(--soft-ink);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-
-.group ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: 0.5rem;
-  min-height: 1rem;
-  padding: 0;
-  list-style: none;
-}
-
-.card {
-  min-width: 0;
-  padding: 0.45rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--surface);
-  font-size: 0.75rem;
-  line-height: 1.4;
-  cursor: pointer;
-  scroll-margin-top: 5rem;
-}
-
-.card:hover,
-.card:focus-within {
-  border-color: #5b6681;
-  background: var(--raised);
-}
-
-/* The card of the marker under the pointer. */
-.card.pointed {
-  border-color: #ffffff;
-  outline: 2px solid #ffffff;
-  outline-offset: -1px;
-  background: var(--raised);
-}
-
-.card.sliding {
-  position: relative;
-  z-index: 1;
-}
-
-.card p {
-  overflow: hidden;
-  min-height: 1.05rem;
-  color: var(--soft-ink);
-  font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card .title {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0 -0.35rem 0 0;
-  color: var(--ink);
-  font-size: 0.8125rem;
-}
-
-.card .name {
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-
-.card .badge {
-  font-size: 0.625rem;
-}
-
-.card .script {
-  font-size: 0.6875rem;
-}
-
-.card a {
-  flex: none;
-  margin-left: auto;
-  padding: 0 0.35rem;
-  color: var(--soft-ink);
-  text-decoration: none;
-}
-
-.card a::after {
-  content: '\203A';
-}
-
-.card:hover a {
-  color: var(--link);
-}
-
-/*
- * Rows trade places all the time, so the browser must not scroll along with one of them. The padding keeps a row that
- * gets the keyboard focus out from under the header.
- */
 #bots {
-  flex: 1;
-  overflow: auto;
-  overflow-anchor: none;
-  scroll-padding-top: 2.75rem;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--surface);
@@ -693,7 +568,7 @@ header nav a[aria-current] {
 :where(#bots) thead th {
   position: sticky;
   z-index: 1;
-  top: 0;
+  top: var(--toolbar, 0);
   padding: 0;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
@@ -735,6 +610,13 @@ thead [aria-sort='descending'] button::after {
 }
 
 :where(#bots) tbody tr:hover {
+  background: var(--raised);
+}
+
+/* The row of the marker under the pointer. */
+#bots tr.pointed {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
   background: var(--raised);
 }
 
@@ -809,20 +691,19 @@ tbody tr:hover a {
   background: var(--surface);
 }
 
-.choices :is(button, a) {
+.choices button {
   padding: 0.28rem 0.7rem;
   border: 0;
   border-radius: 0.45rem;
   background: none;
   color: inherit;
-  text-decoration: none;
 }
 
-.choices :is(button, a):hover {
+.choices button:hover {
   background: var(--raised);
 }
 
-.choices :is([aria-pressed='true'], [aria-current]) {
+.choices [aria-pressed='true'] {
   background: var(--chosen);
   font-weight: 600;
 }
@@ -1511,6 +1392,24 @@ progress::-moz-progress-bar {
   }
 }
 
+/* The table is too wide for these windows, so it scrolls in a frame of its own, which needs the room of the toolbar. */
+@media (max-width: 68rem) {
+  #fleet > .toolbar {
+    position: static;
+  }
+
+  #bots {
+    overflow: auto;
+    overflow-anchor: none;
+    max-height: 85dvh;
+    scroll-padding-top: 2.75rem;
+  }
+
+  :where(#bots) thead th {
+    top: 0;
+  }
+}
+
 @media (max-width: 60rem) {
   #bot-panels {
     grid-template-columns: minmax(0, 1fr);
@@ -1528,10 +1427,6 @@ progress::-moz-progress-bar {
   #fleet[data-view='bosses'] {
     overflow: visible;
     grid-template: none / minmax(0, 1fr);
-  }
-
-  #fleet > .toolbar {
-    position: static;
   }
 
   #feed {
@@ -1552,10 +1447,6 @@ progress::-moz-progress-bar {
   .filters,
   .filters select {
     width: 100%;
-  }
-
-  #bots {
-    max-height: 85dvh;
   }
 }
 

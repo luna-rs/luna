@@ -15,8 +15,6 @@ const signOutMessage = document.getElementById('sign-out-message');
 const toFleet = document.getElementById('to-fleet');
 const toMap = document.getElementById('to-map');
 const toBosses = document.getElementById('to-bosses');
-const toCards = document.getElementById('to-cards');
-const toTable = document.getElementById('to-table');
 
 const fleetPage = new FleetPage(endSession);
 const botPage = new BotPage(endSession);
@@ -54,16 +52,15 @@ function hideAllBut(shown) {
 }
 
 /**
- * Shows the page in the address: `#/bot/<username>` is one bot, `#/map` is the fleet on a large map, `#/table` is its
- * table, `#/bosses` is how often bots killed each boss, and anything else is the home page.
+ * Shows the page in the address: `#/bot/<username>` is one bot, `#/map` is the fleet on a large map, `#/bosses` is how
+ * often bots killed each boss, and anything else is the home page.
  */
 function showPage() {
   if (signedInView.hidden) {
     return;
   }
   const bot = botIn(location.hash);
-  const view = bot !== undefined ? undefined
-      : {'#/map': 'map', '#/table': 'table', '#/bosses': 'bosses'}[location.hash] ?? 'home';
+  const view = bot !== undefined ? undefined : {'#/map': 'map', '#/bosses': 'bosses'}[location.hash] ?? 'home';
   if (bot !== undefined) {
     hideAllBut(botPage);
     botPage.show(bot);
@@ -71,11 +68,9 @@ function showPage() {
     hideAllBut(fleetPage);
     fleetPage.show(view);
   }
-  toFleet.ariaCurrent = view === 'home' || view === 'table' ? 'page' : null;
+  toFleet.ariaCurrent = view === 'home' ? 'page' : null;
   toMap.ariaCurrent = view === 'map' ? 'page' : null;
   toBosses.ariaCurrent = view === 'bosses' ? 'page' : null;
-  toCards.ariaCurrent = view === 'home' ? 'true' : null;
-  toTable.ariaCurrent = view === 'table' ? 'true' : null;
 }
 
 function botIn(hash) {

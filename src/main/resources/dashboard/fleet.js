@@ -1,8 +1,6 @@
 import {atlas, bandOf} from './atlas.js';
 import {ActivityBar} from './bar.js';
 import {BossBoard} from './bosses.js';
-import {BotCards} from './cards.js';
-import {Choices} from './choices.js';
 import {keepPlace, label, setText} from './dom.js';
 import {Facet, FacetSelect} from './facet.js';
 import {Feed} from './feed.js';
@@ -13,28 +11,30 @@ import {LiveStream} from './stream.js';
 import {BotTable} from './table.js';
 
 const page = document.getElementById('fleet');
-const cards = document.getElementById('cards');
-const table = document.getElementById('bots');
+const toolbar = page.querySelector('.toolbar');
+const table = document.querySelector('#bots table');
 const search = document.getElementById('search');
 const clearFilters = document.getElementById('clear-filters');
 const summary = document.getElementById('summary');
 const noBots = document.getElementById('no-bots');
 
 /**
- * The ways to look at the fleet: the parts of the page that each shows, and the element that scrolls.
+ * The elements that scroll. The table only does so by itself in a narrow window.
  */
-const VIEWS = {
-  home: {parts: ['filters', 'activities', 'map', 'feed', 'list', 'cards', 'grouping'], scroller: page},
-  table: {parts: ['filters', 'activities', 'list', 'bots'], scroller: table},
-  map: {parts: ['filters', 'activities', 'map'], scroller: page},
-  bosses: {parts: ['bosses'], scroller: page},
-};
-
-const GROUPINGS = [{name: 'activity', title: 'By activity'}, {name: 'zone', title: 'By zone'}];
+const SCROLLERS = [page, document.getElementById('bots')];
 
 /**
- * The page with every online bot, as cards with a map and a feed, as a table, or as a large map, and with the bosses that
- * bots killed. One stream feeds all of them, and one set of filters all but the bosses. It is live while it is shown.
+ * The ways to look at the fleet, and the parts of the page that each shows.
+ */
+const VIEWS = {
+  home: ['filters', 'activities', 'map', 'feed', 'list'],
+  map: ['filters', 'activities', 'map'],
+  bosses: ['bosses'],
+};
+
+/**
+ * The page with every online bot, as a table below a map and a feed or as a large map, and with the bosses that bots
+ * killed. One stream feeds all of them, and one set of filters all but the bosses. It is live while it is shown.
  */
 export class FleetPage {
 
@@ -56,7 +56,7 @@ export class FleetPage {
   #opened = true;
 
   /**
-   * Where each view was scrolled to when somebody left it.
+   * Where the {@link SCROLLERS} were in each view when somebody left it.
    */
   #scrolls = {};
 
@@ -77,19 +77,12 @@ export class FleetPage {
   #scripts = new FacetSelect(this.#script, document.getElementById('script'),
       {all: 'All scripts', none: 'No script', name: String});
 
-  #map = new BotMap(usernames => this.#cards.highlight(usernames));
+  #map = new BotMap(usernames => this.#table.highlight(usernames));
 
-  #cards = new BotCards(cards, username => this.#map.highlight(username));
-
-  #groupings = new Choices(document.getElementById('grouping'), GROUPINGS, grouping => {
-    this.#cards.grouping = grouping;
-    this.#render();
-  });
+  #table = new BotTable(table, () => this.#render(), username => this.#map.highlight(username));
 
   #feed = new Feed(document.getElementById('feed-entries'), document.getElementById('feed-kinds'),
       () => this.#render());
-
-  #table = new BotTable(table.querySelector('table'), () => this.#render());
 
   #bosses = new BossBoard(document.getElementById('boss-list'), document.getElementById('no-bosses'));
 
@@ -109,6 +102,8 @@ export class FleetPage {
       this.#facets.forEach(facet => facet.clear());
       this.#render();
     });
+    // The titles of the table stay right below the toolbar, which grows when its parts take another line.
+    new ResizeObserver(() => page.style.setProperty('--toolbar', `${toolbar.offsetHeight}px`)).observe(toolbar);
   }
 
   /**
@@ -126,13 +121,13 @@ export class FleetPage {
     }
     this.#view = view;
     page.dataset.view = view;
-    for (const part of new Set(Object.values(VIEWS).flatMap(({parts}) => parts))) {
-      document.getElementById(part).hidden = !VIEWS[view].parts.includes(part);
+    for (const part of new Set(Object.values(VIEWS).flat())) {
+      document.getElementById(part).hidden = !this.#shows(part);
     }
     page.hidden = false;
     this.#map.wheel = view === 'map';
     this.#render();
-    VIEWS[view].scroller.scrollTo(this.#scrolls[view] ?? {left: 0, top: 0});
+    SCROLLERS.forEach((scroller, index) => scroller.scrollTo(this.#scrolls[view]?.[index] ?? {left: 0, top: 0}));
     if (opening) {
       this.#opened = true;
       this.#status.start();
@@ -152,13 +147,12 @@ export class FleetPage {
   }
 
   #leave() {
-    const {scrollLeft: left, scrollTop: top} = VIEWS[this.#view].scroller;
-    this.#scrolls[this.#view] = {left, top};
+    this.#scrolls[this.#view] = SCROLLERS.map(({scrollLeft: left, scrollTop: top}) => ({left, top}));
     this.#map.leave();
   }
 
   #shows(part) {
-    return VIEWS[this.#view].parts.includes(part);
+    return VIEWS[this.#view].includes(part);
   }
 
   #update(fleet) {
@@ -220,12 +214,7 @@ export class FleetPage {
         }
       }
     }
-    if (this.#shows('cards')) {
-      // They come first, because they measure where cards are before anything moves.
-      this.#cards.show(shown, this.#online, live);
-      this.#groupings.show(this.#cards.grouping);
-    }
-    if (this.#shows('bots')) {
+    if (this.#shows('list')) {
       this.#table.show(shown, this.#online);
     }
     if (this.#shows('map')) {

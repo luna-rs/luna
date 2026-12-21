@@ -63,7 +63,7 @@ final class LunaSettingsLoaderTest {
         assertEquals(43594, result.settings().game().port());
         assertEquals("127.0.0.1", result.settings().game().bindAddress());
         assertEquals("127.0.0.1", result.settings().game().webSocket().bindAddress());
-        assertEquals(8.0, result.settings().bots().experienceMultiplier());
+        assertEquals(13.0, result.settings().bots().experienceMultiplier());
         assertTrue(result.applied().isEmpty());
     }
 

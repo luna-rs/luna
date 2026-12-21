@@ -122,7 +122,7 @@ joined by underscores.
 | Setting | Environment variable | Default | What it does |
 | --- | --- | --- | --- |
 | `bots.base_online_count` | `LUNA_BOTS_BASE_ONLINE_COUNT` | `500` | How many bots the world aims to keep online. Use `0` for none |
-| `bots.experience_multiplier` | `LUNA_BOTS_EXPERIENCE_MULTIPLIER` | `8.0` | Experience rate for bots. `1.0` is the normal rate |
+| `bots.experience_multiplier` | `LUNA_BOTS_EXPERIENCE_MULTIPLIER` | `13.0` | Experience rate for bots. `1.0` is the normal rate |
 | `game.experience_multiplier` | `LUNA_GAME_EXPERIENCE_MULTIPLIER` | `5.0` | Experience rate for players |
 | `game.port` | `LUNA_GAME_PORT` | `43594` | The port the client connects to |
 | `game.bind_address` | `LUNA_GAME_BIND_ADDRESS` | `127.0.0.1` | Who can reach the server. `0.0.0.0` accepts other machines |

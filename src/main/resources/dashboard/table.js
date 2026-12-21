@@ -36,6 +36,20 @@ export class BotTable {
 
   #rows = new Map();
 
+  /**
+   * The username of the bot in each row element.
+   */
+  #usernames = new WeakMap();
+
+  #highlighted = new Set();
+
+  /**
+   * The row under the `pointer` and the one with the keyboard `focus`, while there are any.
+   */
+  #current = {};
+
+  #pointed;
+
   #body;
 
   #headers;
@@ -47,8 +61,9 @@ export class BotTable {
   /**
    * @param table The table element, with an empty head and body.
    * @param sorted Called after somebody chooses another order.
+   * @param pointed Called with the username in the row under the pointer or with the keyboard focus, or undefined.
    */
-  constructor(table, sorted) {
+  constructor(table, sorted, pointed) {
     this.#headers = COLUMNS.map(column => {
       const button = create('button', {type: 'button'}, column.title);
       button.addEventListener('click', () => {
@@ -61,6 +76,11 @@ export class BotTable {
     table.tHead.append(create('tr', {}, ...this.#headers));
     this.#body = table.tBodies[0];
     openOnClick(this.#body, 'tr');
+    this.#pointed = pointed;
+    this.#body.addEventListener('pointerover', event => this.#point('pointer', event.target));
+    this.#body.addEventListener('pointerleave', () => this.#point('pointer'));
+    this.#body.addEventListener('focusin', event => this.#point('focus', event.target));
+    this.#body.addEventListener('focusout', () => this.#point('focus'));
   }
 
   /**
@@ -76,6 +96,7 @@ export class BotTable {
       if (!row) {
         row = new Row();
         this.#rows.set(bot.username, row);
+        this.#usernames.set(row.element, bot.username);
       }
       row.update(bot);
       return row.element;
@@ -85,6 +106,32 @@ export class BotTable {
         this.#rows.delete(username);
       }
     }
+    for (const [by, row] of Object.entries(this.#current)) {
+      // Not every browser reports that a row lost the focus because it was taken out.
+      if (row && !row.isConnected) {
+        this.#point(by);
+      }
+    }
+  }
+
+  /**
+   * Marks the rows of these bots, without scrolling to them.
+   *
+   * @param usernames A set of usernames.
+   */
+  highlight(usernames) {
+    for (const username of this.#highlighted.union(usernames)) {
+      this.#rows.get(username)?.element.classList.toggle('pointed', usernames.has(username));
+    }
+    this.#highlighted = usernames;
+  }
+
+  /**
+   * Notes the row that an element is in, or none, and reports its bot. The pointer counts more than the focus.
+   */
+  #point(by, element) {
+    this.#current[by] = element?.closest('tr');
+    this.#pointed(this.#usernames.get(this.#current.pointer ?? this.#current.focus));
   }
 
   /**
