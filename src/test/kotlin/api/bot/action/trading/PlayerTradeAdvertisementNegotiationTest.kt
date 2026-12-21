@@ -181,6 +181,22 @@ class PlayerTradeAdvertisementNegotiationTest {
             verify(buyer.bot.output, never()).sendPlayerInteraction(TRADE.index, seller)
         }
 
+    @Test fun theReserveLimitedQuoteCompletesWithoutRenegotiating(): Unit = runTradeTest {
+        prepareNativeTrader(target = 100, coins = 56)
+        humanOffer = Item(314, 50)
+        fixture.publish(seller, "selling 100 feathers 1 gp ea")
+        val context = fixture.market.claim(buyer)!!
+        assertEquals(50, context.plan!!.quantity)
+        assertEquals(50L, context.plan!!.cost)
+
+        attempt(context)
+
+        assertTrue(context.completed)
+        assertEquals(6, buyer.bot.inventory.computeAmountForId(995))
+        assertEquals(50, buyer.bot.inventory.computeAmountForId(314))
+        assertEquals(listOf(3420, 3546), acceptedScreens)
+    }
+
     @Test fun limitedCashCompletesANativePurchaseWithoutAddingBarterStock(): Unit = runTradeTest {
         prepareNativeTrader(coins = 10)
         // Keep the required reserve in the bank so the trade still has only ten carried coins.
@@ -555,7 +571,7 @@ class PlayerTradeAdvertisementNegotiationTest {
             val messages = ArgumentCaptor.forClass(GameChatboxMessageWriter::class.java)
             verify(seller, atLeastOnce()).queue(messages.capture())
             val quantities = messages.allValues.map { it.message.toString() }.filter { "wants up to" in it }
-            assertEquals(listOf(700, 27).map {
+            assertEquals(listOf(630, 27).map {
                 "${buyer.bot.username}:@blu@${buyer.bot.username} wants up to $it $name.@bla@:tradeinfo:"
             }, quantities)
             assertEquals(listOf(3420, 3546), acceptedScreens)

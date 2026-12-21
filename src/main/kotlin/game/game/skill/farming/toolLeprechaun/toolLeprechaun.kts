@@ -69,7 +69,8 @@ on(WidgetItemThirdClickEvent::class)
  * Store/remove (x).
  */
 on(WidgetItemFourthClickEvent::class)
-    .filter { widgetId == STORE_BULK_WIDGET || widgetId == REMOVE_BULK_WIDGET }
+    .filter { (widgetId == STORE_BULK_WIDGET || widgetId == REMOVE_BULK_WIDGET) &&
+        ToolLeprechaunInterface::class in plr.overlays && ToolLeprechaunInterface.getTool(widgetId, index) != null }
     .then {
         plr.overlays.open(object : NumberInput() {
             override fun input(player: Player, value: Int) = exchange(this@then, value)

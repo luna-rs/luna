@@ -1,6 +1,7 @@
 package game.npc.spawn.treeGnomeVillage
 
 import api.predef.*
+import game.content.treeGnomeVillage.TreeGnomeVillage as Quest
 import io.luna.game.model.Position
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.dialogue.Expression
@@ -29,11 +30,17 @@ val VILLAGE = Position(2515, 3159)
  * Talks to [elkoy], who offers to lead [plr] through the maze to [destination].
  */
 fun talkToElkoy(plr: Player, elkoy: Int, offer: String, destination: Position, arrival: String) {
-    // TODO Tree Gnome Village: before the quest he only introduces himself and the maze, and during it he talks
-    //  about the stolen orbs of protection. Until the quest exists every player has finished it.
+    val greeting = when (Quest.stage(plr)) {
+        0 -> "Welcome to our maze. I am Elkoy the tree gnome."
+        in Quest.STARTED..Quest.FIRED -> "Our village needs the stolen orb back."
+        Quest.RECOVERED -> "Please take our orb to King Bolren."
+        Quest.RETURNED -> "Khazard's men have pillaged the village and stolen the other orbs!"
+        Quest.DEFEATED -> "You truly are a hero. Thank you for helping us."
+        else -> "Hi there, I hope life is treating you well."
+    }
     plr.newDialogue()
         .player(Expression.HAPPY, "Hello Elkoy.")
-        .npc(elkoy, Expression.HAPPY, "Hi there, I hope life is treating you well. Would you", offer)
+        .npc(elkoy, Expression.HAPPY, greeting, "Would you $offer")
         .options("Yes please.", {
             it.newDialogue()
                 .player(Expression.HAPPY, "Yes please.")

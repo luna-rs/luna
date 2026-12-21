@@ -139,9 +139,15 @@ class SmeltOreBotScript(
         return gear.buildLocator()
     }
 
-    override fun bankWithdraw(): List<Item> = withdraw()
+    override fun bankWithdraw(): List<Item> = oreBatch(bot.inventory.computeRemainingSize())
 
-    override fun withdraw(): List<Item> {
+    override fun withdraw(): List<Item> = oreBatch(bot.inventory.capacity())
+
+    /**
+     * @param slots The whole inventory at startup, before the trip's deposit. At the bank, the slots the deposit left
+     * free beside what the trip kept, such as the jungle cure at Shilo Village's furnace.
+     */
+    private fun oreBatch(slots: Int): List<Item> {
         if (bankRelief && (selectedBar == null || bot.smithing.staticLevel < selectedBar.level ||
                 !BankResourceCoordinator.canProcess(bot, SKILL_SMITHING, selectedBar.oreList) || !reliefOutputFits())) {
             stop()
@@ -158,9 +164,13 @@ class SmeltOreBotScript(
 
             val totalRequired = bar.oreList.sumOf { it.amount }
             val combinations = minOf(
-                bot.inventory.capacity() / totalRequired,
+                slots / totalRequired,
                 bar.oreList.minOf { bot.itemTracker.count(it.id) / it.amount }
             )
+            if (combinations < 1) {
+                stop()
+                return emptyList()
+            }
 
             return bar.oreList.map { ore ->
                 Item(ore.id, combinations * ore.amount)

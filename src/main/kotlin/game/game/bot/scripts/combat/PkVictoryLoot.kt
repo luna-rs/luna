@@ -30,7 +30,8 @@ internal class PkVictoryLoot(private val bot: Bot, private val handler: BotActio
 
         eatCarriedFood(canContinue)
         if (!canContinue()) return
-        val ordered = handler.loot.ordered(items, BotLootActionHandler.Purpose.PLAYER_COMBAT)
+        val ordered = handler.loot.ordered(items.filter { it.rangedAmmoOwner == null },
+            BotLootActionHandler.Purpose.PLAYER_COMBAT)
         val (recovery, remaining) = ordered.partition { it in bot.deathItems }
         for (item in recovery) {
             if (!canContinue()) return

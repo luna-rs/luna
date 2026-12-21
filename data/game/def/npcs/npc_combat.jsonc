@@ -35032,11 +35032,13 @@
   },
   {
     "id": 2881, // Dagannoth Supreme
-    "movement": { "max_range": 12, "attack_range": 8, "retreat_hitpoints": -1 },
+    "movement": { "max_range": 5, "attack_range": 8, "retreat_hitpoints": -1 },
     "respawn_ticks": 150,
     "aggression": {
       "policy": "ALWAYS",
-      "tolerance_minutes": -1
+      "tolerance_minutes": -1,
+      "hunt_range": 5,
+      "line_of_sight": true
     },
     "poisonous": true,
     "poison_severity": 26, // Luna initial-six poison; the amount is not recovered from revision 377 scripts.
@@ -35071,11 +35073,13 @@
   },
   {
     "id": 2882, // Dagannoth Prime
-    "movement": { "max_range": 12, "attack_range": 8, "retreat_hitpoints": -1 },
+    "movement": { "max_range": 5, "attack_range": 8, "retreat_hitpoints": -1 },
     "respawn_ticks": 150,
     "aggression": {
       "policy": "ALWAYS",
-      "tolerance_minutes": -1
+      "tolerance_minutes": -1,
+      "hunt_range": 5,
+      "line_of_sight": true
     },
     "poisonous": false,
     "immune_poison": false,
@@ -35109,11 +35113,13 @@
   },
   {
     "id": 2883, // Dagannoth Rex
-    "movement": { "max_range": 20, "attack_range": 0, "retreat_hitpoints": -1 },
+    "movement": { "max_range": 14, "attack_range": 0, "retreat_hitpoints": -1 },
     "respawn_ticks": 150,
     "aggression": {
       "policy": "ALWAYS",
-      "tolerance_minutes": -1
+      "tolerance_minutes": -1,
+      "hunt_range": 8,
+      "line_of_sight": true
     },
     "poisonous": false,
     "immune_poison": false,
@@ -35321,7 +35327,7 @@
   },
   {
     "id": 2891, // Suspicious water
-    "movement": { "max_range": 0, "attack_range": 10, "retreat_hitpoints": -1 },
+    "movement": { "max_range": 0, "attack_range": 0, "retreat_hitpoints": -1 },
     "respawn_ticks": 10,
     "aggression": null,
     "poisonous": false,
@@ -35352,7 +35358,7 @@
   },
   {
     "id": 2892, // Spinolyp
-    "movement": { "max_range": 0, "attack_range": 10, "retreat_hitpoints": -1 },
+    "movement": { "max_range": 0, "attack_range": 8, "retreat_hitpoints": -1 },
     "respawn_ticks": 10,
     "aggression": null,
     "poisonous": false,
@@ -35386,7 +35392,7 @@
   },
   {
     "id": 2893, // Suspicious water
-    "movement": { "max_range": 0, "attack_range": 10, "retreat_hitpoints": -1 },
+    "movement": { "max_range": 0, "attack_range": 0, "retreat_hitpoints": -1 },
     "respawn_ticks": 10,
     "aggression": null,
     "poisonous": false,
@@ -35417,7 +35423,7 @@
   },
   {
     "id": 2894, // Spinolyp
-    "movement": { "max_range": 0, "attack_range": 10, "retreat_hitpoints": -1 },
+    "movement": { "max_range": 0, "attack_range": 8, "retreat_hitpoints": -1 },
     "respawn_ticks": 10,
     "aggression": null,
     "poisonous": false,
@@ -35451,7 +35457,7 @@
   },
   {
     "id": 2895, // Suspicious water
-    "movement": { "max_range": 0, "attack_range": 10, "retreat_hitpoints": -1 },
+    "movement": { "max_range": 0, "attack_range": 0, "retreat_hitpoints": -1 },
     "respawn_ticks": 10,
     "aggression": null,
     "poisonous": false,
@@ -35482,7 +35488,7 @@
   },
   {
     "id": 2896, // Spinolyp
-    "movement": { "max_range": 0, "attack_range": 10, "retreat_hitpoints": -1 },
+    "movement": { "max_range": 0, "attack_range": 8, "retreat_hitpoints": -1 },
     "respawn_ticks": 10,
     "aggression": null,
     "poisonous": false,

@@ -3,6 +3,7 @@ package game.obj.doors
 import api.predef.*
 import api.predef.ext.*
 import game.content.clockTower.ClockTowerDungeon
+import game.content.priestInPeril.PriestInPeril
 import game.content.templeOfIkov.IkovDungeon
 import game.player.Sound
 import io.luna.game.action.Action
@@ -122,7 +123,7 @@ object QuestDoors {
         2054 to 2055, 2526 to 2527, 2528 to 2529, 2534 to 2536, 2535 to 2536, 2537 to 2538,
         // Wydin's storeroom is public. The quest checks the apron when collecting the shipment.
         2069 to 2070,
-        // TODO Tree Gnome Village: Khazard's stronghold.
+        // Khazard's stronghold is a public passage. The chest records the quest separately.
         2184 to 1532,
         // TODO Observatory Quest: the keep key.
         2199 to 2199, 2200 to 2200,
@@ -152,6 +153,8 @@ object QuestDoors {
         // TODO Underground Pass: Kardia's cat.
         3270 to 1531,
         3463 to 3464,
+        // The temple entrance remains locked from outside until Roald sends the player back.
+        3489 to 3491, 3490 to 3492,
         // Mort Myre gate. Crossing is available at every story stage.
         3506 to 1562, 3507 to 1563,
         // TODO Death Plateau: the combination lock and Harold.
@@ -259,6 +262,12 @@ object QuestDoors {
         val manorEntrance = door.id in manorFrontDoors
         if (manorEntrance && plr.position.y > door.position.y) {
             plr.sendMessage("The doors are locked from the inside.")
+            plr.playSound(Sound.LOCKED)
+            return
+        }
+        if (door.id in PriestInPeril.TEMPLE_DOORS && Doors.isEntering(door.position, door.direction, plr.position) &&
+            !PriestInPeril.canEnterTemple(plr)) {
+            plr.sendMessage("This door is securely locked from inside.")
             plr.playSound(Sound.LOCKED)
             return
         }

@@ -22,6 +22,7 @@ import game.skill.magic.teleportSpells.TeleportSpell
 import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.path.route.RoutePathfinder
 import io.luna.game.model.mob.dialogue.OptionDialogue
 import io.luna.game.model.`object`.GameObject
 
@@ -67,7 +68,8 @@ class WebWalkExecutor(private val bot: Bot,
                       private val handler: BotActionHandler,
                       private val destination: Position,
                       private val radius: Int = 0,
-                      private val danger: AvoidedGround = AvoidedGround.NONE) {
+                      private val danger: AvoidedGround = AvoidedGround.NONE,
+                      private val pathfinder: RoutePathfinder? = null) {
 
     companion object {
 
@@ -116,7 +118,7 @@ class WebWalkExecutor(private val bot: Bot,
     /**
      * What the bot is moved about with, which the crossing handlers use too.
      */
-    private val context = LegContext(bot, handler)
+    private val context = LegContext(bot, handler, pathfinder)
 
     /**
      * Takes the bot along a plan.
@@ -130,6 +132,10 @@ class WebWalkExecutor(private val bot: Bot,
         for ((index, leg) in plan.legs.withIndex()) {
             if (atDestination()) {
                 return done(plan, index, "Arrived early, before leg ${index + 1} of ${plan.legs.size}.")
+            }
+            if (pathfinder != null && !restrictedLeg(leg)) {
+                return WebWalkResult(false, "The leg is outside the movement bounds.", plan, index,
+                    failure = WebWalkFailure.EXECUTION)
             }
             if (leg.type == EdgeType.WALK && index <= lastDanger) {
                 pace(leg)
@@ -171,6 +177,18 @@ class WebWalkExecutor(private val bot: Bot,
         val run = danger.crosses(leg.from, leg.to) || bot.combat.inCombat()
         if (bot.walking.isRunning != run) {
             handler.widgets.clickRunning(run)
+        }
+    }
+
+    private fun restrictedLeg(leg: PlanLeg): Boolean {
+        val finder = checkNotNull(pathfinder)
+        if (bot.position.z != leg.to.z || !finder.supports(bot.position, leg.to) || !finder.allows(leg.to)) return false
+        return when (leg.type) {
+            EdgeType.WALK -> true
+            EdgeType.DOOR, EdgeType.GATE, EdgeType.CURTAIN ->
+                bot.position == leg.from && finder.allows(leg.from) &&
+                    leg.action?.objectPosition?.let { it.z == leg.from.z && finder.allows(it) } == true
+            else -> false
         }
     }
 
@@ -218,6 +236,7 @@ class WebWalkExecutor(private val bot: Bot,
      * @return `null` if the bot got there, or why it didn't.
      */
     private suspend fun walk(target: Position, next: PlanLeg?): String? {
+        if (pathfinder != null) return context.walk(target, 0, ::atDestination)
         val door = when (next?.type) {
             EdgeType.DOOR, EdgeType.GATE, EdgeType.CURTAIN -> next.action
             else -> null
@@ -268,7 +287,11 @@ class WebWalkExecutor(private val bot: Bot,
         repeat(DOOR_ATTEMPTS) {
             val door = find(position, closedId)
             if (door != null) {
-                if (!handler.interactions.interactOnLeg(1, door)) {
+                val interacted = if (pathfinder == null) handler.interactions.interactOnLeg(1, door)
+                else handler.interactions.interactLocally(1, door, timeout = ACTION_TIMEOUT) {
+                    pathfinder.allows(bot.position) && pathfinder.allows(leg.to) && pathfinder.allows(position)
+                }
+                if (!interacted) {
                     lastProblem = "could not reach the door $closedId at $position"
                     return@repeat
                 }

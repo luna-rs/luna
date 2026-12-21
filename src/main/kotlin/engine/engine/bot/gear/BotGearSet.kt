@@ -302,7 +302,21 @@ enum class BotGearSet(
             1095, // Leather chaps
             1063, // Leather vambraces
             1167, // Leather cowl
+            1061, // Leather boots
             841 // Shortbow
+        ),
+        BotGearPurpose.PKING,
+        BotGearPurpose.RANGED
+    ),
+
+    HARDLEATHER(
+        10,
+        setOf(
+            1131, // Hardleather body
+            1095, // Leather chaps
+            1063, // Leather vambraces
+            1167, // Leather cowl
+            1061 // Leather boots
         ),
         BotGearPurpose.PKING,
         BotGearPurpose.RANGED
@@ -321,14 +335,27 @@ enum class BotGearSet(
         BotGearPurpose.RANGED
     ),
 
+    SNAKESKIN(
+        30,
+        setOf(
+            6322, // Snakeskin body
+            6324, // Snakeskin chaps
+            6326, // Snakeskin bandana
+            6328, // Snakeskin boots
+            6330 // Snakeskin vambraces
+        ),
+        BotGearPurpose.PKING,
+        BotGearPurpose.RANGED
+    ),
+
     GREEN_DHIDE(
         40,
         setOf(
             1135, // Green d'hide body
             1099, // Green d'hide chaps
             1065, // Green d'hide vamb
-            1165, // Black full helm
-            861 // Magic shortbow
+            1169, // Coif
+            857 // Yew shortbow
         ),
         BotGearPurpose.PKING,
         BotGearPurpose.RANGED
@@ -340,7 +367,7 @@ enum class BotGearSet(
             2499, // Blue d'hide body
             2493, // Blue d'hide chaps
             2487, // Blue d'hide vamb
-            2491, // Black d'hide vamb
+            1169, // Coif
             861 // Magic shortbow
         ),
         BotGearPurpose.PKING,
@@ -353,7 +380,7 @@ enum class BotGearSet(
             2501, // Red d'hide body
             2495, // Red d'hide chaps
             2489, // Red d'hide vamb
-            2493, // Blue d'hide chaps
+            1169, // Coif
             861 // Magic shortbow
         ),
         BotGearPurpose.PKING,
@@ -366,7 +393,7 @@ enum class BotGearSet(
             2503, // Black d'hide body
             2497, // Black d'hide chaps
             2491, // Black d'hide vamb
-            2493, // Blue d'hide chaps
+            1169, // Coif
             861 // Magic shortbow
         ),
         BotGearPurpose.PKING,

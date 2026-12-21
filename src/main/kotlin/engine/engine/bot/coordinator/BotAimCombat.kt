@@ -55,7 +55,9 @@ object BotAimCombat {
             BotGearPurpose.MELEE -> if (CombatLoadout.hasAllowedStyle(bot, WeaponDefinition.getUnarmed(), skill)) 1.0 else 0.0
             BotGearPurpose.RANGED -> when {
                 skill == SKILL_DEFENCE || hasRangedKit(bot, skill) -> 1.0
-                obtainableRangedAmmo(bot, skill) != null -> 1.0
+                skill == SKILL_RANGED && WeaponDefinition.ALL.get(841).orElse(null)?.let {
+                    CombatLoadout.hasAllowedStyle(bot, it, skill)
+                } == true -> 1.0
                 else -> 0.0
             }
             BotGearPurpose.MAGIC -> when {
@@ -87,10 +89,10 @@ object BotAimCombat {
             magicKit(bot) ?: if (canBuyStarterMagicKit(bot)) {
                 CombatLoadout(arrayOfNulls(14), CombatSpell.WIND_STRIKE.def)
             } else null
-        } else CombatLoadout.find(bot, purpose, trainingSkill = skill,
+        } else if (skill == SKILL_RANGED) RangedTrainingPlan.stocked(bot, duration)
+        else CombatLoadout.find(bot, purpose, trainingSkill = skill,
             allowUnarmed = purpose == BotGearPurpose.MELEE)
-        val planned = loadout ?: if (skill == SKILL_RANGED) rangedPreparation(bot, true) else null
-        return planned?.let { CombatCoordinator.aimTrainingScript(bot, skill, purpose, it, duration) }
+        return loadout?.let { CombatCoordinator.aimTrainingScript(bot, skill, purpose, it, duration) }
     }
 
     internal fun rememberRangedShortage(bot: Bot, training: Boolean = true): Boolean {

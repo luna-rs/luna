@@ -7,7 +7,7 @@ package game.content.seasonalEvents
  */
 class SeasonalEventSettings(
     private val enabled: Boolean = true,
-    private val quota: Int = 2500,
+    private val quota: Int = 500,
     private val lifetimeQuota: Boolean = true,
     private val waveIntervalHours: Int = 2,
     private val dropsPerWave: Int = 10
@@ -19,7 +19,7 @@ class SeasonalEventSettings(
     fun enabled() = enabled
 
     /**
-     * The total number of event drops that players can claim by looting them.
+     * The total number of rare event drops that real players can claim by looting them.
      *
      * Whether this limit resets when the event completes is controlled by [lifetimeQuota].
      */

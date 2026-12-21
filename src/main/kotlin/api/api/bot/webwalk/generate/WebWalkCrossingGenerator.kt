@@ -325,7 +325,7 @@ object SpecialCrossings {
         PiscatorisHoleCrossingSpec.SPEC, ShantayPassCrossingSpec.SPEC, ArandarCrossingSpec.GATE, ArandarCrossingSpec.FOREST,
         ArandarCrossingSpec.LOGS, ArandarCrossingSpec.TRIPWIRES) +
         ProductionAccessCrossingSpec.ALL + SubzoneEntranceSpec.ALL + LighthouseBridgeSpec.ALL +
-        PaterdomusCrossingSpec.GATES + PaterdomusCrossingSpec.CELL + TrollClimbingCrossingSpec.ALL + TrollArenaGateSpec.SPEC +
+        PaterdomusCrossingSpec.GATES + PaterdomusCrossingSpec.TEMPLE_DOORS + PaterdomusCrossingSpec.CELL + TrollClimbingCrossingSpec.ALL + TrollArenaGateSpec.SPEC +
         KharaziJungleCrossingSpec.SPEC + NativeAccessCrossingSpec.ALL + PyramidRockSlideCrossingSpec.SPEC +
         KaramjaLogCrossingSpec.SPEC + TenzingCrossingSpec.DOORS + TenzingCrossingSpec.STILE +
         TrollSlopeCrossingSpec.SPEC + HangarExitCrossingSpec.POWERED_HANGAR + ApeGateCrossingSpec.GATE +

@@ -4,6 +4,8 @@ import game.content.gertrudesCat.GertrudesCat
 import game.content.gertrudesCat.GertrudeDialogue
 
 import api.predef.*
+import game.content.treeGnomeVillage.TreeGnomeVillage
+import game.content.treeGnomeVillage.TreeGnomeDialogue
 import game.content.grandTree.GrandTree
 import game.content.grandTree.GrandTreeDialogue
 import game.content.clockTower.ClockTower
@@ -52,7 +54,7 @@ playerStopAttack { attack ->
 
 // Run after ordinary dialogue so a clue's result remains visible, without replacing NPC services.
 val npcPolicy = InteractionPolicySupplier { player, target ->
-    if (target is Npc && (target.id == DoricsQuest.DORIC || target.id == KnightsSword.SQUIRE || target.id in TrailNavigation.suppliers ||
+    if (target is Npc && (target.id == TreeGnomeVillage.BOLREN || target.id == DoricsQuest.DORIC || target.id == KnightsSword.SQUIRE || target.id in TrailNavigation.suppliers ||
             TrailClues.all.any { it.npcId == target.id && player.inventory.contains(it.id) }))
         InteractionPolicy.STANDARD_SIZE else InteractionPolicy.UNSPECIFIED
 }
@@ -65,6 +67,7 @@ val objectPolicy = InteractionPolicySupplier { player, target ->
 on(NpcFirstClickEvent::class, interaction = npcPolicy) {
     if (!TreasureTrails.talk(plr, targetNpc)) {
         when (targetNpc.id) {
+            TreeGnomeVillage.BOLREN -> TreeGnomeDialogue.king(plr)
             ClockTower.KOJO -> ClockTower.talk(plr, targetNpc)
             DoricsQuest.DORIC -> DoricsQuestDialogue.talk(plr)
             KnightsSword.SQUIRE -> KnightsSwordDialogue.squire(plr)

@@ -8,6 +8,9 @@ import game.skill.smithing.Smithing
 import io.luna.game.event.impl.WidgetItemClickEvent
 import io.luna.game.event.impl.WidgetItemClickEvent.WidgetItemFirstClickEvent
 import io.luna.game.model.mob.Player
+import io.luna.game.model.`object`.GameObject
+import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.net.client.ClientPacketValidator
 import io.luna.game.model.mob.dialogue.MakeItemDialogue
 
 /**
@@ -43,24 +46,28 @@ val STRING = mapOf(
 /**
  * Attempts to make a piece of gold jewellery.
  */
-fun makeGoldJewellery(plr: Player, itemId: Int, times: Int) {
-    val jewelleryItem = GoldJewelleryTable.ID_TO_JEWELLERY[itemId]
-    val menu = plr.overlays.getOverlay(GoldJewelleryInterface::class.java)
-    if (menu != null && jewelleryItem != null) {
+fun makeGoldJewellery(plr: Player, widget: Int, slot: Int, itemId: Int, times: Int) {
+    val menu = plr.overlays[GoldJewelleryInterface::class] ?: return
+    val table = GoldJewelleryTable.VALUES.firstOrNull { it.buttonWidgetId == widget } ?: return
+    val jewelleryItem = table.jewelleryItems.getOrNull(slot) ?: return
+    if (jewelleryItem.id == itemId && plr.inventory.contains(table.mouldId) &&
+        ClientPacketValidator.reaches(plr, menu.furnace, InteractionPolicy.STANDARD_SIZE)) {
         plr.overlays.closeWindows()
-        plr.submitAction(CraftJewelleryAction(plr, BarType.GOLD, jewelleryItem, times, menu.perfectGold))
+        plr.submitAction(CraftJewelleryAction(plr, BarType.GOLD, jewelleryItem, times, menu.furnace, menu.perfectGold))
     }
 }
 
 /**
  * Attempts to make a piece of silver jewellery.
  */
-fun makeSilverJewellery(plr: Player, itemId: Int, times: Int) {
-    val table = SilverJewelleryTable.ID_TO_TABLE[itemId]
-    if (table != null) {
+fun makeSilverJewellery(plr: Player, widget: Int, slot: Int, itemId: Int, times: Int) {
+    val menu = plr.overlays[SilverJewelleryInterface::class] ?: return
+    val table = SilverJewelleryTable.VALUES.firstOrNull { it.mouldWidgetId == widget } ?: return
+    if (slot != 0 || !ClientPacketValidator.reaches(plr, menu.furnace, InteractionPolicy.STANDARD_SIZE)) return
+    if (itemId == table.jewelleryItem.id && plr.inventory.contains(table.mouldId)) {
         plr.overlays.closeWindows()
-        plr.submitAction(CraftJewelleryAction(plr, BarType.SILVER, table.jewelleryItem, times))
-    } else if (SilverJewelleryTable.MOULDS.contains(itemId)) {
+        plr.submitAction(CraftJewelleryAction(plr, BarType.SILVER, table.jewelleryItem, times, menu.furnace))
+    } else if (itemId == table.mouldId) {
         plr.sendMessage("You need ${addArticle(itemId)} to make this.")
     }
 }
@@ -68,10 +75,10 @@ fun makeSilverJewellery(plr: Player, itemId: Int, times: Int) {
 /**
  * Opens the gold jewellery interface.
  */
-fun openGold(plr: Player, perfectGold: Boolean = false): Boolean {
+fun openGold(plr: Player, furnace: GameObject, perfectGold: Boolean = false): Boolean {
     val hasMould = plr.inventory.any { it != null && GoldJewelleryTable.MOULDS.contains(it.id) }
     if (hasMould) {
-        plr.overlays.open(GoldJewelleryInterface(perfectGold))
+        plr.overlays.open(GoldJewelleryInterface(furnace, perfectGold))
         return true
     }
     return false
@@ -80,10 +87,10 @@ fun openGold(plr: Player, perfectGold: Boolean = false): Boolean {
 /**
  * Opens the silver jewellery interface.
  */
-fun openSilver(plr: Player): Boolean {
+fun openSilver(plr: Player, furnace: GameObject): Boolean {
     val hasMould = plr.inventory.any { it != null && SilverJewelleryTable.MOULDS.contains(it.id) }
     if (hasMould) {
-        plr.overlays.open(SilverJewelleryInterface())
+        plr.overlays.open(SilverJewelleryInterface(furnace))
         return true
     }
     return false
@@ -113,47 +120,47 @@ fun stringJewellery(plr: Player, usedId: Int, targetId: Int) {
 for (furnaceId in Smithing.FURNACE_OBJECTS) {
     // Use mould item on furnace.
     for (table in GoldJewelleryTable.VALUES) {
-        useItem(table.mouldId).onObject(furnaceId) { openGold(plr) }
+        useItem(table.mouldId).onObject(furnaceId) { openGold(plr, gameObject) }
     }
     for (table in SilverJewelleryTable.VALUES) {
-        useItem(table.mouldId).onObject(furnaceId) { openSilver(plr) }
+        useItem(table.mouldId).onObject(furnaceId) { openSilver(plr, gameObject) }
     }
 
     // Use bar item on furnace.
-    useItem(2357).onObject(furnaceId) { openGold(plr) }
+    useItem(2357).onObject(furnaceId) { openGold(plr, gameObject) }
     useItem(FamilyCrestQuest.PERFECT_BAR).onObject(furnaceId) {
-        if (FamilyCrestQuest.canWorkPerfectGold(plr)) openGold(plr, perfectGold = true)
+        if (FamilyCrestQuest.canWorkPerfectGold(plr)) openGold(plr, gameObject, perfectGold = true)
         else plr.sendMessage("You only need perfect gold jewellery while working for Avan.")
     }
-    useItem(2355).onObject(furnaceId) { openSilver(plr) }
+    useItem(2355).onObject(furnaceId) { openSilver(plr, gameObject) }
 
     // Click furnace directly.
     object2(furnaceId) {
-        if (!openSilver(plr)) {
-            openGold(plr)
+        if (!openSilver(plr, gameObject)) {
+            openGold(plr, gameObject)
         }
     }
 }
 
 /* Interactions for gold jewelery. */
 on(WidgetItemFirstClickEvent::class).filter { GoldJewelleryInterface::class in plr.overlays }
-    .then { makeGoldJewellery(plr, itemId, 1) }
+    .then { makeGoldJewellery(plr, widgetId, index, itemId, 1) }
 
 on(WidgetItemClickEvent.WidgetItemSecondClickEvent::class).filter { GoldJewelleryInterface::class in plr.overlays }
-    .then { makeGoldJewellery(plr, itemId, 5) }
+    .then { makeGoldJewellery(plr, widgetId, index, itemId, 5) }
 
 on(WidgetItemClickEvent.WidgetItemThirdClickEvent::class).filter { GoldJewelleryInterface::class in plr.overlays }
-    .then { makeGoldJewellery(plr, itemId, 10) }
+    .then { makeGoldJewellery(plr, widgetId, index, itemId, 10) }
 
 /* Interactions for silver jewelery. */
 on(WidgetItemFirstClickEvent::class).filter { SilverJewelleryInterface::class in plr.overlays }
-    .then { makeSilverJewellery(plr, itemId, 1) }
+    .then { makeSilverJewellery(plr, widgetId, index, itemId, 1) }
 
 on(WidgetItemClickEvent.WidgetItemSecondClickEvent::class).filter { SilverJewelleryInterface::class in plr.overlays }
-    .then { makeSilverJewellery(plr, itemId, 5) }
+    .then { makeSilverJewellery(plr, widgetId, index, itemId, 5) }
 
 on(WidgetItemClickEvent.WidgetItemThirdClickEvent::class).filter { SilverJewelleryInterface::class in plr.overlays }
-    .then { makeSilverJewellery(plr, itemId, 10) }
+    .then { makeSilverJewellery(plr, widgetId, index, itemId, 10) }
 
 /* String symbols, emblems, and amulets. */
 useItem(BALL_OF_WOOL).onItem(emblem) { stringJewellery(plr, usedItemId, targetItemId) }

@@ -2,6 +2,7 @@ package io.luna.net.msg.out;
 
 import io.luna.game.model.item.IndexedItem;
 import io.luna.game.model.mob.Player;
+import io.luna.net.client.ClientInterfaceState;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.codec.MessageType;
 import io.luna.net.msg.GameMessageWriter;
@@ -56,6 +57,11 @@ public final class WidgetIndexedItemsMessageWriter extends GameMessageWriter {
             // Arrays.asList is faster here, doesn't make a copy of the array.
             this.items = Arrays.asList(items);
         }
+    }
+
+    @Override
+    public void recordInterfaceState(Player player, ClientInterfaceState state) {
+        state.updateItems(id, items);
     }
 
     @Override

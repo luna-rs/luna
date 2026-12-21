@@ -83,7 +83,7 @@ final class PlayerAutomationTest {
     }
 
     @Test
-    void injectedScriptUsesTheSameEntityAndMirrorsMessagesWithoutReplacingNetwork() {
+    void injectedScriptUsesTheSameEntityAndMirrorsMessagesWithoutReplacingNetwork() throws Exception {
         BotScript script = mock(BotScript.class);
         when(script.getBot()).thenReturn(player);
         when(script.isIdle()).thenReturn(true);
@@ -93,10 +93,16 @@ final class PlayerAutomationTest {
         assertTrue(player.isAutomationActive());
         GameMessageWriter message = mock(GameMessageWriter.class);
         player.queue(message);
-        verify(client).queue(message);
         player.getBotClient().flush();
-        assertEquals(1, player.getInput().getReceived().size());
-        player.stopAutomation();
+        assertTrue(player.getInput().getReceived().isEmpty());
+        try (var observation = player.getInput().observe(message.getClass())) {
+            player.queue(message);
+            verify(client, times(2)).queue(message);
+            player.getBotClient().flush();
+            assertEquals(1, player.getInput().getReceived().size());
+            player.stopAutomation();
+            assertTrue(player.getInput().getReceived().isEmpty());
+        }
         assertFalse(player.isAutomationActive());
         assertEquals(0, player.getScriptStack().size());
         assertTrue(player.getInput().getReceived().isEmpty());

@@ -15,6 +15,8 @@ import io.luna.game.model.Position
 import io.luna.game.model.LocalSound
 import io.luna.game.model.chunk.ChunkUpdatableView
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.net.client.ClientPacketValidator
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.block.Graphic
 import io.luna.game.model.mob.Spellbook
@@ -42,6 +44,9 @@ class TeleOtherAction(private val source: Player, private val target: Player, pr
          * applies the Wilderness level limit and minigame rules. The controller hook takes a [TeleportAction], so one
          * is built for the check and never submitted.
          */
+        fun canReach(source: Player, target: Player): Boolean = source !== target &&
+            ClientPacketValidator.reaches(source, target, InteractionPolicy.STANDARD_LINE_OF_SIGHT)
+
         fun canTeleport(source: Player, target: Player, type: TeleOtherType): Boolean {
             if (target.status.isTeleBlocked()) {
                 target.sendMessage("A magical force stops you from teleporting.")
@@ -64,7 +69,7 @@ class TeleOtherAction(private val source: Player, private val target: Player, pr
 
     override fun onSubmit() {
         if (source === target || !alive(source) || !alive(target) || source.isLocked || target.isLocked ||
-            hasOtherStrong(source) || hasOtherStrong(target) || !source.position.isViewable(target) ||
+            hasOtherStrong(source) || hasOtherStrong(target) || !canReach(source, target) ||
             target.varpManager.getValue(PersistentVarp.ACCEPT_AID) == 0) {
             complete()
             return

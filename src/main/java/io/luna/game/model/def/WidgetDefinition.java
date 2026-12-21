@@ -142,6 +142,10 @@ public final class WidgetDefinition implements Definition {
      */
     private final WidgetType type;
 
+    /** Client action type and grid capacity from the cache definition. */
+    private final int actionType;
+    private final int slotCapacity;
+
     /**
      * CS1 instruction blocks evaluated by the client for widget expressions.
      */
@@ -200,10 +204,20 @@ public final class WidgetDefinition implements Definition {
     public WidgetDefinition(int id, int parentId, WidgetType type, int[][] cs1opcodes,
                             Integer[] children, boolean inventory, String[] options, String disabledText,
                             String enabledText, int disabledAnimation, int enabledAnimation) {
+        this(id, parentId, type, cs1opcodes, children, inventory, options, disabledText, enabledText,
+                disabledAnimation, enabledAnimation, 0, 0);
+    }
+
+    public WidgetDefinition(int id, int parentId, WidgetType type, int[][] cs1opcodes,
+                            Integer[] children, boolean inventory, String[] options, String disabledText,
+                            String enabledText, int disabledAnimation, int enabledAnimation,
+                            int actionType, int slotCapacity) {
         requireNonNull(type, "Widget type cannot be [null].");
         this.id = id;
         this.parentId = parentId;
         this.type = type;
+        this.actionType = actionType;
+        this.slotCapacity = slotCapacity;
         this.cs1opcodes = cs1opcodes;
         this.children = ImmutableList.copyOf(children);
         this.inventory = inventory;
@@ -248,6 +262,14 @@ public final class WidgetDefinition implements Definition {
      */
     public WidgetType getType() {
         return type;
+    }
+
+    public int getActionType() {
+        return actionType;
+    }
+
+    public int getSlotCapacity() {
+        return slotCapacity;
     }
 
     /**

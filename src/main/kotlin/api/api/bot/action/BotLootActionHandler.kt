@@ -5,6 +5,8 @@ import api.bot.action.eating.CarriedFood
 import api.bot.action.trading.BotMerchantValuation
 import api.bot.action.trading.BotSeasonalItems
 import api.bot.script.BotScript.ActionSafety
+import game.bot.scripts.NpcCombatScript
+import game.bot.scripts.combat.PkBotScript
 import api.combat.death.DeathHookHandler.deathItems
 import api.predef.ext.rebalanceWantedItems
 import api.predef.rand
@@ -19,6 +21,8 @@ import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
+import game.bot.scripts.LootItemReflexScript
+import java.util.WeakHashMap
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
@@ -45,7 +49,7 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
      * @author lare96
      */
     enum class Purpose {
-        GENERAL, PLAYER_COMBAT, NPC_COMBAT
+        GENERAL, PLAYER_COMBAT, NPC_COMBAT, RANGED_AMMO
     }
 
     /**
@@ -54,6 +58,12 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
      * @author lare96
      */
     private data class Candidate(val item: GroundItem, val priority: Int, val value: Long)
+
+    /**
+     * Items the bot set out for and couldn't reach, such as bones across a river. A player leaves them where they are,
+     * so the bot doesn't walk at them again on every pass. The bot's own items after a death are always tried again.
+     */
+    private val unreachable = WeakHashMap<GroundItem, Long>()
 
     /**
      * Uses the world's total guide value, including stack quantity and native noted-item pricing.
@@ -156,13 +166,17 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
      * Existing stacks can fit in a full inventory, while overflowing stacks and dynamic items obey native slot rules.
      */
     fun canPickup(item: GroundItem, purpose: Purpose = Purpose.GENERAL): Boolean {
-        if (bot.state != EntityState.ACTIVE || !ActionSafety.COMBAT.allows(bot) ||
-            item.state != EntityState.ACTIVE || !item.isVisibleTo(bot) ||
+        if (bot.state != EntityState.ACTIVE || !ActionSafety.COMBAT.allows(bot) || (unreachable[item] ?: 0L) > bot.world.currentTick ||
+            item.state != EntityState.ACTIVE || !item.isVisibleTo(bot) || !item.canBePickedUpBy(bot) ||
             !bot.inventory.hasSpaceFor(item.toItem())) return false
+        val activity = bot.scriptStack.current()
+        if (purpose == Purpose.RANGED_AMMO)
+            return activity is NpcCombatScript && activity.mayRecoverFiredAmmo(item)
+        if (item.rangedAmmoOwner != null && (item.rangedAmmoOwner === bot || purpose == Purpose.PLAYER_COMBAT ||
+                bot.scriptStack.scripts.any { it is PkBotScript })) return false
         if (item !is SeasonalEventGroundItem && item !in bot.deathItems &&
             !(purpose == Purpose.NPC_COMBAT && isPriorityNpcDrop(item)) &&
             BotBankSpace.recentlyDisposed(bot, item.id)) return false
-        val activity = bot.scriptStack.current()
         return activity == null || (item.id !in activity.ignoredLoot && activity.allowsLoot(item))
     }
 
@@ -181,11 +195,16 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
         fun permitted() = allowed() && canPickup(item, purpose)
         if (!permitted()) return false
         val before = bot.inventory.computeAmountForId(item.id)
-        val interacted = if (item is SeasonalEventGroundItem)
+        val interacted = if (purpose == Purpose.RANGED_AMMO)
+            handler.interactions.interactLocally(1, item, allowed = ::permitted)
+        else if (item is SeasonalEventGroundItem)
             handler.interactions.interactLocally(1, item, 12.seconds, ::permitted)
         else handler.interactions.interact(1, item, ::permitted)
         if (interacted) {
             waitFor(3.seconds) { bot.inventory.computeAmountForId(item.id) > before || !permitted() }
+        } else if (item !in bot.deathItems && permitted()) {
+            // Nothing stopped the bot, so the walk found no way to the item.
+            unreachable[item] = bot.world.currentTick + LootItemReflexScript.FAILED_PICKUP_TICKS
         }
         val collected = bot.inventory.computeAmountForId(item.id) > before
         if (collected) bot.preferences.rebalanceWantedItems()

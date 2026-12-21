@@ -4,6 +4,7 @@ import game.item.greegree.Greegree;
 
 import com.google.common.collect.ImmutableSet;
 import io.luna.game.model.World;
+import io.luna.game.model.Position;
 import io.luna.game.model.mob.NpcAggressionProfile.NpcAggressionPolicy;
 import io.luna.game.model.mob.combat.CombatRestriction;
 
@@ -134,16 +135,16 @@ public class NpcAggression {
                 attacker.getCombat().isAttackable() &&
                 attacker.getCombat().getTarget() == null &&
                 attacker.getWorld().getChunks().hasPlayersNearby(attacker.getChunk())) {
-            scanPlayers(attacker.getWorld(), attacker.getAggressionProfile().getPolicy());
+            scanPlayers(attacker.getWorld(), attacker.getAggressionProfile());
         }
     }
 
     /**
      * Scans viewable players and attempts to aggress any valid target.
      * <p>
-     * The effective scan radius is based on the attacker's aggression policy:
+     * An explicit hunt range overrides the legacy defaults:
      * <ul>
-     *     <li>Bosses use a radius of {@code 0}, which here means only the viewable-player list is trusted.</li>
+     *     <li>Bosses without an explicit range use the full viewing distance.</li>
      *     <li>{@link NpcAggressionPolicy#ALWAYS} doubles the default aggression radius.</li>
      *     <li>All other policies use {@link #DEFAULT_AGGRESSION_RADIUS}.</li>
      * </ul>
@@ -152,14 +153,21 @@ public class NpcAggression {
      * requirements, and basic alive/lock checks before an attack is initiated.
      *
      * @param world The world used to locate nearby viewable players.
-     * @param policy The aggression policy currently governing this NPC.
+     * @param profile The aggression profile currently governing this NPC.
      */
-    private void scanPlayers(World world, NpcAggressionPolicy policy) {
-        int radius = attacker.isBoss() ? 0 : radius(policy); // 0 = Attack as soon as you're in viewing distance.
+    private void scanPlayers(World world, NpcAggressionProfile profile) {
+        NpcAggressionPolicy policy = profile.getPolicy();
+        int radius = profile.getHuntRange();
+        if (radius == 0) {
+            return;
+        }
+        if (radius == -1) {
+            radius = attacker.isBoss() ? Position.VIEWING_DISTANCE : radius(policy);
+        }
         for (Player victim : world.getLocator().findViewablePlayers(attacker)) {
             // Bots are ignored for the first 48h of playtime.
             boolean ignored = victim.isBot() && victim.getTimePlayed().toDays() < 2;
-            if (ignored || radius > 0 && !victim.isWithinDistance(attacker, radius)) {
+            if (ignored || !victim.isWithinDistance(attacker, radius)) {
                 continue;
             }
             if (CombatRestriction.permits(attacker, victim) &&
@@ -168,7 +176,9 @@ public class NpcAggression {
                     checkPolicy(victim, policy) &&
                     !Greegree.disguises(victim) &&
                     victim.isAlive() &&
-                    !victim.isLocked()) {
+                    !victim.isLocked() &&
+                    (!profile.requiresLineOfSight() ||
+                            world.getCollisionManager().raycast(attacker.getPosition(), victim.getPosition()))) {
                 attacker.getCombat().attack(victim);
                 return;
             }

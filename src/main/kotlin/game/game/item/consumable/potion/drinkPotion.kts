@@ -46,14 +46,11 @@ fun drink(plr: Player, drinkItem: Item, potion: Potion, index: Int) {
         override fun execute() {
             val id = drinkItem.id
             val inv = plr.inventory
-            if (inv.remove(index, drinkItem)) {
+            if (inv.get(index)?.id == id) {
 
-                // Add next dose, or empty vial.
+                // Replace the dose directly in the clicked slot.
                 val nextId = potion.getNextDose(id)
-                when (nextId) {
-                    null -> inv.add(vialItem)
-                    else -> inv.add(index, Item(nextId))
-                }
+                inv.set(index, nextId?.let { Item(it) } ?: vialItem)
 
                 // Send consume messages.
                 plr.sendMessage("You drink some of your ${potion.formattedName}.")

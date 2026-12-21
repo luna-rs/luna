@@ -23,8 +23,9 @@ import java.util.concurrent.Executor
  */
 object SeasonalEventPersistence {
 
-    private val DATA_PATH = Path.of("data", "game", "world", "seasonal_events.json")
-    private val WAVES_PATH = DATA_PATH.resolveSibling("seasonal_event_waves.json")
+    private val LEGACY_DATA_PATH = Path.of("data", "game", "world", "seasonal_events.json")
+    private val DATA_PATH = LEGACY_DATA_PATH.resolveSibling("seasonal_event_player_pickups.json")
+    private val WAVES_PATH = LEGACY_DATA_PATH.resolveSibling("seasonal_event_waves.json")
     private val logger = LogManager.getLogger()
     private val pickups = EnumMap<SeasonalEvent, Int>(SeasonalEvent::class.java)
     private val lastWaveStarts = EnumMap<SeasonalEvent, Instant>(SeasonalEvent::class.java)
@@ -39,8 +40,18 @@ object SeasonalEventPersistence {
      * Restores counts and wave start times before seasonal events start.
      */
     fun load() {
-        if (!Files.notExists(DATA_PATH)) pickups.putAll(readPickups(DATA_PATH))
         if (!Files.notExists(WAVES_PATH)) lastWaveStarts.putAll(readWaveStarts(WAVES_PATH))
+        if (!Files.notExists(DATA_PATH)) {
+            pickups.putAll(readPickups(DATA_PATH))
+        } else {
+            // The legacy count combined human and bot claims. Start the human-only quota once, preserving the old
+            // file for reference. Allow the current holiday to resume its waves immediately after the migration.
+            writePickups(emptyMap())
+            if (Files.exists(LEGACY_DATA_PATH)) {
+                val month = ZonedDateTime.now().month
+                lastWaveStarts.keys.removeIf { it.month() == month }
+            }
+        }
         loaded = true
     }
 

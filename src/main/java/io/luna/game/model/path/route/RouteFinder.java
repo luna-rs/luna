@@ -106,6 +106,11 @@ public final class RouteFinder {
     private final int[] distances = new int[SEARCH_SIZE * SEARCH_SIZE];
 
     /**
+     * Cached results of the immutable tile restriction for the current search.
+     */
+    private final byte[] allowedTiles = new byte[SEARCH_SIZE * SEARCH_SIZE];
+
+    /**
      * The x coordinates of the tiles waiting to be expanded.
      */
     private final int[] queueX = new int[QUEUE_SIZE];
@@ -163,8 +168,15 @@ public final class RouteFinder {
      */
     Route find(CollisionView view, int level, int startX, int startY, int destX, int destY, int size,
                int extraFlag, RouteStrategy strategy, boolean moveNear, int maxWaypoints, Destination destination) {
+        return find(view, level, startX, startY, destX, destY, size, extraFlag, strategy, moveNear,
+                maxWaypoints, destination, null);
+    }
+
+    Route find(CollisionView view, int level, int startX, int startY, int destX, int destY, int size,
+               int extraFlag, RouteStrategy strategy, boolean moveNear, int maxWaypoints, Destination destination,
+               Destination allowed) {
         return find(view, level, startX, startY, destX, destY, size, extraFlag, strategy, moveNear, maxWaypoints,
-                destination, startX - SEARCH_SIZE / 2, startY - SEARCH_SIZE / 2, SEARCH_SIZE);
+                destination, allowed, startX - SEARCH_SIZE / 2, startY - SEARCH_SIZE / 2, SEARCH_SIZE);
     }
 
     /**
@@ -182,6 +194,11 @@ public final class RouteFinder {
      */
     public Route findInScene(CollisionView view, Position start, Position target, int baseX, int baseY,
                              int sceneSize, int size, RouteStrategy strategy) {
+        return findInScene(view, start, target, baseX, baseY, sceneSize, size, 0, strategy, null);
+    }
+
+    Route findInScene(CollisionView view, Position start, Position target, int baseX, int baseY,
+                      int sceneSize, int size, int extraFlag, RouteStrategy strategy, Destination allowed) {
         if (sceneSize < size || sceneSize > SEARCH_SIZE || start.getZ() != target.getZ() ||
                 start.getX() < baseX || start.getX() > baseX + sceneSize - size ||
                 start.getY() < baseY || start.getY() > baseY + sceneSize - size ||
@@ -189,14 +206,17 @@ public final class RouteFinder {
                 target.getY() < baseY || target.getY() > baseY + sceneSize - size) {
             return Route.FAILED;
         }
-        return find(view, start.getZ(), start.getX(), start.getY(), target.getX(), target.getY(), size, 0, strategy,
-                false, sceneSize * sceneSize, null, baseX, baseY, sceneSize);
+        return find(view, start.getZ(), start.getX(), start.getY(), target.getX(), target.getY(), size, extraFlag, strategy,
+                false, sceneSize * sceneSize, null, allowed, baseX, baseY, sceneSize);
     }
 
     private Route find(CollisionView view, int level, int startX, int startY, int destX, int destY, int size,
                        int extraFlag, RouteStrategy strategy, boolean moveNear, int maxWaypoints,
-                       Destination destination, int baseX, int baseY, int searchSize) {
+                       Destination destination, Destination allowed, int baseX, int baseY, int searchSize) {
         reset();
+        if (allowed != null) {
+            Arrays.fill(allowedTiles, (byte) 0);
+        }
         int localStartX = startX - baseX;
         int localStartY = startY - baseY;
         int localDestX = destX - baseX;
@@ -204,7 +224,7 @@ public final class RouteFinder {
         add(localStartX, localStartY, START_DIRECTION, 0);
 
         boolean found = search(view, level, baseX, baseY, localDestX, localDestY, size, extraFlag, strategy,
-                destination, searchSize);
+                destination, allowed, searchSize);
         if (!found) {
             if (!moveNear || !findClosestTile(localDestX, localDestY)) {
                 return Route.FAILED;
@@ -248,7 +268,7 @@ public final class RouteFinder {
      * the destination.
      */
     private boolean search(CollisionView view, int level, int baseX, int baseY, int destX, int destY, int size,
-                           int extraFlag, RouteStrategy strategy, Destination destination, int searchSize) {
+                           int extraFlag, RouteStrategy strategy, Destination destination, Destination allowed, int searchSize) {
         StepValidator.Walker walker = new StepValidator.Walker(view, level, extraFlag, strategy);
         // A large mob must fit inside the search area, so it stops short of the far edges by its size.
         int last = searchSize - size;
@@ -279,12 +299,23 @@ public final class RouteFinder {
                 int nextY = y + stepY;
                 if (nextX >= minX && nextX <= maxX && nextY >= minY && nextY <= maxY &&
                         unreached(nextX, nextY) &&
+                        (allowed == null || isAllowed(allowed, nextX, nextY, baseX, baseY)) &&
                         StepValidator.canTravel(walker, absX, absY, stepX, stepY, size)) {
                     add(nextX, nextY, CAME_FROM[direction], next);
                 }
             }
         }
         return false;
+    }
+
+    private boolean isAllowed(Destination allowed, int x, int y, int baseX, int baseY) {
+        int index = index(x, y);
+        byte result = allowedTiles[index];
+        if (result == 0) {
+            result = allowed.reached(baseX + x, baseY + y) ? (byte) 1 : (byte) -1;
+            allowedTiles[index] = result;
+        }
+        return result == 1;
     }
 
     /**

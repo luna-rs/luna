@@ -866,7 +866,12 @@
   {
     "id": 587, // Orb of protection
     "weight": 1.0,
-    "tradeable": true
+    "tradeable": false
+  },
+  {
+    "id": 588, // Orbs of protection
+    "weight": 2.0,
+    "tradeable": false
   },
   {
     "id": 590, // Tinderbox

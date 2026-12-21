@@ -6,6 +6,7 @@ import io.luna.game.action.ActionState;
 import io.luna.game.action.ActionType;
 import io.luna.game.event.impl.GroundItemClickEvent.PickupItemEvent;
 import io.luna.game.event.impl.InteractableEvent;
+import io.luna.net.client.ClientPacketValidator;
 import io.luna.game.event.impl.NpcClickEvent;
 import io.luna.game.event.impl.NpcClickEvent.AttackNpcEvent;
 import io.luna.game.event.impl.PlayerClickEvent.PlayerFirstClickEvent;
@@ -77,6 +78,9 @@ public final class InteractionAction extends Action<Player> {
          * When {@code false}, the walking queue is cleared before the interaction listeners are executed.
          */
         private final boolean moved;
+        private final InteractableEvent expectedEvent;
+        private final Entity expectedTarget;
+        private final boolean validateClientInput;
 
         /**
          * Creates a new delayed interaction action.
@@ -88,15 +92,26 @@ public final class InteractionAction extends Action<Player> {
             super(InteractionAction.this.mob, ActionType.STRONG, true, 1);
             this.pending = pending;
             this.moved = moved;
+            expectedEvent = event;
+            expectedTarget = target;
+            validateClientInput = clientInput;
         }
 
         @Override
         public boolean run() {
+            if (validateClientInput && (expectedEvent != event || expectedTarget != target ||
+                    !sameNpcTarget() || !ClientPacketValidator.allowsInteraction(mob, expectedEvent))) {
+                return true;
+            }
             if (!moved) {
                 mob.getWalking().clear();
             }
-            mob.interact(target);
-            pending.forEach(listener -> executeListener(listener, this));
+            mob.interact(expectedTarget);
+            for (InteractionActionListener listener : pending) {
+                if (!validateClientInput || stillReached(listener.getPolicy(), expectedTarget)) {
+                    executeListener(listener, this);
+                }
+            }
             return true;
         }
 
@@ -112,6 +127,11 @@ public final class InteractionAction extends Action<Player> {
      * This provides the interaction context and the backing target reference for this action.
      */
     private InteractableEvent event;
+    private boolean clientInput;
+
+    public void setClientInput(boolean clientInput) {
+        this.clientInput = clientInput;
+    }
 
     /**
      * The current entity being interacted with.
@@ -119,6 +139,8 @@ public final class InteractionAction extends Action<Player> {
      * This target is used for reach checks, corrective movement, and final interaction execution.
      */
     private Entity target;
+    private int targetNpcId;
+    private int targetNpcSpawn;
 
     /**
      * The listeners still waiting to be satisfied for this interaction.
@@ -177,6 +199,7 @@ public final class InteractionAction extends Action<Player> {
         super(player, ActionType.WEAK, true, 1);
         this.listeners = new ArrayList<>(listeners);
         this.target = target;
+        captureNpcTarget();
         this.event = event;
         routedNpcPosition = target instanceof Npc ? target.getPosition() : null;
         claimFirstAttack(this);
@@ -231,6 +254,7 @@ public final class InteractionAction extends Action<Player> {
      */
     @Override
     public boolean run() {
+        if (clientInput && (!sameNpcTarget() || !ClientPacketValidator.allowsInteraction(mob, event))) return true;
         lastAttemptPosition = mob.getPosition();
         if (listeners.isEmpty()) {
             mob.sendMessage("Nothing interesting happens.");
@@ -306,6 +330,24 @@ public final class InteractionAction extends Action<Player> {
         }
         onStanding();
         return true;
+    }
+
+    private void captureNpcTarget() {
+        if (target instanceof Npc npc) {
+            targetNpcId = npc.getId();
+            targetNpcSpawn = npc.getSpawnCount();
+        }
+    }
+
+    private boolean sameNpcTarget() {
+        return !(target instanceof Npc npc) ||
+                npc.getId() == targetNpcId && npc.getSpawnCount() == targetNpcSpawn;
+    }
+
+    private boolean stillReached(InteractionPolicy policy, Entity target) {
+        if (policy.getType() == InteractionType.UNSPECIFIED) return true;
+        var collision = mob.getWorld().getCollisionManager();
+        return collision.reached(mob, target, policy);
     }
 
     private boolean isLocalNpc(Npc npc) {
@@ -550,6 +592,7 @@ public final class InteractionAction extends Action<Player> {
         cancelNpcRoute();
         mob.getCombat().finishFirstAttack(this);
         this.target = target;
+        captureNpcTarget();
         routedNpcPosition = target instanceof Npc ? target.getPosition() : null;
         followedNpcAttackRoute = false;
         npcReroutes = 0;

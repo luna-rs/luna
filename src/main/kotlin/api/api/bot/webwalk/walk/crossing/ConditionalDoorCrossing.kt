@@ -47,7 +47,7 @@ object ConditionalDoorCrossing : CrossingHandler {
             id !in QuestDoors.fortressDoors && id !in QuestDoors.cauldronDoors && id !in QuestDoors.hemensterGates &&
             id !in QuestDoors.heroesDoors && id !in QuestDoors.workshopWalls && id !in QuestDoors.legendsDoors &&
             id !in QuestDoors.shipyardGateIds && QuestDoors.ikovPassages[id] != position &&
-            id != GrandTree.ROOT_DOOR && treeDoor == null && id != PriestInPeril.CELL &&
+            id != GrandTree.ROOT_DOOR && treeDoor == null && id != PriestInPeril.CELL && id !in PriestInPeril.TEMPLE_DOORS &&
             id != QuestDoors.MISCELLANIA_THRONE_DOOR) {
             return "unsupported conditional door $id"
         }
@@ -86,6 +86,10 @@ object ConditionalDoorCrossing : CrossingHandler {
                     ChaosDruidTowerDoorAction.isLocked(position, door.direction, bot.position)
             if (towerPick && bot.thieving.level < ChaosDruidTowerDoorAction.REQUIRED_LEVEL) {
                 return "the door requires level ${ChaosDruidTowerDoorAction.REQUIRED_LEVEL} Thieving"
+            }
+            if (id in PriestInPeril.TEMPLE_DOORS && Doors.isEntering(position, door.direction, bot.position) &&
+                !PriestInPeril.canEnterTemple(bot)) {
+                return "the temple doors are locked until King Roald sends the player back"
             }
             val picking = yanillePick || towerPick
             if (id == MiningGuild.DOOR && bot.mining.level < MiningGuild.REQUIRED_LEVEL) {

@@ -19,7 +19,7 @@ on(ArrangeItemEvent::class, EventPriority.HIGH) {
         3214, 5064, 7423 -> plr.inventory
         else -> null
     }
-    if (itemContainer != null) {
+    if (itemContainer != null && fromIndex in 0 until itemContainer.capacity() && toIndex in 0 until itemContainer.capacity()) {
         if (mode) {
             itemContainer.insert(fromIndex, toIndex)
         } else {

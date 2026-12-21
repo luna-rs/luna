@@ -214,7 +214,8 @@ object BorderGate {
         if (plr.inventory.computeAmountForId(COINS) < TOLL) {
             dialogue.player("Oh dear I don't actually seem to have enough money.").open()
         } else {
-            dialogue.then { cross(it, false) }.open()
+            // A lone page needs its own queue here, or the options' queue still owns the dialogue and its continue is ignored.
+            dialogue.then { cross(it, false) }.openQueued()
         }
     }
 

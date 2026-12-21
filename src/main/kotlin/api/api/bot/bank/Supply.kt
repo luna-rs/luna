@@ -1,6 +1,7 @@
 package api.bot.bank
 
 import api.bot.action.BotActionHandler
+import api.bot.action.trading.BotTradeIntentions
 import api.bot.script.ZonedBotScript
 import api.predef.itemName
 import io.luna.game.model.item.Item
@@ -130,13 +131,16 @@ sealed class Supply(val what: String,
     fun isShort(bot: Bot): Boolean = carried(bot) < least
 
     /**
-     * Has the bot want to own [amount] of the supply's first item, unless it already wants as many or more. A fallback
-     * never lowers a want the bot has, such as an item's default target, which is what bots buy and trade toward.
+     * Has the bot want to own [amount] of the supply's first item, unless it already wants as many or more, and records
+     * [amount] as a stock target of the work ([BotTradeIntentions.recordStockTarget]): the want alone sends the bot on
+     * no shopping or market trip, and the stock target does until it expires. A fallback never lowers a want the bot
+     * has, such as an item's default target, nor a stock target it has already.
      */
     fun want(bot: Bot, amount: Int) {
         val id = ids.first()
         val wanted = bot.preferences.getWantedItem(id)
         if (wanted == null || wanted.target < amount) bot.preferences.addWantedItem(id, amount)
+        BotTradeIntentions.recordStockTarget(bot, id, amount)
     }
 
     /**

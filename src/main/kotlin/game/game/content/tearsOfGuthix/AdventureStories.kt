@@ -16,6 +16,7 @@ import game.content.familyCrest.FamilyCrestQuest
 import game.content.fremennikTrials.FremennikTrials
 import game.content.goblinDiplomacy.GoblinDiplomacy
 import game.content.grandTree.GrandTree
+import game.content.treeGnomeVillage.TreeGnomeVillage
 import game.content.heroesQuest.HeroesQuest
 import game.content.impCatcher.ImpCatcher
 import game.content.junglePotion.JunglePotion
@@ -137,6 +138,8 @@ object AdventureStories {
             "... So that's how I helped return the Shield of Arrav."),
         Story({ ShiloVillage.stage(it) >= ShiloVillage.COMPLETE },
             "... So what Rashiliyia wanted all along was to be reunited with her son in the afterlife."),
+        Story({ TreeGnomeVillage.stage(it) == TreeGnomeVillage.COMPLETE },
+            "... and that was how I helped the tree gnomes recover their three orbs of protection."),
         Story({ VampireSlayer.stage(it) >= VampireSlayer.COMPLETE },
             "... and once the vampire was dead, the people of Draynor no longer lived in fear."),
         Story({ WaterfallQuest.stage(it) >= WaterfallQuest.COMPLETE },

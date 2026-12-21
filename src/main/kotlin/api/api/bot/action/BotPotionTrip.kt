@@ -6,6 +6,7 @@ import api.bot.action.trading.BotPotionDemand
 import api.bot.script.BotScript
 import api.bot.script.BotScript.ActionSafety
 import api.predef.ext.totalItemAmount
+import api.predef.itemName
 import engine.controllers.Controllers.inWilderness
 import game.player.item.consume.potion.Potion
 import game.player.item.consume.potion.PotionFamily
@@ -13,6 +14,7 @@ import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.item.shop.Currency
+import io.luna.game.model.item.shop.Shop
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -25,6 +27,17 @@ object BotPotionTrip {
     private const val RETRY_DELAY = 300_000L
     private const val EMPTY_VIAL = 229
     private const val STOCK_RESERVE_TIME = 1_800_000L
+
+    /**
+     * The furthest, in a straight line, a potion shop's seller can stand from the bank and still be reached, the potions
+     * bought and the bank found again within [SHOPPING_TIME]: about half a minute's run each way.
+     */
+    private const val SHOP_REACH = 60L
+
+    /**
+     * How long the walk back to a bank after buying may take, for a shop up to [SHOP_REACH] away.
+     */
+    private const val RETURN_TIME = 30_000L
     private val state = Attr.obj { Trip() }
 
     /**
@@ -132,7 +145,7 @@ object BotPotionTrip {
                         }
                         if (!safe()) return false
                         cash = (cash - (before - coins(bot)).coerceAtLeast(0L)).coerceAtLeast(0L)
-                        if (!bot.bank.isOpen && withTimeoutOrNull(5_000L) { banking.travelToBankOpen() } != true) break
+                        if (!bot.bank.isOpen && withTimeoutOrNull(RETURN_TIME) { banking.travelToBankOpen() } != true) break
                         val temporaryCoins = bot.inventory.computeNonDynamicAmountForId(Currency.COINS.id) - initialCoins
                         if (temporaryCoins > 0) banking.deposit(Item(Currency.COINS.id, temporaryCoins))
                     }
@@ -160,10 +173,15 @@ object BotPotionTrip {
     private fun quote(bot: Bot, family: PotionFamily, missing: Int, cash: Long, ceiling: Long): Quote? {
         val capacity = bot.inventory.computeRemainingSize() - if (bot.inventory.contains(Currency.COINS.id)) 0 else 1
         if (capacity <= 0) return null
-        val shops = family.ids.mapNotNull { id ->
+        val shops = family.ids.flatMap { id ->
             val doses = family.doses(id)
             val quantity = minOf(capacity, (missing + doses - 1) / doses)
-            BotSupplySources.quote(bot, id, quantity)?.let { Quote(id, it.quantity, it.maximumUnitPrice, true) }
+            BotSupplySources.visits(bot, id, quantity).filter { it.distance <= SHOP_REACH }
+                .map { Quote(id, it.quantity, it.unitPrice, true) }
+        }
+        if (shops.isEmpty() && family.ids.any { bot.world.shops.sourcesForStock(it).any() }) {
+            val name = itemName(family.fourDose).substringBefore('(')
+            bot.log("Potions: no shop selling $name within reach of the bank.")
         }
         return selectQuote(family, missing, cash, capacity, ceiling, TripPotionSupply.quotes(bot, family) + shops)
     }
@@ -184,16 +202,28 @@ object BotPotionTrip {
             .thenBy { it.unitPrice * it.quantity }.thenByDescending { it.shop })
     }
 
+    /**
+     * The shops within [SHOP_REACH] of the bot that sell [quantity] of [id] for coins, cheapest first, with what that
+     * many cost there. The bot shops for potions from the bank, so a shop further away would take it off on a walk it
+     * gives up before it gets there.
+     */
+    private fun nearbyStock(bot: Bot, id: Int, quantity: Int): List<Pair<Shop, Int>> {
+        val shops = bot.actionHandler.shop
+        return bot.world.shops.sourcesForStock(id).asSequence()
+            .filter { it.currency == Currency.COINS && it.npcSellers.isNotEmpty() }
+            .filter { (shops.shopDistance(it) ?: Long.MAX_VALUE) <= SHOP_REACH }
+            .filter { it.items.computeAmountForId(it.stockIdFor(id)) >= quantity }
+            .map { it to it.computeBuyValue(it.stockIdFor(id), quantity).orElse(-1) }
+            .filter { it.second > 0 }
+            .sortedBy { it.second }.toList()
+    }
+
     private suspend fun buyFromShop(bot: Bot, quote: Quote, allowed: () -> Boolean) {
         val handler = bot.actionHandler
         val coins = Currency.COINS.id
         val cost = Math.toIntExact(quote.quantity * quote.unitPrice)
         val missing = cost - bot.inventory.computeNonDynamicAmountForId(coins)
-        val shop = bot.world.shops.sourcesForStock(quote.id).asSequence()
-            .filter { it.currency == Currency.COINS && it.npcSellers.isNotEmpty() }
-            .filter { it.items.computeAmountForId(it.stockIdFor(quote.id)) >= quote.quantity }
-            .map { it to it.computeBuyValue(it.stockIdFor(quote.id), quote.quantity).orElse(-1) }
-            .filter { it.second in 1..cost }.minByOrNull { it.second }?.first ?: return
+        val shop = nearbyStock(bot, quote.id, quote.quantity).firstOrNull { it.second in 1..cost }?.first ?: return
         if (missing > 0 && !handler.banking.withdrawUnnoted(Item(coins, missing), allowed)) return
         if (allowed() && handler.shop.travelToShop(shop, allowed) != null && allowed()) {
             handler.shop.buyQuoted(shop, shop.stockIdFor(quote.id), quote.quantity, cost)

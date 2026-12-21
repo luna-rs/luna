@@ -86699,7 +86699,7 @@
     },
     "respawn_ticks": 150,
     "wander": {
-      "radius": 5,
+      "radius": 3,
       "frequency": "NORMAL"
     }
   },
@@ -86733,7 +86733,7 @@
     },
     "respawn_ticks": 150,
     "wander": {
-      "radius": 5,
+      "radius": 3,
       "frequency": "NORMAL"
     }
   },

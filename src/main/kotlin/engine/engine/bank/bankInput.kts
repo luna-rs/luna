@@ -33,6 +33,7 @@ fun deposit(msg: WidgetItemClickEvent, amount: Int? = null) {
     val inv = msg.plr.inventory
     val bank = msg.plr.bank
     BankAmounts.drop(msg.plr)
+    if (!bank.isOpen || !inv.contains(msg.index, msg.itemId)) return
     when (amount) {
         null -> bank.deposit(msg.index, inv.computeAmountForId(msg.itemId))
         else -> bank.deposit(msg.index, amount)
@@ -46,6 +47,7 @@ fun deposit(msg: WidgetItemClickEvent, amount: Int? = null) {
 fun withdraw(msg: WidgetItemClickEvent, amount: Int? = null) {
     val plr = msg.plr
     BankAmounts.drop(plr)
+    if (!plr.bank.isOpen) return
     val index = plr.bank.slotOf(msg.index, msg.itemId)
     if (index == -1) {
         return

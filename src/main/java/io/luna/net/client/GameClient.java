@@ -92,6 +92,13 @@ public class GameClient extends Client<GameMessage> {
      */
     private final Player player;
 
+    /** The client interfaces and item grids exposed by this connection. */
+    private final ClientInterfaceState interfaceState = new ClientInterfaceState();
+
+    public ClientInterfaceState getInterfaceState() {
+        return interfaceState;
+    }
+
     /**
      * If the next logout should be forced (will logout while in combat, etc).
      */
@@ -222,6 +229,7 @@ public class GameClient extends Client<GameMessage> {
         if (msg == null) {
             return;
         }
+        writer.recordInterfaceState(player, interfaceState);
         if (holdingOutgoing) {
             heldMessages.add(msg);
             return;

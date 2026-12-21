@@ -2,6 +2,7 @@ package game.skill.crafting.hideTanning
 
 import game.skill.crafting.hideTanning.Hide.*
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.overlay.StandardInterface
 import io.luna.net.msg.out.WidgetItemModelMessageWriter
 import io.luna.net.msg.out.WidgetTextMessageWriter
@@ -11,7 +12,7 @@ import io.luna.net.msg.out.WidgetTextMessageWriter
  *
  * @author lare96
  */
-class TanInterface : StandardInterface(14670) {
+class TanInterface(val tanner: Npc) : StandardInterface(14670) {
 
     companion object {
 

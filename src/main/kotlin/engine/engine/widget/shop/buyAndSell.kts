@@ -29,8 +29,8 @@ fun modify(msg: WidgetItemClickEvent, amount: Int, mod: Mod) {
     val inter = plr.overlays[ShopInterface::class]
     if (inter != null) {
         when (mod) {
-            Buy -> inter.shop.buy(plr, msg.index, amount)
-            Sell -> inter.shop.sell(plr, msg.index, amount)
+            Buy -> if (inter.shop.items.contains(msg.index, msg.itemId)) inter.shop.buy(plr, msg.index, amount) else Unit
+            Sell -> if (plr.inventory.contains(msg.index, msg.itemId)) inter.shop.sell(plr, msg.index, amount) else Unit
         }
     }
 }

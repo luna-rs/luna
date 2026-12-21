@@ -16,6 +16,7 @@ import game.content.murderMystery.MurderEvidence
 import game.content.natureSpirit.NatureSpirit
 import game.content.restlessGhost.RestlessGhost
 import game.content.treasureTrails.TreasureTrails
+import game.npc.spawn.whiteWolfMountain.DwarvenRockCake
 import game.player.Messages
 import game.player.Sound
 import game.obj.resource.ZamorakWine
@@ -71,6 +72,7 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
         Nazastarool.pickup(plr, groundItem) -> Unit
         LegendsEncounters.touchHat(plr, groundItem) -> Unit
         IkovDungeon.guardStaff(plr, groundItem) -> Unit
+        pickupItem.id == DwarvenRockCake.HOT -> DwarvenRockCake.pickUp(plr, groundItem)
         pickupItem.id in ClockTower.cogItems && !ClockTower.canTakeCog(plr, pickupItem.id) -> Unit
 
         !plr.inventory.hasSpaceFor(pickupItem) -> plr.sendMessage(Messages.inventoryFull())

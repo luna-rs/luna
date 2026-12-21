@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.inventory.ProductionContinuation
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.StationaryInventoryBotScript
@@ -74,23 +75,21 @@ class FletchAmmunitionBotScript(
          *
          * @author lare96
          */
-        class AmmunitionData : InventoryScriptData() {
+        class AmmunitionData : InventoryScriptData(), ProductionContinuation.State {
             var recipe = ""
-            var produced = false
-            var continued = false
+            override var produced = false
+            override var continued = false
 
             override fun load(data: JsonObject) {
                 super.load(data)
                 recipe = data.get("recipe").asString
-                produced = data.get("produced")?.asBoolean ?: false
-                continued = data.get("continued")?.asBoolean ?: false
+                ProductionContinuation.load(data, this)
             }
 
             override fun save(data: JsonObject) {
                 super.save(data)
                 data.addProperty("recipe", recipe)
-                data.addProperty("produced", produced)
-                data.addProperty("continued", continued)
+                ProductionContinuation.save(this, data)
             }
         }
     }
@@ -99,8 +98,7 @@ class FletchAmmunitionBotScript(
      * Permanent Fletching level used by factory selection and startup validation.
      */
     val requiredLevel = recipe.level
-    private var produced = false
-    private var continued = false
+    private val continuation = productionContinuation()
 
     /**
      * Restores the native recipe, zones, duration and retry budgets.
@@ -108,8 +106,7 @@ class FletchAmmunitionBotScript(
     constructor(bot: Bot, data: AmmunitionData) :
         this(bot, RECIPES.getValue(data.recipe), data.duration, data.zones) {
         restoreInventoryState(data)
-        produced = data.produced
-        continued = data.continued
+        continuation.restore(data)
     }
 
     /**
@@ -146,7 +143,7 @@ class FletchAmmunitionBotScript(
     }
 
     override suspend fun beforeInventoryInit(): Boolean {
-        if (produced && FletchingProduction.owned(bot, recipe.target) < 1) {
+        if (continuation.produced && FletchingProduction.owned(bot, recipe.target) < 1) {
             queueContinuation()
             stop()
             return false
@@ -158,12 +155,7 @@ class FletchAmmunitionBotScript(
      * Continues shaped tips into their matching bolt recipe once before exhausted stock stops this script.
      */
     private fun queueContinuation() {
-        if (!allowsLegacyContinuation()) return
-        if (!produced || continued || isPaused() || isTerminated() || productionRetriesExhausted() || !isActionSafe()) return
-        val remaining = remainingDuration()
-        if (remaining <= Duration.ZERO) return
-        continued = true
-        FletchingProduction.afterAmmunition(bot, recipe, remaining)?.let { bot.scriptStack.softPushHead(it) }
+        continuation.queue { remaining -> FletchingProduction.afterAmmunition(bot, recipe, remaining) }
     }
 
     override suspend fun onInventoryBankRequested(): Boolean = requestProductionBank(hasMaterials())
@@ -188,23 +180,17 @@ class FletchAmmunitionBotScript(
 
     override suspend fun onExecuteInZone(): Boolean {
         if (!productionReady(hasMaterials(), levelEligible = bot.skill(SKILL_FLETCHING).level >= requiredLevel)) return true
-        val inputBefore = bot.inventory.computeAmountForId(recipe.target)
-        val outputBefore = bot.inventory.computeAmountForId(recipe.output)
-        try {
+        continuation.track(bot.inventory, recipe.target, recipe.output) {
             attemptProduction(recipe.materials.first().id, outputId = recipe.output) {
                 handler.inventory.useItem(recipe.used).onItem(recipe.target)
             }
-        } finally {
-            if (bot.inventory.computeAmountForId(recipe.target) < inputBefore ||
-                bot.inventory.computeAmountForId(recipe.output) > outputBefore) produced = true
         }
         return true
     }
 
     override fun snapshot(): AmmunitionData = AmmunitionData().also {
         it.recipe = recipe.key
-        it.produced = produced
-        it.continued = continued
+        continuation.capture(it)
         saveInventoryState(it)
     }
 }

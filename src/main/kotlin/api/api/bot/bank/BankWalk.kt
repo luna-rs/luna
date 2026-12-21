@@ -83,8 +83,10 @@ class BankWalk(private val bot: Bot, private val allowed: () -> Boolean, private
      * @param zone The zone the bot works in.
      * @param parent The zone whose banks the bot uses.
      * @param fromWilderness Whether the trip starts in the Wilderness.
+     * @param again Whether the bot comes back to the bank of the trip under way, after a step at the bank that left it,
+     * which keeps the bank it chose for the trip.
      */
-    suspend fun reach(zone: SubZone, parent: Zone, fromWilderness: Boolean): Reached {
+    suspend fun reach(zone: SubZone, parent: Zone, fromWilderness: Boolean, again: Boolean = false): Reached {
         val handler = bot.actionHandler
 
         if (fromWilderness) {
@@ -92,10 +94,10 @@ class BankWalk(private val bot: Bot, private val allowed: () -> Boolean, private
             if (!handler.webWalkTo(SubZone.HOME, bank = BankAccess.NONE)) return Reached.Stranded
             if (!atPeace()) return Reached.Retry
             cachedBank = handler.banking.homeBank()
-        } else if (cachedBank === chosenBank) {
+        } else if (cachedBank === chosenBank && !again) {
             cachedBank = null
         }
-        chosenBank = null
+        if (!again) chosenBank = null
 
         val bank = cachedBank
         if (bank != null && !bot.bank.isOpen) {

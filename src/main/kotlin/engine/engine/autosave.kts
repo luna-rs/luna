@@ -14,7 +14,7 @@ on(ServerReadyEvent::class) {
     if (delay > 0) {
         world.schedule(delay.minutes, false) {
             if (previous.isDone) {
-                previous = world.persistenceService.saveAll()
+                previous = world.persistenceService.savePlayers()
             }
         }
     }

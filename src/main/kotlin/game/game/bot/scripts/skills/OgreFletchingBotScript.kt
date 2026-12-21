@@ -141,6 +141,7 @@ class OgreFletchingBotScript(
     /**
      * Balances up to one thousand recipe units against bank stock and inventory capacity throughout production.
      * Stackable inputs occupy one slot regardless of their recipe ratio. Random yields reserve their maximum.
+     * The batch fits the slots the bank trip left free, so what the trip kept isn't deposited to make room.
      */
     fun bankBatch(): List<Item> {
         if (recipe.tools.any { bot.bank.computeAmountForId(it) < 1 }) return emptyList()
@@ -154,7 +155,7 @@ class OgreFletchingBotScript(
                 }
                 val output = if (made == 0) 0 else if (bot.inventory.stackable(recipe.output)) 1
                     else made * recipe.maxOutput
-                recipe.tools.size + inputs + output <= bot.inventory.capacity()
+                recipe.tools.size + inputs + output <= bot.inventory.computeRemainingSize()
             }
         } ?: return emptyList()
         return recipe.tools.map { Item(it) } + recipe.materials.map { Item(it.id, it.amount * units) }

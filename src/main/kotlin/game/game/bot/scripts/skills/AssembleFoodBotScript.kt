@@ -1,6 +1,6 @@
 package game.bot.scripts.skills
 
-import api.bot.Suspendable.waitFor
+import api.bot.inventory.ProductionExecution
 import api.bot.script.InventoryBotScript
 import api.bot.script.ProductionPlan
 import api.bot.script.StationaryInventoryBotScript
@@ -18,9 +18,7 @@ import game.skill.cooking.prepareFood.IncompleteFood
 import game.skill.cooking.prepareFood.PrepareFoodActionItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.dialogue.MakeItemDialogue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Assembles validated food recipes using owned ingredients and the existing player make dialogue.
@@ -216,13 +214,8 @@ class AssembleFoodBotScript(
     }
 
     /** Uses the recipe ingredients, waits for its single-item dialogue, and requests the carried balanced batch. */
-    private suspend fun startProduction(): Boolean {
-        if (!handler.inventory.useItem(food.baseIngredient).onItem(secondary)) return false
-        if (!waitFor(3.seconds) { MakeItemDialogue::class in bot.overlays }) return false
-        val amount = materials.minOf { bot.inventory.computeAmountForId(it.id) / it.amount }
-        handler.widgets.clickMakeItem(0, amount)
-        return true
-    }
+    private suspend fun startProduction(): Boolean =
+        ProductionExecution.makeItem(bot, food.baseIngredient, secondary, materials)
 
     override suspend fun finish() {
         if (food == IncompleteFood.UNFERMENTED_WINE) {

@@ -87,7 +87,8 @@ class CommissionArmourBotScript(
         productionWithdraw(inputs, levelEligible = recipe.isAvailable(bot), requestMissing = false)
 
     override fun bankWithdraw(): List<Item> {
-        val affordable = bot.bank.computeAmountForId(COINS) / recipe.coins
+        val coinRoom = Int.MAX_VALUE - bot.inventory.computeAmountForId(COINS)
+        val affordable = minOf(bot.bank.computeAmountForId(COINS), coinRoom) / recipe.coins
         val batch = if (affordable > 0) bot.productionBatch(recipe.materials, setOf(COINS)) else emptyList()
         if (batch.isEmpty()) {
             stop()

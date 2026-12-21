@@ -48,8 +48,8 @@ class PlayerTradeAdvertisementTradeAccountingTest {
         val stable = replan(buyer, context, mapOf(314 to 100), listOf(Item(995, 100)))!!
         val reduced = replan(buyer, context, mapOf(314 to 75), listOf(Item(995, 100)))!!
 
-        assertEquals(mapOf(995 to 100), stable.payment)
-        assertEquals(100, stable.quantity)
+        assertEquals(mapOf(995 to 90), stable.payment)
+        assertEquals(90, stable.quantity)
         assertEquals(mapOf(995 to 75), reduced.payment)
         assertEquals(75, reduced.quantity)
         assertEquals(mapOf(995 to 75), physicalPayment(buyer, context, reduced.payment, listOf(Item(995, 100))))
@@ -79,7 +79,7 @@ class PlayerTradeAdvertisementTradeAccountingTest {
         assertEquals(70L, context.pricing!!.quote.price.coins)
     }
 
-    @Test fun aSellingTraderCanQuoteItsEntireCarriedCoinStack() {
+    @Test fun aSellingTraderAlsoRespectsTheCashReserve() {
         val seller = fixture.human()
         val buyer = fixture.trader(seller, target = 1_000, coins = 1_000, purpose = BotTradePurpose.SELL)
         val entry = fixture.publish(seller, "selling 1000 feathers 1 gp ea")
@@ -89,8 +89,8 @@ class PlayerTradeAdvertisementTradeAccountingTest {
 
         assertEquals(mapOf(995 to 1_000), first.allowance)
         assertEquals(first.allowance, second.allowance)
-        assertEquals(1_000, first.plan!!.quantity)
-        assertEquals(1_000, second.plan!!.quantity)
+        assertEquals(900, first.plan!!.quantity)
+        assertEquals(900, second.plan!!.quantity)
         assertEquals(1_000, buyer.bot.inventory.computeAmountForId(995))
     }
 
@@ -109,8 +109,8 @@ class PlayerTradeAdvertisementTradeAccountingTest {
         fixture.publish(seller, "selling 1000 feathers 1 gp ea")
         val next = fixture.market.claim(buyer)!!
 
-        assertEquals(949, next.plan!!.quantity)
-        assertEquals(949L, next.plan!!.paidValue)
+        assertEquals(854, next.plan!!.quantity)
+        assertEquals(854L, next.plan!!.paidValue)
     }
 
     @Test fun anOpenPurchaseStillCompletesAfterItsAdvertisementExpires() {
@@ -144,7 +144,7 @@ class PlayerTradeAdvertisementTradeAccountingTest {
         val buyer = fixture.trader(seller, id = 1779, target = 1_000, coins = 1_000)
         fixture.publish(seller, "selling 1000 flax 1 gp ea")
         val context = fixture.market.claim(buyer)!!
-        assertEquals(1_000, context.plan!!.quantity)
+        assertEquals(900, context.plan!!.quantity)
 
         val raw = replan(buyer, context, mapOf(1779 to 100), emptyList())!!
 
@@ -173,6 +173,7 @@ class PlayerTradeAdvertisementTradeAccountingTest {
     @Test fun spendingAnEntirePaymentStackCanFreeTheLastSlotForOneUnnotedPurchase() {
         val seller = fixture.human()
         val buyer = fixture.trader(seller, id = 1779, target = 1, coins = 1)
+        InventoryProductionFixtures.bank(buyer.bot, Item(995, 1))
         InventoryProductionFixtures.inventory(buyer.bot, Item(590, 27))
         assertEquals(0, buyer.bot.inventory.computeRemainingSize())
         fixture.publish(seller, "selling 1 flax 1 gp ea")
@@ -222,7 +223,7 @@ class PlayerTradeAdvertisementTradeAccountingTest {
         val notify = TradeBotScript::class.java.getDeclaredMethod("notifyAdvertisementQuantity",
             Opportunity::class.java, Plan::class.java).apply { isAccessible = true }
         notify.invoke(buyer, context, context.plan!!)
-        assertEquals(250, context.lastNotifiedQuantity)
+        assertEquals(225, context.lastNotifiedQuantity)
 
         assertEquals(1, replan(buyer, context, mapOf(1779 to 1), emptyList())!!.quantity)
         val rawMaximum = maximum(buyer, context, mapOf(1779 to 1))!!
@@ -234,7 +235,7 @@ class PlayerTradeAdvertisementTradeAccountingTest {
 
         val messages = ArgumentCaptor.forClass(GameChatboxMessageWriter::class.java)
         verify(seller, times(2)).queue(messages.capture())
-        assertEquals(listOf(250, 27).map {
+        assertEquals(listOf(225, 27).map {
             "${buyer.bot.username}:@blu@${buyer.bot.username} wants up to $it ${itemDef(1779).name}.@bla@:tradeinfo:"
         }, messages.allValues.map { it.message })
         assertTrue(context.quantityShrinkNotified)

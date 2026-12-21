@@ -1,6 +1,7 @@
 package api.bot.webwalk.plan
 
 import io.luna.game.model.Position
+import io.luna.util.HashUtils
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -65,7 +66,11 @@ data class AvoidedGround(val spots: List<Spot>) {
 
     // The spots that reach into each square, so that a tile is only checked against the spots near it. Ground made from
     // the monsters of the whole world can have thousands of spots.
-    private val cells: Map<Long, List<Spot>> = HashMap<Long, MutableList<Spot>>().also { cells ->
+    private val cellKeys: LongArray
+    private val cellSpots: Array<List<Spot>?>
+
+    init {
+        val cells = HashMap<Long, MutableList<Spot>>()
         for (spot in spots) {
             val centre = spot.centre
             for (cx in ((centre.x - spot.reach) shr CELL_BITS)..((centre.x + spot.reach) shr CELL_BITS)) {
@@ -74,13 +79,36 @@ data class AvoidedGround(val spots: List<Spot>) {
                 }
             }
         }
+        // A read-only primitive-key table avoids boxing every cell checked along a route.
+        val capacity = Integer.highestOneBit(max(1, cells.size * 2 - 1)) shl 1
+        cellKeys = LongArray(capacity)
+        cellSpots = arrayOfNulls(capacity)
+        for ((key, entries) in cells) {
+            val slot = cellSlot(key)
+            cellKeys[slot] = key
+            cellSpots[slot] = entries
+        }
+    }
+
+    private fun cellSlot(key: Long): Int {
+        val mask = cellKeys.size - 1
+        var slot = HashUtils.mix32(java.lang.Long.hashCode(key)) and mask
+        while (cellSpots[slot] != null && cellKeys[slot] != key) {
+            slot = (slot + 1) and mask
+        }
+        return slot
     }
 
     /**
      * Determines if a tile of a plane is on the ground.
      */
-    private fun covers(x: Int, y: Int, z: Int): Boolean =
-        cells[cell(x, y, z)]?.any { it.covers(x, y, z) } == true
+    private fun covers(x: Int, y: Int, z: Int): Boolean {
+        val entries = cellSpots[cellSlot(cell(x, y, z))] ?: return false
+        for (index in entries.indices) {
+            if (entries[index].covers(x, y, z)) return true
+        }
+        return false
+    }
 
     /**
      * Determines if a position is on the ground.

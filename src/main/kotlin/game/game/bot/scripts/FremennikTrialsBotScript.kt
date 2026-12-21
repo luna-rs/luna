@@ -558,64 +558,67 @@ class FremennikTrialsBotScript(bot: Bot, private val data: TrialsData = TrialsDa
     private suspend fun approach(target: Entity): Boolean =
         handler.interactions.approach(target, timeout = 300.seconds, allowOutOfView = true, canContinue = ::live)
 
-    private suspend fun trackDraugen(): Boolean = withTimeoutOrNull(8 * 60_000L) {
-        val inbox = bot.input.received[GameChatboxMessageWriter::class.java]
-        val recent = ArrayDeque<Position>()
-        var possibleAreas = DraugenHunt.trackingAreas
-        val approached = mutableSetOf<Position>()
-        var localSteps = 0
-        var stalled = 0
-        repeat(100) {
-            if (!live()) return@withTimeoutOrNull false
-            if (bot.inventory.contains(DraugenHunt.CHARGED)) return@withTimeoutOrNull true
-            val existing = bot.world.locator.findNpcs(bot.position, 15) {
-                it is DraugenHunt.Draugen && it.owner === bot && it.state == EntityState.ACTIVE && it.isAlive
-            }.firstOrNull() as? DraugenHunt.Draugen
-            if (existing != null) {
-                if (fightDraugen(existing)) return@withTimeoutOrNull true
-                if (existing.state == EntityState.ACTIVE) return@withTimeoutOrNull false
-                recent.clear()
-                stalled = 0
-                return@repeat
-            }
+    private suspend fun trackDraugen(): Boolean =
+        bot.input.observe(GameChatboxMessageWriter::class.java).use {
+            withTimeoutOrNull(8 * 60_000L) {
+                val inbox = bot.input.received[GameChatboxMessageWriter::class.java]
+                val recent = ArrayDeque<Position>()
+                var possibleAreas = DraugenHunt.trackingAreas
+                val approached = mutableSetOf<Position>()
+                var localSteps = 0
+                var stalled = 0
+                repeat(100) {
+                    if (!live()) return@withTimeoutOrNull false
+                    if (bot.inventory.contains(DraugenHunt.CHARGED)) return@withTimeoutOrNull true
+                    val existing = bot.world.locator.findNpcs(bot.position, 15) {
+                        it is DraugenHunt.Draugen && it.owner === bot && it.state == EntityState.ACTIVE && it.isAlive
+                    }.firstOrNull() as? DraugenHunt.Draugen
+                    if (existing != null) {
+                        if (fightDraugen(existing)) return@withTimeoutOrNull true
+                        if (existing.state == EntityState.ACTIVE) return@withTimeoutOrNull false
+                        recent.clear()
+                        stalled = 0
+                        return@repeat
+                    }
 
-            var guidance: String? = null
-            inbox.clear()
-            if (!handler.inventory.clickItem(1, DraugenHunt.EMPTY) || !waitFor(4.seconds) {
-                    guidance = inbox.asSequence().map { (it.message as GameChatboxMessageWriter).message.toString() }
-                        .firstOrNull { it == DraugenHunt.FOUND || it.startsWith(DraugenHunt.TRACK_PREFIX) }
-                    guidance != null
-                }) return@withTimeoutOrNull false
-            if (guidance == DraugenHunt.FOUND) return@repeat
-            val direction = checkNotNull(guidance).removePrefix(DraugenHunt.TRACK_PREFIX).removeSuffix(".")
-            val dx = when { "east" in direction -> 1; "west" in direction -> -1; else -> 0 }
-            val dy = when { "north" in direction -> 1; "south" in direction -> -1; else -> 0 }
-            val origin = bot.position
-            // Bearings can rule out areas even when the Butterfly moves between talisman uses.
-            val matches = possibleAreas.filter { bearingCanReach(it.x - origin.x, dx) && bearingCanReach(it.y - origin.y, dy) }
-            if (matches.isNotEmpty()) possibleAreas = matches
-            val area = possibleAreas.filterNot { it in approached }.minByOrNull { origin.computeLongestDistance(it) }
-            if (area != null && (possibleAreas.none { origin.isWithinDistance(it, DraugenHunt.WANDER_RADIUS + 4) } ||
-                    localSteps >= 10 || stalled >= 2)) {
-                approached.add(area)
-                if (withTimeoutOrNull(120.seconds) {
-                        handler.webWalkTo(area, radius = 4, bank = BankAccess.NONE, fallback = false)
-                    } == true) {
-                    recent.clear()
-                    localSteps = 0
-                    stalled = 0
+                    var guidance: String? = null
+                    inbox.clear()
+                    if (!handler.inventory.clickItem(1, DraugenHunt.EMPTY) || !waitFor(4.seconds) {
+                            guidance = inbox.asSequence().map { (it.message as GameChatboxMessageWriter).message.toString() }
+                                .firstOrNull { it == DraugenHunt.FOUND || it.startsWith(DraugenHunt.TRACK_PREFIX) }
+                            guidance != null
+                        }) return@withTimeoutOrNull false
+                    if (guidance == DraugenHunt.FOUND) return@repeat
+                    val direction = checkNotNull(guidance).removePrefix(DraugenHunt.TRACK_PREFIX).removeSuffix(".")
+                    val dx = when { "east" in direction -> 1; "west" in direction -> -1; else -> 0 }
+                    val dy = when { "north" in direction -> 1; "south" in direction -> -1; else -> 0 }
+                    val origin = bot.position
+                    // Bearings can rule out areas even when the Butterfly moves between talisman uses.
+                    val matches = possibleAreas.filter { bearingCanReach(it.x - origin.x, dx) && bearingCanReach(it.y - origin.y, dy) }
+                    if (matches.isNotEmpty()) possibleAreas = matches
+                    val area = possibleAreas.filterNot { it in approached }.minByOrNull { origin.computeLongestDistance(it) }
+                    if (area != null && (possibleAreas.none { origin.isWithinDistance(it, DraugenHunt.WANDER_RADIUS + 4) } ||
+                            localSteps >= 10 || stalled >= 2)) {
+                        approached.add(area)
+                        if (withTimeoutOrNull(120.seconds) {
+                                handler.webWalkTo(area, radius = 4, bank = BankAccess.NONE, fallback = false)
+                            } == true) {
+                            recent.clear()
+                            localSteps = 0
+                            stalled = 0
+                        }
+                        return@repeat
+                    }
+                    localSteps++
+                    if (followDraugenHint(dx, dy, recent)) {
+                        stalled = 0
+                    } else if (++stalled >= 6) {
+                        return@withTimeoutOrNull false
+                    }
                 }
-                return@repeat
-            }
-            localSteps++
-            if (followDraugenHint(dx, dy, recent)) {
-                stalled = 0
-            } else if (++stalled >= 6) {
-                return@withTimeoutOrNull false
-            }
+                false
+            } == true
         }
-        false
-    } == true
 
     private fun bearingCanReach(delta: Int, step: Int): Boolean = when (step) {
         -1 -> delta < DraugenHunt.WANDER_RADIUS

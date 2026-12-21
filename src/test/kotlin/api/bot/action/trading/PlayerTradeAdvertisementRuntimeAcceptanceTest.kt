@@ -245,6 +245,16 @@ class PlayerTradeAdvertisementRuntimeAcceptanceTest {
         assertEquals(100, fixture.market.claim(buyer)?.plan?.quantity)
     }
 
+    @Test fun advertisedQuantityRespectsTheBotCashReserve() {
+        val seller = fixture.human()
+        val buyer = fixture.trader(seller, id = 1779, target = 100, coins = 560, maxUnit = 10)
+        fixture.publish(seller, "selling 100 flax 10 gp ea")
+
+        val plan = fixture.market.claim(buyer)!!.plan!!
+        assertEquals(50, plan.quantity)
+        assertEquals(500L, plan.cost)
+    }
+
     @Test fun theLargestWillingBuyerPrecedesSmallerWillingBuyersAndLargerCounteroffers() {
         val seller = fixture.human()
         val counter = fixture.trader(seller, id = 1779, target = 200, coins = 4_000, maxUnit = 20)
@@ -259,7 +269,7 @@ class PlayerTradeAdvertisementRuntimeAcceptanceTest {
         val response = fixture.market.claim(large)!!
 
         assertSame(entry, response.entry)
-        assertEquals(100, response.plan?.quantity)
+        assertEquals(90, response.plan?.quantity)
         assertFalse(response.pricing!!.quote.counteroffer)
         assertEquals(25L, response.pricing!!.quote.price.coins)
     }
@@ -276,7 +286,7 @@ class PlayerTradeAdvertisementRuntimeAcceptanceTest {
 
         assertTrue(response.pricing!!.quote.counteroffer)
         assertEquals(40L, response.pricing!!.quote.price.coins)
-        assertEquals(100, response.plan?.quantity)
+        assertEquals(90, response.plan?.quantity)
     }
 
     @Test fun privateChatRestrictionsDoNotExcludeTradeNoticeCounteroffers() {

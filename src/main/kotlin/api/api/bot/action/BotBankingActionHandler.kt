@@ -511,7 +511,7 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
         bot.naturalDelay()
         if (!ActionSafety.NON_COMBAT.await(bot) || !allowed()) return false
         bot.log("Opening bank.")
-        val chest = (bank as? GameObject)?.def()?.takeIf { it.name.equals("Bank chest", ignoreCase = true) }
+        val chest = (bank as? GameObject)?.def()?.takeIf(Banking::isBankChest)
         val option = when (bank) {
             is GameObject -> questBank?.option ?: if (chest == null) 2 else {
                 listOf("Use-quickly", "Bank", "Open", "Use").firstNotNullOfOrNull { action ->

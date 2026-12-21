@@ -25,6 +25,10 @@ on(ServerLaunchEvent::class) {
         // Add listeners for "Use"
         object1(id) {
             if (questBank?.passes(plr) == false) return@object1
+            if (id == Banking.SHANTAY_CHEST) {
+                plr.bank.open()
+                return@object1
+            }
             val npc = world.locator.findViewableNpcs(plr) { Banking.bankingNpcs.contains(it.id) }.firstOrNull()
             if (npc != null) {
                 openDialogue(plr, npc.id)

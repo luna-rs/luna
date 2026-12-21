@@ -9,11 +9,9 @@ object1(SpiritTrees.STRONGHOLD_TREE) {
 }
 
 object1(SpiritTrees.VILLAGE_TREE) {
-    // TODO Tree Gnome Village: until it's complete, the tree only says "The tree doesn't feel like talking."
     SpiritTrees.talkToOldTree(plr, TREE_GNOME_VILLAGE.destinations)
 }
 
 object1(SpiritTrees.YOUNG_TREE) {
-    // TODO Tree Gnome Village: until it's complete, the tree only says "The tree doesn't feel like talking."
     SpiritTrees.talkToYoungTree(plr)
 }

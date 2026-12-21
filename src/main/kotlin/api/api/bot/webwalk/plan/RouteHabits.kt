@@ -141,14 +141,18 @@ data class RouteHabits(val seed: Long,
          * blended between them. It is about as large as a standard normal number at the corners, and about half that midway
          * between them.
          */
-        internal fun field(seed: Long, x: Double, y: Double, z: Int, cell: Int): Double {
+        internal fun field(seed: Long, x: Double, y: Double, z: Int, cell: Int,
+                           cache: NormalCache? = null): Double {
             val gx = x / cell
             val gy = y / cell
             val x0 = floor(gx).toLong()
             val y0 = floor(gy).toLong()
             val fx = smooth(gx - x0)
             val fy = smooth(gy - y0)
-            fun corner(cx: Long, cy: Long) = normal(seed, (cx * 73_856_093L) xor (cy * 19_349_663L) xor (z * 83_492_791L))
+            fun corner(cx: Long, cy: Long): Double {
+                val key = (cx * 73_856_093L) xor (cy * 19_349_663L) xor (z * 83_492_791L)
+                return cache?.draw(key) ?: normal(seed, key)
+            }
             val south = corner(x0, y0) * (1 - fx) + corner(x0 + 1, y0) * fx
             val north = corner(x0, y0 + 1) * (1 - fx) + corner(x0 + 1, y0 + 1) * fx
             return south * (1 - fy) + north * fy
@@ -158,6 +162,27 @@ data class RouteHabits(val seed: Long,
          * Eases a fraction, so that the field has no creases at the lines of the lattice.
          */
         private fun smooth(t: Double) = t * t * (3 - 2 * t)
+    }
+
+    /**
+     * Small per-plan cache of deterministic Gaussian draws. A collision only means recalculating the exact same
+     * draw, and the cache does not depend on search order or survive the plan.
+     *
+     * @author lare96
+     */
+    internal class NormalCache(private val seed: Long) {
+
+        private val keys = LongArray(512)
+        private val values = DoubleArray(keys.size) { Double.NaN }
+
+        fun draw(key: Long): Double {
+            val slot = mix(key).toInt() and (keys.size - 1)
+            if (keys[slot] != key || values[slot].isNaN()) {
+                keys[slot] = key
+                values[slot] = normal(seed, key)
+            }
+            return values[slot]
+        }
     }
 
     /**
@@ -217,6 +242,9 @@ data class RouteHabits(val seed: Long,
      */
     inner class Mood internal constructor(private val tripSeed: Long, private val tripSigma: Double) {
 
+        private val habitDraws = NormalCache(seed)
+        private val tripDraws = if (tripSigma > 0) NormalCache(tripSeed) else null
+
         /**
          * Finds how much the bot dislikes walking between two positions, as a multiple of what it takes. It is measured at the
          * middle of the walk, because the walks of the web are short next to the lattice.
@@ -224,9 +252,9 @@ data class RouteHabits(val seed: Long,
         fun walk(from: Position, to: Position): Double {
             val x = (from.x + to.x) / 2.0
             val y = (from.y + to.y) / 2.0
-            var log = prior.areaSigma * field(seed, x, y, from.z, prior.areaCell)
+            var log = prior.areaSigma * field(seed, x, y, from.z, prior.areaCell, habitDraws)
             if (tripSigma > 0) {
-                log += tripSigma * field(tripSeed, x, y, from.z, prior.areaCell)
+                log += tripSigma * field(tripSeed, x, y, from.z, prior.areaCell, tripDraws)
             }
             return exp(spread * log)
         }
@@ -239,12 +267,12 @@ data class RouteHabits(val seed: Long,
          */
         fun step(type: EdgeType, teleport: String? = null): Double {
             val kind = kindOf(type) ?: return 1.0
-            var log = prior.tasteSigma * normal(seed, kind.ordinal.toLong())
+            var log = prior.tasteSigma * habitDraws.draw(kind.ordinal.toLong())
             if (teleport != null) {
-                log += prior.teleportSigma * normal(seed, teleport.hashCode().toLong() shl 8)
+                log += prior.teleportSigma * habitDraws.draw(teleport.hashCode().toLong() shl 8)
             }
             if (tripSigma > 0) {
-                log += tripSigma * normal(tripSeed, kind.ordinal.toLong())
+                log += tripSigma * checkNotNull(tripDraws).draw(kind.ordinal.toLong())
             }
             return exp(spread * log)
         }

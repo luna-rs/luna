@@ -116,8 +116,11 @@ object BotRoadDanger {
      */
     fun installSpawns(loaded: Collection<PersistentNpc>) {
         val found = loaded.mapNotNull { npc ->
-            val policy = npc.combatDef().aggression?.policy ?: return@mapNotNull null
-            val reach = NpcAggression.radius(policy) + (npc.wanderingRadius ?: 0)
+            val aggression = npc.combatDef().aggression ?: return@mapNotNull null
+            val policy = aggression.policy
+            val huntRange = aggression.huntRange.takeIf { it >= 0 } ?: NpcAggression.radius(policy)
+            if (huntRange == 0) return@mapNotNull null
+            val reach = huntRange + (npc.wanderingRadius ?: 0)
             val maxCombat = if (policy == NpcAggressionPolicy.COMBAT_LEVEL) npc.def().combatLevel * 2 else Int.MAX_VALUE
             Lurker(npc, MonsterMemory.kind(npc), AvoidedGround.Spot(npc.basePosition, reach), maxCombat,
                    npc.combatDef().isPoisonous, Zone.of(npc))

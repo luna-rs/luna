@@ -3,6 +3,7 @@ package game.content.monkeyMadness
 import api.predef.ext.*
 import api.quest.QuestProgress
 import game.content.grandTree.GrandTree
+import game.content.treeGnomeVillage.TreeGnomeVillage
 import game.player.Jingles
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment
@@ -258,10 +259,10 @@ object MonkeyMadness {
     fun finished(player: Player) = stage(player) >= COMPLETE
 
     /**
-     * Whether King Narnode will speak of the missing squad: The Grand Tree must be done.
+     * Whether the original story prerequisites have been met or the quest is already underway.
      */
-    // TODO Tree Gnome Village: the King also asks for that quest once Luna has it.
-    fun mayStart(player: Player) = GrandTree.stage(player) == GrandTree.COMPLETE
+    fun mayStart(player: Player) = started(player) ||
+        (GrandTree.stage(player) == GrandTree.COMPLETE && TreeGnomeVillage.stage(player) == TreeGnomeVillage.COMPLETE)
 
     internal fun refresh(player: Player) {
         val colour = when {

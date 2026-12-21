@@ -72,6 +72,18 @@ object DragonCombat {
     }
 
     /**
+     * Green dragons begin in melee pursuit and only enter distant fire mode after launching an attack.
+     * A terrain proof that excludes all footprint contact also excludes their close dragonfire.
+     */
+    internal fun canSafespotGreenDragon(npc: Npc, target: Mob): Boolean {
+        if (npc.id != 941 || npc.combat.target?.let { it !== target } == true) return false
+        val action = npc.actions.first(CombatAction::class.java)
+        val previous = npc.encounter
+        return action == null || previous == null || previous.action.get() !== action ||
+                previous.target.get() !== target || previous.mode == Mode.MELEE
+    }
+
+    /**
      * Fire mode still delivers fire when it switches to operation mode. Chromatic dragons may make that switch at
      * a distance when there is a direct walking line; metal dragons also require the source's coordinate distance
      * to be below two. Operation mode independently rolls its next mode and its current one-in-four breath attack.

@@ -206,6 +206,7 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
      * @param amount The quantity to offer, or `-1` for all available.
      */
     fun add(plr: Player, index: Int, amount: Int) {
+        if (index !in 0 until plr.inventory.capacity()) return
         if (plr.isEventBot || other.isEventBot) return
         val inv = plr.inventory
         val item = inv.get(index) ?: return
@@ -237,6 +238,7 @@ class OfferTradeInterface(val other: Player) : InventoryOverlayInterface(3323, 3
      * @param amount The quantity to withdraw, or `-1` for all available.
      */
     fun remove(plr: Player, index: Int, amount: Int) {
+        if (index !in 0 until items.capacity()) return
         val item = items.get(index) ?: return
 
         val removeItem = reduceAmount(item, amount, items) ?: return

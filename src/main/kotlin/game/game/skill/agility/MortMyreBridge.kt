@@ -1,5 +1,6 @@
 package game.skill.agility
 
+import game.content.myreque.MyrequeQuest
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.mob.Player
@@ -35,7 +36,7 @@ object MortMyreBridge {
     /**
      * Lines the player up at the selected tree and takes them across to the opposite bank.
      */
-    fun cross(player: Player, tree: GameObject) {
+    fun cross(player: Player, tree: GameObject, repair: Boolean = false) {
         val from = End.entries.firstOrNull { it.tree == tree.position } ?: return
         if (tree.id != TREE || !ready(player) || player.z != from.bank.z || onDeck(player.position) ||
             player.position.computeLongestDistance(from.bank) > AgilityApproach.RADIUS) return
@@ -45,14 +46,35 @@ object MortMyreBridge {
                 tree.isHidden || !tree.isVisibleTo(player)) return@begin
             val to = from.opposite
             val controller = player.controllers.primary
-            val steps = listOf(
+            val repairing = repair && from == End.SOUTH && MyrequeQuest.stage(player) == MyrequeQuest.HOLLOWS
+            val remaining = MyrequeQuest.remainingRungs(player)
+            if (repair && (!repairing || MyrequeQuest.HAMMER !in player.inventory ||
+                    player.inventory.computeAmountForId(MyrequeQuest.PLANK) < remaining ||
+                    player.inventory.computeAmountForId(MyrequeQuest.NAILS) < remaining * 10)) {
+                player.sendMessage("Bring a hammer, one plank and ten steel nails for each broken rung.")
+                return@begin
+            }
+            var validRepair = true
+            val steps = mutableListOf(
                 AgilityStep(from.deck, 1, animation = CLIMB_UP, jump = true, begin = { player.face(from.tree) }),
                 // Send the climb's placement on the first plank before queuing walking updates.
-                AgilityStep(from.deck, 1, jump = true),
-                AgilityStep(to.deck, from.deck.computeLongestDistance(to.deck), walkingAnimation = AgilityWalk.NORMAL),
-                descendStep(player, to))
+                AgilityStep(from.deck, 1, jump = true))
+            if (repairing) {
+                for (rung in 0..2) {
+                    val tile = from.deck.translate(0, rung)
+                    if (!MyrequeQuest.rungRepaired(player, rung)) {
+                        steps += AgilityStep(tile, 2, animation = 898, jump = true,
+                            begin = { validRepair = MyrequeQuest.repairRung(player, rung) })
+                    }
+                    steps += AgilityStep(tile.translate(0, 1), 1, walkingAnimation = AgilityWalk.NORMAL)
+                }
+            } else {
+                steps += AgilityStep(to.deck, from.deck.computeLongestDistance(to.deck), walkingAnimation = AgilityWalk.NORMAL)
+            }
+            steps += descendStep(player, to)
             val action = AgilityAction(player, steps, null,
-                valid = { canMove(player) && (player.position == from.bank || onDeck(player.position)) })
+                valid = { validRepair && canMove(player) && (player.position == from.bank || onDeck(player.position)) })
+            action.onSuccess = { if (from == End.SOUTH) MyrequeQuest.crossedBridge(player) }
             action.onCancel = {
                 if (player.state == EntityState.ACTIVE && player.isAlive &&
                     player.controllers.primary === controller && onDeck(player.position)) {

@@ -8,6 +8,7 @@ import game.content.ernestTheChicken.ManorLeverPuzzle
 import game.content.fremennikTrials.SwensenMaze
 import game.content.fremennikTrials.WarriorTrial
 import game.content.miningGuild.MiningGuild
+import game.content.myreque.MyrequeQuest
 import io.luna.game.action.impl.ClimbAction
 import io.luna.game.event.impl.ObjectClickEvent
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerLaunchEvent
@@ -75,6 +76,10 @@ fun climb(plr: Player, ladder: GameObject, up: Boolean) {
         ManorLeverPuzzle.reset(plr)
     }
     when {
+        ladder.id == 5054 && up && ladder.position == MyrequeQuest.ladder ->
+            plr.submitAction(ClimbAction(plr, destination, dir, message) {
+                MyrequeQuest.advance(it, MyrequeQuest.DISCOVERED_WALL, MyrequeQuest.FOUND_EXIT)
+            })
         ladder.id == SwensenMaze.EXIT && up ->
             plr.submitAction(ClimbAction(plr, destination, dir, message, SwensenMaze::climbedOut))
         ladder.id == WarriorTrial.DOWN && !up && destination == WarriorTrial.arena ->

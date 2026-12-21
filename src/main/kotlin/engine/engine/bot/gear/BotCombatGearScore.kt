@@ -1,11 +1,15 @@
 package engine.bot.gear
 
 import api.bot.action.BotCombatActionHandler
+import api.bot.action.CombatLoadout
 import api.predef.*
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.CombatStyleDefinition
 import io.luna.game.model.def.EquipmentDefinition
+import io.luna.game.model.def.NpcCombatDefinition
+import io.luna.game.model.def.NpcDefinition
 import io.luna.game.model.def.WeaponDefinition
+import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Equipment.EquipmentBonus
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.combat.CombatStance
@@ -22,6 +26,56 @@ import kotlin.math.roundToInt
 internal object BotCombatGearScore {
     private val rangedTypes = setOf(Weapon.SHORTBOW, Weapon.LONGBOW, Weapon.CROSSBOW,
         Weapon.KNIFE, Weapon.DART, Weapon.JAVELIN, Weapon.THROWN_AXE)
+
+    private val npcProfiles by lazy {
+        NpcCombatDefinition.ALL.mapNotNull { profile ->
+            NpcDefinition.ALL.get(profile.id()).orElse(null)?.name?.let { it to profile }
+        }.groupBy({ it.first }, { it.second })
+    }
+
+    /**
+     * Estimates relative sustainable damage XP using the supplied outfit and native NPC profiles.
+     * Expected damage lost to overkill and ordinary incoming damage reduce the rate.
+     */
+    fun rangedCamp(bot: Bot, loadout: CombatLoadout, names: Collection<String>): Double {
+        val weapon = loadout.gear[Equipment.WEAPON] ?: return 0.0
+        val ammo = loadout.gear[Equipment.AMMUNITION]
+        val strength = rangedStrength(bot, weapon, ammo) ?: return 0.0
+        val style = bestStyle(bot, weapon, BotGearPurpose.RANGED, ammo) ?: return 0.0
+        val equipment = loadout.gear.filterNotNull().mapNotNull { EquipmentDefinition.ALL.get(it).orElse(null) }
+        fun bonus(type: EquipmentBonus) = equipment.sumOf { it.getBonus(type.index) }
+        val accuracy = bonus(EquipmentBonus.RANGED_ATTACK)
+        val defence = minOf(bonus(EquipmentBonus.STAB_DEFENCE), bonus(EquipmentBonus.SLASH_DEFENCE),
+            bonus(EquipmentBonus.CRUSH_DEFENCE))
+        val level = bot.skill(SKILL_RANGED).staticLevel + if (style.stance == CombatStance.ACCURATE) 3 else 0
+        return names.flatMap { npcProfiles[it].orEmpty() }.filter { it.hitpoints > 0 }
+            .map { npc ->
+                rangedCampRate(level, accuracy, strength, style.speed, npc.defenceLevel, npc.rangedDefenceBonus,
+                    npc.hitpoints, bot.skill(SKILL_DEFENCE).staticLevel, defence, npc.attackLevel,
+                    npc.attackBonus, npc.maximumHit, npc.attackSpeed)
+            }.average().takeIf { it.isFinite() } ?: 0.0
+    }
+
+    internal fun rangedCampRate(level: Int, accuracy: Int, strength: Int, speed: Int,
+                                defenceLevel: Int, rangedDefence: Int, hitpoints: Int,
+                                ownDefenceLevel: Int, ownDefence: Int, enemyAttackLevel: Int,
+                                enemyAttack: Int, enemyMaxHit: Int, enemySpeed: Int): Double {
+        fun chance(attack: Double, defence: Double) = if (attack > defence)
+            1.0 - (defence + 2.0) / (2.0 * (attack + 1.0)) else attack / (2.0 * (defence + 1.0))
+        val attack = (level + 8.0) * (accuracy + 64).coerceAtLeast(1)
+        val defence = (defenceLevel + 9.0) * (rangedDefence + 64).coerceAtLeast(1)
+        val maxHit = floor(0.5 + (level + 8.0) * (strength + 64).coerceAtLeast(1) / 640.0)
+            .coerceAtLeast(1.0)
+        val hp = hitpoints.toDouble().coerceAtLeast(1.0)
+        val expectedHit = if (maxHit <= hp) maxHit / 2.0
+            else (hp * (hp + 1) / 2.0 + (maxHit - hp) * hp) / (maxHit + 1.0)
+        val outgoing = chance(attack, defence) * expectedHit / speed.coerceAtLeast(1)
+        val enemyRoll = (enemyAttackLevel + 9.0) * (enemyAttack + 64).coerceAtLeast(1)
+        val playerDefence = (ownDefenceLevel + 8.0) * (ownDefence + 64).coerceAtLeast(1)
+        val incoming = chance(enemyRoll, playerDefence) * enemyMaxHit.coerceAtLeast(0) /
+            (2.0 * enemySpeed.coerceAtLeast(1))
+        return if (outgoing > 0) outgoing / (1.0 + incoming / outgoing) else 0.0
+    }
 
     fun weapon(bot: Bot, id: Int, purpose: BotGearPurpose, skill: Int? = null, ammo: Int? = null): Int {
         val definition = WeaponDefinition.ALL.get(id).orElse(null) ?: return 0

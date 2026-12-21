@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
+import api.bot.isRealBot
 import api.predef.*
 import engine.bot.coordinator.BotAimCombat
 import engine.bot.coordinator.skill.BotAimJobs
@@ -457,6 +458,21 @@ object BotGoals {
         }
     }
 
+    private fun specialistSmith(bot: Bot): Boolean =
+        bot.isRealBot() && !bot.isTemporary && !bot.isEventBot && Skill.SMITHING in bot.preferences.skills &&
+            bot.skill(Skill.SMITHING).staticLevel in 35..98 &&
+            Math.floorMod(("smithing:${bot.username}".lowercase() + ":equipment-savings").hashCode(), 100) < 15
+
+    internal fun smithingEquipmentStep(level: Int, cap: Int): Step? {
+        if (level >= cap) return null
+        val milestones = listOf(Step(50, "mithril equipment"), Step(70, "adamant equipment"),
+            Step(85, "runite bars"), Step(90, "rune scimitars"), Step(92, "rune full helms"),
+            Step(99, "rune platebodies and platelegs"))
+        val goal = milestones.firstOrNull { it.level > level && it.level <= cap } ?: return Step(cap, null)
+        val nearer = minOf((level / 10 + 1) * 10, cap)
+        return if (goal.level - level > FURTHEST_STEP) Step(nearer, null) else goal
+    }
+
     /**
      * Sets an aim. Most often, by how focused the bot is, the aim serves the ambition; otherwise it is something on
      * the side, most likely what the bot has been doing lately or a skill close to its next unlock.
@@ -470,10 +486,13 @@ object BotGoals {
         if (readiness.isEmpty()) {
             return
         }
-        val skill = (if (rand(goals.focus())) servesAmbition(bot, readiness) else null)
-            ?: onTheSide(bot, readiness) ?: return
+        val smithing = specialistSmith(bot) && Skill.SMITHING in readiness &&
+            (goals.ambitionSkill() == Skill.SMITHING || rand(0.5))
+        val skill = if (smithing) Skill.SMITHING else
+            (if (rand(goals.focus())) servesAmbition(bot, readiness) else null) ?: onTheSide(bot, readiness) ?: return
         val level = bot.skill(skill).staticLevel
-        val step = target(skill, level, cap(bot, skill), goals.gap()) ?: return
+        val step = (if (smithing) smithingEquipmentStep(level, cap(bot, skill)) else null)
+            ?: target(skill, level, cap(bot, skill), goals.gap()) ?: return
         goals.setAim(skill, step.level, step.reason, level)
     }
 

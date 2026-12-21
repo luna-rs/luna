@@ -4,6 +4,7 @@ import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
+import api.bot.zone.SubZone
 import api.predef.world
 import api.predef.gameService
 import com.google.common.util.concurrent.Service
@@ -44,6 +45,7 @@ import kotlin.time.Duration
  * @author lare96
  */
 class RoguesDenBotScript(bot: Bot, private val data: MazeData) : BotScript(bot) {
+    private val coursePerformance = AgilityCoursePerformance.Tracker(bot, SubZone.ROGUES_DEN_MAZE)
 
     constructor(bot: Bot, duration: Duration) : this(bot, MazeData().also {
         it.deadline = System.currentTimeMillis() + duration.inWholeMilliseconds.coerceIn(60_000, 3_600_000)
@@ -133,6 +135,7 @@ class RoguesDenBotScript(bot: Bot, private val data: MazeData) : BotScript(bot) 
 
     override suspend fun run(): Boolean {
         if (!live()) return true
+        if (bot.denRun != null) coursePerformance.start()
         val attemptLimit = if (bot.isEventBot) 1 else MAX_ATTEMPTS
         if (System.currentTimeMillis() >= data.deadline || data.attempts >= attemptLimit && !data.inAttempt)
             data.leaving = true
@@ -400,11 +403,13 @@ class RoguesDenBotScript(bot: Bot, private val data: MazeData) : BotScript(bot) 
     }
 
     override fun paused() {
+        coursePerformance.finish()
         data.leaving = true
         cancelNavigation()
     }
 
     override suspend fun finish() {
+        coursePerformance.finish()
         cancelNavigation()
         // Once ticks stop, persistence and the maze's native login recovery own the unfinished run.
         if (!live()) return

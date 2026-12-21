@@ -1,6 +1,7 @@
 package game.bot.scripts.skills
 
-import api.bot.Suspendable.waitFor
+import api.bot.inventory.ProductionContinuation
+import api.bot.inventory.ProductionExecution
 import api.bot.script.InventoryBotScript
 import api.bot.script.ProductionPlan
 import api.bot.script.StationaryInventoryBotScript
@@ -15,9 +16,7 @@ import game.skill.herblore.makeUnfPotion.MakeUnfActionItem
 import game.skill.herblore.makeUnfPotion.UnfPotion
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.dialogue.MakeItemDialogue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Combines one configured identified herb with vials of water through the normal make-item dialogue.
@@ -59,26 +58,24 @@ class MakeUnfPotionBotScript(
          *
          * @author lare96
          */
-        class UnfPotionData : InventoryScriptData() {
+        class UnfPotionData : InventoryScriptData(), ProductionContinuation.State {
             /** [UnfPotion] enum name used to reconstruct the configured recipe. */
             var recipe = ""
-            var produced = false
-            var continued = false
+            override var produced = false
+            override var continued = false
             var refillAttempted = false
 
             override fun load(data: JsonObject) {
                 super.load(data)
                 recipe = data.get("recipe")?.asString ?: ""
-                produced = data.get("produced")?.asBoolean ?: false
-                continued = data.get("continued")?.asBoolean ?: false
+                ProductionContinuation.load(data, this)
                 refillAttempted = data.get("refill_attempted")?.asBoolean ?: false
             }
 
             override fun save(data: JsonObject) {
                 super.save(data)
                 data.addProperty("recipe", recipe)
-                data.addProperty("produced", produced)
-                data.addProperty("continued", continued)
+                ProductionContinuation.save(this, data)
                 if (refillAttempted) data.addProperty("refill_attempted", true)
             }
         }
@@ -88,8 +85,7 @@ class MakeUnfPotionBotScript(
     val requiredLevel = potion.level
     /** One identified herb and one water vial, the minimum supplies for a single conversion. */
     private val materials = listOf(potion.herbItem, Item(UnfPotion.VIAL_OF_WATER))
-    private var produced = false
-    private var continued = false
+    private val continuation = productionContinuation()
     private var refillAttempted = false
 
     /**
@@ -102,8 +98,7 @@ class MakeUnfPotionBotScript(
     constructor(bot: Bot, data: UnfPotionData) :
         this(bot, UnfPotion.valueOf(data.recipe), data.duration, data.zones) {
         restoreInventoryState(data)
-        produced = data.produced
-        continued = data.continued
+        continuation.restore(data)
         refillAttempted = data.refillAttempted
     }
 
@@ -142,7 +137,7 @@ class MakeUnfPotionBotScript(
     }
 
     override suspend fun beforeInventoryInit(): Boolean {
-        if (produced && HerbloreProduction.owned(bot, potion.herb) < 1) {
+        if (continuation.produced && HerbloreProduction.owned(bot, potion.herb) < 1) {
             queueContinuation()
             stop()
             return false
@@ -166,12 +161,7 @@ class MakeUnfPotionBotScript(
      * Continues verified production once, retaining the remaining budget and rejecting interrupted work.
      */
     private fun queueContinuation() {
-        if (!allowsLegacyContinuation()) return
-        if (!produced || continued || isPaused() || isTerminated() || productionRetriesExhausted() || !isActionSafe()) return
-        val remaining = remainingDuration()
-        if (remaining <= Duration.ZERO) return
-        continued = true
-        HerbloreProduction.afterUnfinished(bot, potion, remaining)?.let { bot.scriptStack.softPushHead(it) }
+        continuation.queue { remaining -> HerbloreProduction.afterUnfinished(bot, potion, remaining) }
     }
 
     override suspend fun onInventoryBankRequested(): Boolean = requestProductionBank(hasMaterials())
@@ -181,25 +171,15 @@ class MakeUnfPotionBotScript(
 
     override suspend fun onExecuteInZone(): Boolean {
         if (!productionReady(hasMaterials(), levelEligible = bot.skill(SKILL_HERBLORE).level >= requiredLevel)) return true
-        val inputBefore = bot.inventory.computeAmountForId(potion.herb)
-        val outputBefore = bot.inventory.computeAmountForId(potion.id)
-        try {
+        continuation.track(bot.inventory, potion.herb, potion.id) {
             attemptProduction(materials.first().id) { startProduction() }
-        } finally {
-            if (bot.inventory.computeAmountForId(potion.herb) < inputBefore ||
-                bot.inventory.computeAmountForId(potion.id) > outputBefore) produced = true
         }
         return true
     }
 
     /** Uses a water vial on the identified herb, waits for the single-recipe dialogue, and requests the batch. */
-    private suspend fun startProduction(): Boolean {
-        if (!handler.inventory.useItem(UnfPotion.VIAL_OF_WATER).onItem(potion.herb)) return false
-        if (!waitFor(3.seconds) { MakeItemDialogue::class in bot.overlays }) return false
-        val amount = materials.minOf { bot.inventory.computeAmountForId(it.id) / it.amount }
-        handler.widgets.clickMakeItem(0, amount)
-        return true
-    }
+    private suspend fun startProduction(): Boolean =
+        ProductionExecution.makeItem(bot, UnfPotion.VIAL_OF_WATER, potion.herb, materials)
 
     override suspend fun finish() {
         bot.actions.first(MakeUnfActionItem::class.java)?.interrupt()
@@ -207,8 +187,7 @@ class MakeUnfPotionBotScript(
 
     override fun snapshot(): UnfPotionData = UnfPotionData().also {
         it.recipe = potion.name
-        it.produced = produced
-        it.continued = continued
+        continuation.capture(it)
         it.refillAttempted = refillAttempted
         saveInventoryState(it)
     }

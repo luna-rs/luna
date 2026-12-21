@@ -5,6 +5,7 @@ import com.google.common.collect.ArrayListMultimap
 import game.skill.smithing.BarType
 import io.luna.game.model.item.IndexedItem
 import io.luna.game.model.mob.Player
+import io.luna.game.model.`object`.GameObject
 import io.luna.game.model.mob.overlay.StandardInterface
 import io.luna.game.model.mob.varp.Varp
 import io.luna.net.msg.out.WidgetIndexedItemsMessageWriter
@@ -14,12 +15,7 @@ import io.luna.net.msg.out.WidgetIndexedItemsMessageWriter
  *
  * @author lare96
  */
-class SmithingInterface(barType: BarType? = null) : StandardInterface(994) {
-
-    /**
-     * The bar currently being represented by the interface.
-     */
-    private var usingBar = barType
+class SmithingInterface(val usingBar: BarType, val anvil: GameObject) : StandardInterface(994) {
 
     override fun onOpen(player: Player) {
 
@@ -52,7 +48,7 @@ class SmithingInterface(barType: BarType? = null) : StandardInterface(994) {
         player.sendText(if (usingBar == BarType.BRONZE) "Bronze wire" else "other", 1096)
 
         // Varps to make the interface work.
-        val barAmount = player.inventory.computeAmountForId(usingBar!!.id)
+        val barAmount = player.inventory.computeAmountForId(usingBar.id)
         player.sendVarp(Varp(210, barAmount))
         player.sendVarp(Varp(211, player.smithing.level))
         player.sendVarp(Varp(262, 1)) // Enable oil lamp.

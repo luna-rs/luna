@@ -40,7 +40,7 @@ import io.luna.game.model.mob.bot.Bot
  *     kit and its bank hooks.
  *   - The steps at the bank: [decide], and [topUp] with the script's hooks around the kit's top-up.
  *   - The counts: attempts that failed and trips made with no work in between, which end the script after too many
- *     in a row.
+ *     in a row. Work counts from when the bot is back at work after a trip ([backAtWork]).
  * - [BankInventory] is the bot's inventory at the open bank: it puts away all but the kit and tops the kit up. An
  *   order ([BankFetch]) puts away with the same steps, and takes each item out as a [Supply], as a kit does.
  *
@@ -90,7 +90,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         const val MAX_FAILED_BANK_ATTEMPTS = 5
 
         /**
-         * How many times a walk out waits for peace at the bank and tries it again before it gives up.
+         * How many times a walk out, or a walk back to the bank during a visit ([reopen]), waits for peace at the bank
+         * and tries it again before it gives up.
          */
         const val MAX_WALK_OUT_RETRIES = 3
 
@@ -262,6 +263,12 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     // The trip under way.
 
     /**
+     * Fare estimates retained until the trip completes, including across interrupted walks and deposits.
+     */
+    private var setOffCoins: Int? = null
+    private var returnFareCoins: Int? = null
+
+    /**
      * Why the trip under way is made, or `null` when there is none.
      */
     var reason: Reason? = null
@@ -323,15 +330,16 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * Turns the trip into a retreat.
+     * Turns the trip into a retreat. A retreat for no supply keeps the supply of the retreat already under way, so
+     * that supply's fallback still runs at the bank ([walkOut]).
      *
      * @param supply The supply that ran out, if that is why.
      * @return Whether it wasn't one already.
      */
     fun retreat(why: String, supply: Supply? = null): Boolean {
-        val fresh = reason !is Reason.Retreat
-        reason = Reason.Retreat(why, supply)
-        return fresh
+        val earlier = reason as? Reason.Retreat
+        reason = Reason.Retreat(why, supply ?: earlier?.supply)
+        return earlier == null
     }
 
     /**
@@ -363,6 +371,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         reason = null
         fromFullInventory = false
         restockPending = false
+        setOffCoins = null
+        returnFareCoins = null
         walkOutFrom = null
         stalledWalkOuts = 0
     }
@@ -400,6 +410,68 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
+     * The coins a trip for work in [zone] leaves the bank with ([deposit]): twice what the walk to the bank cost
+     * it in fares and tolls, for the walk back to work and the next walk to the bank. None when the walk cost nothing,
+     * and none for work in the Wilderness, where a bot takes none along.
+     *
+     * @param setOff The coins the bot carried as it set off for the bank.
+     */
+    private fun fareCoins(zone: SubZone, setOff: Int): Int {
+        val fares = setOff - bot.inventory.computeAmountForId(TripKit.COINS)
+        return if (fares <= 0 || WildernessLocatableController.levelAt(zone.inside) > 0) 0
+            else minOf(2L * fares, Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    /**
+     * Puts away all but what a trip for work in [zone] keeps: the kit's kept supplies, the zone's entry item and its
+     * [coins] for the fares ([fareCoins]), the coins the bot is short of taken from the bank before the top-up. A bot
+     * that can't carry all of them keeps none: the walker takes coins out only for a bot that carries too few for the
+     * way out, and then the fares and the dearest of them again ([api.bot.webwalk.plan.TripNeeds]), so fewer might pay
+     * the fare out but not the fare home. A script that keeps its inventory at the bank puts nothing away.
+     */
+    private suspend fun deposit(zone: SubZone, coins: Int): Boolean {
+        if (!script.depositsInventory) return true
+        val keep = setOfNotNull(zone.entryItem)
+        val kitKeepsCoins = script.kit()?.supplies.orEmpty().any { it.kept && TripKit.COINS in it.ids }
+        if (TripKit.COINS in keep || kitKeepsCoins) return inventory.deposit(script::kit, keep)
+        val short = coins - bot.inventory.computeAmountForId(TripKit.COINS)
+        val fares = if (short <= 0 || bot.bank.computeAmountForId(TripKit.COINS) >= short) coins else 0
+        if (!inventory.deposit(script::kit, keep, fares)) return false
+        val remaining = fares - bot.inventory.computeAmountForId(TripKit.COINS)
+        if (remaining <= 0 || inventory.takeCoins(remaining) { script.going }) return true
+        // The take didn't go through, which leaves too few for the fare home. A pause redoes the deposit on resuming.
+        return !script.going || TripKit.COINS !in bot.inventory || inventory.putAwayAll(TripKit.COINS)
+    }
+
+    /**
+     * Takes the bot back to the bank of a later trip for [zone] and opens it, after a step at the bank left it
+     * ([reopen]). A bank that isn't at peace yet, or that moved, is waited for and tried again, up to
+     * [MAX_WALK_OUT_RETRIES] times.
+     *
+     * @return Whether the bank is open.
+     */
+    private suspend fun backToBank(zone: SubZone): Boolean {
+        repeat(MAX_WALK_OUT_RETRIES + 1) {
+            when (walk.reach(zone, script.bankParent(zone), bot.inWilderness(), again = true)) {
+                BankWalk.Reached.Open -> return true
+                BankWalk.Reached.Retry -> if (!script.awaitSafe(ActionSafety.NON_COMBAT) || !script.going) return false
+                else -> return false
+            }
+        }
+        return false
+    }
+
+    /**
+     * Opens the nearest bank for the first trip and puts away all but what it keeps: the kit's kept supplies and the
+     * entry items of the candidate zones ([keep]). A bot that carries none of these puts everything away.
+     */
+    private suspend fun openFirst(kit: TripKit?, keep: Set<Int>): Boolean {
+        val keeps = kit?.supplies.orEmpty().any { it.kept } || keep.any { it in bot.inventory }
+        return if (!keeps) handler.banking.travelToBankDepositAll()
+            else handler.banking.travelToBankOpen() && inventory.deposit(script::kit, keep)
+    }
+
+    /**
      * The first trip of a session, before the bot has chosen a zone to work in. It is made when the script asks for one
      * or a required supply that the kit tops up is short, and only if the bank can help, at the nearest bank. It keeps
      * the kit and the entry items of the candidate zones, as a later trip keeps the active zone's. An attempt that fails
@@ -426,10 +498,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
             return false
         }
         while (true) {
-            val keeps = kit?.supplies.orEmpty().any { it.kept } || keep.any { it in bot.inventory }
-            val deposited = if (!keeps) handler.banking.travelToBankDepositAll()
-                else handler.banking.travelToBankOpen() && inventory.deposit(script::kit, keep)
-            if (!deposited) {
+            if (!openFirst(kit, keep)) {
                 bot.log("Initial banking failed. Could not travel to bank and deposit inventory.")
                 if (!script.going) return false
                 failed(null)
@@ -439,7 +508,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
             bot.log("Initial bank deposit complete. Running initial banking hook.")
             if (!script.awaitSafe(ActionSafety.NON_COMBAT)) return false
-            when (topUp(true, null)) {
+            when (topUp(true, null) { openFirst(kit, keep) }) {
                 Visit.DONE -> break
                 Visit.FAILED -> if (!tryAgain()) return false
                 Visit.ENDED -> return false
@@ -498,6 +567,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
         if (!active) startFromFullInventory()
         if (!script.awaitSafe()) return Pass.NotMade
+        if (setOffCoins == null) setOffCoins = bot.inventory.computeAmountForId(TripKit.COINS)
         when (walk.reach(zone, script.bankParent(zone), wildernessTrip)) {
             BankWalk.Reached.Open -> {}
             BankWalk.Reached.Interrupted -> return Pass.NotMade
@@ -523,7 +593,10 @@ class BankTrip(private val bot: Bot, private val script: Script) {
             return Pass.NotMade
         }
         depositBegun()
-        if (script.depositsInventory && !inventory.deposit(script::kit, setOfNotNull(zone.entryItem))) {
+        val coins = if (WildernessLocatableController.levelAt(zone.inside) > 0) 0
+            else returnFareCoins ?: fareCoins(zone, setOffCoins ?: 0)
+        returnFareCoins = coins
+        if (!deposit(zone, coins)) {
             bot.log("Auto-inventory deposit failed. Will retry banking next cycle. activeZone=$zone")
             ask()
             failed(zone)
@@ -531,7 +604,7 @@ class BankTrip(private val bot: Bot, private val script: Script) {
         }
         if (!ready()) return Pass.NotMade
         bot.log("Running banking hook. initial=false")
-        if (topUp(false, zone) != Visit.DONE) return Pass.NotMade
+        if (topUp(false, zone) { backToBank(zone) && deposit(zone, coins) } != Visit.DONE) return Pass.NotMade
         bot.log("Banking hook complete. Returning to active zone. activeZone=$zone")
         if (!ready()) return Pass.NotMade
         made()
@@ -665,13 +738,36 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
+     * How the visit under way opens its bank again and puts the inventory away ([reopen]), while the script's step
+     * before the top-up runs.
+     */
+    private var reopening: (suspend () -> Boolean)? = null
+
+    /**
+     * Opens the bank of the visit under way again, for a step before the top-up ([Script.beforeKitTopUp]) that left it
+     * to buy supplies, and puts the inventory away as the visit did: all but the kit's kept supplies, the entry items
+     * and the coins for the fares. A later trip goes back to its own bank ([BankWalk.reach]), and the first trip to the
+     * nearest. Outside such a step it opens the nearest bank and puts everything away.
+     *
+     * @return Whether the bank is open with the inventory put away.
+     */
+    suspend fun reopen(): Boolean = reopening?.invoke() ?: handler.banking.travelToBankDepositAll()
+
+    /**
      * After the deposit: runs the script's step before the top-up, then the kit's top-up and the script's own bank
      * hook.
      *
      * @param zone The zone the bot works in, for the log, or `null` before it has one.
+     * @param reopen Opens the bank again and puts the inventory away as the visit did, for the step before the top-up.
      */
-    private suspend fun topUp(initial: Boolean, zone: SubZone?): Visit {
-        if (!script.beforeKitTopUp(initial)) return if (script.going) Visit.DONE else Visit.ENDED
+    private suspend fun topUp(initial: Boolean, zone: SubZone?, reopen: suspend () -> Boolean): Visit {
+        reopening = reopen
+        val stepped = try {
+            script.beforeKitTopUp(initial)
+        } finally {
+            reopening = null
+        }
+        if (!stepped) return if (script.going) Visit.DONE else Visit.ENDED
         val fetched = fetchKit(zone)
         if (fetched != Visit.DONE) return fetched
         // The first trip has no later pass to come back on, so it waits for peace where a later trip waits for a pass.
@@ -725,12 +821,14 @@ class BankTrip(private val bot: Bot, private val script: Script) {
 
     /**
      * Ends a trip the bot made: it is no longer asked for, the failed attempts start again, and what the bot leaves
-     * with is marked so the next trip can tell whether it worked in between.
+     * with is marked so the next trip can tell whether it worked in between. The mark is taken again when the bot is
+     * back at work ([backAtWork]).
      */
     private fun made() {
         clear()
         failedAttempts = 0
         leftBank = Mark(bot)
+        walkingBack = true
     }
 
     // The counts.
@@ -763,9 +861,15 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * What the bot had as it left the bank last time, to tell whether it worked before it needed the bank again.
+     * What the bot had as it left the bank last time, or as it got back to work after that ([backAtWork]), to tell
+     * whether it worked before it needed the bank again.
      */
     private var leftBank: Mark? = null
+
+    /**
+     * Whether the bot has left the bank of its last trip and isn't back at work yet.
+     */
+    private var walkingBack = false
 
     /**
      * Bank trips in a row that the bot made without having worked since the trip before.
@@ -778,21 +882,35 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     private var failedAttempts = 0
 
     /**
-     * Counts a bank attempt that failed outright: no bank to use, a click that didn't reach it, a bank that never opened
-     * or a deposit that didn't go through. A bot that can't bank after [MAX_FAILED_BANK_ATTEMPTS] tries in a row ends
-     * the script.
+     * Counts a bank attempt that failed outright: no bank to use, a click that didn't reach it, a bank that never opened,
+     * a deposit that didn't go through, or a step the script can't get past before the trip
+     * ([api.bot.script.ZonedBotScript.bankAttemptFailed]). A bot that can't bank after [MAX_FAILED_BANK_ATTEMPTS] tries
+     * in a row ends the script.
      *
      * @param zone The zone the bot works in, for the log.
      */
-    private fun failed(zone: SubZone?) {
+    fun failed(zone: SubZone?) {
         if (++failedAttempts < MAX_FAILED_BANK_ATTEMPTS) return
         bot.log("Ending the script: the last $failedAttempts bank attempts failed. activeZone=$zone")
         script.stop()
     }
 
     /**
-     * Counts a new bank trip as futile when the bot did no work since it left the bank last time. Whatever sends a bot
-     * back to the bank without its supplies, or back before it can use them, ends here instead of looping.
+     * Marks again what the bot has once it is back at work after a trip, so that what it gained on the walk back
+     * doesn't count as work: experience from a shortcut or a fight on the road, or coins the walker took out for a
+     * fare. A bot that needs the bank again before it gets back to work is still judged by what it had as it left the
+     * bank.
+     */
+    fun backAtWork() {
+        if (!walkingBack) return
+        walkingBack = false
+        if (leftBank != null) leftBank = Mark(bot)
+    }
+
+    /**
+     * Counts a new bank trip as futile when the bot did no work since it got back to work after its last trip, or since
+     * it left the bank if it never got back. Whatever sends a bot back to the bank without its supplies, or back before
+     * it can use them, ends here instead of looping.
      *
      * @return `true` once [MAX_FUTILE_BANK_TRIPS] futile trips came in a row.
      */
@@ -804,8 +922,8 @@ class BankTrip(private val bot: Bot, private val script: Script) {
     }
 
     /**
-     * What a bot has as it leaves the bank. It worked since if it gained experience, or gained items other than by
-     * eating: a bite of cake leaves a smaller cake, so food counts as one total.
+     * What a bot has as it leaves the bank, or as it gets back to work. It worked since if it gained experience, or
+     * gained items other than by eating: a bite of cake leaves a smaller cake, so food counts as one total.
      */
     private class Mark(bot: Bot) {
 

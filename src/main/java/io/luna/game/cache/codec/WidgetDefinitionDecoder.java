@@ -294,6 +294,7 @@ public final class WidgetDefinitionDecoder extends CacheDecoder<WidgetDefinition
             }
         }
         return new WidgetDefinition(index, parentId, WidgetType.ALL.get(type), cs1opcodes, children, inventory,
-                options, disabledText, enabledText, disabledAnimation, enabledAnimation);
+                options, disabledText, enabledText, disabledAnimation, enabledAnimation, actionType,
+                type == 2 || type == 7 ? Math.multiplyExact(width, height) : 0);
     }
 }

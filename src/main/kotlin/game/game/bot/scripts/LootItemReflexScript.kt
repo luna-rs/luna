@@ -10,6 +10,7 @@ import api.combat.death.DeathHookHandler.deathItems
 import api.predef.*
 import api.predef.ext.*
 import game.bot.scripts.combat.CombatBotScript
+import game.bot.scripts.combat.PkBotScript
 import game.bot.scripts.scams.MoleLureBotScript
 import game.bot.scripts.skills.MineBotScript
 import game.content.seasonalEvents.SeasonalEventGroundItem
@@ -274,7 +275,9 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
      * Applies the same visibility, capacity, activity, and value rules to owned and nearby public drops.
      */
     private fun considerLoot(groundItem: GroundItem) {
-        if (groundItem.state != EntityState.ACTIVE || groundItem.id in ignored ||
+        if (groundItem.rangedAmmoOwner != null && (groundItem.rangedAmmoOwner === bot ||
+                bot.scriptStack.scripts.any { it is PkBotScript }) ||
+            groundItem.state != EntityState.ACTIVE || groundItem.id in ignored ||
             !groundItem.isVisibleTo(bot) || groundItem in failedPickups ||
             bot.scriptStack.current()?.allowsLoot(groundItem) == false) return
 
@@ -304,7 +307,7 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
         val radius = if (collector) Position.VIEWING_DISTANCE else 8
         val activity = bot.scriptStack.current()
         for (drop in nearby) {
-            if (!drop.position.isWithinDistance(position, radius) || !drop.canPursue() ||
+            if (!drop.position.isWithinDistance(position, radius) || !drop.canPursue() || !drop.canBePickedUpBy(bot) ||
                 drop in failedPickups || drop.id in ignored ||
                 !drop.isVisibleTo(bot) || activity?.allowsLoot(drop) == false) continue
             if (!droppedJunk || bot.inventory.hasSpaceFor(drop.toItem())) valuableItems += drop

@@ -50,8 +50,6 @@ class PlayerTradeCashAndBuyingTest {
         val player = fixture.human()
         val trader = fixture.trader(player, coins = 10)
         InventoryProductionFixtures.inventory(trader.bot, Item(556, 3))
-        // BotCashBudget keeps a tenth of all coins in reserve. The banked coins are that tenth.
-        InventoryProductionFixtures.bank(trader.bot, Item(995, 2))
         fixture.set(trader, "carriedOffer", mapOf(995 to 10, 556 to 3))
         fixture.set(trader, "offering", listOf(
             BotTradeItem(Item(995, 10), 1, BotTradePurpose.BUY, trader.bot),
@@ -59,9 +57,9 @@ class PlayerTradeCashAndBuyingTest {
         val entry = fixture.publish(player, "selling 100 feathers 1 gp ea")
         val candidate = trader.advertisementCandidate(fixture.market, entry, entry.offers.single())!!
 
-        assertEquals(10, candidate.plan?.quantity)
-        assertEquals(mapOf(995 to 10), candidate.plan?.payment)
-        assertEquals(mapOf(995 to 10), buyerPayment(trader, mapOf(314 to 10)))
+        assertEquals(9, candidate.plan?.quantity)
+        assertEquals(mapOf(995 to 9), candidate.plan?.payment)
+        assertEquals(mapOf(995 to 9), buyerPayment(trader, mapOf(314 to 10)))
         assertTrue(trader.bot.inventory.remove(Item(995, 10)))
         assertNull(fixture.market.claim(trader))
         assertEquals(3, trader.bot.inventory.computeAmountForId(556))
@@ -73,6 +71,14 @@ class PlayerTradeCashAndBuyingTest {
         assertEquals(mapOf(995 to 9), buyerPayment(trader, mapOf(314 to 10)))
         InventoryProductionFixtures.bank(trader.bot, Item(995, 2))
         assertEquals(mapOf(995 to 10), buyerPayment(trader, mapOf(314 to 10)))
+    }
+
+    @Test fun aDirectPurchaseStaysWithinTheCoinsLeftForTheTrip() {
+        val trader = fixture.trader(fixture.human(), coins = 100)
+
+        assertEquals(mapOf(995 to 10), buyerPayment(trader, mapOf(314 to 10)))
+        fixture.set(trader, "remainingPurchaseCoins", 4)
+        assertEquals(mapOf(995 to 4), buyerPayment(trader, mapOf(314 to 10)))
     }
 
     @Test fun merchantAdvertisementsRetainTheFirstFundedQuoteAndOnlyFundedUrgentExtras() {
@@ -191,8 +197,8 @@ class PlayerTradeCashAndBuyingTest {
 
         val candidate = fixture.market.claim(trader)!!
 
-        assertEquals(100, candidate.plan?.quantity)
-        assertEquals(mapOf(995 to 100), candidate.plan?.payment)
+        assertEquals(90, candidate.plan?.quantity)
+        assertEquals(mapOf(995 to 90), candidate.plan?.payment)
         assertEquals(2, trader.bot.inventory.computeAmountForId(1779))
     }
 

@@ -232,6 +232,14 @@ public final class Shop {
      */
     private final StockPricing stockPricing;
 
+    // The quote is a pure function of these inputs and this shop's immutable pricing policy. A small direct-mapped
+    // cache avoids repeating BigDecimal calculations while bots compare a shop with other suppliers.
+    private record BuyQuote(int itemId, int baseValue, boolean original, int expected, int amount, long stock,
+                            long cost) {
+    }
+
+    private final BuyQuote[] buyQuotes = new BuyQuote[128];
+
     /**
      * Creates a new {@link Shop}.
      *
@@ -359,6 +367,7 @@ public final class Shop {
      * @return {@code true} if at least one item was purchased, otherwise {@code false}.
      */
     public boolean buy(Player player, int index, int buyAmount) {
+        if (index < 0 || index >= items.capacity()) return false;
         if (!canTradeWith(player)) {
             return false;
         }
@@ -469,6 +478,7 @@ public final class Shop {
      * @return {@code true} if the sale completed, otherwise {@code false}.
      */
     public boolean sell(Player player, int index, int sellAmount) {
+        if (index < 0 || index >= player.getInventory().capacity()) return false;
         if (!canTradeWith(player)) {
             return false;
         }
@@ -607,9 +617,18 @@ public final class Shop {
         }
         boolean original = isOriginallyStocked(index);
         int expected = original ? amountMap[index].getAsInt() : GEN_DEFAULT_STOCK;
+        int id = item.getId();
+        int baseValue = item.getItemDef().getValue();
+        int hash = io.luna.util.HashUtils.mix32(31 * (31 * id + amountBought) + Long.hashCode(amountStocked));
+        int slot = hash & (buyQuotes.length - 1);
+        BuyQuote cached = buyQuotes[slot];
+        if (cached != null && cached.itemId == id && cached.baseValue == baseValue && cached.original == original &&
+                cached.expected == expected && cached.amount == amountBought && cached.stock == amountStocked) {
+            return cached.cost;
+        }
         BigDecimal step = priceChange(original, expected);
         BigDecimal floor = BigDecimal.valueOf(original ? SP_MIN_PRICE : GEN_MIN_PRICE);
-        BigDecimal value = BigDecimal.valueOf(item.getItemDef().getValue());
+        BigDecimal value = BigDecimal.valueOf(baseValue);
         if (original && stockPricing != null) {
             value = value.multiply(BigDecimal.valueOf(stockPricing.buyMultiplier()));
         }
@@ -618,10 +637,10 @@ public final class Shop {
         long lastStockDelta = expected - amountStocked + amountBought - 1;
         BigDecimal highest = BigDecimal.ONE.add(step.multiply(BigDecimal.valueOf(lastStockDelta)));
         BigDecimal total = sumMarginalPrices(highest, floor, step, amountBought).multiply(value);
-        if (total.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE).add(BigDecimal.valueOf(0.5))) >= 0) {
-            return Integer.MAX_VALUE + 1L;
-        }
-        return Math.max(amountBought, total.setScale(0, RoundingMode.HALF_UP).longValueExact());
+        long cost = total.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE).add(BigDecimal.valueOf(0.5))) >= 0 ?
+                Integer.MAX_VALUE + 1L : Math.max(amountBought, total.setScale(0, RoundingMode.HALF_UP).longValueExact());
+        buyQuotes[slot] = new BuyQuote(id, baseValue, original, expected, amountBought, amountStocked, cost);
+        return cost;
     }
 
     /**

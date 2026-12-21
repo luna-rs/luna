@@ -10,6 +10,9 @@ import io.luna.game.action.impl.QueuedAction
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
+import io.luna.game.model.`object`.GameObject
+import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.net.client.ClientPacketValidator
 import io.luna.game.model.mob.block.Graphic
 import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
@@ -26,7 +29,7 @@ import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
  *
  * @author lare96
  */
-class ChargeOrbAction(plr: Player, val type: ChargeOrbType) : QueuedAction<Player>(plr, plr.castDelay, 5) {
+class ChargeOrbAction(plr: Player, val type: ChargeOrbType, private val altar: GameObject) : QueuedAction<Player>(plr, plr.castDelay, 5) {
 
     companion object {
 
@@ -36,7 +39,11 @@ class ChargeOrbAction(plr: Player, val type: ChargeOrbType) : QueuedAction<Playe
         const val UNPOWERED_ORB = 567
     }
 
+    private fun canReachAltar(): Boolean = altar.id == type.objectId &&
+        ClientPacketValidator.reaches(mob, altar, InteractionPolicy.STANDARD_LINE_OF_SIGHT)
+
     override fun execute() {
+        if (!canReachAltar()) return
         if (Magic.checkRequirements(mob, type.level, type.requirements, spellbook = Spellbook.REGULAR) != null) {
             if (RandomEvents.offerGeneral(mob)) return
             mob.lock()
@@ -44,7 +51,7 @@ class ChargeOrbAction(plr: Player, val type: ChargeOrbType) : QueuedAction<Playe
             world.scheduleOnce(1) {
                 if (mob.actionLockRevision != lockRevision) return@scheduleOnce
                 try {
-                    if (mob.state == EntityState.ACTIVE && mob.health > 0) completeCast()
+                    if (mob.state == EntityState.ACTIVE && mob.health > 0 && canReachAltar()) completeCast()
                 } finally {
                     if (mob.actionLockRevision == lockRevision) mob.unlock()
                 }

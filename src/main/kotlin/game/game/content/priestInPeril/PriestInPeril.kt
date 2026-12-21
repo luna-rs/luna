@@ -64,6 +64,8 @@ object PriestInPeril {
 
     fun stage(player: Player) = progress.stage(player)
 
+    fun canEnterTemple(player: Player): Boolean = stage(player) >= RETURN_TO_TEMPLE
+
     fun advance(player: Player, from: Int, to: Int): Boolean {
         if (!player.isAlive || stage(player) != from || !progress.advance(player, to)) return false
         refresh(player)

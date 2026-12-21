@@ -15,6 +15,8 @@ import com.google.common.collect.HashMultimap
 import engine.bot.coordinator.skill.SkillingCoordinator
 import engine.bot.coordinator.skill.SlayerScriptFactory
 import engine.bot.gear.BotGearProgression
+import engine.bot.gear.BotCombatGearScore
+import engine.bot.gear.RangedEquipmentUpkeep
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import api.bot.action.CombatLoadout
@@ -221,8 +223,9 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
 
         /**
          * Shares specialist camp requirements with assignment-based combat without applying activity or tier bias.
-         * Dragon camps require one-handed melee with an owned anti-dragon shield; the Queen requires a complete
-         * owned melee trip. Callers calculate readiness from their actual selected loadout before dispatch.
+         * Dragon camps require a shield-compatible combat discipline and an owned anti-dragon shield.
+         * The Queen requires a complete owned melee trip. Callers calculate readiness from their actual
+         * selected loadout before dispatch.
          */
         internal fun canUseCamp(zone: SubZone, purpose: BotGearPurpose,
                                 hasDragonShield: Boolean, queenReady: Boolean = false,
@@ -230,7 +233,8 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             zone == SubZone.VARROCK_ZAMORAK_TEMPLE -> false
             zone == SubZone.KALPHITE_QUEEN -> purpose == BotGearPurpose.MELEE && queenReady
             zone == SubZone.GIANT_MOLE_LAIR -> moleReady
-            zone in NpcCombatScript.DRAGON_ZONES -> purpose == BotGearPurpose.MELEE && hasDragonShield
+            zone in NpcCombatScript.DRAGON_ZONES ->
+                NpcCombatScript.supportsDragonCampPurpose(zone, purpose) && hasDragonShield
             else -> true
         }
 
@@ -246,9 +250,11 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                     SubZone.DEEP_WILDERNESS_GREATER_DEMONS,
                     SubZone.CHAOS_ELEMENTAL_WILDERNESS)) &&
                 (!training || (it.zone !in setOf(SubZone.KALPHITE_QUEEN, SubZone.GIANT_MOLE_LAIR) &&
-                    it.zone !in NpcCombatScript.DRAGON_ZONES)) &&
+                    (it.zone !in NpcCombatScript.DRAGON_ZONES ||
+                        it.zone == SubZone.GREEN_DRAGONS && purpose == BotGearPurpose.MAGIC))) &&
                 canUseCamp(it.zone, purpose, hasDragonShield, queenReady, moleReady) }
             val preferred = if (training) eligible else eligible.filter { it.profit }.ifEmpty { eligible }
+            if (training && purpose == BotGearPurpose.RANGED) return preferred
             // Keep several adjacent tiers available so sessions distribute across camps instead of one top-level zone.
             // Optional boss outings and advanced camps retain the ordinary mid-game alternatives.
             val bosses = setOf(SubZone.KBD_LAIR, SubZone.KALPHITE_QUEEN, SubZone.GIANT_MOLE_LAIR,
@@ -299,6 +305,13 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                                        loadout: CombatLoadout, duration: Duration): BotScript? =
             createScript(bot, true, purpose, loadout, duration, magicOnly = purpose == BotGearPurpose.MAGIC,
                 aimSkill = skill)
+
+        /**
+         * Samples the ordinary combat session duration for every combat discipline.
+         */
+        internal fun sessionDuration(bot: Bot): Duration =
+            if (bot.preferences.likesActivity(BotActivity.TRAINING_COMBAT) ||
+                bot.preferences.likesActivity(BotActivity.PROFIT_COMBAT)) rand(100, 350).minutes else rand(45, 120).minutes
 
         /**
          * Keeps Salarin's Strike-only loadout separate from general combat camps and tactical spell upgrades.
@@ -418,7 +431,15 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                             else -> BossReadiness.ready(bot, boss, false, purpose)
                         }
                 }
-            val remembered = bot.byRememberedPlaces(campGroups(candidates)) { it.first().zone }
+            val rangedTraining = training && purpose == BotGearPurpose.RANGED
+            val rates = if (rangedTraining) candidates.associateWith {
+                BotCombatGearScore.rangedCamp(bot, loadout, it.names)
+            } else emptyMap()
+            val knownRates = rates.values.filter { it > 0.0 }
+            val fallbackRate = knownRates.minOrNull() ?: 1.0
+            val remembered = bot.byRememberedPlaces(campGroups(candidates), quality = { group ->
+                group.maxOf { rates[it]?.takeIf { rate -> rate > 0.0 } ?: fallbackRate }
+            }) { it.first().zone }
             val cannonFirst = training && purpose == BotGearPurpose.RANGED &&
                 (aimSkill == null || aimSkill == SKILL_RANGED) &&
                 BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED) &&
@@ -432,7 +453,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             val prefersCrabs = training && (bot.personality.isDextrous || bot.personality.isIntelligent)
             val trainingGoal = aimSkill ?: if (magicOnly) SKILL_MAGIC else -1
             if (crabGroups.isNotEmpty() && (first in RockCrabBotScript.CAMPS ||
-                    !cannonFirst && prefersCrabs && rand(1.0 / 3.0))) {
+                    !rangedTraining && !cannonFirst && prefersCrabs && rand(1.0 / 3.0))) {
                 return RockCrabBotScript(bot, duration, purpose, loadout.spell?.spell,
                     zones = crabGroups.flatten().map { it.zone }.toMutableList(),
                     magicOnly = magicOnly).also { if (training) it.trainingGoal = trainingGoal }
@@ -480,8 +501,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             bot.scriptStack.push(it)
             return
         }
-        val duration = if (bot.preferences.likesActivity(BotActivity.TRAINING_COMBAT) ||
-            bot.preferences.likesActivity(BotActivity.PROFIT_COMBAT)) rand(100, 350).minutes else rand(45, 120).minutes
+        val duration = sessionDuration(bot)
         SlayerScriptFactory.combatOuting(bot, duration, training)?.let {
             bot.scriptStack.push(it)
             return
@@ -541,9 +561,17 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 return
             }
         }
+        val plansRangedVisit = BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)
+        val rangedPlan = if (plansRangedVisit) RangedTrainingPlan.plan(bot, duration) else null
+        val rangedLoadout = rangedPlan?.loadout(bot)
+        val rangedErrand = rangedPlan?.takeIf { rangedLoadout == null }?.let { RangedTrainingPlan.acquisition(bot, it) }
         val ready = listOf(BotGearPurpose.MELEE, BotGearPurpose.RANGED, BotGearPurpose.MAGIC)
             .filter { !training || BotCombatActionHandler.trainingPurposeEligible(bot, it) }
             .mapNotNull { purpose ->
+                if (purpose == BotGearPurpose.RANGED && plansRangedVisit) {
+                    return@mapNotNull if (rangedLoadout != null || rangedErrand != null)
+                        purpose to (rangedLoadout ?: CombatLoadout(arrayOfNulls(14))) else null
+                }
                 val ancient = if (purpose == BotGearPurpose.MAGIC && rand(0.95)) ancientMagicLoadout(bot) else null
                 val loadout = ancient ?: CombatLoadout.find(bot, purpose)
                     ?: if (purpose == BotGearPurpose.RANGED) BotAimCombat.rangedPreparation(bot, training) else null
@@ -562,6 +590,13 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             RandomUtils.weightedRoll(weights)
         } else ready.randomOrNull()
         val (purpose, loadout) = selected ?: return
-        createScript(bot, training, purpose, loadout, duration)?.let { bot.scriptStack.push(it) }
+        if (purpose == BotGearPurpose.RANGED && rangedPlan != null) {
+            RangedEquipmentUpkeep.select(bot, rangedPlan.duration)?.let {
+                bot.scriptStack.push(it)
+                return
+            }
+            if (rangedErrand != null) bot.scriptStack.push(rangedErrand)
+            else createScript(bot, training, purpose, loadout, rangedPlan.duration)?.let { bot.scriptStack.push(it) }
+        } else createScript(bot, training, purpose, loadout, duration)?.let { bot.scriptStack.push(it) }
     }
 }

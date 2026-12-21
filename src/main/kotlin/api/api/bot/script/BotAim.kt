@@ -5,6 +5,10 @@ import api.attr.getValue
 import api.attr.setValue
 import api.predef.ext.totalItemAmount
 import engine.bot.coordinator.BotAimCombat
+import engine.bot.coordinator.CombatCoordinator
+import engine.bot.coordinator.GeneralProfitCoordinator
+import engine.bot.coordinator.RangedTrainingPlan
+import engine.bot.gear.RangedEquipmentUpkeep
 import engine.bot.coordinator.skill.BotAimJobs
 import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.controllers.Controllers.inWilderness
@@ -30,7 +34,7 @@ object BotAim {
     private var Bot.stint by Attr.nullableObj(Stint::class)
 
     private enum class End {
-        REACHED, AIM_CHANGED, BAD_DEATH, TIME_LIMIT, NO_PROGRESS, NO_WORK, AWAITING_HARVEST, LOGOUT
+        REACHED, AIM_CHANGED, BAD_DEATH, TIME_LIMIT, VISIT_COMPLETE, NO_PROGRESS, NO_WORK, AWAITING_HARVEST, AWAITING_AMMUNITION, LOGOUT
     }
 
     private class Stint(val skill: Int, val target: Int, val budget: Duration, val startExperience: Double) {
@@ -85,6 +89,7 @@ object BotAim {
             stint.badDeath -> End.BAD_DEATH
             stint.remaining() <= Duration.ZERO -> End.TIME_LIMIT
             stint.emptySteps >= 2 -> End.NO_PROGRESS
+            ownedStep && stint.skill == Skill.RANGED -> End.VISIT_COMPLETE
             else -> null
         }
         if (reason != null) finish(bot, stint, reason)
@@ -102,6 +107,30 @@ object BotAim {
             return null
         }
         val goals = bot.memory.goals
+        val rangedPlan = if (goals.aimSkill() == Skill.RANGED)
+            RangedTrainingPlan.plan(bot, CombatCoordinator.sessionDuration(bot)) else null
+        if (goals.aimSkill() == Skill.RANGED && goals.wantsStint() && rangedPlan != null) {
+            RangedEquipmentUpkeep.select(bot, rangedPlan.duration)?.let { maintenance ->
+                return BotCoordinator { it.scriptStack.push(maintenance) }
+            }
+        }
+        if (goals.aimSkill() == Skill.RANGED && rangedPlan?.loadout(bot) == null) {
+            bot.stint?.let { finish(bot, it, End.AWAITING_AMMUNITION) }
+            if (!goals.wantsStint()) return null
+            rangedPlan?.let { RangedTrainingPlan.acquisition(bot, it) }?.let { acquisition ->
+                return BotCoordinator { it.scriptStack.push(acquisition) }
+            }
+            if (RangedTrainingPlan.needsFunding(bot) && bot.preferences.canChooseActivity(BotActivity.GENERAL_PROFIT) &&
+                (bot.preferences.activities[BotActivity.GENERAL_PROFIT] ?: 0.0) > 0.0) {
+                GeneralProfitCoordinator.getScript(bot)?.let { profit ->
+                    return BotCoordinator {
+                        it.memory.diary.begin(BotActivity.GENERAL_PROFIT.name, it.standing())
+                        it.scriptStack.push(profit)
+                    }
+                }
+            }
+            return null
+        }
         val mayRestock = plansAhead(bot)
         if (BotAimJobs.waitingForHarvest(bot, goals.aimSkill(), mayRestock)) {
             bot.stint?.let { finish(bot, it, End.AWAITING_HARVEST) }
@@ -109,7 +138,7 @@ object BotAim {
         }
         val stint = bot.stint ?: run {
             if (!goals.wantsStint()) return null
-            Stint(goals.aimSkill(), goals.aimTarget(), budget(goals.drive(), goals.progress()),
+            Stint(goals.aimSkill(), goals.aimTarget(), rangedPlan?.duration ?: budget(goals.drive(), goals.progress()),
                 bot.skill(goals.aimSkill()).experience).also {
                 bot.stint = it
                 bot.log("Started aim stint for ${Skill.getName(it.skill)}.")

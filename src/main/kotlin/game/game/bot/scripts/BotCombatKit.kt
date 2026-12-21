@@ -7,6 +7,7 @@ import api.bot.boss.BossReadiness
 import api.predef.itemDef
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.combat.npcHooks.mogre.Mogres
+import game.obj.entrances.EvilChickenLair
 import io.luna.game.model.mob.bot.Bot
 
 /**
@@ -57,6 +58,17 @@ internal object BotCombatKit {
     private val USED_UP = setOf(4161, 6696, Mogres.EXPLOSIVE)
 
     /**
+     * Travel tools that each way in uses up: the raw chicken offered at the Chicken Shrine.
+     */
+    private val USED_UP_TOOLS = setOf(EvilChickenLair.RAW_CHICKEN)
+
+    /**
+     * How many of a used-up item a bot wants to own once its bank has none, so that it buys a stock for many kills or
+     * ways in, not one at a time.
+     */
+    private const val USED_UP_WANT = 50
+
+    /**
      * @param bot The bot, whose owned stock caps the finishing items.
      * @param shield Whether the trip goes among dragons, where the bot wears an anti-dragon shield.
      * @param tools The tools for getting into its camps ([NpcCombatScript.travelTools]). They must be in the inventory:
@@ -72,14 +84,17 @@ internal object BotCombatKit {
     fun fixed(bot: Bot, shield: Boolean, tools: List<Int>, slayerItems: Map<Int, Int>, killsLeft: Int?,
               gear: Collection<Int>, kbdCure: Boolean, queen: Boolean): List<Supply> =
         buildList {
-            if (shield) add(Supplies.item(ANTI_DRAGON_SHIELD, whenNone = WhenNone.Want(3)))
-            for (tool in tools) add(Supplies.item(tool, whenNone = WhenNone.Want(3), worn = false))
+            if (shield) add(Supplies.item(ANTI_DRAGON_SHIELD, whenNone = WhenNone.Want(1)))
+            for (tool in tools) {
+                val want = if (tool in USED_UP_TOOLS) USED_UP_WANT else 1
+                add(Supplies.item(tool, whenNone = WhenNone.Want(want), worn = false))
+            }
             for ((id, least) in slayerItems) {
                 val usedUp = id in USED_UP
                 val stock = if (!usedUp) least else
                     minOf(if (itemDef(id).isStackable) 50 else 3, killsLeft ?: 1, bot.itemTracker.count(id))
-                add(Supplies.item(id, fill = stock, least = least, whenNone = WhenNone.Want(if (usedUp) 500 else 3),
-                    worn = false))
+                val want = if (usedUp) USED_UP_WANT else 1
+                add(Supplies.item(id, fill = stock, least = least, whenNone = WhenNone.Want(want), worn = false))
             }
             for (id in gear) add(Supplies.item(id))
             if (kbdCure) add(Supplies.item(BossReadiness.poisonCures, worn = false))
@@ -101,7 +116,7 @@ internal object BotCombatKit {
         else Supplies.item(Supplies.ANTIPOISONS, whenNone = WhenNone.Retreat(), worn = false)
 
     /**
-     * The weapon, worn or carried. The bot wants three when the bank holds none.
+     * The weapon, worn or carried. The bot wants one when the bank holds none.
      *
      * @param id The weapon the bot takes from the bank, which may be a poisoned form of the loadout's.
      * @param ammunition The trip's ranged ammunition: a thrown weapon is only that entry ([ammunition]).
@@ -110,14 +125,14 @@ internal object BotCombatKit {
      * @return The entry, or `null` when another entry covers the weapon.
      */
     fun weapon(id: Int, ammunition: Int?, listed: Set<Int>): Supply? =
-        if (id == ammunition || id in listed) null else Supplies.item(id, whenNone = WhenNone.Want(3))
+        if (id == ammunition || id in listed) null else Supplies.item(id, whenNone = WhenNone.Want(1))
 
     /**
      * Ranged ammunition, or a thrown weapon, worn or carried and stocked to [AMMO_STOCK]. The bot goes on with any it
      * has. With none, and none in the bank, it wants a thousand at the bank, or leaves for the bank when it finds out
      * where it fights ([WhenNone.Retreat]).
      */
-    fun ammunition(id: Int): Supply = Supplies.item(id, fill = AMMO_STOCK, whenNone = WhenNone.Retreat(want = 1000))
+    fun ammunition(id: Int, fill: Int = AMMO_STOCK): Supply = Supplies.item(id, fill = fill, whenNone = WhenNone.Retreat(want = 1000))
 
     /**
      * The food of an ordinary trip, which the bot keeps at the bank instead of putting it away and taking it out
@@ -147,7 +162,7 @@ internal object BotCombatKit {
 
     /**
      * A Chaos Elemental trip's outfit: one of each item of its loadout, in slot order, worn or carried. Armour taken at
-     * the bank is put on in the Wilderness. The bot wants three of any it can't get.
+     * the bank is put on in the Wilderness. The bot wants one of any it can't get.
      *
      * @param gear The loadout's gear, by equipment slot.
      * @param ammunition The ranged ammunition, which is the weapon for a thrown weapon, or `null` when the bot doesn't
@@ -156,6 +171,6 @@ internal object BotCombatKit {
      */
     fun chaosGear(gear: Array<Int?>, ammunition: Int?): List<Supply> = gear.filterNotNull().map { id ->
         if (id == ammunition) Supplies.item(id, fill = AMMO_STOCK, whenNone = WhenNone.Retreat(want = 3))
-        else Supplies.item(id, whenNone = WhenNone.Want(3))
+        else Supplies.item(id, whenNone = WhenNone.Want(1))
     }
 }

@@ -19,6 +19,8 @@ import java.util.Optional
  * @author lare96
  */
 object Spinolyps {
+    private const val SURFACE_HUNT_RANGE = 5
+
     val forms = mapOf(2892 to 2891, 2894 to 2893, 2896 to 2895)
     private val visibleForms = forms.entries.associate { it.value to it.key }
     private val allForms = forms.keys + forms.values
@@ -97,7 +99,7 @@ object Spinolyps {
             val current = npc.combat.target
             if (current != null && (current !is Player || !canReach(npc, current, submerged))) clearTarget(npc)
             if (npc.combat.target == null) {
-                val victim = npc.world.locator.findPlayers(npc, if (submerged) 1 else 10) {
+                val victim = npc.world.locator.findPlayers(npc, if (submerged) 1 else SURFACE_HUNT_RANGE) {
                     canReach(npc, it, submerged) && !it.isLocked && npc.combat.checkMultiCombat(it) &&
                         it.controllers.checkCombat(npc)
                 }.minByOrNull { it.position.computeLongestDistance(npc.position) }
@@ -115,7 +117,7 @@ object Spinolyps {
             kotlin.math.abs(npc.position.x - player.position.x) +
                 kotlin.math.abs(npc.position.y - player.position.y) == 1 &&
                 npc.world.collisionManager.reached(npc.position, player, InteractionPolicy.STANDARD_SIZE)
-        } else npc.position.isWithinDistance(player.position, 10) &&
+        } else npc.position.isWithinDistance(player.position, npc.combatDef().movement.attackRange()) &&
             npc.world.collisionManager.raycast(npc.position, player.position)
     }
 

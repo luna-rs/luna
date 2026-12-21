@@ -238,7 +238,7 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
      * @return {@code true} if this drop was collected.
      */
     public boolean pickUp(GroundItem item, Player player) {
-        if (!unregister(item)) {
+        if (!item.isVisibleTo(player) || !item.canBePickedUpBy(player) || !unregister(item)) {
             return false;
         }
         item.setPickedUp(player);
@@ -290,6 +290,7 @@ public final class GroundItemList extends StationaryEntityList<GroundItem> {
             if (existing.getId() != item.getId() || existing.isHidden() || !existing.isExpiring()
                     || existing.hasAttributes() || !existing.getView().equals(item.getView())
                     || existing.getNpcLootRecipient() != recipient
+                    || existing.getRangedAmmoOwner() != item.getRangedAmmoOwner()
                     || !isOrdinaryDrop(existing)) {
                 continue;
             }

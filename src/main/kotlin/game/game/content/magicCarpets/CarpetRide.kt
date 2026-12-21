@@ -95,11 +95,6 @@ class CarpetRide(plr: Player, private val route: CarpetRoute) : LockedAction(plr
          * The ticks a rider gets to reach the rug before they're put on it.
          */
         private const val BOARD_TIMEOUT = 10
-
-        /**
-         * The least run energy kept while flying, so the carpet keeps its speed for a rider who has none.
-         */
-        private const val FLIGHT_ENERGY = 5.0
     }
 
     /**
@@ -112,11 +107,6 @@ class CarpetRide(plr: Player, private val route: CarpetRoute) : LockedAction(plr
      */
     private var stage = Stage.BOARDING
     private var stageStarted = 0L
-
-    /**
-     * The rider's run energy when they took off, given back when they land.
-     */
-    private var energy = 0.0
 
     /**
      * The side panel tabs taken away for the flight, and what they held.
@@ -149,7 +139,6 @@ class CarpetRide(plr: Player, private val route: CarpetRoute) : LockedAction(plr
             Stage.SITTING -> if (ticks >= SIT_TICKS) rise()
             Stage.RISING -> if (ticks >= RAISE_TICKS) fly()
             Stage.FLYING -> {
-                holdEnergy()
                 if (mob.position == route.to.spot && mob.walking.isEmpty) land()
             }
             Stage.LANDING -> if (ticks >= LAND_TICKS) stepOff()
@@ -197,7 +186,7 @@ class CarpetRide(plr: Player, private val route: CarpetRoute) : LockedAction(plr
      */
     private fun rise() {
         airborne = true
-        energy = mob.runEnergy
+        mob.walking.setRunEnergySuspended(true)
         mob.sendVarp(Varp(RUG_VARP, 1))
         tabs = Sailing.HIDDEN_TABS.associateWith { mob.tabs.get(it) }
         Sailing.HIDDEN_TABS.forEach { mob.tabs.clear(it) }
@@ -216,19 +205,9 @@ class CarpetRide(plr: Player, private val route: CarpetRoute) : LockedAction(plr
         Sailing.HIDDEN_TABS.forEach { mob.tabs.clear(it) }
         mob.model = FLIGHT_MODEL
         mob.flags.flag(UpdateFlag.APPEARANCE)
-        holdEnergy()
         mob.walking.isRunning = true
         mob.walking.replaceForcedPath(ArrayDeque(route.path))
         enter(Stage.FLYING)
-    }
-
-    /**
-     * Keeps the rider's run energy from running out, so the carpet keeps its speed.
-     */
-    private fun holdEnergy() {
-        if (mob.runEnergy < FLIGHT_ENERGY) {
-            mob.setRunEnergy(FLIGHT_ENERGY, false)
-        }
     }
 
     /**
@@ -251,17 +230,17 @@ class CarpetRide(plr: Player, private val route: CarpetRoute) : LockedAction(plr
     }
 
     /**
-     * Takes the carpet out of the rider's hand and gives them back their run energy, running and side panels.
+     * Takes the carpet out of the rider's hand, resumes normal run energy handling and restores their side panels.
      */
     private fun putCarpetDown() {
         if (!airborne) {
             return
         }
         airborne = false
+        mob.walking.setRunEnergySuspended(false)
         if (mob.equipment.get(Equipment.WEAPON)?.id == MAGIC_CARPET) {
             mob.equipment.set(Equipment.WEAPON, null)
         }
-        mob.setRunEnergy(energy, true)
         mob.walking.isRunning = mob.isRunning
         for ((tab, id) in tabs) {
             if (id.isPresent) mob.tabs.set(tab, id.asInt) else mob.tabs.clear(tab)

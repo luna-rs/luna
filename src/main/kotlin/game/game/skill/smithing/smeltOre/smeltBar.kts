@@ -8,6 +8,9 @@ import game.skill.smithing.BarType
 import game.skill.smithing.Smithing
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
+import io.luna.game.model.`object`.GameObject
+import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.net.client.ClientPacketValidator
 import io.luna.game.model.mob.overlay.NumberInput
 
 /**
@@ -45,18 +48,19 @@ enum class SmeltOre(val barType: BarType, val useItem: Item) {
 /**
  * Smelts the specified [barType] for [times] amount of times.
  */
-fun smelt(plr: Player, barType: BarType, times: Int) {
-    plr.submitAction(SmeltAction(plr, barType, times))
+fun smelt(plr: Player, barType: BarType, times: Int, furnace: GameObject) {
+    plr.submitAction(SmeltAction(plr, barType, times, furnace))
 }
 
 /**
  * Smelts the specified [barType] for [times] amount of times if the [SmeltingInterface] is open.
  */
 fun smeltFromMenu(plr: Player, barType: BarType, times: Int) {
-    if (SmeltingInterface::class in plr.overlays) {
+    val menu = plr.overlays[SmeltingInterface::class] ?: return
+    if (ClientPacketValidator.reaches(plr, menu.furnace, InteractionPolicy.STANDARD_SIZE)) {
         // Close the menu now, so another click in the same tick finds it shut and starts nothing.
         plr.overlays.closeWindows(false)
-        smelt(plr, barType, times)
+        smelt(plr, barType, times, menu.furnace)
     }
 }
 
@@ -93,15 +97,15 @@ fun hasAnyOres(plr: Player): Boolean {
 /* Use ore on furnace to smelt all or click furnace to open interface. */
 for (furnaceId in Smithing.FURNACE_OBJECTS) {
     useItem(Ore.PERFECT_GOLD_ORE).onObject(furnaceId) {
-        plr.submitAction(SmeltAction(plr, BarType.GOLD, 28, perfectGold = true))
+        plr.submitAction(SmeltAction(plr, BarType.GOLD, 28, gameObject, perfectGold = true))
     }
     for (ore in SmeltOre.VALUES) {
-        useItem(ore.useId).onObject(furnaceId) { smelt(plr, ore.barType, 28) }
+        useItem(ore.useId).onObject(furnaceId) { smelt(plr, ore.barType, 28, gameObject) }
     }
 
     object2(furnaceId) {
         if (hasAnyOres(plr)) {
-            plr.overlays.open(SmeltingInterface())
+            plr.overlays.open(SmeltingInterface(gameObject))
         }
     }
 }

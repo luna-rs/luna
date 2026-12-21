@@ -101,6 +101,11 @@ public final class WalkingQueue {
     private boolean invertRun;
 
     /**
+     * Whether scripted transport suspends run energy depletion and restoration.
+     */
+    private boolean runEnergySuspended;
+
+    /**
      * Whether the current scripted path deliberately crosses collision. Movement restrictions still apply.
      */
     private boolean forced;
@@ -913,7 +918,7 @@ public final class WalkingQueue {
      * @return {@code true} if the player still has run energy remaining and can continue running, otherwise {@code false}.
      */
     private boolean decrementRunEnergy() {
-        if (mob.getType() != EntityType.PLAYER) {
+        if (runEnergySuspended || mob.getType() != EntityType.PLAYER) {
             return true;
         }
         Player player = (Player) mob;
@@ -957,7 +962,7 @@ public final class WalkingQueue {
      * is clamped to a maximum of {@code 100.0}.
      */
     private void incrementRunEnergy() {
-        if (mob.getType() != EntityType.PLAYER)
+        if (runEnergySuspended || mob.getType() != EntityType.PLAYER)
             return;
         Player player = mob.asPlr();
 
@@ -981,6 +986,15 @@ public final class WalkingQueue {
      */
     static double restoreRate(int agilityLevel) {
         return (agilityLevel / 6 + 8) / 100.0;
+    }
+
+    /**
+     * Suspends run energy changes for transport, allowing movement at running speed even with no energy.
+     *
+     * @param suspended Whether run energy changes from movement are suspended.
+     */
+    public void setRunEnergySuspended(boolean suspended) {
+        runEnergySuspended = suspended;
     }
 
     /**

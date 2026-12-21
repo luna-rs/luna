@@ -1,6 +1,7 @@
 package game.content.seasonalEvents
 
 import api.bot.isRealBot
+import api.bot.action.trading.BotSeasonalItems
 import api.predef.*
 import api.predef.ext.*
 import com.google.common.collect.HashMultimap
@@ -18,7 +19,7 @@ import kotlin.time.Duration.Companion.hours
  * A globally visible ground item spawned as part of a [SeasonalEvent].
  *
  * Seasonal event items remain on the ground longer than standard global ground items. When a non-consumable
- * seasonal item is picked up, it counts toward the event quota and the human player's seasonal pickup count.
+ * seasonal item is picked up by a real player, it counts toward the event quota and their seasonal pickup count.
  *
  * @property id The item ID.
  * @property amount The amount of the item on the ground.
@@ -92,7 +93,7 @@ class SeasonalEventGroundItem(
 
     fun canPursue(): Boolean = state == EntityState.ACTIVE && pursuers.size < MAX_PURSUERS
 
-    fun startPursuit(bot: Bot): Boolean = canPursue() && pursuers.add(bot)
+    fun startPursuit(bot: Bot): Boolean = canPursue() && canBePickedUpBy(bot) && pursuers.add(bot)
 
     fun finishPursuit(bot: Bot) {
         pursuers.remove(bot)
@@ -114,10 +115,16 @@ class SeasonalEventGroundItem(
 
     override fun canPromoteFromQueue(): Boolean = SeasonalDropPlacement.hasEligiblePlayer(world)
 
+    override fun canBePickedUpBy(player: Player): Boolean {
+        if (!countsTowardQuota) return true
+        if (player.isRealBot()) return !player.isTemporary && !player.isEventBot && !BotSeasonalItems.ownsRare(player)
+        return !player.isEventBot && SeasonalEventPersistence.getPickups(event) < Luna.settings().events().quota()
+    }
+
     override fun onPickedUp(player: Player) {
-        if (countsTowardQuota) {
+        if (countsTowardQuota && !player.isRealBot() && !player.isEventBot) {
             SeasonalEventPersistence.incrementPickups(event)
-            if (!player.isRealBot() && !player.isEventBot) SeasonalPlayerPickups.record(player, event, seasonYear)
+            SeasonalPlayerPickups.record(player, event, seasonYear)
         }
     }
 }

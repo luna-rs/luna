@@ -923,7 +923,7 @@ object WebWalkLiveGenerator {
         val graph = WebWalkLoader.fromSources(sources)
         val collision = world.collisionManager
         val doorCrossings = DoorCrossings.of(graph)
-        val estimator = PathfinderWalkEstimator(collision, longRange = false, doors = doorCrossings)
+        val estimator = PathfinderWalkEstimator(collision, doors = doorCrossings)
 
         // Which nodes can be walked between is found once for all of them, so the pathfinder is only asked about the ones that
         // can. Otherwise every search for a node that can't be reached would cover everything that can.

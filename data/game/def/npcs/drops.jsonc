@@ -16759,6 +16759,23 @@
   },
   {
     "ids": [
+      1456, // Monkey Archer
+      1457, // Monkey Archer
+      1458 // Monkey Archer
+    ],
+    "rare": null,
+    "drops": [
+      {
+        "id": 3179, // Monkey bones (small ninja)
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 1
+      }
+    ]
+  },
+  {
+    "ids": [
       1459 // Monkey Guard
     ],
     "rare": null,

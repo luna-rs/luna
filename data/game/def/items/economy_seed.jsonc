@@ -1386,11 +1386,6 @@
     "initial_popularity": 20
   },
   {
-    "id": 587, // Orb of protection
-    "initial_price": 25,
-    "initial_popularity": 40
-  },
-  {
     "id": 589, // Gnome amulet
     "initial_price": 25,
     "initial_popularity": 10

@@ -2,6 +2,7 @@ package game.bot.scripts.skills
 
 import api.bot.Suspendable.waitFor
 import api.bot.bank.BankFetch
+import api.bot.inventory.ProductionContinuation
 import api.bot.script.InventoryBotScript
 import api.bot.script.StationaryInventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
@@ -63,19 +64,18 @@ class GrindIngredientBotScript(
          *
          * @author lare96
          */
-        class IngredientData : InventoryScriptData() {
+        class IngredientData : InventoryScriptData(), ProductionContinuation.State {
             /** [Ingredient] enum name used to reconstruct the configured recipe. */
             var recipe = ""
-            var produced = false
-            var continued = false
+            override var produced = false
+            override var continued = false
             var stockTarget: Int? = null
             var rawReserve = 0
 
             override fun load(data: JsonObject) {
                 super.load(data)
                 recipe = data.get("recipe")?.asString ?: ""
-                produced = data.get("produced")?.asBoolean ?: false
-                continued = data.get("continued")?.asBoolean ?: false
+                ProductionContinuation.load(data, this)
                 stockTarget = data.get("stockTarget")?.asInt?.takeIf { it > 0 }
                 rawReserve = data.get("rawReserve")?.asInt?.coerceAtLeast(0) ?: 0
             }
@@ -83,8 +83,7 @@ class GrindIngredientBotScript(
             override fun save(data: JsonObject) {
                 super.save(data)
                 data.addProperty("recipe", recipe)
-                data.addProperty("produced", produced)
-                data.addProperty("continued", continued)
+                ProductionContinuation.save(this, data)
                 stockTarget?.let { data.addProperty("stockTarget", it) }
                 if (rawReserve > 0) data.addProperty("rawReserve", rawReserve)
             }
@@ -97,8 +96,7 @@ class GrindIngredientBotScript(
     private val materials = listOf(ingredient.oldItem)
     /** The reusable tool reserved in each batch and retained by the grinding action. */
     private val tools = setOf(Ingredient.PESTLE_AND_MORTAR)
-    private var produced = false
-    private var continued = false
+    private val continuation = productionContinuation()
 
     /**
      * Restores the recipe, session configuration, and retry budgets from a saved snapshot.
@@ -110,8 +108,7 @@ class GrindIngredientBotScript(
     constructor(bot: Bot, data: IngredientData) :
         this(bot, Ingredient.valueOf(data.recipe), data.duration, data.zones, data.stockTarget, data.rawReserve) {
         restoreInventoryState(data)
-        produced = data.produced
-        continued = data.continued
+        continuation.restore(data)
     }
 
     /** Checks permanent level eligibility and an owned ingredient plus pestle and mortar across inventory and bank. */
@@ -149,21 +146,16 @@ class GrindIngredientBotScript(
      * Continues verified production once, retaining the remaining budget and rejecting interrupted work.
      */
     private fun queueContinuation() {
-        if (!allowsLegacyContinuation()) return
-        if (stockTarget != null || !produced || continued || isPaused() || isTerminated() ||
-            productionRetriesExhausted() || !isActionSafe()) return
-        val remaining = remainingDuration()
-        if (remaining <= Duration.ZERO) return
-        continued = true
-        HerbloreProduction.afterGrinding(bot, ingredient, remaining)?.let { bot.scriptStack.softPushHead(it) }
+        if (stockTarget != null) return
+        continuation.queue { remaining -> HerbloreProduction.afterGrinding(bot, ingredient, remaining) }
     }
 
     override suspend fun beforeInventoryInit(): Boolean {
         if (remainingWork() == 0) {
-            if (produced && ingredient.newId in bot.inventory) BankFetch.depositAll(bot)
+            if (continuation.produced && ingredient.newId in bot.inventory) BankFetch.depositAll(bot)
             return false
         }
-        if (produced && HerbloreProduction.owned(bot, ingredient.id) < 1) {
+        if (continuation.produced && HerbloreProduction.owned(bot, ingredient.id) < 1) {
             queueContinuation()
             stop()
             return false
@@ -178,13 +170,8 @@ class GrindIngredientBotScript(
 
     override suspend fun onExecuteInZone(): Boolean {
         if (!productionReady(hasMaterials(), levelEligible = bot.skill(SKILL_HERBLORE).level >= requiredLevel)) return true
-        val inputBefore = bot.inventory.computeAmountForId(ingredient.id)
-        val outputBefore = bot.inventory.computeAmountForId(ingredient.newId)
-        try {
+        continuation.track(bot.inventory, ingredient.id, ingredient.newId) {
             attemptProduction(materials.first().id) { startProduction() }
-        } finally {
-            if (bot.inventory.computeAmountForId(ingredient.id) < inputBefore ||
-                bot.inventory.computeAmountForId(ingredient.newId) > outputBefore) produced = true
         }
         return true
     }
@@ -205,8 +192,7 @@ class GrindIngredientBotScript(
 
     override fun snapshot(): IngredientData = IngredientData().also {
         it.recipe = ingredient.name
-        it.produced = produced
-        it.continued = continued
+        continuation.capture(it)
         it.stockTarget = stockTarget
         it.rawReserve = rawReserve
         saveInventoryState(it)

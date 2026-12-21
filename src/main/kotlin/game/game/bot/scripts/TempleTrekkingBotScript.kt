@@ -168,8 +168,11 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
         val axeReady = bot.equipment[Equipment.WEAPON]?.id == plan.axe
         val required = if (axeReady) supplies else supplies + Item(plan.axe)
         if (!bot.inventory.containsAll(required) || bot.inventory.computeRemainingSize() < SPARE_SLOTS) {
-            if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) { take(required); bankRest() }.fetched)
-                return false
+            val packed = BankFetch.fetch(bot, BankFetch.Route.OrHome) {
+                required.forEach { exactly(it.id, it.amount) }
+                bankRest()
+            }
+            if (!packed.fetched) return false
         }
         if (!axeReady && !handler.equipment.equip(plan.axe)) return false
         val weapon = bot.combat.weapon
@@ -306,11 +309,11 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
         return waitFor(4.seconds) { puzzle.crossed }
     }
 
-    private suspend fun probe(room: TrekController, ground: GameObject): Boolean {
+    private suspend fun probe(room: TrekController, ground: GameObject): Boolean = bot.input.observe(chat).use {
         while (inRoom(room) && bot.inventory.contains(Puzzles.BRANCH)) {
             val messages = bot.input.received[chat]
             val previous = messages.lastOrNull()
-            if (!useOnObject(Puzzles.BRANCH, ground, Puzzles.NEXT_TO, room)) return false
+            if (!useOnObject(Puzzles.BRANCH, ground, Puzzles.NEXT_TO, room)) return@use false
             var result: String? = null
             if (!waitFor(4.seconds) {
                     result = messages.toList().asReversed().takeWhile { it !== previous }.firstNotNullOfOrNull {
@@ -320,11 +323,11 @@ class TempleTrekkingBotScript private constructor(bot: Bot, private val pack: Pa
                         }
                     }
                     result != null
-                }) return false
-            if (result == "The ground seems firm.") return true
-            if (result == "Erk, this ground feels quite soft.") return false
+                }) return@use false
+            if (result == "The ground seems firm.") return@use true
+            if (result == "Erk, this ground feels quite soft.") return@use false
         }
-        return false
+        return@use false
     }
 
     private suspend fun river(room: TrekController, puzzle: Puzzles.River): Boolean {

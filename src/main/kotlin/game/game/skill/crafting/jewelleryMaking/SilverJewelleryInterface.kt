@@ -2,6 +2,7 @@ package game.skill.crafting.jewelleryMaking
 
 import io.luna.game.model.item.IndexedItem
 import io.luna.game.model.mob.Player
+import io.luna.game.model.`object`.GameObject
 import io.luna.game.model.mob.overlay.StandardInterface
 import io.luna.net.msg.out.WidgetIndexedItemsMessageWriter
 
@@ -10,7 +11,7 @@ import io.luna.net.msg.out.WidgetIndexedItemsMessageWriter
  *
  * @author lare96
  */
-class SilverJewelleryInterface : StandardInterface(13782) {
+class SilverJewelleryInterface(val furnace: GameObject) : StandardInterface(13782) {
 
     override fun onOpen(plr: Player) {
         for (table in SilverJewelleryTable.VALUES) {

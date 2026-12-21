@@ -26,6 +26,7 @@ GlassMaterial.values().forEach {
     button(it.make5Id) { addAction(plr, it, 5) }
     button(it.make10Id) { addAction(plr, it, 10) }
     button(it.makeXId) {
+        if (GlassBlowingInterface::class !in plr.overlays) return@button
         plr.overlays.open(object : NumberInput() {
             override fun input(player: Player?, value: Int) {
                 addAction(plr, it, value)

@@ -258,6 +258,46 @@ object Farming {
      */
     private val locationsByObject = LOCATIONS.associateBy(PatchLocation::objectId)
 
+    // Default states are shared read-only templates, including subclass-specific values. Legacy saves contain
+    // every patch, even when the account has never farmed. An empty entry needs no per-account patch or JSON.
+    private val defaultPatchData by lazy {
+        LOCATIONS.associate { it.key to it.createPatch().save() } +
+                CompostBinLocation.values().associate { it.key to CompostBin(it).save() }
+    }
+
+    private val defaultVarps by lazy {
+        val values = HashMap<Int, Int>()
+        LOCATIONS.forEach { location ->
+            val patch = location.createPatch()
+            values.merge(location.varpId, patch.getVarpValue()) { old, new -> old or new }
+        }
+        CompostBinLocation.values().forEach { location ->
+            values.merge(location.varpId, CompostBin(location).getVarpValue()) { old, new -> old or new }
+        }
+        values
+    }
+
+    private fun isDefault(key: String, data: JsonObject): Boolean {
+        val defaults = defaultPatchData[key] ?: return false
+        return data.entrySet().all { (name, value) -> name.endsWith("_updated") || defaults.get(name) == value } &&
+                defaults.entrySet().all { (name, value) -> name.endsWith("_updated") || data.get(name) == value }
+    }
+
+    /**
+     * Removes default entries from older dense saves without modifying an attribute snapshot in place.
+     */
+    private fun compact(plr: Player): JsonObject {
+        val previous = plr.farmingPatchData
+        if (previous.size() == 0) return previous
+        val data = JsonObject()
+        for ((key, value) in previous.entrySet()) {
+            if (!value.isJsonObject || !isDefault(key, value.asJsonObject)) data.add(key, value)
+        }
+        if (data.size() == previous.size()) return previous
+        plr.farmingPatchData = data
+        return data
+    }
+
     /**
      * The farming patches and compost bins loaded for a player's session, and the varp values last sent to them.
      */
@@ -298,13 +338,16 @@ object Farming {
     private fun loaded(plr: Player): LoadedPatches {
         var loaded = plr.loadedPatches
         if (loaded == null) {
-            val data = plr.farmingPatchData
+            val data = compact(plr)
+            val now = System.currentTimeMillis()
             val patches = LinkedHashMap<PatchLocation, FarmingPatch>()
             for (location in LOCATIONS) {
                 val patch = location.createPatch()
                 val patchData = data.get(location.key)
                 if (patchData != null && patchData.isJsonObject) {
                     patch.load(patchData.asJsonObject)
+                } else {
+                    patch.lastUpdated = now
                 }
                 patches[location] = patch
             }
@@ -364,11 +407,31 @@ object Farming {
      */
     fun update(plr: Player) {
         val now = System.currentTimeMillis()
-        val (flowers, others) = patches(plr).values.partition { it is FlowerPatch }
-        flowers.forEach { GrowthEngine.advance(it, now) }
-        others.forEach { GrowthEngine.advance(it, now) }
+        // Accounts with no patch state still grow watered seedlings, but do not need an entire farming model.
+        val loaded = plr.loadedPatches ?: if (compact(plr).size() == 0) null else loaded(plr)
+        if (loaded != null) {
+            var dirty: JsonObject? = null
+            fun advance(patch: FarmingPatch) {
+                val initialized = patch.lastUpdated > 0
+                if (GrowthEngine.advance(patch, now) || !initialized) {
+                    val data = dirty ?: JsonObject().also { snapshot ->
+                        plr.farmingPatchData.entrySet().forEach { (key, value) -> snapshot.add(key, value) }
+                        dirty = snapshot
+                    }
+                    val key = patch.location.key
+                    val state = patch.save()
+                    if (isDefault(key, state)) data.remove(key) else data.add(key, state)
+                }
+            }
+            // Flowers are advanced first because allotments can depend on their protection.
+            loaded.patches.values.forEach { if (it is FlowerPatch) advance(it) }
+            loaded.patches.values.forEach { if (it !is FlowerPatch) advance(it) }
+            dirty?.let {
+                plr.farmingPatchData = it
+                sendPatches(plr)
+            }
+        }
         growSeedlings(plr, now)
-        commit(plr)
     }
 
     /**
@@ -420,8 +483,14 @@ object Farming {
      */
     fun save(plr: Player) {
         val data = JsonObject()
-        patches(plr).forEach { (location, patch) -> data.add(location.key, patch.save()) }
-        compostBins(plr).forEach { (location, bin) -> data.add(location.key, bin.save()) }
+        patches(plr).forEach { (location, patch) ->
+            val state = patch.save()
+            if (!isDefault(location.key, state)) data.add(location.key, state)
+        }
+        compostBins(plr).forEach { (location, bin) ->
+            val state = bin.save()
+            if (!isDefault(location.key, state)) data.add(location.key, state)
+        }
         plr.farmingPatchData = data
     }
 
@@ -430,7 +499,10 @@ object Farming {
      * [force] is true, or only the ones that changed since they were last sent.
      */
     fun sendPatches(plr: Player, force: Boolean = false) {
-        val loaded = loaded(plr)
+        val loaded = plr.loadedPatches ?: if (compact(plr).size() == 0) {
+            if (force) defaultVarps.forEach { (id, value) -> plr.sendVarp(Varp(id, value)) }
+            return
+        } else loaded(plr)
         val values = HashMap<Int, Int>()
         loaded.patches.values.forEach { patch ->
             values.merge(patch.location.varpId, patch.getVarpValue()) { old, new -> old or new }

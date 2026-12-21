@@ -1,7 +1,6 @@
 package io.luna.game.model.mob.combat;
 
 import io.luna.game.model.Position;
-import io.luna.game.model.chunk.ChunkUpdatableView;
 import io.luna.game.model.item.GroundItem;
 import io.luna.game.model.item.Item;
 import io.luna.game.model.mob.Player;
@@ -98,7 +97,6 @@ public final class RangedAmmoRecovery {
      * Registers the paid projectile with ordinary private ground-item visibility and expiration.
      */
     private void drop(Position position) {
-        owner.getWorld().getItems().register(new GroundItem(owner.getContext(), item, position,
-                ChunkUpdatableView.localView(owner)));
+        owner.getWorld().getItems().register(GroundItem.firedAmmo(owner, item, position));
     }
 }

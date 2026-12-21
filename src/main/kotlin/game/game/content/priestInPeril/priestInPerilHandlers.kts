@@ -21,7 +21,7 @@ for (id in Quest.TEMPLE_DOORS) {
         if (Doors.isEntering(gameObject.position, gameObject.direction, plr.position)) {
             plr.playSound(Sound.KNOCK_KNOCK)
             PriestInPerilDialogue.knock(plr)
-        } else Doors.toggle(world, plr, gameObject)
+        } else QuestDoors.cross(plr, gameObject)
     }
 }
 

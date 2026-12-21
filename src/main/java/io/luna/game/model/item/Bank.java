@@ -660,6 +660,9 @@ public final class Bank extends ItemContainer {
      * @return What happened.
      */
     private DepositResult depositFromInventory(int inventoryIndex, int amount) {
+        if (inventoryIndex < 0 || inventoryIndex >= inventory.capacity()) {
+            return DepositResult.NOT_DEPOSITED;
+        }
         Item item = inventory.get(inventoryIndex);
         if (item == null || amount < 1) {
             return DepositResult.NOT_DEPOSITED;

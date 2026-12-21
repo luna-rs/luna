@@ -27,6 +27,8 @@ import io.luna.game.model.area.Area
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.net.client.ClientPacketValidator
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.block.Graphic
 import io.luna.game.model.mob.Spellbook
@@ -189,6 +191,7 @@ object LegendsCaves {
     }
 
     fun castOrb(player: Player, obj: GameObject, type: ChargeOrbType) {
+        if (obj.id != ORB_GATE || !ClientPacketValidator.reaches(player, obj, InteractionPolicy.STANDARD_LINE_OF_SIGHT)) return
         val costs = Magic.checkRequirements(player, type.level, type.requirements, spellbook = Spellbook.REGULAR) ?: return
         if (!player.inventory.removeAll(costs)) return
         player.magic.addExperience(type.xp)

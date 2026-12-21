@@ -40,6 +40,22 @@ public class DialogueInterface extends StandardInterface {
     private boolean continueClicked;
 
     /**
+     * How many times this page has been opened. Each opening gets a new value, so a click made on one opening can be
+     * told apart from a later reopening of the same page.
+     */
+    private long openSequence;
+
+    /**
+     * The dialogue page that the last continue or choice on this page left open, or {@code null}.
+     */
+    private DialogueInterface reply;
+
+    /**
+     * The queue that owned {@link #reply} when it opened, or {@code null} for a page shown on its own.
+     */
+    private DialogueQueue replyQueue;
+
+    /**
      * Creates a new {@link DialogueInterface}.
      *
      * @param id The interface id.
@@ -50,6 +66,10 @@ public class DialogueInterface extends StandardInterface {
 
     @Override
     public final void open(Player player) {
+        openSequence++;
+        continueClicked = false;
+        reply = null;
+        replyQueue = null;
         boolean shouldOpen = init(player);
         if (shouldOpen) {
             int id = getId();
@@ -119,5 +139,40 @@ public class DialogueInterface extends StandardInterface {
      */
     public boolean isContinueClicked() {
         return continueClicked;
+    }
+
+    /**
+     * Records the dialogue page that a continue or choice on this page left open. The dialogue handlers call this
+     * right after the click, before anything else can open a window, so automation can tell the page its own click
+     * led to from a page that something else opened.
+     *
+     * @param player The player who clicked.
+     */
+    public final void recordReply(Player player) {
+        DialogueInterface page = player.getOverlays().getOverlay(DialogueInterface.class);
+        reply = page == this ? null : page;
+        DialogueQueue queue = player.getDialogues();
+        replyQueue = reply != null && queue != null && queue.owns(reply) ? queue : null;
+    }
+
+    /**
+     * @return The dialogue page that the last continue or choice on this page opened, or {@code null}.
+     */
+    public final DialogueInterface getReply() {
+        return reply;
+    }
+
+    /**
+     * @return The queue that owned {@link #getReply()} when it opened, or {@code null} if it was shown on its own.
+     */
+    public final DialogueQueue getReplyQueue() {
+        return replyQueue;
+    }
+
+    /**
+     * @return How many times this page has been opened.
+     */
+    public final long getOpenSequence() {
+        return openSequence;
     }
 }

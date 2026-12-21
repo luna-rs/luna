@@ -17,7 +17,7 @@ import java.util.BitSet
 
 /**
  * Values holiday items as a collection and keeps purchase demand within ordinary trade funding.
- * Ground pickups may still add to a collection after its purchase target is met.
+ * Seasonal wave pickups have a separate ownership limit.
  *
  * @author lare96
  */
@@ -72,6 +72,16 @@ object BotSeasonalItems {
     private val notedIds by lazy {
         ids.associateWith { ItemDefinition.ALL.get(it).orElse(null)?.notedId?.orElse(-1) ?: -1 }
     }
+
+    /**
+     * Includes noted and unnoted seasonal rewards across carried, equipped and banked items.
+     */
+    fun ownsRare(bot: Bot): Boolean {
+        val tracker = bot.itemTracker
+        return rareNotedIds.any { (id, note) -> tracker.count(id) > 0 || note >= 0 && tracker.count(note) > 0 }
+    }
+
+    private val rareNotedIds by lazy { notedIds.filterKeys { it !in SeasonalEvent.CONSUMABLES } }
 
     /**
      * Adds only items the bot owns. The sale checks also enforce the reserve for goods already in escrow.

@@ -17,6 +17,8 @@ import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.interact.InteractionAction;
 import io.luna.game.model.mob.interact.InteractionActionListener;
 import io.luna.net.client.Client;
+import io.luna.net.client.ClientInterfaceState;
+import io.luna.net.client.ClientPacketValidator;
 import io.luna.net.msg.in.ArrowKeyMessageReader;
 import io.luna.net.msg.in.MouseClickMessageReader;
 import org.apache.logging.log4j.LogManager;
@@ -137,7 +139,23 @@ public abstract class GameMessageReader<E extends Event> {
                 return;
             }
 
-            processEvent(player, event, trackActivity);
+            ClientInterfaceState state = trackActivity ? player.getClient().getInterfaceState() : null;
+            if (trackActivity && (state == null || !ClientPacketValidator.allows(player, event, state))) {
+                if (state != null) {
+                    int rejected = state.recordRejectedInput();
+                    if (rejected > 0) {
+                        logger.warn("{} rejected {} unauthorized client actions (latest: {}).", player, rejected,
+                                event.getClass().getSimpleName());
+                    }
+                }
+                return;
+            }
+            Event previous = state == null ? null : state.beginEvent(event);
+            try {
+                processEvent(player, event, trackActivity);
+            } finally {
+                if (state != null) state.endEvent(previous);
+            }
         } catch (Exception e) {
 
             // Disconnect on exception. Not forced, since the client sent this message.
@@ -178,7 +196,7 @@ public abstract class GameMessageReader<E extends Event> {
         handle(player, event);
         if (event instanceof InteractableEvent) {
             player.getWalking().discardClickRoute();
-            handleInteractableEvent(player, event);
+            handleInteractableEvent(player, event, trackActivity);
         } else {
             player.getPlugins().post(event);
         }
@@ -226,7 +244,7 @@ public abstract class GameMessageReader<E extends Event> {
      * @param player The player that triggered the interaction.
      * @param event The interactable event to route.
      */
-    private void handleInteractableEvent(Player player, E event) {
+    private void handleInteractableEvent(Player player, E event, boolean clientInput) {
 
         Iterator<InteractionAction> actions = player.getActions().getAll(InteractionAction.class).iterator();
         Entity target = ((InteractableEvent) event).target();
@@ -235,7 +253,9 @@ public abstract class GameMessageReader<E extends Event> {
 
         if (!actions.hasNext()) {
             // We have no interaction action, submit a new one.
-            player.submitAction(new InteractionAction(player, listeners, target, (InteractableEvent) event));
+            InteractionAction action = new InteractionAction(player, listeners, target, (InteractableEvent) event);
+            action.setClientInput(clientInput);
+            player.submitAction(action);
         } else {
             // We have an interaction action, we need to update it.
             InteractionAction first = actions.next();
@@ -244,6 +264,7 @@ public abstract class GameMessageReader<E extends Event> {
             first.setListeners(listeners);
             first.setTarget(target);
             first.setEvent((InteractableEvent) event);
+            first.setClientInput(clientInput);
 
             // Remove any potential duplicate actions (shouldn't happen, but just in case).
             while (actions.hasNext()) {

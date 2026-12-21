@@ -1,5 +1,6 @@
 package game.bot.scripts.skills
 
+import api.bot.inventory.ProductionContinuation
 import api.bot.script.InventoryBotScript
 import api.bot.script.StationaryInventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
@@ -59,21 +60,20 @@ class IdentifyHerbBotScript(
          *
          * @author lare96
          */
-        class HerbData : InventoryScriptData() {
+        class HerbData : InventoryScriptData(), ProductionContinuation.State {
             /** [Herb] enum name used to reconstruct the configured recipe. */
             var recipe = ""
             var allowAcquisition = true
             var supplyDeadline = 0L
-            var produced = false
-            var continued = false
+            override var produced = false
+            override var continued = false
 
             override fun load(data: JsonObject) {
                 super.load(data)
                 recipe = data.get("recipe")?.asString ?: ""
                 allowAcquisition = data.get("allow_acquisition")?.asBoolean ?: data.get("allow_gathering")?.asBoolean ?: true
                 supplyDeadline = data.get("supply_deadline")?.asLong ?: 0L
-                produced = data.get("produced")?.asBoolean ?: false
-                continued = data.get("continued")?.asBoolean ?: false
+                ProductionContinuation.load(data, this)
             }
 
             override fun save(data: JsonObject) {
@@ -81,17 +81,15 @@ class IdentifyHerbBotScript(
                 data.addProperty("recipe", recipe)
                 data.addProperty("allow_acquisition", allowAcquisition)
                 data.addProperty("supply_deadline", supplyDeadline)
-                data.addProperty("produced", produced)
-                data.addProperty("continued", continued)
+                ProductionContinuation.save(this, data)
             }
         }
     }
 
     /** Permanent Herblore level required for selection and startup validation. */
     val requiredLevel = herb.level
-    private var produced = false
+    private val continuation = productionContinuation()
     private var supplyDeadline = 0L
-    private var continued = false
     /** One unidentified herb, the minimum supply for a single conversion. */
     private val materials = listOf(herb.idItem)
 
@@ -106,8 +104,7 @@ class IdentifyHerbBotScript(
         restoreInventoryState(data)
         allowAcquisition = data.allowAcquisition
         supplyDeadline = data.supplyDeadline
-        produced = data.produced
-        continued = data.continued
+        continuation.restore(data)
     }
 
     /**
@@ -135,16 +132,11 @@ class IdentifyHerbBotScript(
      * Continues verified production once, retaining the remaining budget and rejecting interrupted work.
      */
     private fun queueContinuation() {
-        if (!allowsLegacyContinuation()) return
-        if (!produced || continued || isPaused() || isTerminated() || productionRetriesExhausted() || !isActionSafe()) return
-        val remaining = remainingDuration()
-        if (remaining <= Duration.ZERO) return
-        continued = true
-        HerbloreProduction.afterIdentify(bot, herb, remaining)?.let { bot.scriptStack.softPushHead(it) }
+        continuation.queue { remaining -> HerbloreProduction.afterIdentify(bot, herb, remaining) }
     }
 
     override suspend fun beforeInventoryInit(): Boolean {
-        if (produced && HerbloreProduction.owned(bot, herb.id) < 1) {
+        if (continuation.produced && HerbloreProduction.owned(bot, herb.id) < 1) {
             queueContinuation()
             stop()
             return false
@@ -169,13 +161,8 @@ class IdentifyHerbBotScript(
 
     override suspend fun onExecuteInZone(): Boolean {
         if (!productionReady(hasMaterials(), levelEligible = bot.skill(SKILL_HERBLORE).level >= requiredLevel)) return true
-        val inputBefore = bot.inventory.computeAmountForId(herb.id)
-        val outputBefore = bot.inventory.computeAmountForId(herb.identified)
-        try {
+        continuation.track(bot.inventory, herb.id, herb.identified) {
             attemptProduction(materials.first().id) { startProduction() }
-        } finally {
-            if (bot.inventory.computeAmountForId(herb.id) < inputBefore ||
-                bot.inventory.computeAmountForId(herb.identified) > outputBefore) produced = true
         }
         return true
     }
@@ -187,8 +174,7 @@ class IdentifyHerbBotScript(
         it.recipe = herb.name
         it.allowAcquisition = allowAcquisition
         it.supplyDeadline = supplyDeadline
-        it.produced = produced
-        it.continued = continued
+        continuation.capture(it)
         saveInventoryState(it)
     }
 }

@@ -26,6 +26,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 object BotNpcDialogues {
     /**
+     * How many recorded clicks after a choice are followed when matching a later page to that choice.
+     */
+    private const val CHOICE_STEPS = 4
+
+    /**
      * Starts one conversation and waits for its actual gameplay result within a shared deadline.
      * Exact player response pages are allowed after the corresponding choice; arbitrary dialogue is never advanced.
      *
@@ -69,6 +74,15 @@ object BotNpcDialogues {
             completed, playerSpeech, advanceSpeech, textPages, additionalSpeakers, start = start)
 
     /**
+     * Selects an answer from the choices actually displayed by a native NPC, for randomized quizzes.
+     */
+    suspend fun answerQuiz(bot: Bot, npc: Npc, timeout: Duration, allowed: () -> Boolean,
+                           completed: () -> Boolean, answer: (OptionDialogue) -> String?,
+                           start: suspend () -> Boolean): Boolean =
+        respondToSpeaker(bot, npc.id, emptyList(), timeout, { npc.state == EntityState.ACTIVE && allowed() },
+            completed, emptySet(), true, emptySet(), emptySet(), answer = answer, start = start)
+
+    /**
      * Answers a native remote speaker, such as Brian speaking through the Mystic jewel, without inventing an NPC.
      * The initiating action must open a new queue whose first observed page is this exact speaker. Every later
      * page must belong to that queue; native replacement queues require this call's preceding selected response.
@@ -91,7 +105,7 @@ object BotNpcDialogues {
                               completed: () -> Boolean, allowed: () -> Boolean,
                               start: suspend () -> Boolean): Boolean =
         respondToSpeaker(bot, null, responses, 30.seconds, allowed, completed, emptySet(),
-            true, textPages, emptySet(), openingText, start)
+            true, textPages, emptySet(), openingText, start = start)
 
     /**
      * Shares exact queue, speaker and page ownership between physical and remote native conversations.
@@ -101,6 +115,7 @@ object BotNpcDialogues {
                                          playerSpeech: Set<String>, advanceSpeech: Boolean,
                                          textPages: Set<String>, additionalSpeakers: Set<Int>,
                                          openingText: String? = null,
+                                         answer: ((OptionDialogue) -> String?)? = null,
                                          start: suspend () -> Boolean): Boolean {
         val previous = bot.dialogues
         var queue: DialogueQueue? = null
@@ -119,10 +134,24 @@ object BotNpcDialogues {
             }
             else -> false
         }
+        fun response(current: OptionDialogue) = answer?.invoke(current) ?: responses.getOrNull(next)
         fun recognized(current: DialogueInterface): Boolean = when (current) {
-            is OptionDialogue -> current === selectedPage || responses.getOrNull(next)?.let { it in current.options } == true
+            is OptionDialogue -> current === selectedPage || response(current)?.let { it in current.options } == true
             else -> speech(current, continuing = true)
         }
+        // The engine records which page each click opened, so only pages this call's choice led to are followed.
+        fun fromChoice(match: (DialogueInterface) -> Boolean): Boolean {
+            var step: DialogueInterface? = selectedPage
+            repeat(CHOICE_STEPS) {
+                val link = step ?: return false
+                if (match(link)) return true
+                step = link.reply
+            }
+            return false
+        }
+        fun ownsReply(current: DialogueInterface, currentQueue: DialogueQueue?): Boolean =
+            currentQueue == null && current !== selectedPage &&
+                fromChoice { it.reply === current && it.replyQueue == null } && speech(current, continuing = true)
         try {
             if (advanceSpeech) bot.reflex.isDisableDialogueReflex = true
             return withTimeoutOrNull(timeout) {
@@ -132,9 +161,8 @@ object BotNpcDialogues {
                     if (completed()) return@withTimeoutOrNull true
                     val current = bot.overlays.getOverlay(DialogueInterface::class.java)
                     val currentQueue = bot.dialogues
-                    // The native builder opens single-page replies directly, outside the option's queue.
-                    if (advanceSpeech && selectedPage != null && current is PlayerDialogue &&
-                        current.lines.joinToString(" ") == lastResponse && currentQueue?.owns(current) != true) {
+                    // The native builder opens single-page replies directly, ending the option's queue.
+                    if (advanceSpeech && current != null && ownsReply(current, currentQueue)) {
                         if (current !== page || bot.world.currentTick >= retrySpeechAt) {
                             if (!safe() || !bot.output.sendContinueDialogue()) return@withTimeoutOrNull false
                             page = current
@@ -155,7 +183,9 @@ object BotNpcDialogues {
                             if (!speech(current)) return@withTimeoutOrNull false
                             queue = currentQueue
                         } else if (currentQueue !== queue) {
-                            if (selectedPage == null || !speech(current)) return@withTimeoutOrNull false
+                            if (!fromChoice { it.replyQueue === currentQueue } || !speech(current)) {
+                                return@withTimeoutOrNull false
+                            }
                             queue = currentQueue
                             selectedPage = null
                         }
@@ -163,7 +193,7 @@ object BotNpcDialogues {
                         val changed = current !== page
                         page = current
                         if (current is OptionDialogue && current !== selectedPage) {
-                            val response = responses.getOrNull(next) ?: return@withTimeoutOrNull false
+                            val response = response(current) ?: return@withTimeoutOrNull false
                             if (!safe() || response !in current.options ||
                                 !bot.actionHandler.widgets.clickDialogueOption(response)) return@withTimeoutOrNull false
                             selectedPage = current
@@ -185,8 +215,10 @@ object BotNpcDialogues {
             if (advanceSpeech) bot.reflex.isDisableDialogueReflex = previousReflex
             val current = bot.overlays.getOverlay(DialogueInterface::class.java)
             val ownedQueue = queue
-            if (ownedQueue != null && bot.dialogues === ownedQueue && current != null &&
-                ownedQueue.owns(current) && (current === page || recognized(current)) &&
+            val currentQueue = bot.dialogues
+            val ownsQueuedPage = ownedQueue != null && currentQueue === ownedQueue && current != null &&
+                ownedQueue.owns(current) && (current === page || recognized(current))
+            if (current != null && (ownsQueuedPage || ownsReply(current, currentQueue)) &&
                 !bot.overlays.containsType(OverlayType.INPUT)) {
                 bot.overlays.closeWindows(false)
             }

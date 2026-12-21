@@ -20,6 +20,7 @@ import game.skill.runecrafting.enterAltar.Altar
 import game.content.sailing.ShipSearch
 import game.content.craftingGuild.CraftingGuild
 import game.content.fishingGuild.FishingGuild
+import game.content.priestInPeril.PriestInPeril
 import game.content.mosLeHarmless.BillTeach
 import game.obj.webs.Web
 import game.skill.agility.IsafdarForest
@@ -72,6 +73,8 @@ object BotConditions {
      */
     const val FISHING_GUILD_ENTRY = "fishing_guild_entry"
 
+    const val PATERDOMUS_TEMPLE_ENTRY = "paterdomus_temple_entry"
+
     /**
      * The Barbarian course pipe checks the current Agility level on entry, including boosts and drains.
      */
@@ -99,6 +102,7 @@ object BotConditions {
             Jarvald.fare(bot) == 0 || bot.inventory.computeAmountForId(995) >= Jarvald.FARE
         }, CRAFTING_GUILD_ENTRY to { bot: Bot -> CraftingGuild.canEnter(bot) },
                       FISHING_GUILD_ENTRY to { bot: Bot -> FishingGuild.canEnter(bot) },
+                      PATERDOMUS_TEMPLE_ENTRY to PriestInPeril::canEnterTemple,
                       BillTeachCrossing.ADMISSION to BillTeach::canSail,
                       BorderGateCrossing.FREE_PASSAGE to BorderGate::isFree,
                       BARBARIAN_PIPE_ENTRY to { bot: Bot -> bot.skill(Skill.AGILITY).level >= 35 },

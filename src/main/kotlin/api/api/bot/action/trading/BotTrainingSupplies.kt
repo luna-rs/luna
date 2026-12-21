@@ -35,6 +35,25 @@ object BotTrainingSupplies {
     internal fun stock(bot: Bot, now: Long): Map<Int, Stock> = bot.memory?.supplies?.stock(now).orEmpty()
 
     /**
+     * Keeps the exact weapon and rounds for one full Ranged visit available to the ordinary supply planners.
+     */
+    internal fun rememberRangedSession(bot: Bot, targets: Map<Int, Int>) {
+        if (!bot.isRealBot() || bot.isTemporary || bot.isEventBot ||
+            !BotCombatActionHandler.wantsToTrain(bot, Skill.RANGED)) return
+        val memory = bot.memory ?: return
+        val basket = targets.filter { (id, quantity) -> quantity > 0 &&
+            io.luna.game.model.def.ItemDefinition.ALL.get(id).orElse(null)?.isTradeable == true && bot.canUseWantedItem(id)
+        }.mapValues { (_, quantity) -> Stock(quantity, quantity) }
+        if (basket.isEmpty()) {
+            memory.supplies.forget(Skill.RANGED)
+            return
+        }
+        val aim = if (memory.goals.aimSkill() == Skill.RANGED) memory.goals.aimTarget() else 0
+        memory.supplies.remember(Skill.RANGED, bot.skill(Skill.RANGED).staticLevel, aim, basket,
+            if (BotAim.plansAhead(bot)) 4 * DAY else 2 * DAY)
+    }
+
+    /**
      * Saves a prepared training basket. Legacy inventory scripts describe a carried batch, while finite native
      * production already supplies total quantities for its current job.
      */

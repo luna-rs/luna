@@ -2,6 +2,8 @@ package io.luna.game.model.mob.overlay;
 
 import io.luna.game.action.ActionType;
 import io.luna.game.model.mob.Player;
+import io.luna.game.model.mob.dialogue.DialogueInterface;
+import io.luna.game.model.mob.dialogue.DialogueQueue;
 import io.luna.net.msg.out.CloseWindowsMessageWriter;
 import io.luna.net.msg.out.WalkableInterfaceMessageWriter;
 
@@ -54,6 +56,8 @@ public final class AbstractOverlaySet {
      * The previous overlay of the same type will receive {@code onReplace}/{@code onClose} callbacks and be
      * transitioned to {@code CLOSED}. The new overlay is transitioned to {@code OPEN}, invoking the respective
      * callbacks.
+     * <p>
+     * A {@link DialogueInterface} that the player's current {@link DialogueQueue} does not own resets that queue.
      *
      * @param inter The overlay to open.
      */
@@ -61,6 +65,16 @@ public final class AbstractOverlaySet {
         OverlayType type = inter.getOverlayType();
         if (type == OverlayType.WIDGET_STANDARD) {
             player.getActions().interruptWeak();
+            // A new client window dismisses its former numeric/text input box.
+            replaceOverlay(OverlayType.INPUT, null);
+        }
+        if (inter instanceof DialogueInterface page) {
+            // A page from outside the queue ends that conversation. Drop the queue without advancing it, so it can't
+            // block this page's clicks or resume later.
+            DialogueQueue queue = player.getDialogues();
+            if (queue != null && !queue.owns(page)) {
+                player.resetDialogues();
+            }
         }
         replaceOverlay(type, inter);
     }

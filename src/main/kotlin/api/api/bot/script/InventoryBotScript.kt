@@ -1,6 +1,10 @@
 package api.bot.script
 
 import api.bot.bank.BankFetch
+import api.bot.inventory.ProductionContinuation
+import api.bot.inventory.ProductionProgress
+import api.bot.inventory.ProductionPurchasing
+import api.bot.inventory.ProductionSupplies
 import api.bot.bank.Supplies
 import api.bot.bank.TripKit
 import api.bot.bank.Supply
@@ -10,9 +14,6 @@ import game.bot.scripts.trading.NativeProductionSaleScript
 
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotSupplySources
-import api.bot.action.sourcesForStock
-import api.bot.action.stockForms
-import api.bot.action.stockIdFor
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTrainingSupplies
 import api.bot.action.trading.BotReusableItems
@@ -143,6 +144,10 @@ abstract class InventoryBotScript(
                     ?.entrySet()?.associate { it.key.toInt() to it.value.asInt } ?: emptyMap()
                 require(productionBatch.all { (id, amount) -> id >= 0 && amount >= 0 &&
                     productionPlan?.let { id in it.recipe.materials || id in it.recipe.products } == true })
+                // A missing count would credit items the bot already owned, so only a complete batch is kept.
+                val stage = productionPlan?.recipe
+                if (stage != null && productionBatch.keys != stage.materials.keys + stage.products.keys)
+                    productionBatch = emptyMap()
             }
             override fun save(data: JsonObject) {
                 super.save(data)
@@ -177,7 +182,7 @@ abstract class InventoryBotScript(
         private set
 
     override val allowsPaidTravel: Boolean get() = productionPlan?.allowAcquisition != false
-    private var plannedBatch: Map<Int, Int> = emptyMap()
+    private val productionProgress = ProductionProgress()
     private var productionHandedOff = false
     private var productionOutcomeRecorded = false
 
@@ -233,6 +238,11 @@ abstract class InventoryBotScript(
     protected var bankFailures = 0
         private set
     /**
+     * Whether the banking request under way is already charged to [bankFailures]. The bank trip asks again on each pass
+     * until the bot reaches its bank, and a walk cut short on the way, by a pause or a fight, is the same request.
+     */
+    private var bankRequestCharged = false
+    /**
      * Exact failed-site identity survives cancellation between the final attempt and zone departure.
      */
     private var failedProductionZone: SubZone? = null
@@ -257,7 +267,7 @@ abstract class InventoryBotScript(
         failedProductionZones.addAll(data.failedZones)
         data.failedZone?.let { failedProductionZones.add(it) }
         data.productionPlan?.let(::planProduction)
-        plannedBatch = data.productionBatch
+        productionProgress.restore(data.productionBatch)
         startupSupplyDeadline = data.startupSupplyDeadline
     }
 
@@ -270,7 +280,7 @@ abstract class InventoryBotScript(
         data.failedZone = failedProductionZone
         data.failedZones = failedProductionZones.toSet()
         data.productionPlan = productionPlan
-        data.productionBatch = plannedBatch
+        data.productionBatch = productionProgress.snapshot()
         data.startupSupplyDeadline = startupSupplyDeadline
     }
 
@@ -325,90 +335,32 @@ abstract class InventoryBotScript(
     }
 
     /**
-     * Plans balanced recipe quantities using real stackability and one reserved currency slot. Tools stay at one
-     * copy; stock targets, carried capacity, accessible shop stock and actual currency balances limit each batch.
-     * Native purchases recheck the quotes after travel. Legacy withdrawal lists retain their exact quantities.
+     * The startup acquisition's view of this script: the saved deadline, the pause state and action safety.
      */
-    private fun startupPurchaseTargets(startup: StartupSupplies): Map<Int, Int> {
-        val materials = startup.items.filterNot { it.id in startup.tools }
-        val stackedSlots = materials.count { it.itemDef.isStackable }
-        val looseSlots = materials.filterNot { it.itemDef.isStackable }.sumOf { it.amount.toLong() }
-        val availableSlots = (bot.inventory.capacity() - 1 - startup.tools.size - stackedSlots).coerceAtLeast(0)
-        val capacity = if (looseSlots == 0L) 1_000 else (availableSlots / looseSlots).coerceAtMost(1_000).toInt()
-        val stockLimit = materials.minOfOrNull { item ->
-            val target = bot.preferences.getWantedItem(item.id)?.target()?.coerceAtLeast(item.amount) ?: 1_000
-            (target / item.amount).coerceAtLeast(1)
-        } ?: 1
-        fun owned(id: Int) = stockForms(id).sumOf { stockId ->
-            bot.bank.computeNonDynamicAmountForId(stockId).toLong() + bot.inventory.computeNonDynamicAmountForId(stockId)
-        }
-        fun affordable(operations: Int): Boolean {
-            val costs = HashMap<Int, Long>()
-            for (item in materials) {
-                var missing = (item.amount.toLong() * operations - owned(item.id)).coerceAtLeast(0)
-                if (missing == 0L) continue
-                val shops = bot.world.shops.sourcesForStock(item.id).asSequence().filter { it.npcSellers.isNotEmpty() }
-                    .map { shop -> shop to shop.stockIdFor(item.id) }
-                    .filter { (shop, stockId) -> shop.items.computeAmountForId(stockId) > 0 }
-                    .sortedWith(compareBy({ it.first.currency.id != 995 },
-                        { (shop, stockId) -> shop.computeBuyValue(stockId, 1).orElse(Int.MAX_VALUE) }))
-                for ((shop, stockId) in shops) {
-                    val amount = minOf(missing, shop.items.computeAmountForId(stockId).toLong()).toInt()
-                    val quote = shop.computeBuyValue(stockId, amount).orElse(-1)
-                    if (quote < 0) continue
-                    val currency = shop.currency.id
-                    val cost = (costs[currency] ?: 0L) + quote
-                    if (cost > owned(currency)) return false
-                    costs[currency] = cost
-                    missing -= amount
-                    if (missing == 0L) break
-                }
-                if (missing > 0) return false
-            }
-            return true
-        }
-        var operations = 1
-        var limit = minOf(capacity, stockLimit).coerceAtLeast(1)
-        while (operations < limit) {
-            val candidate = operations + (limit - operations + 1) / 2
-            if (affordable(candidate)) operations = candidate else limit = candidate - 1
-        }
-        return startup.items.associate { item -> item.id to
-            if (item.id in startup.tools) 1 else (item.amount.toLong() * operations).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
+    private val startupSupplySession = object : ProductionSupplies.Session {
+        override var deadline: Long
+            get() = startupSupplyDeadline
+            set(value) { startupSupplyDeadline = value }
+        override fun isPaused() = this@InventoryBotScript.isPaused()
+        override suspend fun awaitActionSafety() = this@InventoryBotScript.awaitActionSafety()
     }
 
     /**
-     * Secures every recipe minimum before optional batch purchases, preserving all basket items during banking.
-     * A single deadline covers both phases. Limited funds, shop stock or a top-up timeout never discard a usable
-     * partial batch; an absent recipe minimum still allows the activity's existing preparation callback.
-     */
-    private suspend fun obtainStartupSupplies(items: List<Item>, targets: (() -> Map<Int, Int>)? = null): Boolean {
-        val minimums = items.associate { it.id to it.amount }
-        fun stocked(required: Map<Int, Int>) = required.all { (id, amount) ->
-            bot.bank.computeAmountForId(id).toLong() + bot.inventory.computeAmountForId(id) >= amount
-        }
-        if (startupSupplyDeadline == 0L) startupSupplyDeadline = System.currentTimeMillis() + SUPPLY_TRIP_TIMEOUT.inWholeMilliseconds
-        if (!stocked(minimums) && awaitActionSafety()) {
-            handler.shop.obtainWantedItems(minimums, startupSupplyDeadline)
-        }
-        val purchases = if (stocked(minimums)) targets?.invoke() else null
-        if (!isPaused() && purchases != null && !stocked(purchases) && awaitActionSafety()) {
-            val remaining = startupSupplyDeadline - System.currentTimeMillis()
-            if (remaining > 0L) withTimeoutOrNull(remaining) { handler.shop.obtainWantedItems(purchases) }
-        }
-        if (stocked(minimums) && !isPaused()) startupSupplyDeadline = 0L
-        return stocked(minimums)
-    }
-
-    /**
-     * Allows banking only when safe and necessary, charging its independent retry budget.
+     * Allows banking only when safe and necessary, charging its independent retry budget once a request: the passes that
+     * ask again until the bot reaches its bank ([onBankOpen]) are free.
      * canContinue includes supplies and recipe-specific output space. Initial requests retain the
      * existing lifecycle behavior and do not charge this budget.
      */
     protected fun requestProductionBank(canContinue: Boolean): Boolean {
-        if (!isActionSafe() || (!forceBanking && canContinue)) return false
+        if (!isActionSafe()) return false
+        if (!forceBanking && canContinue) {
+            bankRequestCharged = false
+            return false
+        }
+        if (bankRequestCharged) return true
         if (bankFailures >= maxFailures) { recordProductionOutcome(Reason.BANK_EXHAUSTED); stop(); return false }
         bankFailures++
+        bankRequestCharged = true
         return true
     }
 
@@ -541,13 +493,12 @@ abstract class InventoryBotScript(
             return false
         }
         val startup = startupSupplies
-        val supplied = if (ownedSuppliesOnly || startup?.allowAcquisition == false) {
-            (startup?.items ?: withdraw).all { bot.bank.computeAmountForId(it.id).toLong() +
-                    bot.inventory.computeAmountForId(it.id) >= it.amount }
-        } else if (planned != null) (startup?.items ?: withdraw).all {
-            bot.bank.computeAmountForId(it.id).toLong() + bot.inventory.computeAmountForId(it.id) >= it.amount
-        } else obtainStartupSupplies(startup?.items ?: withdraw,
-            startup?.let { plan -> { startupPurchaseTargets(plan) } })
+        val required = startup?.items ?: withdraw
+        // A plan gets its supplies in preparePlannedSupplies, so here it only checks what that left.
+        val supplied = if (ownedSuppliesOnly || startup?.allowAcquisition == false || planned != null)
+            ProductionSupplies.hasMinimums(bot, required)
+        else ProductionSupplies.obtain(bot, required, startupSupplySession,
+            startup?.let { plan -> { ProductionPurchasing.targets(bot, plan.items, plan.tools) } })
         if (isPaused()) return false
         if (!supplied) {
             bot.log("Could not obtain the minimum production supplies.")
@@ -608,7 +559,7 @@ abstract class InventoryBotScript(
             stop()
             return false
         }
-        if (productionPlan != null && plannedBatch.isEmpty()) capturePlannedBatch()
+        if (productionPlan != null && !productionProgress.hasPendingBatch) capturePlannedBatch()
         val accepted = onExecuteInZone()
         if (isActionSafe() && !isPaused() && !isTerminated() &&
             bot.actions.size(ActionType.WEAK) == 0 && failedProductionZone == activeZone && failedProductionZone != null) {
@@ -620,6 +571,7 @@ abstract class InventoryBotScript(
     }
 
     final override suspend fun onBankOpen(initial: Boolean) {
+        bankRequestCharged = false
         withdraw = bankWithdraw()
         productionPlan?.let { plan ->
             if (withdraw.none { it.id == plan.recipe.materials.keys.first() } ||
@@ -665,37 +617,15 @@ abstract class InventoryBotScript(
 
     private fun capturePlannedBatch() {
         val plan = productionPlan ?: return
-        plannedBatch = (plan.recipe.materials.keys + plan.recipe.products.keys)
-            .associateWith { bot.inventory.computeAmountForId(it) }
+        productionProgress.capture(bot, plan)
     }
 
     /**
-     * Settles complete native conversions after an action finishes or before inventory ownership can change.
-     * The early first-input wake in attemptProduction never counts an entire recipe batch as already completed.
+     * Settles the pending batch of a planned session ([ProductionProgress.settle]). Each batch is credited once.
      */
     internal fun settlePlannedProduction() {
         val plan = productionPlan ?: return
-        if (plannedBatch.isEmpty()) return
-        val before = plannedBatch
-        plannedBatch = emptyMap()
-        val consumed = plan.recipe.materials.mapValues { (id, _) ->
-            ((before[id] ?: 0) - bot.inventory.computeAmountForId(id)).coerceAtLeast(0).toLong()
-        }
-        val produced = plan.recipe.products.mapValues { (id, _) ->
-            (bot.inventory.computeAmountForId(id) - (before[id] ?: 0)).coerceAtLeast(0).toLong()
-        }
-        val primary = plan.recipe.materials.entries.first()
-        val operations = (consumed.getValue(primary.key) / primary.value).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val measuredOutput = (produced[plan.saleGuard?.itemId] ?: 0).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        plan.recordProduction(operations, measuredOutput)
-        val product = plan.recipe.products.keys.firstOrNull()
-        consumed.forEach { (id, amount) ->
-            BotProductionMetrics.recordConversion(id, amount, if (id == primary.key) product else null,
-                if (id == primary.key && product != null) produced.getValue(product) else 0L)
-        }
-        produced.filterKeys { it != product }.forEach { (id, amount) ->
-            BotProductionMetrics.recordConversion(primary.key, 0L, id, amount)
-        }
+        productionProgress.settle(bot, plan)
     }
 
     /**
@@ -792,7 +722,9 @@ abstract class InventoryBotScript(
     protected open fun onPlannedAcquisition(plan: ProductionPlan) {}
 
     private suspend fun preparePlannedSupplies(plan: ProductionPlan): Boolean {
-        if (plan.training && plannedGoalAvailable()) {
+        if (plan.training) {
+            // A finished stage hands the plan on and stops this script. A second check would see the next stage.
+            if (!plannedGoalAvailable()) return false
             val recipe = ProductionChainEconomics.aggregate(plan.stages)
             if (recipe != null) BotTrainingSupplies.remember(bot, plan.goalSkill,
                 recipe.materials.map { (id, amount) -> Item(id, amount) }, recipe.tools)
@@ -951,6 +883,19 @@ abstract class InventoryBotScript(
      * @return Whether this script can queue independent follow-up work outside its production plan.
      */
     protected fun allowsLegacyContinuation(): Boolean = !BotAim.ownsStep(bot, this)
+
+    /**
+     * A [ProductionContinuation] that reads this session's BotAim ownership, pause, retry, safety and duration state.
+     */
+    protected fun productionContinuation(): ProductionContinuation =
+        ProductionContinuation(bot, object : ProductionContinuation.Session {
+            override fun allowsIndependentContinuation() = allowsLegacyContinuation()
+            override fun isPaused() = this@InventoryBotScript.isPaused()
+            override fun isTerminated() = this@InventoryBotScript.isTerminated()
+            override fun productionRetriesExhausted() = this@InventoryBotScript.productionRetriesExhausted()
+            override fun isActionSafe() = this@InventoryBotScript.isActionSafe()
+            override fun remainingDuration() = this@InventoryBotScript.remainingDuration()
+        })
 
     /**
      * Queues one native prerequisite using owned supplies when bounded shopping cannot complete this same goal.
