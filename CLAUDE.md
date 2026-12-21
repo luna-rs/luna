@@ -49,7 +49,7 @@ root and the second starts the package. Kotlin packages are `api.*`, `engine.*` 
 ClassGraph, opens the cache and runs the decoders, runs the file parsers for `data/game/def`, then starts
 `GameService`. Its startup (`GameService.running()`) loads every plugin (`PluginBootstrap`), starts the world, and
 runs the scripts listening for `ServerLaunchEvent`, then `ServerReadyEvent`. Only after those finish does
-`LunaServer` bind Netty (plus an optional WebSocket listener for the browser client). The server is up when it logs
+`LunaServer` bind Netty (plus an optional WebSocket listener for upstream's browser client, which this fork does not use). The server is up when it logs
 `Luna is now online on port 43594`; a plugin load failure stops it before that line.
 
 `GameService` ticks every 600 ms: coroutine tasks, cross thread sync tasks, then `World.process()` (logins and
@@ -91,6 +91,7 @@ JUnit 5, Mockito and kotlinx coroutines test, in `src/test/java` and `src/test/k
 
 ## Pitfalls
 
+* `ClientPacketValidator` drops every click on a widget the server has not opened, before any script runs, and only for real players: bots skip it, so tests and bot runs look fine. A new button that the client draws itself (a virtual id such as 20020) must be added to `io.luna.net.client.DrawnClientControls`, and tried with a real client.
 * A script and a class cannot share a name: `enchantedGem.kts` compiles to class `EnchantedGem`, so `object EnchantedGem` fails with `Redeclaration`. Convention: verb prefixed script beside a noun object (`activateEnchantedGem.kts` with `EnchantedGem.kt`).
 * Every `.kts` in the source tree is compiled, including untracked or `.git/info/exclude`d test command files left over from another branch.
 * Name lookups (`Item.findId`, the shop DSL's `"Name" x n`) only match tradeable items. Use ids for untradeable items, or plugin loading fails at boot. CI only runs tests, so it never catches a boot failure; run the server after changing items or shops.
@@ -102,6 +103,8 @@ JUnit 5, Mockito and kotlinx coroutines test, in `src/test/java` and `src/test/k
 ## Git workflow
 
 * Branches for upstream PRs are based on `upstream/master` only. Merge them into the fork's `master`, never the other way round: the fork PR and the upstream PR share the head branch, so fork only work would leak upstream. To update one, rebase onto `upstream/master`.
+* When Christian asks to sync with upstream, that covers `luna-client` too unless only one repo is named. The client fork has no browser client: its sync always ends with `git rm -rf --ignore-unmatch browser`, see "Syncing with upstream" in its `CLAUDE.md`.
+* After a sync, look for upstream checks that reject what the fork's client sends on purpose. Git reports no conflict for those.
 * Check a merge's conflict resolutions with `git show --remerge-diff <merge>` and compile before merging.
 * `.github/workflows/ci.yml` is fork only and must stay out of upstream PRs. It replaces upstream's `gradle.yml`, which the fork deletes, so an upstream merge that changes `gradle.yml` stops on a modify/delete conflict: resolve it with `git rm .github/workflows/gradle.yml`.
 * Upstream's CONTRIBUTING asks for one change per commit, an `Issue: #123` line when relevant, `@author` tags in new `.java` and `.kt` files, and no whitespace only changes.

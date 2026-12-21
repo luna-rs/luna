@@ -108,7 +108,7 @@ On Windows, `./gradlew` works in PowerShell and Git Bash. In the classic Command
 | [Docker](docker/README.md) | The image, its data volume, settings, and upgrades |
 | [Contributing](CONTRIBUTING.md) | How to propose and submit a change |
 | [Upstream wiki](https://github.com/luna-rs/luna/wiki) | Plugins, events, bots, and security in depth |
-| [Luna client](https://github.com/cbartram/luna-client) | The desktop and browser client |
+| [Luna client](https://github.com/cbartram/luna-client) | The desktop client |
 
 # Meet the bots
 
