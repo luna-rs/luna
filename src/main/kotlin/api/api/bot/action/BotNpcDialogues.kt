@@ -26,6 +26,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 object BotNpcDialogues {
     /**
+     * How many recorded clicks after a choice are followed when matching a later page to that choice.
+     */
+    private const val CHOICE_STEPS = 4
+
+    /**
      * Starts one conversation and waits for its actual gameplay result within a shared deadline.
      * Exact player response pages are allowed after the corresponding choice; arbitrary dialogue is never advanced.
      *
@@ -134,6 +139,19 @@ object BotNpcDialogues {
             is OptionDialogue -> current === selectedPage || response(current)?.let { it in current.options } == true
             else -> speech(current, continuing = true)
         }
+        // The engine records which page each click opened, so only pages this call's choice led to are followed.
+        fun fromChoice(match: (DialogueInterface) -> Boolean): Boolean {
+            var step: DialogueInterface? = selectedPage
+            repeat(CHOICE_STEPS) {
+                val link = step ?: return false
+                if (match(link)) return true
+                step = link.reply
+            }
+            return false
+        }
+        fun ownsReply(current: DialogueInterface, currentQueue: DialogueQueue?): Boolean =
+            currentQueue == null && current !== selectedPage &&
+                fromChoice { it.reply === current && it.replyQueue == null } && speech(current, continuing = true)
         try {
             if (advanceSpeech) bot.reflex.isDisableDialogueReflex = true
             return withTimeoutOrNull(timeout) {
@@ -143,9 +161,8 @@ object BotNpcDialogues {
                     if (completed()) return@withTimeoutOrNull true
                     val current = bot.overlays.getOverlay(DialogueInterface::class.java)
                     val currentQueue = bot.dialogues
-                    // The native builder opens single-page replies directly, outside the option's queue.
-                    if (advanceSpeech && selectedPage != null && current is PlayerDialogue &&
-                        current.lines.joinToString(" ") == lastResponse && currentQueue?.owns(current) != true) {
+                    // The native builder opens single-page replies directly, ending the option's queue.
+                    if (advanceSpeech && current != null && ownsReply(current, currentQueue)) {
                         if (current !== page || bot.world.currentTick >= retrySpeechAt) {
                             if (!safe() || !bot.output.sendContinueDialogue()) return@withTimeoutOrNull false
                             page = current
@@ -166,7 +183,9 @@ object BotNpcDialogues {
                             if (!speech(current)) return@withTimeoutOrNull false
                             queue = currentQueue
                         } else if (currentQueue !== queue) {
-                            if (selectedPage == null || !speech(current)) return@withTimeoutOrNull false
+                            if (!fromChoice { it.replyQueue === currentQueue } || !speech(current)) {
+                                return@withTimeoutOrNull false
+                            }
                             queue = currentQueue
                             selectedPage = null
                         }
@@ -196,8 +215,10 @@ object BotNpcDialogues {
             if (advanceSpeech) bot.reflex.isDisableDialogueReflex = previousReflex
             val current = bot.overlays.getOverlay(DialogueInterface::class.java)
             val ownedQueue = queue
-            if (ownedQueue != null && bot.dialogues === ownedQueue && current != null &&
-                ownedQueue.owns(current) && (current === page || recognized(current)) &&
+            val currentQueue = bot.dialogues
+            val ownsQueuedPage = ownedQueue != null && currentQueue === ownedQueue && current != null &&
+                ownedQueue.owns(current) && (current === page || recognized(current))
+            if (current != null && (ownsQueuedPage || ownsReply(current, currentQueue)) &&
                 !bot.overlays.containsType(OverlayType.INPUT)) {
                 bot.overlays.closeWindows(false)
             }
