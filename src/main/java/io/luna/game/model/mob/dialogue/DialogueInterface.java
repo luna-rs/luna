@@ -40,6 +40,12 @@ public class DialogueInterface extends StandardInterface {
     private boolean continueClicked;
 
     /**
+     * How many times this page has been opened. Each opening gets a new value, so a click made on one opening can be
+     * told apart from a later reopening of the same page.
+     */
+    private long openSequence;
+
+    /**
      * The dialogue page that the last continue or choice on this page left open, or {@code null}.
      */
     private DialogueInterface reply;
@@ -60,6 +66,7 @@ public class DialogueInterface extends StandardInterface {
 
     @Override
     public final void open(Player player) {
+        openSequence++;
         continueClicked = false;
         reply = null;
         replyQueue = null;
@@ -160,5 +167,12 @@ public class DialogueInterface extends StandardInterface {
      */
     public final DialogueQueue getReplyQueue() {
         return replyQueue;
+    }
+
+    /**
+     * @return How many times this page has been opened.
+     */
+    public final long getOpenSequence() {
+        return openSequence;
     }
 }
