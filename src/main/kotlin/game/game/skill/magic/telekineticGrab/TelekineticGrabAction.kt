@@ -74,7 +74,8 @@ class TelekineticGrabAction(plr: Player, private val groundItem: GroundItem) : L
      * Performs the native initial checks before either an event offer or the spell's rune consumption.
      */
     private fun checkCast(): ItemContainer? {
-        if (mob.isEventBot || groundItem.state != EntityState.ACTIVE || !groundItem.isVisibleTo(mob)) return null
+        if (mob.isEventBot || groundItem.state != EntityState.ACTIVE || !groundItem.isVisibleTo(mob) ||
+            !groundItem.canBePickedUpBy(mob)) return null
         mob.walking.clear()
         mob.face(groundItem.position)
         if (!ClientPacketValidator.reaches(mob, groundItem, InteractionPolicy.STANDARD_LINE_OF_SIGHT)) {
@@ -135,6 +136,8 @@ class TelekineticGrabAction(plr: Player, private val groundItem: GroundItem) : L
                     mob.sendMessage("You were too late!")
                 } else if (MurderEvidence.takeFromScene(mob, groundItem)) {
                     // Crime-scene clues remain available to other investigators.
+                } else if (!groundItem.canBePickedUpBy(mob)) {
+                    // Pickup eligibility may have changed while the projectile was travelling.
                 } else if (!TreasureTrails.canAcquire(mob, item.id)) {
                     // Another clue may have been acquired while the projectile was travelling.
                 } else {

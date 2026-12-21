@@ -286,6 +286,13 @@ public class GroundItem extends StationaryEntity {
     }
 
     /**
+     * Checks content-specific eligibility immediately before a ground item is collected.
+     */
+    public boolean canBePickedUpBy(Player player) {
+        return true;
+    }
+
+    /**
      * Invoked when this ground item is picked up.
      *
      * @param player The player that picked this item up.

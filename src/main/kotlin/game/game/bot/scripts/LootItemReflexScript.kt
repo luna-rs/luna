@@ -307,7 +307,7 @@ class LootItemReflexScript(bot: Bot) : ReflexBotScript(bot) {
         val radius = if (collector) Position.VIEWING_DISTANCE else 8
         val activity = bot.scriptStack.current()
         for (drop in nearby) {
-            if (!drop.position.isWithinDistance(position, radius) || !drop.canPursue() ||
+            if (!drop.position.isWithinDistance(position, radius) || !drop.canPursue() || !drop.canBePickedUpBy(bot) ||
                 drop in failedPickups || drop.id in ignored ||
                 !drop.isVisibleTo(bot) || activity?.allowsLoot(drop) == false) continue
             if (!droppedJunk || bot.inventory.hasSpaceFor(drop.toItem())) valuableItems += drop

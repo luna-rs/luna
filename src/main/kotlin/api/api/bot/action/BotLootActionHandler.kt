@@ -167,7 +167,7 @@ class BotLootActionHandler(private val bot: Bot, private val handler: BotActionH
      */
     fun canPickup(item: GroundItem, purpose: Purpose = Purpose.GENERAL): Boolean {
         if (bot.state != EntityState.ACTIVE || !ActionSafety.COMBAT.allows(bot) || (unreachable[item] ?: 0L) > bot.world.currentTick ||
-            item.state != EntityState.ACTIVE || !item.isVisibleTo(bot) ||
+            item.state != EntityState.ACTIVE || !item.isVisibleTo(bot) || !item.canBePickedUpBy(bot) ||
             !bot.inventory.hasSpaceFor(item.toItem())) return false
         val activity = bot.scriptStack.current()
         if (purpose == Purpose.RANGED_AMMO)
