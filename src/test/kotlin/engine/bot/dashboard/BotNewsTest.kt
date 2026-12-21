@@ -126,7 +126,18 @@ class BotNewsTest {
         assertEquals((1 until BotNews.LATEST).map { 1L }, latest.zipWithNext { a, b -> b.number - a.number })
 
         val kept = BotNews::class.java.getDeclaredField("entries").apply { isAccessible = true }.get(news)
-        assertEquals(BotNews.CAPACITY, (kept as Collection<*>).size)
+        assertEquals(BotNews.CAPACITY, (kept as Map<*, *>).values.sumOf { (it as Collection<*>).size })
+    }
+
+    @Test fun busyKindDoesNotHideARareOne() {
+        val bot = bot("hunter")
+        repeat(BotNews.LATEST_OF_KIND + 5) { news.killedBoss(bot, "Giant Mole", it + 1L) }
+        repeat(BotNews.LATEST * 3) { news.killed(bot, human("victim")) }
+
+        val latest = news.latest()
+        assertEquals((6L..15L).toList(), latest.filter { it.kind == BotNewsKind.BOSS }.map { it.kills })
+        assertEquals(BotNews.LATEST, latest.count { it.kind == BotNewsKind.KILL })
+        assertEquals(latest.map { it.number }.distinct().sorted(), latest.map { it.number })
     }
 
     @Test fun numbersGoOnAfterARestart() {

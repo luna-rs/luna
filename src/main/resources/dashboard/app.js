@@ -1,3 +1,4 @@
+import {readAddress} from './address.js';
 import {BotPage} from './bot.js';
 import {FleetPage} from './fleet.js';
 import {signIn, signOut, waysToSignIn, whoIsSignedIn} from './session.js';
@@ -53,34 +54,24 @@ function hideAllBut(shown) {
 
 /**
  * Shows the page in the address: `#/bot/<username>` is one bot, `#/map` is the map of the fleet, `#/bosses` is how
- * often bots killed each boss, and anything else is the home page.
+ * often bots killed each boss, and anything else is the home page. All but the first can say what to show there, see
+ * {@link FleetPage}.
  */
 function showPage() {
   if (signedInView.hidden) {
     return;
   }
-  const bot = botIn(location.hash);
-  const view = bot !== undefined ? undefined : {'#/map': 'map', '#/bosses': 'bosses'}[location.hash] ?? 'home';
+  const {bot, view, asked} = readAddress(location.hash);
   if (bot !== undefined) {
     hideAllBut(botPage);
     botPage.show(bot);
   } else {
     hideAllBut(fleetPage);
-    fleetPage.show(view);
+    fleetPage.show(view, asked);
   }
   toFleet.ariaCurrent = view === 'home' ? 'page' : null;
   toMap.ariaCurrent = view === 'map' ? 'page' : null;
   toBosses.ariaCurrent = view === 'bosses' ? 'page' : null;
-}
-
-function botIn(hash) {
-  const name = /^#\/bot\/(.+)$/.exec(hash)?.[1];
-  try {
-    return name && decodeURIComponent(name);
-  } catch {
-    // Somebody typed a percent sign that escapes nothing.
-    return undefined;
-  }
 }
 
 /**
@@ -114,7 +105,8 @@ signInWith(tokenForm, token, () => ({token: token.value}));
 document.getElementById('sign-out').addEventListener('click', async () => {
   signOutMessage.textContent = '';
   if (await signOut()) {
-    // A fresh page keeps nothing of what was shown.
+    // A fresh page without its address keeps nothing of what was shown.
+    history.replaceState(null, '', '/');
     location.reload();
   } else {
     signOutMessage.textContent = 'The server did not answer. You are still signed in.';
@@ -122,6 +114,15 @@ document.getElementById('sign-out').addEventListener('click', async () => {
 });
 
 addEventListener('hashchange', showPage);
+
+// The link to the view that is shown would only add another step to the history.
+document.querySelector('header').addEventListener('click', event => {
+  const link = event.target.closest('a');
+  if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey
+      && readAddress(link.hash).view === readAddress(location.hash).view) {
+    event.preventDefault();
+  }
+});
 
 const me = await whoIsSignedIn();
 if (me === null) {

@@ -7,6 +7,7 @@ import api.bot.script.BotAim;
 import api.bot.script.BotGoals;
 import api.bot.script.BotScript;
 import api.bot.action.BotBankSpace;
+import api.bot.boss.BossCalls;
 import engine.bot.coordinator.BankResourceCoordinator;
 import engine.bot.coordinator.GeneralProfitCoordinator;
 import engine.bot.coordinator.MerchantingCoordinator;
@@ -188,6 +189,10 @@ public class BotBrain {
         BotActivity plannedFight = BotFood.plannedFight(bot);
         if (plannedFight != null) {
             return session(plannedFight, plannedFight.getCoordinator());
+        }
+        BotScript bossOuting = BossCalls.idleScript(bot);
+        if (bossOuting != null) {
+            return session(BotActivity.PROFIT_COMBAT, owner -> owner.getScriptStack().push(bossOuting));
         }
         BotScript minigame = MinigameCoverage.idleScript(bot);
         if (minigame != null) {

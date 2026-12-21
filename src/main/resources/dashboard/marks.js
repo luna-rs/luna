@@ -2,7 +2,8 @@ import {create} from './dom.js';
 
 /**
  * How each of the server's BotActivity values is marked. There are more activities than colors that can be told apart
- * on a map, so related ones share a color and differ in shape.
+ * on a map, so related ones share a color and differ in shape. Every color has a contrast of at least 3 to the panels,
+ * and people who are color blind can tell any two of them apart.
  */
 export const MARKS = {
   TRAINING_SKILLS: {color: '#338ced', shape: 'circle'},
@@ -13,13 +14,22 @@ export const MARKS = {
   GENERAL_PROFIT: {color: '#f2a600', shape: 'diamond'},
   GENERAL_ACTIVITIES: {color: '#00e0d0', shape: 'circle'},
   GENERAL_PRODUCTION: {color: '#00e0d0', shape: 'diamond'},
-  PKING: {color: '#5b2a86', shape: 'circle'},
-  MINIGAMES: {color: '#5b2a86', shape: 'diamond'},
-  SOCIALIZING: {color: '#006c10', shape: 'circle'},
+  PKING: {color: '#7a45c9', shape: 'circle'},
+  MINIGAMES: {color: '#7a45c9', shape: 'diamond'},
+  SOCIALIZING: {color: '#547237', shape: 'circle'},
 };
 
 /**
- * The mark of every activity that is not listed, such as FOOD_MARKET.
+ * How the errands are marked that bots run between their activities, by how their names start: FOOD_SHOP and FOOD_MARKET
+ * are ways to get food, and TOOL_MAKE is one to get a tool.
+ */
+export const ERRANDS = {
+  FOOD: {color: '#ffec9e', shape: 'circle'},
+  TOOL: {color: '#ffec9e', shape: 'diamond'},
+};
+
+/**
+ * The mark of every other activity.
  */
 const OTHER = {color: '#a8a8a8', shape: 'diamond'};
 
@@ -35,7 +45,11 @@ function markOf(activity) {
   if (activity === undefined) {
     return NONE;
   }
-  return Object.hasOwn(MARKS, activity) ? MARKS[activity] : OTHER;
+  if (Object.hasOwn(MARKS, activity)) {
+    return MARKS[activity];
+  }
+  const [errand] = activity.split('_');
+  return Object.hasOwn(ERRANDS, errand) ? ERRANDS[errand] : OTHER;
 }
 
 /**

@@ -114,7 +114,7 @@ class BotDetailSnapshotTest {
         assertEquals(77L, detail.tick)
         assertEquals(NOW, detail.time)
         assertEquals(BotFleetRow("tester", 3, 30, "JACK_OF_ALL_TRADES", "TRAINING_SKILLS", "WorkScript", "LUMBRIDGE",
-            null, DashboardPosition(3222, 3219, 1), false), detail.bot)
+            null, DashboardPosition(3222, 3219, 1), false, minutes = 0, aim = FleetAim("Mining", 1, 15)), detail.bot)
         assertEquals(BotItemsSnapshot.of(bot), detail.items)
         assertEquals(BotStatsSnapshot.of(bot), detail.stats)
         assertEquals(BotDoingSnapshot.of(bot), detail.doing)

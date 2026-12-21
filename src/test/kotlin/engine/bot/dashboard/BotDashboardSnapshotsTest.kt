@@ -7,11 +7,14 @@ import api.bot.script.InventoryProductionFixtures
 import api.bot.script.ZonedBotScript
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
+import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import io.luna.game.GameService
 import io.luna.game.model.Position
 import io.luna.game.model.World
+import io.luna.game.model.item.economy.WorldEconomy
 import io.luna.game.model.mob.MobList
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.SkillSet
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotPersonality
@@ -180,6 +183,50 @@ class BotDashboardSnapshotsTest {
         val working = fleet().bots.single()
         assertEquals("SEERS_VILLAGE", working.zone)
         assertEquals("SEERS_VILLAGE_MARKETPLACE", working.subZone)
+    }
+
+    @Test fun rowTellsHowTheActivityIsGoing() {
+        val bot = bot("miner").also { online += it }
+        var played = 0L
+        val memory = BotMemory({ played }, { 0L }, { BotPersonality.DEFAULT })
+        `when`(bot.memory).thenReturn(memory)
+        bot.skills.isFiringEvents = false
+        memory.diary.begin("TRAINING_SKILLS", Standing(bot.skills.sumOf { it.experience.toLong() }, 30, 0))
+        memory.goals.setAim(Skill.MINING, 15, "iron", 1)
+        played = 59_000
+        snapshots.start()
+        val early = fleet().bots.single()
+        assertEquals(listOf(0, null), listOf(early.minutes, early.hourlyExperience))
+        assertEquals(FleetAim("Mining", 1, 15), early.aim)
+
+        played = 1_800_000
+        bot.skills.getSkill(Skill.MINING).experience += 600.0
+        tick(BotDashboardSnapshots.FLEET_TICKS)
+
+        val later = fleet().bots.single()
+        assertEquals(30, later.minutes)
+        assertEquals(1200L, later.hourlyExperience)
+    }
+
+    @Test fun wealthIsPricedAgainOnlyAfterAWhile() {
+        val bot = bot("rich").also { online += it }
+        val economy = mock(WorldEconomy::class.java)
+        `when`(economy.peekPrice(995)).thenReturn(1L)
+        `when`(economy.peekPrice(1333)).thenReturn(25_000L)
+        `when`(world.economy).thenReturn(economy)
+        bot.itemTracker.add(995, 900)
+        bot.itemTracker.add(1333, 2)
+        snapshots.start()
+        assertEquals(50_900L, fleet().bots.single().wealth)
+
+        bot.itemTracker.add(995, 100)
+        `when`(world.currentTick).thenReturn(77L + BotWealth.LEAST_TICKS - 1)
+        tick(BotDashboardSnapshots.FLEET_TICKS)
+        assertEquals(50_900L, fleet().bots.single().wealth)
+
+        `when`(world.currentTick).thenReturn(77L + 2 * BotWealth.LEAST_TICKS)
+        tick(BotDashboardSnapshots.FLEET_TICKS)
+        assertEquals(51_000L, fleet().bots.single().wealth)
     }
 
     @Test fun anonymousScriptGoesByTheClassThatDeclaresIt() {

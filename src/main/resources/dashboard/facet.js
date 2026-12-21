@@ -28,6 +28,10 @@ export class Facet {
     this.#changed = changed;
   }
 
+  get property() {
+    return this.#property;
+  }
+
   get chosen() {
     return this.#chosen;
   }
@@ -37,17 +41,17 @@ export class Facet {
   }
 
   /**
-   * Drops the filter, without reporting a change.
+   * Sets the filter as {@link choose} does, without reporting a change.
    */
-  clear() {
-    this.#chosen = '';
+  set(name) {
+    this.#chosen = name;
   }
 
   /**
    * Sets the filter to a value, or to an empty string for any.
    */
   choose(name) {
-    this.#chosen = name;
+    this.set(name);
     this.#changed();
   }
 

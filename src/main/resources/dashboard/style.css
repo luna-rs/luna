@@ -456,16 +456,51 @@ header nav a[aria-current] {
 
 .trend {
   --series: var(--accent);
+  display: flex;
   position: relative;
   flex: 1;
-  min-height: 4rem;
-  margin: 0.75rem 0.25rem 0.6rem 0;
+  flex-direction: column;
+  min-height: 5rem;
+  margin: 0.35rem 0.25rem 0.6rem 0;
+}
+
+/* What the upper edge of the drawing stands for, and what its lines are. */
+.scale {
+  display: flex;
+  gap: 0.75rem;
+  color: var(--soft-ink);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.scale .top {
+  margin-left: auto;
+}
+
+.scale .key {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.key span::before {
+  display: inline-block;
+  width: 0.75rem;
+  height: 2px;
+  margin-right: 0.3rem;
+  background: var(--series);
+  vertical-align: middle;
+  content: '';
+}
+
+.key .slowest::before {
+  background: var(--soft-ink);
 }
 
 /* The drawing is stretched, so what must keep its shape lies above it. */
 .plot {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1;
   touch-action: pan-y;
 }
 
@@ -496,8 +531,20 @@ header nav a[aria-current] {
   stroke-linejoin: round;
 }
 
+.trend .peaks {
+  stroke: var(--soft-ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.trend .edge {
+  stroke: var(--line);
+}
+
 .trend .limit {
-  stroke: #5b6681;
+  stroke: var(--soft-ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
 }
 
 .trend .cursor {
@@ -681,22 +728,24 @@ header nav a[aria-current] {
 /* The columns are fixed, so they stay put when values change and the browser has less to lay out. */
 :where(#bots) table {
   width: 100%;
-  min-width: 72rem;
+  min-width: 84rem;
   border-spacing: 0;
   font-size: 0.8125rem;
   table-layout: fixed;
 }
 
-:where(#bots) .username { width: 11%; }
+:where(#bots) .username { width: 10.5%; }
 :where(#bots) .combat { width: 6%; }
-:where(#bots) .total { width: 5.5%; }
-:where(#bots) .personality { width: 11%; }
-:where(#bots) .activity { width: 12.5%; }
-:where(#bots) .script { width: 16%; }
-:where(#bots) .zone { width: 9%; }
-:where(#bots) .sub-zone { width: 12%; }
-:where(#bots) .position { width: 9%; }
-:where(#bots) .account { width: 8%; }
+:where(#bots) .total { width: 5%; }
+:where(#bots) .personality { width: 9%; }
+:where(#bots) .activity { width: 10.5%; }
+:where(#bots) .time { width: 5.5%; }
+:where(#bots) .script { width: 12.5%; }
+:where(#bots) .aim { width: 11.5%; }
+:where(#bots) .experience { width: 5.5%; }
+:where(#bots) .wealth { width: 6%; }
+:where(#bots) .zone { width: 8.5%; }
+:where(#bots) .sub-zone { width: 9.5%; }
 
 :where(#bots) thead th {
   position: sticky;
@@ -761,21 +810,21 @@ thead [aria-sort='descending'] button::after {
   font-weight: 600;
 }
 
-:where(#bots) tbody :is(.personality, .script, .sub-zone, .position) {
+:where(#bots) tbody :is(.personality, .time, .script, .sub-zone) {
   color: var(--soft-ink);
 }
 
-tbody .combat,
-tbody .total,
-thead .combat button,
-thead .total button {
+tbody :is(.combat, .total, .time, .experience, .wealth),
+thead :is(.combat, .total, .time, .experience, .wealth) button {
   text-align: right;
 }
 
-tbody .combat,
-tbody .total,
-tbody .position {
+tbody td {
   font-variant-numeric: tabular-nums;
+}
+
+tbody .badge {
+  float: right;
 }
 
 tbody a {
@@ -1042,7 +1091,7 @@ td .swatch,
 
 #bot-panels {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.05fr) minmax(0, 1.1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.05fr) minmax(0, 1.35fr) minmax(0, 1fr);
   align-items: start;
   gap: 1rem;
   overflow-y: auto;
@@ -1124,6 +1173,13 @@ h3 .figure {
 .rows:empty::after {
   content: 'None';
   color: var(--soft-ink);
+}
+
+/* What a bot has none of most of the time only takes room while it has some. */
+.panel.optional:not(:has(li)),
+h4.optional:has(+ :empty),
+h4.optional + :empty {
+  display: none;
 }
 
 /* Most bots want only a few kinds of things, so the others are left out. */
@@ -1310,6 +1366,11 @@ progress::-moz-progress-bar {
   width: 25px;
   height: 25px;
   background-repeat: no-repeat;
+}
+
+/* The skills whose icons are nearly black. */
+.skill-icon.dark {
+  filter: drop-shadow(0 0 1px #c3c9d6) drop-shadow(0 0 1px #c3c9d6);
 }
 
 .skill-icon.missing,
@@ -1529,7 +1590,7 @@ progress::-moz-progress-bar {
 }
 
 /* The table is too wide for these windows, so it scrolls in a frame of its own, which needs the room of the toolbar. */
-@media (max-width: 68rem) {
+@media (max-width: 78rem) {
   #fleet > .toolbar {
     position: static;
   }

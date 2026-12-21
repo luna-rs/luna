@@ -1,5 +1,6 @@
 package engine.bot.coordinator
 
+import api.bot.boss.BossCalls
 import api.bot.isRealBot
 import api.bot.script.BotScript
 import api.bot.script.BotScript.ActionSafety
@@ -74,10 +75,12 @@ internal class PkCoverage(
 
         /**
          * Pauses ordinary activities between native interactions. Travel, combat, interfaces and multi-step
-         * script stacks are allowed to settle before an outstanding call can be taken.
+         * script stacks are allowed to settle before an outstanding call can be taken. A bot on a boss outing, or
+         * holding a place in a boss party, is never taken, so its party does not wait for it in vain.
          */
         internal fun safeToRecruit(bot: Bot): Boolean {
-            if (!bot.isAlive || !ActionSafety.NON_COMBAT.allows(bot) || bot.inWilderness() ||
+            if (!bot.isAlive || BossCalls.busyWithBoss(bot) || !ActionSafety.NON_COMBAT.allows(bot) ||
+                bot.inWilderness() ||
                 bot.reflex.activeReflex != null || bot.overlays.hasWindow() || bot.dialogues != null ||
                 bot.navigator.isActive || !bot.walking.isEmpty || bot.actions.size(ActionType.WEAK) > 0 ||
                 bot.scriptStack.size() > 1) return false

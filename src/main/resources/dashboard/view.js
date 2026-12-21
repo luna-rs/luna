@@ -1,7 +1,7 @@
 /**
  * The most pixels a tile can take on each side.
  */
-const MAXIMUM_ZOOM = 32;
+export const MAXIMUM_ZOOM = 32;
 
 /**
  * How far from a marker the pointer still counts as on it, in pixels.

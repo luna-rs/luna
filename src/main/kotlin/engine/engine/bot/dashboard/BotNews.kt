@@ -11,6 +11,7 @@ import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
 import java.time.Clock
 import java.time.Instant
+import java.util.EnumMap
 
 /**
  * What happened to the bots of the world lately, for the live feed of the bot dashboard.
@@ -31,14 +32,20 @@ class BotNews(private val clock: Clock = Clock.systemUTC()) {
         val live = BotNews()
 
         /**
-         * The most entries that are kept. The oldest one goes when another comes in.
+         * The most entries of one kind that are kept. The oldest one goes when another of its kind comes in.
          */
-        const val CAPACITY = 200
+        const val CAPACITY = 50
 
         /**
-         * The most entries that [latest] returns.
+         * How many of the newest entries [latest] returns, whatever their kind.
          */
         const val LATEST = 50
+
+        /**
+         * How many of the newest entries of each kind [latest] returns at least, so that a busy kind such as levels
+         * does not hide a rare one such as bosses.
+         */
+        const val LATEST_OF_KIND = 10
     }
 
     /**
@@ -47,7 +54,7 @@ class BotNews(private val clock: Clock = Clock.systemUTC()) {
      */
     private var next = clock.millis()
 
-    private val entries = EvictingQueue.create<BotNewsEntry>(CAPACITY)
+    private val entries = EnumMap<BotNewsKind, EvictingQueue<BotNewsEntry>>(BotNewsKind::class.java)
 
     /**
      * Records that a skill reached a higher level. A bot that is not in the world yet is still being made, so its
@@ -101,12 +108,18 @@ class BotNews(private val clock: Clock = Clock.systemUTC()) {
     }
 
     /**
-     * Copies the newest [LATEST] entries, with the oldest first.
+     * Copies the newest [LATEST] entries and the newest [LATEST_OF_KIND] of each kind, with the oldest first.
      */
-    fun latest(): List<BotNewsEntry> = ImmutableList.copyOf(entries.toList().takeLast(LATEST))
+    fun latest(): List<BotNewsEntry> {
+        val newest = entries.values.flatten().sortedBy { it.number }.takeLast(LATEST)
+        val ofEachKind = entries.values.flatMap { it.toList().takeLast(LATEST_OF_KIND) }
+        return ImmutableList.copyOf((newest + ofEachKind).distinctBy { it.number }.sortedBy { it.number })
+    }
 
     private fun add(player: Player, kind: BotNewsKind, details: BotNewsEntry.() -> BotNewsEntry) {
-        if (player.isRealBot()) entries += BotNewsEntry(next++, clock.instant(), kind, player.username).details()
+        if (!player.isRealBot()) return
+        entries.getOrPut(kind) { EvictingQueue.create(CAPACITY) } +=
+            BotNewsEntry(next++, clock.instant(), kind, player.username).details()
     }
 }
 

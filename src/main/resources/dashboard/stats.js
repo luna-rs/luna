@@ -65,7 +65,7 @@ export class StatsPanel {
       percentage('Run energy', stats.runEnergy),
       percentage('Special energy', stats.specialEnergy),
     ]);
-    setText(this.#poison, stats.poisoned ? `Poisoned, ${stats.poisonDamage} damage left` : 'Not poisoned');
+    setText(this.#poison, stats.poisoned ? `Poisoned, ${stats.poisonDamage} damage left` : '');
     this.#poison.classList.toggle('poisoned', stats.poisoned);
     this.#showSkills(stats.skills, goals);
     this.#following = true;

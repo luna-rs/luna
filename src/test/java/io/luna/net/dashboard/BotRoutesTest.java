@@ -13,6 +13,7 @@ import engine.bot.dashboard.BotFleetSnapshot;
 import engine.bot.dashboard.BotNewsEntry;
 import engine.bot.dashboard.BotNewsKind;
 import engine.bot.dashboard.DashboardPosition;
+import engine.bot.dashboard.FleetAim;
 import engine.bot.dashboard.ServerLoad;
 import engine.bot.dashboard.ServerSnapshot;
 import io.luna.net.dashboard.DashboardFixture.Answer;
@@ -190,9 +191,10 @@ final class BotRoutesTest {
     void fleetIsCompactCamelCaseJson() {
         var bots = ImmutableList.of(
                 new BotFleetRow("worker", 3, 30, "NO_LIFE", "TRADING", "MarketScript", "FALADOR",
-                        "FALADOR_PARK_MARKETPLACE", new DashboardPosition(2998, 3382, 1), false),
+                        "FALADOR_PARK_MARKETPLACE", new DashboardPosition(2998, 3382, 1), false, 12,
+                        new FleetAim("Mining", 12, 15), 5400L, 28_900),
                 new BotFleetRow("idle <3", 126, 2277, "PKER", null, null, null, null,
-                        new DashboardPosition(3222, 3219, 0), true));
+                        new DashboardPosition(3222, 3219, 0), true, null, null, null, 0));
         var load = new ServerLoad(dashboard.now, 15, 4, true, 6144, 3012, 4608, List.of(0.52, 0.49),
                 List.of(5021, 5048), Arrays.asList(null, 51), Arrays.asList(null, 81));
         var server = new ServerSnapshot(Instant.ofEpochMilli(1797609860000L), 2, 487, 500, 1349, 13.0, 1.5, load);
@@ -209,9 +211,11 @@ final class BotRoutesTest {
                 + "{\"username\":\"worker\",\"combatLevel\":3,\"totalLevel\":30,\"personality\":\"NO_LIFE\","
                 + "\"activity\":\"TRADING\",\"script\":\"MarketScript\",\"zone\":\"FALADOR\","
                 + "\"subZone\":\"FALADOR_PARK_MARKETPLACE\",\"position\":{\"x\":2998,\"y\":3382,\"plane\":1},"
-                + "\"automation\":false},"
+                + "\"automation\":false,\"minutes\":12,"
+                + "\"aim\":{\"skill\":\"Mining\",\"level\":12,\"target\":15},\"hourlyExperience\":5400,"
+                + "\"wealth\":28900},"
                 + "{\"username\":\"idle <3\",\"combatLevel\":126,\"totalLevel\":2277,\"personality\":\"PKER\","
-                + "\"position\":{\"x\":3222,\"y\":3219,\"plane\":0},\"automation\":true}],"
+                + "\"position\":{\"x\":3222,\"y\":3219,\"plane\":0},\"automation\":true,\"wealth\":0}],"
                 + "\"activities\":{\"TRADING\":1},\"zones\":{\"FALADOR\":1},\"scripts\":{\"MarketScript\":1},"
                 + "\"news\":[],\"bosses\":[{\"name\":\"Giant Mole\",\"kills\":4,\"bots\":1,"
                 + "\"best\":[{\"bot\":\"worker\",\"kills\":4}]}]}",

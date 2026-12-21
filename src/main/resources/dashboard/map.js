@@ -2,9 +2,15 @@ import {BANDS, atlas} from './atlas.js';
 import {Choices} from './choices.js';
 import {drawMark} from './marks.js';
 import {BotTip} from './tip.js';
-import {MapView} from './view.js';
+import {MAXIMUM_ZOOM, MapView} from './view.js';
 
 const PLANES = [0, 1, 2, 3].map(plane => ({name: plane, title: `Plane ${plane}`}));
+
+/**
+ * How long the map has to rest before {@link BotMap} reports that it moved, in milliseconds. Browsers limit how often a
+ * page may change its address.
+ */
+const REST_MILLIS = 400;
 
 const canvas = document.getElementById('map-canvas');
 const note = document.getElementById('map-note');
@@ -17,7 +23,10 @@ export class BotMap {
   #view = new MapView(canvas, {
     hovered: (markers, point) => this.#tip.hover(markers.map(marker => marker.bot), point),
     clicked: (markers, point) => this.#tip.click(markers.map(marker => marker.bot), point),
-    moved: () => this.#tip.close(),
+    moved: () => {
+      this.#tip.close();
+      this.#report();
+    },
   });
 
   #tip = new BotTip(document.getElementById('map-tip'), canvas);
@@ -28,6 +37,7 @@ export class BotMap {
     this.#plane = plane;
     this.#tip.close();
     this.#render();
+    this.#report();
   });
 
   #band = BANDS[0].name;
@@ -48,10 +58,44 @@ export class BotMap {
 
   #redraw = () => this.#render();
 
-  constructor() {
+  #moved;
+
+  #resting;
+
+  /**
+   * @param moved Called after somebody moved the map or chose another part of the world, once it rests.
+   */
+  constructor(moved) {
+    this.#moved = moved;
     document.getElementById('map-zoom-in').addEventListener('click', () => this.#view.zoom(1.5));
     document.getElementById('map-zoom-out').addEventListener('click', () => this.#view.zoom(1 / 1.5));
     document.getElementById('map-fit').addEventListener('click', () => this.#view.fit());
+  }
+
+  /**
+   * What the map shows, as short texts: the `band`, the `plane`, and as `at` the tile in the middle and the zoom. Each is
+   * undefined while it is what the map starts with.
+   */
+  get state() {
+    const {x, y, zoom} = this.#view.place ?? {};
+    return {
+      band: this.#band === BANDS[0].name ? undefined : this.#band,
+      plane: this.#plane === 0 ? undefined : String(this.#plane),
+      at: zoom === undefined ? undefined : [x.toFixed(1), y.toFixed(1), zoom.toFixed(3)].join(),
+    };
+  }
+
+  /**
+   * Goes to a {@link state}. What makes no sense is left out.
+   */
+  set state({band, plane, at}) {
+    this.#band = BANDS.find(({name}) => name === band)?.name ?? BANDS[0].name;
+    this.#plane = PLANES.find(({name}) => String(name) === plane)?.name ?? 0;
+    const [x, y, zoom] = (at ?? '').split(',').map(Number);
+    this.#places.set(this.#band, x >= 0 && y >= 0 && zoom > 0 && Number.isFinite(x + y + zoom)
+        ? {x, y, zoom: Math.min(MAXIMUM_ZOOM, zoom)} : undefined);
+    this.#tip.close();
+    this.#render(true);
   }
 
   /**
@@ -74,6 +118,7 @@ export class BotMap {
    */
   leave() {
     atlas.unfollow(this.#redraw);
+    clearTimeout(this.#resting);
     this.#view.leave();
     this.#tip.close();
   }
@@ -87,6 +132,12 @@ export class BotMap {
     this.#plane = 0;
     this.#tip.close();
     this.#render(true);
+    this.#report();
+  }
+
+  #report() {
+    clearTimeout(this.#resting);
+    this.#resting = setTimeout(this.#moved, REST_MILLIS);
   }
 
   /**

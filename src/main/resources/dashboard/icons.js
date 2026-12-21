@@ -10,6 +10,11 @@ export const SKILLS = [
 ];
 
 /**
+ * The skills whose icons are nearly black, so that they need a light outline on the dark pages.
+ */
+const DARK = ['Agility', 'Thieving'];
+
+/**
  * The server's list of what it takes to ask for icons. It is undefined until the server has answered, and null if it
  * refused.
  */
@@ -132,6 +137,7 @@ export class SkillIcon {
     const {element} = this;
     element.hidden = skill === undefined;
     element.classList.toggle('missing', !drawn);
+    element.classList.toggle('dark', DARK.includes(skill));
     element.role = text === '' ? 'presentation' : 'img';
     element.ariaLabel = text === '' ? null : text;
     element.style.backgroundImage = drawn ? `url("${sheet}")` : '';

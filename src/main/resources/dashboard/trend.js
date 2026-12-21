@@ -34,6 +34,24 @@ export function outline(values, places, top) {
 }
 
 /**
+ * Finds the value at the upper edge of a drawing. That is the limit once a value has come half way to it. Values that
+ * stay far below it would all lie flat at the bottom, so they get a round number a little above the largest of them.
+ *
+ * @param values The values, from 0 on, or null for none.
+ * @param limit The most that a value should be.
+ */
+export function topOf(values, limit) {
+  const most = Math.max(0, ...values);
+  if (most === 0 || most >= limit / 2) {
+    return Math.max(limit, most);
+  }
+  const room = most * 1.15;
+  const unit = 10 ** Math.floor(Math.log10(room));
+  const step = [1, 1.5, 2, 3, 4, 5, 6, 8, 10].find(step => step * unit >= room);
+  return Math.min(limit, Number((step * unit).toPrecision(2)));
+}
+
+/**
  * How far below the upper edge a value is.
  */
 function heightOf(value, top) {
@@ -41,8 +59,8 @@ function heightOf(value, top) {
 }
 
 /**
- * How a value went over time, up to the limit it has. A dot marks the last value, or the one under the pointer. The arrow
- * keys move it as well.
+ * How a value went over time, with the limit it has once it comes near. A second line can show its peaks. A dot marks the
+ * last value, or the one under the pointer. The arrow keys move it as well.
  */
 export class Trend {
 
@@ -52,7 +70,19 @@ export class Trend {
 
   #line = svg('path', {class: 'line'});
 
+  #peaks = svg('path', {class: 'peaks'});
+
   #limit = svg('path', {class: 'limit'});
+
+  #edge = svg('path', {class: 'edge', d: 'M0 0L1 0'});
+
+  #top = create('span', {className: 'top'});
+
+  /**
+   * What the two lines are, while there are two.
+   */
+  #key = create('span', {className: 'key', hidden: true}, create('span', {className: 'average'}, 'Average'),
+      create('span', {className: 'slowest'}, 'Slowest'));
 
   #cursor = create('div', {className: 'cursor', hidden: true});
 
@@ -69,7 +99,8 @@ export class Trend {
 
   #plot = create('div', {className: 'plot', tabIndex: 0, role: 'img'}, this.#drawing, this.#cursor, this.#dot);
 
-  element = create('div', {className: 'trend'}, this.#plot, this.#tip);
+  element = create('div', {className: 'trend'}, create('p', {className: 'scale'}, this.#key, this.#top), this.#plot,
+      this.#tip);
 
   /**
    * What is shown, as {@link show} got it.
@@ -84,7 +115,7 @@ export class Trend {
   #focused;
 
   constructor() {
-    this.#drawing.append(this.#area, this.#limit, this.#line);
+    this.#drawing.append(this.#edge, this.#area, this.#peaks, this.#limit, this.#line);
     this.#plot.addEventListener('pointermove', event => {
       const {left, width} = this.#plot.getBoundingClientRect();
       this.#pointed = Math.round((event.clientX - left) / width * (this.#shown.places - 1));
@@ -118,19 +149,28 @@ export class Trend {
    * @param name What the values are, for screen readers.
    * @param values The values as for {@link outline}, with the oldest first.
    * @param places How many values fit.
-   * @param limit The most that a value should be, which is a line at the upper edge unless a value is above it.
+   * @param peaks The highest that the value was around each of the `values`, or undefined for no second line.
+   * @param limit The most that a value should be. It is a line once a value has come half way to it.
+   * @param whole Whether the drawing reaches up to the limit in any case.
    * @param text Writes the value with an index.
+   * @param more Writes what else to say about it, or undefined for nothing.
+   * @param scale Writes the value at the upper edge.
    * @param timeOf Reads the time of the value with an index, in epoch milliseconds.
    */
-  show({name, values, places, limit, text, timeOf}) {
-    const top = Math.max(limit, ...values);
-    this.#shown = {values, places, top, text, timeOf};
+  show({name, values, peaks, places, limit, whole = false, text, more, scale, timeOf}) {
+    const all = [...values, ...peaks ?? []];
+    const top = whole ? Math.max(limit, ...all) : topOf(all, limit);
+    this.#shown = {values, places, top, text, more, timeOf};
     const {line, area} = outline(values, places, top);
     const edge = heightOf(limit, top);
+    setText(this.#top, scale(top));
+    this.#key.hidden = peaks === undefined;
+    this.#peaks.setAttribute('d', peaks === undefined ? '' : outline(peaks, places, top).line);
+    this.#edge.setAttribute('d', `M0 0L${places - 1} 0`);
     this.#drawing.setAttribute('viewBox', `0 0 ${places - 1} ${HEIGHT}`);
     this.#line.setAttribute('d', line);
     this.#area.setAttribute('d', area);
-    this.#limit.setAttribute('d', `M0 ${edge}L${places - 1} ${edge}`);
+    this.#limit.setAttribute('d', limit > top ? '' : `M0 ${edge}L${places - 1} ${edge}`);
     const known = values.filter(value => value !== null);
     const range = known.length === 0 ? 'nothing yet'
         : `from ${text(values.indexOf(Math.min(...known)))} to ${text(values.indexOf(Math.max(...known)))}`;
@@ -142,7 +182,7 @@ export class Trend {
    * Puts the dot where the pointer or the keyboard is, with the value and its time, or else at the last value.
    */
   #mark() {
-    const {values, places, top, text, timeOf} = this.#shown;
+    const {values, places, top, text, more, timeOf} = this.#shown;
     const chosen = this.#pointed ?? this.#focused;
     const first = places - values.length;
     const index = chosen === undefined ? values.length - 1 : Math.min(places - 1, Math.max(first, chosen)) - first;
@@ -157,7 +197,7 @@ export class Trend {
     this.#dot.style.top = `${heightOf(values[index], top) / HEIGHT * 100}%`;
     this.#tip.classList.toggle('before', first + index > places / 2);
     setText(this.#value, text(index));
-    setText(this.#time, clock(timeOf(index)));
+    setText(this.#time, [more?.(index), clock(timeOf(index))].filter(Boolean).join(', '));
   }
 }
 

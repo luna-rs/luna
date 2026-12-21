@@ -13,11 +13,14 @@ import io.luna.game.model.mob.bot.Bot
  * @author lare96
  */
 object BossOutings {
-    const val RECRUITMENT_MILLIS = 5 * 60_000L
+    const val RECRUITMENT_MILLIS = 8 * 60_000L
+    const val JOIN_GRACE_MILLIS = 8 * 60_000L
+    const val MAX_RECRUITMENT_MILLIS = 20 * 60_000L
+    const val ARRIVAL_GRACE_MILLIS = 3 * 60_000L
     const val STRAGGLER_MILLIS = 60_000L
     const val TRAVEL_MILLIS = 10 * 60_000L
     const val FORMATION_DISTANCE = 12
-    private const val MEETING_DISTANCE = 8
+    const val MEETING_DISTANCE = 8
 
     internal var clock: () -> Long = System::currentTimeMillis
     private val memberships = HashMap<Bot, Member>()
@@ -45,11 +48,16 @@ object BossOutings {
     /**
      * A finite recruitment lease followed by a train. Expected arrivals reduce the train's required headcount;
      * an unexpected loss or separated link pauses departure until its single recovery deadline expires.
+     * Each recruit extends the lease by [JOIN_GRACE_MILLIS], and each member reaching the meeting bank by
+     * [ARRIVAL_GRACE_MILLIS], so a member called from across the world has time to prepare and walk there, but
+     * never past [MAX_RECRUITMENT_MILLIS] after the session opened.
      *
      * @author lare96
      */
     class Session internal constructor(val host: Bot, val target: BossTarget, val bank: SubZone,
-                                       val deadline: Long) {
+                                       val opened: Long) {
+        var deadline = opened + RECRUITMENT_MILLIS
+            internal set
         internal val roster = ArrayList<Member>()
         internal var closed = false
         internal var hostArrived = false
@@ -87,28 +95,49 @@ object BossOutings {
         val candidates = recruitment[key]?.toList().orEmpty()
         candidates.forEach(::refresh)
         val session = candidates.firstOrNull { canRecruit(it, bot) }
-            ?: Session(bot, target, bank, clock() + RECRUITMENT_MILLIS).also {
+            ?: Session(bot, target, bank, clock()).also {
                 recruitment.getOrPut(key) { ArrayList() } += it
             }
         return add(bot, session)
     }
 
     /**
-     * Joins the group whose host actually advertised, provided it still has room.
+     * Whether [bot] could join [session] now. Cheap, so callers ask before checking the bot's supplies.
      */
-    internal fun joinAdvertised(bot: Bot, host: Member): Member? {
-        val session = host.session
-        if (session.host !== host.bot || member(host.bot) !== host || !active(bot) ||
-            member(bot) != null || !canRecruit(session, bot)) return null
-        return add(bot, session)
+    internal fun canJoin(bot: Bot, session: Session): Boolean {
+        refresh(session)
+        return active(bot) && member(bot) == null && canRecruit(session, bot)
+    }
+
+    /**
+     * Joins an open session that called this bot from anywhere in the world, provided it still has room.
+     */
+    internal fun join(bot: Bot, session: Session): Member? = if (canJoin(bot, session)) add(bot, session) else null
+
+    /**
+     * Every session that is still recruiting, revalidated first, oldest first. With [withRoom] only those that can
+     * take another member; without it also full ones still gathering at their meeting bank.
+     */
+    internal fun recruiting(withRoom: Boolean = true): List<Session> {
+        val sessions = recruitment.values.flatten()
+        sessions.forEach(::refresh)
+        return sessions.filter { !it.closed && it.phase == Phase.RECRUITING && (!withRoom || it.openSlots > 0) }
+            .sortedBy { it.opened }
     }
 
     private fun canRecruit(session: Session, bot: Bot): Boolean =
         !session.closed && session.phase == Phase.RECRUITING && session.openSlots > 0 &&
             !bot.preferences.dislikesPlayer(session.host.username)
 
-    private fun add(bot: Bot, session: Session): Member =
-        Member(bot, session).also { session.roster += it; memberships[bot] = it }
+    private fun add(bot: Bot, session: Session): Member {
+        if (session.roster.isNotEmpty()) extend(session, JOIN_GRACE_MILLIS)
+        return Member(bot, session).also { session.roster += it; memberships[bot] = it }
+    }
+
+    private fun extend(session: Session, grace: Long) {
+        val extended = minOf(clock() + grace, session.opened + MAX_RECRUITMENT_MILLIS)
+        session.deadline = maxOf(session.deadline, extended)
+    }
 
     /**
      * Revalidates only this member's finite group rather than polling the world population.
@@ -125,6 +154,10 @@ object BossOutings {
      */
     fun markPrepared(bot: Bot): Boolean {
         val membership = member(bot) ?: return false
+        val session = membership.session
+        if (!membership.prepared && session.phase == Phase.RECRUITING) {
+            extend(session, ARRIVAL_GRACE_MILLIS)
+        }
         membership.prepared = true
         refresh(membership.session)
         return memberships[bot] === membership

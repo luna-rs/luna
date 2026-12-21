@@ -17,6 +17,13 @@ export function compact(value) {
 }
 
 /**
+ * Writes minutes by their two largest units: 2 h 5 m.
+ */
+export function minutes(count) {
+  return count < 1 ? '< 1 m' : count < 60 ? `${count} m` : duration(count * 60_000);
+}
+
+/**
  * Writes an amount of memory, given in mebibytes: 4.9 GiB.
  */
 export function memory(mebibytes) {

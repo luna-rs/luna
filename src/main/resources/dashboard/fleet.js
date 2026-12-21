@@ -1,3 +1,4 @@
+import {readAddress, writeAddress} from './address.js';
 import {atlas, bandOf} from './atlas.js';
 import {ActivityBar} from './bar.js';
 import {BossBoard} from './bosses.js';
@@ -37,6 +38,9 @@ const VIEWS = {
  * The page with the server's overview and every online bot in a feed and a table, with the map of the bots, and with the
  * bosses that they killed. One stream feeds all of them, and one set of filters whatever is about single bots. It is live
  * while it is shown.
+ *
+ * The address holds the filters, the order of the table and the place on the map, so that a link or a reload brings them
+ * back.
  */
 export class FleetPage {
 
@@ -81,7 +85,7 @@ export class FleetPage {
 
   #overview = new Overview(document.getElementById('overview'), document.getElementById('world'));
 
-  #map = new BotMap();
+  #map = new BotMap(() => this.#remember());
 
   #table = new BotTable(table, () => this.#render());
 
@@ -103,7 +107,7 @@ export class FleetPage {
     search.addEventListener('input', () => this.#render());
     clearFilters.addEventListener('click', () => {
       search.value = '';
-      this.#facets.forEach(facet => facet.clear());
+      this.#facets.forEach(facet => facet.set(''));
       this.#render();
     });
     // The titles of the table stay right below the toolbar, which grows when its parts take another line.
@@ -112,13 +116,16 @@ export class FleetPage {
 
   /**
    * @param view The name of one of {@link VIEWS}.
+   * @param asked What the address asks for. If that is nothing, all stays as it was.
    */
-  show(view) {
+  show(view, asked) {
     const opening = page.hidden;
     if (opening) {
       atlas.refresh();
     } else {
       if (view === this.#view) {
+        this.#recall(asked);
+        this.#render();
         return;
       }
       this.#leave();
@@ -129,6 +136,7 @@ export class FleetPage {
       document.getElementById(part).hidden = !this.#shows(part);
     }
     page.hidden = false;
+    this.#recall(asked);
     this.#render();
     SCROLLERS.forEach((scroller, index) => scroller.scrollTo(this.#scrolls[view]?.[index] ?? {left: 0, top: 0}));
     if (opening) {
@@ -176,6 +184,49 @@ export class FleetPage {
 
   #render() {
     keepPlace(() => this.#fill(false));
+    this.#remember();
+  }
+
+  /**
+   * Takes over what the address asks for.
+   */
+  #recall(asked) {
+    if (asked.size === 0 || !this.#shows('filters')) {
+      return;
+    }
+    search.value = asked.get('search') ?? '';
+    this.#facets.forEach(facet => facet.set(asked.get(facet.property) ?? ''));
+    if (this.#shows('list')) {
+      this.#table.order = asked.get('sort') ?? '';
+    }
+    if (this.#shows('map')) {
+      this.#map.state = Object.fromEntries(asked);
+    }
+  }
+
+  /**
+   * Puts what the page shows into the address, in place of what was there.
+   */
+  #remember() {
+    if (page.hidden) {
+      return;
+    }
+    const state = {};
+    if (this.#shows('filters')) {
+      state.search = search.value.trim();
+      this.#facets.forEach(facet => state[facet.property] = facet.chosen);
+    }
+    if (this.#shows('list') && this.#table.order !== 'username') {
+      state.sort = this.#table.order;
+    }
+    if (this.#shows('map')) {
+      Object.assign(state, this.#map.state);
+    }
+    const address = writeAddress(this.#view, state);
+    // The address changes a moment before the page does, and then it is not for this view.
+    if (address !== location.hash && readAddress(location.hash).view === this.#view) {
+      history.replaceState(history.state, '', address);
+    }
   }
 
   /**

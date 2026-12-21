@@ -16,7 +16,9 @@ import java.time.Instant
  *                      "tick": [50, 51], "slowestTick": [74, 81]}},
  *  "bots": [{"username": "brad_nomad", "combatLevel": 3, "totalLevel": 30, "personality": "NO_LIFE",
  *            "activity": "TRAINING_SKILLS", "script": "MineBotScript", "zone": "VARROCK", "subZone": "VARROCK_SW_MINE",
- *            "position": {"x": 3182, "y": 3376, "plane": 0}, "automation": false}],
+ *            "position": {"x": 3182, "y": 3376, "plane": 0}, "automation": false,
+ *            "minutes": 12, "aim": {"skill": "Mining", "level": 12, "target": 15}, "hourlyExperience": 5400,
+ *            "wealth": 28900}],
  *  "activities": {"TRAINING_SKILLS": 1}, "zones": {"VARROCK": 1}, "scripts": {"MineBotScript": 1},
  *  "news": [{"number": 1797612000417, "time": 1797612470200, "kind": "LEVEL", "bot": "brad_nomad", "skill": "Mining",
  *            "level": 15, "gained": 1}],
@@ -62,6 +64,12 @@ data class BotFleetSnapshot(val tick: Long,
  * @property subZone The place the current script works in, or `null` when the script has none or is not there yet.
  * @property position The tile the bot stands on.
  * @property automation Whether this is a connected developer account running a script, rather than a server bot.
+ * @property minutes How many whole minutes the bot has been at its [activity], without the time it was logged out.
+ * `null` between activities.
+ * @property aim The next level the bot is going for, or `null` when it has none.
+ * @property hourlyExperience How much experience the bot gains in an hour, in all skills together, at the speed of its
+ * [activity] so far. `null` during the first minute and between activities.
+ * @property wealth What the bot's items are worth, coins included. Up to about a minute old.
  * @author cbartram
  */
 data class BotFleetRow(val username: String,
@@ -73,7 +81,21 @@ data class BotFleetRow(val username: String,
                        val zone: String?,
                        val subZone: String?,
                        val position: DashboardPosition,
-                       val automation: Boolean)
+                       val automation: Boolean,
+                       val minutes: Int? = null,
+                       val aim: FleetAim? = null,
+                       val hourlyExperience: Long? = null,
+                       val wealth: Long = 0)
+
+/**
+ * The near goal of a bot in a [BotFleetRow].
+ *
+ * @property skill The name of the skill.
+ * @property level The level the bot has now, without boosts or drains.
+ * @property target The level it is going for.
+ * @author cbartram
+ */
+data class FleetAim(val skill: String, val level: Int, val target: Int)
 
 /**
  * A tile in the world, as the dashboard sends it.

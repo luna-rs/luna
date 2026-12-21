@@ -1,4 +1,5 @@
-import {addressOf, arrange, compareText, create, label, openOnClick} from './dom.js';
+import {addressOf, arrange, compareText, create, label, openOnClick, setText} from './dom.js';
+import {compact, minutes, number} from './format.js';
 import {markAs} from './marks.js';
 
 /**
@@ -12,21 +13,24 @@ const COLUMNS = [
   {name: 'total', title: 'Total', value: bot => bot.totalLevel},
   {name: 'personality', title: 'Personality', value: bot => bot.personality, text: label, hint: name => name},
   {name: 'activity', title: 'Activity', value: bot => bot.activity, text: label, hint: name => name},
+  {name: 'time', title: 'For', value: bot => bot.minutes, text: minutes, hint: () => 'How long it has been at its activity'},
   {name: 'script', title: 'Script', value: bot => bot.script, hint: name => name},
+  {
+    name: 'aim',
+    title: 'Aim',
+    value: ({aim}) => aim && `${aim.skill} ${aim.level} \u2192 ${aim.target}`,
+    hint: text => text,
+  },
+  {
+    name: 'experience',
+    title: 'XP/h',
+    value: bot => bot.hourlyExperience,
+    text: compact,
+    hint: experience => `${number(experience)} XP an hour since its activity began`,
+  },
+  {name: 'wealth', title: 'Wealth', value: bot => bot.wealth, text: compact, hint: wealth => `${number(wealth)} coins`},
   {name: 'zone', title: 'Zone', value: bot => bot.zone, text: label, hint: name => name},
   {name: 'sub-zone', title: 'Subzone', value: bot => bot.subZone, text: label, hint: name => name},
-  {
-    name: 'position',
-    title: 'Position',
-    value: ({position: {x, y, plane}}) => (x * 0x10000 + y) * 4 + plane,
-    text: (value, {position: {x, y, plane}}) => `${x}, ${y}, ${plane}`,
-  },
-  {
-    name: 'account',
-    title: 'Account',
-    value: bot => bot.automation ? 'Automation' : undefined,
-    hint: () => 'A developer account running automation',
-  },
 ];
 
 /**
@@ -57,10 +61,27 @@ export class BotTable {
       });
       return create('th', {className: column.name, scope: 'col', ariaSort: 'none'}, button);
     });
-    this.#headers[0].ariaSort = 'ascending';
+    this.#showOrder();
     table.tHead.append(create('tr', {}, ...this.#headers));
     this.#body = table.tBodies[0];
     openOnClick(this.#body, 'tr');
+  }
+
+  /**
+   * The name of the column that it is sorted by, after a minus if the order is turned around.
+   */
+  get order() {
+    return (this.#descending ? '-' : '') + this.#sortedBy.name;
+  }
+
+  /**
+   * Sorts as {@link order} says, or by username if there is no such column.
+   */
+  set order(order) {
+    const column = COLUMNS.find(({name}) => name === order.replace(/^-/, ''));
+    this.#sortedBy = column ?? COLUMNS[0];
+    this.#descending = column !== undefined && order.startsWith('-');
+    this.#showOrder();
   }
 
   /**
@@ -93,9 +114,16 @@ export class BotTable {
   #sortBy(column) {
     this.#descending = column === this.#sortedBy && !this.#descending;
     this.#sortedBy = column;
+    this.#showOrder();
+  }
+
+  /**
+   * Marks the title of the chosen column.
+   */
+  #showOrder() {
     this.#headers.forEach((header, index) => {
       const order = this.#descending ? 'descending' : 'ascending';
-      header.ariaSort = COLUMNS[index] === column ? order : 'none';
+      header.ariaSort = COLUMNS[index] === this.#sortedBy ? order : 'none';
     });
   }
 
@@ -140,6 +168,11 @@ class Cell {
   #link;
 
   /**
+   * Tells a developer account that runs automation from the server's bots.
+   */
+  #badge;
+
+  /**
    * The mark of an activity.
    */
   #mark;
@@ -151,18 +184,20 @@ class Cell {
     if (column.name === 'username') {
       // The link stands beside the name, because browsers do not let text in a link be selected with the mouse.
       this.#link = create('a');
-      this.element = create('th', {className: column.name, scope: 'row'}, this.#link, this.#text);
+      this.#badge = create('span', {className: 'badge', title: 'A developer account running automation'});
+      this.element = create('th', {className: column.name, scope: 'row'}, this.#link, this.#badge, this.#text);
     } else if (column.name === 'activity') {
       this.#mark = create('span', {hidden: true});
       this.element = create('td', {className: column.name}, this.#mark, this.#text);
-    } else if (column.name === 'account') {
-      this.element = create('td', {className: column.name}, create('span', {className: 'badge'}, this.#text));
     } else {
       this.element = create('td', {className: column.name}, this.#text);
     }
   }
 
   update(bot) {
+    if (this.#badge) {
+      setText(this.#badge, bot.automation ? 'Dev' : '');
+    }
     const value = this.#column.value(bot);
     if (value === this.#value) {
       return;

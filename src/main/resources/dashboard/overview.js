@@ -72,6 +72,7 @@ export class Overview {
       values: load.cpu,
       limit: cores,
       text: index => load.cpu[index].toFixed(2),
+      scale: top => top === 1 ? '1 core' : `${number(top)} cores`,
       limitText: cores === 1 ? '1 core' : `${number(cores)} cores`,
       note: `${share(cpuNow, cores)} used`,
       strained: cpuNow >= CLOSE * cores,
@@ -81,6 +82,9 @@ export class Overview {
       name: container ? 'Memory' : 'Java heap',
       values: load.memory,
       limit: memoryLimit,
+      // The space that is left is what counts here.
+      whole: true,
+      scale: memory,
       text: index => memory(load.memory[index]),
       limitText: memory(memoryLimit),
       note: `${share(memoryNow, memoryLimit)} used`
@@ -91,6 +95,9 @@ export class Overview {
     this.#tick.show(load, {
       name: 'Game tick',
       values: load.tick,
+      peaks: slowestTick,
+      scale: top => `${number(top)} ms`,
+      more: index => `slowest ${number(slowestTick[index])} ms`,
       limit: TICK_MILLIS,
       text: index => `${number(load.tick[index])} ms`,
       limitText: `${TICK_MILLIS} ms`,
@@ -124,12 +131,13 @@ class Gauge {
    * @param name What the value is.
    * @param values Its measurements, with the oldest first, and null where there is none.
    * @param limit The most that it should be.
+   * @param trend What else {@link Trend} needs to draw them: `scale`, and `peaks`, `whole` and `more` if there are any.
    * @param text Writes the measurement with an index.
    * @param limitText Stands for the limit.
    * @param note What else to say about the last measurement.
    * @param strained Whether the value is too close to its limit.
    */
-  show({time, seconds}, {name, values, limit, text, limitText, note, strained}) {
+  show({time, seconds}, {name, values, limit, text, limitText, note, strained, ...trend}) {
     const measured = values.length > 0;
     const last = values.length - 1;
     setText(this.#name, name);
@@ -138,6 +146,7 @@ class Gauge {
     setText(this.#note, measured ? note : `Measured every ${seconds} seconds`);
     this.element.classList.toggle('strained', measured && strained);
     this.#trend.show({
+      ...trend,
       name,
       values,
       limit,

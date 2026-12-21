@@ -12,6 +12,7 @@ import io.luna.game.model.mob.movement.NavigationResult
 
 /**
  * Meets after native preparation, follows predecessors over ordinary ground, and performs each native crossing.
+ * While the party recruits, a member waiting too far from the host inside the meeting bank walks up to it.
  * Navigation ownership is cancelled only through this coroutine or its own continuous follow request.
  *
  * @author lare96
@@ -45,8 +46,17 @@ internal object BossOutingTravel {
                     continue
                 }
                 if (token.phase == BossOutings.Phase.RECRUITING) {
-                    if (bot === token.session.host) BossOutingSpeechPool.advertise(bot, target,
-                        token.session.openSlots)
+                    val host = token.session.host
+                    if (bot === host) BossOutingSpeechPool.advertise(bot, target, token.session.openSlots)
+                    else if (token.session.bank.area.contains(host.position) &&
+                        host.position.z == bot.position.z &&
+                        !bot.isWithinDistance(host, BossOutings.MEETING_DISTANCE - 2)) {
+                        // The bank area is far larger than the meeting distance, so close the gap to the host.
+                        if (following == null || following!!.isDone || bot.navigator.currentTarget !== host) {
+                            stopFollowing()
+                            following = bot.navigator.follow(host)
+                        }
+                    } else stopFollowing()
                     BossOutings.markPrepared(bot)
                     bot.naturalMicroDelay()
                     continue

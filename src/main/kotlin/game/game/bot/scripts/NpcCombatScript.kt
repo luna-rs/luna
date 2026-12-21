@@ -941,7 +941,11 @@ open class NpcCombatScript(bot: Bot,
             (trainingGoal == null || trainingGoal == -1 || trainingGoal == SKILL_RANGED) &&
             BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)
 
-    private val socialCamp: Boolean get() = !queenTrip && !chaosTrip &&
+    /**
+     * Ordinary camps, where bots chat and leave when other players crowd them out. A boss lair is crowded on
+     * purpose when a party fights there, so no boss trip counts.
+     */
+    private val socialCamp: Boolean get() = !queenTrip && !chaosTrip && bossTarget == null &&
         activeZone != null && activeZone !in DRAGON_ZONES
 
     internal val campBehavior = CombatCampBehavior(this) { canAttack(it) }

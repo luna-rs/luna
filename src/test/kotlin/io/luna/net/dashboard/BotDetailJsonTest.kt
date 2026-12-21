@@ -74,7 +74,8 @@ class BotDetailJsonTest {
             json.keySet())
         assertEquals(1_797_612_479_645, json["time"].asLong)
         expect("""{"username": "brad_nomad", "combatLevel": 3, "totalLevel": 30, "personality": "NO_LIFE",
-            "position": {"x": 3182, "y": 3376, "plane": 0}, "automation": false}""", json["bot"])
+            "position": {"x": 3182, "y": 3376, "plane": 0}, "automation": false,
+            "wealth": 0}""", json["bot"])
     }
 
     @Test fun itemsKeepTheirSlotsAndMarks() = expect("""{

@@ -40,8 +40,9 @@ follows them live, and nothing on it changes the game.
 
 * The **[overview](#the-overview)** at the top is about the whole server. The filters do not apply to it.
 * The **bar** above the table is split by how many bots are in each activity. An activity's color and shape are the same
-  everywhere on the dashboard. The legend below the bar also lists the activities that no bot is doing, with a 0. Click
-  either to see only that activity, and again to see all.
+  everywhere on the dashboard. Errands for food are light yellow circles and those for tools light yellow diamonds. The
+  legend below the bar also lists the activities that no bot is doing, with a 0. Click either to see only that activity,
+  and again to see all.
 * Search for parts of a username, activity, script, zone or subzone. Every word has to match. Zones and scripts have a
   dropdown each, with counts.
 * The filters apply to the feed, the bar and the table, also to the [map](#the-map), and stay when you switch to it. The
@@ -50,15 +51,21 @@ follows them live, and nothing on it changes the game.
 * The **table** has a row for each bot. Click a column's title to sort by it, and again to turn the order
   around. Bots without a value come last. The filters and the titles stay in view while the page scrolls. In a window
   that is too narrow for all columns, the table scrolls by itself below its titles, and the filters scroll away.
+* `For` is how long a bot has been at its activity, `Aim` the level it is going for, and `XP/h` how fast it has gained
+  experience since the activity began, in all skills together. `Wealth` is what everything it owns is worth, up to a minute
+  ago. A developer account that runs automation has a badge beside its name.
 * Click a row to open the bot at `#/bot/<username>`, or its arrow with the middle mouse button for a new tab.
+* The address holds the search, the filters, the order of the table and the place on the map, such as
+  `#/map?zone=VARROCK`. A bookmark, a link or a reload brings them back.
 * The time of the last update is in the top right corner, with a warning once it is more than 5 seconds old. A lost
   connection comes back by itself.
 
 ### The overview
 
-Three tiles show what the server uses now and how that went in the last hour. The line across each chart is the limit,
-so the space between it and the curve is what is left. Point at a chart, or go there with the Tab key and use the arrow
-keys, for a single value and its time.
+Three tiles show what the server uses now and how that went in the last hour. The number above each chart is what its
+upper edge stands for. CPU and tick times that stay below half of their limit are drawn on a smaller scale, so that
+their changes can be seen. Once they come closer, the chart reaches up to the limit, a dashed line. The memory chart
+always does. Point at a chart, or go there with the Tab key and use the arrow keys, for a single value and its time.
 
 * **CPU** is how many processor cores the server kept busy on average. The limit is that of its container, or all cores of
   the machine if it has none.
@@ -67,7 +74,8 @@ keys, for a single value and its time.
   is below the chart, with what the garbage collector has yet to free. Outside of a container the tile shows the
   **Java heap** alone.
 * **Game tick** is how long the game worked on a tick on average. A tick starts every 600 ms, so one that takes longer
-  makes everything in the game late. Below the chart is the slowest one of the last hour.
+  makes everything in the game late. The gray line is the slowest tick of each measurement, and below the chart is the
+  slowest one of the last hour.
 * A tile turns yellow when CPU or memory reach 90% of the limit, or when a tick of the last minute took longer than
   600 ms.
 * The server measures every 15 seconds, also while nobody looks. A restart begins a new hour.
@@ -84,9 +92,9 @@ Logins, logouts and changes of activity come from comparing two updates, so they
 Nothing of that kind is reported for the first update, or when more than 10 ticks passed since the last one. More than
 10 logins or logouts in one update are one line.
 
-Level ups, deaths, kills of players and bosses, and rare drops come from the [server](#the-fleet), which remembers the last ones.
-They are there with their own time when the page is opened, and after a lost connection. Level ups of the same bot and
-skill are one entry.
+Level ups, deaths, kills of players and bosses, and rare drops come from the [server](#the-fleet), which remembers the
+last ones. They are there with their own time when the page is opened, and after a lost connection. A busy kind does not
+push out the others. Level ups of the same bot and skill are one entry.
 
 The feed shows the newest 100 entries, and the buttons above it narrow it down to one kind. The filters of the page look
 at what the bot was doing, and where, when it happened.
@@ -132,7 +140,8 @@ boss that was killed most often comes first. The filters do not apply here.
 ## The bot page
 
 `#/bot/<username>` shows one bot and follows it live: what it is doing, its goals, what it is trying to get, its items,
-where it is and its stats, its decisions and messages with the newest first, and a journal of what it remembers.
+where it is and its stats, its decisions and messages with the newest first, and a journal of what it remembers. What it
+is doing, why and where comes before what it owns and wants.
 
 * The **map** follows the bot. The pink line is the way it came, which fades with age and has gaps where the bot
   teleported. The smaller markers are the other bots around, with their names as on the [map](#the-map). Drag the map to
@@ -288,7 +297,11 @@ Every other path is a page from `src/main/resources/dashboard`.
       "zone": "VARROCK",
       "subZone": "VARROCK_SW_MINE",
       "position": {"x": 3182, "y": 3376, "plane": 0},
-      "automation": false
+      "automation": false,
+      "minutes": 12,
+      "aim": {"skill": "Mining", "level": 14, "target": 15},
+      "hourlyExperience": 5400,
+      "wealth": 28900
     }
   ],
   "activities": {"TRAINING_SKILLS": 1},
@@ -318,7 +331,9 @@ Every other path is a page from `src/main/resources/dashboard`.
 
 Times are in epoch milliseconds. `activity`, `script`, `zone` and `subZone` are left out while a bot has none.
 `activities`, `zones` and `scripts` count the bots in each. `automation` marks a connected developer account that runs a
-script, rather than a server bot. The KDoc of `BotFleetSnapshot` describes every field.
+script, rather than a server bot. `minutes` is how long the bot has been at its activity, and `hourlyExperience` how fast
+it has gained experience since then. Both are left out between activities, the second also during the first minute, and
+`aim` while the bot has none. `wealth` is up to a minute old. The KDoc of `BotFleetSnapshot` describes every field.
 
 `server` is what the [overview](#the-overview) shows. `botTarget` is 0 while the server logs no bots in. The lists in
 `load` have one number for each measurement of the last hour, `seconds` apart and with the oldest first, and `time` is
@@ -329,9 +344,9 @@ most. Those two are `null` where no tick ended. `container` is `false` when `mem
 `bosses` has the `kills` of each boss by all bots together, offline ones included, how many `bots` have killed it, and the
 five `best` of them.
 
-`news` holds the last 50 things that happened to server bots, with the oldest first. Every answer repeats them, so leave
-out the numbers you have seen. Numbers only go up, also after a restart of the server. The other fields depend on the
-`kind`:
+`news` holds the last 50 things that happened to server bots and at least the last 10 of each kind, with the oldest
+first. Every answer repeats them, so leave out the numbers you have seen. Numbers only go up, also after a restart of
+the server. The other fields depend on the `kind`:
 
 | Kind | Fields |
 | --- | --- |

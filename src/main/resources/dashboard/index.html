@@ -130,7 +130,7 @@
           </p>
           <h4>Scripts, from the top of the stack</h4>
           <ol id="doing-scripts" class="rows"></ol>
-          <h4>Production</h4>
+          <h4 class="optional">Production</h4>
           <ul id="doing-production" class="rows"></ul>
         </section>
         <section class="panel">
@@ -142,41 +142,16 @@
           <p class="meter"><progress id="aim-progress" aria-label="Aim"></progress><span id="aim-percentage"></span></p>
           <p id="aim-reason" class="soft"></p>
         </section>
-        <section id="wants" class="panel">
-          <h3>Trying to get</h3>
-          <h4>Always in stock</h4>
-          <ul id="wants-explicit" class="rows"></ul>
-          <h4>Until it owns enough</h4>
-          <ul id="wants-temporary" class="rows"></ul>
-          <h4>For its activity</h4>
-          <ul id="wants-activity" class="rows"></ul>
-          <h4>Tool upgrades</h4>
-          <ul id="wants-tool-upgrades" class="rows"></ul>
-          <h4>Supplies for its skills</h4>
-          <ul id="wants-supplies" class="rows"></ul>
-        </section>
         <section class="panel">
-          <h3>Notable items it got</h3>
-          <ul id="acquisitions" class="rows"></ul>
-        </section>
-      </div>
-      <div class="column">
-        <section class="panel">
-          <h3>Items <span class="figure">Wealth <span id="wealth"></span></span></h3>
-          <div class="carried">
-            <div>
-              <h4>Inventory <span id="inventory-value" class="figure"></span></h4>
-              <ul id="inventory" class="slots"></ul>
-            </div>
-            <div>
-              <h4>Equipment <span id="equipment-value" class="figure"></span></h4>
-              <ul id="equipment" class="slots"></ul>
-            </div>
+          <h3>Decision log</h3>
+          <div id="log-views" class="choices" role="group" aria-label="How to show the log">
+            <button type="button" value="steps" aria-pressed="true">Steps</button>
+            <button type="button" value="trouble" aria-pressed="false">Trouble <span id="log-troubles" class="number"></span></button>
+            <button type="button" value="raw" aria-pressed="false">Raw</button>
           </div>
-        </section>
-        <section class="panel">
-          <h3>Bank <span id="bank-size" class="soft"></span> <span id="bank-value" class="figure"></span></h3>
-          <div id="bank"></div>
+          <ol id="log-entries"></ol>
+          <p id="log-no-trouble" class="soft" hidden>Nothing went wrong in these lines.</p>
+          <ul id="log" class="rows" hidden></ul>
         </section>
       </div>
       <div class="column">
@@ -203,17 +178,42 @@
       </div>
       <div class="column">
         <section class="panel">
-          <h3>Decision log</h3>
-          <div id="log-views" class="choices" role="group" aria-label="How to show the log">
-            <button type="button" value="steps" aria-pressed="true">Steps</button>
-            <button type="button" value="trouble" aria-pressed="false">Trouble <span id="log-troubles" class="number"></span></button>
-            <button type="button" value="raw" aria-pressed="false">Raw</button>
+          <h3>Items <span class="figure">Wealth <span id="wealth"></span></span></h3>
+          <div class="carried">
+            <div>
+              <h4>Inventory <span id="inventory-value" class="figure"></span></h4>
+              <ul id="inventory" class="slots"></ul>
+            </div>
+            <div>
+              <h4>Equipment <span id="equipment-value" class="figure"></span></h4>
+              <ul id="equipment" class="slots"></ul>
+            </div>
           </div>
-          <ol id="log-entries"></ol>
-          <p id="log-no-trouble" class="soft" hidden>Nothing went wrong in these lines.</p>
-          <ul id="log" class="rows" hidden></ul>
         </section>
         <section class="panel">
+          <h3>Bank <span id="bank-size" class="soft"></span> <span id="bank-value" class="figure"></span></h3>
+          <div id="bank"></div>
+        </section>
+      </div>
+      <div class="column">
+        <section id="wants" class="panel">
+          <h3>Trying to get</h3>
+          <h4>Always in stock</h4>
+          <ul id="wants-explicit" class="rows"></ul>
+          <h4>Until it owns enough</h4>
+          <ul id="wants-temporary" class="rows"></ul>
+          <h4>For its activity</h4>
+          <ul id="wants-activity" class="rows"></ul>
+          <h4>Tool upgrades</h4>
+          <ul id="wants-tool-upgrades" class="rows"></ul>
+          <h4>Supplies for its skills</h4>
+          <ul id="wants-supplies" class="rows"></ul>
+        </section>
+        <section class="panel optional">
+          <h3>Notable items it got</h3>
+          <ul id="acquisitions" class="rows"></ul>
+        </section>
+        <section class="panel optional">
           <h3>Messages it sent</h3>
           <ul id="chat" class="rows"></ul>
         </section>

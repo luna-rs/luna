@@ -6,6 +6,7 @@ import com.google.common.collect.ImmutableMap
 import io.luna.game.GameService
 import io.luna.game.model.World
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.task.Task
 import org.apache.logging.log4j.LogManager
@@ -17,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.function.Consumer
 import java.util.function.Supplier
+import kotlin.math.roundToLong
 
 /**
  * Builds the bot dashboard's snapshots on the game thread and publishes them to every other thread.
@@ -92,6 +94,11 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
      * The last snapshot that was asked for on its own, shared by everybody who asks before it is built.
      */
     private var requested: CompletableFuture<BotFleetSnapshot>? = null
+
+    /**
+     * What the bots own is worth.
+     */
+    private val wealth = BotWealth(world)
 
     /**
      * Whoever receives each new snapshot.
@@ -268,6 +275,7 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
             row.zone?.let { zones.merge(it, 1, Int::plus) }
             row.script?.let { scripts.merge(it, 1, Int::plus) }
         }
+        wealth.prune()
         return BotFleetSnapshot(world.currentTick, clock.instant(), server.get(), rows.build(),
             ImmutableMap.copyOf(activities), ImmutableMap.copyOf(zones), ImmutableMap.copyOf(scripts), news.latest(),
             bosses.standings()).also { latest = it }
@@ -283,16 +291,28 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
         val subZone = (script as? ZonedBotScript)?.workingZone
         val zone = subZone?.parent?.invoke(bot) ?: bot.zone
         val position = bot.position
+        val diary = bot.memory.diary
+        val minutes = diary.current().map { (it.elapsedMillis / 60_000).toInt() }.orElse(null)
+        val goals = bot.memory.goals
         return BotFleetRow(
             username = bot.username,
             combatLevel = bot.combatLevel,
             totalLevel = totalLevel(bot),
             personality = bot.personality.type.name,
-            activity = bot.memory.diary.openActivity(),
+            activity = diary.openActivity(),
             script = script?.let { scriptName(it) },
             zone = zone?.name,
             subZone = subZone?.name,
             position = DashboardPosition(position.x, position.y, position.z),
-            automation = bot.isAutomationActive)
+            automation = bot.isAutomationActive,
+            minutes = minutes,
+            aim = if (goals.hasAim()) {
+                FleetAim(Skill.getName(goals.aimSkill()), bot.skills.getSkill(goals.aimSkill()).staticLevel,
+                    goals.aimTarget())
+            } else null,
+            hourlyExperience = if (minutes != null && minutes > 0) {
+                (60 * diary.openRate(bot.skills.sumOf { it.experience.toLong() })).roundToLong()
+            } else null,
+            wealth = wealth.of(bot))
     }
 }
