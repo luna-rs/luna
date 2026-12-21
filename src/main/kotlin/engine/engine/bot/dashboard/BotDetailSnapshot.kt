@@ -1,6 +1,11 @@
 package engine.bot.dashboard
 
+import api.bot.zone.Zone
+import com.google.common.collect.ImmutableList
+import io.luna.game.model.item.economy.WorldEconomy
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.brain.BotPersonality
+import io.luna.game.persistence.PlayerData
 import java.time.Instant
 
 /**
@@ -51,6 +56,8 @@ import java.time.Instant
  * @property tick The world tick it was built on.
  * @property time When it was built.
  * @property bot The same row the bot has in the [BotFleetSnapshot].
+ * @property savedAt When the bot logged out, or `null` while it is online. What it wants and did lately is not known
+ * then, nor how it feels. The epoch stands for a save that does not say when.
  * @author cbartram
  */
 data class BotDetailSnapshot(val tick: Long,
@@ -62,7 +69,8 @@ data class BotDetailSnapshot(val tick: Long,
                              val wants: BotWantsSnapshot,
                              val goals: BotGoalsSnapshot,
                              val mind: BotMindSnapshot,
-                             val recent: BotRecentSnapshot) {
+                             val recent: BotRecentSnapshot,
+                             val savedAt: Instant? = null) {
 
     /**
      * Makes a copy without the lines of [BotMindSnapshot.memory], which tell again what the parts beside them tell. With
@@ -87,5 +95,44 @@ data class BotDetailSnapshot(val tick: Long,
             goals = BotGoalsSnapshot.of(bot),
             mind = BotMindSnapshot.of(bot),
             recent = BotRecentSnapshot.of(bot))
+
+        /**
+         * Copies what the save of a bot says, for one that is offline. Safe to call from any thread.
+         */
+        internal fun of(username: String, data: PlayerData, economy: WorldEconomy): BotDetailSnapshot {
+            val savedAt = data.logoutTime ?: Instant.EPOCH
+            val memory = savedMemory(data)
+            val skills = savedSkills(data)
+            val items = BotItemsSnapshot.of(data, economy)
+            val activity = memory.diary.current().orElse(null)
+            val scripts = data.scripts.orEmpty().filter { it.scriptClass != "null" }.map {
+                ScriptSnapshot(scriptName(it.scriptClass), ScriptStatus.PAUSED, null)
+            }
+            return BotDetailSnapshot(
+                tick = 0,
+                time = savedAt,
+                bot = BotFleetRow(
+                    username = username,
+                    combatLevel = skills.combatLevel,
+                    totalLevel = totalLevel(skills),
+                    personality = (data.personality ?: BotPersonality.DEFAULT).type.name,
+                    activity = activity?.activity,
+                    script = scripts.firstOrNull()?.name,
+                    zone = Zone.of(data.position)?.name,
+                    subZone = null,
+                    position = DashboardPosition(data.position.x, data.position.y, data.position.z),
+                    automation = false,
+                    wealth = items.wealth),
+                items = items,
+                stats = BotStatsSnapshot.of(data, skills),
+                doing = BotDoingSnapshot(activity?.let {
+                    ActivitySnapshot(it.activity, skillName(it.skill), it.elapsedMillis)
+                }, ImmutableList.copyOf(scripts), emptyList()),
+                wants = BotWantsSnapshot(emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+                goals = BotGoalsSnapshot.of(memory.goals, skills, skills.combatLevel),
+                mind = BotMindSnapshot.of(memory, emptyMap()),
+                recent = BotRecentSnapshot(emptyList(), emptyList(), emptyList()),
+                savedAt = savedAt)
+        }
     }
 }

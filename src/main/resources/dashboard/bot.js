@@ -1,7 +1,9 @@
 import {ChatPanel, DoingPanel, GoalsPanel, WantsPanel} from './behavior.js';
+import {momentOf} from './chart.js';
 import {keepPlace, label, setText, textList} from './dom.js';
 import {clock} from './format.js';
 import {loadIcons} from './icons.js';
+import {ask} from './insight.js';
 import {ItemsPanel} from './items.js';
 import {JournalPanel} from './journal.js';
 import {LogPanel} from './log.js';
@@ -94,12 +96,25 @@ class BotView {
    */
   #detail;
 
+  #username;
+
+  /**
+   * Whether the server is still to be asked for the save, which is done once it says that the bot is offline.
+   */
+  #needsSave = true;
+
+  /**
+   * Whether there is no save either.
+   */
+  #unknown = false;
+
   /**
    * @param username The bot's exact username.
    * @param elements A copy of the page's template.
    * @param signedOut Called when the session has ended.
    */
   constructor(username, elements, signedOut) {
+    this.#username = username;
     elements.getElementById('bot-username').textContent = username;
     this.#facts = textList(elements.getElementById('bot-facts'), fact => fact.name,
         {name: fact => fact.name, value: fact => fact.value});
@@ -175,9 +190,40 @@ class BotView {
    */
   #showOffline() {
     this.#tell('loggedOut');
-    this.#showOnline(false, this.#detail === undefined
-        ? 'No bot of this name is online. This page fills in when it logs in.'
-        : `The bot logged out. This is how it was at ${clock(this.#detail.time)}.`);
+    if (this.#detail === undefined) {
+      this.#showOnline(false, this.#unknown ? 'There is no bot of this name.' : 'This bot is not online.');
+      this.#showSaved();
+    } else if (this.#detail.savedAt === undefined) {
+      this.#showOnline(false, `The bot logged out. This is how it was at ${clock(this.#detail.time)}.`);
+    } else {
+      const since = this.#detail.savedAt === 0 ? '' : ` since ${momentOf(this.#detail.savedAt)}`;
+      this.#showOnline(false, `This bot is offline${since}. This is what its save says.`);
+    }
+  }
+
+  /**
+   * Shows what the save of the bot says, unless the bot logs in before that arrives.
+   */
+  async #showSaved() {
+    if (!this.#needsSave) {
+      return;
+    }
+    this.#needsSave = false;
+    const {answer, status} = await ask(`/api/bots/${encodeURIComponent(this.#username)}`);
+    if (this.#detail !== undefined) {
+      return;
+    }
+    this.#unknown = status === 404;
+    if (answer?.savedAt === undefined) {
+      // Unless there is no such bot, the next update asks again.
+      this.#needsSave = !this.#unknown;
+      return;
+    }
+    this.#detail = answer;
+    this.#showDetail();
+    this.#content.hidden = false;
+    this.#showOffline();
+    this.#showIcons(false);
   }
 
   #showOnline(online, message) {

@@ -52,7 +52,7 @@ final class DashboardServerTest {
      */
     private DashboardServer start(int port, AdminAccounts accounts) {
         var settings = settings("{\"enabled\": true, \"port\": " + port + ", \"token\": \"" + TOKEN + "\"}");
-        return DashboardServer.start(settings, accounts, dashboard.snapshots,
+        return DashboardServer.start(settings, accounts, dashboard.snapshots, dashboard.insights,
                 new ServerMonitor(mock(World.class), new TickTimes()), new Cache());
     }
 

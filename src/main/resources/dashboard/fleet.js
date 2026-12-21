@@ -8,6 +8,7 @@ import {Feed} from './feed.js';
 import {loadIcons} from './icons.js';
 import {BotMap} from './map.js';
 import {Overview} from './overview.js';
+import {BossReadiness} from './readiness.js';
 import {UpdateStatus} from './status.js';
 import {LiveStream} from './stream.js';
 import {BotTable} from './table.js';
@@ -94,6 +95,8 @@ export class FleetPage {
 
   #bosses = new BossBoard(document.getElementById('boss-list'), document.getElementById('no-bosses'));
 
+  #readiness = new BossReadiness(document.getElementById('boss-readiness'), document.getElementById('readiness-note'));
+
   #status = new UpdateStatus(document.getElementById('warning'), document.getElementById('last-update'));
 
   #stream;
@@ -132,6 +135,9 @@ export class FleetPage {
     }
     this.#view = view;
     page.dataset.view = view;
+    if (view === 'bosses') {
+      this.#readiness.load();
+    }
     for (const part of new Set(Object.values(VIEWS).flat())) {
       document.getElementById(part).hidden = !this.#shows(part);
     }

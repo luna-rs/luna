@@ -111,10 +111,10 @@ class BossKillBoardTest {
         // It killed two more since its save was written.
         board.record(bot("online"), "Giant Mole", 4)
 
-        val done = board.readSaves(world, game) { name ->
+        val done = BotIndex().readSaves(world, game, board) { name ->
             if (name == "broken") throw IllegalStateException("This save is broken.")
             saved[name]?.let { kills ->
-                PlayerData(name).also {
+                savedBot(name).also {
                     it.memory = JsonParser.parseString("""{"self": {"boss_kills": {"Giant Mole": $kills}}}""").asJsonObject
                 }
             }

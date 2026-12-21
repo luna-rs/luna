@@ -297,7 +297,7 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
         return BotFleetRow(
             username = bot.username,
             combatLevel = bot.combatLevel,
-            totalLevel = totalLevel(bot),
+            totalLevel = totalLevel(bot.skills),
             personality = bot.personality.type.name,
             activity = diary.openActivity(),
             script = script?.let { scriptName(it) },

@@ -5,10 +5,13 @@ import com.google.common.collect.ImmutableMap
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.item.Bank
 import io.luna.game.model.item.Equipment
-import io.luna.game.model.item.Inventory
+import io.luna.game.model.item.IndexedItem
 import io.luna.game.model.item.Item
+import io.luna.game.model.item.ItemContainer
+import io.luna.game.model.item.ItemContainer.StackPolicy
 import io.luna.game.model.item.economy.WorldEconomy
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.persistence.PlayerData
 
 /**
  * Everything one bot owned at one moment. Immutable, so any thread may read it.
@@ -45,8 +48,22 @@ data class BotItemsSnapshot(val inventory: InventorySnapshot,
             val inventory = InventorySnapshot.of(bot.inventory, economy)
             val equipment = EquipmentSnapshot.of(bot.equipment, economy)
             val bank = BankSnapshot.of(bot.bank, economy)
-            return BotItemsSnapshot(inventory, equipment, bank, inventory.value + equipment.value + bank.value)
+            return of(inventory, equipment, bank)
         }
+
+        /**
+         * Copies what a bot owned when it was saved and prices it by the economy as it is now. Safe to call from any
+         * thread.
+         */
+        internal fun of(data: PlayerData, economy: WorldEconomy): BotItemsSnapshot {
+            fun container(capacity: Int, items: List<IndexedItem>?) =
+                ItemContainer(capacity, StackPolicy.STANDARD, -1).also { it.load(items ?: emptyList()) }
+            return of(InventorySnapshot.of(container(28, data.inventory), economy),
+                EquipmentSnapshot.of(container(14, data.equipment), economy), BankSnapshot.of(data, economy))
+        }
+
+        private fun of(inventory: InventorySnapshot, equipment: EquipmentSnapshot, bank: BankSnapshot) =
+            BotItemsSnapshot(inventory, equipment, bank, inventory.value + equipment.value + bank.value)
     }
 }
 
@@ -85,7 +102,7 @@ data class ItemSnapshot(val slot: Int,
  */
 data class InventorySnapshot(val items: List<ItemSnapshot>, val value: Long) {
     companion object {
-        internal fun of(inventory: Inventory, economy: WorldEconomy): InventorySnapshot {
+        internal fun of(inventory: ItemContainer, economy: WorldEconomy): InventorySnapshot {
             val items = ImmutableList.copyOf((0 until inventory.capacity()).mapNotNull { slot ->
                 inventory[slot]?.let { ItemSnapshot.of(slot, it, economy) }
             })
@@ -118,7 +135,7 @@ data class EquipmentSnapshot(val items: Map<String, ItemSnapshot>, val value: Lo
             .put("AMMUNITION", Equipment.AMMUNITION)
             .build()
 
-        internal fun of(equipment: Equipment, economy: WorldEconomy): EquipmentSnapshot {
+        internal fun of(equipment: ItemContainer, economy: WorldEconomy): EquipmentSnapshot {
             val items = ImmutableMap.builder<String, ItemSnapshot>()
             for ((name, slot) in SLOTS) {
                 equipment[slot]?.let { items.put(name, ItemSnapshot.of(slot, it, economy)) }
@@ -145,17 +162,37 @@ data class BankSnapshot(val tabs: List<Int>, val entries: List<BankEntrySnapshot
             return BankSnapshot(tabs, entries, entries.sumOf { it.value })
         }
 
+        /**
+         * Copies the bank of a save, whose entries have no gaps between them.
+         */
+        internal fun of(data: PlayerData, economy: WorldEconomy): BankSnapshot {
+            val tabs = ImmutableList.copyOf((data.bankTabs ?: IntArray(0)).filter { it > 0 })
+            val ends = tabs.runningReduce(Int::plus)
+            fun tabOf(slot: Int) = ends.indexOfFirst { slot < it } + 1
+            val items = (data.bank ?: emptyList()).map { item(it.index, tabOf(it.index), it.toItem(), economy) }
+            val taken = items.mapTo(HashSet()) { it.slot }
+            val kept = (data.bankPlaceholders ?: emptyArray()).filter { it[0] !in taken }.map { (slot, id) ->
+                if (id == Bank.FILLER) BankEntrySnapshot(slot, tabOf(slot), BankEntryKind.FILLER)
+                else placeholder(slot, tabOf(slot), id)
+            }
+            return BankSnapshot(tabs, ImmutableList.copyOf((items + kept).sortedBy { it.slot }), items.sumOf { it.value })
+        }
+
+        private fun item(slot: Int, tab: Int, item: Item, economy: WorldEconomy) =
+            ItemSnapshot.of(slot, item, economy).let {
+                BankEntrySnapshot(slot, tab, BankEntryKind.ITEM, it.id, it.name, it.amount, it.price, it.value)
+            }
+
+        private fun placeholder(slot: Int, tab: Int, id: Int) =
+            BankEntrySnapshot(slot, tab, BankEntryKind.PLACEHOLDER, id, ItemDefinition.ALL.retrieve(id).name)
+
         private fun entry(bank: Bank, slot: Int, economy: WorldEconomy): BankEntrySnapshot? {
             val tab = bank.tabOf(slot)
             val item = bank[slot]
             return when {
-                item != null -> ItemSnapshot.of(slot, item, economy).let {
-                    BankEntrySnapshot(slot, tab, BankEntryKind.ITEM, it.id, it.name, it.amount, it.price, it.value)
-                }
+                item != null -> item(slot, tab, item, economy)
                 bank.isFiller(slot) -> BankEntrySnapshot(slot, tab, BankEntryKind.FILLER)
-                bank.isPlaceholder(slot) -> bank.placeholderId(slot).let { id ->
-                    BankEntrySnapshot(slot, tab, BankEntryKind.PLACEHOLDER, id, ItemDefinition.ALL.retrieve(id).name)
-                }
+                bank.isPlaceholder(slot) -> placeholder(slot, tab, bank.placeholderId(slot))
                 else -> null
             }
         }

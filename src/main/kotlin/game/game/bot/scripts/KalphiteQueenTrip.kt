@@ -22,11 +22,21 @@ internal object KalphiteQueenTrip {
     val supplies = mapOf(POTION to 4, ROPE to 2, ShantayPass.PASS to 1)
 
     /**
+     * The least level in Attack, Strength, Defence and Hitpoints.
+     */
+    fun combatFloor(group: Boolean): Int = if (group) 70 else 85
+
+    /**
+     * The least Prayer level.
+     */
+    fun prayerFloor(group: Boolean): Int = if (group) 60 else 70
+
+    /**
      * Uses unboosted levels so a temporary potion cannot qualify an underlevelled bot.
      */
     fun levelsReady(bot: Bot, group: Boolean = false): Boolean = bot.combatLevel >= (if (group) 90 else 110) &&
         minOf(bot.attack.staticLevel, bot.strength.staticLevel, bot.defence.staticLevel,
-            bot.hitpoints.staticLevel) >= (if (group) 70 else 85) && bot.prayer.staticLevel >= (if (group) 60 else 70)
+            bot.hitpoints.staticLevel) >= combatFloor(group) && bot.prayer.staticLevel >= prayerFloor(group)
 
     /**
      * Requires a strong melee weapon and substantial physical armour, independently of combat level.

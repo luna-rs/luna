@@ -8,11 +8,13 @@ import engine.bot.BotItemAcquisitionLog
 import engine.item.developerItem.DeveloperInspection
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.mob.Skill
+import io.luna.game.model.mob.SkillSet
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
 import io.luna.game.model.mob.bot.memory.BotDiaryMemory
 import io.luna.game.model.mob.bot.memory.BotGoalsMemory
 import io.luna.game.model.mob.bot.memory.BotKnowHowMemory
+import io.luna.game.model.mob.bot.memory.BotMemory
 import io.luna.game.model.mob.bot.memory.BotOutlookMemory
 import io.luna.game.model.mob.bot.memory.BotPeopleMemory
 import io.luna.game.model.mob.bot.memory.BotPlacesMemory
@@ -216,19 +218,23 @@ data class BotGoalsSnapshot(val ambition: AmbitionSnapshot?, val aim: AimSnapsho
         /**
          * Copies the goals of [bot]. Game thread only.
          */
-        fun of(bot: Bot): BotGoalsSnapshot {
-            val goals = bot.memory.goals
+        fun of(bot: Bot): BotGoalsSnapshot = of(bot.memory.goals, bot.skills, bot.combatLevel)
+
+        /**
+         * Copies the goals of a bot with these skills.
+         */
+        internal fun of(goals: BotGoalsMemory, skills: SkillSet, combatLevel: Int): BotGoalsSnapshot {
             return BotGoalsSnapshot(
                 ambition = goals.ambitionKind()?.let { kind ->
                     AmbitionSnapshot(kind.name, skillName(goals.ambitionSkill()), when (kind) {
-                        BotGoalsMemory.Kind.SKILL -> bot.skills.getSkill(goals.ambitionSkill()).staticLevel
-                        BotGoalsMemory.Kind.COMBAT -> bot.combatLevel
-                        BotGoalsMemory.Kind.TOTAL -> totalLevel(bot)
+                        BotGoalsMemory.Kind.SKILL -> skills.getSkill(goals.ambitionSkill()).staticLevel
+                        BotGoalsMemory.Kind.COMBAT -> combatLevel
+                        BotGoalsMemory.Kind.TOTAL -> totalLevel(skills)
                         BotGoalsMemory.Kind.BUILD -> null
                     }, goals.ambitionTarget().takeIf { it > 0 })
                 },
                 aim = if (goals.hasAim()) {
-                    AimSnapshot(Skill.getName(goals.aimSkill()), bot.skills.getSkill(goals.aimSkill()).staticLevel,
+                    AimSnapshot(Skill.getName(goals.aimSkill()), skills.getSkill(goals.aimSkill()).staticLevel,
                         goals.aimTarget(), goals.aimReason(), goals.progress())
                 } else null)
         }
@@ -265,7 +271,7 @@ data class AimSnapshot(val skill: String, val level: Int, val target: Int, val r
  * @property memory The lines that the developer item shows under "View memory", without the last one. That one is the
  * mood, which is in [emotions]. `null` in the live stream, see [BotDetailSnapshot.forStream].
  * @property emotions How likely the bot is to feel each emotion, by its name. 0.0 or less is never and 1.0 or more
- * always.
+ * always. Empty for a bot that is offline.
  * @property diary The finished sessions, oldest first. The one the bot is in is the [BotDoingSnapshot.activity].
  * @property outlook How things have been going lately.
  * @property people Who the bot knows, starting with the one it feels most about.
@@ -321,15 +327,23 @@ data class BotMindSnapshot(val memory: List<String>?,
          * Copies the mind of [bot]. Game thread only.
          */
         fun of(bot: Bot): BotMindSnapshot {
-            val memory = bot.memory
             val emotions = ImmutableMap.builder<String, Double>()
             EmotionType.entries.forEach { emotions.put(it.name, bot.emotions.score(it)) }
+            return of(bot.memory, emotions.build())
+        }
+
+        /**
+         * Copies a memory.
+         *
+         * @param emotions The scores of the emotions, which are not a part of it. Empty for a bot that is offline.
+         */
+        internal fun of(memory: BotMemory, emotions: Map<String, Double>): BotMindSnapshot {
             val people = memory.people.known()
             val monsters = memory.knowHow.monsters()
             val places = memory.places.known()
             return BotMindSnapshot(
                 memory = ImmutableList.copyOf(memory.describe()),
-                emotions = emotions.build(),
+                emotions = emotions,
                 diary = ImmutableList.copyOf(memory.diary.sessions().takeLast(MOST_SESSIONS).map {
                     DiarySessionSnapshot.of(it)
                 }),
@@ -624,14 +638,23 @@ data class AcquisitionSnapshot(val time: Instant, val id: Int, val name: String,
  * `MinigameCoordinator`.
  */
 internal fun scriptName(script: BotScript): String =
-    script.javaClass.simpleName.ifEmpty { script.javaClass.name.substringAfterLast('.').substringBefore('$') }
+    scriptName(script.javaClass.name)
+
+/**
+ * The same for the full name of a script's class.
+ */
+internal fun scriptName(className: String): String {
+    val name = className.substringAfterLast('.')
+    // The compiler numbers anonymous classes.
+    return name.substringAfterLast('$').takeUnless { it.isEmpty() || it[0].isDigit() } ?: name.substringBefore('$')
+}
 
 /**
  * The levels in all skills together, without boosts or drains.
  */
-internal fun totalLevel(bot: Bot): Int = bot.skills.sumOf { it.staticLevel }
+internal fun totalLevel(skills: SkillSet): Int = skills.sumOf { it.staticLevel }
 
-private fun skillName(skill: Int): String? = Skill.NAMES.getOrNull(skill)
+internal fun skillName(skill: Int): String? = Skill.NAMES.getOrNull(skill)
 
 private fun itemName(id: Int): String = ItemDefinition.ALL.retrieve(id).name
 
@@ -644,4 +667,4 @@ private fun savedItemName(id: Int): String =
 /**
  * Rounds to three decimals, as the lines of `BotMemory.describe()` do.
  */
-private fun rounded(value: Double): Double = Math.round(value * 1_000.0) / 1_000.0
+internal fun rounded(value: Double): Double = Math.round(value * 1_000.0) / 1_000.0

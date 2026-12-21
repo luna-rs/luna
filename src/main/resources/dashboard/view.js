@@ -93,13 +93,20 @@ export class MapView {
   }
 
   /**
+   * The pixels along the side of a tile, or 0 before the map was drawn.
+   */
+  get zoomed() {
+    return this.#place?.zoom ?? 0;
+  }
+
+  /**
    * Shows a part of the world.
    *
    * @param scene What to show. Its `bounds` are the tiles from `minX, minY` to `maxX, maxY` that the map stays on. Its
    *     `images` are drawn over each other, and each has an `image` that has loaded, its `bounds` and its `opacity`. Its
    *     `markers` each have the `x` and `y` of their tile and a function `draw(context, x, y, radius)`. A function
    *     `under(context, pointOf)`, if there is one, draws below the markers, and `pointOf(x, y)` tells it where the
-   *     middle of a tile is on the canvas.
+   *     middle of a tile is on the canvas. With `plain` there is no grid.
    * @param place Where to go, as {@link place} gave it, or undefined to see everything.
    */
   go(scene, place) {
@@ -198,7 +205,7 @@ export class MapView {
   }
 
   #draw() {
-    const {bounds, images, markers, under} = this.#scene;
+    const {bounds, images, markers, under, plain} = this.#scene;
     if (!bounds || this.#width === 0 || this.#height === 0) {
       return;
     }
@@ -207,7 +214,9 @@ export class MapView {
     const context = this.#context;
     context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     context.clearRect(0, 0, this.#width, this.#height);
-    this.#drawGrid();
+    if (!plain) {
+      this.#drawGrid();
+    }
     const {zoom} = this.#place;
     for (const {image, bounds: {minX, minY, maxX, maxY}, opacity} of images) {
       const {x, y} = this.#pointOf(minX, maxY + 1);

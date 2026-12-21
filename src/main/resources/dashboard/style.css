@@ -695,7 +695,8 @@ header nav a[aria-current] {
   font-weight: 650;
 }
 
-#boss-list {
+#boss-list,
+#boss-readiness {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
   align-items: start;
@@ -705,12 +706,15 @@ header nav a[aria-current] {
   list-style: none;
 }
 
+.ranking .rank,
 #boss-list .rank {
   width: 1rem;
   color: var(--soft-ink);
 }
 
-#boss-list .kills {
+#boss-list .kills,
+.ranking .kills,
+#social-rankings .kills {
   font-weight: 650;
 }
 
@@ -756,7 +760,7 @@ header nav a[aria-current] {
   background: var(--surface);
 }
 
-thead button {
+#bots thead button {
   width: 100%;
   padding: 0.65rem 0.75rem;
   border: 0;
@@ -768,12 +772,12 @@ thead button {
   white-space: nowrap;
 }
 
-thead button:hover,
-thead [aria-sort$='ending'] button {
+#bots thead button:hover,
+#bots thead [aria-sort$='ending'] button {
   color: var(--ink);
 }
 
-thead [aria-sort$='ending'] button {
+#bots thead [aria-sort$='ending'] button {
   font-weight: 600;
 }
 
@@ -815,7 +819,7 @@ thead [aria-sort='descending'] button::after {
 }
 
 tbody :is(.combat, .total, .time, .experience, .wealth),
-thead :is(.combat, .total, .time, .experience, .wealth) button {
+#bots thead :is(.combat, .total, .time, .experience, .wealth) button {
   text-align: right;
 }
 
@@ -823,22 +827,22 @@ tbody td {
   font-variant-numeric: tabular-nums;
 }
 
-tbody .badge {
+#bots tbody .badge {
   float: right;
 }
 
-tbody a {
+#bots tbody a {
   float: right;
   padding: 0 0.3rem;
   color: var(--soft-ink);
   text-decoration: none;
 }
 
-tbody a::after {
+#bots tbody a::after {
   content: '\203A';
 }
 
-tbody tr:hover a {
+#bots tbody tr:hover a {
   color: var(--link);
 }
 
@@ -963,6 +967,7 @@ td .swatch,
 }
 
 .map-tip,
+.hint-tip,
 #slot-tip {
   padding: 0.45rem 0.7rem;
   border: 1px solid #3a4152;
@@ -1544,6 +1549,7 @@ progress::-moz-progress-bar {
   background: repeating-linear-gradient(45deg, var(--well) 0 7px, var(--slot) 7px 9px);
 }
 
+.hint-tip,
 #slot-tip {
   position: fixed;
   z-index: 2;
@@ -1553,6 +1559,7 @@ progress::-moz-progress-bar {
   white-space: pre-line;
 }
 
+.hint-tip::first-line,
 #slot-tip::first-line {
   color: var(--ink);
   font-weight: 600;
@@ -1994,4 +2001,566 @@ a.chip .name {
   width: fit-content;
   color: var(--soft-ink);
   cursor: pointer;
+}
+
+/* The pages about more than the bots that are online now. */
+.insight {
+  overflow-y: auto;
+  padding: 0 1.25rem 1.25rem;
+}
+
+.insight > .toolbar {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  margin: 0 -1.25rem;
+  padding: 1rem 1.25rem;
+  background: var(--page);
+}
+
+.insight > .toolbar h2 {
+  font-size: 1.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.insight-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.insight-columns.lead-left {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.insight-columns .whole {
+  grid-column: 1 / -1;
+}
+
+.panel h3 + .soft {
+  margin: -0.35rem 0 0.6rem;
+}
+
+.panel > .choices {
+  width: fit-content;
+  margin-bottom: 0.6rem;
+}
+
+#readiness-title {
+  margin-top: 1.5rem !important;
+}
+
+#boss-readiness {
+  grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr));
+}
+
+#boss-readiness p {
+  margin-top: 0.5rem;
+}
+
+.floors li {
+  grid-template-columns: 11rem minmax(0, 1fr) 3rem;
+}
+
+button.plain {
+  padding: 0;
+  border: 0;
+  border-radius: 0.2rem;
+  background: none;
+  color: var(--link);
+  text-align: left;
+  text-decoration: underline;
+}
+
+button.plain[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.grid-frame {
+  overflow: auto;
+  max-height: 32rem;
+  scrollbar-width: thin;
+}
+
+.grid {
+  width: 100%;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.grid :is(th, td) {
+  padding: 0.32rem 0.6rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.grid thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--surface);
+  color: var(--soft-ink);
+  font-size: 0.75rem;
+}
+
+.grid .number {
+  text-align: right;
+}
+
+.grid .wide {
+  width: 45%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.item-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.item-name .icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.spark {
+  display: block;
+  width: 7rem;
+  height: 1.4rem;
+}
+
+.spark svg {
+  width: 100%;
+  height: 100%;
+}
+
+.spark path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.heatmap {
+  width: 100%;
+  border-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+}
+
+.heatmap th {
+  color: var(--soft-ink);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.heatmap th:first-child {
+  width: 9.5rem;
+  text-align: left;
+}
+
+.heatmap button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0 0.4rem;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.heatmap button:hover {
+  background: var(--raised);
+}
+
+.heatmap .chosen button {
+  background: var(--chosen);
+  font-weight: 650;
+}
+
+/* The more bots, the lighter, so that the ink stays readable on every step. */
+.heatmap td {
+  height: 1.75rem;
+  border-radius: 0.2rem;
+  background: color-mix(in srgb, var(--accent) var(--share), var(--well));
+  text-align: center;
+}
+
+.ranking {
+  margin-top: 0.6rem;
+}
+
+#leader-board {
+  width: 100%;
+}
+
+.bars {
+  display: flex;
+  gap: 2px;
+  height: 13rem;
+  padding: 0;
+  list-style: none;
+}
+
+.bars li {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.bars li:hover .bar {
+  filter: brightness(1.2);
+}
+
+.bars .room {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 0;
+  border-bottom: 1px solid #3a4152;
+}
+
+.bars .bar {
+  flex-shrink: 1;
+  width: 100%;
+  max-width: 3rem;
+  border-radius: 4px 4px 0 0;
+  background: var(--accent);
+}
+
+.bars .count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.bars .name {
+  overflow: hidden;
+  color: var(--soft-ink);
+  font-size: 0.6875rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.rows.tall {
+  overflow-y: auto;
+  max-height: 32rem;
+  scrollbar-width: thin;
+}
+
+.rows.tall .time {
+  width: 4rem;
+}
+
+/* The charts of a day or a week. */
+.chart-key,
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  padding: 0;
+  color: var(--soft-ink);
+  font-size: 0.75rem;
+  list-style: none;
+}
+
+.chart-key {
+  margin-bottom: 0.5rem;
+}
+
+.mark {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0;
+  margin-right: 0.4rem;
+  border-top: 2px solid var(--mark);
+  vertical-align: middle;
+}
+
+.mark.dashed {
+  border-top-style: dashed;
+}
+
+.mark.area {
+  width: 0.65rem;
+  height: 0.65rem;
+  border: 0;
+  border-radius: 0.15rem;
+  background: var(--mark);
+}
+
+.chart {
+  display: grid;
+  position: relative;
+  grid-template: 14rem 1.4rem / 3rem minmax(0, 1fr);
+}
+
+.chart-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin: -0.5rem 0.5rem -0.5rem 0;
+  color: var(--soft-ink);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1rem;
+  text-align: right;
+}
+
+.chart-plot {
+  position: relative;
+  touch-action: pan-y;
+}
+
+.chart-plot svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+
+.chart-plot path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-plot .rule {
+  stroke: var(--line);
+}
+
+.chart-plot .line {
+  stroke: var(--mark);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chart-plot .line.dashed {
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+/* The line around a layer has the color of the panel, which keeps neighbors apart. */
+.chart-plot .layer {
+  fill: var(--mark);
+  stroke: var(--surface);
+  stroke-width: 1;
+}
+
+.chart-plot .cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--ink);
+}
+
+.chart-starts span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1.5px dashed var(--warning);
+}
+
+.chart-times {
+  position: relative;
+  overflow: hidden;
+  grid-column: 2;
+  color: var(--soft-ink);
+  font-size: 0.6875rem;
+}
+
+.chart-times span {
+  position: absolute;
+  top: 0.3rem;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.chart-tip {
+  position: absolute;
+  z-index: 2;
+  top: 0.4rem;
+  left: calc(3rem + (100% - 3rem) * var(--at) + 0.7rem);
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #3a4152;
+  border-radius: 0.5rem;
+  background: var(--raised);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 45%);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.chart-tip.before {
+  right: calc((100% - 3rem) * (1 - var(--at)) + 0.7rem);
+  left: auto;
+}
+
+.chart-tip strong {
+  float: right;
+  padding-left: 1rem;
+}
+
+.chart-tip .more {
+  padding-left: 1.05rem;
+  font-size: 0.75rem;
+}
+
+.chart-none {
+  position: absolute;
+  top: 40%;
+  width: 100%;
+  text-align: center;
+}
+
+.chart-table {
+  margin-top: 0.5rem;
+}
+
+.chart-table summary {
+  width: fit-content;
+  color: var(--soft-ink);
+  cursor: pointer;
+}
+
+/* The graph of who knows whom fills the window, and the lists beside it scroll. */
+#social {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.social-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 23rem;
+  gap: 1rem;
+  min-height: 0;
+}
+
+.social-parts aside {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+#social-rankings,
+.social-parts aside > .panel {
+  display: grid;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+.social-parts aside > .panel {
+  gap: 0;
+}
+
+.warning-text {
+  margin-top: 0.75rem;
+  color: var(--warning);
+}
+
+.legend {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  padding: 0.3rem 0.8rem;
+  border-radius: 0.5rem;
+  background: var(--surface);
+  pointer-events: none;
+}
+
+.legend .stroke {
+  display: inline-block;
+  width: 1rem;
+  margin-right: 0.4rem;
+  border-top: 3px solid #338ced;
+  vertical-align: middle;
+}
+
+.legend .stroke.bad {
+  border-color: #e2574c;
+}
+
+.legend .node {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.4rem;
+  border: 1.5px solid var(--soft-ink);
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.legend .online {
+  background: var(--ink);
+}
+
+.legend .person {
+  border-radius: 0;
+}
+
+#social-point {
+  white-space: nowrap;
+}
+
+.rows .feeling {
+  margin-left: auto;
+}
+
+.feeling.bad {
+  color: #ef8d85;
+}
+
+.feeling.good {
+  color: var(--link);
+}
+
+@media (max-width: 78rem) {
+  .insight-columns,
+  .insight-columns.lead-left {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 68rem) {
+  header {
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+
+  header nav {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 60rem) {
+  .insight,
+  #social {
+    display: block;
+    overflow: visible;
+  }
+
+  .insight[hidden] {
+    display: none;
+  }
+
+  .insight > .toolbar {
+    position: static;
+  }
+
+  .social-parts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .social-parts .map-frame {
+    height: 60dvh;
+  }
 }

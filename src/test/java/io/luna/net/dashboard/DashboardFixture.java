@@ -1,16 +1,22 @@
 package io.luna.net.dashboard;
 
 import com.google.common.base.Ticker;
+import com.google.common.util.concurrent.MoreExecutors;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import engine.bot.dashboard.BotDashboardSnapshots;
 import engine.bot.dashboard.BotDetailFixture;
+import engine.bot.dashboard.BotIndex;
+import engine.bot.dashboard.BotInsights;
+import engine.bot.dashboard.BotNews;
 import io.luna.game.GameService;
 import io.luna.game.GameSettings.PasswordStrength;
 import io.luna.game.model.World;
 import io.luna.game.model.mob.MobList;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.PlayerRights;
+import io.luna.game.model.mob.bot.BotRepository;
+import io.luna.game.persistence.PersistenceService;
 import io.luna.game.persistence.PlayerData;
 import io.luna.game.task.Task;
 import io.luna.game.task.TaskManager;
@@ -30,6 +36,7 @@ import org.mindrot.jbcrypt.BCrypt;
 
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -214,6 +221,11 @@ final class DashboardFixture {
     final BotDashboardSnapshots snapshots;
 
     /**
+     * Works on the thread that asks. It does not follow the bots, so nothing is written.
+     */
+    final BotInsights insights;
+
+    /**
      * What the game thread answers every request with, or {@code null} while it works.
      */
     Exception gameFailure;
@@ -260,6 +272,12 @@ final class DashboardFixture {
             botBuilds.merge(username, 1, Integer::sum);
             return Optional.ofNullable(online.get(username));
         });
+        BotRepository bots = mock(BotRepository.class);
+        when(bots.getSavedNames()).thenReturn(botNames);
+        when(world.getBots()).thenReturn(bots);
+        PersistenceService persistence = mock(PersistenceService.class);
+        when(persistence.loadSavedPlayer(any(String.class))).thenAnswer(call -> saves.get((String) call.getArgument(0)));
+        when(world.getPersistenceService()).thenReturn(persistence);
         doAnswer(call -> {
             tasks.schedule(call.getArgument(0));
             return null;
@@ -281,7 +299,10 @@ final class DashboardFixture {
             return result;
         });
         snapshots = new BotDashboardSnapshots(world, game, () -> QUIET_SERVER, true, clock);
-        new BotRoutes(snapshots, auth).addTo(router);
+        insights = new BotInsights(world, game, () -> QUIET_SERVER, Path.of("build", "no-history"), clock, new BotIndex(),
+                new BotNews(clock), MoreExecutors.newDirectExecutorService());
+        new BotRoutes(snapshots, insights, auth).addTo(router);
+        new InsightRoutes(insights).addTo(router);
         snapshots.start();
     }
 

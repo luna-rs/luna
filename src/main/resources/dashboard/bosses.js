@@ -21,7 +21,7 @@ export class BossBoard {
 
   /**
    * @param bosses The bosses of the fleet, in the order to show them in.
-   * @param online Every online bot by username. Only they have a page.
+   * @param online Every online bot by username.
    */
   show(bosses, online) {
     this.#none.hidden = bosses.length > 0;
@@ -56,15 +56,13 @@ class Boss {
 }
 
 /**
- * One of the best killers. The name is a link while the bot is online, because there is no page about it otherwise.
+ * One of the best killers.
  */
 class Killer {
 
   #rank = create('span', {className: 'rank'});
 
-  #name = create('span', {className: 'name'});
-
-  #link = create('a');
+  #name = create('a', {className: 'name'});
 
   #offline = create('span', {className: 'badge'}, 'Offline');
 
@@ -74,18 +72,8 @@ class Killer {
 
   update({bot, kills, rank, online}) {
     setText(this.#rank, String(rank));
-    if (online) {
-      setText(this.#link, bot);
-      this.#link.href = addressOf(bot);
-      if (this.#link.parentElement !== this.#name) {
-        this.#name.replaceChildren(this.#link);
-      }
-    } else {
-      setText(this.#name, bot);
-      if (this.#link.parentElement === this.#name) {
-        this.#name.replaceChildren(bot);
-      }
-    }
+    setText(this.#name, bot);
+    this.#name.href = addressOf(bot);
     this.#offline.hidden = online;
     setText(this.#kills, number(kills));
   }

@@ -1,3 +1,4 @@
+import {writeAddress} from './address.js';
 import {LiveList, create, label, lineList, setText, textList} from './dom.js';
 import {ago, clock, duration, number} from './format.js';
 import {ItemIcon, SkillIcon} from './icons.js';
@@ -122,7 +123,10 @@ export class JournalPanel {
 
   #people;
 
+  #graph;
+
   constructor(elements) {
+    this.#graph = elements.getElementById('people-graph');
     this.#people = new People(elements);
     this.#parts = [new Diary(elements), new Mood(elements), this.#people, new Bosses(elements), new Monsters(elements),
       new Places(elements), new Trophies(elements)];
@@ -139,6 +143,7 @@ export class JournalPanel {
     this.#nothing.hidden = !remembersNothing(mind);
     setText(this.#hours, mind.hours === undefined ? '' : hoursOf(mind.hours));
     this.#username = detail.bot.username;
+    this.#graph.href = writeAddress('social', {who: this.#username});
     this.#loadText();
   }
 

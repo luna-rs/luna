@@ -445,10 +445,25 @@ final class BotRoutesTest {
         for (String path : List.of("/api/bots/worker", "/api/bots/nobody", "/api/bots/%7Busername%7D")) {
             Answer answer = ask(path);
             assertEquals(404, answer.status(), path);
-            assertEquals("No bot of that name is online.", answer.json().get("error").getAsString());
+            assertEquals("There is no bot of that name.", answer.json().get("error").getAsString());
         }
         assertEquals(404, ask("/api/bots/").status());
         assertEquals(404, ask("/api/bots/worker/items").status());
+    }
+
+    @Test
+    void routesOfTheOtherPagesNeedASignInAndAnswer() {
+        Map<String, String> parts = Map.of("/api/population", "bots", "/api/social", "ties",
+                "/api/boss-readiness", "trips", "/api/history?hours=168", "steps", "/api/bot-health", "scripts",
+                "/api/economy?hours=24", "spread");
+        parts.forEach((path, part) -> {
+            assertEquals(401, dashboard.connect().get(path).status(), path);
+            Answer answer = ask(path);
+            assertEquals(200, answer.status(), path);
+            assertTrue(answer.json().has(part), path);
+        });
+        assertEquals(336, ask("/api/history?hours=168").json().get("places").getAsInt());
+        assertEquals(288, ask("/api/history?hours=nonsense").json().get("places").getAsInt());
     }
 
     @Test

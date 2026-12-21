@@ -56,6 +56,8 @@ class BotNews(private val clock: Clock = Clock.systemUTC()) {
 
     private val entries = EnumMap<BotNewsKind, EvictingQueue<BotNewsEntry>>(BotNewsKind::class.java)
 
+    private val counts = EnumMap<BotNewsKind, Int>(BotNewsKind::class.java)
+
     /**
      * Records that a skill reached a higher level. A bot that is not in the world yet is still being made, so its
      * levels are no news.
@@ -116,8 +118,14 @@ class BotNews(private val clock: Clock = Clock.systemUTC()) {
         return ImmutableList.copyOf((newest + ofEachKind).distinctBy { it.number }.sortedBy { it.number })
     }
 
+    /**
+     * Counts every entry of one kind since the start, also those that are no longer kept.
+     */
+    fun count(kind: BotNewsKind): Int = counts[kind] ?: 0
+
     private fun add(player: Player, kind: BotNewsKind, details: BotNewsEntry.() -> BotNewsEntry) {
         if (!player.isRealBot()) return
+        counts.merge(kind, 1, Int::plus)
         entries.getOrPut(kind) { EvictingQueue.create(CAPACITY) } +=
             BotNewsEntry(next++, clock.instant(), kind, player.username).details()
     }

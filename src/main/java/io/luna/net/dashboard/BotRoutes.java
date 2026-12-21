@@ -6,6 +6,7 @@ import com.google.common.cache.LoadingCache;
 import engine.bot.dashboard.BotDashboardSnapshots;
 import engine.bot.dashboard.BotDetailSnapshot;
 import engine.bot.dashboard.BotFleetSnapshot;
+import engine.bot.dashboard.BotInsights;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import org.apache.logging.log4j.LogManager;
@@ -25,7 +26,8 @@ import java.util.function.Consumer;
  * Shows what the bots are doing, once or live.
  * <ul>
  *   <li>{@code GET /api/bots} answers with the current {@link BotFleetSnapshot}.</li>
- *   <li>{@code GET /api/bots/{username}} answers with the {@link BotDetailSnapshot} of one bot.</li>
+ *   <li>{@code GET /api/bots/{username}} answers with the {@link BotDetailSnapshot} of one bot. That of a bot
+ *   which is offline comes from its save.</li>
  *   <li>{@code GET /api/stream} stays open and sends a {@code fleet} event with each new fleet snapshot. With
  *   {@code ?watch=<username>} it also sends a {@code bot} event with each new snapshot of that bot, or an
  *   {@code offline} event in its place while the bot is not online.</li>
@@ -118,6 +120,8 @@ final class BotRoutes {
 
     private final BotDashboardSnapshots snapshots;
 
+    private final BotInsights insights;
+
     private final DashboardAuth auth;
 
     private final AtomicInteger streams = new AtomicInteger();
@@ -136,11 +140,13 @@ final class BotRoutes {
             .maximumSize(MAXIMUM_STREAMS).build(CacheLoader.from(bot -> DashboardJson.encode(bot.forStream())));
 
     /**
-     * @param snapshots Where the bots' state comes from.
+     * @param snapshots Where the state of the bots that are online comes from.
+     * @param insights Where that of the others comes from.
      * @param auth Tells when the session of an open stream has ended.
      */
-    BotRoutes(BotDashboardSnapshots snapshots, DashboardAuth auth) {
+    BotRoutes(BotDashboardSnapshots snapshots, BotInsights insights, DashboardAuth auth) {
         this.snapshots = snapshots;
+        this.insights = insights;
         this.auth = auth;
     }
 
@@ -158,11 +164,14 @@ final class BotRoutes {
     }
 
     private void bot(DashboardExchange exchange) {
-        answer(exchange, snapshots.detail(exchange.pathParameter("username")), bot -> {
+        String username = exchange.pathParameter("username");
+        var found = snapshots.detail(username).thenCompose(online ->
+                online.isPresent() ? CompletableFuture.completedFuture(online) : insights.saved(username));
+        answer(exchange, found, bot -> {
             if (bot.isPresent()) {
                 exchange.json(HttpResponseStatus.OK, json.getUnchecked(bot.get()));
             } else {
-                exchange.error(HttpResponseStatus.NOT_FOUND, "No bot of that name is online.");
+                exchange.error(HttpResponseStatus.NOT_FOUND, "There is no bot of that name.");
             }
         });
     }
@@ -173,7 +182,7 @@ final class BotRoutes {
      * @param snapshot The snapshot, whose future belongs to this request alone.
      * @param show Answers with the snapshot.
      */
-    private static <T> void answer(DashboardExchange exchange, CompletableFuture<T> snapshot, Consumer<T> show) {
+    static <T> void answer(DashboardExchange exchange, CompletableFuture<T> snapshot, Consumer<T> show) {
         snapshot.orTimeout(GAME_TIMEOUT_SECONDS, TimeUnit.SECONDS).whenCompleteAsync((built, failure) -> {
             if (failure == null) {
                 show.accept(built);

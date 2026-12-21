@@ -137,6 +137,74 @@ boss that was killed most often comes first. The filters do not apply here.
 * Kills from before the server counted them are unknown, except that a bot which remembers its first kill of a boss has
   at least that one.
 
+**Who is ready** says for each boss that bots go to, alone or in a group, how many of them have each level it takes. Point
+at a level to see how many bots lack nothing but that one. The closest bots are those that need the fewest levels more in
+all. Only levels count here. A bot also needs gear, food and other supplies before it goes. The numbers are the rules of
+`BossReadiness`, and are asked for when the page is opened.
+
+## The pages about the whole world
+
+These pages also know the bots that are offline. Their saves are read once after a start, and a bot is updated when it logs
+out. Each page asks for its numbers when it is opened and again every now and then, so nothing of this is in the live
+stream. What somebody chooses on a page is in its address.
+
+### Population
+
+`#/population` shows how many bots are in each band of levels, for each skill. A lighter cell holds more bots, by the
+square root of their share, so that the few with high levels stay visible. Choose a skill to rank bots by it. Beside it are
+the leaders, below it the combat levels, and a table that compares the personalities. All of it follows the choice of a
+personality and of online or offline bots.
+
+The wealth of a bot that is offline is from when it logged out, or from the start of the server.
+
+### Social
+
+`#/social` draws who knows whom. Everybody that a bot feels something about is a circle, and the more bots feel something
+about them, the larger it is. A red line is a grudge and a blue one a liking, wider and stronger with the feeling. Filled
+circles are online. A square is somebody who is no bot, such as a real player.
+
+* Point at somebody to see only their ties, and click to keep them. The list on the right then says what they feel and
+  what others feel about them. `Show in the social graph` in the journal of a bot leads here as well.
+* Drag, zoom and use the keyboard as on the [map](#the-map). Zoom in to see all names.
+* Without somebody chosen, the right side ranks who is best known, resented and liked, and the pairs who feel the same
+  about each other.
+* The strengths fade with the time a bot is online, as in its memory. A bot that knows nobody is only counted.
+
+### History
+
+`#/history` shows the last 24 hours or 7 days: bots online against the wanted number, what they did, the experience all of
+them gained in an hour, and deaths and kills. A dashed vertical line is a start of the server, which every deploy causes.
+Point at a chart or use the arrow keys for the values of one time, or open the table below it.
+
+The server writes one line a minute, also while nobody looks, to `data/dashboard/history`. It keeps 7 days, which take
+about 5 MB, and goes on after a restart. A gap means that it was not running. Experience of a bot between its last minute
+and its logout is not counted.
+
+### Health
+
+`#/health` shows what goes wrong:
+
+* **Standing still** are bots that have not moved, gained experience, or gained or lost an item for 5 minutes. Those that
+  trade or socialize wait for others and have a list of their own.
+* **Scripts in a loop** were started 10 times or more by one bot within 10 minutes. A script that carries on after an
+  interruption was not started again.
+* **Failed trips** are those that a bot gave up after its last attempt, by region of the destination. The link leads to the
+  map.
+* **Trouble by script** counts the lines of the decision logs that the [bot page](#the-decision-log) marks as trouble, by
+  the script that ran, also for each hour that bots ran it.
+
+The counts are for the last 24 hours and begin again with a restart. The server reads the logs every 6 seconds. A bot that
+writes more than 100 lines in that time loses some, and the page says how many.
+
+### Economy
+
+`#/economy` shows the last 24 hours or 7 days: which prices rose and fell the most, what is traded the most, the last
+trades, how many coins there are, and how wealth is spread over the bots.
+
+Prices are written once an hour and trades as they happen, to the same folder as the history. Items that cost less than
+20 coins are left out of the movers, because one coin more is a leap for them. Only trades with a bot are recorded, and a
+real player in one of them is not named.
+
 ## The bot page
 
 `#/bot/<username>` shows one bot and follows it live: what it is doing, its goals, what it is trying to get, its items,
@@ -162,6 +230,8 @@ is doing, why and where comes before what it owns and wants.
 * Placeholders in the bank are faded with a dashed border, and fillers are hatched. The bank is listed as its first tab shows it in
   the game: what is in no tab, then each tab.
 * When the bot logs out, the page says so and keeps showing how it was. It goes on by itself when the bot is back.
+* The page of a bot that is offline shows what its save says: its items, skills, goals and memory. What it wants, how it
+  feels, its decisions and its messages are not in there.
 
 The name in the address has to be exact, as the home page links it.
 
@@ -246,7 +316,13 @@ Answers are JSON with camelCase names. An error is `{"error": "<what went wrong>
 | `POST /api/logout` | No | `{"ok": true}` |
 | `GET /api/me` | Yes | `signedInWith` (`account`, `token` or `bearer`), the account's `username`, and for a session `expires` in epoch milliseconds |
 | `GET /api/bots` | Yes | Every online bot, see below. 503 when the game does not answer within two seconds |
-| `GET /api/bots/{username}` | Yes | Everything about one bot, see below. 404 when no bot of exactly that name is online, 503 as above |
+| `GET /api/bots/{username}` | Yes | Everything about one bot, see below. 404 when there is no bot of exactly that name, 503 as above |
+| `GET /api/population` | Yes | Every bot with its levels, wealth and personality, offline ones included |
+| `GET /api/social` | Yes | The `people` that bots feel something about, and the `ties` between them by their places in that list |
+| `GET /api/boss-readiness` | Yes | How many bots have the levels for each boss |
+| `GET /api/history` | Yes | The last 24 hours in steps of 5 minutes, or with `?hours=168` the last 7 days in steps of 30 |
+| `GET /api/bot-health` | Yes | What goes wrong with the bots. `/api/health` only says that the listener runs |
+| `GET /api/economy` | Yes | Prices, trades and wealth of the last 24 hours, or of 7 days with `?hours=168` |
 | `GET /api/stream` | Yes | The fleet, live, as Server Sent Events. With `?watch=<username>` one bot as well |
 | `GET /api/icons` | Yes | How to ask for the icons of items and skills, see below |
 | `GET /api/icons/{id}-{version}.png` | Yes | The icon of an item, 32 pixels on each side. 404 for an item or a version that does not exist |
@@ -254,7 +330,8 @@ Answers are JSON with camelCase names. An error is `{"error": "<what went wrong>
 | `GET /api/map` | Yes | The images of the world map, see below |
 | `GET /api/map/{file}` | Yes | One of those images, a PNG. Its name changes with its content, so browsers keep it for good |
 
-Every other path is a page from `src/main/resources/dashboard`.
+Every other path is a page from `src/main/resources/dashboard`. The KDoc of `PopulationSnapshot`, `SocialSnapshot`,
+`BossReadinessSnapshot`, `HistorySnapshot`, `HealthSnapshot` and `EconomySnapshot` shows the JSON of those routes.
 
 ### The fleet
 
@@ -373,6 +450,9 @@ Nothing is recorded about players, except that they killed a bot or were killed 
 | `stats` | Its `skills`, hitpoints, prayer, energy and poison |
 | `mind` | The scores of its `emotions`, and what it remembers: its `diary`, `outlook`, `people`, `monsters`, `places`, `self` and `hours`, and all of it again as the lines of the developer item in `memory` |
 | `recent` | Its decision `log`, the `chat` it sent and its notable `acquisitions`, each with the oldest first |
+
+A bot that is offline has `savedAt`, the time it logged out, which is also its `time`. Its `tick` is 0, and `wants`, `recent`
+and the `emotions` are empty.
 
 The KDoc of `BotDetailSnapshot` shows the whole JSON, and that of the classes beside it describes every field. A field
 without a value is left out, as in the fleet. A script has a `status` and a `started` time but not its saved state,

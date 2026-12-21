@@ -40,13 +40,38 @@ internal object BossReadiness {
     fun requiredCompanions(bot: Bot): Int = requiredCompanions(bot.personality.confidence)
 
     /**
+     * The bosses that bots only fight with melee.
+     */
+    val MELEE_ONLY = setOf(BossTarget.KBD, BossTarget.KALPHITE_QUEEN)
+
+    /**
+     * The least Hitpoints level for a boss.
+     */
+    fun hitpointsFloor(target: BossTarget, group: Boolean): Int = when (target) {
+        BossTarget.MOLE -> if (group) 45 else 60
+        BossTarget.KBD -> if (group) 50 else 65
+        BossTarget.CHAOS_ELEMENTAL -> if (group) 60 else 70
+        BossTarget.KALPHITE_QUEEN -> if (group) 70 else 85
+    }
+
+    /**
+     * The least level in the attack style for a boss, which is the lower one of Attack and Strength for melee.
+     */
+    fun offenceFloor(target: BossTarget, group: Boolean): Int = when (target) {
+        BossTarget.MOLE -> if (group) 40 else 50
+        BossTarget.KBD -> if (group) 50 else 60
+        BossTarget.CHAOS_ELEMENTAL -> if (group) 55 else 65
+        BossTarget.KALPHITE_QUEEN -> if (group) 70 else 85
+    }
+
+    /**
      * Rejects incompatible builds and low endurance independently of owned gear or temporary boosts.
      */
     fun levelsReady(bot: Bot, target: BossTarget, group: Boolean,
                     purpose: BotGearPurpose = BotGearPurpose.MELEE): Boolean {
         if (bot.preferences.isSkiller || purpose !in setOf(BotGearPurpose.MELEE,
                 BotGearPurpose.RANGED, BotGearPurpose.MAGIC)) return false
-        if (target in setOf(BossTarget.KBD, BossTarget.KALPHITE_QUEEN) && purpose != BotGearPurpose.MELEE)
+        if (target in MELEE_ONLY && purpose != BotGearPurpose.MELEE)
             return false
         val offence = when (purpose) {
             BotGearPurpose.MELEE -> minOf(bot.attack.staticLevel, bot.strength.staticLevel)
@@ -55,19 +80,7 @@ internal object BossReadiness {
         }
         val readiness = minOf(bot.combatLevel, offence * 2 + 3)
         if (readiness < if (group) target.groupReadiness else target.soloReadiness) return false
-        val hitpoints = when (target) {
-            BossTarget.MOLE -> if (group) 45 else 60
-            BossTarget.KBD -> if (group) 50 else 65
-            BossTarget.CHAOS_ELEMENTAL -> if (group) 60 else 70
-            BossTarget.KALPHITE_QUEEN -> if (group) 70 else 85
-        }
-        val minimumOffence = when (target) {
-            BossTarget.MOLE -> if (group) 40 else 50
-            BossTarget.KBD -> if (group) 50 else 60
-            BossTarget.CHAOS_ELEMENTAL -> if (group) 55 else 65
-            BossTarget.KALPHITE_QUEEN -> if (group) 70 else 85
-        }
-        return bot.hitpoints.staticLevel >= hitpoints && offence >= minimumOffence &&
+        return bot.hitpoints.staticLevel >= hitpointsFloor(target, group) && offence >= offenceFloor(target, group) &&
             (target != BossTarget.KALPHITE_QUEEN || KalphiteQueenTrip.levelsReady(bot, group))
     }
 

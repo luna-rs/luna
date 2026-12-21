@@ -673,8 +673,9 @@ object WebWalker {
             if (result.success || result.failure == WebWalkFailure.INTERRUPTED) return result
             BankChoice.release(bot, this)
             if (attempt >= limit) {
-                bot.log("WebWalk: all $limit attempts failed. ${result.message}")
                 val target = destination ?: result.bank?.stand
+                val where = target?.let { " to (${it.x},${it.y},${it.z})" }.orEmpty()
+                bot.log("WebWalk: all $limit attempts$where failed. ${result.message}")
                 return if (fallback && target != null && result.bank?.questBank?.passes(bot) != false) {
                     WebWalkRecovery.recover(bot, target, radius, result).also { ensureCurrent() }
                 } else result

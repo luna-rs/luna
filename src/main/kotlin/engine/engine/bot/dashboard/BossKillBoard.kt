@@ -1,34 +1,22 @@
 package engine.bot.dashboard
 
 import com.google.common.collect.ImmutableList
-import io.luna.game.GameService
-import io.luna.game.model.World
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.bot.brain.BotPersonality
-import io.luna.game.model.mob.bot.memory.BotMemory
-import io.luna.game.persistence.PlayerData
-import org.apache.logging.log4j.LogManager
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executor
-import java.util.function.Supplier
 
 /**
  * How often the bots have killed each boss, with the best killers, for the bot dashboard.
  *
  * The counts belong to the memory of each bot, which is saved with it. This is a copy of all of them, so that bots that
- * are offline count as well. It is read from the saves once, and every later kill is [recorded][record]. Counts only go
- * up, so the higher of two is the later one, and it does not matter which of them arrives first.
+ * are offline count as well. The [BotIndex] adds the saved ones once, and every later kill is [recorded][record]. Counts
+ * only go up, so the higher of two is the later one, and it does not matter which of them arrives first.
  *
- * Event bots are left out. They are never saved, and their names come back with every event. Game thread only, except
- * for [readSaves].
+ * Event bots are left out. They are never saved, and their names come back with every event. Game thread only.
  *
  * @author cbartram
  */
 class BossKillBoard {
 
     companion object {
-        private val logger = LogManager.getLogger(BossKillBoard::class.java)
-
         /**
          * The board of the running world.
          */
@@ -38,11 +26,6 @@ class BossKillBoard {
          * How many bots are listed for each boss.
          */
         const val MOST_KILLERS = 5
-
-        /**
-         * Runs the one long read of the saves on a thread of its own, so that no save or login waits behind it.
-         */
-        private val reader = Executor { Thread(it, "BossKillReader").apply { isDaemon = true }.start() }
     }
 
     /**
@@ -72,34 +55,10 @@ class BossKillBoard {
     }.sortedWith(compareByDescending<BossStanding> { it.kills }.thenBy { it.name })).also { latest = it }
 
     /**
-     * Adds the kills of every saved bot, which takes a moment in a large world. Safe to call from any thread.
-     *
-     * @param read Reads the save of a bot by its username, or returns `null` if there is none.
-     * @return Done once the kills are on the board.
+     * Takes in how often a bot had killed each boss when it was saved.
      */
-    @JvmOverloads
-    fun readSaves(world: World, game: GameService,
-                  read: (String) -> PlayerData? = world.persistenceService::loadSavedPlayer): CompletableFuture<Void?> =
-        CompletableFuture.supplyAsync({ world.bots.savedNames.associateWith { savedKills(it, read) } }, reader)
-            .thenCompose { saved ->
-                game.sync(Supplier<Void?> {
-                    saved.forEach { (bot, bosses) -> bosses.forEach { (boss, count) -> put(bot, boss, count) } }
-                    null
-                })
-            }.whenComplete { _, error ->
-                if (error != null) logger.warn("The boss kills of saved bots are missing on the bot dashboard.", error)
-            }
-
-    /**
-     * Reads the kills from one save. One that cannot be read is logged and counts as none, so it never hides the others.
-     */
-    private fun savedKills(username: String, read: (String) -> PlayerData?): Map<String, Long> = try {
-        val memory = BotMemory({ 0L }, { 0L }, { BotPersonality.DEFAULT })
-        memory.load(read(username)?.memory)
-        memory.self.bossKills()
-    } catch (e: Exception) {
-        logger.warn("The boss kills of {} could not be read.", username, e)
-        emptyMap()
+    fun recordSaved(username: String, bosses: Map<String, Long>) {
+        bosses.forEach { (boss, count) -> put(username, boss, count) }
     }
 
     private fun put(username: String, boss: String, count: Long) {

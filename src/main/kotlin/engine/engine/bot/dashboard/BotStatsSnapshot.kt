@@ -2,7 +2,9 @@ package engine.bot.dashboard
 
 import com.google.common.collect.ImmutableList
 import io.luna.game.model.mob.Skill
+import io.luna.game.model.mob.SkillSet
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.persistence.PlayerData
 
 /**
  * One bot's skills and condition at one moment. Immutable, so any thread may read it.
@@ -52,6 +54,26 @@ data class BotStatsSnapshot(val combatLevel: Int,
                 poisonDamage = bot.status.poisonDamageLeft(),
                 skills = ImmutableList.copyOf(bot.skills.map {
                     SkillSnapshot(it.name, it.staticLevel, it.level, it.experience.toInt())
+                }))
+        }
+
+        /**
+         * Copies the stats of a save, whose real levels are those of [skills]. Safe to call from any thread.
+         */
+        internal fun of(data: PlayerData, skills: SkillSet): BotStatsSnapshot {
+            fun left(id: Int) = data.skills[id].level
+            return BotStatsSnapshot(
+                combatLevel = skills.combatLevel,
+                hitpoints = left(Skill.HITPOINTS),
+                maximumHitpoints = skills.getSkill(Skill.HITPOINTS).staticLevel,
+                prayerPoints = left(Skill.PRAYER),
+                maximumPrayerPoints = skills.getSkill(Skill.PRAYER).staticLevel,
+                runEnergy = data.runEnergy.toInt(),
+                specialEnergy = data.specialAttackEnergy,
+                poisoned = data.poisonSeverity > 0,
+                poisonDamage = 0,
+                skills = ImmutableList.copyOf(skills.mapIndexed { id, skill ->
+                    SkillSnapshot(skill.name, skill.staticLevel, left(id), skill.experience.toInt())
                 }))
         }
     }

@@ -2,6 +2,7 @@ package engine.trade
 
 import api.predef.*
 import api.predef.ext.*
+import engine.bot.dashboard.TradeNews
 import io.luna.game.model.item.economy.CompletedTradeData
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.overlay.InventoryOverlayInterface
@@ -155,6 +156,7 @@ class ConfirmTradeInterface(val offer: OfferTradeInterface) : InventoryOverlayIn
                 other.overlays.closeWindows()
             }
 
+            TradeNews.traded(plr, other, otherItems, plrItems)
             // The economy service bounds repeated trader-pair observations before moving guide prices.
             if (offer.samplesMarketPrices && confirm.offer.samplesMarketPrices) {
                 world.economy.addTrade(CompletedTradeData(plr.username,

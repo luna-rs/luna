@@ -1,11 +1,20 @@
 /**
- * The views of the fleet and the path of each in the part of the address after the `#`. Any other path is the home page.
+ * The views and the path of each in the part of the address after the `#`. Any other path is the home page.
  */
-const PATHS = {home: '/', map: '/map', bosses: '/bosses'};
+const PATHS = {
+  home: '/',
+  map: '/map',
+  bosses: '/bosses',
+  population: '/population',
+  social: '/social',
+  history: '/history',
+  health: '/health',
+  economy: '/economy',
+};
 
 /**
- * Finds out what an address leads to: `#/bot/<username>` to one `bot`, and any other to a `view` of the fleet, with what
- * it `asked` to show there. `#/map?zone=VARROCK` is the map with the zone `VARROCK`.
+ * Finds out what an address leads to: `#/bot/<username>` to one `bot`, and any other to a `view`, with what it
+ * `asked` to show there. `#/map?zone=VARROCK` is the map with the zone `VARROCK`.
  *
  * @returns {{bot: string}|{view: string, asked: URLSearchParams}}
  */

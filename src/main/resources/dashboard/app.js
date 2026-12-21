@@ -1,7 +1,12 @@
 import {readAddress} from './address.js';
 import {BotPage} from './bot.js';
+import {EconomyPage} from './economy.js';
 import {FleetPage} from './fleet.js';
+import {HealthPage} from './health.js';
+import {HistoryPage} from './history.js';
+import {PopulationPage} from './population.js';
 import {signIn, signOut, waysToSignIn, whoIsSignedIn} from './session.js';
+import {SocialPage} from './social.js';
 
 const signedOutView = document.getElementById('signed-out');
 const signedInView = document.getElementById('signed-in');
@@ -13,12 +18,21 @@ const token = document.getElementById('token');
 const message = document.getElementById('message');
 const signedInAs = document.getElementById('signed-in-as');
 const signOutMessage = document.getElementById('sign-out-message');
-const toFleet = document.getElementById('to-fleet');
-const toMap = document.getElementById('to-map');
-const toBosses = document.getElementById('to-bosses');
+const links = document.querySelectorAll('header nav a');
 
 const fleetPage = new FleetPage(endSession);
 const botPage = new BotPage(endSession);
+
+/**
+ * The pages that are about more than the bots that are online now, by the name of their view.
+ */
+const insightPages = {
+  population: new PopulationPage(endSession),
+  social: new SocialPage(endSession),
+  history: new HistoryPage(endSession),
+  health: new HealthPage(endSession),
+  economy: new EconomyPage(endSession),
+};
 
 function endSession() {
   showSignIn('Your session has ended. Sign in again.');
@@ -49,13 +63,13 @@ function showSignedIn(me) {
  * Hides every page, except the one that is about to be shown if there is one. A page that stays keeps its stream.
  */
 function hideAllBut(shown) {
-  [fleetPage, botPage].filter(page => page !== shown).forEach(page => page.hide());
+  [fleetPage, botPage, ...Object.values(insightPages)].filter(page => page !== shown).forEach(page => page.hide());
 }
 
 /**
  * Shows the page in the address: `#/bot/<username>` is one bot, `#/map` is the map of the fleet, `#/bosses` is how
- * often bots killed each boss, and anything else is the home page. All but the first can say what to show there, see
- * {@link FleetPage}.
+ * often bots killed each boss, each of the {@link insightPages} has its own, and anything else is the home page. All but
+ * the first can say what to show there, see {@link FleetPage}.
  */
 function showPage() {
   if (signedInView.hidden) {
@@ -66,12 +80,15 @@ function showPage() {
     hideAllBut(botPage);
     botPage.show(bot);
   } else {
-    hideAllBut(fleetPage);
-    fleetPage.show(view, asked);
+    const page = insightPages[view];
+    hideAllBut(page ?? fleetPage);
+    if (page) {
+      page.show(asked);
+    } else {
+      fleetPage.show(view, asked);
+    }
   }
-  toFleet.ariaCurrent = view === 'home' ? 'page' : null;
-  toMap.ariaCurrent = view === 'map' ? 'page' : null;
-  toBosses.ariaCurrent = view === 'bosses' ? 'page' : null;
+  links.forEach(link => link.ariaCurrent = readAddress(link.hash).view === view ? 'page' : null);
 }
 
 /**
