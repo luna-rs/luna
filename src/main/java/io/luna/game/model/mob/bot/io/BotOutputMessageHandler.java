@@ -9,6 +9,11 @@ import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.block.PlayerAppearance;
 import io.luna.game.model.mob.bot.Bot;
+import io.luna.game.model.mob.dialogue.DialogueInterface;
+import io.luna.game.model.mob.dialogue.DialogueQueue;
+import io.luna.game.model.mob.dialogue.DialogueUtils;
+import io.luna.game.model.mob.dialogue.OptionDialogue;
+import io.luna.game.model.mob.overlay.OverlayType;
 import io.luna.game.model.object.GameObject;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.codec.ByteOrder;
@@ -418,14 +423,36 @@ public final class BotOutputMessageHandler {
     }
 
     /**
-     * Sends the {@link ContinueDialogueMessageReader} packet.
+     * Sends the {@link ContinueDialogueMessageReader} packet for the open dialogue page.
      *
      * @return {@code true} if successfully queued, otherwise {@code false}.
      */
     public boolean sendContinueDialogue() {
+        return queueDialogueClick(bot.getOverlays().getOverlay(DialogueInterface.class), 226, 0);
+    }
+
+    /**
+     * Queues a dialogue click that only counts for the current opening of {@code page}. The packet is handled in a
+     * later input phase, and if another page, another queue or a reopening of the same page has taken its place by
+     * then, the packet is dropped before any handler sees it.
+     *
+     * @param page The dialogue page the click is for.
+     * @param opcode The packet opcode.
+     * @param value The packet's widget value.
+     * @return {@code true} if queued, {@code false} if the page isn't open or an input box covers it.
+     */
+    private boolean queueDialogueClick(DialogueInterface page, int opcode, int value) {
+        if (page == null || !page.isOpen() || bot.getOverlays().containsType(OverlayType.INPUT)) {
+            return false;
+        }
+        long opening = page.getOpenSequence();
+        DialogueQueue queue = bot.getDialogues();
         ByteMessage msg = ByteMessage.raw();
-        msg.putShort(0);
-        client.queueSimulated(new GameMessage(226, MessageType.FIXED, msg));
+        msg.putShort(value);
+        client.queueSimulated(new GameMessage(opcode, MessageType.FIXED, msg,
+                () -> page.isOpen() && page.getOpenSequence() == opening &&
+                        bot.getOverlays().getOverlay(DialogueInterface.class) == page &&
+                        bot.getDialogues() == queue));
         return true;
     }
 
@@ -733,12 +760,21 @@ public final class BotOutputMessageHandler {
     }
 
     /**
-     * Sends the {@link ButtonClickMessageReader} packet.
+     * Sends the {@link ButtonClickMessageReader} packet. A dialogue option button is sent only while its menu is open,
+     * and only counts for that opening of the menu.
      *
      * @param buttonId The button identifier.
      * @return {@code true} if successfully queued.
      */
     public boolean clickButton(int buttonId) {
+        // Option buttons follow the menu's root and title widgets.
+        for (int count = 2; count <= 5; count++) {
+            int root = DialogueUtils.optionDialogue(count);
+            if (buttonId >= root + 2 && buttonId < root + 2 + count) {
+                OptionDialogue menu = bot.getOverlays().getOverlay(OptionDialogue.class);
+                return menu != null && menu.getId() == root && queueDialogueClick(menu, 79, buttonId);
+            }
+        }
         ByteMessage msg = ByteMessage.raw();
         msg.putShort(buttonId);
         client.queueSimulated(new GameMessage(79, MessageType.FIXED, msg));
