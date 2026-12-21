@@ -172,9 +172,11 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
                 null
             }
         } finally {
-            val current = bot.overlays[DialogueInterface::class]
-            if (current != null && (current === handledPage || ownsReply(current, bot.dialogues))) {
-                bot.overlays.closeWindows()
+            if (handledPage != null) {
+                val current = bot.overlays[DialogueInterface::class]
+                if (current != null && (current === handledPage || ownsReply(current, bot.dialogues))) {
+                    bot.overlays.closeWindows()
+                }
             }
         }
     }
