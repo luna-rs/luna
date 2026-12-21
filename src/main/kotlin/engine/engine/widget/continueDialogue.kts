@@ -24,4 +24,5 @@ on(ContinueDialogueEvent::class, EventPriority.HIGH) {
     } else {
         plr.overlays.closeWindows()
     }
+    page.recordReply(plr)
 }

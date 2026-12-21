@@ -31,6 +31,7 @@ fun clickOption(msg: ButtonClickEvent, option: Int) {
             5 -> options.fifth(plr)
             else -> throw IllegalArgumentException("'option' must be between 1-5 inclusive.")
         }
+        options.recordReply(plr)
 
         // Only close if we still have the same interface open.
         if (plr.dialogues == null && options.isOpen && !plr.overlays.containsType(OverlayType.INPUT)) {
