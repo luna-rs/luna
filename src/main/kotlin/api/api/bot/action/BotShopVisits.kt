@@ -11,6 +11,7 @@ import io.luna.game.model.item.shop.ShopInterface
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.DialogueInterface
+import io.luna.game.model.mob.dialogue.DialogueQueue
 import io.luna.game.model.mob.dialogue.NpcDialogue
 import io.luna.game.model.mob.dialogue.OptionDialogue
 import io.luna.game.model.mob.dialogue.PlayerDialogue
@@ -131,6 +132,9 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
         val previousDialogue = bot.dialogues
         var handledPage: DialogueInterface? = null
         var chosen: OptionDialogue? = null
+        fun ownsReply(page: DialogueInterface, queue: DialogueQueue?): Boolean = chosen?.let { choice ->
+            queue === choice.replyQueue && (page === choice.reply || queue?.owns(page) == true)
+        } == true
         try {
             if (!handler.interactions.interact(seller.option(), npc) {
                     eligible() && seller.matches(npc)
@@ -148,8 +152,9 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
                     val queue = bot.dialogues
                     val choice = chosen
                     // After the choice, only the page or queue that the choice opened belongs to this attempt.
-                    if (choice != null && page != null && page !== handledPage && page !== choice.reply &&
-                        (queue == null || queue !== choice.replyQueue)) return@withTimeoutOrNull null
+                    if (choice != null && page != null && page !== handledPage && !ownsReply(page, queue)) {
+                        return@withTimeoutOrNull null
+                    }
                     if (page != null && (choice != null || queue !== previousDialogue) && page !== handledPage) {
                         val reply = seller.dialogueOption()
                         val accepted = when (page) {
@@ -158,8 +163,8 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
                             is PlayerDialogue -> choice != null && page.lines.joinToString(" ") == reply && bot.output.sendContinueDialogue()
                             else -> false
                         }
-                        handledPage = page
                         if (!accepted) return@withTimeoutOrNull null
+                        handledPage = page
                         if (page is OptionDialogue) chosen = page
                     }
                     delay(300.milliseconds)
@@ -167,7 +172,8 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
                 null
             }
         } finally {
-            if (handledPage != null && bot.overlays[DialogueInterface::class] === handledPage) {
+            val current = bot.overlays[DialogueInterface::class]
+            if (current != null && (current === handledPage || ownsReply(current, bot.dialogues))) {
                 bot.overlays.closeWindows()
             }
         }

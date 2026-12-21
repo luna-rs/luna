@@ -149,6 +149,9 @@ object BotNpcDialogues {
             }
             return false
         }
+        fun ownsReply(current: DialogueInterface, currentQueue: DialogueQueue?): Boolean =
+            currentQueue == null && current !== selectedPage &&
+                fromChoice { it.reply === current && it.replyQueue == null } && speech(current, continuing = true)
         try {
             if (advanceSpeech) bot.reflex.isDisableDialogueReflex = true
             return withTimeoutOrNull(timeout) {
@@ -159,8 +162,7 @@ object BotNpcDialogues {
                     val current = bot.overlays.getOverlay(DialogueInterface::class.java)
                     val currentQueue = bot.dialogues
                     // The native builder opens single-page replies directly, ending the option's queue.
-                    if (advanceSpeech && current != null && currentQueue == null && current !== selectedPage &&
-                        fromChoice { it.reply === current } && speech(current, continuing = true)) {
+                    if (advanceSpeech && current != null && ownsReply(current, currentQueue)) {
                         if (current !== page || bot.world.currentTick >= retrySpeechAt) {
                             if (!safe() || !bot.output.sendContinueDialogue()) return@withTimeoutOrNull false
                             page = current
@@ -213,8 +215,10 @@ object BotNpcDialogues {
             if (advanceSpeech) bot.reflex.isDisableDialogueReflex = previousReflex
             val current = bot.overlays.getOverlay(DialogueInterface::class.java)
             val ownedQueue = queue
-            if (ownedQueue != null && bot.dialogues === ownedQueue && current != null &&
-                ownedQueue.owns(current) && (current === page || recognized(current)) &&
+            val currentQueue = bot.dialogues
+            val ownsQueuedPage = ownedQueue != null && currentQueue === ownedQueue && current != null &&
+                ownedQueue.owns(current) && (current === page || recognized(current))
+            if (current != null && (ownsQueuedPage || ownsReply(current, currentQueue)) &&
                 !bot.overlays.containsType(OverlayType.INPUT)) {
                 bot.overlays.closeWindows(false)
             }
