@@ -1,6 +1,8 @@
 package api.bot.webwalk.walk
 
 import api.bot.Suspendable.delay
+import api.bot.BotCoroutineContext
+import api.bot.GameCoroutineScope
 import api.bot.action.BotRoadDanger
 import api.bot.bank.BankChoice
 import api.bot.bank.BankScope
@@ -17,6 +19,7 @@ import api.bot.webwalk.plan.CapabilitySnapshot
 import api.bot.webwalk.plan.DoorCrossings
 import api.bot.webwalk.plan.PathfinderWalkEstimator
 import api.bot.webwalk.plan.RouteHabits
+import api.bot.webwalk.plan.StraightLineWalkEstimator
 import api.bot.webwalk.plan.WebWalkPlan
 import api.bot.webwalk.plan.WebWalkPlanner
 import api.bot.webwalk.walk.WebWalker.planAsync
@@ -30,8 +33,13 @@ import api.predef.*
 import game.content.sailing.ShipRoute
 import game.obj.webs.Web
 import io.luna.game.model.Position
+import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.movement.NavigationResult
+import io.luna.game.model.path.route.RoutePathfinder
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.future.future
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
@@ -52,8 +60,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Walks bots anywhere in the world: plans a trip, and takes the bot along it, through doors and up ladders.
  *
- * This is separate from the zone travel of bots (`BotActionhandler.webWalkTo`), which it doesn't use and doesn't change. A bot
- * only walks this way when a script, or the `::botwebwalk` command, asks it to.
+ * Also plans bounded native walking journeys for the movement navigator.
  *
  * @author Hydrozoa
  */
@@ -80,7 +87,7 @@ object WebWalker {
      */
     private fun missingData(): String? =
         if (Files.exists(DIRECTORY.resolve(WebWalkLoader.WALK_GRAPH))) null
-        else "The web-walker data is missing. Start the server with bots enabled to generate it."
+        else "The web-walker data is missing. Start the server to generate it."
 
     /**
      * The banks of the web, or none while its files are missing. [BankChoice] chooses among them.
@@ -132,7 +139,10 @@ object WebWalker {
     // Movement plans are already coalesced per bot. Cap the remaining distinct estimates and queued plans too.
     private const val MAX_QUEUED_PLANS = 8192
 
-    private val planQueue = WebWalkPlanQueue<Bot> { planPool.execute(it) }
+    private val planQueue = WebWalkPlanQueue<Mob> { planPool.execute(it) }
+    private val boundedJourneyPlan = WebWalkPlanQueue.Kind<WebWalkPlan?>("bounded_journey")
+    private val sceneJourneyPlanner by lazy { WebWalkPlanner(WebWalkGraph.EMPTY, StraightLineWalkEstimator) }
+    private val nativeJourneyPlanner by lazy { WebWalkPlanner(graph, StraightLineWalkEstimator) }
     private val directPlan = WebWalkPlanQueue.Kind<WebWalkPlan?>("direct")
     private val tripPlan = WebWalkPlanQueue.Kind<TripPlan>("trip")
     private val fromBankPlan = WebWalkPlanQueue.Kind<BankStandPlan?>("from_bank")
@@ -158,6 +168,48 @@ object WebWalker {
             CompletableFuture.failedFuture(failure)
         }
     }
+
+    /**
+     * Plans a same-plane native journey off the game thread, using only bounded walking legs. The pathfinder
+     * captures the mob's movement strategy and any tile restrictions on the calling game thread. Each mob
+     * owns a single queued movement plan.
+     */
+    @JvmStatic
+    fun planBoundedJourneyAsync(mob: Mob, start: Position, destinations: Collection<Position>,
+                                finder: RoutePathfinder): CompletableFuture<WebWalkPlan?> {
+        val ends = destinations.toList()
+        val routePlanner = if (missingData() == null) nativeJourneyPlanner else sceneJourneyPlanner
+        return planQueue.submit(mob, boundedJourneyPlan, listOf(start, ends, finder)) {
+            routePlanner.planBoundedJourney(start, ends, finder)
+        }
+    }
+
+    /**
+     * Executes a restricted bot journey through the ordinary web-walker executor. Only walking and plain
+     * same-plane doors are planned; every walk uses the supplied bounds. No bank or recovery trip is requested.
+     * Cancelling the returned future cancels the coroutine and its outstanding navigation.
+     */
+    fun webWalkBoundedAsync(bot: Bot, destination: Position, finder: RoutePathfinder): CompletableFuture<NavigationResult> =
+        GameCoroutineScope.future(BotCoroutineContext(bot)) {
+            val result = withAttempts(bot, attempts = 2, disableCombatReflex = false, destination = destination) {
+                val start = bot.position
+                val routePlanner = if (missingData() == null) nativeJourneyPlanner else sceneJourneyPlanner
+                val plan = withTimeoutOrNull(30_000L) {
+                    enqueuePlan(bot, boundedJourneyPlan, listOf(start, destination, finder, true)) {
+                        routePlanner.planBoundedJourney(start, listOf(destination), finder, allowDoors = true)
+                    }.await()
+                }
+                ensureCurrent()
+                if (plan == null) {
+                    WebWalkResult(false, "No legal walking journey.", failure = WebWalkFailure.NO_ROUTE)
+                } else if (bot.position != start) {
+                    WebWalkResult(false, "The journey's start changed.", failure = WebWalkFailure.EXECUTION)
+                } else {
+                    WebWalkExecutor(bot, bot.actionHandler, destination, pathfinder = finder).execute(plan)
+                }
+            }
+            if (result.success) NavigationResult.REACHED else NavigationResult.DIDNT_REACH
+        }
 
     /**
      * Checks that every crossing of a web has a handler to cross it, and that every ship is of a [ShipRoute], so that a typo
@@ -383,6 +435,7 @@ object WebWalker {
      */
     fun warmUp() {
         planner
+        nativeJourneyPlanner
     }
 
     /**

@@ -95,7 +95,7 @@ class ShiloVillageBotScript(bot: Bot, private val data: Data = Data()) : BotScri
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
     override fun allowsLoot(item: GroundItem) = item.id == Quest.REMAINS || item in bot.deathItems
-    private val localPaths = PathfinderWalkEstimator(bot.world.collisionManager, longRange = false)
+    private val localPaths = PathfinderWalkEstimator(bot.world.collisionManager)
     var failure: String? = null
         private set
 

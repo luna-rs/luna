@@ -9,7 +9,9 @@ import io.luna.game.model.mob.Mob;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.interact.InteractionType;
 import io.luna.game.model.object.GameObject;
+import io.luna.game.model.path.route.RoutePathfinder;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -62,6 +64,11 @@ final class NavigationAction extends Action<Mob> {
     private CompletableFuture<Void> current;
 
     /**
+     * The bounded walking journey for a destination beyond the local route finder's range.
+     */
+    private BoundedJourney journey;
+
+    /**
      * The final result that will be completed on the navigation request.
      */
     private NavigationResult result;
@@ -98,7 +105,7 @@ final class NavigationAction extends Action<Mob> {
             // Stop tracking dead or out-of-view players and NPCs, including one-shot requests.
             reachedOnce = false;
             result = NavigationResult.DIDNT_REACH;
-            if (current != null) {
+            if (current != null || journey != null) {
                 cancelCurrent();
             } else {
                 navigator.discardPaths();
@@ -122,7 +129,7 @@ final class NavigationAction extends Action<Mob> {
         boolean targetChanged = !targetPos.equals(lastPosition);
 
         if (mob.getStatus().isImmobilized()) {
-            if (current != null) {
+            if (current != null || journey != null) {
                 cancelCurrent();
             } else {
                 navigator.discardPaths();
@@ -153,10 +160,20 @@ final class NavigationAction extends Action<Mob> {
             if (!request.isContinuous()) {
                 mob.getWalking().clear();
             }
-            if (current != null) {
+            if (current != null || journey != null) {
                 cancelCurrent();
             }
             return !request.isContinuous();
+        }
+
+        if (journey != null) {
+            NavigationResult outcome = journey.advance();
+            if (outcome == null) {
+                return false;
+            }
+            // The live interaction reach check above is authoritative, even when the planned approach was reached.
+            result = outcome == NavigationResult.REACHED ? NavigationResult.DIDNT_REACH : outcome;
+            return true;
         }
 
         if (current != null) {
@@ -202,7 +219,15 @@ final class NavigationAction extends Action<Mob> {
                     request.getPolicy().getDistance() > 0 &&
                     (request.getPolicy().getType() == InteractionType.SIZE ||
                             request.getPolicy().getType() == InteractionType.LINE_OF_SIGHT);
-            if (mob instanceof Player && target instanceof Mob targetMob && request.getOffsetDir().isEmpty() &&
+            if (!request.isContinuous() && !isTargetMob && sourcePos.getZ() == targetPos.getZ() &&
+                    navigator.getCurrentPending() == request.getPending() &&
+                    sourcePos.computeLongestDistance(targetPos) > RoutePathfinder.MAX_RANGE &&
+                    request.getPathfinder() instanceof RoutePathfinder route &&
+                    !route.supports(sourcePos, targetPos)) {
+                List<Position> destinations = objectApproach ?
+                        navigator.interactionApproachPositions((Entity) target, request.getOffsetDir()) : List.of(targetPos);
+                journey = new BoundedJourney(mob, route, destinations);
+            } else if (mob instanceof Player && target instanceof Mob targetMob && request.getOffsetDir().isEmpty() &&
                     request.getPolicy().getType() == InteractionType.LINE_OF_SIGHT) {
                 current = navigator.walkIntoLineOfSight(targetMob, request.getPolicy().getDistance(), request.isAsync());
             } else if (objectApproach || mobApproach) {
@@ -222,8 +247,14 @@ final class NavigationAction extends Action<Mob> {
      * that is already being computed from being applied, so the navigator is told to discard it as well.
      */
     private void cancelCurrent() {
-        current.cancel(true);
-        current = null;
+        if (current != null) {
+            current.cancel(true);
+            current = null;
+        }
+        if (journey != null) {
+            journey.cancel();
+            journey = null;
+        }
         navigator.discardPaths();
     }
 
@@ -232,6 +263,10 @@ final class NavigationAction extends Action<Mob> {
         if (current != null) {
             current.cancel(false);
             current = null;
+        }
+        if (journey != null) {
+            journey.cancel();
+            journey = null;
         }
         mob.interact(null);
         if (reachedOnce) {

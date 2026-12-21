@@ -18,7 +18,6 @@ import game.content.undergroundPass.PassServices
 import game.content.undergroundPass.PassTraps
 import game.content.undergroundPass.UndergroundPass as Obstacles
 import game.content.undergroundPass.UndergroundPassQuest as Quest
-import io.luna.game.model.Direction
 import io.luna.game.model.Entity
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
@@ -31,7 +30,8 @@ import io.luna.game.model.mob.movement.NavigationResult
 import io.luna.game.model.`object`.GameObject
 import io.luna.game.model.path.PathResultType
 import io.luna.game.model.path.Pathfinders
-import io.luna.game.model.path.astar.LongRangePathfinder
+import io.luna.game.model.path.route.RoutePathfinder
+import io.luna.game.model.path.route.RouteStrategy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -177,19 +177,19 @@ class UndergroundPassBotScript(bot: Bot, private val data: Data = Data()) : BotS
         private set
     private var objective = "speak to King Lathas"
 
-    private val paladinHallPathfinder = object : LongRangePathfinder(bot.world.collisionManager, 0) {
-        override fun isTraversable(position: Position, adjacent: Position, direction: Direction) =
-            adjacent.x in 2366..2430 && adjacent.y in 9666..9728 && super.isTraversable(position, adjacent, direction)
-    }
+    private val paladinHallPathfinder =
+        RoutePathfinder(bot.world.collisionManager, 1, 0, RouteStrategy.NORMAL) { tile ->
+            tile.z == 0 && tile.x in 2366..2430 && tile.y in 9666..9728
+        }
 
     private val orbPathfinder = orbPathfinder(avoidRocks = true)
     private val orbFloorPathfinder = orbPathfinder(avoidRocks = false)
 
-    private fun orbPathfinder(avoidRocks: Boolean) = object : LongRangePathfinder(bot.world.collisionManager, 0) {
-        override fun isTraversable(position: Position, adjacent: Position, direction: Direction) =
-            adjacent.x in 2380..2464 && adjacent.y in 9666..9713 && (!avoidRocks || adjacent !in PassTraps.FLAT_ROCKS) &&
-                super.isTraversable(position, adjacent, direction)
-    }
+    private fun orbPathfinder(avoidRocks: Boolean) =
+        RoutePathfinder(bot.world.collisionManager, 1, 0, RouteStrategy.NORMAL) { tile ->
+            tile.z == 0 && tile.x in 2380..2464 && tile.y in 9666..9713 &&
+                (!avoidRocks || tile !in PassTraps.FLAT_ROCKS)
+        }
 
     override fun snapshot() = data
 
@@ -741,7 +741,7 @@ class UndergroundPassBotScript(bot: Bot, private val data: Data = Data()) : BotS
     private suspend fun walk(at: Position): Boolean = canWalk(at) &&
         (bot.position == at || navigate(at))
 
-    private suspend fun navigate(at: Position, pathfinder: LongRangePathfinder? = null): Boolean = try {
+    private suspend fun navigate(at: Position, pathfinder: RoutePathfinder? = null): Boolean = try {
         bot.navigator.navigate(at, pathfinder, false).await() == NavigationResult.REACHED
     } catch (_: CancellationException) {
         currentCoroutineContext().ensureActive()

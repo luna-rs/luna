@@ -16,6 +16,8 @@ import engine.controllers.WildernessLocatableController
 import game.obj.entrances.ShiloVillageTravel
 import io.luna.game.model.Position
 import io.luna.game.model.area.SimpleBoxArea
+import io.luna.game.model.path.PathResultType
+import io.luna.game.model.path.route.RoutePathfinder
 import java.util.PriorityQueue
 import java.util.Random
 import java.util.SplittableRandom
@@ -159,7 +161,59 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
                           val endLinks: Map<Int, List<EndLink>>,
                           val direct: List<EndLink>,
                           val teleports: List<IndexedTeleport>,
-                          val budget: Budget)
+                          val budget: Budget,
+                          val journey: WalkingJourney? = null)
+
+    /**
+     * Limits native journeys to walking on one plane under the mob's captured movement rules. Graph edges are
+     * estimates, so each leg of the proposed route is verified before it is returned.
+     *
+     * @author lare96
+     */
+    private class WalkingJourney(val start: Position, val finder: RoutePathfinder, val allowDoors: Boolean) {
+        val blocked = HashSet<Pair<Position, Position>>()
+        private val allowed = HashMap<Position, Boolean>()
+        private val estimates = HashMap<Pair<Position, Position>, Int?>()
+
+        fun allows(tile: Position): Boolean =
+            tile.z == start.z && allowed.getOrPut(tile) { finder.allows(tile) }
+
+        fun edge(from: Position, to: Position, edge: WebWalkEdge): Boolean =
+            (edge.type == EdgeType.WALK || isPlainDoor(edge.type) &&
+                Math.abs(from.x - to.x) + Math.abs(from.y - to.y) == 1) &&
+                edge.requirements.isEmpty &&
+                allows(from) && allows(to) && finder.supports(from, to) && (from to to) !in blocked
+
+        fun door(leg: PlanLeg): Boolean =
+            allowDoors && isPlainDoor(leg.type) && leg.action?.objectPosition?.let(::allows) == true
+
+        fun ticks(from: Position, to: Position): Int? {
+            val pair = from to to
+            if (!allows(to) || from != start && !allows(from) || !finder.supports(from, to) || pair in blocked) {
+                return null
+            }
+            if (pair in estimates) return estimates[pair]
+            val path = finder.findExact(from, to)
+            val ticks = when (path.type) {
+                PathResultType.EMPTY -> 0
+                PathResultType.COMPLETE -> {
+                    var previous = from
+                    var tiles = 0
+                    for (waypoint in path.path) {
+                        tiles += previous.computeLongestDistance(waypoint)
+                        previous = waypoint
+                    }
+                    ticksForTiles(tiles)
+                }
+                else -> null
+            }
+            estimates[pair] = ticks
+            return ticks
+        }
+
+        private fun isPlainDoor(type: EdgeType): Boolean =
+            type == EdgeType.DOOR || type == EdgeType.GATE || type == EdgeType.CURTAIN
+    }
 
     /**
      * A trip that was found.
@@ -247,6 +301,74 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
              refine: Boolean = true,
              habits: RouteHabits? = null): WebWalkPlan? =
         planToNearest(start, listOf(destination), snapshot, intelligence, random, refine, habits)
+
+    /**
+     * Plans a native walking journey through the web. Only bounded walking legs are allowed, including the
+     * start and end links. A missing or blocked leg is excluded before trying an alternative. Ordinary
+     * web-walker trips retain their separate transport and interaction capabilities.
+     */
+    fun planBoundedJourney(start: Position, destinations: Collection<Position>,
+                           finder: RoutePathfinder, allowDoors: Boolean = false): WebWalkPlan? {
+        val journey = WalkingJourney(start, finder, allowDoors)
+        val ends = destinations.distinct().filter(journey::allows)
+        if (start in ends) return WebWalkPlan(emptyList(), 0.0)
+        if (ends.isEmpty()) return null
+        val request = prepare(start, ends, CapabilitySnapshot(), journey = journey)
+        for (attempt in 0 until 4) {
+            val found = search(request, null) ?: break
+            val checked = ArrayList<PlanLeg>(found.legs.size)
+            for (leg in found.legs) {
+                if (leg.from == leg.to) continue
+                if (journey.door(leg)) {
+                    checked += leg
+                    continue
+                }
+                val ticks = journey.ticks(leg.from, leg.to)
+                if (ticks == null) {
+                    journey.blocked += leg.from to leg.to
+                    break
+                }
+                checked += leg.copy(type = EdgeType.WALK, cost = ticks.toDouble(), action = null)
+            }
+            if (checked.lastOrNull()?.to in ends) {
+                return WebWalkPlan(checked, checked.sumOf { it.cost })
+            }
+        }
+        // A room or minigame can have no web nodes. One shifted scene is still bounded, and its exact route
+        // can be divided into ordinary local journeys without searching the wider world.
+        return ends.asSequence().sortedBy(start::computeLongestDistance)
+            .mapNotNull { sceneJourney(start, it, finder) }.firstOrNull()
+    }
+
+    /**
+     * Divides an exact single-scene route into legs of no more than 48 walking tiles.
+     */
+    private fun sceneJourney(start: Position, destination: Position, finder: RoutePathfinder): WebWalkPlan? {
+        val path = finder.findAcrossScene(start, destination)
+        if (path.type != PathResultType.COMPLETE) return null
+        val legs = ArrayList<PlanLeg>()
+        var from = start
+        var cursor = start
+        var steps = 0
+        for (waypoint in path.path) {
+            while (cursor != waypoint) {
+                val advance = minOf(48 - steps, cursor.computeLongestDistance(waypoint))
+                val dx = (waypoint.x - cursor.x).compareTo(0)
+                val dy = (waypoint.y - cursor.y).compareTo(0)
+                cursor = Position(cursor.x + dx * advance, cursor.y + dy * advance, cursor.z)
+                steps += advance
+                if (steps == 48) {
+                    legs += PlanLeg(EdgeType.WALK, from, cursor, ticksForTiles(steps).toDouble())
+                    from = cursor
+                    steps = 0
+                }
+            }
+        }
+        if (from != destination) {
+            legs += PlanLeg(EdgeType.WALK, from, destination, ticksForTiles(steps).toDouble())
+        }
+        return WebWalkPlan(legs, legs.sumOf { it.cost })
+    }
 
     /**
      * Plans a trip to the nearest bank, which is the one that the cheapest trip ends at. The last leg of the trip ends at the
@@ -603,22 +725,26 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * Links a trip to the graph, and finds the teleports that its bot can use.
      */
     private fun prepare(start: Position, destinations: List<Position>, snapshot: CapabilitySnapshot,
-                        preferences: Map<Position, Double> = emptyMap()): Request {
-        val startLinks = link(start) { estimator.ticks(start, it) }
+                        preferences: Map<Position, Double> = emptyMap(), journey: WalkingJourney? = null): Request {
+        val accepts: (Position) -> Boolean = journey?.let { it::allows } ?: { true }
+        fun ticks(from: Position, to: Position): Int? =
+            if (journey != null) journey.ticks(from, to) else estimator.ticks(from, to)
+        val startLinks = link(start, accepts) { ticks(start, it) }
         val endLinks = HashMap<Int, MutableList<EndLink>>()
         val direct = ArrayList<EndLink>()
         for (destination in destinations) {
-            val links = bankLinks[destination] ?: linkEnd(destination)
+            val links = if (journey != null) link(destination, accepts) { ticks(it, destination) }
+                else bankLinks[destination] ?: linkEnd(destination)
             for (link in links) {
                 endLinks.getOrPut(link.node) { ArrayList() } += EndLink(destination, link.ticks, preferences[destination] ?: 0.0)
             }
             if (start.z == destination.z && start.computeLongestDistance(destination) <= costs.linkRadius) {
-                estimator.ticks(start, destination)?.let { direct += EndLink(destination, it, preferences[destination] ?: 0.0) }
+                ticks(start, destination)?.let { direct += EndLink(destination, it, preferences[destination] ?: 0.0) }
             }
         }
         val teleports = graph.teleports.filter { it.id in snapshot.usableTeleports }
             .mapNotNull { teleport -> indexById[teleport.nodeId]?.let { IndexedTeleport(teleport, it) } }
-        return Request(start, snapshot, startLinks, endLinks, direct, teleports, budget(snapshot, teleports))
+        return Request(start, snapshot, startLinks, endLinks, direct, teleports, budget(snapshot, teleports), journey)
     }
 
     /**
@@ -632,14 +758,16 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
      * @param position The position.
      * @param ticks Finds the time to walk between the position and the position of a node, or `null` if it can't be done.
      */
-    private fun link(position: Position, ticks: (Position) -> Int?): List<Link> {
+    private fun link(position: Position, accepts: (Position) -> Boolean = { true },
+                     ticks: (Position) -> Int?): List<Link> {
         val (cellX, cellY, cellZ) = cell(position)
         val reach = costs.linkRadius / CELL_SIZE + 1
         val candidates = ArrayList<Int>()
         for (x in cellX - reach..cellX + reach) {
             for (y in cellY - reach..cellY + reach) {
                 for (index in grid[Triple(x, y, cellZ)] ?: continue) {
-                    if (nodes[index].position.computeLongestDistance(position) <= costs.linkRadius) {
+                    if (nodes[index].position.computeLongestDistance(position) <= costs.linkRadius &&
+                        accepts(nodes[index].position)) {
                         candidates += index
                     }
                 }
@@ -734,7 +862,8 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             val arrivalLevel = if (target != null) WildernessLocatableController.levelAt(target) else level(to)
             val avoided = if (type == EdgeType.WALK)
                 avoidedPenalty(request.snapshot.avoided, position(from.node), arrival, exposure) else 0.0
-            val cost = ticks + extra + wildernessPenalty(level(from.node), arrivalLevel, exposure) + avoided
+            val wilderness = if (request.journey == null) wildernessPenalty(level(from.node), arrivalLevel, exposure) else 0.0
+            val cost = ticks + extra + wilderness + avoided
             // Habits scale what a step takes and costs, never the penalties for danger.
             val liking = when {
                 mood == null -> 1.0
@@ -812,6 +941,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             } else {
                 for (indexed in outgoing[node]) {
                     val edge = indexed.edge
+                    if (request.journey?.edge(nodes[node].position, nodes[indexed.to].position, edge) == false) continue
                     val requirements = if (edge.action?.handler == BorderGateCrossing.ID &&
                         BorderGateCrossing.FREE_PASSAGE in request.snapshot.flags) {
                         edge.requirements.copy(coins = 0)

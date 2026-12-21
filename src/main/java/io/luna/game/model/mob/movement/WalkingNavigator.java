@@ -16,6 +16,7 @@ import io.luna.game.model.path.GamePathfinder;
 import io.luna.game.model.path.PathResult;
 import io.luna.game.model.path.PathResultType;
 import io.luna.game.model.path.Pathfinders;
+import io.luna.game.model.path.route.RoutePathfinder;
 import io.luna.util.RandomUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -532,6 +533,13 @@ public class WalkingNavigator {
     }
 
     /**
+     * Queues one exact local leg of a journey. Closest-tile recovery would leave the rest of the plan invalid.
+     */
+    CompletableFuture<Void> walkBounded(Position destination, RoutePathfinder pathfinder) {
+        return queuePath(destination, pathfinder::findExact, true);
+    }
+
+    /**
      * Queues an asynchronous local path to a moved NPC. The owning interaction still checks its live reach policy.
      */
     public CompletableFuture<Void> walkToNpcInteraction(Npc target, InteractionPolicy policy) {
@@ -665,7 +673,7 @@ public class WalkingNavigator {
         return interactionApproachPositions(target, offsetDir);
     }
 
-    private List<Position> interactionApproachPositions(Entity target, Optional<Direction> offsetDir) {
+    List<Position> interactionApproachPositions(Entity target, Optional<Direction> offsetDir) {
         List<Position> candidates = new ArrayList<>();
         if (offsetDir.isPresent()) {
             candidates.add(computeOffsetPosition(target, offsetDir));
