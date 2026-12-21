@@ -107,7 +107,7 @@ class TradeMolePartsBotScript(bot: Bot, duration: Duration,
             it.id == WYSON && it.state == EntityState.ACTIVE
         }
         val approached = npc != null && handler.interactions.approach(npc, timeout = 60.seconds,
-            canContinue = { isActionSafe() && hasParts() })
+            allowOutOfView = true, canContinue = { isActionSafe() && hasParts() })
         if (!isActionSafe()) return true
         attemptProduction(input!!, available = approached) {
             npc != null && exchange(npc, input)
