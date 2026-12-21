@@ -6,6 +6,7 @@ import {Facet, FacetSelect} from './facet.js';
 import {Feed} from './feed.js';
 import {loadIcons} from './icons.js';
 import {BotMap} from './map.js';
+import {Overview} from './overview.js';
 import {UpdateStatus} from './status.js';
 import {LiveStream} from './stream.js';
 import {BotTable} from './table.js';
@@ -27,14 +28,15 @@ const SCROLLERS = [page, document.getElementById('bots')];
  * The ways to look at the fleet, and the parts of the page that each shows.
  */
 const VIEWS = {
-  home: ['filters', 'activities', 'map', 'feed', 'list'],
+  home: ['filters', 'overview', 'feed', 'activities', 'list'],
   map: ['filters', 'activities', 'map'],
   bosses: ['bosses'],
 };
 
 /**
- * The page with every online bot, as a table below a map and a feed or as a large map, and with the bosses that bots
- * killed. One stream feeds all of them, and one set of filters all but the bosses. It is live while it is shown.
+ * The page with the server's overview and every online bot in a feed and a table, with the map of the bots, and with the
+ * bosses that they killed. One stream feeds all of them, and one set of filters whatever is about single bots. It is live
+ * while it is shown.
  */
 export class FleetPage {
 
@@ -44,9 +46,9 @@ export class FleetPage {
   #online = new Map();
 
   /**
-   * The bosses of the last update.
+   * The last update, or undefined before the first.
    */
-  #killed = [];
+  #fleet;
 
   #view = 'home';
 
@@ -77,9 +79,11 @@ export class FleetPage {
   #scripts = new FacetSelect(this.#script, document.getElementById('script'),
       {all: 'All scripts', none: 'No script', name: String});
 
-  #map = new BotMap(usernames => this.#table.highlight(usernames));
+  #overview = new Overview(document.getElementById('overview'), document.getElementById('world'));
 
-  #table = new BotTable(table, () => this.#render(), username => this.#map.highlight(username));
+  #map = new BotMap();
+
+  #table = new BotTable(table, () => this.#render());
 
   #feed = new Feed(document.getElementById('feed-entries'), document.getElementById('feed-kinds'),
       () => this.#render());
@@ -125,7 +129,6 @@ export class FleetPage {
       document.getElementById(part).hidden = !this.#shows(part);
     }
     page.hidden = false;
-    this.#map.wheel = view === 'map';
     this.#render();
     SCROLLERS.forEach((scroller, index) => scroller.scrollTo(this.#scrolls[view]?.[index] ?? {left: 0, top: 0}));
     if (opening) {
@@ -163,7 +166,7 @@ export class FleetPage {
       online.set(bot.username, state);
     }
     this.#online = online;
-    this.#killed = fleet.bosses;
+    this.#fleet = fleet;
     this.#feed.take(fleet, online);
     keepPlace(() => this.#fill(!this.#opened));
     this.#opened = false;
@@ -214,6 +217,9 @@ export class FleetPage {
         }
       }
     }
+    if (this.#shows('overview') && this.#fleet) {
+      this.#overview.show(this.#fleet);
+    }
     if (this.#shows('list')) {
       this.#table.show(shown, this.#online);
     }
@@ -225,7 +231,7 @@ export class FleetPage {
       this.#feed.show(accepts, filtered, live);
     }
     if (this.#shows('bosses')) {
-      this.#bosses.show(this.#killed, this.#online);
+      this.#bosses.show(this.#fleet?.bosses ?? [], this.#online);
     }
     this.#bar.show(counts.get(this.#activity));
     this.#zones.show(online.map(({bot}) => this.#zone.valueOf(bot)), counts.get(this.#zone), live);

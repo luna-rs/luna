@@ -100,7 +100,7 @@ class BotDashboardSnapshotsTest {
             result
         }.`when`(game).sync(any<Supplier<Any?>>())
         news = BotNews(clock)
-        snapshots = BotDashboardSnapshots(world, game, true, clock, news)
+        snapshots = BotDashboardSnapshots(world, game, { QUIET_SERVER }, true, clock, news)
         snapshots.watch(watcher)
     }
 
@@ -154,6 +154,7 @@ class BotDashboardSnapshotsTest {
 
         val snapshot = fleet()
         assertEquals(77L, snapshot.tick)
+        assertSame(QUIET_SERVER, snapshot.server)
         assertEquals(listOf(BotFleetRow("idle", 3, 30, BotPersonality.DEFAULT.type.name, null, null, "LUMBRIDGE", null,
             DashboardPosition(3222, 3219, 1), false)), snapshot.bots)
         assertTrue(snapshot.activities.isEmpty())
@@ -277,7 +278,7 @@ class BotDashboardSnapshotsTest {
 
     @Test fun disabledDashboardSchedulesNothing() {
         online += bot("idle")
-        val disabled = BotDashboardSnapshots(world, game, false, clock)
+        val disabled = BotDashboardSnapshots(world, game, { QUIET_SERVER }, false, clock)
         disabled.watch(watcher)
 
         disabled.start()

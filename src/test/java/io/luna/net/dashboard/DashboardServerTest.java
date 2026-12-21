@@ -1,7 +1,10 @@
 package io.luna.net.dashboard;
 
+import engine.bot.dashboard.ServerMonitor;
 import io.luna.game.GameSettings.PasswordStrength;
+import io.luna.game.TickTimes;
 import io.luna.game.cache.Cache;
+import io.luna.game.model.World;
 import io.luna.game.model.mob.PlayerRights;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
 
 /**
  * Tests the dashboard's listener on a real socket.
@@ -48,7 +52,8 @@ final class DashboardServerTest {
      */
     private DashboardServer start(int port, AdminAccounts accounts) {
         var settings = settings("{\"enabled\": true, \"port\": " + port + ", \"token\": \"" + TOKEN + "\"}");
-        return DashboardServer.start(settings, accounts, dashboard.snapshots, new Cache());
+        return DashboardServer.start(settings, accounts, dashboard.snapshots,
+                new ServerMonitor(mock(World.class), new TickTimes()), new Cache());
     }
 
     /**

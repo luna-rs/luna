@@ -74,7 +74,7 @@ class BotDetailSnapshotTest {
             }
             result
         }.`when`(game).sync(any<Supplier<Any?>>())
-        snapshots = BotDashboardSnapshots(world, game, true, Clock.fixed(NOW, ZoneOffset.UTC))
+        snapshots = BotDashboardSnapshots(world, game, { QUIET_SERVER }, true, Clock.fixed(NOW, ZoneOffset.UTC))
     }
 
     /**

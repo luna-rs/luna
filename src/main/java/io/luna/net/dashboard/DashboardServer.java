@@ -3,6 +3,7 @@ package io.luna.net.dashboard;
 import com.google.common.base.Ticker;
 import engine.bot.dashboard.BotDashboardSnapshots;
 import engine.bot.dashboard.DashboardMapRenderer;
+import engine.bot.dashboard.ServerMonitor;
 import io.luna.game.cache.Cache;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
@@ -63,11 +64,12 @@ public final class DashboardServer implements AutoCloseable {
      * @param settings Settings that {@link DashboardSettings#validate} accepts.
      * @param accounts Decides which game accounts may sign in.
      * @param snapshots Where the bots' state comes from.
+     * @param monitor Measures the server's load for as long as the listener runs.
      * @param cache The open game cache, which icons are drawn from.
      * @return The running listener.
      */
     public static DashboardServer start(DashboardSettings settings, AdminAccounts accounts,
-                                        BotDashboardSnapshots snapshots, Cache cache) {
+                                        BotDashboardSnapshots snapshots, ServerMonitor monitor, Cache cache) {
         // The workers' threads only start with their first task, so a failed bind has none to end.
         ExecutorService accountWorker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
                 new LinkedBlockingQueue<>(WAITING_SIGN_INS), new DefaultThreadFactory("DashboardHttpSignIn", true));
@@ -84,6 +86,8 @@ public final class DashboardServer implements AutoCloseable {
             Channel listener = new ServerBootstrap().group(loops).channel(NioServerSocketChannel.class)
                     .childHandler(new DashboardChannelInitializer(router))
                     .bind(settings.bindAddress(), settings.port()).syncUninterruptibly().channel();
+            loops.scheduleAtFixedRate(monitor::sample, ServerMonitor.SAMPLE_SECONDS, ServerMonitor.SAMPLE_SECONDS,
+                    TimeUnit.SECONDS);
             return new DashboardServer(loops, accountWorker, iconWorker, listener);
         } catch (Throwable failure) {
             stop(loops);

@@ -31,7 +31,7 @@
     <header>
       <h1><a href="#/" class="brand"><img src="/favicon.svg" alt="">Luna bots</a></h1>
       <nav>
-        <a href="#/" id="to-fleet">Bots</a>
+        <a href="#/" id="to-fleet">Home</a>
         <a href="#/map" id="to-map">Map</a>
         <a href="#/bosses" id="to-bosses">Bosses</a>
       </nav>
@@ -55,6 +55,17 @@
           <p id="last-update" class="last-update"></p>
         </div>
       </div>
+      <section id="overview" aria-label="Server">
+        <section class="panel">
+          <h3>World</h3>
+          <ul id="world"></ul>
+        </section>
+      </section>
+      <section id="feed" aria-labelledby="feed-title">
+        <h2 id="feed-title">Live feed</h2>
+        <div id="feed-kinds" class="choices" role="group" aria-label="Kind"></div>
+        <ol id="feed-entries"></ol>
+      </section>
       <section id="activities" aria-label="Activities">
         <div id="activity-bar"></div>
         <ul id="activity-counts"></ul>
@@ -75,11 +86,6 @@
           <p id="map-note" class="map-note" hidden>The server has no map images, see docs/DASHBOARD.md.</p>
           <div id="map-tip" class="map-tip" hidden></div>
         </div>
-      </section>
-      <section id="feed" aria-labelledby="feed-title">
-        <h2 id="feed-title">Live feed</h2>
-        <div id="feed-kinds" class="choices" role="group" aria-label="Kind"></div>
-        <ol id="feed-entries"></ol>
       </section>
       <section id="list" aria-label="Bots">
         <div id="bots">

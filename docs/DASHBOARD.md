@@ -35,25 +35,48 @@ inside it.
 
 ## The home page
 
-The first page shows every online bot and follows them live: what everybody is doing, where they are, what just
-happened, and a table of all of them. Nothing on it changes the game.
+The first page shows how the server and its world are doing, what just happened, and a table of every online bot. It
+follows them live, and nothing on it changes the game.
 
-* The **bar** at the top is split by how many bots are in each activity. An activity's color and shape are the same
+* The **[overview](#the-overview)** at the top is about the whole server. The filters do not apply to it.
+* The **bar** above the table is split by how many bots are in each activity. An activity's color and shape are the same
   everywhere on the dashboard. The legend below the bar also lists the activities that no bot is doing, with a 0. Click
   either to see only that activity, and again to see all.
 * Search for parts of a username, activity, script, zone or subzone. Every word has to match. Zones and scripts have a
   dropdown each, with counts.
-* The filters apply to everything on the page, also on the large [map](#the-map), and stay when you switch to it. The
+* The filters apply to the feed, the bar and the table, also to the [map](#the-map), and stay when you switch to it. The
   bar and the dropdowns count what the search and the other filters let through, and bots without a value count as
   `No activity`, `No zone` or `No script`.
-* The **table** below the map has a row for each bot. Click a column's title to sort by it, and again to turn the order
+* The **table** has a row for each bot. Click a column's title to sort by it, and again to turn the order
   around. Bots without a value come last. The filters and the titles stay in view while the page scrolls. In a window
   that is too narrow for all columns, the table scrolls by itself below its titles, and the filters scroll away.
 * Click a row to open the bot at `#/bot/<username>`, or its arrow with the middle mouse button for a new tab.
-* Point at a row to see the bot's marker on the map, if it is on the part and plane that the map shows, and at a marker
-  to see its row. The mouse wheel scrolls the page here. Zoom the map with its buttons or the keyboard.
 * The time of the last update is in the top right corner, with a warning once it is more than 5 seconds old. A lost
   connection comes back by itself.
+
+### The overview
+
+Three tiles show what the server uses now and how that went in the last hour. The line across each chart is the limit,
+so the space between it and the curve is what is left. Point at a chart, or go there with the Tab key and use the arrow
+keys, for a single value and its time.
+
+* **CPU** is how many processor cores the server kept busy on average. The limit is that of its container, or all cores of
+  the machine if it has none.
+* **Memory** is what the container uses, without the files that the kernel only caches. It is the number that
+  `kubectl top pod` shows, and the container is killed when it goes above the limit. The part of it that is the Java heap
+  is below the chart, with what the garbage collector has yet to free. Outside of a container the tile shows the
+  **Java heap** alone.
+* **Game tick** is how long the game worked on a tick on average. A tick starts every 600 ms, so one that takes longer
+  makes everything in the game late. Below the chart is the slowest one of the last hour.
+* A tile turns yellow when CPU or memory reach 90% of the limit, or when a tick of the last minute took longer than
+  600 ms.
+* The server measures every 15 seconds, also while nobody looks. A restart begins a new hour.
+
+**World** shows how many real players are online, how many bots are and how many the server wants, how many times the
+normal experience players and bots gain, how long the server has been accepting logins, and how many bots there are with
+those that are offline. The wanted number is `bots.base_online_count`, unless somebody set another one in the game or
+`vary_population` in `data/game/bots/hours.jsonc` lets it follow the time of day. Bots that were brought in for an event
+do not count here, so the number at the top of the page can be higher.
 
 ### The live feed
 
@@ -70,7 +93,7 @@ at what the bot was doing, and where, when it happened.
 
 ### The map
 
-`#/map`, or `Map` in the header, is the map of the home page in full size.
+`#/map`, or `Map` in the header, shows where the bots are. The filters are those of the home page.
 
 * Drag the map to move it and turn the wheel to zoom. With the keyboard, the arrow keys move it, `+` and `-` zoom and
   `0` shows everything.
@@ -232,6 +255,28 @@ Every other path is a page from `src/main/resources/dashboard`.
 {
   "tick": 1042,
   "time": 1797612479645,
+  "server": {
+    "onlineSince": 1797609860000,
+    "players": 2,
+    "bots": 487,
+    "botTarget": 500,
+    "botAccounts": 1349,
+    "botExperience": 13.0,
+    "playerExperience": 5.0,
+    "load": {
+      "time": 1797612470000,
+      "seconds": 15,
+      "cores": 4,
+      "container": true,
+      "memoryLimit": 6144,
+      "heap": 3012,
+      "heapLimit": 4608,
+      "cpu": [0.52, 0.49],
+      "memory": [5021, 5048],
+      "tick": [50, 51],
+      "slowestTick": [74, 81]
+    }
+  },
   "bots": [
     {
       "username": "brad_nomad",
@@ -274,6 +319,12 @@ Every other path is a page from `src/main/resources/dashboard`.
 Times are in epoch milliseconds. `activity`, `script`, `zone` and `subZone` are left out while a bot has none.
 `activities`, `zones` and `scripts` count the bots in each. `automation` marks a connected developer account that runs a
 script, rather than a server bot. The KDoc of `BotFleetSnapshot` describes every field.
+
+`server` is what the [overview](#the-overview) shows. `botTarget` is 0 while the server logs no bots in. The lists in
+`load` have one number for each measurement of the last hour, `seconds` apart and with the oldest first, and `time` is
+when the last one was made: the busy cores, the memory in MiB, and the milliseconds that ticks took on average and at
+most. Those two are `null` where no tick ended. `container` is `false` when `memory` is only the Java heap. The KDoc of
+`ServerSnapshot` and `ServerLoad` describes every field.
 
 `bosses` has the `kills` of each boss by all bots together, offline ones included, how many `bots` have killed it, and the
 five `best` of them.
@@ -389,4 +440,4 @@ stream.addEventListener('offline', () => showOffline());
 * `EventSource` reconnects after a lost stream, but gives up on a 401 or 503. Its `error` event has no status, so ask
   `GET /api/me` whether to sign in again.
 
-The server only reads the bots while a stream is open or a request asks for them.
+The server only reads the bots while a stream is open or a request asks for them. Its own load is measured all the time.

@@ -224,7 +224,7 @@ header nav a[aria-current] {
   overflow-y: auto;
   overflow-anchor: none;
   scroll-padding-top: calc(var(--toolbar, 0px) + 2.75rem);
-  grid-template: auto auto clamp(20rem, 48dvh, 54rem) auto / minmax(0, 1fr) 25rem;
+  grid-template: auto clamp(17rem, 26dvh, 21rem) auto auto / minmax(0, 1fr) 25rem;
   align-content: start;
 }
 
@@ -421,6 +421,139 @@ header nav a[aria-current] {
   min-height: 0;
 }
 
+#overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.1fr);
+  grid-auto-rows: 1fr;
+  gap: 1rem;
+  min-height: 0;
+}
+
+#overview > .panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.gauge .value,
+#world .value {
+  font-size: 1.5rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.gauge-note {
+  color: var(--soft-ink);
+}
+
+.gauge.strained .gauge-note {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.gauge.strained .gauge-note::before {
+  content: '\26A0\FE0E\00A0';
+}
+
+.trend {
+  --series: var(--accent);
+  position: relative;
+  flex: 1;
+  min-height: 4rem;
+  margin: 0.75rem 0.25rem 0.6rem 0;
+}
+
+/* The drawing is stretched, so what must keep its shape lies above it. */
+.plot {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y;
+}
+
+.strained .trend {
+  --series: var(--warning);
+}
+
+.trend svg {
+  position: absolute;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+}
+
+.trend path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.trend .area {
+  fill: color-mix(in srgb, var(--series) 16%, transparent);
+}
+
+.trend .line {
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.trend .limit {
+  stroke: #5b6681;
+}
+
+.trend .cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--soft-ink);
+}
+
+.trend .dot {
+  position: absolute;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--series);
+  transform: translate(-50%, -50%);
+}
+
+.trend-tip {
+  position: absolute;
+  z-index: 1;
+  top: 0.4rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid #3a4152;
+  border-radius: 0.5rem;
+  background: var(--raised);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(0.6rem);
+}
+
+.trend-tip.before {
+  transform: translateX(calc(-100% - 0.6rem));
+}
+
+#world {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: space-between;
+  gap: 0.9rem 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+#world li {
+  display: grid;
+}
+
+#world .name {
+  color: var(--soft-ink);
+}
+
 #feed {
   display: flex;
   flex-direction: column;
@@ -613,13 +746,6 @@ thead [aria-sort='descending'] button::after {
   background: var(--raised);
 }
 
-/* The row of the marker under the pointer. */
-#bots tr.pointed {
-  outline: 2px solid #ffffff;
-  outline-offset: -2px;
-  background: var(--raised);
-}
-
 :where(#bots) tbody th,
 :where(#bots) tbody td {
   overflow: hidden;
@@ -756,8 +882,8 @@ td .swatch,
   touch-action: none;
 }
 
-/* A finger that moves up or down scrolls the page, like the mouse wheel, except on the map in full size. */
-:is(#fleet[data-view='home'], #bot) .map-canvas {
+/* A finger that moves up or down scrolls the page of a bot, like the mouse wheel. */
+#bot .map-canvas {
   touch-action: pan-y;
 }
 
@@ -1388,6 +1514,16 @@ progress::-moz-progress-bar {
 
 @media (max-width: 100rem) {
   #bot-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 88rem) {
+  #fleet[data-view='home'] {
+    grid-template-rows: auto 31rem auto auto;
+  }
+
+  #overview {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

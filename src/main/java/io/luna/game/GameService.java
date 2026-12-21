@@ -262,6 +262,11 @@ public final class GameService extends AbstractScheduledService {
     private long systemUpdateTick = -1;
 
     /**
+     * How long the ticks took.
+     */
+    private final TickTimes tickTimes = new TickTimes();
+
+    /**
      * Creates a new {@link GameService} for the supplied {@link LunaContext}.
      *
      * @param context The server context.
@@ -331,6 +336,7 @@ public final class GameService extends AbstractScheduledService {
      * permanently stall the tick loop.
      */
     private void process() {
+        long start = System.nanoTime();
         try {
             // Drain tasks requested by other threads.
             runYieldedTasks();
@@ -340,6 +346,8 @@ public final class GameService extends AbstractScheduledService {
             world.process();
         } catch (Throwable t) {
             logger.catching(t);
+        } finally {
+            tickTimes.add(System.nanoTime() - start);
         }
     }
 
@@ -741,5 +749,12 @@ public final class GameService extends AbstractScheduledService {
      */
     public Thread getThread() {
         return thread;
+    }
+
+    /**
+     * @return How long the ticks took, from the first of their work to the last.
+     */
+    public TickTimes getTickTimes() {
+        return tickTimes;
     }
 }

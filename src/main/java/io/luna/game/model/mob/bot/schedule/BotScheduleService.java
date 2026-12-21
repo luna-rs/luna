@@ -388,6 +388,18 @@ public final class BotScheduleService extends AbstractScheduledService {
     }
 
     /**
+     * Returns how many bots this service wants online: the population set by staff, or else the configured base online
+     * count with the online multiplier. Safe to call from any thread.
+     *
+     * @return The number of bots, or 0 while none are logged in automatically.
+     */
+    public int getPopulationTarget() {
+        int target = onlineTarget;
+        return target >= 0 ? target :
+                Math.max(0, (int) (Luna.settings().bots().baseOnlineCount() * onlineMultiplier.get()));
+    }
+
+    /**
      * Builds and logs in a bot with the given username and personality.
      *
      * @param username The username assigned to the bot.
@@ -686,9 +698,7 @@ public final class BotScheduleService extends AbstractScheduledService {
      * @return The number of bots this pass should attempt to log in.
      */
     private int getLoginGoal() {
-        int target = onlineTarget;
-        int baseCount = target >= 0 ? target :
-                (int) (Luna.settings().bots().baseOnlineCount() * onlineMultiplier.get());
+        int baseCount = getPopulationTarget();
         if (baseCount < 1) {
             // Automatic bot logins are disabled when no baseline population is configured.
             return 0;

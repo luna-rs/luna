@@ -3,12 +3,17 @@ package engine.bot.dashboard
 import java.time.Instant
 
 /**
- * Every bot that was online at one moment. Immutable, so any thread may read it.
+ * Every bot that was online at one moment, and how the server was doing. Immutable, so any thread may read it.
  *
  * The dashboard sends it to the browser as JSON with the property names below. [time] is in epoch milliseconds, and a
  * property that is `null` is left out:
  * ```
  * {"tick": 1042, "time": 1797612479645,
+ *  "server": {"onlineSince": 1797609860000, "players": 2, "bots": 487, "botTarget": 500, "botAccounts": 1349,
+ *             "botExperience": 13.0, "playerExperience": 5.0,
+ *             "load": {"time": 1797612470000, "seconds": 15, "cores": 4, "container": true, "memoryLimit": 6144,
+ *                      "heap": 3012, "heapLimit": 4608, "cpu": [0.52, 0.49], "memory": [5021, 5048],
+ *                      "tick": [50, 51], "slowestTick": [74, 81]}},
  *  "bots": [{"username": "brad_nomad", "combatLevel": 3, "totalLevel": 30, "personality": "NO_LIFE",
  *            "activity": "TRAINING_SKILLS", "script": "MineBotScript", "zone": "VARROCK", "subZone": "VARROCK_SW_MINE",
  *            "position": {"x": 3182, "y": 3376, "plane": 0}, "automation": false}],
@@ -24,6 +29,7 @@ import java.time.Instant
  *
  * @property tick The world tick it was built on.
  * @property time When it was built.
+ * @property server The server and its world as a whole.
  * @property bots One row for each bot, in world index order.
  * @property activities How many bots are in each activity.
  * @property zones How many bots are in each zone.
@@ -35,6 +41,7 @@ import java.time.Instant
  */
 data class BotFleetSnapshot(val tick: Long,
                             val time: Instant,
+                            val server: ServerSnapshot,
                             val bots: List<BotFleetRow>,
                             val activities: Map<String, Int>,
                             val zones: Map<String, Int>,

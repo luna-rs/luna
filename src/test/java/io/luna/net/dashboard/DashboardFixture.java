@@ -48,6 +48,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
+import static engine.bot.dashboard.ServerFixtureKt.QUIET_SERVER;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -279,7 +280,7 @@ final class DashboardFixture {
             });
             return result;
         });
-        snapshots = new BotDashboardSnapshots(world, game, true, clock);
+        snapshots = new BotDashboardSnapshots(world, game, () -> QUIET_SERVER, true, clock);
         new BotRoutes(snapshots, auth).addTo(router);
         snapshots.start();
     }

@@ -5,6 +5,7 @@ import com.google.common.util.concurrent.Service;
 import com.google.common.util.concurrent.ServiceManager;
 import engine.bot.dashboard.BossKillBoard;
 import engine.bot.dashboard.BotDashboardSnapshots;
+import engine.bot.dashboard.ServerMonitor;
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.ScanResult;
 import io.luna.game.GameService;
@@ -255,12 +256,14 @@ public final class LunaServer {
      */
     private void startDashboard(DashboardSettings settings) {
         World world = context.getWorld();
-        BotDashboardSnapshots snapshots = new BotDashboardSnapshots(world, context.getGame(), settings.enabled());
+        ServerMonitor monitor = new ServerMonitor(world, context.getGame().getTickTimes());
+        BotDashboardSnapshots snapshots =
+                new BotDashboardSnapshots(world, context.getGame(), monitor::snapshot, settings.enabled());
         context.getGame().sync(snapshots::start).join();
         BossKillBoard.Companion.getLive().readSaves(world, context.getGame());
         AdminAccounts accounts = new AdminAccounts(world.getPersistenceService()::loadSavedPlayer,
                 world.getBots()::exists, Luna.settings().game().passwordStrength());
-        dashboard = DashboardServer.start(settings, accounts, snapshots, context.getCache());
+        dashboard = DashboardServer.start(settings, accounts, snapshots, monitor, context.getCache());
         logger.info("Bot dashboard ready at {}:{} (TLS may terminate at a trusted proxy).",
                 settings.bindAddress(), box(settings.port()));
     }

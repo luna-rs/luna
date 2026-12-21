@@ -52,7 +52,7 @@ function hideAllBut(shown) {
 }
 
 /**
- * Shows the page in the address: `#/bot/<username>` is one bot, `#/map` is the fleet on a large map, `#/bosses` is how
+ * Shows the page in the address: `#/bot/<username>` is one bot, `#/map` is the map of the fleet, `#/bosses` is how
  * often bots killed each boss, and anything else is the home page.
  */
 function showPage() {

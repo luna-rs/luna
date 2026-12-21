@@ -75,7 +75,7 @@ class BotWatchTest {
             }
             result
         }.`when`(game).sync(any<Supplier<Any?>>())
-        snapshots = BotDashboardSnapshots(world, game, true)
+        snapshots = BotDashboardSnapshots(world, game, { QUIET_SERVER }, true)
         snapshots.start()
     }
 

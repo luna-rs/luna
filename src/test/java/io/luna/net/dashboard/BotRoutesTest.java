@@ -13,6 +13,8 @@ import engine.bot.dashboard.BotFleetSnapshot;
 import engine.bot.dashboard.BotNewsEntry;
 import engine.bot.dashboard.BotNewsKind;
 import engine.bot.dashboard.DashboardPosition;
+import engine.bot.dashboard.ServerLoad;
+import engine.bot.dashboard.ServerSnapshot;
 import io.luna.net.dashboard.DashboardFixture.Answer;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -31,7 +33,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.RejectedExecutionException;
@@ -189,10 +193,19 @@ final class BotRoutesTest {
                         "FALADOR_PARK_MARKETPLACE", new DashboardPosition(2998, 3382, 1), false),
                 new BotFleetRow("idle <3", 126, 2277, "PKER", null, null, null, null,
                         new DashboardPosition(3222, 3219, 0), true));
-        var fleet = new BotFleetSnapshot(77, dashboard.now, bots, ImmutableMap.of("TRADING", 1),
+        var load = new ServerLoad(dashboard.now, 15, 4, true, 6144, 3012, 4608, List.of(0.52, 0.49),
+                List.of(5021, 5048), Arrays.asList(null, 51), Arrays.asList(null, 81));
+        var server = new ServerSnapshot(Instant.ofEpochMilli(1797609860000L), 2, 487, 500, 1349, 13.0, 1.5, load);
+        var fleet = new BotFleetSnapshot(77, dashboard.now, server, bots, ImmutableMap.of("TRADING", 1),
                 ImmutableMap.of("FALADOR", 1), ImmutableMap.of("MarketScript", 1), ImmutableList.of(),
                 ImmutableList.of(new BossStanding("Giant Mole", 4, 1, ImmutableList.of(new BossKiller("worker", 4)))));
-        assertEquals("{\"tick\":77,\"time\":" + dashboard.now.toEpochMilli() + ",\"bots\":["
+        assertEquals("{\"tick\":77,\"time\":" + dashboard.now.toEpochMilli()
+                + ",\"server\":{\"onlineSince\":1797609860000,\"players\":2,\"bots\":487,\"botTarget\":500,"
+                + "\"botAccounts\":1349,\"botExperience\":13.0,\"playerExperience\":1.5,"
+                + "\"load\":{\"time\":" + dashboard.now.toEpochMilli() + ",\"seconds\":15,\"cores\":4,"
+                + "\"container\":true,\"memoryLimit\":6144,\"heap\":3012,\"heapLimit\":4608,"
+                + "\"cpu\":[0.52,0.49],\"memory\":[5021,5048],\"tick\":[null,51],\"slowestTick\":[null,81]}},"
+                + "\"bots\":["
                 + "{\"username\":\"worker\",\"combatLevel\":3,\"totalLevel\":30,\"personality\":\"NO_LIFE\","
                 + "\"activity\":\"TRADING\",\"script\":\"MarketScript\",\"zone\":\"FALADOR\","
                 + "\"subZone\":\"FALADOR_PARK_MARKETPLACE\",\"position\":{\"x\":2998,\"y\":3382,\"plane\":1},"

@@ -17,6 +17,13 @@ export function compact(value) {
 }
 
 /**
+ * Writes an amount of memory, given in mebibytes: 4.9 GiB.
+ */
+export function memory(mebibytes) {
+  return `${(mebibytes / 1024).toFixed(1).replace('.0', '')} GiB`;
+}
+
+/**
  * Writes how many items a stack has as the game does, rounded down: 99999, then 100K and from ten million on 10M.
  */
 export function stackAmount(amount) {
