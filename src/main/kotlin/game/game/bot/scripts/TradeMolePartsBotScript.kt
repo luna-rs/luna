@@ -51,13 +51,13 @@ class TradeMolePartsBotScript(bot: Bot, duration: Duration,
     override val verifiedProductionWithdrawals = true
 
     /**
-     * Queue opened by the native Talk-to interaction. Single-entry confirmations reuse this queue,
-     * so cleanup also checks the actual displayed page before touching its window.
+     * Queue opened by the native Talk-to interaction. The one-page confirmation ends it, so cleanup also checks
+     * the actual displayed page before touching its window.
      */
     private var ownedDialogue: DialogueQueue? = null
 
     /**
-     * Last recognized page from this exchange; foreign single-entry overlays may reuse the same queue.
+     * Last recognized page from this exchange.
      */
     private var ownedPage: DialogueInterface? = null
 
@@ -118,7 +118,7 @@ class TradeMolePartsBotScript(bot: Bot, duration: Duration,
     /**
      * Keeps dialogue advancement with the existing reflex, selecting only the native mole-parts option.
      * Speaker or unique option text establishes ownership. A foreign queue or an unrecognized replacement page
-     * aborts without touching its UI, including single-entry dialogues that reuse the original queue.
+     * aborts without touching its UI.
      * The inherited production deadline bounds this whole conversation, including the native confirmation.
      */
     private suspend fun exchange(npc: Npc, input: Int): Boolean {
@@ -158,17 +158,23 @@ class TradeMolePartsBotScript(bot: Bot, duration: Duration,
     private fun hasParts(): Boolean = PARTS.any { bot.inventory.contains(it) }
 
     /**
-     * Recognizes only the native next page in this exchange. Queue identity alone cannot authorize cleanup:
-     * the native builder can replace an overlay without replacing its queue. The confirmation is accepted only
-     * after this script selected the exchange option and its displayed lines match the player's exact response.
+     * Recognizes only the native next page in this exchange. The confirmation must be the page that this script's
+     * exchange choice opened, with the player's exact response. It ends Wyson's queue, so it is shown alone or by
+     * the new queue that the choice opened.
      */
     private fun refreshOwnedPage(): Boolean {
         val queue = ownedDialogue ?: return false
-        if (bot.dialogues !== queue) return false
         val page = bot.overlays.getOverlay(DialogueInterface::class.java) ?: return false
+        val current = bot.dialogues
+        val option = selectedOption
+        if (current !== queue) {
+            val confirmation = option != null && page === option.reply && page is PlayerDialogue &&
+                page.lines == listOf(RESPONSE) && current === option.replyQueue
+            if (confirmation) ownedPage = page
+            return confirmation
+        }
         if (page === ownedPage) return true
-        val expected = if (selectedOption == null) page is OptionDialogue && RESPONSE in page.options
-            else page is PlayerDialogue && page.lines == listOf(RESPONSE)
+        val expected = option == null && page is OptionDialogue && RESPONSE in page.options
         if (expected) ownedPage = page
         return expected
     }

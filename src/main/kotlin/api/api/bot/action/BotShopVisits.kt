@@ -130,7 +130,7 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
                                   eligible: () -> Boolean): ShopInterface? = NativeDialogueControl.own(bot) {
         val previousDialogue = bot.dialogues
         var handledPage: DialogueInterface? = null
-        var selectedReply = false
+        var chosen: OptionDialogue? = null
         try {
             if (!handler.interactions.interact(seller.option(), npc) {
                     eligible() && seller.matches(npc)
@@ -145,17 +145,22 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
                         return@withTimeoutOrNull null
                     }
                     val page = bot.overlays[DialogueInterface::class]
-                    if (page != null && bot.dialogues !== previousDialogue && page !== handledPage) {
+                    val queue = bot.dialogues
+                    val choice = chosen
+                    // After the choice, only the page or queue that the choice opened belongs to this attempt.
+                    if (choice != null && page != null && page !== handledPage && page !== choice.reply &&
+                        (queue == null || queue !== choice.replyQueue)) return@withTimeoutOrNull null
+                    if (page != null && (choice != null || queue !== previousDialogue) && page !== handledPage) {
                         val reply = seller.dialogueOption()
                         val accepted = when (page) {
                             is NpcDialogue -> page.npcId == npc.id && reply != null && bot.output.sendContinueDialogue()
-                            is OptionDialogue -> !selectedReply && reply != null && handler.widgets.clickDialogueOption(reply)
-                            is PlayerDialogue -> selectedReply && page.lines.joinToString(" ") == reply && bot.output.sendContinueDialogue()
+                            is OptionDialogue -> choice == null && reply != null && handler.widgets.clickDialogueOption(reply)
+                            is PlayerDialogue -> choice != null && page.lines.joinToString(" ") == reply && bot.output.sendContinueDialogue()
                             else -> false
                         }
                         handledPage = page
                         if (!accepted) return@withTimeoutOrNull null
-                        if (page is OptionDialogue) selectedReply = true
+                        if (page is OptionDialogue) chosen = page
                     }
                     delay(300.milliseconds)
                 }
