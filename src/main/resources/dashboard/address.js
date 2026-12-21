@@ -10,6 +10,7 @@ const PATHS = {
   history: '/history',
   health: '/health',
   economy: '/economy',
+  item: '/item',
 };
 
 /**
@@ -39,6 +40,13 @@ export function writeAddress(view, state) {
   // Commas may stand as they are, which is easier to read.
   const text = String(query).replaceAll('%2C', ',');
   return `#${PATHS[view]}${text === '' ? '' : `?${text}`}`;
+}
+
+/**
+ * Writes the address of the page about one item.
+ */
+export function addressOfItem(id) {
+  return writeAddress('item', {id: String(id)});
 }
 
 function botIn(hash) {

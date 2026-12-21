@@ -12,6 +12,15 @@ export class BossReadiness {
 
   #note;
 
+  #trips = [];
+
+  /**
+   * The trips that have a card now.
+   */
+  #shown = [];
+
+  #fighters = 0;
+
   constructor(list, note) {
     this.#list = list;
     this.#note = note;
@@ -26,8 +35,34 @@ export class BossReadiness {
     const {bots, skillers, trips} = answer;
     setText(this.#note, `Levels only, of ${number(bots - skillers)} bots that fight. `
         + `${number(skillers)} more are skillers and never go. Gear, food and other supplies come on top.`);
-    this.#list.replaceChildren(...trips.map(trip => cardOf(trip, bots - skillers)));
+    this.#trips = trips;
+    this.#fighters = bots - skillers;
+    this.show();
   }
+
+  /**
+   * @param accepts Tells by the name of a boss whether to show it. Without it, the last choice stays.
+   */
+  show(accepts = this.#accepts) {
+    this.#accepts = accepts;
+    const trips = this.#trips.filter(({boss}) => accepts(boss));
+    // The page calls this with every update, and new cards would take the focus and the selection away.
+    if (trips.length !== this.#shown.length || trips.some((trip, index) => trip !== this.#shown[index])) {
+      this.#shown = trips;
+      this.#list.replaceChildren(...trips.map(trip => cardOf(trip, this.#fighters)));
+    }
+  }
+
+  /**
+   * Counts the bots that have the levels for a boss, in a group if bots go in groups. Undefined if bots do not go there or
+   * nothing is known yet.
+   */
+  readyFor(accepts) {
+    const ready = this.#trips.filter(({boss}) => accepts(boss)).map(trip => trip.ready);
+    return ready.length === 0 ? undefined : Math.max(...ready);
+  }
+
+  #accepts = () => true;
 }
 
 function cardOf({boss, group, ready, floors, closest}, fighters) {

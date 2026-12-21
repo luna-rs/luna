@@ -1,6 +1,7 @@
 package io.luna.game.cache.icon;
 
 import io.luna.game.cache.Archive;
+import io.luna.game.cache.Cache;
 import io.luna.game.cache.CacheUtils;
 import io.netty.buffer.ByteBuf;
 
@@ -20,9 +21,32 @@ record IconTexture(int[] pixels) {
     static final int SIZE = 128;
 
     /**
+     * Where the cache keeps the archive with the textures, and the most of them there can be.
+     */
+    private static final int ARCHIVES = 0;
+    private static final int TEXTURES = 6;
+    private static final int COUNT = 50;
+
+    /**
      * The bits of a color that the client keeps, so that it can darken all channels with one shift.
      */
     private static final int DARKENED_BITS = 0xf8f8ff;
+
+    /**
+     * Reads every texture.
+     *
+     * @param cache An open cache.
+     * @return The textures by their number, with {@code null} for each that the cache does not have.
+     * @throws IOException If the cache cannot be read.
+     */
+    static IconTexture[] readAll(Cache cache) throws IOException {
+        Archive archive = Archive.decode(cache.getFile(ARCHIVES, TEXTURES));
+        IconTexture[] textures = new IconTexture[COUNT];
+        for (int id = 0; id < COUNT; id++) {
+            textures[id] = read(archive, id);
+        }
+        return textures;
+    }
 
     /**
      * Reads a texture from its archive.
@@ -32,7 +56,7 @@ record IconTexture(int[] pixels) {
      * @return The texture, or {@code null} if the cache has none of that number.
      * @throws IOException If the texture is there but cannot be read.
      */
-    static IconTexture read(Archive archive, int id) throws IOException {
+    private static IconTexture read(Archive archive, int id) throws IOException {
         ByteBuf data = archive.getFileData(id + ".dat");
         if (!data.isReadable()) {
             return null;

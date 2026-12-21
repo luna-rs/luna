@@ -23,7 +23,11 @@ import java.time.Instant
  *  "news": [{"number": 1797612000417, "time": 1797612470200, "kind": "LEVEL", "bot": "brad_nomad", "skill": "Mining",
  *            "level": 15, "gained": 1}],
  *  "bosses": [{"name": "Giant Mole", "kills": 14, "bots": 2, "best": [{"bot": "brad_nomad", "kills": 9},
- *                                                                     {"bot": "zoe_kid", "kills": 5}]}]}
+ *                                                                     {"bot": "zoe_kid", "kills": 5}]}],
+ *  "bossGroups": [{"boss": "Giant Mole", "phase": "RECRUITING", "zone": "FALADOR_EAST_BANK", "size": 4,
+ *                  "until": 1797612960000, "targets": [],
+ *                  "members": [{"bot": "brad_nomad", "combatLevel": 71, "health": 66, "totalHealth": 66,
+ *                               "host": true, "ready": true}]}]}
  * ```
  *
  * The counts hold only names that at least one bot has. A bot without an activity or script is in [bots] but not in
@@ -39,6 +43,7 @@ import java.time.Instant
  * @property news What happened to bots lately, with the oldest first. Each snapshot repeats what is still recent, so a
  * reader who missed one misses nothing, and leaves out the numbers it has seen.
  * @property bosses The bosses that bots have killed, those of offline bots included, with the most killed first.
+ * @property bossGroups The bots that are on their way to a boss or fight it now, those that fight first.
  * @author cbartram
  */
 data class BotFleetSnapshot(val tick: Long,
@@ -49,7 +54,8 @@ data class BotFleetSnapshot(val tick: Long,
                             val zones: Map<String, Int>,
                             val scripts: Map<String, Int>,
                             val news: List<BotNewsEntry>,
-                            val bosses: List<BossStanding>)
+                            val bosses: List<BossStanding>,
+                            val bossGroups: List<BossGroupSnapshot>)
 
 /**
  * One online bot in a [BotFleetSnapshot].

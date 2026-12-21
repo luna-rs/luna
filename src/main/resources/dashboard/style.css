@@ -2454,6 +2454,7 @@ button.plain[aria-pressed='true'] {
 #social-rankings,
 .social-parts aside > .panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   margin-top: 0.75rem;
 }
@@ -2523,6 +2524,278 @@ button.plain[aria-pressed='true'] {
   color: var(--link);
 }
 
+/* The bosses. A click on a tile hides everything about the others. */
+.boss-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.portrait {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 0.5rem;
+  background: radial-gradient(circle at 50% 40%, #2b3242, var(--well));
+}
+
+#bosses h3 .boss-icon {
+  width: 2.2rem;
+  height: 2.2rem;
+  margin: -0.5rem 0;
+}
+
+#bosses > h2:not(:first-of-type) {
+  margin-top: 1.5rem;
+}
+
+#boss-tiles,
+#boss-groups {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+#boss-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  margin-bottom: 1.25rem;
+}
+
+#boss-tiles button {
+  display: grid;
+  position: relative;
+  justify-items: center;
+  align-content: start;
+  width: 100%;
+  height: 100%;
+  padding: 0.75rem;
+}
+
+#boss-tiles .portrait {
+  width: 100%;
+  height: 6.5rem;
+  margin-bottom: 0.5rem;
+}
+
+#boss-tiles .boss-icon {
+  width: 6rem;
+  height: 6rem;
+  transition: transform 0.15s;
+}
+
+#boss-tiles button:hover .boss-icon {
+  transform: scale(1.08);
+}
+
+#boss-tiles .name {
+  font-weight: 650;
+}
+
+#boss-tiles [aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--chosen);
+}
+
+#boss-tiles .badge {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+}
+
+.badge.live {
+  border-color: var(--good);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+#boss-groups {
+  grid-template-columns: repeat(auto-fill, minmax(29rem, 1fr));
+  align-items: start;
+  margin-top: 0.75rem;
+}
+
+#boss-groups .head {
+  display: flex;
+  gap: 0.9rem;
+}
+
+#boss-groups .head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+#boss-groups h3,
+#boss-groups .head p {
+  margin: 0;
+}
+
+.phase {
+  margin-left: auto;
+  padding: 0.05rem 0.55rem;
+  border: 1px solid #3a4152;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.phase[data-phase='FIGHTING'] {
+  border-color: #e2574c;
+}
+
+.phase[data-phase='TRAVELLING'] {
+  border-color: var(--accent);
+}
+
+.phase[data-phase='RECRUITING'] {
+  border-color: var(--warning);
+}
+
+.targets,
+.members {
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.targets li,
+.members li {
+  display: grid;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.targets li {
+  grid-template-columns: auto minmax(3rem, 1fr) auto;
+  margin-top: 0.3rem;
+}
+
+.members {
+  margin-top: 0.75rem;
+}
+
+.members li {
+  grid-template-columns: minmax(0, 7.5rem) 4rem minmax(0, 1fr) 4rem 3rem;
+  padding: 0.25rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.members .name,
+.members .doing {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.members, .targets) progress {
+  width: 100%;
+}
+
+:is(.members, .targets) .value {
+  text-align: right;
+}
+
+progress.boss-health::-webkit-progress-value {
+  background: #e2574c;
+}
+
+progress.boss-health::-moz-progress-bar {
+  background: #e2574c;
+}
+
+#no-readiness {
+  margin-top: 0.75rem;
+}
+
+/* One item of the economy. */
+.change.up::before {
+  content: '\25B2  ';
+  color: var(--good);
+}
+
+.change.down::before {
+  content: '\25BC  ';
+  color: #ef8d85;
+}
+
+.change.same {
+  color: var(--soft-ink);
+}
+
+.grid td > .change {
+  display: block;
+  font-size: inherit;
+}
+
+#item-search {
+  width: 100%;
+  margin-bottom: 0.6rem;
+  background: var(--well);
+}
+
+#items-note {
+  margin-bottom: 0.4rem;
+}
+
+#item .back::before {
+  content: '\2190  ';
+}
+
+#item h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#item-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+#item-facts .value {
+  font-size: 1.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+#item-facts .value .soft {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.chart-plot .bar {
+  fill: var(--accent);
+}
+
+.chart-plot .with-bars {
+  overflow: visible;
+}
+
+.chart-plot .line.dotted {
+  stroke-width: 7;
+}
+
+.mark.dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mark);
+}
+
+/* It goes below the filters and the time of the last update. */
+#social-about {
+  order: 1;
+  flex-basis: 100%;
+}
+
 @media (max-width: 78rem) {
   .insight-columns,
   .insight-columns.lead-left {
@@ -2562,5 +2835,19 @@ button.plain[aria-pressed='true'] {
 
   .social-parts .map-frame {
     height: 60dvh;
+  }
+}
+
+@media (max-width: 40rem) {
+  #boss-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .members li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .members :is(.doing, progress) {
+    display: none;
   }
 }

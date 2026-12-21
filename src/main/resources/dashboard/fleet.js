@@ -1,14 +1,13 @@
 import {readAddress, writeAddress} from './address.js';
 import {atlas, bandOf} from './atlas.js';
 import {ActivityBar} from './bar.js';
-import {BossBoard} from './bosses.js';
+import {BossPage} from './bosses.js';
 import {keepPlace, label, setText} from './dom.js';
 import {Facet, FacetSelect} from './facet.js';
 import {Feed} from './feed.js';
 import {loadIcons} from './icons.js';
 import {BotMap} from './map.js';
 import {Overview} from './overview.js';
-import {BossReadiness} from './readiness.js';
 import {UpdateStatus} from './status.js';
 import {LiveStream} from './stream.js';
 import {BotTable} from './table.js';
@@ -93,9 +92,7 @@ export class FleetPage {
   #feed = new Feed(document.getElementById('feed-entries'), document.getElementById('feed-kinds'),
       () => this.#render());
 
-  #bosses = new BossBoard(document.getElementById('boss-list'), document.getElementById('no-bosses'));
-
-  #readiness = new BossReadiness(document.getElementById('boss-readiness'), document.getElementById('readiness-note'));
+  #bosses = new BossPage(document.getElementById('bosses'), () => this.#render());
 
   #status = new UpdateStatus(document.getElementById('warning'), document.getElementById('last-update'));
 
@@ -136,7 +133,7 @@ export class FleetPage {
     this.#view = view;
     page.dataset.view = view;
     if (view === 'bosses') {
-      this.#readiness.load();
+      this.#bosses.load();
     }
     for (const part of new Set(Object.values(VIEWS).flat())) {
       document.getElementById(part).hidden = !this.#shows(part);
@@ -197,6 +194,9 @@ export class FleetPage {
    * Takes over what the address asks for.
    */
   #recall(asked) {
+    if (this.#shows('bosses')) {
+      this.#bosses.chosen = asked.get('boss') ?? '';
+    }
     if (asked.size === 0 || !this.#shows('filters')) {
       return;
     }
@@ -227,6 +227,9 @@ export class FleetPage {
     }
     if (this.#shows('map')) {
       Object.assign(state, this.#map.state);
+    }
+    if (this.#shows('bosses')) {
+      state.boss = this.#bosses.chosen;
     }
     const address = writeAddress(this.#view, state);
     // The address changes a moment before the page does, and then it is not for this view.
@@ -288,7 +291,7 @@ export class FleetPage {
       this.#feed.show(accepts, filtered, live);
     }
     if (this.#shows('bosses')) {
-      this.#bosses.show(this.#fleet?.bosses ?? [], this.#online);
+      this.#bosses.show(this.#fleet, this.#online);
     }
     this.#bar.show(counts.get(this.#activity));
     this.#zones.show(online.map(({bot}) => this.#zone.valueOf(bot)), counts.get(this.#zone), live);

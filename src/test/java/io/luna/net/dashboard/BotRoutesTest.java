@@ -200,7 +200,8 @@ final class BotRoutesTest {
         var server = new ServerSnapshot(Instant.ofEpochMilli(1797609860000L), 2, 487, 500, 1349, 13.0, 1.5, load);
         var fleet = new BotFleetSnapshot(77, dashboard.now, server, bots, ImmutableMap.of("TRADING", 1),
                 ImmutableMap.of("FALADOR", 1), ImmutableMap.of("MarketScript", 1), ImmutableList.of(),
-                ImmutableList.of(new BossStanding("Giant Mole", 4, 1, ImmutableList.of(new BossKiller("worker", 4)))));
+                ImmutableList.of(new BossStanding("Giant Mole", 4, 1, ImmutableList.of(new BossKiller("worker", 4)))),
+                ImmutableList.of());
         assertEquals("{\"tick\":77,\"time\":" + dashboard.now.toEpochMilli()
                 + ",\"server\":{\"onlineSince\":1797609860000,\"players\":2,\"bots\":487,\"botTarget\":500,"
                 + "\"botAccounts\":1349,\"botExperience\":13.0,\"playerExperience\":1.5,"
@@ -218,7 +219,7 @@ final class BotRoutesTest {
                 + "\"position\":{\"x\":3222,\"y\":3219,\"plane\":0},\"automation\":true,\"wealth\":0}],"
                 + "\"activities\":{\"TRADING\":1},\"zones\":{\"FALADOR\":1},\"scripts\":{\"MarketScript\":1},"
                 + "\"news\":[],\"bosses\":[{\"name\":\"Giant Mole\",\"kills\":4,\"bots\":1,"
-                + "\"best\":[{\"bot\":\"worker\",\"kills\":4}]}]}",
+                + "\"best\":[{\"bot\":\"worker\",\"kills\":4}]}],\"bossGroups\":[]}",
                 new String(DashboardJson.encode(fleet), StandardCharsets.UTF_8));
     }
 
@@ -455,7 +456,7 @@ final class BotRoutesTest {
     void routesOfTheOtherPagesNeedASignInAndAnswer() {
         Map<String, String> parts = Map.of("/api/population", "bots", "/api/social", "ties",
                 "/api/boss-readiness", "trips", "/api/history?hours=168", "steps", "/api/bot-health", "scripts",
-                "/api/economy?hours=24", "spread");
+                "/api/economy?hours=24", "spread", "/api/economy/items?hours=168", "items");
         parts.forEach((path, part) -> {
             assertEquals(401, dashboard.connect().get(path).status(), path);
             Answer answer = ask(path);
@@ -464,6 +465,16 @@ final class BotRoutesTest {
         });
         assertEquals(336, ask("/api/history?hours=168").json().get("places").getAsInt());
         assertEquals(288, ask("/api/history?hours=nonsense").json().get("places").getAsInt());
+    }
+
+    @Test
+    void itemWithoutAKnownPriceGives404() {
+        assertEquals(401, dashboard.connect().get("/api/economy/items/453").status());
+        for (String id : List.of("453", "-1", "coal", "99999999999")) {
+            Answer answer = ask("/api/economy/items/" + id);
+            assertEquals(404, answer.status(), id);
+            assertEquals("No price of such an item is known.", answer.json().get("error").getAsString());
+        }
     }
 
     @Test

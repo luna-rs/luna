@@ -40,6 +40,11 @@ internal class EconomyHistory(folder: Path, private val nameOf: (Int) -> String 
         const val LATEST_TRADES = 40
 
         /**
+         * How far a time may lie before the first known price and still get that one.
+         */
+        private val PRICE_SLACK = Duration.ofHours(2)
+
+        /**
          * The least price of an item among the movers. One coin more is a leap for anything cheaper.
          */
         const val LEAST_PRICE = 20L
@@ -50,9 +55,17 @@ internal class EconomyHistory(folder: Path, private val nameOf: (Int) -> String 
         val WEALTH_BANDS = listOf(0L, 1_000L, 3_000L, 10_000L, 30_000L, 100_000L, 300_000L, 1_000_000L, 3_000_000L,
             10_000_000L, 30_000_000L, 100_000_000L)
 
+        private val MOST_TRADED_FIRST = compareByDescending<TradedSnapshot> { it.trades }.thenByDescending { it.value }
+            .thenBy { it.name }
+
         private fun itemName(id: Int) =
             if (ItemDefinition.isIdValid(id)) ItemDefinition.ALL.retrieve(id).name else "Item $id"
     }
+
+    /**
+     * How often an item was traded, how many of it, and what those were worth.
+     */
+    private class Sum(var trades: Int = 0, var amount: Long = 0, var value: Long = 0)
 
     private val priceFiles = DayFiles(folder, "prices", PriceSample::class.java)
 
@@ -115,20 +128,115 @@ internal class EconomyHistory(folder: Path, private val nameOf: (Int) -> String 
      */
     @Synchronized
     fun snapshot(span: HistorySpan, now: Instant, bots: List<IndexedBot>): EconomySnapshot {
-        val start = now.toEpochMilli() - Duration.ofHours(span.hours.toLong()).toMillis()
+        val start = startOf(span, now)
         val recent = trades.filter { it.time >= start }
         val movers = movers(start)
         return EconomySnapshot(now, span.hours, prices.firstOrNull()?.let { Instant.ofEpochMilli(maxOf(start, it.time)) },
             risen = ImmutableList.copyOf(movers.filter { it.price > it.before }.take(MOST_MOVERS)),
             fallen = ImmutableList.copyOf(movers.filter { it.price < it.before }.take(MOST_MOVERS)),
             trades = recent.size,
-            traded = ImmutableList.copyOf(traded(recent)),
+            traded = ImmutableList.copyOf(traded(recent, pricesAt(start))),
             latest = ImmutableList.copyOf(recent.takeLast(LATEST_TRADES).asReversed().map(::describe)),
-            coins = ImmutableList.copyOf(prices.filter { it.time >= start }.map {
-                CoinsSnapshot(Instant.ofEpochMilli(it.time), it.coins, it.wealth)
+            coins = ImmutableList.copyOf(prices.filter { it.time >= start }.groupBy { hourOf(it.time) }.values.map {
+                val last = it.last()
+                CoinsSnapshot(Instant.ofEpochMilli(last.time), last.coins, last.wealth)
             }),
             spread = WealthSpread.of(bots))
     }
+
+    /**
+     * Lists every item with a price, with those in the most trades first.
+     */
+    @Synchronized
+    fun items(span: HistorySpan, now: Instant): ItemListSnapshot {
+        val start = startOf(span, now)
+        val sums = sumsOf(trades.filter { it.time >= start })
+        val before = pricesAt(start)
+        return ItemListSnapshot(now, span.hours,
+            ImmutableList.copyOf((known.keys + sums.keys).map { describe(it, sums[it] ?: Sum(), before) }
+                .sortedWith(MOST_TRADED_FIRST)))
+    }
+
+    /**
+     * Describes what one item costs and how much of it was traded.
+     *
+     * @param priceOf Finds what an item costs now.
+     * @return `null` if no price of such an item is known and nobody traded it in this time.
+     */
+    @Synchronized
+    fun item(id: Int, span: HistorySpan, now: Instant, priceOf: (Int) -> Long): MarketItemSnapshot? {
+        val start = startOf(span, now)
+        val traded = trades.filter { it.time >= start && (it.first + it.second).any { stack -> stack.id == id } }
+        // A new item can be traded before the next look at the prices.
+        if (id == BotIndex.COINS || id !in known && traded.isEmpty()) return null
+        val price = priceOf(id)
+        val before = pricesAt(start)[id] ?: price
+        val points = ArrayList<PricePoint>()
+        for (sample in prices) {
+            val changed = sample.prices[id] ?: continue
+            if (sample.time >= start && changed != (points.lastOrNull()?.price ?: before)) {
+                points += PricePoint(Instant.ofEpochMilli(sample.time), changed)
+            }
+        }
+        if (price != (points.lastOrNull()?.price ?: before)) points += PricePoint(now, price)
+        val sum = sumsOf(traded)[id] ?: Sum()
+        val seen = points.map { it.price } + before
+        return MarketItemSnapshot(now, span.hours, id, nameOf(id), price, before,
+            hourAgo = priceAt(id, now - Duration.ofHours(1)),
+            dayAgo = priceAt(id, now - Duration.ofDays(1)),
+            weekAgo = priceAt(id, now - Duration.ofDays(7)),
+            low = seen.min(), high = seen.max(),
+            pricesSince = prices.firstOrNull()?.let { Instant.ofEpochMilli(maxOf(start, it.time)) } ?: now,
+            points = ImmutableList.copyOf(points),
+            trades = sum.trades, amount = sum.amount, value = sum.value,
+            volume = ImmutableList.copyOf(traded.groupBy { hourOf(it.time) }.map { (hour, trades) ->
+                volumeOf(id, Instant.ofEpochMilli(hour * Duration.ofHours(1).toMillis()), trades)
+            }),
+            latest = ImmutableList.copyOf(traded.takeLast(LATEST_TRADES).asReversed().map(::describe)))
+    }
+
+    /**
+     * Sums up how much of an item was in some trades, and what was paid where nothing else was part of the deal.
+     */
+    private fun volumeOf(id: Int, time: Instant, trades: List<TradeSample>): VolumeSnapshot {
+        var sold = 0L
+        var coins = 0L
+        for (trade in trades) {
+            val (item, payment) = if (trade.first.any { it.id == id }) trade.first to trade.second
+                else trade.second to trade.first
+            if (item.size == 1 && payment.size == 1 && payment.single().id == BotIndex.COINS) {
+                sold += item.single().amount
+                coins += payment.single().amount
+            }
+        }
+        return VolumeSnapshot(time, trades.size, sumsOf(trades).getValue(id).amount, sold, coins)
+    }
+
+    /**
+     * Finds what every item cost at a time. For an item whose price was not known yet, it is the first known one.
+     */
+    private fun pricesAt(time: Long): Map<Int, Long> {
+        val found = HashMap<Int, Long>()
+        for (sample in prices) {
+            if (sample.time <= time) found += sample.prices
+            else sample.prices.forEach { (id, price) -> found.putIfAbsent(id, price) }
+        }
+        return found
+    }
+
+    /**
+     * Finds what an item cost at a time, or `null` if that is not known.
+     */
+    private fun priceAt(id: Int, time: Instant): Long? {
+        val latest = maxOf(time.toEpochMilli(), prices.firstOrNull()?.time ?: return null)
+        if (latest - time.toEpochMilli() > PRICE_SLACK.toMillis()) return null
+        return prices.lastOrNull { it.time <= latest && id in it.prices }?.prices?.get(id)
+    }
+
+    private fun startOf(span: HistorySpan, now: Instant) =
+        now.toEpochMilli() - Duration.ofHours(span.hours.toLong()).toMillis()
+
+    private fun hourOf(time: Long) = time / Duration.ofHours(1).toMillis()
 
     /**
      * Every item whose price changed since [start], with the largest change first. A price that doubled changed as much
@@ -156,8 +264,13 @@ internal class EconomyHistory(folder: Path, private val nameOf: (Int) -> String 
             .thenBy { it.name })
     }
 
-    private fun traded(trades: List<TradeSample>): List<TradedSnapshot> {
-        class Sum(var trades: Int = 0, var amount: Long = 0, var value: Long = 0)
+    private fun traded(trades: List<TradeSample>, before: Map<Int, Long>): List<TradedSnapshot> =
+        sumsOf(trades).map { (id, sum) -> describe(id, sum, before) }.sortedWith(MOST_TRADED_FIRST).take(MOST_TRADED)
+
+    /**
+     * Sums up the trades of each item by its id, without coins.
+     */
+    private fun sumsOf(trades: List<TradeSample>): Map<Int, Sum> {
         val sums = HashMap<Int, Sum>()
         for (trade in trades) {
             val seen = HashSet<Int>()
@@ -169,10 +282,11 @@ internal class EconomyHistory(folder: Path, private val nameOf: (Int) -> String 
                 sum.value += item.value
             }
         }
-        return sums.map { (id, sum) -> TradedSnapshot(id, nameOf(id), sum.trades, sum.amount, sum.value) }
-            .sortedWith(compareByDescending<TradedSnapshot> { it.trades }.thenByDescending { it.value }.thenBy { it.name })
-            .take(MOST_TRADED)
+        return sums
     }
+
+    private fun describe(id: Int, sum: Sum, before: Map<Int, Long>) =
+        TradedSnapshot(id, nameOf(id), sum.trades, sum.amount, sum.value, known[id], before[id])
 
     private fun describe(trade: TradeSample): TradeSnapshot {
         fun side(items: List<TradedStack>) = ImmutableList.copyOf(items.map {
@@ -281,7 +395,8 @@ internal class TradedStack(val id: Int, val amount: Long, val value: Long)
  *  "risen": [{"id": 453, "name": "Coal", "before": 150, "price": 180,
  *             "points": [{"time": 1797609860000, "price": 150}, {"time": 1797611879645, "price": 180}]}],
  *  "fallen": [], "trades": 1,
- *  "traded": [{"id": 453, "name": "Coal", "trades": 1, "amount": 100, "value": 18000}],
+ *  "traded": [{"id": 453, "name": "Coal", "trades": 1, "amount": 100, "value": 18000, "price": 180,
+ *              "before": 150}],
  *  "latest": [{"time": 1797612470000, "trader": "brad_nomad", "partner": "zoe_kid",
  *              "gave": [{"id": 453, "name": "Coal", "amount": 100, "value": 18000}],
  *              "got": [{"id": 995, "name": "Coins", "amount": 17500, "value": 17500}]}],
@@ -334,9 +449,82 @@ data class PricePoint(val time: Instant, val price: Long)
  * @property trades How many trades it was in.
  * @property amount How many of it changed hands.
  * @property value What those were worth.
+ * @property price Its price now, or `null` if none is known.
+ * @property before Its price at the start of the time, or the first one that is known.
  * @author cbartram
  */
-data class TradedSnapshot(val id: Int, val name: String, val trades: Int, val amount: Long, val value: Long)
+data class TradedSnapshot(val id: Int,
+                          val name: String,
+                          val trades: Int,
+                          val amount: Long,
+                          val value: Long,
+                          val price: Long?,
+                          val before: Long?)
+
+/**
+ * Every item with a price. Immutable, so any thread may read it.
+ *
+ * As JSON, `{"time": 1797612479645, "hours": 24, "items": []}` with the items as in [EconomySnapshot.traded].
+ *
+ * @author cbartram
+ */
+data class ItemListSnapshot(val time: Instant, val hours: Int, val items: List<TradedSnapshot>)
+
+/**
+ * What one item costs and how much of it bots traded in the last day or week. Immutable, so any thread may read it.
+ *
+ * As JSON, where times are in epoch milliseconds and a property that is `null` is left out:
+ * ```
+ * {"time": 1797612479645, "hours": 24, "id": 453, "name": "Coal", "price": 180, "before": 150,
+ *  "hourAgo": 178, "dayAgo": 150, "low": 150, "high": 181, "pricesSince": 1797609860000,
+ *  "points": [{"time": 1797611879645, "price": 180}], "trades": 1, "amount": 100, "value": 18000,
+ *  "volume": [{"time": 1797609600000, "trades": 1, "amount": 100, "sold": 100, "coins": 17500}], "latest": []}
+ * ```
+ *
+ * @property price Its guide price now.
+ * @property before Its price at the start of the time, or the first one that is known.
+ * @property hourAgo Its price an hour ago, or `null` if that is not known. The same goes for [dayAgo] and [weekAgo].
+ * @property low Its lowest price in the time.
+ * @property high Its highest price in the time.
+ * @property pricesSince From when on prices are known in this time.
+ * @property points Each new price with the time it was first seen, with the oldest first.
+ * @property trades How many trades it was in.
+ * @property amount How many of it changed hands.
+ * @property value What those were worth by the guide price.
+ * @property volume The trades of each hour with any, with the oldest first.
+ * @property latest The last trades with it, with the newest first.
+ * @author cbartram
+ */
+data class MarketItemSnapshot(val time: Instant,
+                        val hours: Int,
+                        val id: Int,
+                        val name: String,
+                        val price: Long,
+                        val before: Long,
+                        val hourAgo: Long?,
+                        val dayAgo: Long?,
+                        val weekAgo: Long?,
+                        val low: Long,
+                        val high: Long,
+                        val pricesSince: Instant,
+                        val points: List<PricePoint>,
+                        val trades: Int,
+                        val amount: Long,
+                        val value: Long,
+                        val volume: List<VolumeSnapshot>,
+                        val latest: List<TradeSnapshot>)
+
+/**
+ * How much of an item was traded in one hour.
+ *
+ * @property time When the hour began.
+ * @property trades How many trades it was in.
+ * @property amount How many of it changed hands.
+ * @property sold How many of those were sold for coins, with nothing else in the trade.
+ * @property coins What was paid for the [sold] ones.
+ * @author cbartram
+ */
+data class VolumeSnapshot(val time: Instant, val trades: Int, val amount: Long, val sold: Long, val coins: Long)
 
 /**
  * One trade of a bot.

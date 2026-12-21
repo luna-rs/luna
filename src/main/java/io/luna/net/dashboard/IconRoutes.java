@@ -2,7 +2,9 @@ package io.luna.net.dashboard;
 
 import io.luna.game.cache.Cache;
 import io.luna.game.cache.icon.ItemIconRenderer;
+import io.luna.game.cache.icon.NpcIconRenderer;
 import io.luna.game.cache.icon.SkillIcons;
+import io.luna.game.model.mob.combat.state.NpcCombatContext;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import org.apache.logging.log4j.LogManager;
@@ -24,14 +26,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Sends the icons of items, which {@link ItemIconRenderer} draws from the game cache when somebody asks for them, and
- * the {@link SkillIcons}.
+ * Sends the icons of items, which {@link ItemIconRenderer} draws from the game cache when somebody asks for them, those
+ * of NPCs from {@link NpcIconRenderer}, and the {@link SkillIcons}.
  * <ul>
  *   <li>{@code GET /api/icons} answers with the {@link Listing}, which tells how to ask for an icon.</li>
  *   <li>{@code GET /api/icons/<id>-<version>.png} answers with the icon of an item.</li>
+ *   <li>{@code GET /api/icons/npc-<id>-<version>.png} answers with the picture of an NPC.</li>
  *   <li>{@code GET /api/icons/skills-<version>.png} answers with the icons of all skills on one sheet.</li>
  * </ul>
- * Icons are drawn on a thread of their own. Browsers keep them, so the icons of items are not kept here.
+ * Icons are drawn on a thread of their own. Browsers keep them, so those of items and NPCs are not kept here.
  *
  * @author cbartram
  */
@@ -43,7 +46,7 @@ final class IconRoutes {
      * The name of an icon, or of the sheet with the skills. The version is part of it, so browsers can keep it for
      * good.
      */
-    private static final Pattern ICON = Pattern.compile("([0-9]{1,5}|" + Sheet.NAME + ")-([0-9a-f]{8})\\.png");
+    private static final Pattern ICON = Pattern.compile("((?:" + Npcs.PREFIX + ")?[0-9]{1,5}|" + Sheet.NAME + ")-([0-9a-f]{8})\\.png");
 
     /**
      * What a page has to know to ask for icons.
@@ -51,8 +54,25 @@ final class IconRoutes {
      * @param version The version that belongs in the name of every item's icon.
      * @param stacks By item, the amounts from which a stack has the icon of another item, from the smallest up.
      * @param skills The icons of the skills, or {@code null} if the cache has none that can be read.
+     * @param npcs How to ask for the picture of an NPC, or {@code null} if they cannot be read.
      */
-    private record Listing(String version, Map<Integer, List<ItemIconRenderer.Stack>> stacks, Sheet skills) {
+    private record Listing(String version, Map<Integer, List<ItemIconRenderer.Stack>> stacks, Sheet skills,
+                           Npcs npcs) {
+    }
+
+    /**
+     * The pictures of NPCs.
+     *
+     * @param version The version that belongs in the name of every picture.
+     * @param bosses The id of each boss by its name.
+     */
+    private record Npcs(String version, Map<String, Integer> bosses) {
+
+        private static final String PREFIX = "npc-";
+
+        private static Npcs of(NpcIconRenderer npcs) {
+            return new Npcs(npcs.version(), npcs.named(NpcCombatContext::isBoss));
+        }
     }
 
     /**
@@ -73,7 +93,7 @@ final class IconRoutes {
     /**
      * Where icons come from.
      */
-    private record Icons(ItemIconRenderer items, Optional<SkillIcons> skills) {
+    private record Icons(ItemIconRenderer items, Optional<SkillIcons> skills, Optional<NpcIconRenderer> npcs) {
     }
 
     /**
@@ -83,6 +103,15 @@ final class IconRoutes {
     private interface Work<T> {
 
         T with(Icons icons) throws IOException;
+    }
+
+    /**
+     * Reads icons from the cache.
+     */
+    @FunctionalInterface
+    private interface Source<T> {
+
+        T read(Cache cache) throws IOException;
     }
 
     private final Cache cache;
@@ -113,7 +142,7 @@ final class IconRoutes {
 
     private void listing(DashboardExchange exchange) {
         answer(exchange, icons -> new Listing(icons.items.version(), icons.items.stacks(),
-                icons.skills.map(Sheet::of).orElse(null)), listing -> exchange.json(HttpResponseStatus.OK, listing));
+                icons.skills.map(Sheet::of).orElse(null), icons.npcs.map(Npcs::of).orElse(null)), listing -> exchange.json(HttpResponseStatus.OK, listing));
     }
 
     private void icon(DashboardExchange exchange) {
@@ -133,6 +162,10 @@ final class IconRoutes {
     private static Optional<BufferedImage> draw(Icons icons, String name, String version) throws IOException {
         if (name.equals(Sheet.NAME)) {
             return icons.skills.filter(skills -> version.equals(skills.version())).map(SkillIcons::sheet);
+        }
+        if (name.startsWith(Npcs.PREFIX)) {
+            return icons.npcs.isPresent() && version.equals(icons.npcs.get().version())
+                    ? icons.npcs.get().draw(Integer.parseInt(name.substring(Npcs.PREFIX.length()))) : Optional.empty();
         }
         return version.equals(icons.items.version()) ? icons.items.draw(Integer.parseInt(name)) : Optional.empty();
     }
@@ -154,7 +187,8 @@ final class IconRoutes {
     private <T> T run(Work<T> work) {
         try {
             if (icons == null) {
-                icons = new Icons(new ItemIconRenderer(cache), readSkills());
+                icons = new Icons(new ItemIconRenderer(cache), read("skills", SkillIcons::new),
+                        read("NPCs", NpcIconRenderer::new));
             }
             return work.with(icons);
         } catch (IOException e) {
@@ -163,13 +197,13 @@ final class IconRoutes {
     }
 
     /**
-     * Reads the icons of the skills. Those of items do without them, since another cache may have other sprites.
+     * Reads icons that those of items do without, since another cache may have other sprites or definitions.
      */
-    private Optional<SkillIcons> readSkills() {
+    private <T> Optional<T> read(String what, Source<T> source) {
         try {
-            return Optional.of(new SkillIcons(cache));
+            return Optional.of(source.read(cache));
         } catch (IOException | RuntimeException e) {
-            logger.error("The icons of the skills could not be read for the dashboard.", e);
+            logger.error("The icons of the {} could not be read for the dashboard.", what, e);
             return Optional.empty();
         }
     }

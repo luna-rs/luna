@@ -17,7 +17,7 @@ final class IconRasterTest {
 
     private static final int BLUE = 0x0000ff;
 
-    private final IconRaster icon = new IconRaster();
+    private final IconRaster icon = new IconRaster(ItemIconRenderer.SIZE);
 
     private static Paint plain(int rgb) {
         return (x, y, light) -> rgb;
@@ -28,7 +28,7 @@ final class IconRasterTest {
     }
 
     private int at(int x, int y) {
-        return icon.pixels()[x + y * IconRaster.SIZE];
+        return icon.pixels()[x + y * ItemIconRenderer.SIZE];
     }
 
     private int drawn() {

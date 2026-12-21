@@ -190,3 +190,173 @@ export function groupsOf(count, ties) {
   const groups = Map.groupBy(leader.keys(), find);
   return [...groups.values()].sort((a, b) => b.length - a.length);
 }
+
+/**
+ * How many people stand in the middle of the views about those that most others feel something about.
+ */
+export const HUBS = 8;
+
+/**
+ * Chooses the ties of a view, so that a graph answers one question instead of showing everything at once.
+ *
+ * @param people Everybody, each with `online` while they are.
+ * @param ties The feelings.
+ * @param view `resented` or `liked` for the {@link HUBS} who get the most grudges or likings, with everybody who feels
+ *     that, `mutual` for pairs who feel the same about each other, `online` for those between people who are online, and
+ *     anything else for all.
+ * @returns {{ties: object[], hubs: number[]}} The ties, and the places of the people in the middle, if the view has any.
+ */
+export function viewOf(people, ties, view) {
+  if (view === 'resented' || view === 'liked') {
+    const felt = ties.filter(tie => isBad(tie) === (view === 'resented'));
+    const counts = Array(people.length).fill(0);
+    felt.forEach(({to}) => counts[to]++);
+    const hubs = [...counts.keys()].filter(place => counts[place] > 0).sort((a, b) => counts[b] - counts[a]).slice(0, HUBS);
+    return {ties: felt.filter(({to}) => hubs.includes(to)), hubs};
+  }
+  if (view === 'mutual') {
+    const pairs = new Set([true, false].flatMap(bad => mutual(ties, bad)).flatMap(({one, other}) =>
+        [`${one} ${other}`, `${other} ${one}`]));
+    return {ties: ties.filter(({from, to}) => pairs.has(`${from} ${to}`)), hubs: []};
+  }
+  if (view === 'online') {
+    return {ties: ties.filter(({from, to}) => people[from].online && people[to].online), hubs: []};
+  }
+  return {ties, hubs: []};
+}
+
+/**
+ * Finds the ties of one of the people, and those between the people they are tied to.
+ */
+export function around(ties, place) {
+  const near = new Set([place]);
+  for (const {from, to} of ties) {
+    if (from === place || to === place) {
+      near.add(from).add(to);
+    }
+  }
+  return ties.filter(({from, to}) => near.has(from) && near.has(to));
+}
+
+/**
+ * Compares the personalities by the grudges and likings that their bots feel and get, each for one of them on average.
+ *
+ * @returns {{personality: string, people: number, resents: number, resented: number, likes: number, liked: number}[]}
+ *     Those who are resented the most first.
+ */
+export function feelingsByPersonality(relations) {
+  const groups = Map.groupBy(relations.filter(({person}) => person.personality !== undefined),
+      ({person}) => person.personality);
+  return [...groups].map(([personality, members]) => {
+    const average = (side, bad) => members.reduce((sum, relation) =>
+        sum + relation[side].filter(entry => entry.bad === bad).length, 0) / members.length;
+    return {personality, people: members.length, resents: average('feels', true), resented: average('felt', true),
+      likes: average('feels', false), liked: average('felt', false)};
+  }).sort((a, b) => b.resented - a.resented);
+}
+
+/**
+ * How much wider than high the picture of all groups should be.
+ */
+const ASPECT = 1.5;
+
+/**
+ * Places each group of people who are connected on its own, and then the groups beside each other. So they never lie over
+ * each other, and small ones are as easy to read as a large one.
+ */
+export class GroupedLayout {
+
+  /**
+   * The groups with the largest first, each with the places of its `people` and its own `layout`.
+   */
+  #groups;
+
+  #bounds;
+
+  x;
+
+  y;
+
+  /**
+   * @param count As for {@link Layout}.
+   * @param links As for {@link Layout}.
+   * @param before What {@link positions} said about each of them before, or undefined for whoever is new.
+   */
+  constructor(count, links, before = []) {
+    this.x = new Float64Array(count);
+    this.y = new Float64Array(count);
+    const places = new Map();
+    const groups = groupsOf(count, links.map(([from, to]) => ({from, to})));
+    groups.forEach((people, group) => people.forEach((place, index) => places.set(place, {group, index})));
+    const inside = groups.map(() => []);
+    links.forEach(([a, b]) => inside[places.get(a).group].push([places.get(a).index, places.get(b).index]));
+    this.#groups = groups.map((people, group) => ({
+      people,
+      layout: new Layout(people.length, inside[group], people.map(place => before[place])),
+    }));
+  }
+
+  get resting() {
+    return this.#bounds !== undefined;
+  }
+
+  /**
+   * Goes on with the first group that is not done, and puts all of them in their places after the last.
+   */
+  step() {
+    const next = this.#groups.find(({layout}) => !layout.resting);
+    if (next) {
+      next.layout.step();
+    } else {
+      this.#pack();
+    }
+  }
+
+  /**
+   * Where everybody is within their group, for the layout that comes after this one.
+   */
+  get positions() {
+    const positions = [];
+    this.#groups.forEach(({people, layout}) => people.forEach((place, index) =>
+        positions[place] = {x: layout.x[index], y: layout.y[index]}));
+    return positions;
+  }
+
+  /**
+   * Fills rows from the left to the right with the groups.
+   */
+  #pack() {
+    const boxes = this.#groups.map(({people, layout}) => {
+      const {minX, minY, maxX, maxY} = layout.bounds;
+      return {people, layout, minX, maxY, width: maxX - minX, height: maxY - minY};
+    }).sort((a, b) => b.height - a.height);
+    const area = boxes.reduce((sum, {width, height}) => sum + width * height, 0);
+    const widest = Math.max(Math.sqrt(area * ASPECT), ...boxes.map(({width}) => width));
+    let left = 0;
+    let top = 0;
+    let row = 0;
+    let right = 0;
+    for (const {people, layout, minX, maxY, width, height} of boxes) {
+      if (left > 0 && left + width > widest) {
+        left = 0;
+        top -= row;
+        row = 0;
+      }
+      people.forEach((place, index) => {
+        this.x[place] = left + layout.x[index] - minX;
+        this.y[place] = top + layout.y[index] - maxY;
+      });
+      left += width;
+      row = Math.max(row, height);
+      right = Math.max(right, left);
+    }
+    this.#bounds = {minX: 0, minY: top - row, maxX: right, maxY: 0};
+  }
+
+  /**
+   * The rectangle around everybody, with a margin, once this is {@link resting}.
+   */
+  get bounds() {
+    return this.#bounds;
+  }
+}

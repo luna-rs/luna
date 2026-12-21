@@ -7,8 +7,11 @@ import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.IntSummaryStatistics;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * A 3D model of the cache, as far as it takes to draw it on an icon: its points, and the triangles between them.
@@ -47,9 +50,15 @@ final class IconModel {
     private static final int ONE = 1 << 16;
 
     /**
-     * How far the eye is from the icon, in pixels.
+     * How far the eye is from the icon of an item, in pixels.
      */
     private static final int FOCAL_LENGTH = 512;
+
+    /**
+     * How many times its own size a model is away that is drawn to fit, and the farthest that keeps within an integer.
+     */
+    private static final int SIZES_AWAY = 6;
+    private static final int FARTHEST = 16_000;
 
     /**
      * The bits of a face's type: whether one light covers the whole face, and whether it has a texture. The other bits
@@ -71,6 +80,16 @@ final class IconModel {
      * @param down The point at its bottom.
      */
     private record Placement(int origin, int right, int down) {
+    }
+
+    /**
+     * How the eye sees the model.
+     *
+     * @param focalLength How far the eye is from the icon, in pixels.
+     * @param centerX The column of the icon that is straight ahead.
+     * @param centerY The row that is.
+     */
+    private record Lens(int focalLength, int centerX, int centerY) {
     }
 
     /**
@@ -147,6 +166,48 @@ final class IconModel {
         b = new int[faces];
         c = new int[faces];
         readCorners(cornerKinds, corners);
+    }
+
+    /**
+     * Puts several models together, such as the body and the weapon of an NPC. They keep their places.
+     *
+     * @param parts The models, which are not changed.
+     */
+    IconModel(List<IconModel> parts) {
+        x = joined(parts, part -> part.x);
+        y = joined(parts, part -> part.y);
+        z = joined(parts, part -> part.z);
+        priorities = joined(parts, part -> part.priorities);
+        transparencies = joined(parts, part -> part.transparencies);
+        colors = joined(parts, part -> part.colors);
+        placements = parts.stream().flatMap(part -> Arrays.stream(part.placements)).toArray(Placement[]::new);
+        a = joined(parts, part -> part.a);
+        b = joined(parts, part -> part.b);
+        c = joined(parts, part -> part.c);
+        types = joined(parts, part -> part.types);
+        int points = 0;
+        int faces = 0;
+        int textures = 0;
+        for (IconModel part : parts) {
+            for (int face = faces; face < faces + part.a.length; face++) {
+                a[face] += points;
+                b[face] += points;
+                c[face] += points;
+                // The bits above the flags of a face with a texture are the number of its placement.
+                types[face] += (types[face] & TEXTURED) == 0 ? 0 : textures << 2;
+            }
+            for (int texture = textures; texture < textures + part.placements.length; texture++) {
+                Placement own = placements[texture];
+                placements[texture] = new Placement(own.origin + points, own.right + points, own.down + points);
+            }
+            points += part.x.length;
+            faces += part.a.length;
+            textures += part.placements.length;
+        }
+    }
+
+    private static int[] joined(List<IconModel> parts, Function<IconModel, int[]> values) {
+        return parts.stream().map(values).flatMapToInt(Arrays::stream).toArray();
     }
 
     private static int[] bytes(ByteBuf data, int count) {
@@ -234,7 +295,38 @@ final class IconModel {
         resize(look);
         recolor(look);
         Light light = new Light(AMBIENT + look.ambient, (CONTRAST + look.contrast) * LIGHT_LENGTH >> 8);
-        View view = new View(look, zoom);
+        View view = new View(look, zoom, new Lens(FOCAL_LENGTH, icon.center(), icon.center()));
+        for (int face : view.facesFromTheBack()) {
+            view.draw(face, light, colors, textures, icon);
+        }
+    }
+
+    /**
+     * Draws the model as large as the icon allows, wherever its origin is.
+     *
+     * @param look How the model is changed and turned.
+     * @param colors The colors of the cache.
+     * @param textures The textures by their number.
+     * @param icon Where to draw it.
+     * @param margin The pixels to leave free on each side.
+     */
+    void drawToFit(ItemLook look, IconColors colors, IconTexture[] textures, IconRaster icon, int margin) {
+        resize(look);
+        recolor(look);
+        Light light = new Light(AMBIENT + look.ambient, (CONTRAST + look.contrast) * LIGHT_LENGTH >> 8);
+        int reach = Stream.of(x, y, z).flatMapToInt(Arrays::stream).map(Math::abs).max().orElse(1);
+        int zoom = Math.clamp((long) reach * SIZES_AWAY, 1, FARTHEST);
+        // As far away as the focal length, one unit of the model is about one pixel.
+        Lens measure = new Lens(zoom, 0, 0);
+        View measured = new View(look, zoom, measure);
+        IntSummaryStatistics across = Arrays.stream(measured.iconX).summaryStatistics();
+        IntSummaryStatistics down = Arrays.stream(measured.iconY).summaryStatistics();
+        double scale = 2.0 * (icon.center() - margin)
+                / Math.max(1, Math.max(across.getMax() - across.getMin(), down.getMax() - down.getMin()));
+        Lens lens = new Lens((int) (zoom * scale),
+                icon.center() - (int) (scale * (across.getMin() + across.getMax()) / 2),
+                icon.center() - (int) (scale * (down.getMin() + down.getMax()) / 2));
+        View view = new View(look, zoom, lens);
         for (int face : view.facesFromTheBack()) {
             view.draw(face, light, colors, textures, icon);
         }
@@ -356,7 +448,10 @@ final class IconModel {
          */
         private final int originZ;
 
-        private View(ItemLook look, int zoom) {
+        private final Lens lens;
+
+        private View(ItemLook look, int zoom, Lens lens) {
+            this.lens = lens;
             int sinPitch = sine(look.rotationX);
             int cosPitch = cosine(look.rotationX);
             int height = Math.max(0, -Arrays.stream(y).min().orElse(0));
@@ -373,8 +468,8 @@ final class IconModel {
                 viewZ[point] = pointY * sinPitch + pointZ * cosPitch >> 16;
                 // A point beside the eye would be infinitely far to a side.
                 int distance = viewZ[point] == 0 ? 1 : viewZ[point];
-                iconX[point] = IconRaster.CENTER + viewX[point] * FOCAL_LENGTH / distance;
-                iconY[point] = IconRaster.CENTER + viewY[point] * FOCAL_LENGTH / distance;
+                iconX[point] = lens.centerX + viewX[point] * lens.focalLength / distance;
+                iconY[point] = lens.centerY + viewY[point] * lens.focalLength / distance;
             }
         }
 
@@ -480,7 +575,7 @@ final class IconModel {
             double[] acrossDown = cross(origin, right);
             double[] plane = cross(right, down);
             return (column, row, shade) -> {
-                double[] line = {column - IconRaster.CENTER, row - IconRaster.CENTER, FOCAL_LENGTH};
+                double[] line = {column - lens.centerX, row - lens.centerY, lens.focalLength};
                 double distance = dot(plane, line);
                 int textureX = (int) (dot(acrossRight, line) / distance * IconTexture.SIZE);
                 int textureY = (int) (dot(acrossDown, line) / distance * IconTexture.SIZE);

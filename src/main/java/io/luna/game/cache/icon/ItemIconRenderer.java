@@ -36,17 +36,11 @@ public final class ItemIconRenderer {
     private static final int DRAWING = 1;
 
     /**
-     * Where the cache keeps the archives with the item definitions and the textures, and its models.
+     * Where the cache keeps the archive with the item definitions, and its models.
      */
     private static final int ARCHIVES = 0;
     private static final int DEFINITIONS = 2;
-    private static final int TEXTURES = 6;
     private static final int MODELS = 1;
-
-    /**
-     * The most textures there can be.
-     */
-    private static final int TEXTURE_COUNT = 50;
 
     private static final int OUTLINE = 0x000001;
     private static final int SHADOW = 0x302020;
@@ -72,7 +66,7 @@ public final class ItemIconRenderer {
      */
     private final List<ItemLook> looks;
 
-    private final IconTexture[] textures = new IconTexture[TEXTURE_COUNT];
+    private final IconTexture[] textures;
 
     private final IconColors colors = new IconColors();
 
@@ -93,10 +87,7 @@ public final class ItemIconRenderer {
         checksum.update(data.nioBuffer());
         version = String.format("%08x", checksum.getValue());
         looks = readLooks(data, definitions.getFileData("obj.idx"));
-        Archive archive = Archive.decode(cache.getFile(ARCHIVES, TEXTURES));
-        for (int id = 0; id < TEXTURE_COUNT; id++) {
-            textures[id] = IconTexture.read(archive, id);
-        }
+        textures = IconTexture.readAll(cache);
     }
 
     private static List<ItemLook> readLooks(ByteBuf data, ByteBuf index) {
@@ -190,7 +181,7 @@ public final class ItemIconRenderer {
         if (!packed.isReadable()) {
             return null;
         }
-        var icon = new IconRaster();
+        var icon = new IconRaster(SIZE);
         new IconModel(CacheUtils.unzip(packed)).draw(look, zoom, colors, textures, icon);
         addOutline(icon.pixels());
         return icon.pixels();

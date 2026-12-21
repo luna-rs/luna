@@ -124,8 +124,21 @@ it is a plain grid, and everything else on it works. Draw them again after switc
 
 ### The bosses
 
-`#/bosses`, or `Bosses` in the header, shows how often bots killed each boss, with the five best killers of each. The
-boss that was killed most often comes first. The filters do not apply here.
+`#/bosses`, or `Bosses` in the header, shows every boss that bots go to again and again with its picture, and any other
+that one of them has killed. Click a boss to see only what is about it, and again to see all. The filters of the other
+pages do not apply here.
+
+**Groups right now** follows the bots that are after a boss, live:
+
+* `Gathering` is a party that waits at a bank for others, with how many it needs, who called it together, who has packed
+  and when it gives up. `On the way` is a party that has set off. `Fighting` are all bots in the lair of the boss, since a
+  party breaks up when it arrives. `Getting ready` are bots without a party that are not there, for example because they get
+  supplies.
+* Each bot has its hitpoints and the monster it is attacking, and a boss that is being attacked has its health.
+* At the Barrows and in the Fight Cave every bot fights alone, so it is a group of its own there.
+
+**Boss kills** says how often bots killed each boss, with the five best killers of each. The boss that was killed most often
+comes first.
 
 * Bots that are offline count as well. Their kills are read from the saves once the server is up, so in a large world
   they may be missing for a few seconds after a start.
@@ -159,15 +172,26 @@ The wealth of a bot that is offline is from when it logged out, or from the star
 
 ### Social
 
-`#/social` draws who knows whom. Everybody that a bot feels something about is a circle, and the more bots feel something
-about them, the larger it is. A red line is a grudge and a blue one a liking, wider and stronger with the feeling. Filled
-circles are online. A square is somebody who is no bot, such as a real player.
+`#/social` draws who knows whom. Everybody that a bot feels something about is a circle, and the more of the people shown
+feel something about them, the larger it is. A red line is a grudge and a blue one a liking, wider and stronger with the
+feeling, and an arrow points at whom it is about. Filled circles are online. A square is somebody who is no bot, such as a
+real player.
 
-* Point at somebody to see only their ties, and click to keep them. The list on the right then says what they feel and
-  what others feel about them. `Show in the social graph` in the journal of a bot leads here as well.
+All ties at once are too many to read, so each view answers one question, and a line above the graph says what it shows:
+
+* `Most resented`, the first one, has the eight people with the most grudges against them and everybody who bears those.
+  `Best liked` is the same for likings.
+* `Mutual` has the pairs who feel the same about each other, which are feuds and friends.
+* `Online now` has the ties between people who are online.
+* `Everybody` has all of them. This view, `Mutual` and `Online now` can be narrowed down to grudges or likings, and every
+  view to ties of some strength.
+* Click somebody, or search for them, to see them alone with the people they have a tie with and the ties between those. The
+  list on the right then says what they feel and what others feel about them. Click another one to go on from there, or
+  `Back to all`. `Show in the social graph` in the journal of a bot leads here as well.
+* Groups without a tie between them lie beside each other.
 * Drag, zoom and use the keyboard as on the [map](#the-map). Zoom in to see all names.
 * Without somebody chosen, the right side ranks who is best known, resented and liked, and the pairs who feel the same
-  about each other.
+  about each other, and compares the personalities.
 * The strengths fade with the time a bot is online, as in its memory. A bot that knows nobody is only counted.
 
 ### History
@@ -201,9 +225,18 @@ writes more than 100 lines in that time loses some, and the page says how many.
 `#/economy` shows the last 24 hours or 7 days: which prices rose and fell the most, what is traded the most, the last
 trades, how many coins there are, and how wealth is spread over the bots.
 
-Prices are written once an hour and trades as they happen, to the same folder as the history. Items that cost less than
-20 coins are left out of the movers, because one coin more is a leap for them. Only trades with a bot are recorded, and a
-real player in one of them is not named.
+Search for any item with a price by parts of its name, or click one anywhere on the page. **The page of an item**,
+`#/item?id=453`, shows:
+
+* its guide price now, and by how much that changed in the last hour, day and week as far as prices are known,
+* the guide price over time, with a dot for what was paid on average in each hour. Only trades of nothing but this item for
+  nothing but coins count for that,
+* how many of it changed hands, in all and over time, and the last trades with it.
+
+Prices are written every 10 minutes, which is how often the game changes them, and trades as they happen, to the same folder
+as the history and for the same 7 days. Items that cost less than 20 coins are left out of the movers, because one coin more
+is a leap for them. Only trades with a bot are recorded, a real player in one of them is not named, and what is bought in
+shops does not count.
 
 ## The bot page
 
@@ -323,15 +356,18 @@ Answers are JSON with camelCase names. An error is `{"error": "<what went wrong>
 | `GET /api/history` | Yes | The last 24 hours in steps of 5 minutes, or with `?hours=168` the last 7 days in steps of 30 |
 | `GET /api/bot-health` | Yes | What goes wrong with the bots. `/api/health` only says that the listener runs |
 | `GET /api/economy` | Yes | Prices, trades and wealth of the last 24 hours, or of 7 days with `?hours=168` |
+| `GET /api/economy/items` | Yes | Every item with its price and trades, for the same times |
+| `GET /api/economy/items/{id}` | Yes | The prices and trades of one item, for the same times. 404 when no price of it is known |
 | `GET /api/stream` | Yes | The fleet, live, as Server Sent Events. With `?watch=<username>` one bot as well |
-| `GET /api/icons` | Yes | How to ask for the icons of items and skills, see below |
+| `GET /api/icons` | Yes | How to ask for the icons of items, bosses and skills, see below |
 | `GET /api/icons/{id}-{version}.png` | Yes | The icon of an item, 32 pixels on each side. 404 for an item or a version that does not exist |
+| `GET /api/icons/npc-{id}-{version}.png` | Yes | The picture of an NPC, 128 pixels on each side. 404 as for items |
 | `GET /api/icons/skills-{version}.png` | Yes | The icons of all skills beside each other, see below. 404 for another version |
 | `GET /api/map` | Yes | The images of the world map, see below |
 | `GET /api/map/{file}` | Yes | One of those images, a PNG. Its name changes with its content, so browsers keep it for good |
 
 Every other path is a page from `src/main/resources/dashboard`. The KDoc of `PopulationSnapshot`, `SocialSnapshot`,
-`BossReadinessSnapshot`, `HistorySnapshot`, `HealthSnapshot` and `EconomySnapshot` shows the JSON of those routes.
+`BossReadinessSnapshot`, `HistorySnapshot`, `HealthSnapshot`, `EconomySnapshot` and `MarketItemSnapshot` shows the JSON of those routes.
 
 ### The fleet
 
@@ -402,6 +438,19 @@ Every other path is a page from `src/main/resources/dashboard`. The KDoc of `Pop
       "bots": 2,
       "best": [{"bot": "brad_nomad", "kills": 9}, {"bot": "zoe_kid", "kills": 5}]
     }
+  ],
+  "bossGroups": [
+    {
+      "boss": "Giant Mole",
+      "phase": "RECRUITING",
+      "zone": "FALADOR_EAST_BANK",
+      "size": 4,
+      "until": 1797612960000,
+      "members": [
+        {"bot": "brad_nomad", "combatLevel": 71, "health": 66, "totalHealth": 66, "host": true, "ready": true}
+      ],
+      "targets": []
+    }
   ]
 }
 ```
@@ -420,6 +469,10 @@ most. Those two are `null` where no tick ended. `container` is `false` when `mem
 
 `bosses` has the `kills` of each boss by all bots together, offline ones included, how many `bots` have killed it, and the
 five `best` of them.
+
+`bossGroups` has the bots that are after a boss now. Its `phase` is `FIGHTING`, `TRAVELLING`, `RECRUITING` or `PREPARING`,
+and `size` and `until` are left out without a party. A member has a `target` while it attacks something, and `targets` are the
+bosses under attack with their `health` and `totalHealth`. The KDoc of `BossGroupSnapshot` describes every field.
 
 `news` holds the last 50 things that happened to server bots and at least the last 10 of each kind, with the oldest
 first. Every answer repeats them, so leave out the numbers you have seen. Numbers only go up, also after a restart of
@@ -476,7 +529,8 @@ in larger stacks, and the image with the skills.
   "stacks": {
     "995": [{"amount": 2, "item": 996}, {"amount": 10000, "item": 1004}]
   },
-  "skills": {"file": "skills-d87719a5.png", "size": 25}
+  "skills": {"file": "skills-d87719a5.png", "size": 25},
+  "npcs": {"version": "5c1b7e02", "bosses": {"Giant Mole": 3340}}
 }
 ```
 
@@ -486,6 +540,9 @@ way icons are drawn (`DRAWING` in `ItemIconRenderer`).
 
 The skills are beside each other in the order of their ids, starting with Attack, each in a square of `size` pixels. The
 version of that image is a checksum of its pixels. `skills` is left out if the cache has no such sprites.
+
+The bosses are drawn from their 3D models as well. The Giant Mole has the picture `npc-3340-5c1b7e02.png` here. The Barrows
+brothers are pink and see-through, because their models are.
 
 ### The map images
 

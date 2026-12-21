@@ -116,6 +116,11 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
     private val unreadable = HashSet<String>()
 
     /**
+     * Whether the boss groups could not be read, so that it is logged once.
+     */
+    private var groupsFailed = false
+
+    /**
      * Sends new snapshots to the watchers every [FLEET_TICKS] ticks, and does nothing while there are none.
      */
     private val refresh = object : Task(true, FLEET_TICKS) {
@@ -260,6 +265,7 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
         val activities = HashMap<String, Int>()
         val zones = HashMap<String, Int>()
         val scripts = HashMap<String, Int>()
+        val bots = ArrayList<Bot>()
         for (player in world.players) {
             val bot = shown(player) ?: continue
             val row = try {
@@ -271,6 +277,7 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
                 continue
             }
             rows.add(row)
+            bots += bot
             row.activity?.let { activities.merge(it, 1, Int::plus) }
             row.zone?.let { zones.merge(it, 1, Int::plus) }
             row.script?.let { scripts.merge(it, 1, Int::plus) }
@@ -278,7 +285,18 @@ class BotDashboardSnapshots @JvmOverloads constructor(private val world: World,
         wealth.prune()
         return BotFleetSnapshot(world.currentTick, clock.instant(), server.get(), rows.build(),
             ImmutableMap.copyOf(activities), ImmutableMap.copyOf(zones), ImmutableMap.copyOf(scripts), news.latest(),
-            bosses.standings()).also { latest = it }
+            bosses.standings(), bossGroups(bots)).also { latest = it }
+    }
+
+    /**
+     * Finds the groups that go for a boss. If that fails it is logged once, and the rest of the fleet goes without them.
+     */
+    private fun bossGroups(bots: List<Bot>): List<BossGroupSnapshot> = try {
+        BossGroupSnapshot.of(bots)
+    } catch (e: Exception) {
+        if (!groupsFailed) logger.warn("The boss groups are missing on the bot dashboard.", e)
+        groupsFailed = true
+        emptyList()
     }
 
     /**

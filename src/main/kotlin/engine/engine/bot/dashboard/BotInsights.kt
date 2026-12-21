@@ -64,9 +64,9 @@ class BotInsights @JvmOverloads constructor(private val world: World,
         const val SAMPLE_LOOKS = 10
 
         /**
-         * How many samples pass between two looks at the prices, which is an hour.
+         * How many samples pass between two looks at the prices, which is about as often as they change.
          */
-        const val PRICE_SAMPLES = 60
+        const val PRICE_SAMPLES = 10
 
         private const val CLOSE_TIMEOUT_SECONDS = 5L
 
@@ -169,6 +169,27 @@ class BotInsights @JvmOverloads constructor(private val world: World,
      */
     fun economy(hours: String?): CompletableFuture<EconomySnapshot> =
         bots().thenApplyAsync({ economy.snapshot(HistorySpan.of(hours), clock.instant(), it) }, worker)
+
+    /**
+     * Every item with a price.
+     *
+     * @param hours As for [history].
+     */
+    fun items(hours: String?): CompletableFuture<ItemListSnapshot> =
+        CompletableFuture.supplyAsync({ economy.items(HistorySpan.of(hours), clock.instant()) }, worker)
+
+    /**
+     * What one item costs and how much of it was traded.
+     *
+     * @param id The id of the item. Any text will do.
+     * @param hours As for [history].
+     * @return Nothing if no price of such an item is known.
+     */
+    fun item(id: String, hours: String?): CompletableFuture<Optional<MarketItemSnapshot>> = CompletableFuture.supplyAsync({
+        Optional.ofNullable(id.toIntOrNull()?.let {
+            economy.item(it, HistorySpan.of(hours), clock.instant()) { item -> world.economy.peekPrice(item) }
+        })
+    }, worker)
 
     /**
      * Reads a bot that is offline from its save.

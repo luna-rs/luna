@@ -26,7 +26,7 @@ export async function ask(address) {
       return {signedOut: await whoIsSignedIn() === null, problem: 'The session has ended.'};
     }
     const {status} = response;
-    return {status, problem: status === 503 ? 'The game is not answering.' : `The server answered ${status}.`};
+    return {status, problem: status === 404 ? 'The server knows nothing about that.' : status === 503 ? 'The game is not answering.' : `The server answered ${status}.`};
   } catch {
     return {problem: 'The server did not answer.'};
   }

@@ -1,7 +1,8 @@
 import {Choices} from './choices.js';
 import {LiveList, addressOf, create, label, setText} from './dom.js';
 import {number} from './format.js';
-import {Layout, groupsOf, isBad, mutual, relationsOf, strengthOf} from './graph.js';
+import {GroupedLayout, around, feelingsByPersonality, groupsOf, isBad, mutual, relationsOf, strengthOf, viewOf} from './graph.js';
+import {Grid} from './grid.js';
 import {InsightPage} from './insight.js';
 import {MapView} from './view.js';
 
@@ -16,9 +17,42 @@ const GRUDGE = '#e2574c';
 const LIKING = '#338ced';
 
 /**
- * How many people have their name beside them while nobody is chosen.
+ * How many people have their name beside them, unless there is room for all.
  */
 const NAMED = 12;
+
+/**
+ * How many people can all have their name beside them.
+ */
+const ALL_NAMED = 45;
+
+/**
+ * How many ties can all have an arrow that tells who feels it. With more, only those of the one under the pointer do.
+ */
+const ALL_ARROWS = 400;
+
+/**
+ * The least size of what is shown, in steps of the layout, so that two people do not fill the window.
+ */
+const LEAST_WIDTH = 320;
+const LEAST_HEIGHT = 200;
+
+/**
+ * The ways to look at the ties, with the first one for a start. Those with `kinds` can be narrowed down to grudges or
+ * likings.
+ */
+const VIEWS = [
+  {name: 'resented', title: 'Most resented'},
+  {name: 'liked', title: 'Best liked'},
+  {name: 'mutual', title: 'Mutual', kinds: true},
+  {name: 'online', title: 'Online now', kinds: true},
+  {name: 'all', title: 'Everybody', kinds: true},
+];
+
+/**
+ * The least strengths to choose from.
+ */
+const STRENGTHS = ['', '0.1', '0.2', '0.4'];
 
 /**
  * How many entries each ranking has.
@@ -51,7 +85,19 @@ const canvas = document.getElementById('social-canvas');
  */
 export class SocialPage extends InsightPage {
 
+  #chosenView = VIEWS[0].name;
+
   #kind = 'all';
+
+  /**
+   * The least strength of a tie as a text, or an empty string for any.
+   */
+  #least = '';
+
+  /**
+   * What everybody feels about everybody, whatever is shown.
+   */
+  #relations = [];
 
   /**
    * The name of the chosen one, or an empty string.
@@ -74,9 +120,26 @@ export class SocialPage extends InsightPage {
 
   #kinds;
 
+  #views;
+
+  #strength = this.find('#social-strength');
+
+  #temper = new Grid(this.find('#social-temper'), ({personality}) => personality, [
+    {title: 'Personality', text: ({personality}) => label(personality),
+      hint: ({people}) => `${number(people)} ${people === 1 ? 'bot' : 'bots'} with ties`},
+    {title: 'Resented by', number: true, text: ({resented}) => resented.toFixed(1)},
+    {title: 'Resents', number: true, text: ({resents}) => resents.toFixed(1)},
+    {title: 'Liked by', number: true, text: ({liked}) => liked.toFixed(1)},
+  ], 'No bot feels anything about anybody yet.');
+
   #view = new MapView(canvas, {
     hovered: (markers, point) => this.#point(markers[0]?.place, point),
-    clicked: markers => this.#choose(markers.length === 0 ? '' : this.#graph.relations[markers[0].place].person.name),
+    clicked: markers => {
+      // Until a new picture is there, the old one can hold people who are gone.
+      if (this.#graph?.layout.resting) {
+        this.#choose(this.#graph.relations[markers[0]?.place]?.person.name ?? '');
+      }
+    },
     moved: () => {},
   });
 
@@ -104,6 +167,16 @@ export class SocialPage extends InsightPage {
       this.#kind = kind;
       this.refresh();
     });
+    this.#views = new Choices(this.find('#social-views'), VIEWS, view => {
+      this.#chosenView = view;
+      // Whoever was chosen would hide the view.
+      this.#who = '';
+      this.refresh();
+    });
+    this.#strength.addEventListener('change', () => {
+      this.#least = this.#strength.value;
+      this.refresh();
+    });
     this.#search.addEventListener('change', () => this.#choose(this.#search.value.trim()));
     this.find('#person-close').addEventListener('click', () => this.#choose(''));
     this.find('#social-zoom-in').addEventListener('click', () => this.#view.zoom(1.5));
@@ -116,11 +189,22 @@ export class SocialPage extends InsightPage {
   }
 
   get state() {
-    return {ties: this.#kind === 'all' ? undefined : this.#kind, who: this.#who};
+    // A kind that the view does not use is not a part of what is shown. With one, the view is named in any case.
+    const used = this.#who !== '' || VIEWS.find(({name}) => name === this.#chosenView).kinds;
+    const ties = used && this.#kind !== 'all' ? this.#kind : undefined;
+    return {
+      view: this.#chosenView === VIEWS[0].name && ties === undefined ? undefined : this.#chosenView,
+      ties,
+      least: this.#least,
+      who: this.#who,
+    };
   }
 
-  set state({ties = 'all', who = ''}) {
+  set state({view, ties = 'all', least = '', who = ''}) {
     this.#kind = ['grudges', 'likings'].includes(ties) ? ties : 'all';
+    // One kind of ties alone means all of that kind.
+    this.#chosenView = VIEWS.find(({name}) => name === view)?.name ?? (this.#kind === 'all' ? VIEWS[0].name : 'all');
+    this.#least = STRENGTHS.includes(least) ? least : '';
     this.#who = who;
   }
 
@@ -137,37 +221,83 @@ export class SocialPage extends InsightPage {
   }
 
   render() {
-    this.#makeGraph();
     const {people, ties, bots} = this.answer;
-    const {relations} = this.#graph;
-    const grudges = ties.filter(isBad).length;
-    this.#kinds.show(this.#kind, new Map([['all', ties.length], ['grudges', grudges],
-      ['likings', ties.length - grudges]]));
+    this.#makeGraph();
+    const {view, focus} = this.#graph;
+    this.#views.show(focus === undefined ? this.#chosenView : undefined);
+    this.find('#social-kinds').hidden = focus === undefined && !view.kinds;
+    this.#kinds.show(this.#kind);
+    this.#strength.value = this.#least;
     const loners = bots - people.filter(({personality}) => personality !== undefined).length;
     const groups = groupsOf(people.length, ties);
     setText(this.find('#social-summary'), `${number(people.length)} people, ${number(ties.length)} ties`);
+    setText(this.find('#social-about'), this.#about());
     setText(this.find('#social-facts'), people.length === 0 ? 'No bot feels anything about anybody yet.'
-        : `${number(groups.length)} separate ${groups.length === 1 ? 'group' : 'groups'}, `
+        : `${Math.round(100 * ties.filter(isBad).length / ties.length)}% of all ties are grudges. `
+            + `${number(groups.length)} separate ${groups.length === 1 ? 'group' : 'groups'}, `
             + `the largest with ${number(groups[0].length)} people. ${number(loners)} bots know nobody.`);
     this.#names.replaceChildren(...people.map(({name}) => create('option', {value: name})));
     if (document.activeElement !== this.#search) {
       this.#search.value = this.#who;
     }
-    this.#showPerson(relations.find(({person}) => person.name === this.#who));
-    this.#showRankings(relations);
+    this.#showPerson(this.#relations.find(({person}) => person.name === this.#who));
+    this.#showRankings(this.#relations);
+    this.#temper.show(feelingsByPersonality(this.#relations));
     this.#work();
-    this.#draw();
   }
 
   /**
-   * Places everybody, unless the same people are shown with the same ties.
+   * Says what the graph shows.
+   */
+  #about() {
+    const {there, ties, hubs, focus, view} = this.#graph;
+    if (focus !== undefined) {
+      return `Everybody that ${this.#who} has a tie with, and the ties between those. An arrow points at whom a feeling is `
+          + 'about. Choose somebody else to go on from there.';
+    }
+    if (ties.length === 0) {
+      return view.name === 'online' ? 'Nobody who is online feels anything about somebody else who is.'
+          : 'There are no such ties.';
+    }
+    const all = this.answer.ties;
+    switch (view.name) {
+      case 'resented':
+      case 'liked': {
+        const bad = view.name === 'resented';
+        const same = all.filter(tie => isBad(tie) === bad).length;
+        return `The ${hubs.length} people with the most ${bad ? 'grudges against' : 'likings for'} them, and everybody who `
+            + `feels that: ${number(ties.length)} of ${number(same)} ${bad ? 'grudges' : 'likings'} in the world.`;
+      }
+      case 'mutual':
+        return `${number(there.length)} people who feel the same about each other: red pairs are feuds, blue ones friends.`;
+      case 'online':
+        return `${number(ties.length)} ties between ${number(there.length)} people who are online now.`;
+      default:
+        return `${number(ties.length)} ties between ${number(there.length)} people. Point at somebody to see only theirs, or `
+            + 'click to see them alone.';
+    }
+  }
+
+  /**
+   * Chooses what to show and places everybody, unless the same people are shown with the same ties.
    */
   #makeGraph() {
     const {people, ties} = this.answer;
-    if (this.#made.answer === this.answer && this.#made.kind === this.#kind) {
+    const asked = JSON.stringify([this.#chosenView, this.#kind, this.#least, this.#who]);
+    if (this.#made.answer === this.answer && this.#made.asked === asked) {
       return;
     }
-    const shown = ties.filter(tie => this.#kind === 'all' || isBad(tie) === (this.#kind === 'grudges'));
+    if (this.#made.answer !== this.answer) {
+      this.#relations = relationsOf(people, ties);
+    }
+    const view = VIEWS.find(({name}) => name === this.#chosenView);
+    const strong = ties.filter(tie => strengthOf(tie) >= Number(this.#least));
+    const ofKind = strong.filter(tie => this.#kind === 'all' || isBad(tie) === (this.#kind === 'grudges'));
+    const place = people.findIndex(({name}) => name === this.#who);
+    const near = place < 0 ? [] : around(ofKind, place);
+    const focus = near.length > 0 ? place : undefined;
+    const {ties: shown, hubs} = focus !== undefined ? {ties: near, hubs: []}
+        : viewOf(people, view.kinds ? ofKind : strong, view.name);
     const relations = relationsOf(people, shown);
     // Only those with a tie take part, and get a place of their own.
     const there = relations.filter(({feels, felt}) => feels.length + felt.length > 0).map(({place}) => place);
@@ -175,13 +305,16 @@ export class SocialPage extends InsightPage {
     const links = [...new Map(shown.map(({from, to}) =>
         [[from, to].sort((a, b) => a - b).join(), [places.get(from), places.get(to)]])).values()];
     const signature = JSON.stringify([there.map(place => people[place].name), links]);
-    const same = signature === this.#made.signature;
-    const layout = same ? this.#graph.layout : new Layout(there.length, links, this.#positionsOf(there));
-    const named = new Set(there.toSorted((a, b) => knownBy(relations[b]) - knownBy(relations[a])).slice(0, NAMED));
-    this.#made = {answer: this.answer, kind: this.#kind, signature};
+    const layout = signature === this.#made.signature ? this.#graph.layout
+        : new GroupedLayout(there.length, links, this.#made.asked === asked ? this.#positionsOf(there) : []);
+    const known = there.toSorted((a, b) => knownBy(relations[b]) - knownBy(relations[a]));
+    const named = new Set(there.length <= ALL_NAMED ? there : hubs.length > 0 ? hubs : known.slice(0, NAMED));
+    // Another question gets another picture, and the same one stays where it is.
+    const fresh = this.#made.asked !== asked || this.#graph.fresh;
+    this.#made = {answer: this.answer, asked, signature};
     // Places are only good for one answer.
     this.#pointed = undefined;
-    this.#graph = {relations, there, places, ties: shown, layout, named};
+    this.#graph = {people, view, focus, hubs, relations, there, places, ties: shown, layout, named, fresh};
   }
 
   /**
@@ -190,39 +323,35 @@ export class SocialPage extends InsightPage {
    * @param there The places of the people in the last answer.
    */
   #positionsOf(there) {
-    if (this.#graph === undefined) {
-      return [];
-    }
-    const {relations, places, layout} = this.#graph;
-    const positions = new Map(relations.filter(({place}) => places.has(place)).map(({person: {name}, place}) =>
-        [name, {x: layout.x[places.get(place)], y: layout.y[places.get(place)]}]));
-    return there.map(place => positions.get(this.answer.people[place].name));
+    const {people, places, layout} = this.#graph;
+    const positions = layout.positions;
+    const byName = new Map([...places].map(([place, index]) => [people[place].name, positions[index]]));
+    return there.map(place => byName.get(this.answer.people[place].name));
   }
 
   /**
-   * Goes on with the layout until it rests. It is shown on the way, unless the system asks for less motion.
+   * Goes on with the layout until it rests, and then shows it. Until then the last picture stays.
    */
   #work() {
-    if (this.#frame !== undefined || this.#graph.layout.resting) {
+    const {layout} = this.#graph;
+    if (layout.resting) {
+      this.#draw();
       return;
     }
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.#frame = requestAnimationFrame(() => {
+    this.#frame ??= requestAnimationFrame(() => {
       this.#frame = undefined;
       const {layout} = this.#graph;
       const start = performance.now();
       while (!layout.resting && performance.now() - start < WORK_MILLIS) {
         layout.step();
       }
-      if (!still || layout.resting) {
-        this.#draw();
-      }
       this.#work();
     });
   }
 
   #draw() {
-    if (this.#view.place === undefined) {
+    if (this.#graph.fresh || this.#view.place === undefined) {
+      this.#graph.fresh = false;
       this.#view.go(this.#scene());
     } else {
       this.#view.update(this.#scene());
@@ -230,26 +359,25 @@ export class SocialPage extends InsightPage {
   }
 
   /**
-   * The graph for the {@link MapView}. While somebody is chosen or pointed at, everybody they have no tie with fades.
+   * The graph for the {@link MapView}. While somebody is pointed at, everybody they have no tie with fades.
    */
   #scene() {
-    const {relations, there, places, ties, layout, named} = this.#graph;
-    const chosen = relations.find(({person, place}) => person.name === this.#who && places.has(place))?.place
-        ?? this.#pointed;
+    const {relations, there, places, ties, layout, named, focus} = this.#graph;
+    const chosen = this.#pointed;
     const near = chosen === undefined ? undefined
         : new Set([chosen, ...[...relations[chosen].feels, ...relations[chosen].felt].map(({other}) => other)]);
     // Names must not disappear under others, so whoever has one is drawn last.
-    const isNamed = place => near === undefined ? named.has(place) || this.#view.zoomed >= NAMING_ZOOM : near.has(place);
+    const isNamed = place => near === undefined ? named.has(place) || place === focus || this.#view.zoomed >= NAMING_ZOOM : near.has(place);
     const inOrder = [...there.filter(place => !isNamed(place)), ...there.filter(isNamed)];
     const at = place => ({x: layout.x[places.get(place)], y: layout.y[places.get(place)]});
     return {
       plain: true,
-      bounds: layout.bounds,
+      bounds: roomy(layout.bounds),
       images: [],
       markers: inOrder.map(place => ({place, ...at(place), draw: (context, x, y) => this.#drawPerson(context, x, y, {
         relation: relations[place],
         faded: near !== undefined && !near.has(place),
-        chosen: place === chosen,
+        chosen: place === chosen || place === focus,
         named: isNamed(place),
       })})),
       under: (context, pointOf) => {
@@ -266,6 +394,9 @@ export class SocialPage extends InsightPage {
           context.moveTo(from.x, from.y);
           context.lineTo(to.x, to.y);
           context.stroke();
+          if (ties.length <= ALL_ARROWS || chosen !== undefined && touches) {
+            drawArrow(context, from, to, radiusOf(relations[tie.to]));
+          }
         }
       },
     };
@@ -277,7 +408,7 @@ export class SocialPage extends InsightPage {
    */
   #drawPerson(context, x, y, {relation, faded, chosen, named}) {
     const {person: {name, personality, online}} = relation;
-    const radius = 3.5 + 1.6 * Math.sqrt(knownBy(relation));
+    const radius = radiusOf(relation);
     context.save();
     context.globalAlpha = faded ? 0.2 : 1;
     context.beginPath();
@@ -304,10 +435,12 @@ export class SocialPage extends InsightPage {
     context.restore();
   }
 
-  #point(place, point) {
+  #point(marker, point) {
+    // Until a new picture is there, the old one can hold people who are gone.
+    const place = this.#graph?.layout.resting ? marker : undefined;
     this.#tip.hidden = place === undefined;
     if (place !== undefined) {
-      const {person, feels, felt} = this.#graph.relations[place];
+      const {person, feels, felt} = this.#relations[place];
       setText(this.#tip, `${person.name}: feels something about ${feels.length}, felt about by ${felt.length}`);
       const {offsetWidth: width, offsetParent: frame} = this.#tip;
       this.#tip.style.left = `${Math.max(0, Math.min(point.x + 14, frame.clientWidth - width))}px`;
@@ -329,7 +462,7 @@ export class SocialPage extends InsightPage {
       return;
     }
     const {person: {name, personality, combatLevel, online}, feels, felt} = relation;
-    const {relations} = this.#graph;
+    const relations = this.#relations;
     const link = this.find('#person-name');
     setText(link, name);
     if (personality === undefined) {
@@ -357,6 +490,43 @@ export class SocialPage extends InsightPage {
           ({key: `${one} ${other}`, names: [nameAt(one), nameAt(other)], text: strength.toFixed(2)})));
     }
   }
+}
+
+/**
+ * Tells how large the circle of somebody is, in pixels.
+ */
+function radiusOf(relation) {
+  return 3.5 + 1.6 * Math.sqrt(knownBy(relation));
+}
+
+/**
+ * Makes the rectangle around everybody at least as large as {@link LEAST_WIDTH} by {@link LEAST_HEIGHT}, with room for the
+ * legend at the bottom.
+ */
+function roomy({minX, minY, maxX, maxY}) {
+  const across = Math.max(0, LEAST_WIDTH - (maxX - minX)) / 2;
+  const down = Math.max(0, LEAST_HEIGHT - (maxY - minY)) / 2;
+  return {minX: minX - across, minY: minY - down - 0.07 * (maxY - minY + 2 * down), maxX: maxX + across, maxY: maxY + down};
+}
+
+/**
+ * Draws the head of an arrow that ends at the edge of somebody's circle.
+ */
+function drawArrow(context, from, to, radius) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  if (length < radius + 12) {
+    return;
+  }
+  const right = (to.x - from.x) / length;
+  const down = (to.y - from.y) / length;
+  const x = to.x - right * (radius + 2);
+  const y = to.y - down * (radius + 2);
+  context.fillStyle = context.strokeStyle;
+  context.beginPath();
+  context.moveTo(x, y);
+  context.lineTo(x - 7 * right + 3 * down, y - 7 * down - 3 * right);
+  context.lineTo(x - 7 * right - 3 * down, y - 7 * down + 3 * right);
+  context.fill();
 }
 
 function knownBy({felt}) {

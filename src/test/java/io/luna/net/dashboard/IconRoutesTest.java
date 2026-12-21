@@ -2,6 +2,7 @@ package io.luna.net.dashboard;
 
 import api.bot.webwalk.TestCache;
 import io.luna.game.cache.Cache;
+import io.luna.game.model.mob.combat.state.NpcCombatContext;
 import io.luna.net.dashboard.DashboardFixture.Answer;
 import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.AfterAll;
@@ -12,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -89,6 +91,28 @@ final class IconRoutesTest {
         assertEquals("image/png", sheet.headers().get("Content-Type"));
         assertEquals("private, max-age=31536000, immutable", sheet.headers().get("Cache-Control"));
         assertTrue(sheet.body().contains("PNG"));
+    }
+
+    @Test
+    void listingNamesTheBossesWithTheirPictures() {
+        NpcCombatContext.setBosses(Set.of(1158, 1160, 3340));
+        try {
+            addRoutes(cache);
+            var npcs = get("/api/icons").json().getAsJsonObject("npcs");
+            assertEquals(Set.of("Kalphite Queen", "Giant Mole"), npcs.getAsJsonObject("bosses").keySet());
+            assertEquals(1158, npcs.getAsJsonObject("bosses").get("Kalphite Queen").getAsInt());
+            String version = npcs.get("version").getAsString();
+
+            Answer picture = get("/api/icons/npc-3340-" + version + ".png");
+            assertEquals(200, picture.status());
+            assertEquals("private, max-age=31536000, immutable", picture.headers().get("Cache-Control"));
+            assertTrue(picture.body().contains("PNG"));
+            for (String name : new String[]{"npc-99999-" + version, "npc-3340-00000000", "npc--1-" + version}) {
+                assertEquals(404, get("/api/icons/" + name + ".png").status(), name);
+            }
+        } finally {
+            NpcCombatContext.setBosses(Set.of());
+        }
     }
 
     @Test

@@ -116,9 +116,62 @@ class WorldHistoryTest {
         val end = start + Duration.ofHours(32)
         val day = economy().also { it.load(end) }.at(end)
         assertEquals(2, day.trades)
-        assertEquals(listOf(TradedSnapshot(7, "Item 7", 2, 3, 30), TradedSnapshot(8, "Item 8", 1, 1, 500)), day.traded)
+        assertEquals(listOf(TradedSnapshot(7, "Item 7", 2, 3, 30, null, null),
+            TradedSnapshot(8, "Item 8", 1, 1, 500, null, null)), day.traded)
         assertEquals(listOf("bob", null), day.latest.map { it.partner })
         assertEquals(3, economy.at(end, HistorySpan.WEEK).trades)
+    }
+
+    @Test fun itemTellsItsPriceOverTimeAndWhatWasPaid() {
+        val economy = economy()
+        fun hour(hours: Long) = start + Duration.ofHours(hours)
+        economy.priced(hour(0), mapOf(7 to 100L, 8 to 30L), 0, 0)
+        economy.priced(hour(10), mapOf(7 to 130L, 8 to 30L), 0, 0)
+        economy.priced(hour(30), mapOf(7 to 120L, 8 to 30L), 0, 0)
+        fun trade(minute: Long, first: List<TradedStack>, second: List<TradedStack>) = economy.traded(TradeSample(
+            (hour(29) + Duration.ofMinutes(minute)).toEpochMilli(), "amy", "bob", first, second))
+        fun coins(amount: Long) = listOf(TradedStack(BotIndex.COINS, amount, amount))
+        trade(0, listOf(TradedStack(7, 2, 260)), coins(300))
+        trade(5, coins(100), listOf(TradedStack(7, 1, 130)))
+        trade(65, listOf(TradedStack(7, 4, 480), TradedStack(8, 1, 30)), coins(1))
+        trade(70, listOf(TradedStack(8, 1, 30)), coins(30))
+
+        val item = economy.item(7, HistorySpan.DAY, hour(31)) { 125L }!!
+        assertEquals(125L to 100L, item.price to item.before)
+        assertEquals(listOf(130L, 120L, 125L), item.points.map { it.price })
+        assertEquals(listOf(120L, 100L, null), listOf(item.hourAgo, item.dayAgo, item.weekAgo))
+        assertEquals(100L to 130L, item.low to item.high)
+        assertEquals(3 to 7L, item.trades to item.amount)
+        // What was sold together with something else says nothing about its price.
+        assertEquals(listOf(VolumeSnapshot(hour(29), 2, 3, 3, 400), VolumeSnapshot(hour(30), 1, 4, 0, 0)), item.volume)
+        assertEquals(3, item.latest.size)
+        assertNull(economy.item(9, HistorySpan.DAY, hour(31)) { 1L })
+    }
+
+    @Test fun itemThatWasTradedBeforeItsPriceWasSeenHasAPage() {
+        val economy = economy()
+        economy.traded(TradeSample(start.toEpochMilli(), "amy", "bob", listOf(TradedStack(7, 2, 20)), emptyList()))
+        val item = economy.item(7, HistorySpan.DAY, start + Duration.ofMinutes(1)) { 10L }!!
+        assertEquals(listOf(10L, 10L, 2L), listOf(item.price, item.before, item.amount))
+        assertEquals(listOf(null, null), listOf(item.hourAgo, item.weekAgo))
+        assertTrue(item.points.isEmpty())
+    }
+
+    @Test fun everyItemWithAPriceIsListed() {
+        val economy = economy()
+        assertTrue(economy.items(HistorySpan.DAY, start).items.isEmpty())
+        economy.priced(start, mapOf(1 to 100L, 2 to 50L), 0, 0)
+        economy.priced(start + Duration.ofHours(1), mapOf(1 to 100L, 2 to 60L), 0, 0)
+        economy.traded(TradeSample((start + Duration.ofHours(1)).toEpochMilli(), "amy", null,
+            listOf(TradedStack(2, 5, 300)), emptyList()))
+        assertEquals(listOf(TradedSnapshot(2, "Item 2", 1, 5, 300, 60, 50), TradedSnapshot(1, "Item 1", 0, 0, 0, 100, 100)),
+            economy.items(HistorySpan.DAY, start + Duration.ofHours(2)).items)
+    }
+
+    @Test fun coinsAreToldOncePerHour() {
+        val economy = economy()
+        for (minute in 0L..110L step 10) economy.priced(start + Duration.ofMinutes(minute), mapOf(1 to 100L), minute, 0)
+        assertEquals(listOf(50L, 110L), economy.at(start + Duration.ofHours(2)).coins.map { it.coins })
     }
 
     @Test fun wealthIsSpreadOverBands() {

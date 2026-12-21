@@ -150,6 +150,11 @@ object BossOutings {
     }
 
     /**
+     * The last known membership of a bot, for code that only observes. Unlike [member] it never ends an overdue group.
+     */
+    internal fun peek(bot: Bot): Member? = memberships[bot]
+
+    /**
      * Records completed native banking and equipment preparation. Physical arrival is checked separately,
      * so a prepared bot still travelling to the meeting bank cannot count toward departure.
      */

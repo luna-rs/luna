@@ -119,6 +119,47 @@ function addressOfItem({id, amount}) {
 }
 
 /**
+ * The picture of a boss, drawn by the server from the game cache.
+ */
+export class BossIcon {
+
+  /**
+   * Whether the picture that was asked for last is not there.
+   */
+  #failed = false;
+
+  element = create('img', {className: 'boss-icon', width: 128, height: 128, alt: '', hidden: true});
+
+  constructor() {
+    this.element.addEventListener('error', () => {
+      this.#failed = true;
+      this.element.hidden = true;
+    });
+  }
+
+  /**
+   * Shows a boss. Without a picture of it there is nothing, so something else should name it.
+   *
+   * @param name The name of the boss in the game.
+   */
+  show(name) {
+    const npcs = listing?.npcs;
+    // The game is not consistent about capital letters.
+    const id = Object.entries(npcs?.bosses ?? {}).find(([boss]) => boss.toLowerCase() === name.toLowerCase())?.[1];
+    if (id === undefined) {
+      this.element.hidden = true;
+      return;
+    }
+    const address = `/api/icons/npc-${id}-${npcs.version}.png`;
+    if (this.element.getAttribute('src') !== address) {
+      this.#failed = false;
+      this.element.src = address;
+    }
+    this.element.hidden = this.#failed;
+  }
+}
+
+/**
  * The icon of a skill from the game's skills tab.
  */
 export class SkillIcon {

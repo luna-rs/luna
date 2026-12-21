@@ -18,6 +18,30 @@ export function roundTop(value) {
 }
 
 /**
+ * Finds a round range around values that lie far above 0, so that small changes can be seen. It divides into four equal
+ * steps, and begins at 0 if the values reach down to about half of the largest one.
+ *
+ * @returns {{bottom: number, top: number}}
+ */
+export function rangeOf(values) {
+  const most = Math.max(0, ...values);
+  const least = Math.min(most, ...values);
+  if (least <= most / 2) {
+    return {bottom: 0, top: roundTop(most)};
+  }
+  // A price that did not change lies in the middle.
+  const spread = Math.max(most - least, most * 0.02, 4);
+  const unit = 10 ** Math.floor(Math.log10(spread / 2));
+  for (const step of [0.5, 1, 2, 2.5, 5, 10, 20].map(step => step * unit).filter(Number.isInteger)) {
+    const middle = Math.round((most + least) / 2 / step) * step;
+    if (middle - 2 * step <= least && middle + 2 * step >= most && middle >= 2 * step) {
+      return {bottom: middle - 2 * step, top: middle + 2 * step};
+    }
+  }
+  return {bottom: 0, top: roundTop(most)};
+}
+
+/**
  * Puts values on top of each other. Where one is missing, all of them are.
  *
  * @param lists The values of each layer, from the lowest up.
@@ -57,6 +81,24 @@ export function band({floor, top}, places, height) {
  */
 export function withDots(line) {
   return line.replace(/M([^ML]+)(?=M|$)/g, 'M$1L$1');
+}
+
+/**
+ * Draws a dot for each value that is known, as a path that goes nowhere.
+ */
+function dotsOf(values, height) {
+  return values.map((value, place) => {
+    const point = `${place} ${Math.round(1e4 * (1 - value / height)) / 100}`;
+    return value === null ? '' : `M${point}L${point}`;
+  }).join('');
+}
+
+/**
+ * Draws a bar around the place of each value above 0, which leaves a gap to its neighbors.
+ */
+export function barsOf(values, top) {
+  return values.map((value, place) => value ? `M${place - 0.4} 100V${Math.round(1e4 * (1 - value / top)) / 100}h0.8V100Z` : '')
+      .join('');
 }
 
 /**
@@ -157,15 +199,19 @@ export class TimeChart {
    * @param places How many values there are.
    * @param series The lines or layers. Each has a `name`, a `color`, `dashed` for a limit, and one number in its `values`
    *     for each place, or null where nothing is known. `more(place)` can return further lines for the readout.
+   *     A series that is `dotted` is a dot for each value instead of a line.
+   * @param fitted Whether the scale may begin above 0, which only lines can do.
+   * @param bars Whether each value is a bar instead of a point of a line. There is only one series then.
    * @param stacked Whether they lie on top of each other, from the first one up.
    * @param starts When the server started, in epoch milliseconds.
    * @param text Writes a value.
    * @param scale Writes a value beside the chart.
    */
-  show({name, from, seconds, places, series, stacked = false, starts = [], text, scale = text}) {
+  show({name, from, seconds, places, series, stacked = false, fitted = false, bars = false, starts = [], text, scale = text}) {
     const layers = stacked ? stack(series.map(({values}) => values)) : [];
     const all = (stacked ? layers.at(-1)?.top ?? [] : series.flatMap(({values}) => values)).filter(value => value !== null);
-    const top = roundTop(Math.max(0, ...all));
+    const {bottom, top} = fitted ? rangeOf(all) : {bottom: 0, top: roundTop(Math.max(0, ...all))};
+    const height = top - bottom;
     // A value stands at the time its step begins, so the last one is at the right edge.
     const until = from + (places - 1) * seconds * 1000;
     this.#shown = {name, from, seconds, places, series, text};
@@ -173,22 +219,26 @@ export class TimeChart {
     this.#details.hidden = all.length === 0;
 
     this.#key.hidden = series.length < 2;
-    this.#key.replaceChildren(...series.map(({name, color, dashed}) => {
-      const mark = create('span', {className: `mark${dashed ? ' dashed' : ''}${stacked ? ' area' : ''}`});
+    this.#key.replaceChildren(...series.map(({name, color, dashed, dotted}) => {
+      const mark = create('span', {className: `mark${dashed ? ' dashed' : ''}${dotted ? ' dot' : ''}${stacked ? ' area' : ''}`});
       mark.style.setProperty('--mark', color);
       return create('li', {}, mark, name);
     }));
 
+    this.#drawing.classList.toggle('with-bars', bars);
     this.#drawing.setAttribute('viewBox', `0 0 ${places - 1} 100`);
     this.#drawing.replaceChildren(
         ...[0, 25, 50, 75, 100].map(y => svg('path', {class: 'rule', d: `M0 ${y}L${places - 1} ${y}`})),
-        ...series.map(({values, color, dashed}, index) => {
+        ...series.map(({values, color, dashed, dotted}, index) => {
+          const above = values.map(value => value === null ? null : value - bottom);
           const path = svg('path', stacked ? {class: 'layer', d: band(layers[index], places, top)}
-              : {class: dashed ? 'line dashed' : 'line', d: withDots(outline(values, places, top).line)});
+              : bars ? {class: 'bar', d: barsOf(values, top)}
+                  : dotted ? {class: 'line dotted', d: dotsOf(above, height)}
+                      : {class: dashed ? 'line dashed' : 'line', d: withDots(outline(above, places, height).line)});
           path.style.setProperty('--mark', color);
           return path;
         }));
-    this.#scale.replaceChildren(...[4, 3, 2, 1, 0].map(quarter => create('span', {}, scale(top * quarter / 4))));
+    this.#scale.replaceChildren(...[4, 3, 2, 1, 0].map(quarter => create('span', {}, scale(bottom + height * quarter / 4))));
 
     const leftOf = time => `${100 * (time - from) / (until - from)}%`;
     this.#times.replaceChildren(...timesBetween(from, until).map(({time, text}) => {

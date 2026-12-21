@@ -102,6 +102,10 @@
         <p id="no-bots" hidden></p>
       </section>
       <section id="bosses" aria-labelledby="bosses-title" hidden>
+        <ul id="boss-tiles" aria-label="Bosses"></ul>
+        <h2 id="groups-title">Groups right now</h2>
+        <p id="groups-note" class="soft"></p>
+        <ul id="boss-groups" aria-labelledby="groups-title"></ul>
         <h2 id="bosses-title">Boss kills</h2>
         <p class="soft">By every bot of this world, also those that are offline.</p>
         <ul id="boss-list"></ul>
@@ -109,6 +113,7 @@
         <h2 id="readiness-title">Who is ready</h2>
         <p id="readiness-note" class="soft" role="status">Asking the server.</p>
         <ul id="boss-readiness" aria-labelledby="readiness-title"></ul>
+        <p id="no-readiness" hidden>Bots have no fixed levels for this boss.</p>
       </section>
     </main>
 
@@ -151,8 +156,16 @@
           <input id="social-search" type="search" list="social-names" aria-label="Find somebody"
                  placeholder="Find somebody" autocomplete="off" spellcheck="false">
           <datalist id="social-names"></datalist>
+          <div id="social-views" class="choices" role="group" aria-label="What to show"></div>
           <div id="social-kinds" class="choices" role="group" aria-label="Kind of tie"></div>
+          <select id="social-strength" aria-label="Least strength" autocomplete="off">
+            <option value="">Any strength</option>
+            <option value="0.1">0.1 or stronger</option>
+            <option value="0.2">0.2 or stronger</option>
+            <option value="0.4">0.4 or stronger</option>
+          </select>
         </div>
+        <p id="social-about" class="soft"></p>
       </div>
       <div class="social-parts">
         <div class="map-frame">
@@ -176,7 +189,7 @@
           <p id="social-facts" class="soft"></p>
           <p id="social-missing" class="warning-text" role="status" hidden></p>
           <section id="social-person" class="panel" hidden>
-            <h3><a id="person-name"></a><button id="person-close" type="button" class="figure">Close</button></h3>
+            <h3><a id="person-name"></a><button id="person-close" type="button" class="figure">Back to all</button></h3>
             <p id="person-facts" class="soft"></p>
             <h4>What they feel</h4>
             <ul id="person-feels" class="rows"></ul>
@@ -203,6 +216,11 @@
             <section class="panel">
               <h3>Mutual likings <span class="figure">Both likings</span></h3>
               <ol id="social-friends" class="rows"></ol>
+            </section>
+            <section class="panel">
+              <h3>By personality</h3>
+              <p class="soft">For one bot on average.</p>
+              <div id="social-temper"></div>
             </section>
           </div>
         </aside>
@@ -262,7 +280,13 @@
       <div class="insight-columns">
         <section class="panel"><h3>Prices that rose</h3><div id="risen"></div></section>
         <section class="panel"><h3>Prices that fell</h3><div id="fallen"></div></section>
-        <section class="panel"><h3>Most traded</h3><div id="traded"></div></section>
+        <section class="panel">
+          <h3>Items</h3>
+          <input id="item-search" type="search" aria-label="Find an item" placeholder="Find an item" autocomplete="off"
+                 spellcheck="false">
+          <p id="items-note" class="soft" role="status"></p>
+          <div id="traded"></div>
+        </section>
         <section class="panel">
           <h3>Last trades</h3>
           <ol id="latest-trades" class="rows tall"></ol>
@@ -273,6 +297,42 @@
           <p id="wealth-facts" class="soft"></p>
           <ul id="wealth-bars"></ul>
         </section>
+      </div>
+    </main>
+
+    <main id="item" class="insight" hidden>
+      <div class="toolbar">
+        <a href="#/economy" class="back">Economy</a>
+        <h2><span id="item-icon"></span> <span id="item-name">Item</span></h2>
+        <div id="item-spans" class="choices" role="group" aria-label="How far back"></div>
+      </div>
+      <div id="item-body" hidden>
+        <ul id="item-facts">
+          <li class="panel"><h3>Guide price</h3><p id="item-price" class="value"></p><p id="item-trend" class="soft"></p></li>
+          <li class="panel"><h3>Last hour</h3><p id="item-hour" class="value"></p></li>
+          <li class="panel"><h3>Last 24 hours</h3><p id="item-day" class="value"></p></li>
+          <li class="panel"><h3>Last 7 days</h3><p id="item-week" class="value"></p></li>
+          <li class="panel"><h3>Low to high</h3><p id="item-range" class="value"></p><p id="item-range-note" class="soft"></p></li>
+          <li class="panel"><h3>Quantity traded</h3><p id="item-traded" class="value"></p><p id="item-traded-note" class="soft"></p></li>
+          <li class="panel"><h3>Average paid</h3><p id="item-paid" class="value"></p><p id="item-paid-note" class="soft"></p></li>
+        </ul>
+        <div class="insight-columns">
+          <section class="panel whole">
+            <h3>Price</h3>
+            <p id="item-prices-note" class="soft"></p>
+            <div id="item-prices"></div>
+          </section>
+          <section class="panel">
+            <h3>Quantity traded over time</h3>
+            <p id="item-volume-note" class="soft"></p>
+            <div id="item-volume"></div>
+          </section>
+          <section class="panel">
+            <h3>Last trades with it</h3>
+            <ol id="item-trades" class="rows tall"></ol>
+            <p id="item-no-trades" class="soft" hidden>No bot has traded it in this time.</p>
+          </section>
+        </div>
       </div>
     </main>
 

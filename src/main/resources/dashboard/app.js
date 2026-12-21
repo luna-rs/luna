@@ -4,6 +4,7 @@ import {EconomyPage} from './economy.js';
 import {FleetPage} from './fleet.js';
 import {HealthPage} from './health.js';
 import {HistoryPage} from './history.js';
+import {ItemPage} from './item.js';
 import {PopulationPage} from './population.js';
 import {signIn, signOut, waysToSignIn, whoIsSignedIn} from './session.js';
 import {SocialPage} from './social.js';
@@ -32,6 +33,7 @@ const insightPages = {
   history: new HistoryPage(endSession),
   health: new HealthPage(endSession),
   economy: new EconomyPage(endSession),
+  item: new ItemPage(endSession),
 };
 
 function endSession() {
@@ -88,7 +90,9 @@ function showPage() {
       fleetPage.show(view, asked);
     }
   }
-  links.forEach(link => link.ariaCurrent = readAddress(link.hash).view === view ? 'page' : null);
+  // An item is a part of the economy.
+  const section = view === 'item' ? 'economy' : view;
+  links.forEach(link => link.ariaCurrent = readAddress(link.hash).view === section ? 'page' : null);
 }
 
 /**

@@ -10,21 +10,6 @@ package io.luna.game.cache.icon;
 final class IconRaster {
 
     /**
-     * The pixels along the side of an icon.
-     */
-    static final int SIZE = ItemIconRenderer.SIZE;
-
-    /**
-     * The middle of the icon, where the model's origin is.
-     */
-    static final int CENTER = SIZE / 2;
-
-    /**
-     * The column that the client stops before.
-     */
-    private static final int LAST_X = SIZE - 1;
-
-    /**
      * How a triangle is colored in.
      */
     @FunctionalInterface
@@ -72,9 +57,29 @@ final class IconRaster {
     }
 
     /**
+     * The pixels along the side of the icon.
+     */
+    private final int size;
+
+    /**
      * The RGB value of every pixel, row by row. 0 is see-through.
      */
-    private final int[] pixels = new int[SIZE * SIZE];
+    private final int[] pixels;
+
+    /**
+     * @param size The pixels along the side of the icon.
+     */
+    IconRaster(int size) {
+        this.size = size;
+        pixels = new int[size * size];
+    }
+
+    /**
+     * @return The column and the row of the middle, where the model's origin is.
+     */
+    int center() {
+        return size / 2;
+    }
 
     /**
      * @return The pixels themselves, not a copy.
@@ -96,7 +101,7 @@ final class IconRaster {
         Side whole = new Side(top, bottom);
         Side upper = new Side(top, middle);
         Side lower = new Side(middle, bottom);
-        for (int y = Math.max(0, top.y); y < Math.min(SIZE, bottom.y); y++) {
+        for (int y = Math.max(0, top.y); y < Math.min(size, bottom.y); y++) {
             Side other = y < middle.y ? upper : lower;
             boolean wholeIsLeft = whole.xAt(y) < other.xAt(y);
             row(y, wholeIsLeft ? whole : other, wholeIsLeft ? other : whole, transparency, paint);
@@ -111,10 +116,11 @@ final class IconRaster {
         }
         int light = left.lightAt(y);
         int step = (right.lightAt(y) - light) / (end - start);
-        for (int x = Math.max(0, start); x < Math.min(LAST_X, end); x++) {
+        // Like the client, this leaves out the last column.
+        for (int x = Math.max(0, start); x < Math.min(size - 1, end); x++) {
             int rgb = paint.at(x, y, light + step * (x - start));
             if (rgb != 0) {
-                int place = x + y * SIZE;
+                int place = x + y * size;
                 pixels[place] = transparency == 0 ? rgb : blend(rgb, pixels[place], transparency);
             }
         }
