@@ -77,6 +77,20 @@ cmd("heal", RIGHTS_ADMIN) {
 }
 
 /**
+ * Fills run energy: `::energy [player]`. Staff who can use this never run out of it themselves.
+ */
+cmd("energy", RIGHTS_ADMIN) {
+    val target = if (args.isEmpty()) plr else CommandInput.online(plr, getInputFrom(0)) ?: return@cmd
+    target.runEnergy = 100.0
+    if (target == plr) {
+        plr.sendMessage("Your run energy is full.")
+    } else {
+        plr.sendMessage("You filled the run energy of ${target.username}.")
+        target.sendMessage("${plr.username} filled your run energy.")
+    }
+}
+
+/**
  * The longest broadcast that fits on one chatbox line after its prefix.
  */
 val MAX_BROADCAST_LENGTH = 60

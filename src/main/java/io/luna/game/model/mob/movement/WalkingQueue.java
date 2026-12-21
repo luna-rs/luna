@@ -6,6 +6,7 @@ import io.luna.game.model.Position;
 import io.luna.game.model.mob.Mob;
 import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
+import io.luna.game.model.mob.PlayerRights;
 import io.luna.game.model.mob.Skill;
 import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.model.path.route.RouteStrategy;
@@ -907,6 +908,7 @@ public final class WalkingQueue {
      *     <li>Walk the rest of a path that a Ctrl click made a running path. The player's run setting was off for such
      *     a path, so disabling it changes nothing.</li>
      * </ul>
+     * Administrators and developers run for free: their energy is kept full instead.
      *
      * @return {@code true} if the player still has run energy remaining and can continue running, otherwise {@code false}.
      */
@@ -915,6 +917,10 @@ public final class WalkingQueue {
             return true;
         }
         Player player = (Player) mob;
+        if (player.getRights().compareTo(PlayerRights.ADMINISTRATOR) >= 0) {
+            player.setRunEnergy(100.0, true);
+            return true;
+        }
         if (player.getRunEnergy() <= 0.0) {
             player.setRunning(false);
             invertRun = false;
