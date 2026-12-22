@@ -34,8 +34,8 @@ start without the numbers of all areas.
 ## Publish
 
 The same input gives the same zip, byte for byte. The number files belong to it: commit the ones of the same run, because
-the numbers change whenever the areas do. With another cache the doors and gates are other objects, and
-`ImportedObjectsTest` fails. To give the zip to everybody:
+the numbers change whenever the areas do. With another cache the doors, gates and NPCs have other numbers, and
+`ImportedObjectsTest` and `ImportedNpcsTest` fail. To give the zip to everybody:
 
 1. Run the tests of both repositories with the new zip.
 2. Upload it to the bucket `luna-static` with the command in `manifests/seaweedfs/README.md` in kube-services. A
@@ -71,5 +71,31 @@ is put on the surface, where that map has an empty lawn, so players walk in thro
 * **Replaced squares** keep the rectangles in `KEPT` as they are in the 377 cache.
 * **Animations** that use a skeleton file and models with more than 4,096 faces are left out.
 
-There are no NPCs or shops in the new areas. The way in and out of the lair of Scurrius has a script of its own, in
+The way in and out of the lair of Scurrius has a script of its own, in
 `src/main/kotlin/game/game/obj/entrances/ScurriusLair.kt`.
+
+## NPCs
+
+`npcs.txt` lists the newer NPCs to add, one line each:
+
+```
+9182 428 430 836  # Guard
+```
+
+That is the newer number of the NPC and those of the animations that the server plays for it, here to attack, to block
+and to die. The importer brings its models, its chat head, the animations it stands and walks with, and those of the line.
+The head of the file explains the other words. Only append lines, because the order gives the numbers after the last 377
+NPC.
+
+* The report names every NPC that cannot play one of its animations, or whose chat head is too large.
+* An NPC takes the shape that a new player sees, unless `shape=` picks another one.
+* `LEFT_OUT_OPTIONS` in `areas.py` has the options that Luna has nothing for, such as "Pet". They are taken off every NPC.
+* `less=` takes a model off, such as the hats of the Christmas event in a cache from December.
+* The new numbers go into `data/game/world/imported_npcs.json` and `imported_animations.json`. Everything else names an
+  NPC by its Old School number: `old_school_id` in `npc_spawns.jsonc` and `npc_combat.jsonc`, `old_school_ids` in
+  `drops.jsonc`, and `ImportedNpcs.npc(9182)` in scripts. The animations in such a fight are newer numbers too.
+* Use the 377 NPC where the same one exists. Those are in `npc_spawns.jsonc` with a plain `id`.
+* `ImportedNpcsTest` compares the list with the cache, and checks that nobody stands in a wall, on water or in somebody
+  else.
+
+The shops, talk lines and ferries of these NPCs are in `src/main/kotlin/game/game/npc/spawn`, in a folder for each area.

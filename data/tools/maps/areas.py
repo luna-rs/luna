@@ -126,3 +126,12 @@ SCRIPTED = {
     18086, 18087, 18095, 18096, 18105, 18106, 18107, 18108,  # Shelves
     18099, 18100,  # Washing line
 }
+
+# Options of newer NPCs that belong to something Luna does not have. The NPCs come without them.
+LEFT_OUT_OPTIONS = {
+    "Collect", "Exchange",  # Grand Exchange, and the store of the tool leprechaun
+    "Relocate", "Redecorate", "Buy-plank",  # Construction
+    "Catch", "Tease", "Fur Clothing",  # Hunter
+    "Sing", "Enchant", "Repair",  # Crystal and Barrows equipment
+    "Pay (north)", "Pay (south)", "Statistics", "Pet", "Join", "Charter", "Take-net", "Deposit-all",
+}

@@ -1,5 +1,5 @@
 """
-Adds map squares of a newer Old School cache to a revision 377 cache, for the server and the client alike.
+Adds map squares and NPCs of a newer Old School cache to a revision 377 cache, for the server and the client alike.
 
     python -I data/tools/maps/import_maps.py --classic luna-cache.zip --newer cache/ --out luna-cache-maps.zip
 
@@ -15,16 +15,18 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from areas import (AREAS, CHOSEN_SHAPES, CLOSEST_ICONS, COASTS, KEPT, LEAVES, LEFT_OUT, OPTIONS,  # noqa: E402
-                   SCRIPTED, SIZES)
+from areas import (AREAS, CHOSEN_SHAPES, CLOSEST_ICONS, COASTS, KEPT, LEAVES, LEFT_OUT, LEFT_OUT_OPTIONS,  # noqa: E402
+                   OPTIONS, SCRIPTED, SIZES)
 from cache_files import ClassicCache, NewerCache, VersionList, name_hash, read_archive, u16, write_archive  # noqa: E402
-from definitions import Animations, Floors, Objects  # noqa: E402
+from definitions import Animations, Floors, Npcs, Objects  # noqa: E402
 from models import convert  # noqa: E402
 from terrain import (BLOCKED, BRIDGE, OPEN_SEA, open_sea, read_ground, read_objects, write_ground,  # noqa: E402
                      write_objects)
 
 # The client unpacks a file into a buffer of this many bytes.
 MOST_BYTES = 65000
+# The largest file that the client reads from its cache, `FileStore` in its client.java.
+MOST_CONFIG_BYTES = 600000
 GROUND_DECORATION = 22
 STRAIGHT_WALL, DIAGONAL_WALL = 0, 9
 
@@ -60,8 +62,34 @@ def write_numbers(folder, objects, doors, scripted):
     for name, entries in lists.items():
         lines = ",\n".join("  " + json.dumps(entry) for entry in entries)
         (folder / "doors" / name).write_text(f"[\n{lines}\n]\n", encoding="utf-8", newline="\n")
-    lines = ",\n".join(f'  "{newer}": {number}' for newer, number in sorted(scripted.items()))
-    (folder / "imported_objects.json").write_text(f"{{\n{lines}\n}}\n", encoding="utf-8", newline="\n")
+    write_json(folder / "imported_objects.json", scripted)
+
+
+def write_json(path, numbers):
+    lines = ",\n".join(f'  "{newer}": {number}' for newer, number in sorted(numbers.items()))
+    path.write_text(f"{{\n{lines}\n}}\n", encoding="utf-8", newline="\n")
+
+
+def import_npcs(path, npcs):
+    """
+    Adds the NPCs of a list, in its order. A line has the newer number of an NPC and then those of the animations that
+    the server plays for it. shape=, stand= and walk= override what the definition says, without= takes an option off it
+    and less= a model. The rest behind # is a remark.
+    """
+    for line in path.read_text(encoding="utf-8").splitlines():
+        words = line.split("#")[0].split()
+        if not words:
+            continue
+        choices = {name: int(value) for name, value in (word.split("=") for word in words if "=" in word)}
+        newer, *extra = (int(word) for word in words if "=" not in word)
+        if newer in npcs.numbers:
+            raise SystemExit(f"NPC {newer} is in {path.name} twice")
+        if newer not in npcs.newer:
+            raise SystemExit(f"the newer cache has no NPC {newer}")
+        npcs.add(newer, extra, choices.pop("shape", None), choices.pop("stand", None), choices.pop("walk", None),
+                 choices.pop("without", None), choices.pop("less", None))
+        if choices:
+            raise SystemExit(f"NPC {newer} in {path.name} has unknown words: {', '.join(choices)}")
 
 
 def main():
@@ -71,6 +99,8 @@ def main():
     parser.add_argument("--out", required=True, help="the zip to write")
     parser.add_argument("--numbers", default=Path(__file__).resolve().parents[2] / "game" / "world", type=Path,
                         help="folder for the numbers that the server needs, data/game/world by default")
+    parser.add_argument("--npcs", default=Path(__file__).resolve().parent / "npcs.txt", type=Path,
+                        help="the list of NPCs to add, npcs.txt in this folder by default")
     parser.add_argument("--only", nargs="*", choices=AREAS, help="areas to add, all of them by default")
     arguments = parser.parse_args()
     if arguments.only and arguments.numbers == parser.get_default("numbers"):
@@ -149,10 +179,21 @@ def main():
         raise SystemExit(f"scripts need objects that are not on the map: {sorted(missing)}")
     write_numbers(arguments.numbers, objects, doors, scripted)
 
+    npcs = Npcs(config, newer, animations, objects.model, colours, LEFT_OUT_OPTIONS)
+    import_npcs(arguments.npcs, npcs)
+    write_json(arguments.numbers / "imported_npcs.json", npcs.numbers)
+    write_json(arguments.numbers / "imported_animations.json",
+               {key[0]: number for key, number in animations.numbers.items()
+                if isinstance(key, tuple) and number is not None})
+
     config[name_hash("seq.dat")] = animations.write()
     config[name_hash("flo.dat")] = floors.write()
     config[name_hash("loc.dat")], config[name_hash("loc.idx")] = bytes(objects.data), bytes(objects.index)
-    classic.write(0, 2, write_archive(config))
+    config[name_hash("npc.dat")], config[name_hash("npc.idx")] = bytes(npcs.data), bytes(npcs.index)
+    config_archive = write_archive(config)
+    if len(config_archive) > MOST_CONFIG_BYTES:
+        raise SystemExit(f"the definitions are too large for the client: {len(config_archive)} bytes")
+    classic.write(0, 2, config_archive)
     versions.save()
     classic.write_zip(arguments.out)
 
@@ -165,6 +206,10 @@ def main():
     print(f"{sum(icons.values())} minimap icons left out, because Luna has nothing like them. By sprite: "
           + ", ".join(f"{sprite} x{count}" for sprite, count in sorted(icons.items(), key=str)))
     print(f"{len(doors)} kinds of new doors and {len(scripted)} objects with scripts, numbers in {arguments.numbers}")
+    print(f"{len(npcs.numbers)} NPCs added, from number {npcs.classic_count} on")
+    for problem in npcs.problems:
+        print("  " + problem)
+    print(f"the definitions take {len(config_archive)} of the {MOST_CONFIG_BYTES} bytes that the client reads")
     print("sha256", hashlib.sha256(Path(arguments.out).read_bytes()).hexdigest(), arguments.out)
 
 

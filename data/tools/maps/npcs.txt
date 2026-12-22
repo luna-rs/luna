@@ -1,0 +1,411 @@
+# NPCs of the newer cache to add behind the 377 ones, in the order of their new numbers. Only append lines: a line in
+# between gives every NPC after it another number.
+#
+# <newer NPC> [<newer animation> ...] [shape=<index>] [stand=<newer animation>] [walk=<newer animation>]
+#     [without=<slot of an option>] [less=<newer model>]  # name
+#
+# The animations are those that the server plays, such as to attack, to block and to die. An NPC that changes with a
+# varbit is added as a new player sees it, or with the shape that has the given index. less= takes a model off, such as
+# the hat that an NPC wears for an event.
+
+# Prifddinas, Gwenith and Zul-Andra (#50)
+1331  # Trader Crewmember
+1334  # Trader Crewmember
+1616  # High Priestess Zul-Harcinqa
+1845 6376 6375 6377  # Stag
+2034  # Zul-Urgish
+2035  # Zul-Cheray
+2036  # Zul-Gutusolly
+2037  # Sacrifice
+2038  # Zul-Onan
+2039  # Zul-Aniel
+2040  # Zul-Areth
+2124  # Priestess Zul-Gwenwynig
+2911 5185 5183  # Carnivorous chinchompa
+8733  # Crab
+9053 without=3  # Amrod
+9054  # Miriel
+9055  # Curufin
+9056  # Enerdhil
+9057  # Tatie
+9058  # Finduilas
+9059  # Gelmir
+9060  # Mithrellas
+9061  # Erestor
+9062  # Lindir
+9063  # Idril
+9064  # Ingwion
+9065  # Thingol
+9066  # Elenwe
+9067  # Orophin
+9068  # Vaire
+9069  # Elladan
+9070  # Guilin
+9071  # Ingwe
+9072  # Cirdan
+9073  # Glorfindel
+9074  # Aredhel
+9075  # Celegorm
+9076  # Anaire
+9077  # Maeglin
+9078  # Edrahil
+9079  # Fingon
+9080  # Salgant
+9081  # Celebrian
+9082  # Imin
+9083  # Oropher
+9084  # Fingolfin
+9085  # Mahtan
+9086  # Indis
+9087  # Iminye
+9088  # Feanor
+9089  # Saeros
+9090  # Nellas
+9091  # Rhyfel
+9092  # Gwyl
+9093  # Enilly
+9094  # Ffoni
+9095  # Ymladd
+9096  # Sadwrn
+9097  # Diol
+9098  # Ysbeid
+9099  # Cleddyf
+9100  # Saeth
+9106  # Enelye
+9107  # Nerdanel
+9108  # Nimloth
+9109  # Findis
+9110  # Earwen
+9111  # Caranthir
+9112  # Enel
+9113  # Hendor
+9114  # Galathil
+9115  # Turgon
+9116  # Lenwe
+9117  # Aranwe
+9119  # Lord Ieuan Amlodd
+9120  # Lord Baxtorian Cadarn
+9121  # Lady Kelyn Ithell
+9122  # Lady Tangwen Trahaearn
+9123  # Lord Piquan Crwys
+9124  # Lady Ffion Meilyr
+9125  # Lady Carys Hefin
+9126  # Lord Iestin Iorwerth
+9127  # Banker
+9128  # Banker
+9129  # Banker
+9130  # Banker
+9131  # Banker
+9132  # Banker
+9137  # Alwyn
+9138  # Oswallt
+9139  # Eira
+9140  # Sawmill Operator
+9143  # Gladiator
+9144  # Gladiator
+9148  # Elena
+9151  # Crefydd
+9152  # Ystwyth
+9153  # Iwan
+9154  # Derwen
+9155  # Elgan
+9156  # Celyn
+9157  # Aneirin
+9158  # Gwallter
+9159  # Gwyn
+9160  # Osian
+9161  # Caerwyn
+9162  # Anwen
+9163  # Glenda
+9164  # Guinevere
+9165  # Nia
+9166  # Sian
+9167  # Branwen
+9168  # Llio
+9169  # Efa
+9170 without=3  # Lliann
+9175  # Rhoddwr Tan
+9176  # Meddwl Ymlaen Llaw
+9177  # Lleidr Golau
+9178  # Gwerin Hapus
+9179  # Preswylwyr Dall
+9180  # Marwolaeth Dawnsio
+9181 6559 6557 6558  # Dire Wolf
+9182 428 430 836  # Guard
+9183 428 430 836  # Guard
+9184 428 430 836  # Guard
+9185 428 430 836  # Guard
+9186 428 430 836  # Guard
+9187 428 430 836  # Guard
+9188 428 430 836  # Guard
+9189 428 430 836  # Guard
+9192  # Raven
+9195  # Floki
+9196  # Surma
+9197  # Slippers
+9198  # Red Panda
+9199  # Bear Cub
+9200  # Ed
+9201  # Crab
+9202  # Tide
+9239  # Reese
+9240  # Conwenna
+9241  # Pennant
+9242  # Guard
+
+# Corsair Cove, the Myths' Guild and the south of the Feldip Hills (#51)
+1064 shape=60  # Cabin Boy Colin
+1348  # Barb-tailed kebbit
+1504  # Hunting expert
+2908  # Spined larupia
+5529  # Hunting expert
+5548  # Tropical wagtail
+5549  # Crimson swift
+5553  # Black warlock
+7950  # Alec Kincade
+7952  # Erdan
+7953  # Primula
+7954  # Mysterious Adventurer
+7960 shape=60  # Captain Tock
+7962  # Ithoi the Navigator
+7974 shape=60  # Gnocci the Cook
+7978 shape=60  # Arsen the Thief
+7980 shape=60  # Cabin Boy Colin
+7984  # Madame Caldarium
+7985  # Haris
+7986  # Altarkiz
+7987  # Lord Marshal Brogan
+7994 shape=60  # Yusuf
+8036  # Diana
+8037 without=3  # Jack
+8038  # Ellen
+8039  # Freja
+8040  # Lutwidge
+8041  # Dog
+
+# Meiyerditch, Darkmeyer, Ver Sinhaza and Slepe (#52)
+1029  # Sleepwalker
+2906  # Swamp lizard
+3007  # Ghost guard
+3483  # Will o' the wisp
+3692 4701 4705 4708  # Vampyre Juvenile
+3693 4701 4704 4708  # Vampyre Juvenile
+3694 4701 4705 4708  # Vampyre Juvinate
+3695 4701 4705 4708  # Vampyre Juvinate
+3717 4685 4691 4697  # Vyrewatch
+3718 4685 4691 4697  # Vyrewatch
+3719 4685 4691 4697  # Vyrewatch
+3729 4685 4691 4697  # Vyrewatch
+3730 4685 4691 4697  # Vyrewatch
+3731 4685 4691 4697  # Vyrewatch
+3732 4685 4691 4697  # Vyrewatch
+3748 4685 4691 4697  # Vyrewatch
+3749 4685 4691 4697  # Vyrewatch
+3750 4685 4691 4697  # Vyrewatch
+3751 4685 4691 4697  # Vyrewatch
+3752 4685 4691 4697  # Vyrewatch
+3753 4685 4691 4697  # Vyrewatch
+3754 4685 4691 4697  # Vyrewatch
+3755 4685 4691 4697  # Vyrewatch
+3772  # Old Man Ral
+3779 without=3  # Trader Sven
+3780  # Meiyerditch citizen
+3781  # Meiyerditch citizen
+3782  # Meiyerditch citizen
+3783  # Meiyerditch citizen
+3784  # Meiyerditch citizen
+3785  # Meiyerditch citizen
+3786  # Meiyerditch citizen
+3787  # Meiyerditch citizen
+3788  # Meiyerditch citizen
+3789  # Meiyerditch citizen
+3790  # Meiyerditch citizen
+3791  # Meiyerditch citizen
+3792  # Meiyerditch citizen
+3793  # Meiyerditch citizen
+3797  # Meiyerditch citizen
+3798  # Meiyerditch citizen
+3799  # Meiyerditch citizen
+3800  # Meiyerditch citizen
+3801  # Meiyerditch citizen
+3802  # Meiyerditch citizen
+3803  # Meiyerditch citizen
+3804  # Meiyerditch citizen
+3805  # Meiyerditch citizen
+3806  # Meiyerditch citizen
+3807  # Meiyerditch citizen
+3808  # Meiyerditch citizen
+3809  # Child
+3810  # Child
+3811  # Child
+3812  # Child
+3813  # Child
+3814  # Child
+3815  # Child
+3816  # Child
+3817  # Child
+3818  # Child
+3829 less=41465  # Stray dog
+3830 less=41465  # Stray dog
+3831  # Cat
+3832  # Cat
+8206  # Garth
+8212  # Harpert
+8251  # Vyrewatch
+8267  # Andras
+8268  # Andras
+8269  # Yenrab
+8270  # Lahsram
+8271  # Erodoeht
+8273  # Lector Gura
+8274  # Sister Sevi
+8275  # Sister Toen
+8276  # Sister Yram
+8287  # Lady Crombwick
+8288  # Nemishka
+8299  # Swampy log
+8300 4701 4704 4708  # Vyrewatch
+8301 4701 4704 4708  # Vyrewatch
+8302 4701 4704 4708  # Vyrewatch
+8303 4701 4704 4708  # Vyrewatch
+8304 4701 4705 4708  # Vyrewatch
+8305 4701 4705 4708  # Vyrewatch
+8306 4701 4705 4708  # Vyrewatch
+8307 4701 4705 4708  # Vyrewatch
+8308  # Mercenary
+8309  # Mercenary
+8310  # Mercenary
+8321  # Banker
+8322  # Banker
+8323  # Vyre Orator
+8324  # Vyre Orator
+8325  # Mysterious Stranger
+8326  # Vampyre Juvenile
+8327  # Vampyre Juvenile
+8328  # Meiyerditch citizen
+8329  # Meiyerditch citizen
+8330  # Meiyerditch citizen
+8331  # Meiyerditch citizen
+8332  # Vyrelord
+8333  # Vyrelady
+8334  # Vyrelord
+8335  # Vyrelady
+9588  # Desmodus Lasiurus
+9589  # Mordan Nikazsi
+9590  # Vyrewatch
+9592  # Prisoner
+9685  # Valentin Rasputin
+9686  # Von van Von
+9687  # Vlad Bechstein
+9688  # Draconis Sanguine
+9689  # Mort Nightshade
+9690  # Vampyrus Diaemus
+9691  # Carnivus Belamorta
+9692  # Vormar Vakan
+9693  # Misdrievus Shadum
+9694  # Vlad Diaemus
+9695  # Noctillion Lugosi
+9696  # Alek Constantine
+9697  # Grigor Rasputin
+9698  # Haemas Lamescus
+9699  # Remus Kaninus
+9700  # Vallessia Dracyula
+9701  # Violetta Sanguine
+9702  # Diphylla Bechstein
+9703  # Episcula Helsing
+9704  # Vampyressa van Von
+9705  # Vallessia von Pitt
+9706  # Vonnetta Varnis
+9707  # Natalidae Shadum
+9708  # Mortina Daubenton
+9709  # Lasenna Rasputin
+9710  # Caninelle Draynar
+9711  # Valentina Diaemus
+9712  # Nakasa Jovkai
+9713  # Crimsonette van Marr
+9714  # Pipistrelle Draynar
+9715  # Lady Nadezhda Shadum
+9716  # Lord Mischa Myrmel
+9717  # Lord Alexei Jovkai
+9718  # Banker
+9719  # Banker
+9720  # Grinka Krast
+9721  # Drasdan Ranor
+9722  # Despoina Callidra
+9723  # Lenyig Karna
+9724  # Varrian Sobak
+9725  # Slave
+9726  # Slave
+9727 4701 4705 4708  # Vampyre Juvinate
+9728 4701 4704 4708  # Vampyre Juvinate
+9731 4701 4705 4708  # Vampyre Juvenile
+9732 4701 4704 4708  # Vampyre Juvenile
+9735 4701 4704 4708  # Vyrewatch
+9736 4701 4704 4708  # Vyrewatch
+9737 4701 4704 4708  # Vyrewatch
+9738 4701 4704 4708  # Vyrewatch
+9739 4701 4705 4708  # Vyrewatch
+9740 4701 4705 4708  # Vyrewatch
+9741 4701 4705 4708  # Vyrewatch
+9742 4701 4705 4708  # Vyrewatch
+9743  # Werewolf
+9744  # Werewolf
+9745  # Werewolf
+9746  # Auctioneer
+9749 less=41445  # Frank
+9750  # Spectator
+9751  # Spectator
+9752  # Spectator
+9753  # Spectator
+9754  # Spectator
+9755  # Spectator
+9756 8705 8709 8710  # Vyrewatch Sentinel
+9757 8705 8709 8710  # Vyrewatch Sentinel
+9758 8705 8709 8710  # Vyrewatch Sentinel
+9759 8705 8709 8710  # Vyrewatch Sentinel
+9760 8705 8709 8710  # Vyrewatch Sentinel
+9761 8705 8709 8710  # Vyrewatch Sentinel
+9762 8705 8709 8710  # Vyrewatch Sentinel
+9763 8705 8709 8710  # Vyrewatch Sentinel
+9823  # Carl
+9825  # Damien Leucurte
+9826  # Lord Crombwick
+9827  # Painted One
+9828  # Kurt
+9830  # Don
+9832  # Debra
+9834  # Tanya
+9836  # Child
+9838  # Child
+9840  # Child
+9842  # Child
+9844  # Child
+9846  # Child
+9848  # Child
+8297 1312 1313 1314  # Swamp Crab
+
+# Unkah and the desert around Menaphos (#53)
+1553  # Crab
+1792 4936 251 253  # Goat
+1793 4936 251 253  # Goat
+1794 4936 251 253  # Billy Goat
+1796 4936 251 253  # Goat
+1797 4936 251 253  # Billy Goat
+10583  # Captain Pudi
+10584  # Captain Dudi
+10604  # Sailor
+10605 without=4  # Spirit Angler
+10606  # Spirit Angler
+10607  # Spirit Angler
+10608  # Spirit Angler
+10609  # Spirit Angler
+10610  # Ferryman Sathwood
+10611  # Ferryman Nathwood
+10612  # Retired sailor
+10613  # Gita Prymes
+10614  # Taiman
+10615  # Koanee
+10616  # Timallus
+10617  # Lauretta
+10618  # Ishmael
+10634  # Shantay Guard

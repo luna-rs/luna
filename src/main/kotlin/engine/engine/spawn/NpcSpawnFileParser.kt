@@ -11,6 +11,7 @@ import io.luna.game.model.mob.movement.wandering.WanderingFrequency
 import io.luna.game.model.path.route.RouteStrategy
 import io.luna.util.GsonUtils
 import io.luna.util.parser.JsonFileParser
+import io.luna.util.parser.impl.ImportedNpcs
 import java.nio.file.Paths
 import java.util.*
 
@@ -30,7 +31,7 @@ internal class NpcSpawnFileParser : JsonFileParser<PersistentNpc>(PATH) {
     }
 
     override fun convert(token: JsonObject): PersistentNpc {
-        val nameOrId = if (token.has("name")) token["name"].asString else token["id"].asInt
+        val nameOrId = if (token.has("name")) token["name"].asString else ImportedNpcs.idOf(token)
         val position = GsonUtils.getAsType(token["position"], Position::class.java)
         val id = if (nameOrId is Int) nameOrId else NpcDefinition.ALL.find {
             it.name.contentEquals(nameOrId as String, true)

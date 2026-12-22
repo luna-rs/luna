@@ -1,4 +1,4 @@
-"""Object, floor and animation definitions of both caches."""
+"""Object, NPC, floor and animation definitions of both caches."""
 import colorsys
 import re
 from copy import copy
@@ -347,14 +347,18 @@ class Animations:
         # The frames that wait to be written, by rig.
         self.waiting = {}
 
-    def number(self, newer):
-        """The 377 number of a newer animation, or None if the client cannot play it."""
-        if newer not in self.numbers:
-            self.numbers[newer] = self._add(self.sequences[newer]) if newer in self.sequences else None
-        return self.numbers[newer]
+    def number(self, newer, rules=False):
+        """
+        The 377 number of a newer animation, or None if the client cannot play it. With rules it also keeps which
+        animation goes first and whether it stops a walk, which matter for NPCs and not for objects.
+        """
+        key = (newer, "rules") if rules else newer
+        if key not in self.numbers:
+            self.numbers[key] = self._add(self.sequences[newer], rules) if newer in self.sequences else None
+        return self.numbers[key]
 
-    def _add(self, data):
-        frames, durations, loop = self._read(data)
+    def _add(self, data, rules):
+        frames, durations, loop, kept = self._read(data)
         try:
             numbers = [self._frame(frame) for frame in frames[:self.MOST_FRAMES]]
         except KeyError:
@@ -366,15 +370,20 @@ class Animations:
             self.data += frame.to_bytes(2, "big") + b"\xff\xff" + max(1, duration).to_bytes(2, "big")
         if loop is not None:
             self.data += b"\x02" + loop.to_bytes(2, "big")
+        if rules:
+            self.data += kept
         self.data += b"\0"
         self.count += 1
         return self.count - 1
 
     @staticmethod
     def _read(data):
-        """The frames, how long each is shown and how many are repeated. Stops at the first attribute after them."""
+        """
+        The frames, how long each is shown, how many are repeated, and the attributes about priority as they are stored.
+        Stops at the first attribute after them.
+        """
         reader = Reader(data)
-        frames, durations, loop = [], [], None
+        frames, durations, loop, kept = [], [], None, bytearray()
         while attribute := reader.take(1):
             if attribute == 1:
                 count = reader.take(2)
@@ -385,13 +394,17 @@ class Animations:
                 loop = reader.take(2)
             elif attribute in (6, 7):
                 reader.take(2)
-            elif attribute in (5, 8, 9, 10, 11, 16):
+            elif attribute in (5, 8, 9, 10, 11):
+                kept += bytes([attribute, reader.take(1)])
+            elif attribute == 16:
                 reader.take(1)
             elif attribute == 3:
                 reader.take(reader.take(1))
-            elif attribute != 4:
+            elif attribute == 4:
+                kept.append(attribute)
+            else:
                 break
-        return frames, durations, loop
+        return frames, durations, loop, bytes(kept)
 
     def _frame(self, frame):
         if frame not in self.frame_numbers:
@@ -594,7 +607,7 @@ class Objects:
         for old, new in shape.textures:
             if old in self.texture_colours and new in self.texture_colours:
                 colours.append((self.texture_colours[old], self.texture_colours[new]))
-        models = [self._model(model) for model in shape.models or []]
+        models = [self.model(model) for model in shape.models or []]
         if not models or None in models:
             return None
         animation = None if shape.animation is None else self.animations.number(shape.animation)
@@ -607,7 +620,8 @@ class Objects:
         self.index[:2] = (added + 1).to_bytes(2, "big")
         return added
 
-    def _model(self, model):
+    def model(self, model):
+        """The 377 number of a newer model, or None if it is too large for the client. NPCs share them."""
         if model not in self.models:
             content, vertices, faces = self.convert_model(self.cache.group(7, model), self.texture_colours)
             if max(vertices, faces) > self.MOST_CORNERS or len(content) > self.MOST_BYTES:
@@ -616,3 +630,203 @@ class Objects:
             else:
                 self.models[model] = self.versions.add(self.versions.cache.MODELS, content)
         return self.models[model]
+
+
+class NpcShape:
+    """What an NPC looks like and what a player can do with it."""
+
+    def __init__(self):
+        self.name = b""
+        self.models, self.heads = [], []
+        self.size = 1
+        self.stand = None
+        # Walk ahead, turn around, and walk to the right and to the left. Only the first one if the others are None.
+        self.walk = [None] * 4
+        self.options = {}
+        self.colours, self.textures = [], []
+        # Attributes that are only present or absent, and those that are copied with their number of bytes.
+        self.marks, self.values = set(), {}
+        # The NPCs it can take the shape of, with the one for every other value of the varbit at the end.
+        self.shapes = None
+
+
+NPC_MARKS = {93, 99, 107}
+NPC_VALUES = {95: 2, 97: 2, 98: 2, 100: 1, 101: 1, 103: 2}
+
+
+def read_newer_npc(data):
+    shape, reader = NpcShape(), Reader(data)
+
+    def animation():
+        value = reader.take(2)
+        return None if value == NONE else value
+
+    while attribute := reader.take(1):
+        if attribute in (1, 61):
+            shape.models = [reader.take(2 if attribute == 1 else 4) for _ in range(reader.take(1))]
+        elif attribute in (60, 62):
+            shape.heads = [reader.take(2 if attribute == 60 else 4) for _ in range(reader.take(1))]
+        elif attribute == 2:
+            shape.name = reader.text(b"\0")
+        elif attribute == 12:
+            shape.size = reader.take(1)
+        elif attribute == 13:
+            shape.stand = animation()
+        elif attribute == 14:
+            shape.walk[0] = animation()
+        elif attribute == 17:
+            shape.walk = [animation() for _ in range(4)]
+        elif 30 <= attribute < 35:
+            text = TAGS.sub(b"", reader.text(b"\0"))
+            if text.lower() != b"hidden":
+                shape.options[attribute] = text
+        elif attribute in (40, 41):
+            pairs = [(reader.take(2), reader.take(2)) for _ in range(reader.take(1))]
+            if attribute == 40:
+                shape.colours = pairs
+            else:
+                shape.textures = pairs
+        elif attribute in NPC_MARKS:
+            shape.marks.add(attribute)
+        elif attribute in NPC_VALUES:
+            shape.values[attribute] = NPC_VALUES[attribute], reader.take(NPC_VALUES[attribute])
+        elif attribute in (106, 118):
+            reader.take(4)
+            other = reader.take(2) if attribute == 118 else NONE
+            shape.shapes = [reader.take(2) for _ in range(reader.take(1) + 1)] + [other]
+            shape.shapes = [None if value == NONE else value for value in shape.shapes]
+        elif attribute == 102:
+            icons = reader.take(1)
+            for bit in range(8):
+                if icons >> bit & 1:
+                    reader.take(4 if reader.data[reader.at] & 0x80 else 2)
+                    reader.take(2 if reader.data[reader.at] & 0x80 else 1)
+        elif attribute == 249:
+            for _ in range(reader.take(1)):
+                text = reader.take(1)
+                reader.take(3)
+                if text:
+                    reader.text(b"\0")
+                else:
+                    reader.take(4)
+        elif attribute in (109, 111, 122, 123, 129, 130, 145, 147):
+            pass
+        elif attribute in (15, 16, 18, 74, 75, 76, 77, 78, 79, 114, 116, 124, 126, 146):
+            reader.take(2)
+        elif attribute in (115, 117):
+            reader.take(8)
+        elif attribute in (251, 252):
+            reader.take(2 if attribute == 251 else 13)
+            reader.text(b"\0")
+        else:
+            raise ValueError(f"unknown attribute {attribute}")
+    if reader.at != len(data):
+        raise ValueError("definition has bytes left over")
+    shape.name = TAGS.sub(b"", shape.name)
+    return shape
+
+
+class Npcs:
+    """Adds newer NPCs behind the 377 ones, which stay as they are."""
+
+    # An NPC has 13 bits in the packet that shows it to players, and all of them set would end the list.
+    LIMIT = 0x1ffe
+
+    def __init__(self, archive, newer, animations, model, texture_colours, left_out):
+        """:param left_out: the options that Luna has nothing for."""
+        self.left_out = left_out
+        self.data, self.index = bytearray(archive[name_hash("npc.dat")]), bytearray(archive[name_hash("npc.idx")])
+        self.classic_count = self.count
+        self.newer = newer.files(2, 9)
+        self.animations, self.model, self.texture_colours = animations, model, texture_colours
+        self.numbers = {}
+        # What the client cannot draw or play, as lines for the report.
+        self.problems = []
+
+    @property
+    def count(self):
+        return u16(self.index, 0)
+
+    def standing(self, newer, chosen):
+        """The NPC that a new player sees for one that changes with a varbit, or the shape with the number in chosen."""
+        shape = own = read_newer_npc(self.newer[newer])
+        while shape.shapes:
+            following = shape.shapes[chosen or 0]
+            if following is None:
+                raise SystemExit(f"NPC {newer} has nothing to show. Choose one of its shapes: {shape.shapes}")
+            chosen = None
+            shape = read_newer_npc(self.newer[following])
+        # The newer client moves it the way of the NPC that it stands in for.
+        shape.stand = shape.stand if own.stand is None else own.stand
+        shape.walk = shape.walk if own.walk[0] is None else own.walk
+        return shape
+
+    def _animation(self, newer, animation, use):
+        """The 377 number of an animation of an NPC, which is reported if the client cannot play it."""
+        number = None if animation is None else self.animations.number(animation, True)
+        if animation is not None and number is None:
+            self.problems.append(f"NPC {newer} cannot play {use} {animation}, which needs a skeleton file or is missing")
+        return number
+
+    def add(self, newer, extra=(), chosen=None, stand=None, walk=None, without=None, less=None):
+        """
+        Adds an NPC and returns its 377 number.
+
+        :param extra: animations that the server plays, such as those of a fight.
+        :param chosen: which of its shapes to take, for one that changes with a varbit.
+        :param stand: an animation to stand with in place of its own.
+        :param walk: an animation to walk with in place of its own.
+        :param without: the slot of an option that this NPC does not get, from 1 to 5.
+        :param less: a model that it does not wear, such as the hat of an event.
+        """
+        shape = self.standing(newer, chosen)
+        if less is not None and less not in shape.models:
+            raise SystemExit(f"NPC {newer} has no model {less} to leave out. It has {shape.models}")
+        models = [self.model(model) for model in shape.models if model != less]
+        heads = [self.model(model) for model in shape.heads]
+        if not models or None in models:
+            raise SystemExit(f"NPC {newer} has no model that the client can draw")
+        if None in heads:
+            self.problems.append(f"NPC {newer} has no chat head, because a model of it is too large")
+            heads = []
+        colours = list(shape.colours)
+        for old, new in shape.textures:
+            if old in self.texture_colours and new in self.texture_colours:
+                colours.append((self.texture_colours[old], self.texture_colours[new]))
+        # One animation for all directions if the turns cannot be played.
+        ways = [walk] * 4 if walk is not None else shape.walk
+        ways = [self._animation(newer, way, "walk") for way in ways]
+        ways = [ways[0] if way is None else way for way in ways]
+        standing = self._animation(newer, shape.stand if stand is None else stand, "stand")
+        for animation in extra:
+            self._animation(newer, animation, "animation")
+
+        numbers = lambda values: b"".join(value.to_bytes(2, "big") for value in values)
+        out = bytearray([1, len(models)]) + numbers(models)
+        if shape.name and shape.name != b"null":
+            out += b"\x02" + shape.name + b"\n"
+        out += bytes([12, shape.size])
+        if standing is not None:
+            out += b"\x0d" + numbers([standing])
+        if ways[0] is not None:
+            out += b"\x11" + numbers(ways)
+        for attribute, text in sorted(shape.options.items()):
+            if attribute - 29 != without and text.decode("latin-1") not in self.left_out:
+                out += bytes([attribute]) + text + b"\n"
+        if colours:
+            out += bytes([40, len(colours)]) + b"".join(numbers(pair) for pair in colours)
+        if heads:
+            out += bytes([60, len(heads)]) + numbers(heads)
+        out += bytes(sorted(shape.marks))
+        for attribute, (size, value) in sorted(shape.values.items()):
+            out += bytes([attribute]) + value.to_bytes(size, "big")
+        out.append(0)
+
+        added = self.count
+        if added > self.LIMIT:
+            raise ValueError("no room for another NPC")
+        self.data += out
+        self.index += len(out).to_bytes(2, "big")
+        self.index[:2] = (added + 1).to_bytes(2, "big")
+        self.numbers[newer] = added
+        return added

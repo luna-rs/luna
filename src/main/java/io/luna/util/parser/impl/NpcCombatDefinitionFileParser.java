@@ -37,7 +37,8 @@ public final class NpcCombatDefinitionFileParser extends JsonFileParser<NpcComba
 
     @Override
     public NpcCombatDefinition convert(JsonObject token) {
-        int id = token.get("id").getAsInt();
+        boolean imported = token.has("old_school_id");
+        int id = ImportedNpcs.idOf(token);
         int respawnTicks = token.get("respawn_ticks").getAsInt();
         NpcAggressionProfile aggression = readProfile(token.get("aggression"));
         boolean poisonous = token.get("poisonous").getAsBoolean();
@@ -46,9 +47,9 @@ public final class NpcCombatDefinitionFileParser extends JsonFileParser<NpcComba
         int hitpoints = token.get("hitpoints").getAsInt();
         int maximumHit = token.get("maximum_hit").getAsInt();
         int attackSpeed = token.get("attack_speed").getAsInt();
-        int attackAnimation = token.get("attack_animation").getAsInt();
-        int defenceAnimation = token.get("defence_animation").getAsInt();
-        int deathAnimation = token.get("death_animation").getAsInt();
+        int attackAnimation = readAnimation(token, "attack_animation", imported);
+        int defenceAnimation = readAnimation(token, "defence_animation", imported);
+        int deathAnimation = readAnimation(token, "death_animation", imported);
         int attackBonus = token.get("attack_bonus").getAsInt();
         int magicBonus = token.get("magic_bonus").getAsInt();
         int rangedBonus = token.get("ranged_bonus").getAsInt();
@@ -72,6 +73,14 @@ public final class NpcCombatDefinitionFileParser extends JsonFileParser<NpcComba
     private int readSound(JsonObject token, String name) {
         JsonElement value = token.get(name);
         return value == null || value.isJsonNull() ? -1 : value.getAsInt();
+    }
+
+    /**
+     * Reads an animation, which an imported NPC names by its Old School number.
+     */
+    private int readAnimation(JsonObject token, String name, boolean imported) {
+        int animation = token.get(name).getAsInt();
+        return imported ? ImportedNpcs.animation(animation) : animation;
     }
 
     @Override
