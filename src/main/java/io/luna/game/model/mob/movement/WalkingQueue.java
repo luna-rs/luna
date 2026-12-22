@@ -905,8 +905,8 @@ public final class WalkingQueue {
     /**
      * Depletes run energy for a player if they are running.
      * <p>
-     * The depletion rate is based on the player's carried weight (see {@link #drainRate(double)}). If run energy
-     * reaches zero, this method will:
+     * The depletion rate is based on the player's carried weight and current Agility level (see
+     * {@link #drainRate(double, int)}). If run energy reaches zero, this method will:
      * <ul>
      *     <li>Set the player's run energy to {@code 0}.</li>
      *     <li>Disable running on the player.</li>
@@ -931,7 +931,8 @@ public final class WalkingQueue {
             invertRun = false;
             return false;
         }
-        double newValue = player.getRunEnergy() - drainRate(player.getWeight());
+        double newValue = player.getRunEnergy() -
+                drainRate(player.getWeight(), player.skill(Skill.AGILITY).getLevel());
         if (newValue <= 0.0) {
             player.setRunEnergy(0.0, true);
             player.setRunning(false);
@@ -943,16 +944,19 @@ public final class WalkingQueue {
     }
 
     /**
-     * The run energy drained in one running tick, in percent: {@code 67 + 67 * weight / 64} hundredths of a percent,
-     * rounded down, with the weight held between 0 and 64 kg. Agility does not change it. A full bar lasts about 150
-     * running ticks at 0 kg and 75 at 64 kg or more.
+     * The run energy drained in one running tick, in percent, by the Old School RuneScape formula of January 2025:
+     * {@code (60 + 67 * weight / 64) * (1 - agilityLevel / 300)} hundredths of a percent, rounded down, with the weight
+     * held between 0 and 64 kg. Boosted and drained levels count. At 0 kg a full bar lasts 170 running ticks at level 1
+     * and 250 at level 99; at 64 kg or more, 80 and 118.
      *
      * @param weight The player's carried weight, in kilograms.
+     * @param agilityLevel The player's current Agility level.
      * @return The percentage drained.
      */
-    static double drainRate(double weight) {
+    static double drainRate(double weight, int agilityLevel) {
         double clamped = Math.max(0.0, Math.min(weight, 64.0));
-        return (67 + (int) (67 * clamped / 64)) / 100.0;
+        // Divides last, so that a whole number of units is not rounded down to the one below.
+        return Math.floor((60 + 67 * clamped / 64) * (300 - agilityLevel) / 300) / 100.0;
     }
 
     /**
@@ -978,14 +982,14 @@ public final class WalkingQueue {
     }
 
     /**
-     * The run energy restored in one tick, in percent: {@code agilityLevel / 6 + 8} hundredths of a percent, with the
-     * division rounded down. Boosted and drained levels count. A full bar takes 1,250 ticks at level 1 and 417 at 99.
+     * The run energy restored in one tick, in percent: {@code agilityLevel / 10 + 15} hundredths of a percent, with
+     * the division rounded down. Boosted and drained levels count. A full bar takes 667 ticks at level 1 and 417 at 99.
      *
      * @param agilityLevel The player's current Agility level.
      * @return The percentage restored.
      */
     static double restoreRate(int agilityLevel) {
-        return (agilityLevel / 6 + 8) / 100.0;
+        return (agilityLevel / 10 + 15) / 100.0;
     }
 
     /**

@@ -86,11 +86,11 @@ class RunEnergyTest {
     @ParameterizedTest
     @EnumSource(names = ["PLAYER", "MODERATOR"])
     fun everyoneElsePaysAndRunsOut(rights: PlayerRights) {
-        // one running tick drains 0.67 at 0 kg
+        // one running tick drains 0.59 at 0 kg and Agility 1
         val player = runner(rights, 1.0)
         player.walking.process()
         assertEquals(2, player.tilesEast(), "the first tick runs")
-        assertEquals(0.33, player.runEnergy, 1e-9)
+        assertEquals(0.41, player.runEnergy, 1e-9)
         player.walking.process()
         assertEquals(3, player.tilesEast(), "the energy runs out, so the second tick walks")
         assertFalse(player.isRunning || player.walking.isRunning, "the running mode turns off")
