@@ -14,13 +14,14 @@ import api.bot.boss.BossTarget
 import api.bot.boss.BossReadiness
 import api.bot.boss.BossRecruitment
 import api.bot.boss.BossTripSupplies
+import api.bot.boss.BossFight
 import api.bot.boss.BossFood
 import api.bot.boss.BossAttendance
 import api.bot.boss.BossEncounterLearning
 import api.bot.boss.BossOutings
 import api.bot.boss.BossOutingTravel
 import api.bot.boss.ChaosElementalTrip
-import api.bot.boss.GiantMoleTrip
+import api.bot.boss.KalphiteQueenFight
 import api.bot.boss.KalphiteQueenTrip
 import api.bot.action.CombatLoadout
 import api.bot.action.BotSupplySources
@@ -80,8 +81,6 @@ import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.combat.WineTheftLesson
 import game.bot.scripts.combat.WildernessDefence
 import game.bot.scripts.skills.EctofuntusBotScript
-import game.combat.npcHooks.giantMole.GiantMole
-import game.combat.npcHooks.chaosElemental.ChaosElementalAttack
 import game.combat.spells.IbanStaff
 import game.combat.npcHooks.zygomite.Zygomites
 import game.combat.npcHooks.shades.MorttonShades
@@ -92,8 +91,6 @@ import game.skill.firemaking.Firemaking
 import game.skill.firemaking.lightSource.LightSource
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.crossing.RopeEntranceCrossing
-import game.combat.npcHooks.giantMole.GiantMole.burrowing
-import engine.combat.prayer.CombatPrayer
 import io.luna.game.model.EntityState
 import game.skill.fishing.catchFish.Fish
 import game.skill.herblore.identifyHerb.Herb
@@ -247,14 +244,7 @@ open class NpcCombatScript(bot: Bot,
             val ammunition = selected.gear[Equipment.AMMUNITION] ?: selected.gear[Equipment.WEAPON] ?: return false
             if (bot.equipment.computeAmountForId(ammunition) == 0) return false
         }
-        return when (boss) {
-            BossTarget.KBD -> bot.equipment.shield?.id == 1540
-            BossTarget.MOLE -> GiantMoleTrip.carried(bot)
-            BossTarget.KALPHITE_QUEEN -> KalphiteQueenTrip.canContinue(bot, true)
-            BossTarget.CHAOS_ELEMENTAL -> loadout?.gear?.withIndex()?.all { (slot, id) ->
-                id == null || bot.equipment[slot]?.id == id
-            } == true
-        }
+        return bossFight?.canHelp(selected) == true
     }
 
     /**
@@ -890,12 +880,15 @@ open class NpcCombatScript(bot: Bot,
         if (toolReadyZones.any(::needsSpinyHelmet)) put(Equipment.HEAD, WallBeasts.HELMET)
     }
 
-    private val queenTrip: Boolean get() = SubZone.KALPHITE_QUEEN in originalZones
+    /**
+     * The rules of the boss this trip is for, or `null` if it has none of its own.
+     */
+    private val bossFight: BossFight? = BossFight.of(bot, originalZones, groupBoss)
 
     /**
-     * Mole outings keep their owned light and digging tool through every bank visit and restored session.
+     * The Kalphite Queen's upkeep on a trip to her, which takes the place of [tactics] and [campBehavior], or `null`.
      */
-    private val moleTrip: Boolean get() = SubZone.GIANT_MOLE_LAIR in originalZones
+    private val queenFight: KalphiteQueenFight? = bossFight as? KalphiteQueenFight
 
     /**
      * Prepares dragon protection for the entire candidate set, before a work zone is selected.
@@ -907,14 +900,6 @@ open class NpcCombatScript(bot: Bot,
      */
     private val darkCaveTrip: Boolean get() = toolReadyZones.any { it in DARK_CAVE_ZONES }
     private val needsAntifire: Boolean get() = toolReadyZones.any { it in ANTIFIRE_REQUIRED_CAMPS }
-
-    private val chaosTrip: Boolean get() = SubZone.CHAOS_ELEMENTAL_WILDERNESS in originalZones
-
-    /**
-     * A native Madness disarm is observed before scheduling the same one-to-six-tick personality reaction as PK
-     * switches. Only the session's actual inventory gear can be restored; missing supplies retain ordinary banking.
-     */
-    private var chaosGearReactionAt: Long? = null
 
     /**
      * Optional cannon supplies are selected once at each bank visit and never manufactured by this session.
@@ -931,8 +916,8 @@ open class NpcCombatScript(bot: Bot,
         }
 
     private val allowsCannon: Boolean
-        get() = !cannonDisabledForVisit && !queenTrip && !ownedCombatSuppliesOnly && !magicOnly && slayerTask == null &&
-            (trainingStyleSkill == null || cannonRangedTraining)
+        get() = !cannonDisabledForVisit && queenFight == null && !ownedCombatSuppliesOnly && !magicOnly &&
+            slayerTask == null && (trainingStyleSkill == null || cannonRangedTraining)
 
     private val cannonRangedTraining: Boolean
         get() = purpose == BotGearPurpose.RANGED && (trainingGoal == -1 || trainingGoal == SKILL_RANGED) &&
@@ -944,7 +929,7 @@ open class NpcCombatScript(bot: Bot,
             (trainingGoal == null || trainingGoal == -1 || trainingGoal == SKILL_RANGED) &&
             BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)
 
-    private val socialCamp: Boolean get() = !queenTrip && !chaosTrip &&
+    private val socialCamp: Boolean get() = bossFight?.sharedCamp != false &&
         activeZone != null && activeZone !in DRAGON_ZONES
 
     internal val campBehavior = CombatCampBehavior(this) { canAttack(it) }
@@ -1101,12 +1086,8 @@ open class NpcCombatScript(bot: Bot,
             val weapon = loadout!!.gear[Equipment.WEAPON] ?: return false
             if (equipDef(weapon).isTwoHanded) return false
         }
-        if (queenTrip && (originalZones.size != 1 || purpose != BotGearPurpose.MELEE ||
-                !KalphiteQueenTrip.levelsReady(bot, groupBoss) || !KalphiteQueenTrip.gearReady(loadout!!.gear) ||
-                (!resumed && !KalphiteQueenTrip.ready(bot, loadout!!, groupBoss)))) return false
-        if (moleTrip && (originalZones.size != 1 || !GiantMoleTrip.suppliesOwned(bot) ||
-                (!resumed && !GiantMoleTrip.ready(bot, groupBoss)))) return false
-        if (chaosTrip && (originalZones.size != 1 || !resumed && !ChaosElementalTrip.ready(bot, groupBoss))) return false
+        if (bossFight != null && (originalZones.size != 1 || !bossFight.canStart(loadout!!, purpose, resumed)))
+            return false
         if (dragonTrip) {
             val weapon = loadout!!.gear[Equipment.WEAPON] ?: return false
             if (equipDef(weapon).isTwoHanded || !bot.itemTracker.contains(1540)) return false
@@ -1162,9 +1143,9 @@ open class NpcCombatScript(bot: Bot,
             bot.combat.setFirstAttack(null)
             clearMagic()
         }
-        if (queenTrip && !bot.combat.inCombat()) bot.combat.prayers.deactivateAll()
+        if (queenFight != null && !bot.combat.inCombat()) queenFight.stopPraying()
         // A pause hands the fight to another script, which looks after the prayers from there.
-        if (!queenTrip && !isPaused()) tactics.leaveFight()
+        if (queenFight == null && !isPaused()) tactics.leaveFight()
         // Keep the spell through a pause, so the combat reflex can finish the fight with it.
         if (!isPaused()) {
             clearMagic()
@@ -1208,7 +1189,7 @@ open class NpcCombatScript(bot: Bot,
         safespotCombat.release()
         campBehavior.close()
         bot.reflex.isDisableCombatReflex = false
-        if (!queenTrip) tactics.leaveFight()
+        if (queenFight == null) tactics.leaveFight()
         combatConfigured = false
         bot.combat.target = null
         clearMagic()
@@ -1304,7 +1285,7 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return
         }
-        if (moleTrip && !GiantMoleTrip.collect(bot)) {
+        if (bossFight?.collectTools() == false) {
             stop()
             return
         }
@@ -1364,11 +1345,11 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return
         }
-        if (queenTrip && !KalphiteQueenTrip.equipped(bot)) {
+        if (queenFight != null && !KalphiteQueenTrip.equipped(bot)) {
             stop()
             return
         }
-        if (!queenTrip && !ownedCombatSuppliesOnly) prepareTripPotions()
+        if (queenFight == null && !ownedCombatSuppliesOnly) prepareTripPotions()
         if (gemTrip && bot.bank.isOpen && bot.inventory.computeRemainingSize() > 0 &&
             EnchantedGem.ID !in bot.inventory && EnchantedGem.ID in bot.bank) {
             handler.banking.withdrawUnnoted(Item(EnchantedGem.ID))
@@ -1539,7 +1520,7 @@ open class NpcCombatScript(bot: Bot,
         }) +
                 (requiredSlayerGear + requiredCampGear).filter { (slot, id) -> bot.equipment[slot]?.id != id }.values +
                 listOfNotNull(1540.takeIf { shield })
-        val needsLight = (moleTrip && !GiantMoleTrip.carried(bot)) ||
+        val needsLight = bossFight?.toolsCarried() == false ||
             (darkCaveTrip && !BotLightSources.carried(bot, sealed = true))
         if (upgrade == null && (weapon == null || bot.equipment.weapon?.id == weapon && !carriedThrown) &&
             extras.isEmpty() && !needsLight && !unarmedTraining) return true
@@ -1561,7 +1542,7 @@ open class NpcCombatScript(bot: Bot,
                 return false
             }
         }
-        if (moleTrip && !GiantMoleTrip.ensureLit(bot)) return false
+        if (bossFight?.readyTools() == false) return false
         if (darkCaveTrip && !BotLightSources.ensureLit(bot, sealed = true)) return false
         return !shield || bot.equipment.weapon != null
     }
@@ -1787,7 +1768,7 @@ open class NpcCombatScript(bot: Bot,
     override suspend fun onExecuteInZone(searching: Boolean) {
         if (!prepareCombat()) return
         attend()
-        if (forceBanking || (queenTrip && waitingForQueen()) || waitingForMole()) return
+        if (forceBanking || waitingForBoss()) return
         val opponent = bot.combat.lastCombatWith
         if (opponent?.isAlive == true && prefersCurrentOpponent(opponent) && bot.combat.inCombat() &&
             !bot.actions.contains(CombatAction::class.java)
@@ -1797,7 +1778,7 @@ open class NpcCombatScript(bot: Bot,
             } else if (slayerTask == null) {
                 handler.interactions.interact(3, opponent)
             }
-            if (queenTrip) {
+            if (queenFight != null) {
                 bot.naturalDelay()
             } else if (!tactics.watch()) {
                 retreatToBank("unsafe to keep fighting")
@@ -1822,14 +1803,9 @@ open class NpcCombatScript(bot: Bot,
     }
 
     private fun prefersCurrentOpponent(opponent: Mob): Boolean =
-        !queenTrip && !moleTrip && exclusiveNpcIds == null || opponent is Npc && canAttack(opponent)
+        bossFight?.onlyBoss != true && exclusiveNpcIds == null || opponent is Npc && canAttack(opponent)
 
-    /**
-     * Keeps the known boss focus through its short native underground phase, then follows its updated position.
-     */
-    private fun waitingForMole(): Boolean = moleTrip && focus?.let {
-        it.id == GiantMole.ID && it.burrowing
-    } == true
+    private fun waitingForBoss(): Boolean = bossFight?.isAway(focus) == true
 
     /**
      * Withdraws an owned spray and a small trip's refill stock; no finishing consumable is manufactured.
@@ -1913,8 +1889,8 @@ open class NpcCombatScript(bot: Bot,
         }
         attend()
         if (forceBanking) safespotCombat.release()
-        if (queenTrip && (forceBanking || waitingForQueen())) return false
-        if (waitingForMole()) {
+        if (queenFight != null && forceBanking) return false
+        if (waitingForBoss()) {
             safespotCombat.release()
             return false
         }
@@ -1960,7 +1936,7 @@ open class NpcCombatScript(bot: Bot,
         if (!checkCombatAvailability(focus!!)) {
             lastOptions.clear()
             if (bot.combat.lastCombatWith is Npc && bot.combat.inCombat() &&
-                (!queenTrip || canAttack(bot.combat.lastCombatWith as Npc))) {
+                (queenFight == null || canAttack(bot.combat.lastCombatWith as Npc))) {
                 lastOptions += bot.combat.lastCombatWith as Npc
             } else {
                 handler.combat.fleeCombat()
@@ -1972,7 +1948,7 @@ open class NpcCombatScript(bot: Bot,
     }
 
     override suspend fun onAssignFocus(newFocus: Npc): Boolean {
-        if ((queenTrip || moleTrip || slayerCamp != null) && !canAttack(newFocus)) return false
+        if ((bossFight?.onlyBoss == true || slayerCamp != null) && !canAttack(newFocus)) return false
         if (!acceptsAssignment(newFocus) || !checkCombatAvailability(newFocus)) {
             bot.log("Rejected combat target id=${newFocus.id} at ${newFocus.position}: multi-combat check failed.")
             return false
@@ -2037,7 +2013,7 @@ open class NpcCombatScript(bot: Bot,
             expectedId in Zygomites.FORMS.values && target.health <= Zygomites.FINISH_HEALTH
         val allowed = {
             isActionSafe() && !forceBanking && acceptsAssignment(target) && prepareCombat() &&
-                (!moleTrip && slayerCamp == null || canAttack(target)) &&
+                (bossFight?.onlyBoss != true && slayerCamp == null || canAttack(target)) &&
                 checkCombatAvailability(target) && (!socialCamp || campBehavior.acceptsTarget(target)) &&
                 (!nativeInteraction || target.spawnCount == life &&
                     (target.id == expectedId || active != null && target.id == active && target.combat.target === bot))
@@ -2069,11 +2045,11 @@ open class NpcCombatScript(bot: Bot,
             return handler.interactions.interact(option, target, InteractionPolicy.STANDARD_SIZE, allowed)
         }
         val zone = activeZone
-        if (option == 3 && !queenTrip && zone != null &&
+        if (option == 3 && queenFight == null && zone != null &&
             purpose in setOf(BotGearPurpose.RANGED, BotGearPurpose.MAGIC)) {
             safespotCombat.engage(target, zone, allowed)?.let { return it }
         }
-        if (slayerTask == null && !socialCamp && !moleTrip) return super.interactWithTarget(option, target)
+        if (slayerTask == null && !socialCamp) return super.interactWithTarget(option, target)
         if (slayerCamp?.projectileOnly == true) {
             return handler.interactions.interact(option, target, targetApproachPolicy(target), allowed)
         }
@@ -2108,17 +2084,9 @@ open class NpcCombatScript(bot: Bot,
         if (unsupportedFocus != null && !companyAvailable &&
             (npc !== unsupportedFocus || npc.spawnCount != unsupportedSpawn)) return false
         if (!acceptsAssignment(npc)) return false
-        if (chaosTrip) return npc.id == ChaosElementalAttack.CHAOS_ELEMENTAL
         if (encounterTask == SlayerTaskType.MOGRE && Mogres.liveMogre(bot) !== npc) return false
         if (npc.id in Zygomites.FORMS) return slayerTask == SlayerTaskType.ZYGOMITE
-        if (queenTrip) return npc.id in setOf(1158, 1160) && KalphiteQueenTrip.canContinue(bot, groupBoss)
-        if (moleTrip) return npc.id == GiantMole.ID && !npc.burrowing
-        if (npc.id == 50) {
-            return activeZone == SubZone.KBD_LAIR &&
-                BossReadiness.levelsReady(bot, BossTarget.KBD, groupBoss, purpose) &&
-                bot.equipment.shield?.id == 1540 && bot.equipment.weapon != null &&
-                BossFood.carriedHealing(bot, BossTarget.KBD, groupBoss) > 0
-        }
+        if (bossFight != null) return bossFight.canAttack(npc)
         slayerCamp?.let { return activeZone == it.zone && npc.basePosition in it.spawnArea }
         if (npc.combat.target == bot) {
             return true
@@ -2218,9 +2186,9 @@ open class NpcCombatScript(bot: Bot,
     protected suspend fun lootItems() {
         safespotCombat.release()
         attend()
-        if (queenTrip && forceBanking) return
+        if (queenFight != null && forceBanking) return
         // Wait for the drop to appear.
-        if (queenTrip) {
+        if (queenFight != null) {
             delay(2.seconds, 4.seconds)
         } else if (!tactics.watch(2.seconds, 4.seconds)) {
             retreatToBank("unsafe to wait for the drop")
@@ -2243,10 +2211,10 @@ open class NpcCombatScript(bot: Bot,
                 isActionSafe() && !forceBanking && assignmentActive() && wanted()
             }
             attend()
-            if (queenTrip && forceBanking) return
+            if (queenFight != null && forceBanking) return
             bot.naturalDelay()
         }
-        if (!buryLootedBones() || activeZone == SubZone.KBD_LAIR ||
+        if (!buryLootedBones() || bossFight?.buriesBones == false ||
             !BotCombatActionHandler.wantsToTrain(bot, SKILL_PRAYER)) return
         val reserve = EctofuntusBotScript.reservedBones(bot)
         for ((index, item) in bot.inventory.withIndex()) {
@@ -2302,15 +2270,12 @@ open class NpcCombatScript(bot: Bot,
      * Looks after the bot's hitpoints and prayer, and sends it to the bank when it runs out of what it needs.
      */
     private suspend fun attend() {
-        if (queenTrip) {
-            if (bot.health <= 65) BossFood.eat(bot, BossTarget.KALPHITE_QUEEN, groupBoss)
-            if (!KalphiteQueenTrip.canContinue(bot, groupBoss)) retreatToBank("can't keep fighting the Kalphite Queen")
+        if (queenFight != null) {
+            if (!queenFight.attend()) retreatToBank("can't keep fighting the Kalphite Queen")
             return
         }
-        if (activeZone == SubZone.KBD_LAIR &&
-            (bot.equipment.shield?.id != 1540 ||
-                BossFood.carriedHealing(bot, BossTarget.KBD, groupBoss) <= 0)) {
-            retreatToBank("no anti-dragon shield or food left at the King Black Dragon")
+        if (activeZone != null && bossFight?.canContinue() == false) {
+            retreatToBank("nothing left to fight the boss with")
         }
         if (!tactics.check()) {
             retreatToBank("unsafe to keep fighting")
@@ -2404,64 +2369,43 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return true
         }
-        if (chaosTrip && !forceBanking && !restoreChaosGear()) return true
-        if (!queenTrip) {
+        if (!forceBanking && !redressForBoss()) return true
+        if (queenFight == null) {
             campBehavior.tick(activeZone)
             if (campBehavior.holdingConversation && duration < 60.seconds) duration = 60.seconds
             return false
         }
-        val inChamber = bot.position.z == 0 && SubZone.KALPHITE_QUEEN.area.contains(bot)
+        val inChamber = queenFight.inChamber
         bot.reflex.isDisableCombatReflex = inChamber
-        if (bot.health <= 65) BossFood.eat(bot, BossTarget.KALPHITE_QUEEN, groupBoss)
-        handler.potions.drink(fighting = bot.combat.inCombat(), dragons = false, prayerBelow = 31)
-        if (!KalphiteQueenTrip.canContinue(bot, groupBoss) || bot.inventory.isFull) retreatToBank("leaving the Kalphite Queen")
+        if (!queenFight.beforeWork()) retreatToBank("leaving the Kalphite Queen")
         if (forceBanking) {
             bot.combat.target = null
             if (inChamber) {
                 // Use native travel to leave the chamber without re-engaging.
                 handler.webWalkTo(SubZone.HOME, bank = BankAccess.NONE, fallback = false)
-                if (waitFor(6.seconds) { bot.position.y < 9000 }) bot.combat.prayers.deactivateAll()
+                if (waitFor(6.seconds) { bot.position.y < 9000 }) queenFight.stopPraying()
                 return true
             }
             return false
         }
-        if (inChamber) bot.combat.prayers.activateIfOff(CombatPrayer.PROTECT_FROM_MAGIC)
-        return inChamber && waitingForQueen()
+        if (inChamber) queenFight.pray()
+        return inChamber && waitingForBoss()
     }
 
     /**
-     * Re-equips only the selected owned outfit after a real disarm. Confusion displacement retains the existing
-     * focused-target web approach; recovery never teleports back onto the boss or adds replacement equipment.
+     * Puts back on what the boss took off the bot, or sends it to the bank for a piece it no longer has.
+     *
+     * @return `false` if the bot isn't ready to fight on yet.
      */
-    private suspend fun restoreChaosGear(): Boolean {
-        val gear = loadout?.gear ?: return true
-        val missing = gear.indices.filter { slot -> gear[slot]?.let { bot.equipment[slot]?.id != it } == true }
-        if (missing.isEmpty()) {
-            chaosGearReactionAt = null
-            return true
-        }
-        if (missing.any { slot -> gear[slot]?.let { it !in bot.inventory } == true }) {
-            bankToPrepare("Chaos Elemental gear is missing")
+    private suspend fun redressForBoss(): Boolean {
+        val boss = bossFight ?: return true
+        val selected = loadout ?: return true
+        if (boss.gearLost(selected)) {
+            bankToPrepare("gear that the boss took off is missing")
             return false
         }
-        val now = bot.world.currentTick
-        val reaction = chaosGearReactionAt ?: (now + handler.combat.pkSwitchDelay().inWholeMilliseconds / 600)
-            .also { chaosGearReactionAt = it }
-        if (now < reaction) return false
-        for (slot in missing) {
-            val id = gear[slot] ?: continue
-            if (!isActionSafe() || !handler.equipment.equip(id) || bot.equipment[slot]?.id != id) return false
-        }
-        chaosGearReactionAt = null
-        return true
+        return boss.redress(selected) { isActionSafe() }
     }
-
-    /**
-     * Retains the same NPC through its first death animation instead of treating it as a completed kill.
-     */
-    private fun waitingForQueen(): Boolean = focus?.let {
-        it.id == 1158 && it.state == EntityState.ACTIVE && !it.isAlive
-    } == true
 
     /** Clears pending manual spells and autocast so another script cannot inherit this session's spell. */
     private fun clearMagic() {
@@ -2553,8 +2497,8 @@ open class NpcCombatScript(bot: Bot,
             bot.reflex.isDisableCombatReflex = false
             return false
         }
-        val queenLost = queenTrip && !KalphiteQueenTrip.canContinue(bot, groupBoss)
-        if (queenTrip && (forceBanking || queenLost)) {
+        val queenLost = queenFight?.canContinue() == false
+        if (queenFight != null && (forceBanking || queenLost)) {
             bot.combat.target = null
             if (queenLost) retreatToBank("can't keep fighting the Kalphite Queen")
             bot.reflex.isDisableCombatReflex = true
@@ -2594,8 +2538,7 @@ open class NpcCombatScript(bot: Bot,
         val fixed = BotCombatKit.fixed(bot, shield = dragonTrip,
             tools = travelTools(bot, toolReadyZones).map { it.id },
             slayerItems = requiredSlayerItems, killsLeft = assignment?.remaining,
-            gear = (requiredSlayerGear + requiredCampGear).values,
-            kbdCure = bossTarget == BossTarget.KBD && !bot.status.isAntiPoison(), queen = queenTrip)
+            gear = (requiredSlayerGear + requiredCampGear).values) + bossFight?.supplies().orEmpty()
         val supplies = fixed + listOfNotNull(antipoisonSupply()) + loadoutSupplies(fixed) + runeSupplies() +
             listOfNotNull(tripFood())
         return if (supplies.isEmpty()) null else TripKit(supplies, coversRestock = false)
@@ -2626,7 +2569,7 @@ open class NpcCombatScript(bot: Bot,
     private fun loadoutSupplies(listed: List<Supply>): List<Supply> {
         val selected = loadout ?: return emptyList()
         val ammunition = selected.rangedAmmunition.takeIf { purpose == BotGearPurpose.RANGED }
-        if (chaosTrip) return BotCombatKit.chaosGear(selected.gear, ammunition)
+        if (bossFight?.disarms == true) return BotCombatKit.chaosGear(selected.gear, ammunition)
         val listedIds = listed.flatMapTo(mutableSetOf()) { it.ids }
         val weapon = bankWeapon(selected)?.let { BotCombatKit.weapon(it, ammunition, listedIds) }
         return listOfNotNull(weapon, ammoSupply())
@@ -2649,7 +2592,7 @@ open class NpcCombatScript(bot: Bot,
     private fun configureCombat(): Boolean {
         val noAntipoison = needsAntipoison && !bot.status.isAntiPoison() &&
             SLAYER_ANTIPOISONS.none { bot.inventory.contains(it) }
-        val missing = (moleTrip && !GiantMoleTrip.carried(bot)) ||
+        val missing = bossFight?.toolsCarried() == false ||
             (darkCaveTrip && !BotLightSources.carried(bot, sealed = true)) ||
             requiredSlayerGear.any { (slot, id) -> bot.equipment[slot]?.id != id } ||
             requiredCampGear.any { (slot, id) -> bot.equipment[slot]?.id != id } ||
@@ -2697,7 +2640,7 @@ open class NpcCombatScript(bot: Bot,
                 AmmoDefinition.NO_AMMO_WEAPONS[bot.equipment.weapon?.id ?: -1]?.type == AmmoType.CRYSTAL_ARROW)) {
             combatConfigured = false
             clearMagic()
-            if (chaosTrip && weapon in bot.inventory) return false
+            if (bossFight?.disarms == true && weapon in bot.inventory) return false
             bankToPrepare("the wrong weapon is wielded")
             return false
         }
@@ -2798,10 +2741,7 @@ open class NpcCombatScript(bot: Bot,
                     ?: focused.first()
             }
         }
-        if (queenTrip) {
-            val weapon = bot.equipment.weapon?.id?.let(::equipDef)
-            return styles.maxBy { weapon?.getBonus(it.bonus.index) ?: 0 }
-        }
+        if (queenFight != null) return queenFight.bestStyle(styles)
         if (purpose == BotGearPurpose.RANGED) {
             return weaponId?.let { BotCombatGearScore.bestStyle(bot, it, purpose, ammoId, styles) }
                 ?: styles.first()
