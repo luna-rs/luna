@@ -1,7 +1,6 @@
 package engine.bot.coordinator
 
 import api.bot.script.BotScript
-import api.predef.rand
 import game.bot.scripts.BiohazardBotScript
 import game.bot.scripts.BlackKnightsFortressBotScript
 import game.bot.scripts.ClockTowerBotScript
@@ -96,7 +95,7 @@ internal object QuestCoordinator {
         ShadesOfMorttonBotScript.eligible(bot) -> ShadesOfMorttonBotScript(bot)
         GertrudesCatBotScript.eligible(bot) -> GertrudesCatBotScript(bot)
         TempleOfIkovBotScript.eligible(bot) ->
-            TempleOfIkovBotScript(bot, TempleOfIkovBotScript.Data(rand().nextBoolean()))
+            TempleOfIkovBotScript(bot, TempleOfIkovBotScript.Data(TempleOfIkovBotScript.helpsArmadyl(bot)))
         RomeoJulietBotScript.eligible(bot) -> RomeoJulietBotScript(bot)
         SheepShearerBotScript.eligible(bot) -> SheepShearerBotScript(bot)
         CooksAssistantBotScript.eligible(bot) -> CooksAssistantBotScript(bot)

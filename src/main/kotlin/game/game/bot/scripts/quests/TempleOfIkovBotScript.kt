@@ -45,6 +45,12 @@ class TempleOfIkovBotScript(bot: Bot, private val data: Data = Data()) : BotScri
                         (IkovDialogue.crossingPaid(bot) || bot.inventory.computeAmountForId(IkovDialogue.LIMPWURT_ROOTS) +
                             bot.bank.computeAmountForId(IkovDialogue.LIMPWURT_ROOTS) >= IkovDialogue.ROOT_FEE))
         }
+
+        /**
+         * Whether the bot helps the Guardians of Armadyl rather than Lucien. Its kindness decides, so every attempt
+         * picks the same side. A bot that already has the staff keeps to Lucien, because the Guardians attack it.
+         */
+        fun helpsArmadyl(bot: Bot): Boolean = bot.personality.kindness >= 0.5 && !IkovDialogue.owns(bot, Quest.STAFF)
     }
 
     /**
