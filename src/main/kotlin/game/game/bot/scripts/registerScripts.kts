@@ -158,6 +158,8 @@ import game.bot.scripts.skills.MakeUnfPotionBotScript
 import game.bot.scripts.skills.MakeUnfPotionBotScript.Companion.UnfPotionData
 import game.bot.scripts.skills.MineBotScript
 import game.bot.scripts.skills.MineBotScript.Companion.MineData
+import game.bot.scripts.skills.OfferBoneBotScript
+import game.bot.scripts.skills.OfferBoneBotScript.OfferBoneData
 import game.bot.scripts.skills.PickpocketBotScript
 import game.bot.scripts.skills.PickpocketBotScript.Companion.PickpocketData
 import game.bot.scripts.skills.SearchBotScript
@@ -320,6 +322,7 @@ on(ServerLaunchEvent::class) {
     scriptManager.addScript<AmmunitionData>(FletchAmmunitionBotScript::class) { bot, data -> FletchAmmunitionBotScript(bot, data) }
     scriptManager.addScript<OgreFletchingData>(OgreFletchingBotScript::class) { bot, data -> OgreFletchingBotScript(bot, data) }
     scriptManager.addScript<BoneData>(BuryBoneBotScript::class) { bot, data -> BuryBoneBotScript(bot, data) }
+    scriptManager.addScript<OfferBoneData>(OfferBoneBotScript::class) { bot, data -> OfferBoneBotScript(bot, data) }
     scriptManager.addScript<PurchaseData>(PrayerPurchaseBotScript::class) { bot, data -> PrayerPurchaseBotScript(bot, data) }
     scriptManager.addScript<EctofuntusData>(EctofuntusBotScript::class) { bot, data -> EctofuntusBotScript(bot, data) }
     scriptManager.addScript<MorttonData>(MorttonPrayerBotScript::class) { bot, data -> MorttonPrayerBotScript(bot, data) }
