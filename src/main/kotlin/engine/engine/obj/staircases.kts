@@ -64,8 +64,9 @@ fun climbEither(plr: Player, stairs: GameObject) {
  */
 fun handleAction(name: String): EventAction<ObjectClickEvent>? =
     when (name.lowercase()) {
-        "climb-up", "walk-up", "ascend" -> fun(event: ObjectClickEvent) { climb(event.plr, event.gameObject, true) }
-        "climb-down", "walk-down", "descend" ->
+        "climb-up", "climb up", "walk-up", "ascend" ->
+            fun(event: ObjectClickEvent) { climb(event.plr, event.gameObject, true) }
+        "climb-down", "climb down", "walk-down", "descend" ->
             fun(event: ObjectClickEvent) { climb(event.plr, event.gameObject, false) }
 
         "climb" -> fun(event: ObjectClickEvent) { climbEither(event.plr, event.gameObject) }

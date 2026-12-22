@@ -1,6 +1,7 @@
 """Object, floor and animation definitions of both caches."""
 import colorsys
 import re
+from copy import copy
 
 from cache_files import name_hash, number, u16
 from models import CLASSIC_TEXTURES
@@ -184,6 +185,10 @@ def read_newer_object(data):
             raise ValueError(f"unknown attribute {attribute}")
     if reader.at != len(data):
         raise ValueError("definition has bytes left over")
+    if 69 in shape.values:
+        # The sides it cannot be used from are four bits. The newer game has a fifth that would block the others once a
+        # 377 client or server turns them with the object.
+        shape.values[69] = 1, shape.values[69][1] & 0xf
     # The 377 client would show the newer colour tags as text.
     shape.name = TAGS.sub(b"", shape.name)
     shape.options = {attribute: TAGS.sub(b"", text) for attribute, text in shape.options.items()}
@@ -489,8 +494,8 @@ class Objects:
     MOST_CORNERS = 4096
     MOST_BYTES = 65000
 
-    def __init__(self, archive, newer, animations, versions, convert_model, texture_colours, walked_through,
-                 closest_icons):
+    def __init__(self, archive, newer, animations, versions, convert_model, texture_colours, closest_icons, sizes,
+                 options):
         data, index = archive[name_hash("loc.dat")], archive[name_hash("loc.idx")]
         self.classic_count = u16(index, 0)
         self.data, self.index = bytearray(data), bytearray(index)
@@ -507,7 +512,7 @@ class Objects:
         self.convert_model, self.texture_colours = convert_model, texture_colours
         self.shapes, self.numbers, self.models = {}, {}, {}
         self.too_large = set()
-        self.walked_through = walked_through
+        self.sizes, self.options = sizes, options
         self.icons = Icons(newer, [self.classic_shape(i) for i in range(self.classic_count)],
                            [self.shape(i) if i in self.newer else None for i in range(self.classic_count)],
                            closest_icons)
@@ -518,7 +523,9 @@ class Objects:
 
     def shape(self, newer):
         if newer not in self.shapes:
-            self.shapes[newer] = read_newer_object(self.newer[newer])
+            shape = self.shapes[newer] = read_newer_object(self.newer[newer])
+            shape.width, shape.length = self.sizes.get(newer, (shape.width, shape.length))
+            shape.options.update(self.options.get(newer, {}))
         return self.shapes[newer]
 
     def classic_shape(self, classic):
@@ -555,6 +562,19 @@ class Objects:
             self.numbers[key] = self._add(newer, shape, decoration)
         return self.numbers[key]
 
+    def open_door(self, newer):
+        """
+        The 377 number of a new closed door when it stands open, or None if the client cannot draw it. The open form
+        looks the same and has another option.
+        """
+        key = newer, "open"
+        if key not in self.numbers:
+            shape = copy(self.shape(newer))
+            shape.options = {attribute: b"Close" if text.lower() == b"open" else text
+                             for attribute, text in shape.options.items()}
+            self.numbers[key] = self._add(newer, shape, False)
+        return self.numbers[key]
+
     def _add(self, newer, shape, decoration):
         marks, values = set(shape.marks), dict(shape.values)
         values.pop(24, None)
@@ -566,8 +586,6 @@ class Objects:
                 values[19] = 1, 1
             else:
                 marks.add(17)
-        if newer in self.walked_through:
-            marks.add(17)
         if shape.icon is not None:
             icon = self.icons.number(shape.icon)
             if icon is not None:

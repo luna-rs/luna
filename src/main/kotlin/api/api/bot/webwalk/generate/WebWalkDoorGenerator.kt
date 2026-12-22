@@ -54,7 +54,9 @@ object WebWalkDoorGenerator {
      * The files of door ids, the kind of obstacle that their doors make and how they swing.
      */
     private val DOOR_FILES = listOf(Triple("doors.json", EdgeType.DOOR, Swing.SINGLE),
+                                    Triple("imported_doors.json", EdgeType.DOOR, Swing.SINGLE),
                                     Triple("double_doors.json", EdgeType.DOOR, Swing.DOUBLE),
+                                    Triple("imported_double_doors.json", EdgeType.DOOR, Swing.DOUBLE),
                                     Triple("gates.json", EdgeType.GATE, Swing.GATE),
                                     Triple("curtains.json", EdgeType.CURTAIN, Swing.CURTAIN))
 

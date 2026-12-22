@@ -17,7 +17,7 @@ object StairDestination {
      * The names stairs go by.
      */
     val NAMES = setOf("Staircase", "Stairs", "Spooky stairs", "Stone Staircase", "Cave Stairs", "Wooden Stair",
-                      "Cellar stairs", "Steps")
+                      "Cellar stairs", "Steps", "Stairs up", "Stairs down", "Broken stairs", "Crystal Staircase")
 
     /**
      * How far the stairs leading back can be from the stairs being climbed, in tiles.
@@ -118,8 +118,8 @@ object StairDestination {
         val directions = HashSet<Boolean>()
         for (action in stairs.def().actions.filterNotNull().map { it.lowercase() }) {
             when (action) {
-                "climb-up", "walk-up", "ascend" -> directions += true
-                "climb-down", "walk-down", "descend" -> directions += false
+                "climb-up", "climb up", "walk-up", "ascend" -> directions += true
+                "climb-down", "climb down", "walk-down", "descend" -> directions += false
                 "climb" -> {
                     directions += true
                     directions += false

@@ -114,6 +114,10 @@ object KnownStairs {
         up(3312, 3185, 0, tile(3314, 3185, 1)),
         down(3313, 3185, 1, tile(3313, 3184, 0)),
 
+        // Crombwick Manor in Slepe, which is stored one floor higher than it stands.
+        up(3725, 3353, 1, tile(3725, 3356, 1)),
+        down(3725, 3354, 2, tile(3725, 3352, 0)),
+
         // Ape Atoll.
         up(2795, 2794, 0, offset(0, 4, 1), "You climb up the stairs."),
         up(2799, 2794, 0, offset(0, 4, 1), "You climb up the stairs."),

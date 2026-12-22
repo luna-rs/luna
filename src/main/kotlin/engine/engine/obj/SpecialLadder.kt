@@ -151,7 +151,10 @@ enum class SpecialLadder(val ladder: Position, val destination: Position) {
 
     // Rat pits, out to the manhole above.
     PORT_SARIM_RAT_PIT_UP(ladder = Position(2962, 9651), destination = Position(3018, 3233)),
-    VARROCK_RAT_PIT_UP(ladder = Position(2895, 5097), destination = Position(3267, 3400));
+    VARROCK_RAT_PIT_UP(ladder = Position(2895, 5097), destination = Position(3267, 3400)),
+
+    // Corsair Cove, down the outside of a hut whose ground tiles beside the ladder are blocked.
+    CORSAIR_COVE_HUT_DOWN(ladder = Position(2569, 2867, 1), destination = Position(2569, 2868));
 
     companion object {
 
