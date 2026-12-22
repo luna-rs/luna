@@ -70,7 +70,10 @@ internal class WorldHistory(folder: Path) {
             hourlyExperience = samples.sumOf { it.experience } * 3600 / seconds,
             deaths = samples.sumOf { it.deaths },
             kills = samples.sumOf { it.kills },
-            bosses = samples.sumOf { it.bosses })
+            bosses = samples.sumOf { it.bosses },
+            ties = samples.last().ties,
+            grudges = samples.last().grudges,
+            friendships = samples.last().friendships)
     }
 
     private fun average(sum: Int, samples: List<HistorySample>): Double =
@@ -110,6 +113,9 @@ internal enum class HistorySpan(val hours: Int, val step: Duration) {
  * @property deaths How often a bot died.
  * @property kills How often a bot killed a player or another bot.
  * @property bosses How often a bot killed a boss.
+ * @property ties How many feelings all bots had about somebody, or 0 if that was not counted.
+ * @property grudges How many of the [ties] were grudges.
+ * @property friendships How many pairs of bots were friends.
  * @author cbartram
  */
 internal class HistorySample(val time: Long,
@@ -122,7 +128,10 @@ internal class HistorySample(val time: Long,
                              val experience: Long,
                              val deaths: Int,
                              val kills: Int,
-                             val bosses: Int)
+                             val bosses: Int,
+                             val ties: Int = 0,
+                             val grudges: Int = 0,
+                             val friendships: Int = 0)
 
 /**
  * How the bots fared in the last day or week. Immutable, so any thread may read it.
@@ -131,7 +140,8 @@ internal class HistorySample(val time: Long,
  * ```
  * {"time": 1797612479645, "from": 1797526200000, "seconds": 300, "places": 288, "starts": [1797609860000],
  *  "steps": [{"step": 278, "seconds": 300, "bots": 487.0, "target": 500, "players": 2, "activities": {"PKING": 31.5},
- *             "hourlyExperience": 5400000, "deaths": 12, "kills": 3, "bosses": 0}]}
+ *             "hourlyExperience": 5400000, "deaths": 12, "kills": 3, "bosses": 0,
+ *             "ties": 1807, "grudges": 1397, "friendships": 0}]}
  * ```
  *
  * @property from When the first step begins.
@@ -158,6 +168,7 @@ data class HistorySnapshot(val time: Instant,
  * @property players The most real players that were online at once.
  * @property activities How many bots were in each activity on average.
  * @property hourlyExperience How much experience all bots together gained in an hour, at the speed of this step.
+ * @property ties How many feelings all bots had about somebody at the end of it, or 0 if that is not known.
  * @author cbartram
  */
 data class HistoryStep(val step: Int,
@@ -169,4 +180,7 @@ data class HistoryStep(val step: Int,
                        val hourlyExperience: Long,
                        val deaths: Int,
                        val kills: Int,
-                       val bosses: Int)
+                       val bosses: Int,
+                       val ties: Int,
+                       val grudges: Int,
+                       val friendships: Int)

@@ -93,6 +93,12 @@ class BotInsights @JvmOverloads constructor(private val world: World,
 
     private var bosses = 0
 
+    /**
+     * The feelings at the last look at the prices. Counting them takes a copy of every bot, so it is done with those.
+     */
+    @Volatile
+    private var social = SocialCounts.NONE
+
     private var looks = 0
 
     private var samples = 0
@@ -240,7 +246,7 @@ class BotInsights @JvmOverloads constructor(private val world: World,
         val (died, killed, slain) = listOf(BotNewsKind.DEATH, BotNewsKind.KILL, BotNewsKind.BOSS).map(news::count)
         val sample = HistorySample(now.toEpochMilli(), world.onlineSince.toEpochMilli(),
             Duration.between(sampledAt, now).toSeconds().toInt(), world.bots, world.botTarget, world.players, activities,
-            gained, died - deaths, killed - kills, slain - bosses)
+            gained, died - deaths, killed - kills, slain - bosses, social.ties, social.grudges, social.friendships)
         experience = current
         sampledAt = now
         deaths = died
@@ -255,6 +261,7 @@ class BotInsights @JvmOverloads constructor(private val world: World,
         val bots = index.all(world)
         val economy = world.economy
         worker.execute {
+            social = SocialCounts.of(bots)
             this.economy.priced(now, economy.prices.mapValues { it.value.price.toLong() }, bots.sumOf { it.coins },
                 bots.sumOf { it.wealth })
         }

@@ -8,6 +8,7 @@ import engine.bot.speech.BotConversationPool.ConversationSpeech
 import io.luna.game.model.EntityType
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
+import io.luna.game.model.mob.bot.memory.BotPeopleMemory
 import kotlin.random.Random
 
 /**
@@ -26,6 +27,11 @@ object BotAmbientConversations {
     val CONVERSATION_COOLDOWN_TICKS = 25L..65L
 
     /**
+     * How much likelier a bot is to talk to a friend than to a stranger beside them, as a multiple.
+     */
+    private const val FRIEND_PREFERENCE = 4.0
+
+    /**
      * Timing lives on the bot, so changing scripts cannot reset a listener's social cooldown.
      *
      * @author lare96
@@ -42,6 +48,7 @@ object BotAmbientConversations {
      * Called once per native bot tick after reflex decisions, including while its current coroutine is suspended.
      */
     fun tick(bot: Bot) {
+        BotRegulars.tick(bot)
         BotConversations.tick(bot)
         val script = bot.scriptStack.current() as? SocialBotScript ?: return
         val topic = script.ambientConversationTopic() ?: return
@@ -58,8 +65,14 @@ object BotAmbientConversations {
             Random.nextDouble() >= if (idle) IDLE_START_CHANCE else WORK_START_CHANCE) return
         val partner = findPartner(bot, now) ?: return
         val partnerTopic = (partner.scriptStack.current() as? SocialBotScript)?.ambientConversationTopic()
-        val lines = BotConversationPool.select(bot, partner, topicForPair(topic, partnerTopic)) ?: return
-        BotConversations.start(bot, partner, lines, allowWorking = true, finished = {
+        val warning = BotWarnings.pick(bot, partner)
+        val lines = warning?.lines
+            ?: BotConversationPool.select(bot, partner, topicForPair(topic, partnerTopic)) ?: return
+        BotConversations.start(bot, partner, lines, allowWorking = true, finished = { completed ->
+            if (completed) {
+                warning?.heard(bot, partner)
+                BotFriendships.talked(bot, partner)
+            }
             val endedAt = bot.world.currentTick
             for (participant in listOf(bot, partner)) {
                 val state = participant.ambientTiming
@@ -80,13 +93,14 @@ object BotAmbientConversations {
 
     /**
      * Examines at most nine neighboring chunks and a fixed player budget, with random traversal and reservoir choice.
-     * Candidates must explicitly opt into ambient company and remain eligible at the moment of acquisition.
+     * Candidates must explicitly opt into ambient company and remain eligible at the moment of acquisition. The better
+     * the bot likes somebody, the likelier it picks them, and nobody talks to a person they bear a grudge.
      */
     internal fun findPartner(bot: Bot, now: Long): Bot? {
         val center = bot.position.chunk
         val offsets = chunkOffsets.shuffled()
         var checked = 0
-        var matches = 0
+        var weights = 0.0
         var selected: Bot? = null
         for ((x, y) in offsets) {
             val players = bot.world.chunks.load(center.translate(x, y)).getAll<Player>(EntityType.PLAYER)
@@ -98,7 +112,12 @@ object BotAmbientConversations {
                 val script = candidate.scriptStack.current() as? SocialBotScript ?: continue
                 if (script.ambientConversationTopic() == null || now < candidate.ambientTiming.availableAt ||
                     !BotConversations.available(candidate, allowWorking = true)) continue
-                if (Random.nextInt(++matches) == 0) selected = candidate
+                if (bot.memory.people.holdsGrudge(candidate.username) ||
+                    candidate.memory.people.holdsGrudge(bot.username)) continue
+                val liked = (bot.memory.people.liking(candidate.username) / BotPeopleMemory.FRIENDSHIP).coerceIn(0.0, 1.0)
+                val weight = 1.0 + (FRIEND_PREFERENCE - 1.0) * liked
+                weights += weight
+                if (Random.nextDouble() * weights < weight) selected = candidate
             }
         }
         return selected

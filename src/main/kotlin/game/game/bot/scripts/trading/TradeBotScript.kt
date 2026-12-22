@@ -18,6 +18,7 @@ import api.bot.script.BotScript
 import api.bot.script.ProductionPlan
 import api.bot.script.ZonedBotScript
 import api.bot.social.BotConversations
+import api.bot.social.BotFriendships
 import api.bot.social.BotSocialInteractions
 import api.bot.social.PlayerTradeScams
 import api.bot.social.SocialBotScript
@@ -50,7 +51,6 @@ import io.luna.game.model.mob.PlayerContextMenuOption.TRADE
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotActivity
 import io.luna.game.model.mob.bot.brain.BotEmotion.EmotionType
-import io.luna.game.model.mob.bot.memory.BotPeopleMemory.Event
 import io.luna.game.model.mob.interact.InteractionPolicy
 import io.luna.game.model.mob.varp.PersistentVarp
 import io.luna.game.persistence.PlayerData
@@ -351,6 +351,11 @@ class TradeBotScript(bot: Bot,
         private const val MAX_NEGOTIATION_ROUNDS = 12
         private const val MAX_CUSTOMER_APPROACHES = 4
         private const val MAX_ROUTING_CHECKS = 64
+
+        /**
+         * How many tiles further a bot walks to deal with a friend.
+         */
+        private const val FRIEND_DETOUR = 15
         private const val ROUTING_CHECKS_PER_TICK = 8
         private const val ADVERTISEMENT_NOTICE_COLOR = "@blu@"
 
@@ -1318,6 +1323,7 @@ class TradeBotScript(bot: Bot,
 
     /**
      * Matches a customer's stock against live, leased advertisers throughout all marketplaces.
+     * A friend is chosen before others who are up to [FRIEND_DETOUR] tiles closer.
      */
     private suspend fun findBrowsePartner(stock: Map<Int, Int>, outsideView: Boolean = false): TradeBotScript? {
         val sessions = if (outsideView) marketplace.tradingSessions()
@@ -1325,7 +1331,8 @@ class TradeBotScript(bot: Bot,
         val candidates = sessions.filterIsInstance<TradeBotScript>()
             .filter { availableAtMarket(it) && canInitiateWith(it) && it.marketplace.tradingSpot(it) != null &&
                 (!outsideView || !bot.isViewableFrom(it.bot)) }
-            .sortedBy { it.bot.position.computeLongestDistance(bot.position) }
+            .sortedBy { it.bot.position.computeLongestDistance(bot.position) -
+                if (BotFriendships.areFriends(bot, it.bot)) FRIEND_DETOUR else 0 }
         val ownIds = quantities(stock.toItems(), true).keys
         var checked = 0
         for (other in candidates) {
@@ -3084,7 +3091,7 @@ class TradeBotScript(bot: Bot,
                 humanTradeBlocker(offer.other, own, receiving, mine, theirs, validate)
             }, project = ::project, settle = {
                 settleNativeTrade(own, receiving, autonomous = false)
-                bot.memory.people.remember(offer.other.username, Event.TRADED)
+                BotFriendships.traded(bot, offer.other)
                 for ((id, cost, owner) in productionSpending) {
                     BotTradeIntentions.recordProductionPurchase(bot, id, cost, owner)
                 }
@@ -3095,7 +3102,7 @@ class TradeBotScript(bot: Bot,
             bot.scriptStack.current() === this && unchanged()
         }, settle = {
             settleNativeTrade(own, receiving)
-            bot.memory.people.remember(offer.other.username, Event.TRADED)
+            BotFriendships.traded(bot, offer.other)
             onCompleted()
         }, project = ::project)
         val confirm = offer.offerAndAwait {

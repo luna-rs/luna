@@ -10,8 +10,6 @@ import engine.player.chat.sendPrivateChat
 import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Player
-import io.luna.net.codec.ByteMessage
-import io.luna.util.StringUtils
 import java.util.concurrent.TimeUnit
 
 /**
@@ -60,14 +58,7 @@ internal class BotPkDeathMessages(ticker: Ticker = Ticker.systemTicker(),
         val reaction = if (people.hasSentPkDeathMessage(killerName)) ReactionSpeech.PK_DEATH_PM_FOLLOWUP
                        else ReactionSpeech.PK_DEATH_PM
         val text = BotReactionSpeechPool.take(victim, reaction) ?: return
-        val buffer = ByteMessage.raw()
-        val packed = try {
-            StringUtils.packText(text, buffer)
-            buffer.getBytes(buffer.content().readableBytes())
-        } finally {
-            buffer.releaseAll()
-        }
-        if (sendPrivateChat(victim, source, packed, text)) {
+        if (sendPrivateChat(victim, source, text)) {
             people.rememberPkDeathMessage(killerName)
             recentByPlayer.put(playerHash, Unit)
             recentByPair.put(pair, Unit)

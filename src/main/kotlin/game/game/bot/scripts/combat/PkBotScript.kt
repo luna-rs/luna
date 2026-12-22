@@ -11,6 +11,7 @@ import engine.bot.coordinator.ScavengingCoordinator
 import engine.bot.event.BotEventParticipant
 import api.bot.action.PkClanPolicy
 import api.bot.script.BotScript
+import api.bot.social.BotFriendships
 import api.bot.social.BotSocialInteractions
 import api.bot.social.BotWildernessLures
 import api.bot.script.BotScriptData
@@ -653,6 +654,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
     private fun permitsPursuit(target: Player, clanReady: Boolean? = null): Boolean {
         if (BotCombatActionHandler.isRuneRunner(target) || isRestocking() || System.currentTimeMillis() >= expireAt) return false
         if (isAvoidedStalledTarget(target) && !combatPolicy.canRetaliateAgainst(target)) return false
+        if (sparesFriend(target)) return false
         if (huntsLuredTarget(target)) return clan.wearingCape()
         if (!allowsHuntingAt(bot.position) || !allowsHuntingAt(target.position)) return false
         if (clan.enabled) {
@@ -664,17 +666,37 @@ class PkBotScript(bot: Bot, val duration: Duration,
         }
         if (!isGenericSession()) return true
         if (isKindGenericSession()) return target.skullIcon != SkullIcon.NONE ||
-            observations.canProtectAgainst(target) || combatPolicy.canRetaliateAgainst(target) || avenges(target)
-        return !bot.personality.isUncertain || combatPolicy.canRetaliateAgainst(target) || avenges(target)
+            observations.canProtectAgainst(target) || combatPolicy.canRetaliateAgainst(target) || avenges(target) ||
+            defendsFriend(target)
+        return !bot.personality.isUncertain || combatPolicy.canRetaliateAgainst(target) || avenges(target) ||
+            defendsFriend(target)
     }
 
     /**
      * Whether the bot holds a grudge against [target] that it acts on when a patrol runs into them. A grudge only
      * widens who a GENERIC patrol may start on and who is picked first; the bot never travels to find anyone.
-     * Event fights and skillers are left out.
+     * Event fights and skillers are left out, and so is somebody the bot was only warned about.
      */
     private fun avenges(target: Player): Boolean = event == null && !bot.preferences.isSkiller &&
-        bot.memory.people.holdsGrudge(target.username)
+        bot.memory.people.holdsGrudge(target.username) && !bot.memory.people.isHearsay(target.username)
+
+    /**
+     * Whether the bot leaves [target] alone because they are friends. It still fights back, and event fights have rules
+     * of their own.
+     */
+    internal fun sparesFriend(target: Player): Boolean = event == null && BotFriendships.areFriends(bot, target) &&
+        !combatPolicy.canRetaliateAgainst(target)
+
+    /**
+     * Whether [target] is a skulled player who is fighting a friend of the bot right now. The skull tells that the
+     * friend did not start it, unless both have one.
+     */
+    internal fun defendsFriend(target: Player): Boolean {
+        if (event != null || bot.preferences.isSkiller || target.skullIcon == SkullIcon.NONE) return false
+        val victim = target.combat.target as? Player ?: return false
+        return victim !== bot && victim.skullIcon == SkullIcon.NONE && target.combat.inCombat() &&
+            BotFriendships.areFriends(bot, victim)
+    }
 
     /**
      * The players this patrol has already told why it is after them.
@@ -765,7 +787,8 @@ class PkBotScript(bot: Bot, val duration: Duration,
      * Non-kind uncertain bots only retaliate. Other non-kind bots can initiate, with vulnerability preference
      * applied separately unless they are stupidly confident. Clan sessions challenge other capes and witnessed
      * friendly initiators, requiring their own cape and an online clanmate unless this is a solo outing.
-     * Any GENERIC bot may start on a player it holds a grudge against.
+     * Any GENERIC bot may start on a player it holds a grudge against, or who attacks a friend of it. No bot starts on
+     * a friend.
      */
     internal fun wantsToAttack(target: Player): Boolean = wantsToAttack(target, null)
 
@@ -780,7 +803,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
                 (clanReady ?: clanReadyToHunt()) &&
                 insidePatrolArea(bot.position) && insidePatrolArea(target.position) &&
                 (!clan.apparentAlly(target) || observations.canDefendClanAgainst(target))
-            Purpose.GENERIC -> avenges(target) || if (isKindGenericSession()) observations.canProtectAgainst(target) ||
+            Purpose.GENERIC -> avenges(target) || defendsFriend(target) || if (isKindGenericSession()) observations.canProtectAgainst(target) ||
                 (target.skullIcon != SkullIcon.NONE && !target.combat.inCombat() && target.combat.target == null)
                 else !bot.personality.isUncertain && !bot.preferences.isSkiller
             else -> false
@@ -814,7 +837,8 @@ class PkBotScript(bot: Bot, val duration: Duration,
      * Preserves ordinary patrol ordering for reckless challengers. Other non-kind GENERIC bots prefer visible
      * vulnerability, while kind bots prioritize a witnessed victim's aggressor over ordinary skull challenges.
      * This ranks an already legal candidate list; it never grants permission to interfere in single combat.
-     * Outside a clan outing, a player the bot holds a grudge against comes before everyone else.
+     * Outside a clan outing, a player who attacks a friend comes before everyone else, and then one the bot holds a
+     * grudge against.
      */
     internal fun orderTargets(targets: List<Player>): List<Player> = when {
         clan.clanOuting -> {
@@ -828,7 +852,7 @@ class PkBotScript(bot: Bot, val duration: Duration,
         isGenericSession() && !bot.personality.isStupidlyConfident && !bot.personality.isUncertain ->
             targets.sortedByDescending { combatPolicy.pkTargetVulnerability(it, observations.isFleeing(it)) }
         else -> targets
-    }.let { ordered -> if (clan.clanOuting) ordered else ordered.sortedByDescending(::avenges) }
+    }.let { ordered -> if (clan.clanOuting) ordered else ordered.sortedByDescending(::avenges).sortedByDescending(::defendsFriend) }
         .let { ordered -> if (ordered.any(::huntsLuredTarget)) ordered.sortedByDescending(::huntsLuredTarget) else ordered }
 
     /**

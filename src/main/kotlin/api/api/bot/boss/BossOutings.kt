@@ -1,6 +1,7 @@
 package api.bot.boss
 
 import api.bot.isRealBot
+import api.bot.social.BotFriendships
 import api.bot.zone.SubZone
 import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Mob
@@ -63,7 +64,8 @@ object BossOutings {
         internal var closed = false
         internal var hostArrived = false
         internal var departureSize = 0
-        internal var arrivals = 0
+        internal val arrived = ArrayList<Bot>()
+        internal val arrivals: Int get() = arrived.size
         internal var holdUntil = 0L
         internal var separatedAt: Long? = null
         var travelDeadline: Long? = null
@@ -86,8 +88,9 @@ object BossOutings {
     }
 
     /**
-     * Finds an eligible advertisement at this meeting bank before creating another. Only the listener's
-     * dislike of the host gates joining; humans and permanent clan assignments never supply membership.
+     * Finds an eligible advertisement at this meeting bank before creating another, the one with the most friends of
+     * the bot first. Only the listener's dislike of the host gates joining; humans and permanent clan assignments never
+     * supply membership.
      */
     fun joinOrCreate(bot: Bot, target: BossTarget, bank: SubZone): Member? {
         if (!active(bot)) return null
@@ -95,7 +98,7 @@ object BossOutings {
         val key = target to bank
         val candidates = recruitment[key]?.toList().orEmpty()
         candidates.forEach(::refresh)
-        val session = candidates.firstOrNull { canRecruit(it, bot) }
+        val session = candidates.filter { canRecruit(it, bot) }.maxByOrNull { friendsIn(it, bot) }
             ?: Session(bot, target, bank, clock()).also {
                 recruitment.getOrPut(key) { ArrayList() } += it
             }
@@ -129,6 +132,12 @@ object BossOutings {
     private fun canRecruit(session: Session, bot: Bot): Boolean =
         !session.closed && session.phase == Phase.RECRUITING && session.openSlots > 0 &&
             !bot.preferences.dislikesPlayer(session.host.username)
+
+    /**
+     * How many friends of [bot] are in a party.
+     */
+    internal fun friendsIn(session: Session, bot: Bot): Int =
+        session.roster.count { BotFriendships.areFriends(bot, it.bot) }
 
     private fun add(bot: Bot, session: Session): Member {
         if (session.roster.isNotEmpty()) extend(session, JOIN_GRACE_MILLIS)
@@ -203,14 +212,16 @@ object BossOutings {
     }
 
     /**
-     * Clears this member's group protection before its independent boss or banking behavior starts.
+     * Clears this member's group protection before its independent boss or banking behavior starts. Those who made it
+     * there together remember each other for it.
      */
     fun arrived(bot: Bot) {
         val membership = member(bot) ?: return
         val session = membership.session
         if (session.phase != Phase.TRAVELLING) return
         if (bot === session.host) session.hostArrived = true
-        session.arrivals++
+        session.arrived.forEach { BotFriendships.teamed(bot, it) }
+        session.arrived += bot
         remove(membership)
         if (session.roster.isEmpty()) close(session) else refresh(session)
     }

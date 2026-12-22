@@ -182,6 +182,8 @@ All ties at once are too many to read, so each view answers one question, and a 
 * `Most resented`, the first one, has the eight people with the most grudges against them and everybody who bears those.
   `Best liked` is the same for likings.
 * `Mutual` has the pairs who feel the same about each other, which are feuds and friends.
+* `Circles` has the circles of friends: groups of three or more bots who have more friendships with each other than with
+  others. Two bots are friends when both like each other by 0.2 or more. Nobody assigns the circles.
 * `Online now` has the ties between people who are online.
 * `Everybody` has all of them. This view, `Mutual` and `Online now` can be narrowed down to grudges or likings, and every
   view to ties of some strength.
@@ -199,7 +201,7 @@ All ties at once are too many to read, so each view answers one question, and a 
 ### History
 
 `#/history` shows the last 24 hours or 7 days: bots online against the wanted number, what they did, the experience all of
-them gained in an hour, and deaths and kills. A dashed vertical line is a start of the server, which every deploy causes.
+them gained in an hour, deaths and kills, and the likings, grudges and friendships between people. A dashed vertical line is a start of the server, which every deploy causes.
 Point at a chart or use the arrow keys for the values of one time, or open the table below it.
 
 The server writes one line a minute, also while nobody looks, to `data/dashboard/history`. It keeps 7 days, which take

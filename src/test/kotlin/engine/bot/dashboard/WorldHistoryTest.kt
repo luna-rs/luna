@@ -24,7 +24,7 @@ class WorldHistoryTest {
 
     private fun sample(minute: Long, bots: Int = 10, experience: Long = 100, started: Instant = start) =
         HistorySample((start + Duration.ofMinutes(minute)).toEpochMilli(), started.toEpochMilli(), 60, bots, 12, 1,
-            mapOf("PKING" to bots / 2), experience, 1, 0, 0)
+            mapOf("PKING" to bots / 2), experience, 1, 0, 0, ties = 5 * bots, grudges = bots, friendships = 2)
 
     private fun economy() = EconomyHistory(folder) { "Item $it" }
 
@@ -40,6 +40,7 @@ class WorldHistoryTest {
         assertEquals(15.0 to mapOf("PKING" to 7.5), first.bots to first.activities)
         assertEquals(listOf(120, 60), snapshot.steps.map { it.seconds })
         assertEquals(12_000L to 2, first.hourlyExperience to first.deaths)
+        assertEquals(listOf(100, 20, 2), listOf(first.ties, first.grudges, first.friendships))
         assertEquals(listOf(start), snapshot.starts)
     }
 

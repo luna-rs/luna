@@ -81,6 +81,13 @@ object BotReactionSpeechPool :
         GREETED_AGAIN,
 
         /**
+         * Lines a bot may privately send to a real player on its friends list who has just logged in.
+         *
+         * Supports `<name>` for the name of the player being greeted.
+         */
+        FRIEND_LOGIN,
+
+        /**
          * Lines a bot may say when reacting positively to another player, item, achievement, or display of wealth.
          *
          * Supports `<name>` for the name of the player or entity that impressed the bot.
@@ -337,6 +344,7 @@ object BotReactionSpeechPool :
      */
     init {
         setTag(ReactionSpeech.DIED_AGAIN, "<count>") { BotReactions.deathsToday(it) }
+        setTag(ReactionSpeech.FRIEND_LOGIN, "<name>") { it.lastGreetedBy }
         setTag(ReactionSpeech.GREETED, "<name>") { it.lastGreetedBy }
         setTag(ReactionSpeech.GREETED_AGAIN, "<name>") { it.lastGreetedBy }
         setTag(ReactionSpeech.IMPRESSED, "<name>") { it.lastImpressedBy }

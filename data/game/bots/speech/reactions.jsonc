@@ -1293,6 +1293,18 @@
     "yo <name>",
     "hiya <name>"
   ],
+  "FRIEND_LOGIN": [
+    "hey <name>",
+    "yo <name>",
+    "wb <name>",
+    "wb",
+    "hey ur on",
+    "sup <name>",
+    "hi <name> hows it going",
+    "oh hey <name>, wb",
+    "yo whats the plan today",
+    "there u are"
+  ],
   "GREETED_AGAIN": [
     "hey again",
     "hi again",

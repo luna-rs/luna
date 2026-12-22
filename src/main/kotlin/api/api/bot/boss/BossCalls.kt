@@ -47,7 +47,8 @@ object BossCalls {
     private var reportedAt = Long.MIN_VALUE
 
     /**
-     * Calls busy supplied bots to each open party, nearest to its meeting bank first, then starts a party for each
+     * Calls busy supplied bots to each open party, friends of its members first and then the nearest to its meeting
+     * bank, then starts a party for each
      * boss that has none gathering but enough supplied bots online to fill it. Idle bots are left to [idleScript] for
      * joining, so the brain opens their diary session as usual. Only a supply check or a host attempt costs one of
      * the review's checks.
@@ -65,7 +66,8 @@ object BossCalls {
         for (session in BossOutings.recruiting()) {
             val nearest = qualified.getValue(session.target).filter {
                 it.scriptStack.size() != 0 && checkAt(it, session.target) <= now && interruptible(it)
-            }.sortedBy { it.position.computeLongestDistance(session.bank.inside) }
+            }.sortedWith(compareByDescending<Bot> { BossOutings.friendsIn(session, it) }
+                .thenBy { it.position.computeLongestDistance(session.bank.inside) })
             for (bot in nearest) {
                 if (checks[0] <= 0 || session.openSlots == 0) break
                 if (!BossOutings.canJoin(bot, session)) continue
@@ -107,8 +109,8 @@ object BossCalls {
     }
 
     /**
-     * Gives an idle qualified bot a raid before its ordinary activity roll: it joins the nearest open party it is
-     * supplied for, or with [HOST_CHANCE] hosts one where the last review saw enough qualified bots online, at most
+     * Gives an idle qualified bot a raid before its ordinary activity roll: it joins the open party with the most of
+     * its friends, or else the nearest, that it is supplied for, or with [HOST_CHANCE] hosts one where the last review saw enough qualified bots online, at most
      * once every twenty minutes.
      */
     @JvmStatic
@@ -118,7 +120,8 @@ object BossCalls {
         if (targets.isEmpty()) return null
         val now = System.currentTimeMillis()
         BossOutings.recruiting().filter { it.target in targets }
-            .sortedBy { bot.position.computeLongestDistance(it.bank.inside) }
+            .sortedWith(compareByDescending<BossOutings.Session> { BossOutings.friendsIn(it, bot) }
+                .thenBy { bot.position.computeLongestDistance(it.bank.inside) })
             .firstNotNullOfOrNull { joinScript(bot, it, now) }?.let { return it }
         if (now < bot.bossHostAt || !rand(HOST_CHANCE)) return null
         val gathering = BossOutings.recruiting(withRoom = false)

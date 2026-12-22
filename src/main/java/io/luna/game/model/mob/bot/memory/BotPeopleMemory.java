@@ -20,10 +20,12 @@ import java.util.Map;
  * <p>
  * A grudge from being killed or chased off is {@link #GRUDGE_HALF_LIFE ordinary}: one kill is held for about a week of
  * play. A grudge from being cheated is {@link #DEEP_GRUDGE_HALF_LIFE deep} and lasts months. Kind bots let go sooner.
- * Killing someone back settles as much grudge as one kill leaves.
+ * Killing someone back settles as much grudge as one kill leaves, and good dealings settle a little of it. A bot can
+ * also {@link #hear} about somebody from a person it likes. That grudge is weak, and {@link #isHearsay known} to be
+ * second hand.
  * <p>
  * Liking comes in small steps from good dealings, and each kind of dealing can only raise it so far. None of them
- * reaches the level other code reads as love.
+ * reaches the level other code reads as love. From {@link #FRIENDSHIP} on it is enough for a friendship.
  * <p>
  * The number of people is limited by how social the bot is. When the limit is reached, the person the bot feels
  * least about makes room.
@@ -69,14 +71,35 @@ public final class BotPeopleMemory implements BotMemoryPart {
         GREETED_ME(0.0, false, 0.03, 0.10),
 
         /**
-         * They and the bot completed a trade.
+         * They and the bot were at the same place for a while. See {@link #sawAround}.
          */
-        TRADED(0.0, false, 0.05, 0.25),
+        SEEN_AROUND(0.0, false, 0.03, 0.10),
+
+        /**
+         * They and the bot had a whole conversation. See {@link #talked}.
+         */
+        TALKED(0.0, false, 0.04, 0.30),
+
+        /**
+         * They and the bot completed a trade, which settles a little grudge.
+         */
+        TRADED(-0.05, false, 0.05, 0.25),
 
         /**
          * They and the bot worked together for pay.
          */
-        PARTNERED(0.0, false, 0.05, 0.25);
+        PARTNERED(0.0, false, 0.05, 0.25),
+
+        /**
+         * They and the bot were in a boss party or on a minigame team together, which settles a little grudge.
+         */
+        TEAMED(-0.05, false, 0.08, 0.35),
+
+        /**
+         * Somebody the bot likes warned it about them. How much grudge that adds depends on the news, see
+         * {@link #hear}.
+         */
+        HEARD_ABOUT(0.0, false, 0.0, 0.0);
 
         /**
          * How much grudge the event adds, or settles if below zero.
@@ -130,6 +153,16 @@ public final class BotPeopleMemory implements BotMemoryPart {
          * Whether the grudge fades at the deep rate.
          */
         private boolean deep;
+
+        /**
+         * Whether the grudge is only as strong as it is because of what others told the bot.
+         */
+        private boolean hearsay;
+
+        /**
+         * When a conversation with them last counted, or a negative number if none has.
+         */
+        private long talkedAt = -1;
 
         /**
          * The liking held at {@link #likingAt}.
@@ -202,6 +235,26 @@ public final class BotPeopleMemory implements BotMemoryPart {
     public static final double GRUDGE_HELD = 0.10;
 
     /**
+     * Liking at least this strong makes somebody a friend, if they feel the same.
+     */
+    public static final double FRIENDSHIP = 0.20;
+
+    /**
+     * The strongest grudge that hearing about somebody can leave.
+     */
+    public static final double HEARSAY_LIMIT = 0.12;
+
+    /**
+     * How much of the grudge of the one who tells about somebody a trusting listener takes over.
+     */
+    private static final double HEARSAY_SHARE = 0.5;
+
+    /**
+     * How much time online passes before another conversation with the same person counts.
+     */
+    private static final long TALK_AGAIN = 30 * 60_000L;
+
+    /**
      * A grudge or liking weaker than this is gone.
      */
     private static final double FORGOTTEN = 0.02;
@@ -258,6 +311,24 @@ public final class BotPeopleMemory implements BotMemoryPart {
 
     /**
      * @param username Who to ask about.
+     * @return How much the bot likes them now, from {@code 0.0} to {@code 1.0}, whatever grudge it bears them.
+     */
+    public double liking(String username) {
+        Person person = people.get(username);
+        return person == null ? 0.0 : liking(person, memory.now());
+    }
+
+    /**
+     * @param username Who to ask about.
+     * @return Whether the grudge against them comes from what others told the bot, and not from what they did to it.
+     */
+    public boolean isHearsay(String username) {
+        Person person = people.get(username);
+        return person != null && person.hearsay;
+    }
+
+    /**
+     * @param username Who to ask about.
      * @return The bot's time online since anything last happened between them, or {@code -1} for a stranger.
      */
     public long sinceLast(String username) {
@@ -272,7 +343,7 @@ public final class BotPeopleMemory implements BotMemoryPart {
      */
     public boolean dealtWellWith(String username, long within) {
         Person person = people.get(username);
-        return person != null && person.last != null && person.last.liking > 0.0 &&
+        return person != null && person.last != null && person.last != Event.SEEN_AROUND && person.last.liking > 0.0 &&
                 memory.now() - person.lastAt < within;
     }
 
@@ -336,6 +407,7 @@ public final class BotPeopleMemory implements BotMemoryPart {
             double held = grudge(person, now);
             // A deep grudge stays deep for as long as any of it is left.
             person.deep = event.deep || person.deep && held >= FORGOTTEN;
+            person.hearsay = person.hearsay && event.grudge < 0.0;
             person.grudge = clamp(held + event.grudge);
             person.grudgeAt = now;
         }
@@ -349,6 +421,94 @@ public final class BotPeopleMemory implements BotMemoryPart {
         // The most recent dealings come last, which settles ties in time.
         people.remove(person.name);
         people.put(person.name, person);
+    }
+
+    /**
+     * Records a whole conversation. Another one with the same person soon after changes nothing, so liking takes several
+     * meetings and not one long chat.
+     *
+     * @param username Who the bot talked with.
+     */
+    public void talked(String username) {
+        long now = memory.now();
+        Person known = people.get(username);
+        if (known != null && known.talkedAt >= 0 && now - known.talkedAt < TALK_AGAIN) {
+            return;
+        }
+        remember(username, Event.TALKED);
+        Person person = people.get(username);
+        if (person != null) {
+            person.talkedAt = now;
+        }
+    }
+
+    /**
+     * Records that somebody was near the bot. Those who often are at the same places come to like each other a little,
+     * but never enough for a friendship by that alone. It is no dealing, so it does not replace the last one.
+     *
+     * @param username Who was near.
+     */
+    public void sawAround(String username) {
+        Person known = people.get(username);
+        Event last = known == null ? null : known.last;
+        long lastAt = known == null ? 0 : known.lastAt;
+        remember(username, Event.SEEN_AROUND);
+        if (last != null && last != Event.SEEN_AROUND) {
+            known.last = last;
+            known.lastAt = lastAt;
+        }
+    }
+
+    /**
+     * Finds the worst thing somebody did to the bot itself that it still bears a grudge for. What it only heard about
+     * others is left out, so a story never travels further than one step.
+     *
+     * @return Who did it, or {@code null} if the bot has nothing to tell.
+     */
+    public Known worstOffender() {
+        long now = memory.now();
+        Person worst = null;
+        for (Person person : people.values()) {
+            boolean firstHand = !person.hearsay && (person.last == Event.KILLED_ME || person.last == Event.SCAMMED_ME ||
+                    person.last == Event.LURED_ME);
+            if (firstHand && grudge(person, now) >= GRUDGE_HELD &&
+                    (worst == null || grudge(person, now) > grudge(worst, now))) {
+                worst = person;
+            }
+        }
+        return worst == null ? null : known(worst, now);
+    }
+
+    /**
+     * Takes in a warning about somebody. The more the bot likes the one who tells it, the more it believes. It does not
+     * listen to bad news about a person it likes, and news never weakens a grudge it has already.
+     *
+     * @param teller Who tells it.
+     * @param offender Who the news is about.
+     * @param grudge The grudge that the teller bears them.
+     * @return Whether the news changed how the bot feels.
+     */
+    public boolean hear(String teller, String offender, double grudge) {
+        double trust = clamp(liking(teller) / FRIENDSHIP);
+        double believed = Math.min(HEARSAY_LIMIT, clamp(grudge) * HEARSAY_SHARE * trust);
+        if (believed < FORGOTTEN || offender.equals(teller) || believed <= grudge(offender) ||
+                liking(offender) >= FRIENDSHIP / 2) {
+            return false;
+        }
+        Person person = person(offender);
+        if (person == null) {
+            return false;
+        }
+        long now = memory.now();
+        if (grudge(person, now) < FORGOTTEN) {
+            person.deep = false;
+            person.last = Event.HEARD_ABOUT;
+            person.lastAt = now;
+        }
+        person.hearsay = true;
+        person.grudge = believed;
+        person.grudgeAt = now;
+        return true;
     }
 
     /**
@@ -375,14 +535,16 @@ public final class BotPeopleMemory implements BotMemoryPart {
         long now = memory.now();
         return people.values().stream()
                 .sorted(Comparator.comparingDouble((Person person) -> weight(person, now)).reversed())
-                .map(person -> {
-                    double grudge = grudge(person, now);
-                    double liking = liking(person, now);
-                    boolean held = grudge >= FORGOTTEN;
-                    return new Known(person.name, feeling(person, now), held ? grudge : 0.0, held && person.deep,
-                            liking >= FORGOTTEN ? liking : 0.0, person.last,
-                            person.last == null ? -1 : Math.max(0, now - person.lastAt));
-                }).toList();
+                .map(person -> known(person, now)).toList();
+    }
+
+    private Known known(Person person, long now) {
+        double grudge = grudge(person, now);
+        double liking = liking(person, now);
+        boolean held = grudge >= FORGOTTEN;
+        return new Known(person.name, feeling(person, now), held ? grudge : 0.0, held && person.deep,
+                liking >= FORGOTTEN ? liking : 0.0, person.last,
+                person.last == null ? -1 : Math.max(0, now - person.lastAt));
     }
 
     /**
@@ -423,6 +585,9 @@ public final class BotPeopleMemory implements BotMemoryPart {
                 if (person.deep) {
                     entry.addProperty("deep", true);
                 }
+                if (person.hearsay) {
+                    entry.addProperty("hearsay", true);
+                }
             }
             if (liking >= FORGOTTEN) {
                 entry.addProperty("liking", rounded(liking));
@@ -430,6 +595,9 @@ public final class BotPeopleMemory implements BotMemoryPart {
             if (person.last != null) {
                 entry.addProperty("last", person.last.name());
                 entry.addProperty("last_at", person.lastAt);
+            }
+            if (person.talkedAt >= 0) {
+                entry.addProperty("talked_at", person.talkedAt);
             }
             if (person.pkDeathMessageSent) {
                 entry.addProperty("pk_death_pm", true);
@@ -466,9 +634,7 @@ public final class BotPeopleMemory implements BotMemoryPart {
             }
             double grudge = clamp(number(entry, "grudge", 0.0));
             double liking = clamp(number(entry, "liking", 0.0));
-            JsonElement pkDeathPm = entry.get("pk_death_pm");
-            boolean pkDeathMessageSent = pkDeathPm != null && pkDeathPm.isJsonPrimitive() &&
-                    pkDeathPm.getAsJsonPrimitive().isBoolean() && pkDeathPm.getAsBoolean();
+            boolean pkDeathMessageSent = flag(entry, "pk_death_pm");
             if (Math.max(grudge, liking) < FORGOTTEN && !pkDeathMessageSent) {
                 continue;
             }
@@ -478,6 +644,8 @@ public final class BotPeopleMemory implements BotMemoryPart {
             person.liking = liking;
             person.likingAt = asOf;
             person.deep = entry.has("deep") && entry.get("deep").isJsonPrimitive() && entry.get("deep").getAsBoolean();
+            person.hearsay = flag(entry, "hearsay");
+            person.talkedAt = (long) number(entry, "talked_at", -1.0);
             person.last = event(text(entry, "last"));
             person.lastAt = (long) number(entry, "last_at", 0.0);
             person.pkDeathMessageSent = pkDeathMessageSent;
@@ -612,6 +780,11 @@ public final class BotPeopleMemory implements BotMemoryPart {
         }
         double number = value.getAsDouble();
         return Double.isFinite(number) ? number : otherwise;
+    }
+
+    private static boolean flag(JsonObject entry, String key) {
+        JsonElement value = entry.get(key);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean() && value.getAsBoolean();
     }
 
     private static String text(JsonObject entry, String key) {

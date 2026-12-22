@@ -63,6 +63,8 @@ export class HistoryPage extends InsightPage {
 
   #deaths = new TimeChart(this.find('#history-deaths'));
 
+  #social = new TimeChart(this.find('#history-social'));
+
   constructor(signedOut) {
     super('history', REFRESH_SECONDS, signedOut);
   }
@@ -135,6 +137,19 @@ export class HistoryPage extends InsightPage {
         {name: 'Deaths', color: '#e24d8b', values: valuesOf(step => hourly(step.deaths, step))},
         {name: 'Kills of players and bots', color: '#f2a600', values: valuesOf(step => hourly(step.kills, step)),
           more: place => all[place]?.bosses > 0 ? [`and ${number(all[place].bosses)} boss kills`] : []},
+      ],
+      text: value => number(Math.round(value)),
+    });
+
+    // Without a single tie, nobody has counted them.
+    const counted = read => valuesOf(step => step.ties > 0 ? read(step) : null);
+    this.#social.show({
+      ...common,
+      name: 'Ties between people',
+      series: [
+        {name: 'Likings', color: '#338ced', values: counted(({ties, grudges}) => ties - grudges)},
+        {name: 'Grudges', color: '#e2574c', values: counted(({grudges}) => grudges)},
+        {name: 'Friendships', color: '#3fb68b', values: counted(({friendships}) => friendships)},
       ],
       text: value => number(Math.round(value)),
     });

@@ -9,7 +9,8 @@ import java.time.Instant
  * As JSON, where a property that is `null` is left out:
  * ```
  * {"time": 1797612479645, "bots": 1349,
- *  "people": [{"name": "brad_nomad", "personality": "NO_LIFE", "combatLevel": 3, "online": true}, {"name": "bob"}],
+ *  "people": [{"name": "brad_nomad", "personality": "NO_LIFE", "combatLevel": 3, "online": true,
+ *              "circle": 0}, {"name": "bob"}],
  *  "ties": [{"from": 0, "to": 1, "grudge": 0.25, "liking": 0.0, "last": "KILLED_ME"}]}
  * ```
  *
@@ -32,9 +33,10 @@ data class SocialSnapshot(val time: Instant,
                         places.getOrPut(tie.name) { places.size }, tie.grudge, tie.liking, tie.last)
                 }
             })
+            val circles = SocialCircles.of(bots)
             val people = ImmutableList.copyOf(places.keys.map { name ->
                 val bot = byName[name]
-                AcquaintanceSnapshot(name, bot?.personality, bot?.combatLevel, bot?.online)
+                AcquaintanceSnapshot(name, bot?.personality, bot?.combatLevel, bot?.online, circles[name])
             })
             return SocialSnapshot(time, bots.size, people, ties)
         }
@@ -44,12 +46,14 @@ data class SocialSnapshot(val time: Instant,
 /**
  * Somebody in a [SocialSnapshot]. Only the [name] of a real player is known, or of a bot that has no save.
  *
+ * @property circle The number of their circle of friends, from 0 for the largest, or `null` if they are in none.
  * @author cbartram
  */
 data class AcquaintanceSnapshot(val name: String,
                                 val personality: String?,
                                 val combatLevel: Int?,
-                                val online: Boolean?)
+                                val online: Boolean?,
+                                val circle: Int? = null)
 
 /**
  * How one of the people feels about another.

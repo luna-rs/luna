@@ -4,7 +4,7 @@ import {addressOfItem, readAddress} from '../../main/resources/dashboard/address
 import {tripOf, tripsOf} from '../../main/resources/dashboard/bosses.js';
 import {barsOf, rangeOf} from '../../main/resources/dashboard/chart.js';
 import {search} from '../../main/resources/dashboard/economy.js';
-import {GroupedLayout, around, feelingsByPersonality, relationsOf, viewOf} from '../../main/resources/dashboard/graph.js';
+import {GroupedLayout, around, circlesOf, feelingsByPersonality, relationsOf, viewOf} from '../../main/resources/dashboard/graph.js';
 import {pricesOver, trendOf, volumeOver} from '../../main/resources/dashboard/item.js';
 
 test('an item has an address', () => {
@@ -119,4 +119,11 @@ test('a layout without anybody rests', () => {
   const layout = new GroupedLayout(0, []);
   layout.step();
   assert.ok(layout.resting);
+});
+
+test('the view of the circles leaves out grudges and friends in other circles', () => {
+  const members = [0, 0, 0, 1, undefined].map((circle, place) => ({name: `p${place}`, circle}));
+  assert.deepEqual(circlesOf(members), [[0, 1, 2], [3]]);
+  const ties = [liking(0, 1), grudge(1, 2), liking(2, 3), liking(4, 4)];
+  assert.deepEqual(viewOf(members, ties, 'circles').ties, [liking(0, 1)]);
 });

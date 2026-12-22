@@ -72,7 +72,9 @@ on(AddFriendEvent::class, EventPriority.HIGH) {
  */
 on(RemoveFriendEvent::class, EventPriority.HIGH) {
     if (plr.friends.remove(name)) {
-        world.getPlayer(name).ifPresent { updateFriendOnlineStatus(it, plr) }
+        // The client puts whoever it is told about on the list, so only those who have the player hear of it.
+        world.getPlayer(name).filter { it.friends.contains(plr.usernameHash) }
+            .ifPresent { updateFriendOnlineStatus(it, plr) }
     } else {
         plr.sendMessage("They are not on your friends list.")
     }

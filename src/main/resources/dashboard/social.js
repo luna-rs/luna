@@ -1,7 +1,7 @@
 import {Choices} from './choices.js';
 import {LiveList, addressOf, create, label, setText} from './dom.js';
 import {number} from './format.js';
-import {GroupedLayout, Springs, around, feelingsByPersonality, groupsOf, isBad, mutual, relationsOf, strengthOf,
+import {GroupedLayout, Springs, around, circlesOf, feelingsByPersonality, groupsOf, isBad, mutual, relationsOf, strengthOf,
   viewOf} from './graph.js';
 import {Grid} from './grid.js';
 import {InsightPage} from './insight.js';
@@ -54,9 +54,20 @@ const VIEWS = [
   {name: 'resented', title: 'Most resented'},
   {name: 'liked', title: 'Best liked'},
   {name: 'mutual', title: 'Mutual', kinds: true},
+  {name: 'circles', title: 'Circles'},
   {name: 'online', title: 'Online now', kinds: true},
   {name: 'all', title: 'Everybody', kinds: true},
 ];
+
+/**
+ * The colors of the largest circles of friends. The others share the last one.
+ */
+const CIRCLE_COLORS = ['#fbb315', '#3fb68b', '#c77dff', '#4cc9f0', '#ff8c61', '#9aa2b2'];
+
+/**
+ * How many members of a circle its entry names.
+ */
+const CIRCLE_NAMES = 4;
 
 /**
  * The least strengths to choose from.
@@ -84,7 +95,11 @@ const DEALINGS = {
   KILLED_THEM: 'killed them',
   GREETED_ME: 'was greeted by them',
   TRADED: 'traded with them',
+  SEEN_AROUND: 'is often near them',
+  TALKED: 'talked with them',
   PARTNERED: 'worked with them',
+  TEAMED: 'was on a team with them',
+  HEARD_ABOUT: 'was warned about them',
 };
 
 const canvas = document.getElementById('social-canvas');
@@ -177,7 +192,7 @@ export class SocialPage extends InsightPage {
 
   #felt = new LiveList(this.find('#person-felt'), ({name}) => name, () => new Tie(name => this.#choose(name)));
 
-  #lists = Object.fromEntries(['known', 'resented', 'liked', 'feuds', 'friends'].map(name =>
+  #lists = Object.fromEntries(['known', 'resented', 'liked', 'feuds', 'friends', 'circles'].map(name =>
       [name, new LiveList(this.find(`#social-${name}`), ({key}) => key, () => new Ranked(who => this.#choose(who)))]));
 
   constructor(signedOut) {
@@ -280,6 +295,7 @@ export class SocialPage extends InsightPage {
     }
     if (ties.length === 0) {
       return view.name === 'online' ? 'Nobody who is online feels anything about somebody else who is.'
+          : view.name === 'circles' ? 'No circle of three or more friends has formed yet.'
           : 'There are no such ties.';
     }
     const all = this.answer.ties;
@@ -293,6 +309,9 @@ export class SocialPage extends InsightPage {
       }
       case 'mutual':
         return `${number(there.length)} people who feel the same about each other: red pairs are feuds, blue ones friends.`;
+      case 'circles':
+        return `${number(there.length)} bots in ${number(circlesOf(this.answer.people).length)} circles of friends, which `
+            + 'formed by themselves. Each of the largest has a color.';
       case 'online':
         return `${number(ties.length)} ties between ${number(there.length)} people who are online now.`;
       default:
@@ -496,7 +515,7 @@ export class SocialPage extends InsightPage {
    * how many people feel something about them.
    */
   #drawPerson(context, x, y, {relation, faded, chosen, named}) {
-    const {person: {name, personality, online}} = relation;
+    const {person: {name, personality, online, circle}} = relation;
     const radius = radiusOf(relation);
     context.save();
     context.globalAlpha = faded ? 0.2 : 1;
@@ -508,8 +527,10 @@ export class SocialPage extends InsightPage {
     }
     context.fillStyle = online ? '#e8ebf1' : '#14171e';
     context.fill();
-    context.lineWidth = chosen ? 3 : 1.5;
-    context.strokeStyle = chosen ? '#fbb315' : '#9aa2b2';
+    const colored = circle !== undefined && this.#graph.view.name === 'circles' && this.#graph.focus === undefined;
+    context.lineWidth = chosen ? 3 : colored ? 2.5 : 1.5;
+    context.strokeStyle = colored ? CIRCLE_COLORS[Math.min(circle, CIRCLE_COLORS.length - 1)]
+        : chosen ? '#fbb315' : '#9aa2b2';
     context.stroke();
     if (named) {
       context.font = '12px system-ui, sans-serif';
@@ -574,6 +595,11 @@ export class SocialPage extends InsightPage {
     rank(this.#lists.known, knownBy);
     rank(this.#lists.resented, ({felt}) => felt.filter(({bad}) => bad).length);
     rank(this.#lists.liked, ({felt}) => felt.filter(({bad}) => !bad).length);
+    this.#lists.circles.show(circlesOf(this.answer.people).slice(0, RANKED).map(members => {
+      const best = members.toSorted((a, b) => knownBy(relations[b]) - knownBy(relations[a])).slice(0, CIRCLE_NAMES);
+      const names = best.map(nameAt);
+      return {key: names.join(' '), names, text: number(members.length)};
+    }));
     for (const [name, bad] of [['feuds', true], ['friends', false]]) {
       this.#lists[name].show(mutual(this.answer.ties, bad).slice(0, RANKED).map(({one, other, strength}) =>
           ({key: `${one} ${other}`, names: [nameAt(one), nameAt(other)], text: strength.toFixed(2)})));
@@ -658,7 +684,7 @@ class Tie {
 }
 
 /**
- * An entry of a ranking, with one person or a pair.
+ * An entry of a ranking, with one person or several.
  */
 class Ranked {
 
@@ -676,7 +702,7 @@ class Ranked {
 
   update({names, text}) {
     if (this.#names.children.length === 0) {
-      names.forEach((_, index) => this.#names.append(...index > 0 ? [' and '] : [], chooser(this.#choose)));
+      names.forEach((_, index) => this.#names.append(...index > 0 ? [index === names.length - 1 ? ' and ' : ', '] : [], chooser(this.#choose)));
     }
     names.forEach((name, index) => setText(this.#names.children[index], name));
     setText(this.#value, text);

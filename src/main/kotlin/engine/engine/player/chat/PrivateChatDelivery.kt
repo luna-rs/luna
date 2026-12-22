@@ -5,7 +5,9 @@ import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerPrivacy.PrivacyMode
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.BotLogManager.CommunicationType
+import io.luna.net.codec.ByteMessage
 import io.luna.net.msg.out.PrivateChatMessageWriter
+import io.luna.util.StringUtils
 import io.luna.util.logging.LoggingSettings.FileOutputType
 
 /**
@@ -31,4 +33,20 @@ internal fun sendPrivateChat(sender: Player, recipient: Player, message: ByteArr
     }
     PlayerRuneRunning.reply(sender, recipient, unpackedMessage)
     return true
+}
+
+/**
+ * Packs [text] and sends it as a private message, as far as the recipient's settings allow the sender.
+ *
+ * @return Whether the message was queued.
+ */
+internal fun sendPrivateChat(sender: Player, recipient: Player, text: String): Boolean {
+    val buffer = ByteMessage.raw()
+    val packed = try {
+        StringUtils.packText(text, buffer)
+        buffer.getBytes(buffer.content().readableBytes())
+    } finally {
+        buffer.releaseAll()
+    }
+    return sendPrivateChat(sender, recipient, packed, text)
 }

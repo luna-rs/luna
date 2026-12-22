@@ -8,6 +8,7 @@ import api.bot.action.eating.MonsterMemory.Companion.monsterMemory
 import api.bot.action.food.BotFood
 import api.bot.script.BotGoals
 import api.bot.script.BotGoals.goalLine
+import api.bot.social.BotFriendships
 import io.luna.game.model.mob.bot.Bot
 import api.predef.*
 import engine.bot.dashboard.BossKillBoard
@@ -163,6 +164,7 @@ object BotReactions {
                                            minutesFromNow(10)))
         if (killer is Player) {
             died.memory.people.remember(killer.username, Event.KILLED_ME)
+            BotFriendships.review(died, killer)
         } else if (killer is Npc) {
             died.monsterMemory.killedBy(killer)
         }

@@ -3,6 +3,7 @@ package game.content.castleWars
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
+import api.bot.social.BotFriendships
 import api.combat.death.DeathHookHandler
 import api.predef.*
 import api.predef.ext.*
@@ -88,7 +89,9 @@ class CastleWarsGame(val match: CastleWarsMatch<Player> = CastleWarsMatch()) {
 
     fun tick(advanceWaiting: Boolean = true): CastleWarsMatch.Update<Player> {
         if (!match.active) match.waitingPlayers().keys.filterNot { it.canJoinEventMatch() }.forEach(::exit)
+        val teams = if (match.active && match.remaining <= 1) match.players() else emptyMap()
         val update = match.tick(advanceWaiting)
+        if (update.ended) Team.entries.forEach { team -> BotFriendships.teamed(teams.filterValues { it == team }.keys) }
         update.started.forEach { (player, team) -> start(player, team) }
         update.rewards.forEach { (player, amount) ->
             if (!player.isEventBot) player.castleWarsTickets = Math.addExact(player.castleWarsTickets, amount)

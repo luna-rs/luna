@@ -352,6 +352,16 @@ export function groupsOf(count, ties) {
 }
 
 /**
+ * Finds the circles of friends that people are in, by their `circle`, with the largest first.
+ *
+ * @returns {number[][]} The places of the members of each.
+ */
+export function circlesOf(people) {
+  const members = [...people.keys()].filter(place => people[place].circle !== undefined);
+  return [...Map.groupBy(members, place => people[place].circle)].sort(([a], [b]) => a - b).map(([, places]) => places);
+}
+
+/**
  * How many people stand in the middle of the views about those that most others feel something about.
  */
 export const HUBS = 8;
@@ -362,8 +372,8 @@ export const HUBS = 8;
  * @param people Everybody, each with `online` while they are.
  * @param ties The feelings.
  * @param view `resented` or `liked` for the {@link HUBS} who get the most grudges or likings, with everybody who feels
- *     that, `mutual` for pairs who feel the same about each other, `online` for those between people who are online, and
- *     anything else for all.
+ *     that, `mutual` for pairs who feel the same about each other, `circles` for the
+ *     likings within circles of friends, `online` for those between people who are online, and anything else for all.
  * @returns {{ties: object[], hubs: number[]}} The ties, and the places of the people in the middle, if the view has any.
  */
 export function viewOf(people, ties, view) {
@@ -378,6 +388,10 @@ export function viewOf(people, ties, view) {
     const pairs = new Set([true, false].flatMap(bad => mutual(ties, bad)).flatMap(({one, other}) =>
         [`${one} ${other}`, `${other} ${one}`]));
     return {ties: ties.filter(({from, to}) => pairs.has(`${from} ${to}`)), hubs: []};
+  }
+  if (view === 'circles') {
+    return {ties: ties.filter(tie => !isBad(tie) && people[tie.from].circle !== undefined
+        && people[tie.from].circle === people[tie.to].circle), hubs: []};
   }
   if (view === 'online') {
     return {ties: ties.filter(({from, to}) => people[from].online && people[to].online), hubs: []};

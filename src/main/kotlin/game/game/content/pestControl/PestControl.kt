@@ -3,6 +3,7 @@ package game.content.pestControl
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
+import api.bot.social.BotFriendships
 import api.combat.death.DeathHookHandler
 import api.predef.*
 import api.predef.ext.*
@@ -256,6 +257,7 @@ object PestControl {
         portals.fill(null)
         knight = null
         defences.reset()
+        if (!cancelled) BotFriendships.teamed(settlement.keys)
         settlement.forEach { (player, eligible) ->
             if (eligible && !player.isEventBot) {
                 player.commendations = (player.commendations + 1).coerceIn(0, PestControlRound.POINT_CAP)

@@ -49,7 +49,11 @@ const DEALINGS = {
   KILLED_THEM: 'Was killed by it',
   GREETED_ME: 'Greeted it',
   TRADED: 'Traded with it',
+  SEEN_AROUND: 'Often near it',
+  TALKED: 'Talked with it',
   PARTNERED: 'Worked with it',
+  TEAMED: 'Was on a team with it',
+  HEARD_ABOUT: 'It was warned about them',
 };
 
 /**

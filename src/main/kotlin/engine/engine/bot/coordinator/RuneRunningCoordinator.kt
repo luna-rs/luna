@@ -7,6 +7,7 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.isRealBot
 import api.bot.script.BotScript
 import api.bot.script.BotScript.ActionSafety
+import api.bot.social.BotFriendships
 import api.predef.*
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.RuneCrafterBotScript
@@ -666,6 +667,7 @@ object RuneRunningCoordinator : BotCoordinator {
         lease.expires = tripDeadline(delivery.route, now)
         delivery.runner.memory.people.remember(delivery.crafter.username, Event.PARTNERED)
         delivery.crafter.memory.people.remember(delivery.runner.username, Event.PARTNERED)
+        BotFriendships.review(delivery.crafter, delivery.runner)
         logger.info("Rune running paid: delivery={} altar={} essence={} quantity={} fee={}",
             delivery.id, delivery.route.altar, delivery.route.essenceId, BATCH, delivery.fee)
     }
