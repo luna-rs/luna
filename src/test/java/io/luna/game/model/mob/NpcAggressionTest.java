@@ -168,6 +168,20 @@ class NpcAggressionTest {
         verify(npc.getCombat(), never()).attack(player);
     }
 
+    @ParameterizedTest
+    @CsvSource({"44, 0, true", "45, 0, false", "44, 9, true", "44, 10, false"})
+    void levelBoundNpcsIgnoreStrongPlayersAndLoseInterest(int combatLevel, int minutes, boolean attacks) {
+        when(npc.getAggressionProfile()).thenReturn(new NpcAggressionProfile(NpcAggressionPolicy.COMBAT_LEVEL, 10));
+        when(npc.def().getCombatLevel()).thenReturn(22);
+        Player player = addPlayer(ORIGIN);
+        when(player.getCombatLevel()).thenReturn(combatLevel);
+        when(player.getTolerance().getDuration()).thenReturn(Duration.ofMinutes(minutes));
+
+        aggression.process();
+
+        verify(npc.getCombat(), times(attacks ? 1 : 0)).attack(player);
+    }
+
     @Test
     void retreatingNpcsStillSkipTheSearch() {
         addPlayer(ORIGIN);

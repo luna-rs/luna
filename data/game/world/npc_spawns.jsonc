@@ -284,7 +284,6 @@
       "y": 5189,
       "z": 0
     },
-    "respawn_ticks": 150,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -63907,7 +63906,6 @@
       "y": 10149,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -63921,7 +63919,6 @@
       "y": 10143,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -63935,7 +63932,6 @@
       "y": 10142,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -63949,7 +63945,6 @@
       "y": 10143,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -63963,7 +63958,6 @@
       "y": 10140,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -63977,7 +63971,6 @@
       "y": 10134,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -63991,7 +63984,6 @@
       "y": 10131,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72560,7 +72552,6 @@
       "y": 10086,
       "z": 1
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72614,7 +72605,6 @@
       "y": 10079,
       "z": 1
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72628,7 +72618,6 @@
       "y": 10083,
       "z": 1
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72642,7 +72631,6 @@
       "y": 10086,
       "z": 1
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72656,7 +72644,6 @@
       "y": 10077,
       "z": 1
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72670,7 +72657,6 @@
       "y": 10089,
       "z": 1
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72684,7 +72670,6 @@
       "y": 10101,
       "z": 1
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72852,7 +72837,6 @@
       "y": 10074,
       "z": 2
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72879,7 +72863,6 @@
       "y": 10087,
       "z": 2
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72893,7 +72876,6 @@
       "y": 10095,
       "z": 2
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72907,7 +72889,6 @@
       "y": 10098,
       "z": 2
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72921,7 +72902,6 @@
       "y": 10052,
       "z": 2
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72935,7 +72915,6 @@
       "y": 10107,
       "z": 2
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -72949,7 +72928,6 @@
       "y": 10054,
       "z": 2
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76695,8 +76673,7 @@
       "x": 2851,
       "y": 3598,
       "z": 0
-    },
-    "respawn_ticks": 50
+    }
   },
   // Mountain Troll (id 1106)
   {
@@ -76706,7 +76683,6 @@
       "y": 3591,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76719,8 +76695,7 @@
       "x": 2854,
       "y": 3600,
       "z": 0
-    },
-    "respawn_ticks": 50
+    }
   },
   // Rock (id 1095)
   {
@@ -76730,7 +76705,6 @@
       "y": 3591,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76757,7 +76731,6 @@
       "y": 3591,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76771,7 +76744,6 @@
       "y": 3586,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76784,8 +76756,7 @@
       "x": 2859,
       "y": 3600,
       "z": 0
-    },
-    "respawn_ticks": 50
+    }
   },
   // Dung (id 1099)
   {
@@ -76808,7 +76779,6 @@
       "y": 3595,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76821,8 +76791,7 @@
       "x": 2863,
       "y": 3600,
       "z": 0
-    },
-    "respawn_ticks": 50
+    }
   },
   // Ash (id 1100)
   {
@@ -76845,7 +76814,6 @@
       "y": 3595,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76859,7 +76827,6 @@
       "y": 3595,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76873,7 +76840,6 @@
       "y": 3595,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76887,7 +76853,6 @@
       "y": 3595,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76900,8 +76865,7 @@
       "x": 2867,
       "y": 3600,
       "z": 0
-    },
-    "respawn_ticks": 50
+    }
   },
   // Mountain Troll (id 1111)
   {
@@ -76911,7 +76875,6 @@
       "y": 3595,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76925,7 +76888,6 @@
       "y": 3595,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76938,8 +76900,7 @@
       "x": 2870,
       "y": 3600,
       "z": 0
-    },
-    "respawn_ticks": 50
+    }
   },
   // Mountain Troll (id 1106)
   {
@@ -76949,7 +76910,6 @@
       "y": 3584,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76963,7 +76923,6 @@
       "y": 3587,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76977,7 +76936,6 @@
       "y": 3584,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -76991,7 +76949,6 @@
       "y": 3598,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77005,7 +76962,6 @@
       "y": 3590,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77019,7 +76975,6 @@
       "y": 3598,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77033,7 +76988,6 @@
       "y": 3586,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77047,7 +77001,6 @@
       "y": 3589,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77061,7 +77014,6 @@
       "y": 3675,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77075,7 +77027,6 @@
       "y": 3682,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77089,7 +77040,6 @@
       "y": 3684,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77103,7 +77053,6 @@
       "y": 3676,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77117,7 +77066,6 @@
       "y": 3673,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77131,7 +77079,6 @@
       "y": 3682,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77145,7 +77092,6 @@
       "y": 3677,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -77168,7 +77114,6 @@
       "y": 3683,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -80859,7 +80804,6 @@
       "y": 10032,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -80873,7 +80817,6 @@
       "y": 10031,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -80887,7 +80830,6 @@
       "y": 10034,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -85816,7 +85758,6 @@
       "y": 3641,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -85856,7 +85797,6 @@
       "y": 3631,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -85870,7 +85810,6 @@
       "y": 3634,
       "z": 0
     },
-    "respawn_ticks": 100,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
@@ -120354,7 +120293,6 @@
       "y": 3927,
       "z": 0
     },
-    "respawn_ticks": 250,
     "wander": {
       "radius": 5,
       "frequency": "NORMAL"
