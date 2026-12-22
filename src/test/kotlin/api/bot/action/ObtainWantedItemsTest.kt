@@ -16,7 +16,6 @@ import io.luna.game.model.item.shop.ShopManager
 import io.luna.game.model.item.shop.BuyPolicy
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.interact.InteractionPolicy
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
@@ -50,6 +49,8 @@ class ObtainWantedItemsTest {
     }
 
     private lateinit var previousShops: ShopManager
+    private var routeExists = true
+    private var approaches = 0
 
     @BeforeEach
     fun installShopRegistry() {
@@ -90,13 +91,16 @@ class ObtainWantedItemsTest {
             `when`(bot.overlays.player).thenReturn(bot)
 
             val interactions = bot.actionHandler.interactions
-            `when`(interactions.approach(
+            `when`(interactions.approachReportingRoute(
                 eq(seller) ?: seller,
-                eq(InteractionPolicy.STANDARD_SIZE) ?: InteractionPolicy.STANDARD_SIZE,
                 anyLong().seconds,
-                eq(true),
+                any<() -> Unit>() ?: {},
                 any<() -> Boolean>() ?: { true }
-            )).thenReturn(true)
+            )).thenAnswer {
+                approaches++
+                if (!routeExists) it.getArgument<() -> Unit>(2)()
+                routeExists
+            }
             `when`(interactions.interact(eq(2), eq(seller), any<() -> Boolean>() ?: { true })).thenAnswer {
                 if (!it.getArgument<() -> Boolean>(2)()) return@thenAnswer false
                 `when`(bot.overlays.getOverlay(ShopInterface::class.java)).thenReturn(ShopInterface(shop))
@@ -146,6 +150,24 @@ class ObtainWantedItemsTest {
         assertEquals(setOf(1755, 946), shopping.obtainWantedItems(listOf(1755, 946)))
         verify(shop).buy(bot, 0, 1)
         verify(shop).buy(bot, 1, 1)
+    }
+
+    @Test
+    fun aSellerWithoutARouteIsLeftAloneAfterTheFirstTry(): Unit = runBlocking {
+        val bot = bot()
+        InventoryProductionFixtures.inventory(bot, Item(995, 30))
+        val shop = shop(bot, 1755)
+        val besideSeller = bot.position
+        `when`(bot.position).thenReturn(Position(3100, 3200))
+        val shopping = BotShopActionHandler(bot, bot.actionHandler)
+        assertNotNull(shopping.shopDistance(shop))
+        routeExists = false
+        assertEquals(emptySet<Int>(), shopping.obtainWantedItems(listOf(1755)))
+        assertNull(shopping.shopDistance(shop))
+        assertEquals(emptySet<Int>(), shopping.obtainWantedItems(listOf(1755)))
+        assertEquals(1, approaches)
+        `when`(bot.position).thenReturn(besideSeller)
+        assertNotNull(shopping.shopDistance(shop))
     }
 
     @Test

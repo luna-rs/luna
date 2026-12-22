@@ -663,7 +663,9 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         if (budget != null) return acquireQuotedItem(id, amount, basket, budget)
         if (id == BrassKeyDoor.KEY && amount == 1 && BotBrassKeys.obtain(bot, basket)) return true
         if (!ActionSafety.NON_COMBAT.allows(bot)) return false
-        val shops = world.shops.values().filter { it.npcSellers.isNotEmpty() && it.items.computeAmountForId(it.stockIdFor(id)) > 0 }
+        val shops = world.shops.values().filter {
+            it.npcSellers.isNotEmpty() && it.items.computeAmountForId(it.stockIdFor(id)) > 0 && shopDistance(it) != null
+        }
             .sortedWith(compareBy<io.luna.game.model.item.shop.Shop> { it.currency.id != 995 }
                 .thenBy { it.computeBuyValue(it.stockIdFor(id), 1).orElse(Int.MAX_VALUE) })
         if (shops.isEmpty()) return id == 1793 && acquireWoadLeaves(amount, basket)

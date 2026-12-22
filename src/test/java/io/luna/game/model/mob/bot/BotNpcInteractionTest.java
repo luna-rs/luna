@@ -69,6 +69,7 @@ class BotNpcInteractionTest {
         when(target.isAlive()).thenReturn(true);
         when(target.getPosition()).thenReturn(new io.luna.game.model.Position(3202, 3200));
         when(target.isViewableFrom(bot)).thenReturn(true);
+        when(target.combatDef()).thenReturn(mock(io.luna.game.model.def.NpcCombatDefinition.class));
         when(world.getCollisionManager().reached(any(io.luna.game.model.Locatable.class), eq(target),
                 eq(io.luna.game.model.mob.interact.InteractionPolicy.STANDARD_SIZE)))
                 .thenAnswer(invocation -> invocation.getArgument(0) != bot || reached);
@@ -91,6 +92,21 @@ class BotNpcInteractionTest {
         assertEquals(false, handler.interact(3, target, continuation));
         verify(bot.getOutput()).sendNpcInteraction(3, target);
         verify(bot.getCombat(), never()).attack(any());
+    }
+
+    @Test void aClickThatTakesTheBotAwayCountsAsDone() {
+        boolean[] away = {false};
+        when(bot.getOutput().sendNpcInteraction(1, target)).thenAnswer(invocation -> {
+            away[0] = true;
+            reached = false;
+            return true;
+        });
+        assertEquals(true, handler.interactUntil(1, target, null, () -> !away[0], from -> away[0], continuation));
+    }
+
+    @Test void aRefusedClickIsNotDoneEvenIfTheTargetIsReached() {
+        assertEquals(false, handler.interactUntil(1, target, null, () -> true, from -> false, continuation));
+        verify(bot.getOutput()).sendNpcInteraction(1, target);
     }
 
     @Test void attackAgainstRequestedNpcConfirmsSuccess() {

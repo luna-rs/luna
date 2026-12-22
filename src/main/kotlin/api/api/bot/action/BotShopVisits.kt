@@ -16,7 +16,9 @@ import io.luna.game.model.mob.dialogue.NpcDialogue
 import io.luna.game.model.mob.dialogue.OptionDialogue
 import io.luna.game.model.mob.dialogue.PlayerDialogue
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.WeakHashMap
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -29,6 +31,11 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
     companion object {
         private const val SHOPKEEPER_WANDER_RADIUS = 5
         private const val MAX_OPEN_ATTEMPTS = 3
+
+        /**
+         * How long the bot leaves a seller alone that it had no route to. What it carries or can do may change by then.
+         */
+        private val NO_ROUTE_PAUSE = 10.minutes
     }
 
     /**
@@ -40,6 +47,11 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
 
     private var visit: Visit? = null
 
+    /**
+     * When each seller without a route may be tried again, by [System.nanoTime].
+     */
+    private val unreachable = WeakHashMap<Npc, Long>()
+
     fun canTradeWith(shop: Shop): Boolean {
         val current = visit ?: return false
         return current.overlay.shop === shop && bot.overlays[ShopInterface::class] === current.overlay &&
@@ -48,14 +60,17 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
             ActionSafety.NON_COMBAT.allows(bot)
     }
 
-    fun distance(shop: Shop): Long? = findSellers(shop).firstOrNull()?.let { (npc, _) ->
+    /**
+     * Returns the distance to the nearest seller, or `null` if there is none, or none the bot had a route to lately.
+     */
+    fun distance(shop: Shop): Long? = reachableSellers(shop).firstOrNull()?.let { (npc, _) ->
         bot.position.computeLongestDistance(npc.position).toLong()
     }
 
     /**
      * Finds the live sellers available for an individual route estimate.
      */
-    fun sellers(shop: Shop): List<Npc> = findSellers(shop).map { it.first }.distinct()
+    fun sellers(shop: Shop): List<Npc> = reachableSellers(shop).map { it.first }.distinct()
 
     suspend fun open(shop: Shop, canContinue: () -> Boolean, onlySeller: Npc? = null,
                      travelSafety: ActionSafety = ActionSafety.NON_COMBAT): ShopInterface? {
@@ -65,7 +80,8 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
         if (canTradeWith(shop) && (onlySeller == null || visit?.npc === onlySeller)) return visit?.overlay
 
         visit = null
-        val candidates = findSellers(shop).filter { onlySeller == null || it.first === onlySeller }
+        val candidates = if (onlySeller == null) reachableSellers(shop)
+            else findSellers(shop).filter { it.first === onlySeller }
         if (candidates.isEmpty()) return null
 
         bot.overlays.closeWindows()
@@ -76,8 +92,8 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
                     if (!seller.matches(npc) || !npc.isAlive || npc.state != EntityState.ACTIVE) break
                     val travelTime = (bot.position.computeLongestDistance(npc.position).toLong() + 45)
                         .coerceIn(60L, 240L).seconds
-                    if (!handler.interactions.approach(npc, timeout = travelTime, allowOutOfView = true,
-                            canContinue = ::canTravel)) break
+                    if (!handler.interactions.approachReportingRoute(npc, travelTime,
+                            onNoRoute = { avoid(shop, npc) }, canContinue = ::canTravel)) break
                     if (travelSafety == ActionSafety.COMBAT && !ActionSafety.NON_COMBAT.await(bot)) return@withTimeoutOrNull null
                     if (!eligible()) return@withTimeoutOrNull null
                     val overlay = openAtNpc(shop, npc, seller, ::eligible) ?: continue
@@ -91,6 +107,19 @@ internal class BotShopVisits(private val bot: Bot, private val handler: BotActio
             }
             null
         }
+    }
+
+    private fun avoid(shop: Shop, npc: Npc) {
+        unreachable[npc] = System.nanoTime() + NO_ROUTE_PAUSE.inWholeNanoseconds
+        bot.log("No route to the shop ${shop.name}. seller=${npc.id}, position=${npc.position}, retryIn=$NO_ROUTE_PAUSE")
+    }
+
+    private fun reachableSellers(shop: Shop): List<Pair<Npc, Shop.NpcSeller>> {
+        val sellers = findSellers(shop)
+        if (unreachable.isEmpty()) return sellers
+        val now = System.nanoTime()
+        unreachable.values.removeIf { it - now <= 0 }
+        return sellers.filter { (npc) -> npc !in unreachable || near(npc) }
     }
 
     private fun findSellers(shop: Shop): List<Pair<Npc, Shop.NpcSeller>> {

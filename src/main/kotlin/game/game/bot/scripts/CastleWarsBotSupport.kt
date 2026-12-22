@@ -258,7 +258,7 @@ internal class CastleWarsBotSupport(private val bot: Bot, private val playing: (
         val ladder = objects.firstOrNull { it.id == 4912 && it.position == tunnel(team, false) }
         if (bot.position.y < 6400 && ownHalf(bot.position, team) && ladder != null && ladder.position.isWithinDistance(bot, 8)) {
             val before = bot.position
-            if (attempt(ladder, { bot.position != before }) { bot.actionHandler.interactions.interact(1, ladder) { allowed(team) } }) return true
+            if (attempt(ladder, { bot.position != before }) { bot.actionHandler.interactions.interactUntil(1, ladder, allowed = { allowed(team) }) { bot.position != it } }) return true
         }
         val enemy = objects.filter { it.id in CATAPULTS && catapultTeam(it.id) != team }
             .minByOrNull { bot.position.computeLongestDistance(it.position) }
@@ -274,7 +274,7 @@ internal class CastleWarsBotSupport(private val bot: Bot, private val playing: (
         val rope = objects.filter { it.id == 4444 && !ownHalf(it.position, team) && it.position.isWithinDistance(bot, 2) }.firstOrNull()
         if (rope != null) {
             val before = bot.position
-            if (attempt(rope, { bot.position != before }) { bot.actionHandler.interactions.interact(1, rope) { allowed(team) } }) return true
+            if (attempt(rope, { bot.position != before }) { bot.actionHandler.interactions.interactUntil(1, rope, allowed = { allowed(team) }) { bot.position != it } }) return true
         }
         return false
     }
@@ -285,7 +285,7 @@ internal class CastleWarsBotSupport(private val bot: Bot, private val playing: (
     private suspend fun underground(team: Team, objects: List<GameObject>): Boolean {
         val exit = objects.firstOrNull { it.id == 1757 && it.position == tunnel(team.enemy, true) }
         if (exit != null && exit.position.isWithinDistance(bot, 8)) {
-            if (attempt(exit, { bot.position.y < 6400 }) { bot.actionHandler.interactions.interact(1, exit) { allowed(team) } }) return true
+            if (attempt(exit, { bot.position.y < 6400 }) { bot.actionHandler.interactions.interactUntil(1, exit, allowed = { allowed(team) }) { bot.position != it } }) return true
         }
         for (obj in objects.filter { it.id in setOf(4437, 4438, 4448) && it.position.isWithinDistance(bot, 10) }) {
             val blast = CastleWarsSiege.tunnels.minByOrNull { it.computeLongestDistance(obj.position) } ?: continue

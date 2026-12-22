@@ -177,7 +177,7 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
             val portal = world.locator.findObjects(CastleWarsGame.LOBBY, 16) { it.id == 4408 }.firstOrNull()
                 ?: return@withTimeoutOrNull true
             entered = true
-            if (!handler.interactions.interact(1, portal)) return@withTimeoutOrNull true
+            if (!handler.interactions.interactUntil(1, portal) { CastleWars.game.match.team(bot) != null }) return@withTimeoutOrNull true
             delay(2.seconds)
             waitingUntil = System.currentTimeMillis() + 480_000
             CastleWars.game.match.team(bot) == null
@@ -209,7 +209,7 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
         if (CastleWarsGame.inSpawnRoom(bot.position)) {
             val trapdoor = objects.filter { it.id == if (team == Team.SARADOMIN) 4471 else 4472 }
                 .minByOrNull { it.position.computeLongestDistance(bot.position) }
-            if (trapdoor != null && click(trapdoor)) return false
+            if (trapdoor != null && click(trapdoor, movesBot = true)) return false
         }
 
         val carried = match.carried(bot)
@@ -245,7 +245,7 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
         val stair = nextStair(bot.position, actualDestination)
         val target = if (stair != null) objects.firstOrNull { it.id == stair.first && it.position == stair.second }
         else objects.firstOrNull { it.position == actualDestination && it.id in setOf(4377, 4378, 4900, 4901, 4902, 4903) }
-        if (target != null && click(target)) {
+        if (target != null && click(target, movesBot = stair != null)) {
             failures = 0
         } else {
             // A closed castle gate can block the direct route. Work on the nearest door.
@@ -334,12 +334,17 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
         }
     }
 
-    private suspend fun click(obj: GameObject, option: Int = 1): Boolean {
+    /**
+     * Clicks [obj]. With [movesBot], such as for stairs, the click worked once the bot is somewhere else.
+     */
+    private suspend fun click(obj: GameObject, option: Int = 1, movesBot: Boolean = false): Boolean {
+        val allowed = {
+            CastleWars.game.match.isPlaying(bot) && !bot.status.isImmobilized() &&
+                isActionSafe() && System.currentTimeMillis() < deadline
+        }
         val interacted = withTimeoutOrNull(12_000) {
-            handler.interactions.interact(option, obj) {
-                CastleWars.game.match.isPlaying(bot) && !bot.status.isImmobilized() &&
-                    isActionSafe() && System.currentTimeMillis() < deadline
-            }
+            if (movesBot) handler.interactions.interactUntil(option, obj, allowed = allowed) { bot.position != it }
+            else handler.interactions.interact(option, obj, allowed)
         } == true
         if (interacted) delay(1.seconds)
         return interacted

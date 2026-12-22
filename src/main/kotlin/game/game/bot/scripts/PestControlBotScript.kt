@@ -299,10 +299,10 @@ class PestControlBotScript(bot: Bot, private var boarded: Boolean = false,
                 !handler.webWalkTo(PestControl.OUTPOST, radius = 3, bank = BankAccess.NONE)) return@withTimeoutOrNull
             val squire = world.locator.findNpcs(PestControl.OUTPOST, 12) { it.id == 3800 }.firstOrNull()
                 ?: return@withTimeoutOrNull
-            handler.interactions.interact(1, squire) {
+            handler.interactions.interactUntil(1, squire, allowed = {
                 PestControl.atOutpost(bot.position) && isActionSafe(ActionSafety.NON_COMBAT) &&
                     bot.controllers.primary.javaClass == PlayerController::class.java
-            }
+            }) { !PestControl.atOutpost(bot.position) }
             waitFor(5.seconds) { bot.position.isWithinDistance(PestControl.SARIM, 8) }
         }
     }

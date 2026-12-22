@@ -135,7 +135,7 @@ class FishingTrawlerBotScript(bot: Bot, private var boarded: Boolean = false,
             val plank = world.locator.findObjects(bot.position, 20) { it.id == 2178 }.firstOrNull()
                 ?: return@withTimeoutOrNull true
             boarded = true
-            if (!handler.interactions.interact(1, plank)) return@withTimeoutOrNull true
+            if (!handler.interactions.interactUntil(1, plank) { FishingTrawler.waitingToSail(bot) }) return@withTimeoutOrNull true
             !waitFor(90.seconds) { FishingTrawler.atSea(bot.position) && !bot.isLocked }
         } ?: true
     }

@@ -327,7 +327,13 @@ class BotActionHandler(val bot: Bot) {
      * Routes to one of the caller's verified stands, using carried resources without bank detours or recovery teleports.
      */
     suspend fun webWalkToAny(destinations: Collection<Position>): Boolean =
-        WebWalker.webWalkToAny(bot, destinations).success
+        webWalkToAnyResult(destinations).success
+
+    /**
+     * Routes like [webWalkToAny], but returns how it went and not only whether it worked.
+     */
+    internal suspend fun webWalkToAnyResult(destinations: Collection<Position>): WebWalkResult =
+        WebWalker.webWalkToAny(bot, destinations)
 
     /**
      * Walks this bot to the nearest bank with the web-walker, in one call from a script:

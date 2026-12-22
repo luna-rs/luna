@@ -428,8 +428,8 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
         if (agility.level < course.minimumLevel) return false
         landing = next.destination(obj, bot.position) ?: return failedAttempt()
         val dispatchedAt = world.currentTick
-        val dispatched = if (next.policy == null) handler.interactions.interact(1, obj)
-            else handler.interactions.interact(1, obj, next.policy) { isActionSafe() }
+        val dispatched = handler.interactions.interactUntil(1, obj, next.policy,
+            allowed = { next.policy == null || isActionSafe() }) { !isSettled() || hasLanded() }
         if (!dispatched) {
             // Navigation may have failed after the packet was sent. Preserve an active traversal.
             if (isSettled() && !hasLanded()) return failedAttempt()

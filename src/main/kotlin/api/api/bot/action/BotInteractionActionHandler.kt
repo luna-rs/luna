@@ -7,6 +7,7 @@ import game.obj.entrances.PortPhasmatysBarrier
 import game.obj.doors.ArdougneWallDoors
 import io.luna.game.model.mob.bot.Bot
 import api.predef.*
+import api.bot.webwalk.walk.WebWalkFailure
 import io.luna.game.model.Entity
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
@@ -102,7 +103,24 @@ class BotInteractionActionHandler(private val bot: Bot, private val handler: Bot
      */
     suspend fun approach(target: Entity, policy: InteractionPolicy = InteractionPolicy.STANDARD_SIZE,
                          timeout: Duration = 90.seconds, allowOutOfView: Boolean = false,
-                         canContinue: () -> Boolean = { true }): Boolean = withTimeoutOrNull(timeout) {
+                         canContinue: () -> Boolean = { true }): Boolean =
+        approach(target, policy, timeout, allowOutOfView, canContinue) { handler.webWalkToAny(it) }
+
+    /**
+     * Approaches like [approach], and calls [onNoRoute] when the web has no trip to any tile next to [target] for what
+     * the bot carries. Other failures, such as an interrupted walk or a target that is gone, do not call it.
+     */
+    internal suspend fun approachReportingRoute(target: Entity, timeout: Duration, onNoRoute: () -> Unit,
+                                                canContinue: () -> Boolean): Boolean =
+        approach(target, InteractionPolicy.STANDARD_SIZE, timeout, allowOutOfView = true, canContinue) { stands ->
+            val result = handler.webWalkToAnyResult(stands)
+            if (result.failure == WebWalkFailure.NO_ROUTE) onNoRoute()
+            result.success
+        }
+
+    private suspend fun approach(target: Entity, policy: InteractionPolicy, timeout: Duration, allowOutOfView: Boolean,
+                                 canContinue: () -> Boolean,
+                                 walkToAny: suspend (List<Position>) -> Boolean): Boolean = withTimeoutOrNull(timeout) {
         fun eligible(): Boolean = bot.state == EntityState.ACTIVE && bot.isAlive && !bot.isLocked &&
                 (!bot.walking.isLocked || bot.walking.isEmpty && world.collisionManager.reached(bot, target, policy)) &&
                 target.state == EntityState.ACTIVE && canContinue() &&
@@ -116,7 +134,7 @@ class BotInteractionActionHandler(private val bot: Bot, private val handler: Bot
             val stands = interactionStands(target, policy)
             if (stands.isEmpty()) return@withTimeoutOrNull false
             val walked = coroutineScope {
-                val walk = async(start = CoroutineStart.UNDISPATCHED) { handler.webWalkToAny(stands) }
+                val walk = async(start = CoroutineStart.UNDISPATCHED) { walkToAny(stands) }
                 try {
                     while (!walk.isCompleted) {
                         // The walk's own teleport and climb legs lock the bot until it lands; judge it once it's free.
@@ -214,9 +232,22 @@ class BotInteractionActionHandler(private val bot: Bot, private val handler: Bot
     suspend fun interact(option: Int, target: Entity?, policy: InteractionPolicy, allowed: () -> Boolean): Boolean =
         interact(option, target, local = false, allowed = allowed, reachPolicy = policy)
 
+    /**
+     * Interacts with a target that takes the bot away, such as a portal, a boat or an agility obstacle. The bot no longer
+     * reaches such a target once the click worked, so [done] decides that instead.
+     *
+     * @param policy The reach policy of the content handler, or `null` for the one [interactionPolicy] gives.
+     * @param allowed Rechecked throughout the approach and before the click, but not after it.
+     * @param done Whether the click did what it is for, given where the bot stood when it clicked. Checked every tick for
+     * up to 10 seconds after the click.
+     */
+    suspend fun interactUntil(option: Int, target: Entity?, policy: InteractionPolicy? = null,
+                              allowed: () -> Boolean = { true }, done: (Position) -> Boolean): Boolean =
+        interact(option, target, local = false, allowed = allowed, reachPolicy = policy, done = done)
+
     private suspend fun interact(option: Int, target: Entity?, local: Boolean,
                                  allowed: () -> Boolean = { true }, reachPolicy: InteractionPolicy? = null,
-                                 beforeSubmit: (() -> Boolean)? = null): Boolean {
+                                 beforeSubmit: (() -> Boolean)? = null, done: ((Position) -> Boolean)? = null): Boolean {
         if (target == null || !allowed()) {
             return false
         }
@@ -242,17 +273,20 @@ class BotInteractionActionHandler(private val bot: Bot, private val handler: Bot
         if (!allowed() || beforeSubmit?.invoke() == false) return false
         val previousAttack = bot.combat.lastAttackSent
         val npcAttack = combatClick(option, target)
+        val clickedFrom = bot.position
         var targetGone = false
         val cond = SuspendableCondition {
-            val done = if (npcAttack) {
+            val finished = if (done != null) {
+                done(clickedFrom)
+            } else if (npcAttack) {
                 val attack = bot.combat.lastAttackSent
                 attack != null && attack !== previousAttack && attack.victim === target
             } else {
                 bot.walking.isEmpty && world.collisionManager.reached(bot, target, policy)
             }
             // A dead NPC is parked off-map until it respawns, so the wait would always time out.
-            if (!done && target is Npc && !target.isAlive) targetGone = true
-            done || targetGone
+            if (!finished && target is Npc && !target.isAlive) targetGone = true
+            finished || targetGone
         }
         when (target) {
             is Player -> bot.output.sendPlayerInteraction(option, target)
