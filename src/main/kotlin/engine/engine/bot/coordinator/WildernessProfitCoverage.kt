@@ -42,7 +42,7 @@ internal object WildernessProfitCoverage {
     private enum class Route(val zone: SubZone, val fullTarget: Int, val level: Int) {
         EDGEVILLE_HERBS(SubZone.EDGEVILLE_DUNGEON_CHAOS_DRUIDS, 10, 25),
         LOWER_TEMPLE(SubZone.LVL_12_WILDERNESS_CHAOS_TEMPLE, 12, 35),
-        DEEP_TEMPLE(SubZone.LVL_40_WILDERNESS_CHAOS_TEMPLE, 10, 55),
+        DEEP_TEMPLE(SubZone.LVL_40_WILDERNESS_CHAOS_TEMPLE, 4, 55),
         WINE(SubZone.LVL_12_WILDERNESS_CHAOS_TEMPLE, 6, TelekineticGrabAction.LEVEL),
         ROGUE_CAMP(SubZone.WILDERNESS_ROGUE_CAMP, 4, ROGUE.level),
         GREEN_DRAGONS(SubZone.GREEN_DRAGONS, 12, 75),
