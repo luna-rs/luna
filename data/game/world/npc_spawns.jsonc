@@ -96526,29 +96526,29 @@
       "frequency": "NORMAL"
     }
   },
-  // Nkuku (id 3032)
+  // Guard (id 3232)
   {
-    "id": 3032,
+    "id": 3232,
     "position": {
       "x": 3028,
       "y": 3329,
       "z": 1
     },
     "wander": {
-      "radius": 5,
+      "radius": 2,
       "frequency": "NORMAL"
     }
   },
-  // Garai (id 3033)
+  // Guard (id 3233)
   {
-    "id": 3033,
+    "id": 3233,
     "position": {
       "x": 3031,
       "y": 3389,
       "z": 1
     },
     "wander": {
-      "radius": 5,
+      "radius": 2,
       "frequency": "NORMAL"
     }
   },
@@ -96565,92 +96565,92 @@
       "frequency": "NORMAL"
     }
   },
-  // Garai (id 3033)
+  // Guard (id 3233)
   {
-    "id": 3033,
+    "id": 3233,
     "position": {
       "x": 3038,
       "y": 3329,
       "z": 1
     },
     "wander": {
-      "radius": 5,
+      "radius": 2,
       "frequency": "NORMAL"
     }
   },
-  // Nkuku (id 3032)
+  // Guard (id 3232)
   {
-    "id": 3032,
+    "id": 3232,
     "position": {
       "x": 3039,
       "y": 3388,
       "z": 1
     },
     "wander": {
-      "radius": 5,
+      "radius": 2,
       "frequency": "NORMAL"
     }
   },
-  // Garai (id 3033)
+  // Guard (id 3233)
   {
-    "id": 3033,
+    "id": 3233,
     "position": {
       "x": 3049,
       "y": 3389,
       "z": 1
     },
     "wander": {
-      "radius": 5,
+      "radius": 2,
       "frequency": "NORMAL"
     }
   },
-  // Nkuku (id 3032) x2
+  // Guard (id 3232) x2
   {
-    "id": 3032,
+    "id": 3232,
     "position": {
       "x": 3051,
       "y": 3329,
       "z": 1
     },
     "wander": {
-      "radius": 5,
+      "radius": 2,
       "frequency": "NORMAL"
     }
   },
   {
-    "id": 3032,
+    "id": 3232,
     "position": {
       "x": 3056,
       "y": 3389,
       "z": 1
     },
     "wander": {
-      "radius": 5,
+      "radius": 2,
       "frequency": "NORMAL"
     }
   },
-  // Garai (id 3033) x2
+  // Guard (id 3233) x2
   {
-    "id": 3033,
+    "id": 3233,
     "position": {
       "x": 3059,
       "y": 3330,
       "z": 1
     },
     "wander": {
-      "radius": 5,
+      "radius": 2,
       "frequency": "NORMAL"
     }
   },
   {
-    "id": 3033,
+    "id": 3233,
     "position": {
       "x": 3064,
       "y": 3384,
       "z": 1
     },
     "wander": {
-      "radius": 5,
+      "radius": 2,
       "frequency": "NORMAL"
     }
   },
@@ -146686,7 +146686,7 @@
       "z": 0
     },
     "wander": {
-      "radius": 12,
+      "radius": 4,
       "frequency": "NORMAL"
     }
   },
@@ -146698,7 +146698,7 @@
       "z": 0
     },
     "wander": {
-      "radius": 12,
+      "radius": 4,
       "frequency": "NORMAL"
     }
   },
@@ -146710,7 +146710,7 @@
       "z": 0
     },
     "wander": {
-      "radius": 12,
+      "radius": 4,
       "frequency": "NORMAL"
     }
   },
@@ -146722,67 +146722,7 @@
       "z": 0
     },
     "wander": {
-      "radius": 12,
-      "frequency": "NORMAL"
-    }
-  },
-  {
-    "id": 190,
-    "position": {
-      "x": 2952,
-      "y": 3827,
-      "z": 0
-    },
-    "wander": {
-      "radius": 12,
-      "frequency": "NORMAL"
-    }
-  },
-  {
-    "id": 190,
-    "position": {
-      "x": 2957,
-      "y": 3826,
-      "z": 0
-    },
-    "wander": {
-      "radius": 12,
-      "frequency": "NORMAL"
-    }
-  },
-  {
-    "id": 190,
-    "position": {
-      "x": 2959,
-      "y": 3818,
-      "z": 0
-    },
-    "wander": {
-      "radius": 12,
-      "frequency": "NORMAL"
-    }
-  },
-  {
-    "id": 190,
-    "position": {
-      "x": 2957,
-      "y": 3815,
-      "z": 0
-    },
-    "wander": {
-      "radius": 12,
-      "frequency": "NORMAL"
-    }
-  },
-  {
-    "id": 190,
-    "position": {
-      "x": 2952,
-      "y": 3814,
-      "z": 0
-    },
-    "wander": {
-      "radius": 12,
+      "radius": 4,
       "frequency": "NORMAL"
     }
   },
@@ -146879,6 +146819,1934 @@
     },
     "wander": {
       "radius": 0,
+      "frequency": "NORMAL"
+    }
+  },
+  // Chicken (id 41) x4
+  {
+    "id": 41,
+    "position": {
+      "x": 3226,
+      "y": 3296,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 41,
+    "position": {
+      "x": 3229,
+      "y": 3296,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 41,
+    "position": {
+      "x": 3233,
+      "y": 3294,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 41,
+    "position": {
+      "x": 3234,
+      "y": 3297,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  // Cow (id 81) x15
+  {
+    "id": 81,
+    "position": {
+      "x": 3162,
+      "y": 3335,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3165,
+      "y": 3320,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3169,
+      "y": 3341,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3173,
+      "y": 3332,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3178,
+      "y": 3318,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3180,
+      "y": 3340,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3182,
+      "y": 3321,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3184,
+      "y": 3334,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3186,
+      "y": 3326,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3187,
+      "y": 3313,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3191,
+      "y": 3311,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3193,
+      "y": 3333,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3196,
+      "y": 3315,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3250,
+      "y": 3293,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 81,
+    "position": {
+      "x": 3254,
+      "y": 3267,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  // Cow (id 397) x13
+  {
+    "id": 397,
+    "position": {
+      "x": 3155,
+      "y": 3321,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3158,
+      "y": 3336,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3160,
+      "y": 3329,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3169,
+      "y": 3335,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3174,
+      "y": 3341,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3177,
+      "y": 3333,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3187,
+      "y": 3336,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3189,
+      "y": 3317,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3189,
+      "y": 3332,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3244,
+      "y": 3283,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3246,
+      "y": 3293,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3257,
+      "y": 3286,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 397,
+    "position": {
+      "x": 3262,
+      "y": 3277,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  // Cow (id 1767) x9
+  {
+    "id": 1767,
+    "position": {
+      "x": 3155,
+      "y": 3331,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1767,
+    "position": {
+      "x": 3163,
+      "y": 3339,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1767,
+    "position": {
+      "x": 3165,
+      "y": 3326,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1767,
+    "position": {
+      "x": 3170,
+      "y": 3329,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1767,
+    "position": {
+      "x": 3183,
+      "y": 3340,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1767,
+    "position": {
+      "x": 3187,
+      "y": 3322,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1767,
+    "position": {
+      "x": 3196,
+      "y": 3311,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1767,
+    "position": {
+      "x": 3252,
+      "y": 3282,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1767,
+    "position": {
+      "x": 3259,
+      "y": 3295,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  // Cow calf (id 1766) x3
+  {
+    "id": 1766,
+    "position": {
+      "x": 3160,
+      "y": 3342,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1766,
+    "position": {
+      "x": 3177,
+      "y": 3339,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1766,
+    "position": {
+      "x": 3187,
+      "y": 3331,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  // Cow calf (id 1768) x10
+  {
+    "id": 1768,
+    "position": {
+      "x": 3155,
+      "y": 3336,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1768,
+    "position": {
+      "x": 3156,
+      "y": 3326,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1768,
+    "position": {
+      "x": 3158,
+      "y": 3329,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1768,
+    "position": {
+      "x": 3173,
+      "y": 3336,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1768,
+    "position": {
+      "x": 3181,
+      "y": 3315,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1768,
+    "position": {
+      "x": 3190,
+      "y": 3335,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1768,
+    "position": {
+      "x": 3247,
+      "y": 3279,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1768,
+    "position": {
+      "x": 3254,
+      "y": 3291,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1768,
+    "position": {
+      "x": 3257,
+      "y": 3280,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1768,
+    "position": {
+      "x": 3261,
+      "y": 3273,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  // Farmer (id 7) x2
+  {
+    "id": 7,
+    "position": {
+      "x": 3181,
+      "y": 3293,
+      "z": 0
+    },
+    "wander": {
+      "radius": 20,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 7,
+    "position": {
+      "x": 3192,
+      "y": 3330,
+      "z": 0
+    },
+    "wander": {
+      "radius": 20,
+      "frequency": "NORMAL"
+    }
+  },
+  // Farmer (id 1757) x2
+  {
+    "id": 1757,
+    "position": {
+      "x": 3162,
+      "y": 3338,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1757,
+    "position": {
+      "x": 3199,
+      "y": 3289,
+      "z": 0
+    },
+    "wander": {
+      "radius": 5,
+      "frequency": "NORMAL"
+    }
+  },
+  // Giant rat (id 86) x9
+  {
+    "id": 86,
+    "position": {
+      "x": 3154,
+      "y": 3186,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 86,
+    "position": {
+      "x": 3157,
+      "y": 3198,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 86,
+    "position": {
+      "x": 3161,
+      "y": 3188,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 86,
+    "position": {
+      "x": 3163,
+      "y": 3173,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 86,
+    "position": {
+      "x": 3168,
+      "y": 3165,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 86,
+    "position": {
+      "x": 3176,
+      "y": 3161,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 86,
+    "position": {
+      "x": 3189,
+      "y": 3159,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 86,
+    "position": {
+      "x": 3197,
+      "y": 3162,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 86,
+    "position": {
+      "x": 3207,
+      "y": 3187,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  // Giant rat (id 87) x7
+  {
+    "id": 87,
+    "position": {
+      "x": 3201,
+      "y": 3189,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 87,
+    "position": {
+      "x": 3202,
+      "y": 3161,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 87,
+    "position": {
+      "x": 3204,
+      "y": 3196,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 87,
+    "position": {
+      "x": 3210,
+      "y": 3152,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 87,
+    "position": {
+      "x": 3223,
+      "y": 3161,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 87,
+    "position": {
+      "x": 3229,
+      "y": 3188,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 87,
+    "position": {
+      "x": 3233,
+      "y": 3161,
+      "z": 0
+    },
+    "wander": {
+      "radius": 6,
+      "frequency": "NORMAL"
+    }
+  },
+  // Giant spider (id 59) x4
+  {
+    "id": 59,
+    "position": {
+      "x": 3239,
+      "y": 3256,
+      "z": 0
+    },
+    "wander": {
+      "radius": 10,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 59,
+    "position": {
+      "x": 3241,
+      "y": 3241,
+      "z": 0
+    },
+    "wander": {
+      "radius": 10,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 59,
+    "position": {
+      "x": 3241,
+      "y": 3249,
+      "z": 0
+    },
+    "wander": {
+      "radius": 10,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 59,
+    "position": {
+      "x": 3247,
+      "y": 3236,
+      "z": 0
+    },
+    "wander": {
+      "radius": 10,
+      "frequency": "NORMAL"
+    }
+  },
+  // Goblin (id 1769) x20
+  {
+    "id": 1769,
+    "position": {
+      "x": 3142,
+      "y": 3294,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3144,
+      "y": 3300,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3145,
+      "y": 3303,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3147,
+      "y": 3302,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3148,
+      "y": 3296,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3150,
+      "y": 3302,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3160,
+      "y": 3289,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3172,
+      "y": 3311,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3190,
+      "y": 3283,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3190,
+      "y": 3296,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3241,
+      "y": 3244,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3244,
+      "y": 3251,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3246,
+      "y": 3236,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3246,
+      "y": 3241,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3249,
+      "y": 3256,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3250,
+      "y": 3228,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3255,
+      "y": 3247,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3259,
+      "y": 3223,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3263,
+      "y": 3220,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1769,
+    "position": {
+      "x": 3263,
+      "y": 3243,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  // Goblin (id 1770) x4
+  {
+    "id": 1770,
+    "position": {
+      "x": 3145,
+      "y": 3305,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1770,
+    "position": {
+      "x": 3147,
+      "y": 3308,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1770,
+    "position": {
+      "x": 3165,
+      "y": 3288,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1770,
+    "position": {
+      "x": 3183,
+      "y": 3284,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  // Goblin (id 1771) x13
+  {
+    "id": 1771,
+    "position": {
+      "x": 3146,
+      "y": 3298,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3154,
+      "y": 3309,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3156,
+      "y": 3293,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3165,
+      "y": 3292,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3175,
+      "y": 3286,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3185,
+      "y": 3285,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3188,
+      "y": 3290,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3189,
+      "y": 3300,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3197,
+      "y": 3280,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3247,
+      "y": 3240,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3248,
+      "y": 3230,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3251,
+      "y": 3252,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1771,
+    "position": {
+      "x": 3256,
+      "y": 3226,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  // Goblin (id 1772) x4
+  {
+    "id": 1772,
+    "position": {
+      "x": 3246,
+      "y": 3235,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1772,
+    "position": {
+      "x": 3249,
+      "y": 3252,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1772,
+    "position": {
+      "x": 3250,
+      "y": 3256,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1772,
+    "position": {
+      "x": 3260,
+      "y": 3229,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  // Goblin (id 1773) x18
+  {
+    "id": 1773,
+    "position": {
+      "x": 3137,
+      "y": 3287,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3137,
+      "y": 3297,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3141,
+      "y": 3304,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3142,
+      "y": 3302,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3145,
+      "y": 3310,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3146,
+      "y": 3302,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3161,
+      "y": 3307,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3169,
+      "y": 3283,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3170,
+      "y": 3286,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3180,
+      "y": 3286,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3185,
+      "y": 3282,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3241,
+      "y": 3251,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3242,
+      "y": 3242,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3248,
+      "y": 3241,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3253,
+      "y": 3250,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3255,
+      "y": 3245,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3259,
+      "y": 3230,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1773,
+    "position": {
+      "x": 3263,
+      "y": 3228,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  // Goblin (id 1774) x7
+  {
+    "id": 1774,
+    "position": {
+      "x": 3163,
+      "y": 3286,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1774,
+    "position": {
+      "x": 3165,
+      "y": 3299,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1774,
+    "position": {
+      "x": 3167,
+      "y": 3289,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1774,
+    "position": {
+      "x": 3250,
+      "y": 3227,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1774,
+    "position": {
+      "x": 3251,
+      "y": 3243,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1774,
+    "position": {
+      "x": 3252,
+      "y": 3246,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1774,
+    "position": {
+      "x": 3253,
+      "y": 3241,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  // Goblin (id 1775) x7
+  {
+    "id": 1775,
+    "position": {
+      "x": 3146,
+      "y": 3296,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1775,
+    "position": {
+      "x": 3148,
+      "y": 3300,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1775,
+    "position": {
+      "x": 3151,
+      "y": 3305,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1775,
+    "position": {
+      "x": 3162,
+      "y": 3287,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1775,
+    "position": {
+      "x": 3167,
+      "y": 3295,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1775,
+    "position": {
+      "x": 3185,
+      "y": 3307,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1775,
+    "position": {
+      "x": 3189,
+      "y": 3281,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  // Goblin (id 1776) x5
+  {
+    "id": 1776,
+    "position": {
+      "x": 3144,
+      "y": 3299,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1776,
+    "position": {
+      "x": 3144,
+      "y": 3308,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1776,
+    "position": {
+      "x": 3145,
+      "y": 3294,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1776,
+    "position": {
+      "x": 3149,
+      "y": 3310,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 1776,
+    "position": {
+      "x": 3167,
+      "y": 3287,
+      "z": 0
+    },
+    "wander": {
+      "radius": 15,
+      "frequency": "NORMAL"
+    }
+  },
+  // Guard (id 9) x3
+  {
+    "id": 9,
+    "position": {
+      "x": 3006,
+      "y": 3321,
+      "z": 0
+    },
+    "wander": {
+      "radius": 2,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 9,
+    "position": {
+      "x": 3006,
+      "y": 3323,
+      "z": 0
+    },
+    "wander": {
+      "radius": 2,
+      "frequency": "NORMAL"
+    }
+  },
+  {
+    "id": 9,
+    "position": {
+      "x": 3007,
+      "y": 3323,
+      "z": 0
+    },
+    "wander": {
+      "radius": 2,
       "frequency": "NORMAL"
     }
   }
