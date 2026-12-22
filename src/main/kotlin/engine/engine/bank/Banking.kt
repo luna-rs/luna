@@ -4,6 +4,7 @@ import io.luna.game.model.def.GameObjectDefinition
 import io.luna.game.model.def.NpcDefinition
 import io.luna.game.model.mob.interact.InteractionPolicy
 import io.luna.game.model.mob.interact.InteractionType
+import io.luna.util.parser.impl.ImportedNpcs
 
 /**
  * Holds utility functions related to banking.
@@ -174,6 +175,7 @@ object Banking {
             .filter { npcDefinition -> npcDefinition?.name?.contains("Banker", ignoreCase = true) ?: false }
             .forEach { npcDefinition -> loadBankingNpcs.add(npcDefinition.id()) }
         loadBankingNpcs += 2271 // Emerald benedict.
+        loadBankingNpcs += ImportedNpcs.npc(7994) // Yusuf of Corsair Cove.
         loadBankingNpcs += scriptedBankers
     }
 }

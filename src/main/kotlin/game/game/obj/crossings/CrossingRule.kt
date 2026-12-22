@@ -25,8 +25,6 @@ fun interface CrossingRule {
 
     companion object {
 
-        private const val COINS = 995
-
         /**
          * The coins that a Shantay pass costs.
          */
@@ -38,9 +36,7 @@ fun interface CrossingRule {
         val FREE = CrossingRule { _, _ -> true }
 
         /**
-         * Going into the desert takes a Shantay pass, and coming back is free. The gate sells a pass to players without
-         * one, so that nobody who came in for free is shut in.
-         * TODO Once the Shantay guards of Unkah are added, let them sell the passes.
+         * Going into the desert takes a Shantay pass, which the guard at the gate sells, and coming back is free.
          */
         val SHANTAY_PASS = CrossingRule { plr, entering ->
             when {
@@ -49,13 +45,8 @@ fun interface CrossingRule {
                     plr.sendMessage("You hand over a Shantay pass.")
                     true
                 }
-                plr.inventory.computeAmountForId(COINS) >= PASS_PRICE &&
-                    plr.inventory.remove(Item(COINS, PASS_PRICE)) -> {
-                    plr.sendMessage("You buy a Shantay pass for $PASS_PRICE coins and hand it over.")
-                    true
-                }
                 else -> {
-                    plr.sendMessage("You need a Shantay pass or $PASS_PRICE coins to buy one to get through this gate.")
+                    plr.sendMessage("You need a Shantay pass to get through this gate. The guard sells them.")
                     false
                 }
             }
