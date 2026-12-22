@@ -7,6 +7,7 @@ import game.item.teleport.TeleportCrystal
 import game.skill.agility.IsafdarForest
 import game.skill.agility.IsafdarLogs
 import io.luna.game.model.mob.Player
+import io.luna.util.parser.impl.ImportedNpcs
 
 /**
  * Native Slayer assignments and their exact NPC memberships, shared by kill credit and assignment-bound bot combat.
@@ -122,7 +123,8 @@ enum class SlayerTaskType(val level: Int = 1,
                    "they're quick and agile so you'll want to be careful\n" +
                    "when getting close to them."),
     WOLF(plural = "wolves",
-         npcs = setOf(95, 141, 142, 143, 839, 1198, 1330, 1558, 1559, 1951, 1952, 1953, 1954, 1955, 1956, 97),
+         npcs = setOf(95, 141, 142, 143, 839, 1198, 1330, 1558, 1559, 1951, 1952, 1953, 1954, 1955, 1956, 97,
+                      ImportedNpcs.npc(9181)), // Level 72 dire wolf
          difficulty = { combatLevel >= 20 },
          tip = "Wolves are pack animals, so you'll always find them\n" +
                "in groups. Watch out for their bite, it can be\n" +
@@ -234,7 +236,7 @@ enum class SlayerTaskType(val level: Int = 1,
                tip = "Red Dragons are very powerful, stronger than\n" +
                      "most dragons, watch out for their fiery breath."),
     ELF(plural = "elves",
-        npcs = setOf(1183, 1184, 2359, 2360, 2361, 2362),
+        npcs = setOf(1183, 1184, 2359, 2360, 2361, 2362) + (9182..9189).map { ImportedNpcs.npc(it) }, // Prifddinas guards
         difficulty = { combatLevel >= 70 }),
     GREATER_DEMON(plural = "greater demons",
                   npcs = setOf(83),

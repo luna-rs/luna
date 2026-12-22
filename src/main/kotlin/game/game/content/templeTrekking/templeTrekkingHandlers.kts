@@ -166,9 +166,9 @@ for (hidden in 3606..3608) {
 }
 
 /*
- * Juvinates: only silver hurts them, and Guthix balance works on one the rod holds.
+ * Only silver hurts juvinates and the vampyres above them, and Guthix balance works on a juvinate that the rod holds.
  */
-combat(*Juvinates.IDS.toIntArray()) {
+combat(*Juvinates.SILVER_ONLY.toIntArray()) {
     defend {
         val silver = (source as? PlayerMeleeCombatAttack)?.launchedWeaponId?.let { Juvinates.isSilver(it) } == true
         if (!silver) {

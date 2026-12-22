@@ -5,12 +5,13 @@ import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.combat.CombatAction
+import io.luna.util.parser.impl.ImportedNpcs
 
 /**
- * Rock crabs sit disguised as rocks and wake when a player steps next to them. They wake for players of every combat
- * level, new bots included, until the player has spent [TOLERANCE_MINUTES] in the area. A player resets that by walking
- * far enough away and coming back. A crab that has been out of combat for a while walks back to its spawn and turns
- * back into rocks.
+ * Rock crabs sit disguised as rocks, and swamp crabs as logs. They wake when a player steps next to them. They wake for
+ * players of every combat level, new bots included, until the player has spent [TOLERANCE_MINUTES] in the area. A player
+ * resets that by walking far enough away and coming back. A crab that has been out of combat for a while walks back to
+ * its spawn and turns back into rocks or a log.
  *
  * Crabs are spawned in their disguised form and have no other aggression, so they only start a fight by waking up.
  *
@@ -19,9 +20,9 @@ import io.luna.game.model.mob.combat.CombatAction
 object RockCrabs {
 
     /**
-     * The disguised rock forms, mapped to the crabs they wake up as.
+     * The disguised forms, mapped to the crabs they wake up as. The last one is the swampy log of the Slepe swamp.
      */
-    val DISGUISES = mapOf(1266 to 1265, 1268 to 1267)
+    val DISGUISES = mapOf(1266 to 1265, 1268 to 1267, ImportedNpcs.npc(8299) to ImportedNpcs.npc(8297))
 
     /**
      * How long a player can stay around the crabs before they stop waking for them.

@@ -14,6 +14,7 @@ import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.block.Graphic
+import io.luna.util.parser.impl.ImportedNpcs
 import kotlin.random.Random
 
 /**
@@ -28,6 +29,14 @@ object Juvinates {
      * The juvinates on each route.
      */
     val IDS = setOf(3576, 3577, 3578)
+
+    /**
+     * Every vampyre that only silver hurts, by its number in the cache: the juvinates, and the Vyrewatch and sentinels of
+     * Meiyerditch, Darkmeyer and Slepe. In Old School RuneScape the latter two take an Ivandis flail or blisterwood,
+     * which this game does not have.
+     */
+    val SILVER_ONLY = IDS + (listOf(3694, 3695, 9727, 9728) + (3717..3719) + (3729..3732) + (3748..3755) + (8300..8307) +
+        (9735..9742) + (9756..9763)).map { ImportedNpcs.npc(it) }
 
     /**
      * The Rod of Ivandis, from ten charges to one, and the dust it leaves.

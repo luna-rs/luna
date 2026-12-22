@@ -9,6 +9,7 @@ import com.google.common.collect.ImmutableMap
 import game.content.treasureTrails.TrailTier
 import io.luna.game.model.def.NpcDefinition
 import io.luna.game.model.mob.Npc
+import io.luna.util.parser.impl.ImportedNpcs
 
 /**
  * The loot shared by male and female H.A.M. members.
@@ -259,6 +260,7 @@ enum class ThievingNpcType(val level: Int,
         stunTicks = 10,
         damage = 5,
         pockets = listOf("Goreu", "Ysgawyn", "Arvel", "Mawrth", "Kelyn").associateWith { "elf" },
+        ids = ((9054..9090) + (9106..9117)).associate { ImportedNpcs.npc(it) to "elf" }, // Prifddinas
         drops = DropTableHandler.createSimple {
             "Coins" x 280..350 chance (105 of 128)
             "Death rune" x 2 chance (8 of 128)
@@ -269,6 +271,23 @@ enum class ThievingNpcType(val level: Int,
             "Gold ore" x 1 chance (1 of 128)
         },
         chance = 6 to 100),
+
+    // The nobles of Darkmeyer, from the Old School RuneScape wiki (2026-12-22). Its three items that this game does not
+    // have, 7 of 132 together, are coins here.
+    VYRE(level = 82,
+         xp = 306.9,
+         stunTicks = 10,
+         damage = 5,
+         pockets = emptyMap(),
+         ids = (9685..9714).associate { ImportedNpcs.npc(it) to "vyre" },
+         drops = DropTableHandler.createSimple {
+             "Coins" x 250..315 chance (116 of 132)
+             "Death rune" x 2 chance (8 of 132)
+             "Uncut ruby" x 1 chance (5 of 132)
+             "Blood rune" x 4 chance (2 of 132)
+             "Diamond" x 1 chance (1 of 132)
+         },
+         chance = 8 to 128),
 
     // TODO Getting caught too often gets the player thrown in the H.A.M. jail or "beaten unconscious and bundled out
     //  of the HAM camp". No source says how often either happens.
