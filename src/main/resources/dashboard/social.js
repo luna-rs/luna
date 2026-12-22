@@ -1,7 +1,8 @@
 import {Choices} from './choices.js';
 import {LiveList, addressOf, create, label, setText} from './dom.js';
 import {number} from './format.js';
-import {GroupedLayout, around, feelingsByPersonality, groupsOf, isBad, mutual, relationsOf, strengthOf, viewOf} from './graph.js';
+import {GroupedLayout, Springs, around, feelingsByPersonality, groupsOf, isBad, mutual, relationsOf, strengthOf,
+  viewOf} from './graph.js';
 import {Grid} from './grid.js';
 import {InsightPage} from './insight.js';
 import {MapView} from './view.js';
@@ -12,6 +13,14 @@ const REFRESH_SECONDS = 120;
  * How long the layout may work before the browser draws again, in milliseconds.
  */
 const WORK_MILLIS = 12;
+
+/**
+ * How long a step of the springs is, in milliseconds, and how many of them a slow browser catches up with at most.
+ */
+const STEP_MILLIS = 1000 / 60;
+const MOST_STEPS = 4;
+
+const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 
 const GRUDGE = '#e2574c';
 const LIKING = '#338ced';
@@ -116,7 +125,17 @@ export class SocialPage extends InsightPage {
 
   #pointed;
 
+  /**
+   * The place of the one who is being dragged, or undefined.
+   */
+  #held;
+
   #frame;
+
+  /**
+   * The next frame of the springs, while they move.
+   */
+  #bounce;
 
   #kinds;
 
@@ -140,6 +159,7 @@ export class SocialPage extends InsightPage {
         this.#choose(this.#graph.relations[markers[0]?.place]?.person.name ?? '');
       }
     },
+    grabbed: ({place}) => this.#grab(place),
     moved: () => {},
   });
 
@@ -213,6 +233,9 @@ export class SocialPage extends InsightPage {
     cancelAnimationFrame(this.#frame);
     this.#frame = undefined;
     this.#view.leave();
+    cancelAnimationFrame(this.#bounce);
+    this.#bounce = undefined;
+    this.#graph?.springs?.settle();
   }
 
   #choose(name) {
@@ -305,7 +328,8 @@ export class SocialPage extends InsightPage {
     const links = [...new Map(shown.map(({from, to}) =>
         [[from, to].sort((a, b) => a - b).join(), [places.get(from), places.get(to)]])).values()];
     const signature = JSON.stringify([there.map(place => people[place].name), links]);
-    const layout = signature === this.#made.signature ? this.#graph.layout
+    const same = signature === this.#made.signature;
+    const layout = same ? this.#graph.layout
         : new GroupedLayout(there.length, links, this.#made.asked === asked ? this.#positionsOf(there) : []);
     const known = there.toSorted((a, b) => knownBy(relations[b]) - knownBy(relations[a]));
     const named = new Set(there.length <= ALL_NAMED ? there : hubs.length > 0 ? hubs : known.slice(0, NAMED));
@@ -314,7 +338,9 @@ export class SocialPage extends InsightPage {
     this.#made = {answer: this.answer, asked, signature};
     // Places are only good for one answer.
     this.#pointed = undefined;
-    this.#graph = {people, view, focus, hubs, relations, there, places, ties: shown, layout, named, fresh};
+    this.#held = same && this.#held !== undefined ? there[this.#graph.places.get(this.#held)] : undefined;
+    this.#graph = {people, view, focus, hubs, relations, there, places, ties: shown, links, layout, named, fresh,
+      springs: same ? this.#graph.springs : undefined};
   }
 
   /**
@@ -350,6 +376,7 @@ export class SocialPage extends InsightPage {
   }
 
   #draw() {
+    this.#graph.springs ??= new Springs(this.#graph.layout, this.#graph.links);
     if (this.#graph.fresh || this.#view.place === undefined) {
       this.#graph.fresh = false;
       this.#view.go(this.#scene());
@@ -359,17 +386,79 @@ export class SocialPage extends InsightPage {
   }
 
   /**
-   * The graph for the {@link MapView}. While somebody is pointed at, everybody they have no tie with fades.
+   * Lets somebody be dragged, with everybody else moving around them.
+   *
+   * @param place The place of the one who is grabbed.
+   * @returns {{pull: function(number, number): void, drop: function(): void}|undefined} What the {@link MapView} tells
+   *     about them. It does nothing once there is another picture.
+   */
+  #grab(place) {
+    const {springs, places} = this.#graph;
+    const index = places.get(place);
+    // Until a new picture is there, the old one can hold people who are gone.
+    if (springs === undefined || index === undefined) {
+      return undefined;
+    }
+    const pull = (x, y) => {
+      if (this.#graph.springs === springs) {
+        springs.hold(index, x, y);
+        this.#animate();
+      }
+    };
+    this.#held = place;
+    pull(springs.x[index], springs.y[index]);
+    return {
+      pull,
+      drop: () => {
+        if (this.#graph.springs !== springs) {
+          return;
+        }
+        this.#held = undefined;
+        springs.drop();
+        if (CALM.matches) {
+          springs.settle();
+        }
+        this.#view.update(this.#scene());
+      },
+    };
+  }
+
+  /**
+   * Moves everybody by the springs until they rest, as fast on every screen.
+   */
+  #animate() {
+    if (this.#bounce !== undefined) {
+      return;
+    }
+    let last = performance.now();
+    const frame = now => {
+      const {springs} = this.#graph;
+      if (springs === undefined || springs.resting) {
+        this.#bounce = undefined;
+        return;
+      }
+      last = Math.max(last, now - MOST_STEPS * STEP_MILLIS);
+      for (; now - last >= STEP_MILLIS; last += STEP_MILLIS) {
+        springs.step();
+      }
+      this.#view.update(this.#scene());
+      this.#bounce = requestAnimationFrame(frame);
+    };
+    this.#bounce = requestAnimationFrame(frame);
+  }
+
+  /**
+   * The graph for the {@link MapView}. While somebody is pointed at or dragged, everybody they have no tie with fades.
    */
   #scene() {
-    const {relations, there, places, ties, layout, named, focus} = this.#graph;
-    const chosen = this.#pointed;
+    const {relations, there, places, ties, layout, springs, named, focus} = this.#graph;
+    const chosen = this.#held ?? this.#pointed;
     const near = chosen === undefined ? undefined
         : new Set([chosen, ...[...relations[chosen].feels, ...relations[chosen].felt].map(({other}) => other)]);
     // Names must not disappear under others, so whoever has one is drawn last.
     const isNamed = place => near === undefined ? named.has(place) || place === focus || this.#view.zoomed >= NAMING_ZOOM : near.has(place);
     const inOrder = [...there.filter(place => !isNamed(place)), ...there.filter(isNamed)];
-    const at = place => ({x: layout.x[places.get(place)], y: layout.y[places.get(place)]});
+    const at = place => ({x: springs.x[places.get(place)], y: springs.y[places.get(place)]});
     return {
       plain: true,
       bounds: roomy(layout.bounds),

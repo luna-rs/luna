@@ -124,6 +124,166 @@ export class Layout {
 }
 
 /**
+ * How strongly everybody is drawn to their own place, how strongly a tie passes a movement on, and how strongly people
+ * who come too close push each other aside.
+ */
+const HOME = 0.03;
+const TIE = 0.15;
+const SHOVE = 0.15;
+
+/**
+ * How much of their speed people keep in each step. The less they lose, the longer they bounce.
+ */
+const KEPT = 0.88;
+
+/**
+ * How close people come before they push each other aside, unless their own places are closer.
+ */
+const ROOM = LENGTH;
+
+/**
+ * The speed and the distance to their own place below which people stand still.
+ */
+const STILL = 0.05;
+
+/**
+ * Lets somebody be dragged through a finished layout. Those they have a tie with follow, others make room, and everybody
+ * bounces back to their own place afterwards. Somebody with many ties is heavy and hardly follows one of them.
+ */
+export class Springs {
+
+  #homeX;
+
+  #homeY;
+
+  #speedX;
+
+  #speedY;
+
+  #weights;
+
+  #links;
+
+  #held;
+
+  #resting = true;
+
+  x;
+
+  y;
+
+  /**
+   * @param layout Has the own places of everybody as `x` and `y`.
+   * @param links Who knows whom, as for {@link Layout}.
+   */
+  constructor({x, y}, links) {
+    this.#homeX = x;
+    this.#homeY = y;
+    this.x = x.slice();
+    this.y = y.slice();
+    this.#speedX = new Float64Array(x.length);
+    this.#speedY = new Float64Array(x.length);
+    const degrees = new Uint32Array(x.length);
+    links.forEach(link => link.forEach(place => degrees[place]++));
+    this.#weights = degrees.map(degree => Math.max(1, degree));
+    this.#links = links.map(([a, b]) => ({a, b, strength: TIE / Math.min(degrees[a], degrees[b])}));
+  }
+
+  /**
+   * Whether everybody stands still in their own place and nobody is held.
+   */
+  get resting() {
+    return this.#resting;
+  }
+
+  /**
+   * Holds somebody at a position until {@link drop}, whatever pulls at them.
+   */
+  hold(place, x, y) {
+    this.#held = place;
+    this.#resting = false;
+    this.x[place] = x;
+    this.y[place] = y;
+  }
+
+  drop() {
+    this.#held = undefined;
+  }
+
+  /**
+   * Puts everybody in their own place at once.
+   */
+  settle() {
+    this.#held = undefined;
+    this.#resting = true;
+    this.x.set(this.#homeX);
+    this.y.set(this.#homeY);
+    this.#speedX.fill(0);
+    this.#speedY.fill(0);
+  }
+
+  /**
+   * Moves everybody for a sixtieth of a second.
+   */
+  step() {
+    if (this.#resting) {
+      return;
+    }
+    const {x, y} = this;
+    const homeX = this.#homeX;
+    const homeY = this.#homeY;
+    const speedX = this.#speedX;
+    const speedY = this.#speedY;
+    for (const {a, b, strength} of this.#links) {
+      this.#push(a, b, strength * (x[b] - homeX[b] - x[a] + homeX[a]), strength * (y[b] - homeY[b] - y[a] + homeY[a]));
+    }
+    for (let a = 0; a < x.length; a++) {
+      for (let b = a + 1; b < x.length; b++) {
+        const right = x[b] - x[a];
+        const up = y[b] - y[a];
+        if (right * right + up * up >= ROOM * ROOM) {
+          continue;
+        }
+        const distance = Math.hypot(right, up) || 1e-3;
+        const least = Math.min(ROOM, Math.hypot(homeX[b] - homeX[a], homeY[b] - homeY[a]));
+        if (distance < least) {
+          const force = SHOVE * (distance - least) / distance;
+          this.#push(a, b, right * force, up * force);
+        }
+      }
+    }
+    let still = this.#held === undefined;
+    for (let place = 0; place < x.length; place++) {
+      if (place === this.#held) {
+        speedX[place] = 0;
+        speedY[place] = 0;
+        continue;
+      }
+      speedX[place] = KEPT * (speedX[place] + HOME * (homeX[place] - x[place]));
+      speedY[place] = KEPT * (speedY[place] + HOME * (homeY[place] - y[place]));
+      x[place] += speedX[place];
+      y[place] += speedY[place];
+      still &&= Math.hypot(speedX[place], speedY[place]) < STILL
+          && Math.hypot(x[place] - homeX[place], y[place] - homeY[place]) < STILL;
+    }
+    if (still) {
+      this.settle();
+    }
+  }
+
+  /**
+   * Speeds one up by a force and another one against it, the lighter one more.
+   */
+  #push(a, b, right, up) {
+    const share = this.#weights[b] / (this.#weights[a] + this.#weights[b]);
+    this.#speedX[a] += right * share;
+    this.#speedY[a] += up * share;
+    this.#speedX[b] -= right * (1 - share);
+    this.#speedY[b] -= up * (1 - share);
+  }
+}
+
+/**
  * Sorts out who feels what about whom.
  *
  * @param people Everybody, each with a `name`.

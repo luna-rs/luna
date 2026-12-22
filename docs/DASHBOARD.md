@@ -188,6 +188,8 @@ All ties at once are too many to read, so each view answers one question, and a 
 * Click somebody, or search for them, to see them alone with the people they have a tie with and the ties between those. The
   list on the right then says what they feel and what others feel about them. Click another one to go on from there, or
   `Back to all`. `Show in the social graph` in the journal of a bot leads here as well.
+* Drag somebody to pull them out of the crowd. Those they have a tie with follow, others make room, and everybody bounces
+  back once you let go. Drag the space between people to move the graph.
 * Groups without a tie between them lie beside each other.
 * Drag, zoom and use the keyboard as on the [map](#the-map). Zoom in to see all names.
 * Without somebody chosen, the right side ranks who is best known, resented and liked, and the pairs who feel the same

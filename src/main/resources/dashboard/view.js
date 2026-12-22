@@ -52,7 +52,7 @@ export class MapView {
   #pointer;
 
   /**
-   * Where the map was grabbed, while it is.
+   * Where the map or a marker on it was grabbed, while it is.
    */
   #grabbed;
 
@@ -68,7 +68,9 @@ export class MapView {
   /**
    * @param canvas The canvas, whose size its styles set.
    * @param listener Has these methods: `hovered(markers, point)` with the markers under the pointer, which may be none,
-   *     `clicked(markers, point)`, and `moved()` when somebody moves the map.
+   *     `clicked(markers, point)`, and `moved()` when somebody moves the map. A map whose markers can be dragged also has
+   *     `grabbed(marker)`, which returns what to tell about it: `pull(x, y)` with each position it is dragged to, and
+   *     `drop()` when it is let go. If it returns undefined, the map is dragged instead.
    */
   constructor(canvas, listener) {
     this.#canvas = canvas;
@@ -326,12 +328,22 @@ export class MapView {
   }
 
   #press(event) {
-    if (event.button !== 0 || !this.#place) {
+    if (this.#grabbed || event.button !== 0 || !this.#place) {
       return;
     }
     const point = {x: event.offsetX, y: event.offsetY};
     this.#canvas.setPointerCapture(event.pointerId);
-    this.#grabbed = {id: event.pointerId, point, place: this.#place, dragged: false};
+    const [marker] = this.#markersAt(point);
+    const tile = this.#tileAt(point);
+    this.#grabbed = {
+      id: event.pointerId,
+      point,
+      place: this.#place,
+      dragged: false,
+      // The marker keeps its distance to the pointer, so that it does not jump.
+      offset: marker && {x: marker.x - tile.x, y: marker.y - tile.y},
+      hold: marker && this.#listener.grabbed?.(marker),
+    };
   }
 
   #move(event) {
@@ -351,6 +363,15 @@ export class MapView {
     }
     grabbed.dragged = true;
     this.#canvas.classList.add('dragged');
+    if (grabbed.hold) {
+      if (!this.#place) {
+        // The next frame decides where the map is.
+        return;
+      }
+      const tile = this.#tileAt(this.#pointer);
+      grabbed.hold.pull(tile.x + grabbed.offset.x, tile.y + grabbed.offset.y);
+      return;
+    }
     const {x, y, zoom} = grabbed.place;
     this.#goTo(x - right / zoom, y + down / zoom, zoom);
   }
@@ -367,7 +388,9 @@ export class MapView {
   }
 
   #letGo() {
+    const hold = this.#grabbed?.hold;
     this.#grabbed = undefined;
+    hold?.drop();
     this.#canvas.classList.remove('dragged');
     this.redraw();
   }
