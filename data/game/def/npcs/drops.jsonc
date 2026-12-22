@@ -46197,5 +46197,947 @@
         "table": 1
       }
     ]
+  },
+  // NPCs of the newer cache, by their Old School numbers. The tables are those of the Old School RuneScape wiki (2026-12-22)
+  // without the items that revision 377 does not have, and without its seed tables.
+  {
+    "old_school_ids": [
+      1845 // Stag
+    ],
+    "drops": [
+      {
+        "id": 526, // Bones
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 2
+      }
+    ]
+  },
+  {
+    "old_school_ids": [
+      9181 // Dire Wolf
+    ],
+    "drops": [
+      {
+        "id": 2859, // Wolf bones
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 2
+      }
+    ]
+  },
+  {
+    "old_school_ids": [
+      9182, // Guard
+      9183, // Guard
+      9184, // Guard
+      9185, // Guard
+      9186, // Guard
+      9187, // Guard
+      9188, // Guard
+      9189 // Guard
+    ],
+    "gem_chance": 0.0390625,
+    "drops": [
+      {
+        "id": 526, // Bones
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 2
+      },
+      {
+        "id": 1099, // Green d'hide chaps
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 1135, // Green d'hide body
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 1243, // Mithril spear
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 1197, // Mithril kiteshield
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 1161, // Adamant full helm
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 1213, // Rune dagger
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 555, // Water rune
+        "quantity": "70",
+        "noted": false,
+        "rarity": 0.0625,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "12",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 563, // Law rune
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 554, // Fire rune
+        "quantity": "37",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 199, // Grimy guam leaf
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.02932551319648094,
+        "table": 1
+      },
+      {
+        "id": 201, // Grimy marrentill
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.02197802197802198,
+        "table": 1
+      },
+      {
+        "id": 203, // Grimy tarromin
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.016474464579901153,
+        "table": 1
+      },
+      {
+        "id": 205, // Grimy harralander
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.01282051282051282,
+        "table": 1
+      },
+      {
+        "id": 207, // Grimy ranarr weed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.010070493454179255,
+        "table": 1
+      },
+      {
+        "id": 209, // Grimy irit leaf
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.007326007326007326,
+        "table": 1
+      },
+      {
+        "id": 211, // Grimy avantoe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.005494505494505495,
+        "table": 1
+      },
+      {
+        "id": 213, // Grimy kwuarm
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.004576659038901602,
+        "table": 1
+      },
+      {
+        "id": 215, // Grimy cadantine
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0036616623947272058,
+        "table": 1
+      },
+      {
+        "id": 2485, // Grimy lantadyme
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0027464982147761604,
+        "table": 1
+      },
+      {
+        "id": 217, // Grimy dwarf weed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0027464982147761604,
+        "table": 1
+      },
+      {
+        "id": 617, // Coins
+        "quantity": "20",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 617, // Coins
+        "quantity": "44",
+        "noted": false,
+        "rarity": 0.2265625,
+        "table": 1
+      },
+      {
+        "id": 617, // Coins
+        "quantity": "180",
+        "noted": false,
+        "rarity": 0.078125,
+        "table": 1
+      },
+      {
+        "id": 365, // Bass
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 385, // Shark
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 449, // Adamantite ore
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 6102, // Teleport crystal (1)
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      }
+    ]
+  },
+  {
+    "old_school_ids": [
+      3692, // Vampyre Juvenile
+      3693, // Vampyre Juvenile
+      9731, // Vampyre Juvenile
+      9732 // Vampyre Juvenile
+    ],
+    "drops": [
+      {
+        "id": 3325, // Vampire dust
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 2
+      }
+    ]
+  },
+  {
+    "old_school_ids": [
+      3694, // Vampyre Juvinate
+      3695, // Vampyre Juvinate
+      9727, // Vampyre Juvinate
+      9728 // Vampyre Juvinate
+    ],
+    "drops": [
+      {
+        "id": 3325, // Vampire dust
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 2
+      }
+    ]
+  },
+  {
+    "old_school_ids": [
+      3717, // Vyrewatch
+      3718, // Vyrewatch
+      3719, // Vyrewatch
+      3729, // Vyrewatch
+      3730, // Vyrewatch
+      3731, // Vyrewatch
+      3732, // Vyrewatch
+      3748, // Vyrewatch
+      3749, // Vyrewatch
+      3750, // Vyrewatch
+      3751, // Vyrewatch
+      3752, // Vyrewatch
+      3753, // Vyrewatch
+      3754, // Vyrewatch
+      3755, // Vyrewatch
+      8300, // Vyrewatch
+      8301, // Vyrewatch
+      8302, // Vyrewatch
+      8303, // Vyrewatch
+      8304, // Vyrewatch
+      8305, // Vyrewatch
+      8306, // Vyrewatch
+      8307, // Vyrewatch
+      9735, // Vyrewatch
+      9736, // Vyrewatch
+      9737, // Vyrewatch
+      9738, // Vyrewatch
+      9739, // Vyrewatch
+      9740, // Vyrewatch
+      9741, // Vyrewatch
+      9742 // Vyrewatch
+    ],
+    "gem_chance": 0.010416666666666666,
+    "rare_chance": 0.010416666666666666,
+    "drops": [
+      {
+        "id": 3325, // Vampire dust
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 2
+      },
+      {
+        "id": 1213, // Rune dagger
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0625,
+        "table": 1
+      },
+      {
+        "id": 1073, // Adamant platelegs
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.020833333333333332,
+        "table": 1
+      },
+      {
+        "id": 1123, // Adamant platebody
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0625,
+        "table": 1
+      },
+      {
+        "id": 1079, // Rune platelegs
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.020833333333333332,
+        "table": 1
+      },
+      {
+        "id": 1355, // Mithril axe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0625,
+        "table": 1
+      },
+      {
+        "id": 1163, // Rune full helm
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.010416666666666666,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "4-12",
+        "noted": false,
+        "rarity": 0.10416666666666667,
+        "table": 1
+      },
+      {
+        "id": 565, // Blood rune
+        "quantity": "4-12",
+        "noted": false,
+        "rarity": 0.10416666666666667,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "6-14",
+        "noted": false,
+        "rarity": 0.10416666666666667,
+        "table": 1
+      },
+      {
+        "id": 890, // Adamant arrow
+        "quantity": "8-16",
+        "noted": false,
+        "rarity": 0.041666666666666664,
+        "table": 1
+      },
+      {
+        "id": 830, // Rune javelin
+        "quantity": "5-15",
+        "noted": false,
+        "rarity": 0.020833333333333332,
+        "table": 1
+      },
+      {
+        "id": 199, // Grimy guam leaf
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.002606712284131639,
+        "table": 1
+      },
+      {
+        "id": 201, // Grimy marrentill
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0019536019536019536,
+        "table": 1
+      },
+      {
+        "id": 203, // Grimy tarromin
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001464396851546769,
+        "table": 1
+      },
+      {
+        "id": 205, // Grimy harralander
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0011396011396011395,
+        "table": 1
+      },
+      {
+        "id": 207, // Grimy ranarr weed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0008951549737048226,
+        "table": 1
+      },
+      {
+        "id": 209, // Grimy irit leaf
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0006512006512006511,
+        "table": 1
+      },
+      {
+        "id": 211, // Grimy avantoe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0004884004884004884,
+        "table": 1
+      },
+      {
+        "id": 213, // Grimy kwuarm
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0004068141367912535,
+        "table": 1
+      },
+      {
+        "id": 215, // Grimy cadantine
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0003254811017535294,
+        "table": 1
+      },
+      {
+        "id": 2485, // Grimy lantadyme
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0002441331746467698,
+        "table": 1
+      },
+      {
+        "id": 217, // Grimy dwarf weed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0002441331746467698,
+        "table": 1
+      },
+      {
+        "id": 449, // Adamantite ore
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.020833333333333332,
+        "table": 1
+      },
+      {
+        "id": 453, // Coal
+        "quantity": "6",
+        "noted": false,
+        "rarity": 0.041666666666666664,
+        "table": 1
+      },
+      {
+        "id": 2363, // Runite bar
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.020833333333333332,
+        "table": 1
+      },
+      {
+        "id": 2970, // Mort myre fungi
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.020833333333333332,
+        "table": 1
+      },
+      {
+        "id": 1515, // Yew logs
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.020833333333333332,
+        "table": 1
+      },
+      {
+        "id": 3239, // Bark
+        "quantity": "4-8",
+        "noted": false,
+        "rarity": 0.041666666666666664,
+        "table": 1
+      },
+      {
+        "id": 617, // Coins
+        "quantity": "100-1000",
+        "noted": false,
+        "rarity": 0.15625,
+        "table": 1
+      }
+    ]
+  },
+  {
+    "old_school_ids": [
+      9756, // Vyrewatch Sentinel
+      9757, // Vyrewatch Sentinel
+      9758, // Vyrewatch Sentinel
+      9759, // Vyrewatch Sentinel
+      9760, // Vyrewatch Sentinel
+      9761, // Vyrewatch Sentinel
+      9762, // Vyrewatch Sentinel
+      9763 // Vyrewatch Sentinel
+    ],
+    "rare_chance": 0.010752688172043012,
+    "drops": [
+      {
+        "id": 3325, // Vampire dust
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 2
+      },
+      {
+        "id": 1213, // Rune dagger
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.06451612903225806,
+        "table": 1
+      },
+      {
+        "id": 1073, // Adamant platelegs
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.06451612903225806,
+        "table": 1
+      },
+      {
+        "id": 1123, // Adamant platebody
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.043010752688172046,
+        "table": 1
+      },
+      {
+        "id": 1163, // Rune full helm
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.010752688172043012,
+        "table": 1
+      },
+      {
+        "id": 1201, // Rune kiteshield
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.010752688172043012,
+        "table": 1
+      },
+      {
+        "id": 560, // Death rune
+        "quantity": "6-10",
+        "noted": false,
+        "rarity": 0.10752688172043011,
+        "table": 1
+      },
+      {
+        "id": 565, // Blood rune
+        "quantity": "8-16",
+        "noted": false,
+        "rarity": 0.10752688172043011,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "6-11",
+        "noted": false,
+        "rarity": 0.10752688172043011,
+        "table": 1
+      },
+      {
+        "id": 892, // Rune arrow
+        "quantity": "4-10",
+        "noted": false,
+        "rarity": 0.043010752688172046,
+        "table": 1
+      },
+      {
+        "id": 830, // Rune javelin
+        "quantity": "5-15",
+        "noted": false,
+        "rarity": 0.021505376344086023,
+        "table": 1
+      },
+      {
+        "id": 199, // Grimy guam leaf
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.002690799777168144,
+        "table": 1
+      },
+      {
+        "id": 201, // Grimy marrentill
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0020166213714600816,
+        "table": 1
+      },
+      {
+        "id": 203, // Grimy tarromin
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0015116354596611812,
+        "table": 1
+      },
+      {
+        "id": 205, // Grimy harralander
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0011763624666850474,
+        "table": 1
+      },
+      {
+        "id": 207, // Grimy ranarr weed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0009240309405985266,
+        "table": 1
+      },
+      {
+        "id": 209, // Grimy irit leaf
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0006722071238200271,
+        "table": 1
+      },
+      {
+        "id": 211, // Grimy avantoe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0005041553428650204,
+        "table": 1
+      },
+      {
+        "id": 213, // Grimy kwuarm
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00041993717346193915,
+        "table": 1
+      },
+      {
+        "id": 215, // Grimy cadantine
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00033598049213267553,
+        "table": 1
+      },
+      {
+        "id": 2485, // Grimy lantadyme
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0002520084383450527,
+        "table": 1
+      },
+      {
+        "id": 217, // Grimy dwarf weed
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0002520084383450527,
+        "table": 1
+      },
+      {
+        "id": 3239, // Bark
+        "quantity": "4-8",
+        "noted": true,
+        "rarity": 0.043010752688172046,
+        "table": 1
+      },
+      {
+        "id": 453, // Coal
+        "quantity": "8",
+        "noted": true,
+        "rarity": 0.043010752688172046,
+        "table": 1
+      },
+      {
+        "id": 2363, // Runite bar
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.021505376344086023,
+        "table": 1
+      },
+      {
+        "id": 1515, // Yew logs
+        "quantity": "6",
+        "noted": true,
+        "rarity": 0.021505376344086023,
+        "table": 1
+      },
+      {
+        "id": 451, // Runite ore
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.021505376344086023,
+        "table": 1
+      },
+      {
+        "id": 617, // Coins
+        "quantity": "100-1000",
+        "noted": false,
+        "rarity": 0.22580645161290322,
+        "table": 1
+      }
+    ]
+  },
+  {
+    "old_school_ids": [
+      8297 // Swamp Crab
+    ],
+    "gem_chance": 0.0078125,
+    "drops": [
+      {
+        "id": 1265, // Bronze pickaxe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.09375,
+        "table": 1
+      },
+      {
+        "id": 1351, // Bronze axe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.046875,
+        "table": 1
+      },
+      {
+        "id": 1349, // Iron axe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0390625,
+        "table": 1
+      },
+      {
+        "id": 1511, // Logs
+        "quantity": "8",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 1521, // Oak logs
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 436, // Copper ore
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 438, // Tin ore
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 440, // Iron ore
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 453, // Coal
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 1519, // Willow logs
+        "quantity": "2",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 2970, // Mort myre fungi
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 1515, // Yew logs
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 617, // Coins
+        "quantity": "4-10",
+        "noted": false,
+        "rarity": 0.1484375,
+        "table": 1
+      },
+      {
+        "id": 617, // Coins
+        "quantity": "42",
+        "noted": false,
+        "rarity": 0.0625,
+        "table": 1
+      },
+      {
+        "id": 617, // Coins
+        "quantity": "120",
+        "noted": false,
+        "rarity": 0.046875,
+        "table": 1
+      },
+      {
+        "id": 401, // Seaweed
+        "quantity": "2-8",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 946, // Knife
+        "quantity": "4",
+        "noted": false,
+        "rarity": 0.2265625,
+        "table": 1
+      },
+      {
+        "id": 1755, // Chisel
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 313, // Fishing bait
+        "quantity": "12",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 403, // Edible seaweed
+        "quantity": "3",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 3239, // Bark
+        "quantity": "1-2",
+        "noted": false,
+        "rarity": 0.0703125,
+        "table": 1
+      },
+      {
+        "id": 1969, // Spinach roll
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 405, // Casket
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      }
+    ]
+  },
+  {
+    "old_school_ids": [
+      1792, // Goat
+      1793, // Goat
+      1796 // Goat
+    ],
+    "drops": [
+      {
+        "id": 526, // Bones
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 2
+      }
+    ]
+  },
+  {
+    "old_school_ids": [
+      1794, // Billy Goat
+      1797 // Billy Goat
+    ],
+    "drops": [
+      {
+        "id": 526, // Bones
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 2
+      }
+    ]
   }
 ]

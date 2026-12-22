@@ -45400,5 +45400,2057 @@
       15,
       0
     ]
+  },
+  // NPCs of the newer cache, by their Old School numbers. Their animations have Old School numbers too.
+  // Levels, bonuses, hits and speeds are those of weirdgloop/osrs-dps-calc (2026-11-23), respawn times and aggression those
+  // of the Old School RuneScape wiki (2026-12-22), and animations go by the names of RuneLite's AnimationID.
+  // Vyrewatch, sentinels and Darkmeyer's juvinates leave players alone who wear the clothes of a vyre. This game has none,
+  // so those of Darkmeyer never start a fight. Those over Meiyerditch only ask for blood in Old School.
+  {
+    "old_school_id": 1845, // Stag
+    "respawn_ticks": 90,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 19,
+    "maximum_hit": 2,
+    "attack_speed": 4,
+    "attack_animation": 6376,
+    "defence_animation": 6375,
+    "death_animation": 6377,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      11,
+      13,
+      13,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 2911, // Carnivorous chinchompa
+    "respawn_ticks": 7,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 1,
+    "maximum_hit": 1,
+    "attack_speed": 4,
+    "attack_animation": 5185,
+    "defence_animation": 5185,
+    "death_animation": 5183,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9181, // Dire Wolf
+    "respawn_ticks": 90,
+    "aggression": {
+      "policy": "COMBAT_LEVEL",
+      "tolerance_minutes": 10
+    },
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 74,
+    "maximum_hit": 7,
+    "attack_speed": 4,
+    "attack_animation": 6559,
+    "defence_animation": 6557,
+    "death_animation": 6558,
+    "attack_sound": 34,
+    "death_sound": 35,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      60,
+      61,
+      62,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9182, // Guard
+    "respawn_ticks": 30,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 428,
+    "defence_animation": 430,
+    "death_animation": 836,
+    "attack_sound": 6,
+    "death_sound": 7,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      95,
+      95,
+      80,
+      1,
+      1
+    ],
+    "bonuses": [
+      50,
+      70,
+      70,
+      60,
+      50,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9183, // Guard
+    "respawn_ticks": 30,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 428,
+    "defence_animation": 430,
+    "death_animation": 836,
+    "attack_sound": 6,
+    "death_sound": 7,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      95,
+      95,
+      80,
+      1,
+      1
+    ],
+    "bonuses": [
+      50,
+      70,
+      70,
+      60,
+      50,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9184, // Guard
+    "respawn_ticks": 30,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 428,
+    "defence_animation": 430,
+    "death_animation": 836,
+    "attack_sound": 6,
+    "death_sound": 7,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      95,
+      95,
+      80,
+      1,
+      1
+    ],
+    "bonuses": [
+      50,
+      70,
+      70,
+      60,
+      50,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9185, // Guard
+    "respawn_ticks": 30,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 428,
+    "defence_animation": 430,
+    "death_animation": 836,
+    "attack_sound": 6,
+    "death_sound": 7,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      95,
+      95,
+      80,
+      1,
+      1
+    ],
+    "bonuses": [
+      50,
+      70,
+      70,
+      60,
+      50,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9186, // Guard
+    "respawn_ticks": 30,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 428,
+    "defence_animation": 430,
+    "death_animation": 836,
+    "attack_sound": 6,
+    "death_sound": 7,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      95,
+      95,
+      80,
+      1,
+      1
+    ],
+    "bonuses": [
+      50,
+      70,
+      70,
+      60,
+      50,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9187, // Guard
+    "respawn_ticks": 30,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 428,
+    "defence_animation": 430,
+    "death_animation": 836,
+    "attack_sound": 6,
+    "death_sound": 7,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      95,
+      95,
+      80,
+      1,
+      1
+    ],
+    "bonuses": [
+      50,
+      70,
+      70,
+      60,
+      50,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9188, // Guard
+    "respawn_ticks": 30,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 428,
+    "defence_animation": 430,
+    "death_animation": 836,
+    "attack_sound": 6,
+    "death_sound": 7,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      95,
+      95,
+      80,
+      1,
+      1
+    ],
+    "bonuses": [
+      50,
+      70,
+      70,
+      60,
+      50,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9189, // Guard
+    "respawn_ticks": 30,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 428,
+    "defence_animation": 430,
+    "death_animation": 836,
+    "attack_sound": 6,
+    "death_sound": 7,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      95,
+      95,
+      80,
+      1,
+      1
+    ],
+    "bonuses": [
+      50,
+      70,
+      70,
+      60,
+      50,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3692, // Vampyre Juvenile
+    "respawn_ticks": 26,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 60,
+    "maximum_hit": 4,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      40,
+      30,
+      30,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3693, // Vampyre Juvenile
+    "respawn_ticks": 26,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 60,
+    "maximum_hit": 4,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4704,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      40,
+      30,
+      30,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3694, // Vampyre Juvinate
+    "respawn_ticks": 26,
+    "aggression": {
+      "policy": "COMBAT_LEVEL",
+      "tolerance_minutes": 10
+    },
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 85,
+    "maximum_hit": 5,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      40,
+      40,
+      30,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3695, // Vampyre Juvinate
+    "respawn_ticks": 26,
+    "aggression": {
+      "policy": "COMBAT_LEVEL",
+      "tolerance_minutes": 10
+    },
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 85,
+    "maximum_hit": 5,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      40,
+      40,
+      30,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3717, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3718, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 11,
+    "attack_speed": 8,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      110,
+      96,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3719, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 12,
+    "attack_speed": 8,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      106,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3729, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3730, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 11,
+    "attack_speed": 8,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      110,
+      96,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3731, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 12,
+    "attack_speed": 8,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      106,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3732, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 110,
+    "maximum_hit": 13,
+    "attack_speed": 8,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      116,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3748, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3749, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 11,
+    "attack_speed": 8,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      110,
+      96,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3750, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 12,
+    "attack_speed": 8,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      106,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3751, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 110,
+    "maximum_hit": 13,
+    "attack_speed": 8,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      116,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3752, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3753, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 11,
+    "attack_speed": 8,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      110,
+      96,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3754, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 105,
+    "maximum_hit": 12,
+    "attack_speed": 8,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      106,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 3755, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 110,
+    "maximum_hit": 13,
+    "attack_speed": 8,
+    "attack_animation": 4685,
+    "defence_animation": 4691,
+    "death_animation": 4697,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      116,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 8300, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": {
+      "policy": "COMBAT_LEVEL",
+      "tolerance_minutes": 10
+    },
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4704,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 8301, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": {
+      "policy": "COMBAT_LEVEL",
+      "tolerance_minutes": 10
+    },
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4704,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 8302, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": {
+      "policy": "COMBAT_LEVEL",
+      "tolerance_minutes": 10
+    },
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4704,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 8303, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": {
+      "policy": "COMBAT_LEVEL",
+      "tolerance_minutes": 10
+    },
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4704,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 8304, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": {
+      "policy": "COMBAT_LEVEL",
+      "tolerance_minutes": 10
+    },
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 8305, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": {
+      "policy": "COMBAT_LEVEL",
+      "tolerance_minutes": 10
+    },
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 8306, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": {
+      "policy": "COMBAT_LEVEL",
+      "tolerance_minutes": 10
+    },
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 8307, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": {
+      "policy": "COMBAT_LEVEL",
+      "tolerance_minutes": 10
+    },
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9727, // Vampyre Juvinate
+    "respawn_ticks": 51,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 85,
+    "maximum_hit": 5,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      40,
+      40,
+      30,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9728, // Vampyre Juvinate
+    "respawn_ticks": 51,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 85,
+    "maximum_hit": 5,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4704,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      40,
+      40,
+      30,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9731, // Vampyre Juvenile
+    "respawn_ticks": 51,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 60,
+    "maximum_hit": 4,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      40,
+      30,
+      30,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9732, // Vampyre Juvenile
+    "respawn_ticks": 51,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 60,
+    "maximum_hit": 4,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4704,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      40,
+      30,
+      30,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9735, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4704,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9736, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4704,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9737, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4704,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9738, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4704,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9739, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9740, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9741, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9742, // Vyrewatch
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 90,
+    "maximum_hit": 10,
+    "attack_speed": 4,
+    "attack_animation": 4701,
+    "defence_animation": 4705,
+    "death_animation": 4708,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      105,
+      86,
+      85,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9756, // Vyrewatch Sentinel
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 150,
+    "maximum_hit": 17,
+    "attack_speed": 4,
+    "attack_animation": 8705,
+    "defence_animation": 8709,
+    "death_animation": 8710,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      160,
+      180,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      100,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9757, // Vyrewatch Sentinel
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 150,
+    "maximum_hit": 17,
+    "attack_speed": 4,
+    "attack_animation": 8705,
+    "defence_animation": 8709,
+    "death_animation": 8710,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      160,
+      180,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      100,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9758, // Vyrewatch Sentinel
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 150,
+    "maximum_hit": 17,
+    "attack_speed": 4,
+    "attack_animation": 8705,
+    "defence_animation": 8709,
+    "death_animation": 8710,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      160,
+      180,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      100,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9759, // Vyrewatch Sentinel
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 150,
+    "maximum_hit": 17,
+    "attack_speed": 4,
+    "attack_animation": 8705,
+    "defence_animation": 8709,
+    "death_animation": 8710,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      160,
+      180,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      100,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9760, // Vyrewatch Sentinel
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 150,
+    "maximum_hit": 17,
+    "attack_speed": 4,
+    "attack_animation": 8705,
+    "defence_animation": 8709,
+    "death_animation": 8710,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      160,
+      180,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      100,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9761, // Vyrewatch Sentinel
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 150,
+    "maximum_hit": 17,
+    "attack_speed": 4,
+    "attack_animation": 8705,
+    "defence_animation": 8709,
+    "death_animation": 8710,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      160,
+      180,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      100,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9762, // Vyrewatch Sentinel
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 150,
+    "maximum_hit": 17,
+    "attack_speed": 4,
+    "attack_animation": 8705,
+    "defence_animation": 8709,
+    "death_animation": 8710,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      160,
+      180,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      100,
+      0
+    ]
+  },
+  {
+    "old_school_id": 9763, // Vyrewatch Sentinel
+    "respawn_ticks": 25,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 150,
+    "maximum_hit": 17,
+    "attack_speed": 4,
+    "attack_animation": 8705,
+    "defence_animation": 8709,
+    "death_animation": 8710,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      120,
+      160,
+      180,
+      1,
+      1
+    ],
+    "bonuses": [
+      0,
+      0,
+      0,
+      0,
+      100,
+      0
+    ]
+  },
+  {
+    "old_school_id": 8297, // Swamp Crab
+    "respawn_ticks": 50,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 75,
+    "maximum_hit": 1,
+    "attack_speed": 4,
+    "attack_animation": 1312,
+    "defence_animation": 1313,
+    "death_animation": 1314,
+    "attack_sound": 1668,
+    "death_sound": 1670,
+    "attack_bonus": 0,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      1,
+      1,
+      50,
+      1,
+      50
+    ],
+    "bonuses": [
+      100,
+      100,
+      100,
+      100,
+      -55,
+      0
+    ]
+  },
+  {
+    "old_school_id": 1792, // Goat
+    "respawn_ticks": 50,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 21,
+    "maximum_hit": 4,
+    "attack_speed": 4,
+    "attack_animation": 4936,
+    "defence_animation": 251,
+    "death_animation": 253,
+    "attack_sound": 2068,
+    "death_sound": 2070,
+    "attack_bonus": 10,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      20,
+      20,
+      20,
+      1,
+      1
+    ],
+    "bonuses": [
+      10,
+      10,
+      0,
+      0,
+      10,
+      29
+    ]
+  },
+  {
+    "old_school_id": 1793, // Goat
+    "respawn_ticks": 50,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 21,
+    "maximum_hit": 4,
+    "attack_speed": 4,
+    "attack_animation": 4936,
+    "defence_animation": 251,
+    "death_animation": 253,
+    "attack_sound": 2068,
+    "death_sound": 2070,
+    "attack_bonus": 10,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      20,
+      20,
+      20,
+      1,
+      1
+    ],
+    "bonuses": [
+      10,
+      10,
+      0,
+      0,
+      10,
+      29
+    ]
+  },
+  {
+    "old_school_id": 1794, // Billy Goat
+    "respawn_ticks": 50,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 28,
+    "maximum_hit": 6,
+    "attack_speed": 4,
+    "attack_animation": 4936,
+    "defence_animation": 251,
+    "death_animation": 253,
+    "attack_sound": 2068,
+    "death_sound": 2070,
+    "attack_bonus": 30,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      31,
+      29,
+      29,
+      1,
+      1
+    ],
+    "bonuses": [
+      10,
+      10,
+      0,
+      0,
+      10,
+      29
+    ]
+  },
+  {
+    "old_school_id": 1796, // Goat
+    "respawn_ticks": 50,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 21,
+    "maximum_hit": 4,
+    "attack_speed": 4,
+    "attack_animation": 4936,
+    "defence_animation": 251,
+    "death_animation": 253,
+    "attack_sound": 2068,
+    "death_sound": 2070,
+    "attack_bonus": 10,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      20,
+      20,
+      20,
+      1,
+      1
+    ],
+    "bonuses": [
+      10,
+      10,
+      0,
+      0,
+      10,
+      29
+    ]
+  },
+  {
+    "old_school_id": 1797, // Billy Goat
+    "respawn_ticks": 45,
+    "aggression": null,
+    "poisonous": false,
+    "immune_poison": false,
+    "hitpoints": 28,
+    "maximum_hit": 6,
+    "attack_speed": 4,
+    "attack_animation": 4936,
+    "defence_animation": 251,
+    "death_animation": 253,
+    "attack_sound": 2068,
+    "death_sound": 2070,
+    "attack_bonus": 30,
+    "magic_bonus": 0,
+    "ranged_bonus": 0,
+    "skills": [
+      31,
+      29,
+      29,
+      1,
+      1
+    ],
+    "bonuses": [
+      10,
+      10,
+      0,
+      0,
+      10,
+      29
+    ]
   }
 ]
