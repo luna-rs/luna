@@ -212,7 +212,9 @@ object BlastFurnace {
             player.sendMessage("You have already paid to use the furnace.")
             return true
         }
-        if (!player.inventory.remove(Item(995, FEE))) {
+        val fee = Item(995, FEE)
+        val paid = if (player.isBot) player.inventory.remove(fee) else player.inventory.removeExactly(fee)
+        if (!paid) {
             player.sendMessage("You need $FEE coins to use the furnace below level 60 Smithing.")
             return false
         }
