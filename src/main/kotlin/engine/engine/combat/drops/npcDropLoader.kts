@@ -7,6 +7,7 @@ import api.predef.ext.*
 import com.google.common.collect.ArrayListMultimap
 import com.google.common.collect.ListMultimap
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerLaunchEvent
+import io.luna.game.model.def.ItemDefinition
 import io.luna.util.GsonUtils
 import java.nio.file.Paths
 import java.util.concurrent.CompletableFuture
@@ -45,6 +46,8 @@ fun loadTable(table: StaticNpcDropTable, subTables: ListMultimap<Int, StaticNpcD
     for (id in table.ids) {
         DropTableHandler.createNpc(id) {
             // Load generic Ring of Wealth-based drop tables.
+            table.gemChance?.let { tables += GenericDropTables.gemDropTable(it) }
+            table.rareChance?.let { tables += GenericDropTables.rareDropTable(it) }
             when (table.rare) {
                 "GEM" -> tables += GenericDropTables.gemDropTable(chance = 2 of 128)
                 "RARE" -> tables += GenericDropTables.rareDropTable(chance = 5 of 128)
@@ -70,8 +73,8 @@ fun loadTable(table: StaticNpcDropTable, subTables: ListMultimap<Int, StaticNpcD
 
                     noted {
                         for (drop in noted) {
-                            // Add noted items to the noted section of this sub-table.
-                            drop.id.x(getAmountRange(drop.quantity)).chance(drop.rarity)
+                            // The data names the item itself, so a noted drop has to look up its note.
+                            noteId(drop.id).x(getAmountRange(drop.quantity)).chance(drop.rarity)
                         }
                     }
                 }
@@ -79,6 +82,11 @@ fun loadTable(table: StaticNpcDropTable, subTables: ListMultimap<Int, StaticNpcD
         }
     }
 }
+
+/**
+ * Returns the id of the note of the item [id], or [id] if it has none or is a note already.
+ */
+fun noteId(id: Int): Int = ItemDefinition.ALL.get(id).map { it.notedId.orElse(id) }.orElse(id)
 
 /**
  * Parses a JSON quantity string into an inclusive [IntRange].

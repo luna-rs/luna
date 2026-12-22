@@ -93,14 +93,14 @@ object GenericDropTables {
      */
     fun gemDropTable(chance: Double = ALWAYS, rowBonus: Boolean = false): DropTable {
         return DropTableHandler.create {
-            nothing(1 of 2)
-            "Uncut sapphire" x 1 chance (1 of 4)
-            "Uncut emerald" x 1 chance (1 of 8)
-            "Uncut ruby" x 1 chance (1 of 16)
-            "Chaos talisman" x 1 chance (1 of 42)
-            "Nature talisman" x 1 chance (1 of 42)
-            "Uncut diamond" x 1 chance (1 of 64)
-            "Rune javelin" x 5..15 chance (1 of 128)
+            nothing(63 of 128)
+            "Uncut sapphire" x 1 chance (32 of 128)
+            "Uncut emerald" x 1 chance (16 of 128)
+            "Uncut ruby" x 1 chance (8 of 128)
+            "Chaos talisman" x 1 chance (3 of 128)
+            "Nature talisman" x 1 chance (3 of 128)
+            "Uncut diamond" x 1 chance (2 of 128)
+            "Rune javelin" x 5 chance (1 of 128)
             985 x 1 chance (1 of 128) // Crystal key half.
             987 x 1 chance (1 of 128) // Crystal key half.
         }.table {
@@ -136,33 +136,34 @@ object GenericDropTables {
      */
     fun rareDropTable(chance: Double = ALWAYS, rowBonus: Boolean = false): DropTable {
         return DropTableHandler.create {
-            "Nature rune" x 40..70 chance (1 of 42)
-            "Adamant javelin" x 10..20 chance (1 of 64)
-            "Death rune" x 20..45 chance (1 of 64)
-            "Law rune" x 20..45 chance (1 of 64)
-            "Rune arrow" x 20..45 chance (1 of 64)
-            "Steel arrow" x 100..150 chance (1 of 64)
-            "Rune 2h sword" x 1 chance (1 of 42)
-            "Rune battleaxe" x 1 chance (1 of 42)
-            "Rune sq shield" x 1 chance (1 of 64)
-            "Dragon med helm" x 1 chance (1 of 128)
-            "Rune kiteshield" x 1 chance (1 of 128)
-            "Coins" x 5000..15_000 chance (1 of 6) // Coins
-            985 x 1 chance (1 of 6) // Crystal key half.
-            987 x 1 chance (1 of 6) // Crystal key half.
+            // Out of the 93 rolls of 128 that select neither the gem nor the mega rare drop table.
+            "Nature rune" x 67 chance (3 of 93)
+            "Adamant javelin" x 20 chance (2 of 93)
+            "Death rune" x 45 chance (2 of 93)
+            "Law rune" x 45 chance (2 of 93)
+            "Rune arrow" x 42 chance (2 of 93)
+            "Steel arrow" x 150 chance (2 of 93)
+            "Rune 2h sword" x 1 chance (3 of 93)
+            "Rune battleaxe" x 1 chance (3 of 93)
+            "Rune sq shield" x 1 chance (2 of 93)
+            "Dragon med helm" x 1 chance (1 of 93)
+            "Rune kiteshield" x 1 chance (1 of 93)
+            "Coins" x 3000 chance (21 of 93)
+            985 x 1 chance (20 of 93) // Crystal key half.
+            987 x 1 chance (20 of 93) // Crystal key half.
+            "Runite bar" x 1 chance (5 of 93)
+            "Dragonstone" x 1 chance (2 of 93)
 
             noted {
-                "Runite bar" x 1..10 chance (1 of 25)
-                "Dragonstone" x 1..10 chance (1 of 64)
-                "Silver ore" x 100..200 chance (1 of 64)
+                "Silver ore" x 100 chance (2 of 93)
             }
         }.table {
             object : DropTable(chance) {
                 override fun computeTable(mob: Mob?, source: Entity?): DropTableItemList {
-                    val roll = rand().nextInt(24)
+                    val roll = rand().nextInt(128)
                     return when {
-                        roll < 3 -> megaRareDropTable(ALWAYS, rowBonus).computeTable(mob, source) // 1 of 8 chance
-                        roll < 7 -> gemDropTable(ALWAYS, rowBonus).computeTable(mob, source) // 1 of 6 chance
+                        roll < 15 -> megaRareDropTable(ALWAYS, rowBonus).computeTable(mob, source) // 15 of 128 chance
+                        roll < 35 -> gemDropTable(ALWAYS, rowBonus).computeTable(mob, source) // 20 of 128 chance
                         else -> table
                     }
                 }
@@ -181,10 +182,10 @@ object GenericDropTables {
      */
     fun megaRareDropTable(chance: Double = ALWAYS, rowBonus: Boolean = false): DropTable {
         return DropTableHandler.create {
-            nothing(22 of 25)
-            "Rune spear" x 1..5 chance (1 of 16)
-            "Shield left half" x 1 chance (1 of 32)
-            "Dragon spear" x 1 chance (1 of 42)
+            nothing(113 of 128)
+            "Rune spear" x 1 chance (8 of 128)
+            "Shield left half" x 1 chance (4 of 128)
+            "Dragon spear" x 1 chance (3 of 128)
         }.table {
             object : DropTable(chance) {
                 override fun computeTable(mob: Mob?, source: Entity?): DropTableItemList {
