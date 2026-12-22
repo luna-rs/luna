@@ -31,14 +31,21 @@ object WebWalkTerrain {
      * @property lightness The lightness, from 0 to 255.
      * @property luminance The weight that the floor has when colours are averaged.
      * @property chroma The hue, weighted by [luminance].
+     * @property mapRgb The colour on the client's minimap, as `0xRRGGBB`, or `-1` if it is not a different one.
      */
     class Floor(val rgb: Int, val texture: Int, val hue: Int, val saturation: Int, val lightness: Int, val luminance: Int,
-                val chroma: Int) {
+                val chroma: Int, val mapRgb: Int = -1) {
 
         /**
          * @return `true` if the floor is not painted at all, which the client marks with the colour magenta.
          */
         val isInvisible: Boolean get() = rgb == INVISIBLE
+
+        /**
+         * @return `true` if an [isInvisible] floor still has a colour on maps. It lies under objects that look like
+         * ground, such as rocks, rubble and the planks of a pier.
+         */
+        val isOnlyOnMaps: Boolean get() = isInvisible && mapRgb >= 0 && mapRgb != INVISIBLE
     }
 
     /**
@@ -126,6 +133,7 @@ object WebWalkTerrain {
             repeat(buf.readUnsignedShort()) {
                 var rgb = 0
                 var texture = -1
+                var mapRgb = -1
                 while (true) {
                     when (buf.readUnsignedByte().toInt()) {
                         0 -> break
@@ -136,11 +144,11 @@ object WebWalkTerrain {
                                 // The name of the floor.
                             }
                         }
-                        7 -> buf.readUnsignedMedium()
+                        7 -> mapRgb = buf.readUnsignedMedium()
                         else -> {}
                     }
                 }
-                floors += floorOf(rgb, texture)
+                floors += floorOf(rgb, texture, mapRgb)
             }
             return floors
         } finally {
@@ -151,7 +159,7 @@ object WebWalkTerrain {
     /**
      * Makes a floor of its colour, working out its hue, saturation and lightness as the client does.
      */
-    private fun floorOf(rgb: Int, texture: Int): Floor {
+    private fun floorOf(rgb: Int, texture: Int, mapRgb: Int): Floor {
         val red = (rgb shr 16 and 0xff) / 256.0
         val green = (rgb shr 8 and 0xff) / 256.0
         val blue = (rgb and 0xff) / 256.0
@@ -175,7 +183,7 @@ object WebWalkTerrain {
         if (luminance < 1) {
             luminance = 1
         }
-        return Floor(rgb, texture, (h * 256.0).toInt(), saturation, lightness, luminance, (luminance * h).toInt())
+        return Floor(rgb, texture, (h * 256.0).toInt(), saturation, lightness, luminance, (luminance * h).toInt(), mapRgb)
     }
 
     /**
@@ -406,12 +414,13 @@ object WebWalkTerrain {
                     continue
                 }
                 val floor = floors.getOrNull(overlay - 1)
-                if (floor != null && floor.isInvisible && overlay !in LAVA_OVERLAYS) {
+                if (floor != null && floor.isInvisible && !floor.isOnlyOnMaps && overlay !in LAVA_OVERLAYS) {
                     continue
                 }
                 val colour = dim(when {
                     overlay == WATER_OVERLAY -> WATER
                     overlay in LAVA_OVERLAYS -> LAVA
+                    floor != null && floor.isOnlyOnMaps -> floor.mapRgb
                     floor == null || (floor.texture >= 0 && floor.rgb == 0) -> UNKNOWN_FLOOR
                     else -> floor.rgb
                 })

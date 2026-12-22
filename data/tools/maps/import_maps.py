@@ -14,7 +14,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from areas import AREAS, CHOSEN_SHAPES, LEFT_OUT, OPENED_TILES, WALKED_THROUGH  # noqa: E402
+from areas import AREAS, CHOSEN_SHAPES, CLOSEST_ICONS, COASTS, LEFT_OUT, OPENED_TILES, WALKED_THROUGH  # noqa: E402
 from cache_files import ClassicCache, NewerCache, VersionList, name_hash, read_archive, u16, write_archive  # noqa: E402
 from definitions import Animations, Floors, Objects  # noqa: E402
 from models import convert  # noqa: E402
@@ -60,9 +60,9 @@ def main():
     animations = Animations(config[name_hash("seq.dat")], newer, versions)
     # A texture definition holds its average colour in the form that faces have theirs in.
     colours = {texture: u16(content, 2) for texture, content in newer.files(9, 0).items()}
-    objects = Objects(config, newer, animations, versions, convert, colours, WALKED_THROUGH)
+    objects = Objects(config, newer, animations, versions, convert, colours, WALKED_THROUGH, CLOSEST_ICONS)
 
-    placed, doors, dropped, kinds = 0, 0, Counter(), Counter()
+    placed, doors, dropped, kinds, icons = 0, 0, Counter(), Counter(), Counter()
     for area in arguments.only or AREAS:
         for (x, y), source in AREAS[area].items():
             if source is OPEN_SEA:
@@ -76,8 +76,15 @@ def main():
                 for tile_x, tile_y, plane in OPENED_TILES:
                     if (tile_x >> 6, tile_y >> 6) == (x, y):
                         ground[plane, tile_x & 63, tile_y & 63].flags &= ~BLOCKED
+                west, south, east, north = COASTS.get((x, y), (0, 0, 63, 63))
+                water = open_sea(floors.water)
+                for plane, tile_x, tile_y in ground:
+                    if not (west <= tile_x <= east and south <= tile_y <= north):
+                        ground[plane, tile_x, tile_y] = water[plane, tile_x, tile_y]
                 standing = []
                 for number, dx, dy, plane, kind, rotation in read_objects(files[1]):
+                    if not (west <= dx <= east and south <= dy <= north):
+                        continue
                     chosen = objects.standing(number, CHOSEN_SHAPES)
                     # The server only opens the doors of the 377 cache, so a new one would shut its building for good.
                     if chosen is not None and (number in LEFT_OUT or not objects.keeps_classic(chosen)
@@ -85,10 +92,13 @@ def main():
                         doors += 1
                         continue
                     if chosen is not None:
+                        element = None if objects.keeps_classic(chosen) else objects.shape(chosen).icon
                         chosen = objects.number(chosen, kind == GROUND_DECORATION)
                     if chosen is None:
                         dropped[number] += 1
                         continue
+                    if element is not None and objects.icons.number(element) is None:
+                        icons[objects.icons.pictures.get(element)] += 1
                     standing.append((chosen, dx, dy, plane, kind, rotation))
             ground, scenery = write_ground(ground), write_objects(standing)
             if max(len(ground), len(scenery)) > MOST_BYTES:
@@ -110,6 +120,8 @@ def main():
           f"{floors.added} floors")
     print(f"{sum(dropped.values())} objects left out: nothing to see for a new player, no model, or one of the "
           f"{len(objects.too_large)} models that are too large for the client")
+    print(f"{sum(icons.values())} minimap icons left out, because Luna has nothing like them. By sprite: "
+          + ", ".join(f"{sprite} x{count}" for sprite, count in sorted(icons.items(), key=str)))
     print(f"{doors} closed doors and barriers left out, so that the way is open")
     print("sha256", hashlib.sha256(Path(arguments.out).read_bytes()).hexdigest(), arguments.out)
 

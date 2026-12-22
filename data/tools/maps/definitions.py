@@ -40,6 +40,8 @@ class ObjectShape:
         self.colours = []
         self.textures = []
         self.shapes = None
+        # The icon on the minimap: a picture of `mapfunction` in the 377 cache, a map element in the newer one.
+        self.icon = None
         # Blocks the tile when it lies on the ground (type 22).
         self.blocks_as_decoration = False
 
@@ -107,7 +109,7 @@ def read_classic_object(data):
         if attribute == 3 or 35 <= attribute < 39:
             reader.text(b"\n")
         elif attribute == 60:
-            reader.take(2)
+            shape.icon = reader.take(2)
         elif attribute == 77:
             reader.take(4)
             shape.shapes = [reader.take(2) for _ in range(reader.take(1) + 1)]
@@ -170,7 +172,9 @@ def read_newer_object(data):
             pass
         elif attribute in (91, 95, 96):
             reader.take(1)
-        elif attribute in (60, 61, 82):
+        elif attribute == 82:
+            shape.icon = reader.take(2)
+        elif attribute in (60, 61):
             reader.take(2)
         elif attribute == 93:
             reader.take(6)
@@ -426,6 +430,42 @@ class Animations:
             self.versions["anim_index"][frame * 2:frame * 2 + 2] = file.to_bytes(2, "big")
 
 
+class Icons:
+    """
+    Finds the 377 minimap icon for a map element of the newer cache.
+
+    Both caches have the marker objects of the 377 icons under the same numbers, which tells the picture that each icon
+    became. Several elements share a picture, so they are compared by that.
+    """
+
+    def __init__(self, newer, classic_shapes, newer_shapes, closest):
+        self.pictures = {element: self._picture(content) for element, content in newer.files(2, 35).items()}
+        self.icons = dict(closest)
+        for classic, other in zip(classic_shapes, newer_shapes):
+            picture = self.pictures.get(other.icon) if other is not None else None
+            if classic.icon is not None and picture is not None:
+                self.icons[picture] = classic.icon
+
+    @staticmethod
+    def _picture(content):
+        """The sprite of an element, or None if it only has a text. Only the category can come before it."""
+        reader = Reader(content)
+        attribute = reader.take(1)
+        if attribute == 19:
+            reader.take(2)
+            attribute = reader.take(1)
+        if attribute != 1:
+            return None
+        # A number above 32,767 takes four bytes, and the first bit tells which it is.
+        high = reader.take(2)
+        return (high & 0x7fff) << 16 | reader.take(2) if high & 0x8000 else high
+
+    def number(self, element):
+        """The 377 icon of an element, or None if that cache has nothing like it."""
+        picture = self.pictures.get(element)
+        return None if picture is None else self.icons.get(picture)
+
+
 class Objects:
     """Gives newer objects a 377 number. One that is the same in both caches keeps the 377 definition."""
 
@@ -437,7 +477,8 @@ class Objects:
     MOST_CORNERS = 4096
     MOST_BYTES = 65000
 
-    def __init__(self, archive, newer, animations, versions, convert_model, texture_colours, walked_through):
+    def __init__(self, archive, newer, animations, versions, convert_model, texture_colours, walked_through,
+                 closest_icons):
         data, index = archive[name_hash("loc.dat")], archive[name_hash("loc.idx")]
         self.classic_count = u16(index, 0)
         self.data, self.index = bytearray(data), bytearray(index)
@@ -455,6 +496,9 @@ class Objects:
         self.shapes, self.numbers, self.models = {}, {}, {}
         self.too_large = set()
         self.walked_through = walked_through
+        self.icons = Icons(newer, [self.classic_shape(i) for i in range(self.classic_count)],
+                           [self.shape(i) if i in self.newer else None for i in range(self.classic_count)],
+                           closest_icons)
 
     @property
     def count(self):
@@ -512,6 +556,10 @@ class Objects:
                 marks.add(17)
         if newer in self.walked_through:
             marks.add(17)
+        if shape.icon is not None:
+            icon = self.icons.number(shape.icon)
+            if icon is not None:
+                values[60] = 2, icon
         colours = list(shape.colours)
         for old, new in shape.textures:
             if old in self.texture_colours and new in self.texture_colours:

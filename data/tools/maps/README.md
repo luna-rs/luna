@@ -55,6 +55,10 @@ is put on the surface, where that map has an empty lawn, so players walk in thro
   goes for the gates and barriers in `LEFT_OUT`.
 * **The sea** is blocked. The newer map leaves it open for boats.
 * **Textures** past the client's 50 become the average colour of the texture.
+* **Minimap icons** keep their picture where the 377 client has it. `CLOSEST_ICONS` picks one for the pictures that no
+  377 object has. The importer lists the sprites of those that are left out, because Luna has nothing like them,
+  such as poll booths and the starts of newer quests.
+* **Coasts** in `COASTS` only keep that part of their square, and the rest of it is open water.
 * **Animations** that use a skeleton file and models with more than 4,096 faces are left out.
 
 There are no NPCs, shops or scripts in the new areas.

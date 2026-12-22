@@ -1,5 +1,6 @@
 package engine.bot.dashboard
 
+import api.bot.webwalk.visualize.WebWalkTerrain
 import com.google.gson.Gson
 import io.luna.game.model.Position
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -54,6 +55,20 @@ class DashboardMapRendererTest {
         for ((x, y) in listOf(3221 to 3218, 3223 to 3218, 3222 to 3217, 3222 to 3219)) {
             assertEquals(listOf(EMPTY), image.tile(x, y).distinct(), "$x, $y")
         }
+    }
+
+    @Test
+    fun `an invisible floor is only drawn if it has a colour for maps`() {
+        val world = SmallWorld(setOf(COURTYARD))
+        fun imagesWith(mapRgb: Int): List<DashboardMapImage> {
+            val floor = WebWalkTerrain.Floor(0xff00ff, -1, 0, 0, 0, 1, 0, mapRgb)
+            return DashboardMapRenderer.write(world.table, listOf(floor), folder).images
+        }
+
+        val colour = imagesWith(0x646464).single().tile(COURTYARD.x, COURTYARD.y).distinct().single()
+        assertEquals(0xff555555.toInt(), colour)
+        assertTrue(imagesWith(-1).isEmpty())
+        assertTrue(imagesWith(0xff00ff).isEmpty())
     }
 
     @Test

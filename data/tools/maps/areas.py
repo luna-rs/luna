@@ -18,18 +18,38 @@ AREAS = {
     "feldip": {**block((38, 41), (43, 45)), **block((37, 37), (43, 46)), (42, 45): (42, 45)},
     # The surface has an empty lawn where Prifddinas is. The city lies elsewhere on the newer map in the same layout, so
     # it is put in the place of the lawn, and the gates lead into it.
-    "tirannwn": {**block((33, 33), (51, 53)), **block((34, 35), (53, 53)), **sea((33, 54), (34, 54), (35, 54)),
-                 (34, 51): (50, 94), (35, 51): (51, 94), (34, 52): (50, 95), (35, 52): (51, 95)},
+    "tirannwn": {**block((33, 33), (51, 53)), **block((34, 35), (53, 53)), **sea((33, 54), (34, 54)),
+                 (35, 54): (35, 54), (34, 51): (50, 94), (35, 51): (51, 94), (34, 52): (50, 95), (35, 52): (51, 95)},
     # Meiyerditch, Darkmeyer, Ver Sinhaza and Slepe.
     "morytania": {(55, 52): (55, 52), **block((56, 58), (49, 53)), **block((59, 59), (50, 53)), **sea((59, 49))},
     # Menaphos, Unkah, the Necropolis with the Tombs of Amascut, and the east coast.
-    "desert": {**block((49, 49), (42, 44)), **sea((49, 41)), **block((48, 48), (42, 44)), **block((50, 54), (41, 42)),
+    "desert": {**block((49, 49), (41, 44)), **block((48, 48), (42, 44)), **block((50, 54), (41, 42)),
                (50, 43): (50, 43), **block((52, 54), (43, 43)), **block((53, 54), (44, 44)), **block((54, 54), (45, 47)),
                **block((55, 55), (44, 48))},
 }
 
+# Squares of which only the coast is wanted: the corner tiles of the part that stays, from 0 to 63, as west, south, east
+# and north. Everything else in them becomes open water.
+COASTS = {
+    (35, 54): (47, 0, 63, 63),  # The mountains north of Gwenith, without the islands for boats
+    (49, 41): (58, 44, 63, 63),  # The south western tip of Menaphos
+}
+
 # For objects whose shape depends on a varbit: which one of its shapes to use instead of the first.
 CHOSEN_SHAPES = {}
+
+# Minimap icons, by the number of their sprite in the newer cache, that no object of the 377 cache has under the same
+# number. The value is the `mapfunction` picture of the 377 client that is the same or comes closest. Icons for things
+# that Luna does not have stay out: starts of newer quests (1454, which is picture 6), poll booths, raids, singing
+# bowls, sand pits, dyes, dairy cows, Death's Domain, Forestry and the docks for boats.
+CLOSEST_ICONS = {
+    1505: 64,  # House portal
+    1511: 63,  # Hunter area
+    1515: 67,  # Estate agent
+    1516: 68,  # Sawmill
+    1518: 49,  # Agility shortcut, shown as agility training
+    1534: 12,  # Dungeon that the newer map links to, shown as a dungeon
+}
 
 # Newer objects that shut a place off until a script lets the player through. There are no scripts for them yet, so they
 # are left out.
