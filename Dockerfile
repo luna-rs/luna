@@ -18,8 +18,8 @@ RUN --mount=type=cache,target=/root/.gradle \
 
 FROM --platform=$BUILDPLATFORM eclipse-temurin:${JAVA_VERSION}-jdk AS cache
 # The revision 377 cache is not in the repository. These defaults are the cache CI tests against.
-ARG LUNA_CACHE_URL=https://seaweed.kraken-plugins.com/luna-static/cache/50c49ae403ad/luna-cache.zip
-ARG LUNA_CACHE_SHA256=50c49ae403ad43578c13a74617b6d059cdde997fa642b2e55cd8ff90475f459c
+ARG LUNA_CACHE_URL=https://seaweed.kraken-plugins.com/luna-static/cache/f37526e2632d/luna-cache.zip
+ARG LUNA_CACHE_SHA256=f37526e2632d844c7371ae9c49b223d4736fb6cb2436d37f71b03459c664a492
 WORKDIR /cache
 RUN curl -fsSL -o /tmp/luna-cache.zip "$LUNA_CACHE_URL" \
     && echo "$LUNA_CACHE_SHA256  /tmp/luna-cache.zip" | sha256sum -c - \
