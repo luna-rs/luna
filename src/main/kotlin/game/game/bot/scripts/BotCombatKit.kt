@@ -4,6 +4,7 @@ import api.bot.bank.Supplies
 import api.bot.bank.Supply
 import api.bot.bank.Supply.WhenNone
 import api.bot.boss.BossReadiness
+import api.bot.boss.KalphiteQueenTrip
 import api.predef.itemDef
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.combat.npcHooks.mogre.Mogres

@@ -16,7 +16,7 @@ import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.CannonBotSupport
-import game.bot.scripts.KalphiteQueenTrip
+import api.bot.boss.KalphiteQueenTrip
 import game.bot.scripts.MorttonSlayerSupplies
 import game.bot.scripts.NpcCombatScript
 import game.bot.scripts.SlayerTargetCamp

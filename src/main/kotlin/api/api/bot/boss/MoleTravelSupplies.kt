@@ -6,7 +6,6 @@ import api.bot.bank.BankFetch
 import api.bot.webwalk.plan.BankAccess
 import api.predef.firemaking
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
-import game.bot.scripts.GiantMoleTrip
 import game.skill.firemaking.Firemaking
 import game.skill.firemaking.lightSource.LightSource
 import io.luna.game.model.Entity

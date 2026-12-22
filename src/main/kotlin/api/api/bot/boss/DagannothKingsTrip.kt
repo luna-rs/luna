@@ -1,4 +1,4 @@
-package game.bot.scripts
+package api.bot.boss
 
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.CombatLoadout

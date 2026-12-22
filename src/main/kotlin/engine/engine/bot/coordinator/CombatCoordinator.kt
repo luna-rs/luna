@@ -29,14 +29,14 @@ import game.bot.scripts.CannonAmmoSupply
 import game.bot.scripts.CannonBotSupport
 import game.bot.scripts.NpcDropGatheringScript
 import game.bot.scripts.HerbloreSecondaryGathering
-import game.bot.scripts.KalphiteQueenTrip
+import api.bot.boss.KalphiteQueenTrip
 import game.bot.scripts.BarrowsBotScript
 import game.bot.scripts.BlastFurnaceBotScript
 import game.bot.scripts.FightCaveBotScript
 import game.bot.scripts.PestControlBotScript
 import game.content.pestControl.PestControl
 import game.bot.scripts.DagannothKingsBotScript
-import game.bot.scripts.DagannothKingsTrip
+import api.bot.boss.DagannothKingsTrip
 import game.bot.scripts.SalarinBotScript
 import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.skills.HerbGatheringScript

@@ -5,9 +5,6 @@ import api.bot.action.CombatLoadout
 import api.predef.*
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
-import game.bot.scripts.ChaosElementalTrip
-import game.bot.scripts.GiantMoleTrip
-import game.bot.scripts.KalphiteQueenTrip
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.mob.bot.Bot

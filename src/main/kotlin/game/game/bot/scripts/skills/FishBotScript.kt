@@ -1,6 +1,7 @@
 package game.bot.scripts.skills
 
 import api.bot.Suspendable.waitFor
+import api.bot.action.BotLightSources
 import api.bot.action.BotPotionSupport
 import api.bot.action.BotPotionTrip
 import api.bot.action.FoodSupplyAcquisition
@@ -27,7 +28,6 @@ import api.predef.*
 import com.google.common.collect.ImmutableSetMultimap
 import com.google.gson.JsonObject
 import engine.bot.coordinator.skill.CookingScriptFactory
-import game.bot.scripts.GiantMoleTrip
 import game.bot.scripts.trading.NativeProductionSaleScript
 import game.bot.scripts.trading.TradeBotScript
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
@@ -292,7 +292,8 @@ class FishBotScript(
     }
 
     override fun requirements(): Boolean {
-        return fishingSpotIds.value.isNotEmpty() && (!caveFishing || GiantMoleTrip.lightOwned(bot)) &&
+        return fishingSpotIds.value.isNotEmpty() &&
+            (!caveFishing || BotLightSources.owned(bot, sealed = true) != null) &&
             (selectedTool != Tool.LAVA_EEL_FISHING_ROD || bot.itemTracker.contains(toolId))
     }
 
@@ -307,7 +308,7 @@ class FishBotScript(
     override suspend fun onBankOpenSkilling(initial: Boolean) {
         dropFailures = 0
         if (caveFishing) {
-            if (!GiantMoleTrip.collectLight(bot) || !bot.swampCavesRoped && 954 !in bot.inventory) {
+            if (!BotLightSources.collect(bot, sealed = true) || !bot.swampCavesRoped && 954 !in bot.inventory) {
                 stop()
                 return
             }
@@ -421,7 +422,8 @@ class FishBotScript(
                 return true
             }
         }
-        if (caveFishing && !GiantMoleTrip.lightCarried(bot) && !GiantMoleTrip.ensureLight(bot)) {
+        if (caveFishing && !BotLightSources.carried(bot, sealed = true) &&
+            !BotLightSources.ensureLit(bot, sealed = true)) {
             bankToPrepare("no light for the cave")
         }
         ropeSupply()?.takeIf { it.isShort(bot) }?.let { bankFor(it) }
@@ -435,7 +437,8 @@ class FishBotScript(
 
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean {
         if (zone == SubZone.FISHING_GUILD && bot.fishing.level < FISHING_GUILD_LEVEL) return false
-        if (caveFishing && (!GiantMoleTrip.ensureLight(bot) || !bot.swampCavesRoped && 954 !in bot.inventory)) return false
+        if (caveFishing && (!BotLightSources.ensureLit(bot, sealed = true) ||
+                !bot.swampCavesRoped && 954 !in bot.inventory)) return false
         if (zone in setOf(SubZone.ENTRANA_SEA_FISHING, SubZone.ENTRANA_RIVER_SOUTH_FISHING,
                 SubZone.ENTRANA_RIVER_NORTH_FISHING) && Entrana.isCarryingForbidden(bot)) return false
         return super.travelToWorkZone(zone, bank)

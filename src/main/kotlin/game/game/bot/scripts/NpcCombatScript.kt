@@ -19,6 +19,9 @@ import api.bot.boss.BossAttendance
 import api.bot.boss.BossEncounterLearning
 import api.bot.boss.BossOutings
 import api.bot.boss.BossOutingTravel
+import api.bot.boss.ChaosElementalTrip
+import api.bot.boss.GiantMoleTrip
+import api.bot.boss.KalphiteQueenTrip
 import api.bot.action.CombatLoadout
 import api.bot.action.BotSupplySources
 import api.bot.action.BotCombatActionHandler
@@ -388,7 +391,7 @@ open class NpcCombatScript(bot: Bot,
                 (bot.woodcutting.level < BrimhavenDungeonAccess.Vine.FIRST.level ||
                     Axe.entries.none { bot.woodcutting.level >= it.level && bot.itemTracker.contains(it.id) })) return false
             if (zone == SubZone.TROLLHEIM_MOUNTAIN_TROLLS && !bot.itemTracker.contains(3105)) return false
-            if (zone in DARK_CAVE_ZONES && !GiantMoleTrip.lightOwned(bot)) return false
+            if (zone in DARK_CAVE_ZONES && BotLightSources.owned(bot, sealed = true) == null) return false
             if (needsSpinyHelmet(zone) && (!bot.itemTracker.contains(WallBeasts.HELMET) ||
                     !equipDef(WallBeasts.HELMET).meetsAllRequirements(bot))) return false
             if (zone in ANTIFIRE_REQUIRED_CAMPS && !bot.status.isAntiFire() &&
@@ -502,7 +505,7 @@ open class NpcCombatScript(bot: Bot,
                 bot.actionHandler.shop.obtainWantedItems(targets)
                 if (targets.any { (id, _) -> !bot.itemTracker.contains(id) }) return false
             }
-            if (task in DARK_CAVE_TASKS && !GiantMoleTrip.lightOwned(bot)) {
+            if (task in DARK_CAVE_TASKS && BotLightSources.owned(bot, sealed = true) == null) {
                 BotLightSources.want(bot)
                 return false
             }
@@ -543,7 +546,7 @@ open class NpcCombatScript(bot: Bot,
             if (monsterInventory(task, nativeRules).any { (id, amount) -> bot.itemTracker.count(id) < amount }) return false
             if (task in POISONOUS_TASKS && !bot.status.isAntiPoison() &&
                 SLAYER_ANTIPOISONS.none { bot.itemTracker.contains(it) }) return false
-            if (task in DARK_CAVE_TASKS && !GiantMoleTrip.lightOwned(bot)) return false
+            if (task in DARK_CAVE_TASKS && BotLightSources.owned(bot, sealed = true) == null) return false
             val weapon = loadout.gear[Equipment.WEAPON]
             if (task in FREMENNIK_TASKS && (weapon == null || !bot.itemTracker.contains(weapon) ||
                     !equipDef(weapon).meetsAllRequirements(bot))) return false
@@ -1088,7 +1091,7 @@ open class NpcCombatScript(bot: Bot,
                 else slayerLoadout(bot, purpose, encounterTask, spell, nativeMonsterRules, trainingStyleSkill)
             } else null) ?: return false
         if (!resumed && boss != null && !BossReadiness.ready(bot, boss, groupBoss, purpose)) return false
-        if (darkCaveTrip && !GiantMoleTrip.lightOwned(bot)) {
+        if (darkCaveTrip && BotLightSources.owned(bot, sealed = true) == null) {
             BotLightSources.want(bot)
             return false
         }
@@ -1305,7 +1308,7 @@ open class NpcCombatScript(bot: Bot,
             stop()
             return
         }
-        if (darkCaveTrip && !GiantMoleTrip.collectLight(bot)) {
+        if (darkCaveTrip && !BotLightSources.collect(bot, sealed = true)) {
             stop()
             return
         }
@@ -1537,7 +1540,7 @@ open class NpcCombatScript(bot: Bot,
                 (requiredSlayerGear + requiredCampGear).filter { (slot, id) -> bot.equipment[slot]?.id != id }.values +
                 listOfNotNull(1540.takeIf { shield })
         val needsLight = (moleTrip && !GiantMoleTrip.carried(bot)) ||
-            (darkCaveTrip && !GiantMoleTrip.lightCarried(bot))
+            (darkCaveTrip && !BotLightSources.carried(bot, sealed = true))
         if (upgrade == null && (weapon == null || bot.equipment.weapon?.id == weapon && !carriedThrown) &&
             extras.isEmpty() && !needsLight && !unarmedTraining) return true
         if (!handler.widgets.clickCloseInterface()) return false
@@ -1559,7 +1562,7 @@ open class NpcCombatScript(bot: Bot,
             }
         }
         if (moleTrip && !GiantMoleTrip.ensureLit(bot)) return false
-        if (darkCaveTrip && !GiantMoleTrip.ensureLight(bot)) return false
+        if (darkCaveTrip && !BotLightSources.ensureLit(bot, sealed = true)) return false
         return !shield || bot.equipment.weapon != null
     }
 
@@ -2647,7 +2650,7 @@ open class NpcCombatScript(bot: Bot,
         val noAntipoison = needsAntipoison && !bot.status.isAntiPoison() &&
             SLAYER_ANTIPOISONS.none { bot.inventory.contains(it) }
         val missing = (moleTrip && !GiantMoleTrip.carried(bot)) ||
-            (darkCaveTrip && !GiantMoleTrip.lightCarried(bot)) ||
+            (darkCaveTrip && !BotLightSources.carried(bot, sealed = true)) ||
             requiredSlayerGear.any { (slot, id) -> bot.equipment[slot]?.id != id } ||
             requiredCampGear.any { (slot, id) -> bot.equipment[slot]?.id != id } ||
             (needsAntifire && !bot.status.isAntiFire() &&
