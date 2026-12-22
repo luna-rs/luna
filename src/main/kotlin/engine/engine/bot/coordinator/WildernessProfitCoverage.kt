@@ -1,5 +1,6 @@
 package engine.bot.coordinator
 
+import api.bot.action.PkRiskBudget
 import api.bot.script.ZonedBotScript
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
@@ -62,7 +63,8 @@ internal object WildernessProfitCoverage {
             return when (this) {
                 RUNITE -> bot.mining.level >= level
                 WINE -> bot.magic.staticLevel >= level
-                ROGUE_CAMP -> bot.thieving.level >= level && bot.personality.confidence >= 0.5
+                ROGUE_CAMP -> bot.thieving.level >= level && bot.personality.confidence >= 0.5 &&
+                    PkRiskBudget.hasBudget(bot)
                 else -> CombatCoordinator.combatReadiness(bot, BotGearPurpose.MELEE) >= level
             }
         }

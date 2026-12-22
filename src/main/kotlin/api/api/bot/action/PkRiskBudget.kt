@@ -42,6 +42,12 @@ data class PkRiskBudget(val basisPoints: Int, val wealth: BigInteger, val deathL
 
     companion object {
         /**
+         * Whether [bot] has a risk budget at all. Skillers and accounts without a PK profile have none, so no loadout is
+         * ever within it.
+         */
+        fun hasBudget(bot: Bot): Boolean = !bot.preferences.isSkiller && bot.preferences.pk != null
+
+        /**
          * Interpolates between 5% and 25%, weighting confidence, low intelligence and PK affinity equally.
          * Neutral traits produce 15%. Saved out-of-range traits are clamped; non-finite values use neutral traits.
          */
@@ -94,7 +100,7 @@ data class PkRiskBudget(val basisPoints: Int, val wealth: BigInteger, val deathL
             val ownedPouches = (ownedInventory + bank).filter { it.id in EssencePouch.ID_TO_POUCH }
                 .distinctBy { EssencePouch.ID_TO_POUCH[it.id] }
             val wealth = value(ownedInventory + ownedEquipment + bank) + value(pouchContents(ownedPouches))
-            val pkEligible = !bot.preferences.isSkiller && bot.preferences.pk != null
+            val pkEligible = hasBudget(bot)
             val appetite = basisPoints(bot.personality.confidence, bot.personality.intelligence,
                 bot.preferences.activities[BotActivity.PKING] ?: 0.0)
             val target = when {

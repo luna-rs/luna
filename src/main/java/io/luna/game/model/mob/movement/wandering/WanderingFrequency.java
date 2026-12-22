@@ -16,22 +16,22 @@ public enum WanderingFrequency {
     /**
      * Low chance of attempting to wander.
      */
-    SLOW(Rational.UNCOMMON),
+    SLOW(Rational.UNCOMMON, new Rational(1, 24)),
 
     /**
      * Default chance of attempting to wander.
      */
-    NORMAL(Rational.COMMON),
+    NORMAL(Rational.COMMON, new Rational(1, 8)),
 
     /**
      * High chance of attempting to wander.
      */
-    FAST(Rational.VERY_COMMON),
+    FAST(Rational.VERY_COMMON, new Rational(1, 4)),
 
     /**
      * Always attempts to wander when conditions allow.
      */
-    RAPID(Rational.ALWAYS);
+    RAPID(Rational.ALWAYS, Rational.ALWAYS);
 
     /**
      * The underlying chance used to decide whether a wander attempt occurs.
@@ -39,12 +39,19 @@ public enum WanderingFrequency {
     private final Rational chance;
 
     /**
-     * Creates a new wandering frequency with the given chance.
+     * The chance each tick that a strolling mob picks a new tile to walk to.
+     */
+    private final Rational strollChance;
+
+    /**
+     * Creates a new wandering frequency with the given chances.
      *
      * @param chance The chance associated with this frequency.
+     * @param strollChance The chance each tick that a strolling mob picks a new tile to walk to.
      */
-    WanderingFrequency(Rational chance) {
+    WanderingFrequency(Rational chance, Rational strollChance) {
         this.chance = chance;
+        this.strollChance = strollChance;
     }
 
     /**
@@ -54,5 +61,14 @@ public enum WanderingFrequency {
      */
     public Rational getChance() {
         return chance;
+    }
+
+    /**
+     * Returns the chance each tick that a mob using {@link DumbWanderingAction} picks a new tile to walk to.
+     *
+     * @return The {@link Rational} chance value.
+     */
+    public Rational getStrollChance() {
+        return strollChance;
     }
 }

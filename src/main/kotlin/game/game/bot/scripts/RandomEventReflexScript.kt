@@ -11,9 +11,11 @@ import game.content.randomEvents.RandomEventEncounter
 import game.content.randomEvents.CandlelightRandomEvent
 import game.content.randomEvents.LocalVisitorRandomEvent
 import game.content.randomEvents.SkillGuardianRandomEvent
+import game.content.randomEvents.StrangePlantRandomEvent
 import game.content.randomEvents.VisitorRandomEvent
 import game.bot.scripts.combat.CombatBotScript
 import io.luna.game.model.EntityState
+import io.luna.game.model.Position
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.DialogueInterface
@@ -47,6 +49,11 @@ class RandomEventReflexScript @JvmOverloads constructor(
             if (dexterityScore >= 0.7) return 0.0
             return 0.1 * (1.0 - intelligenceScore) * (1.0 - dexterityScore / 0.7)
         }
+
+        /**
+         * How far a bot goes back for a strange plant, in tiles. It can walk this far within one response.
+         */
+        internal const val PLANT_REACH = 4
     }
 
     /**
@@ -132,9 +139,18 @@ class RandomEventReflexScript @JvmOverloads constructor(
      */
     private fun canRespond(encounter: RandomEventEncounter): Boolean =
         bot.state == EntityState.ACTIVE && RandomEvents.encounter(bot) === encounter &&
-            encounter.awaitingResponse && encounter.npc.state == EntityState.ACTIVE &&
+            encounter.awaitingResponse && encounter.npc.state == EntityState.ACTIVE && inReach(encounter) &&
             (if (visitorAttacking(encounter)) ActionSafety.COMBAT.allows(bot) && !fightingPlayer()
             else ActionSafety.NON_COMBAT.allows(bot))
+
+    /**
+     * Whether the visitor is close enough to answer. Most visitors follow the bot. A strange plant stays where it grew,
+     * and its fruit ripens so late that a bot on its way somewhere has often left it behind.
+     */
+    private fun inReach(encounter: RandomEventEncounter): Boolean {
+        val reach = if (encounter is StrangePlantRandomEvent) PLANT_REACH else Position.VIEWING_DISTANCE
+        return encounter.npc.position.isWithinDistance(bot.position, reach)
+    }
 
     /**
      * Whether the encounter is currently trying to attack the bot.

@@ -541,12 +541,11 @@ public class Npc extends Mob {
      * This method:
      * <ul>
      *     <li>Validates that the radius is non-negative.</li>
-     *     <li>Interrupts any existing wandering {@link Action} such as {@link DumbWanderingAction},
-     *     {@link SmartWanderingAction} or {@link PatrolAction}.</li>
+     *     <li>Keeps an active wandering {@link Action} of the same kind instead of starting another one.</li>
      *     <li>Clears the {@link #defaultDirection} so the NPC is no longer considered stationary.</li>
-     *     <li>Constructs an {@link Area} centered on the current position with the given radius.</li>
-     *     <li>Submits a {@link SmartWanderingAction} if the area is larger than {@code 64x64}
-     *     (size > 4096), otherwise submits a {@link DumbWanderingAction}.</li>
+     *     <li>Constructs an {@link Area} centered on the spawn position, on its floor, with the given radius.</li>
+     *     <li>Submits a {@link SmartWanderingAction} if the area is {@code 128x128} or larger, otherwise submits a
+     *     {@link DumbWanderingAction}.</li>
      * </ul>
      *
      * @param radius The wandering radius in tiles. Must be 0 or greater.
@@ -558,9 +557,9 @@ public class Npc extends Mob {
 
         setDefaultDirection(Optional.empty());
 
-        Area wanderingArea = Area.of(basePosition, radius);
-        if (wanderingArea.size() >= 4096) {
-            // If our wandering area is bigger than 64x64, use smart wanderer.
+        Area wanderingArea = Area.of(basePosition, radius, basePosition.getZ());
+        if (wanderingArea.size() >= 128 * 128) {
+            // Straight lines get stuck too often over long distances.
             actions.submitIfAbsent(new SmartWanderingAction(this, wanderingArea, frequency));
         } else {
             actions.submitIfAbsent(new DumbWanderingAction(this, wanderingArea, frequency));

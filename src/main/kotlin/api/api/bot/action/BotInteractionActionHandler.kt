@@ -28,6 +28,8 @@ import kotlinx.coroutines.future.await
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
@@ -48,6 +50,13 @@ import kotlin.time.Duration.Companion.seconds
  * @author lare96
  */
 class BotInteractionActionHandler(private val bot: Bot, private val handler: BotActionHandler) {
+
+    companion object {
+        /**
+         * How many times a local walk is started within one tick, when something cancels it before the bot moves.
+         */
+        private const val LOCAL_WALK_STARTS = 3
+    }
 
     /**
      * Matches the native attack packet or an explicitly configured combat menu action such as Destroy.
@@ -170,13 +179,28 @@ class BotInteractionActionHandler(private val bot: Bot, private val handler: Bot
 
     /**
      * Reaches a nearby target without opening a web route or assuming it stays in reach after a click.
+     *
+     * Closing a window or a dialogue cancels the walk that is under way, even if the click for it was sent earlier, or
+     * comes from the cleanup of a script that was just paused. A walk that ends in the tick it began never moved the
+     * bot, so it is started again, unless something else is walking the bot by then.
      */
     internal suspend fun approachLocally(target: Entity, policy: InteractionPolicy): Boolean {
+        repeat(LOCAL_WALK_STARTS) {
+            val started = world.currentTick
+            if (walkLocally(target, policy)) return true
+            if (world.currentTick != started || bot.navigator.currentPending != null) return false
+        }
+        return false
+    }
+
+    private suspend fun walkLocally(target: Entity, policy: InteractionPolicy): Boolean {
         val request = NavigationRequest.builder(bot).async(true).continuous(false).policy(policy).target(target)
         val pending = bot.navigator.submit(request.build())
         try {
             return pending.await() == NavigationResult.REACHED && world.collisionManager.reached(bot, target, policy)
         } catch (e: CancellationException) {
+            // Only the walk was cancelled, not the script that waits for it.
+            if (pending.isCancelled && currentCoroutineContext().isActive) return false
             if (bot.navigator.currentPending === pending) {
                 bot.navigator.cancel()
                 bot.walking.clear()

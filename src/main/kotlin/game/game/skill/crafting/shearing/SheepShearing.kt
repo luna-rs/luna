@@ -21,6 +21,7 @@ import io.luna.game.model.mob.interact.InteractionPolicy
  */
 object SheepShearing {
     const val SHEARS = 1735
+    private const val SHEAR_TICKS = 2
     private const val REGROWTH_TICKS = 100
     private val WOOL = Textile.BALL_OF_WOOL.rawItem
     private val shornForms = mapOf(43 to 42, 1763 to 1762, 1765 to 1764, 3310 to 3311)
@@ -55,6 +56,8 @@ object SheepShearing {
             player.sendMessage("The sheep gets away from you.")
             return
         }
+        // Hold the sheep until the shears are done, or it strolls out of reach.
+        sheep.lock(SHEAR_TICKS + 1)
         sheep.face(player.position)
         player.playSound(Sound.SHEAR_SHEEP)
         player.submitAction(ShearAction(player, sheep, woolly, shorn))
@@ -74,7 +77,7 @@ object SheepShearing {
         private val sheep: Npc,
         private val woolly: Int,
         private val shorn: Int
-    ) : Action<Player>(player, ActionType.WEAK, false, 2) {
+    ) : Action<Player>(player, ActionType.WEAK, false, SHEAR_TICKS) {
         private val life = sheep.spawnCount
 
         override fun run(): Boolean {

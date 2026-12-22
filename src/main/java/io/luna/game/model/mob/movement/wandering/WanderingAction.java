@@ -2,8 +2,10 @@ package io.luna.game.model.mob.movement.wandering;
 
 import io.luna.game.action.Action;
 import io.luna.game.action.ActionType;
+import io.luna.game.model.Entity;
 import io.luna.game.model.mob.Mob;
 import io.luna.game.model.mob.Npc;
+import io.luna.game.model.mob.Player;
 
 /**
  * An {@link Action} that drives passive wandering behaviour for a {@link Mob}.
@@ -13,7 +15,7 @@ import io.luna.game.model.mob.Npc;
  * not locked.
  * <p>
  * All wandering actions use {@link ActionType#SOFT}, execute instantly on the first cycle, and then repeat every
- * {@code 3} ticks.
+ * {@code 3} ticks unless the implementation asks for another delay.
  *
  * @author lare96
  */
@@ -31,7 +33,18 @@ public abstract class WanderingAction extends Action<Mob> {
      * @param frequency The wandering frequency that controls how this action should behave.
      */
     public WanderingAction(Mob mob, WanderingFrequency frequency) {
-        super(mob, ActionType.SOFT, true, 3);
+        this(mob, frequency, 3);
+    }
+
+    /**
+     * Creates a new {@link WanderingAction} that repeats after {@code delay} ticks.
+     *
+     * @param mob The mob assigned to this wandering action.
+     * @param frequency The wandering frequency that controls how this action should behave.
+     * @param delay The ticks between two executions.
+     */
+    WanderingAction(Mob mob, WanderingFrequency frequency, int delay) {
+        super(mob, ActionType.SOFT, true, delay);
         this.frequency = frequency;
     }
 
@@ -53,10 +66,26 @@ public abstract class WanderingAction extends Action<Mob> {
         if (!mob.isWandering()) {
             return true;
         } else if (!mob.getCombat().inCombat() && mob.getCombat().getTarget() == null && mob.getWalking().isEmpty() &&
-                mob.getInteractingWith() == null && !mob.isLocked()) {
+                !mob.isLocked() && !isOccupied()) {
             wander();
         }
         return false;
+    }
+
+    /**
+     * Returns whether the mob is busy with whatever it faces. An NPC faces a player who talked to it, and turns away
+     * once the player is further off than the other side of a shop counter.
+     */
+    private boolean isOccupied() {
+        Entity facing = mob.getInteractingWith();
+        if (facing == null) {
+            return false;
+        }
+        if (mob instanceof Npc && facing instanceof Player && !facing.isWithinDistance(mob, mob.size() + 1)) {
+            mob.interact(null);
+            return false;
+        }
+        return true;
     }
 
     @Override

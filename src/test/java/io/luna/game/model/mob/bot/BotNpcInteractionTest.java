@@ -109,6 +109,41 @@ class BotNpcInteractionTest {
         verify(bot.getOutput()).sendNpcInteraction(1, target);
     }
 
+    @Test void aLocalWalkCancelledBeforeItMovesStartsAgain() {
+        when(world.getCurrentTick()).thenReturn(7L);
+        when(bot.getNavigator().submit(any())).thenReturn(CompletableFuture.completedFuture(NavigationResult.DIDNT_REACH))
+                .thenAnswer(invocation -> {
+                    reached = true;
+                    return CompletableFuture.completedFuture(NavigationResult.REACHED);
+                });
+        assertEquals(true, handler.approachLocally$luna(target, InteractionPolicy.STANDARD_SIZE, continuation));
+        verify(bot.getNavigator(), times(2)).submit(any());
+    }
+
+    @Test void aLocalWalkThatSomethingElseCancelledStartsAgainOnlyWhileNobodyWalksTheBot() {
+        when(world.getCurrentTick()).thenReturn(7L);
+        var cancelled = new CompletableFuture<NavigationResult>();
+        cancelled.cancel(true);
+        when(bot.getNavigator().submit(any())).thenReturn(cancelled).thenAnswer(invocation -> {
+            reached = true;
+            return CompletableFuture.completedFuture(NavigationResult.REACHED);
+        });
+        assertEquals(true, handler.approachLocally$luna(target, InteractionPolicy.STANDARD_SIZE, continuation));
+
+        reached = false;
+        when(bot.getNavigator().submit(any())).thenReturn(cancelled);
+        when(bot.getNavigator().getCurrentPending()).thenReturn(new CompletableFuture<>());
+        assertEquals(false, handler.approachLocally$luna(target, InteractionPolicy.STANDARD_SIZE, continuation));
+        verify(bot.getNavigator(), times(3)).submit(any());
+    }
+
+    @Test void aLocalWalkThatFellShortLaterDoesNotStartAgain() {
+        when(world.getCurrentTick()).thenReturn(7L, 9L);
+        when(bot.getNavigator().submit(any())).thenReturn(CompletableFuture.completedFuture(NavigationResult.DIDNT_REACH));
+        assertEquals(false, handler.approachLocally$luna(target, InteractionPolicy.STANDARD_SIZE, continuation));
+        verify(bot.getNavigator()).submit(any());
+    }
+
     @Test void attackAgainstRequestedNpcConfirmsSuccess() {
         var attack = mock(CombatAttackHistory.class);
         when(attack.getVictim()).thenReturn(target);

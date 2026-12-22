@@ -1,6 +1,7 @@
 package engine.bot.coordinator.skill
 
 import io.luna.game.model.mob.bot.memory.BotPlacesMemory.Resource
+import api.bot.action.PkRiskBudget
 import api.bot.script.BotScript
 import api.bot.zone.SubZone
 import api.predef.*
@@ -20,7 +21,8 @@ import kotlin.time.Duration.Companion.minutes
  * Watchmen at 65, Gnomes at 75 and Heroes at 80 extend both training and profit pickpocket selection through
  * the same level/personality policy. Existing pickpocket scripts own food, stun handling, loot and banking;
  * profit outings pickpocket or steal gems and offer saleable loot at the market on completion.
- * Confident bots can pickpocket the two outdoor Wilderness rogues, subject to their normal death-loss budget.
+ * Confident bots with a PK profile can pickpocket the two outdoor Wilderness rogues, subject to their normal death-loss
+ * budget. Others have no such budget and would be turned away.
  * Native crafting, magic and scimitar stalls join the same level/personality selection as other stalls.
  * Eligible training bots also attempt Rogues' Den with its independent Agility and Thieving point budgets.
  *
@@ -95,7 +97,9 @@ object ThievingScriptFactory : SkillingScriptFactory(SKILL_THIEVING) {
         duration: kotlin.time.Duration = getDuration(bot, skillId)
     ): PickpocketBotScript {
         val options = if (coinsOnly) coinPickpockets(level) else pickpockets(bot, level, training) + listOfNotNull(
-            npc(setOf(ROGUE), SubZone.WILDERNESS_ROGUE_CAMP).takeIf { bot.personality.confidence >= 0.5 },
+            npc(setOf(ROGUE), SubZone.WILDERNESS_ROGUE_CAMP).takeIf {
+                bot.personality.confidence >= 0.5 && PkRiskBudget.hasBudget(bot)
+            },
             npc(setOf(WATCHMAN), SubZone.YANILLE_WATCHMEN),
             npc(setOf(GNOME), SubZone.GNOME_STRONGHOLD_THIEVING),
             npc(setOf(HERO), SubZone.ARDOUGNE_SQUARE_THIEVING)

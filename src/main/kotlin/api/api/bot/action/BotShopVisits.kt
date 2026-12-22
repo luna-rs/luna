@@ -29,7 +29,11 @@ import kotlin.time.Duration.Companion.seconds
 internal class BotShopVisits(private val bot: Bot, private val handler: BotActionHandler) {
 
     companion object {
-        private const val SHOPKEEPER_WANDER_RADIUS = 5
+        /**
+         * How far a shopkeeper can be from its spawn. The dwarves who sell in the Dwarven Mine wander the furthest.
+         */
+        private const val SHOPKEEPER_WANDER_RADIUS = 13
+
         private const val MAX_OPEN_ATTEMPTS = 3
 
         /**

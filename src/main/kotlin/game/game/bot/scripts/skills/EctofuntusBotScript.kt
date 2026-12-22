@@ -328,7 +328,7 @@ class EctofuntusBotScript(
     }
 
     override suspend fun finish() {
-        output.sendCloseInterface()
+        if (bot.overlays.hasWindow()) output.sendCloseInterface()
         bot.navigator.cancel()
         bot.walking.clear()
     }
