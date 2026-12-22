@@ -1,0 +1,60 @@
+# Map importer
+
+Adds map squares of a newer Old School cache to the revision 377 cache. The server and the client read the result like
+any other 377 cache, so the protocol stays as it is. It needs Python 3.8 or newer and nothing else.
+
+The cache files are not in the repository, and neither is the result. Bring your own copy of the newer cache. The
+importer was written for revision 243, whose map squares are not encrypted.
+
+## Use
+
+From the `luna` folder, with the server and the client stopped:
+
+```bash
+python -I data/tools/maps/import_maps.py --classic ../luna-cache/luna-cache.zip \
+    --newer path/to/newer/cache --out ../luna-cache/luna-cache-maps.zip
+rm data/game/cache/main_file_cache.*
+./gradlew installCache -PcacheZip=../luna-cache/luna-cache-maps.zip
+```
+
+`luna-cache.zip` is the unchanged 377 cache, from the
+[first release of the upstream client](https://github.com/luna-rs/luna-client/releases/tag/v1.0).
+
+Then build or run `luna-client` with the same zip, given as an absolute path:
+
+```bash
+./gradlew run -PcacheZip=/absolute/path/to/luna-cache-maps.zip
+```
+
+Without `-PcacheZip` both sides use the published cache, which has the areas of the last published import. To undo it all,
+install `luna-cache.zip` the same way. Always start from the original cache, not from a result of the importer.
+`--only desert morytania` adds just those areas.
+
+## Publish
+
+The same input gives the same zip, byte for byte. To give it to everybody:
+
+1. Run the tests of both repositories with the new zip.
+2. Upload it to the bucket `luna-static` with the command in `manifests/seaweedfs/README.md` in kube-services. A
+   published zip is never replaced.
+3. Change the URL and SHA-256 in `Dockerfile` and `gradle/cache.gradle.kts` here, and in `build.gradle` in `luna-client`.
+4. Push both repositories together and release a client, because a client with the old cache does not show the new areas.
+
+## What it adds
+
+`areas.py` lists the squares, by 64 tiles: Zul-Andra, Corsair Cove with the Myths' Guild, Prifddinas with Gwenith, the
+east of Morytania, and the south and east of the desert. Prifddinas is stored away from the surface on the newer map. It
+is put on the surface, where that map has an empty lawn, so players walk in through its gates.
+
+## What changes on the way
+
+* **Objects** that differ from the 377 ones get numbers after the last 377 one, because the client has 15 bits for them.
+* **Varbits** of the newer game do not exist, so an object takes the shape a new player sees. `CHOSEN_SHAPES` overrides
+  that.
+* **Doors** with new numbers are left out, because the server only opens the ones in `data/game/world/doors`. The same
+  goes for the gates and barriers in `LEFT_OUT`.
+* **The sea** is blocked. The newer map leaves it open for boats.
+* **Textures** past the client's 50 become the average colour of the texture.
+* **Animations** that use a skeleton file and models with more than 4,096 faces are left out.
+
+There are no NPCs, shops or scripts in the new areas.

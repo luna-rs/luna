@@ -25,7 +25,7 @@ import java.util.OptionalInt;
 public final class GameObjectDefinition implements Definition {
 
     /**
-     * Total number of object definitions expected for this cache.
+     * Number of object definitions in the original 377 cache. A cache with added map squares has more.
      */
     public static final int SIZE = 14974;
 
