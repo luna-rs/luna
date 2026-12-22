@@ -43,7 +43,8 @@ The same input gives the same zip, byte for byte. To give it to everybody:
 ## What it adds
 
 `areas.py` lists the squares, by 64 tiles: Zul-Andra, Corsair Cove with the Myths' Guild, Prifddinas with Gwenith, the
-east of Morytania, and the south and east of the desert. Prifddinas is stored away from the surface on the newer map. It
+east of Morytania, the south and east of the desert, the peninsula south of the Piscatoris Fishing Colony, and the lair
+of Scurrius in the Varrock Sewers. Prifddinas is stored away from the surface on the newer map. It
 is put on the surface, where that map has an empty lawn, so players walk in through its gates.
 
 ## What changes on the way
@@ -59,6 +60,8 @@ is put on the surface, where that map has an empty lawn, so players walk in thro
   377 object has. The importer lists the sprites of those that are left out, because Luna has nothing like them,
   such as poll booths and the starts of newer quests.
 * **Coasts** in `COASTS` only keep that part of their square, and the rest of it is open water.
+* **Replaced squares** keep the rectangles in `KEPT` as they are in the 377 cache.
 * **Animations** that use a skeleton file and models with more than 4,096 faces are left out.
 
-There are no NPCs, shops or scripts in the new areas.
+There are no NPCs or shops in the new areas, and the only script is the way in and out of the lair of Scurrius, in
+`src/main/kotlin/game/game/obj/entrances/ScurriusLair.kt`.

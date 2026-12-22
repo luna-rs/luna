@@ -1,7 +1,9 @@
 """Object, floor and animation definitions of both caches."""
+import colorsys
 import re
 
 from cache_files import name_hash, number, u16
+from models import CLASSIC_TEXTURES
 
 NONE = 0xffff
 WALLS = {0, 1, 2, 3, 9}
@@ -213,6 +215,12 @@ def write_object(shape, models, animation, colours, marks, values):
     return bytes(out + b"\0")
 
 
+def rgb(colour):
+    """The 24 bit colour of a face colour, which has 6 bits of hue, 3 of saturation and 7 of lightness."""
+    parts = colorsys.hls_to_rgb((colour >> 10) / 64, (colour & 127) / 128, (colour >> 7 & 7) / 8)
+    return int.from_bytes(bytes(round(part * 255) for part in parts), "big")
+
+
 class Floors:
     """
     Gives newer floors a number in flo.dat, where underlays and overlays share one list.
@@ -225,7 +233,8 @@ class Floors:
     LIMIT = 255
     WATER = 1
 
-    def __init__(self, data, used, newer):
+    def __init__(self, data, used, newer, texture_colours):
+        self.texture_colours = texture_colours
         self.floors = []
         reader = Reader(data)
         for _ in range(reader.take(2)):
@@ -260,7 +269,7 @@ class Floors:
         return floor
 
     def is_water(self, overlay):
-        """Whether a newer overlay is a river or the sea. All textures the 377 client lacks are shades of sea."""
+        """Whether a newer overlay is a river or the sea. Textures from 130 on are shades of sea."""
         texture = self.overlays[overlay - 1]["texture"] if overlay else -1
         return texture == self.WATER or texture >= 130
 
@@ -269,7 +278,10 @@ class Floors:
             return 0
         if self.is_water(newer):
             return self.water
-        return self._number(("overlay", newer), self.overlays[newer - 1])
+        floor = self.overlays[newer - 1]
+        if floor["texture"] >= CLASSIC_TEXTURES:
+            floor = dict(floor, colour=rgb(self.texture_colours[floor["texture"]]), texture=-1)
+        return self._number(("overlay", newer), floor)
 
     def underlay(self, newer):
         if newer == 0:

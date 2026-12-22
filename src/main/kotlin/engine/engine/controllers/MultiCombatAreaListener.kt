@@ -82,8 +82,8 @@ object MultiCombatAreaListener : PlayerAreaListener() {
         // Abyss
         Area.of(3008, 4800, 3071, 4863, 0),
 
-        // Varrock Sewers
-        Area.of(3152, 9856, 3295, 9919, 0),
+        // Varrock Sewers with Scurrius' lair
+        Area.of(3152, 9856, 3311, 9919, 0),
 
         // Barbarian Village
         Area.of(3048, 3392, 3135, 3407, 0),

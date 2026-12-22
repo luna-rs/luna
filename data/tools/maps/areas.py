@@ -26,13 +26,27 @@ AREAS = {
     "desert": {**block((49, 49), (41, 44)), **block((48, 48), (42, 44)), **block((50, 54), (41, 42)),
                (50, 43): (50, 43), **block((52, 54), (43, 43)), **block((53, 54), (44, 44)), **block((54, 54), (45, 47)),
                **block((55, 55), (44, 48))},
+    # The peninsula south of the Piscatoris Fishing Colony with its west coast, and the sea between it and Gwenith. The
+    # 377 map has the east of the peninsula, but nobody can walk on it.
+    "piscatoris": {**block((36, 37), (55, 56)), **block((35, 35), (55, 57)), **sea(*block((33, 34), (55, 58)))},
+    # The end of the Varrock Sewers, with the lair of Scurrius behind the broken bars.
+    "scurrius": {(51, 154): (51, 154)},
 }
 
-# Squares of which only the coast is wanted: the corner tiles of the part that stays, from 0 to 63, as west, south, east
-# and north. Everything else in them becomes open water.
+# Squares of which only the coast is wanted: rectangles that stay, by their corner tiles from 0 to 63, as west, south,
+# east and north. Everything else in them becomes open water.
 COASTS = {
-    (35, 54): (47, 0, 63, 63),  # The mountains north of Gwenith, without the islands for boats
-    (49, 41): (58, 44, 63, 63),  # The south western tip of Menaphos
+    (35, 54): [(47, 0, 63, 63)],  # The mountains north of Gwenith, without the islands for boats
+    (49, 41): [(58, 44, 63, 63)],  # The south western tip of Menaphos
+    (35, 55): [(26, 3, 63, 63), (47, 0, 63, 2)],  # The west coast of Piscatoris, without the islet south of it
+    (35, 56): [(19, 0, 63, 63)],
+    (35, 57): [(46, 0, 63, 13)],
+}
+
+# Parts of replaced squares that stay as they are in the 377 cache, in the form of COASTS.
+KEPT = {
+    (36, 56): [(23, 52, 63, 63)],  # The mine and the ferry of the Piscatoris Fishing Colony, whose rocks can be mined
+    (37, 55): [(13, 0, 63, 28), (38, 29, 63, 63)],  # The shore north of the Tree Gnome Stronghold
 }
 
 # For objects whose shape depends on a varbit: which one of its shapes to use instead of the first.
