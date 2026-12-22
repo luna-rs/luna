@@ -71,6 +71,12 @@ abstract class BotScript(bot: Bot) : AbstractBotScript(bot) {
     open val allowsPaidTravel: Boolean = true
 
     /**
+     * Whether this script means to go to places that no trip leads out of, such as a clue behind a gate that the bot can't
+     * open. Its walks may then end in a recovery teleport there, and it needs another one to leave.
+     */
+    open val visitsClosedPlaces: Boolean = false
+
+    /**
      * Allows an existing native action to settle before a failed economic review ends the session.
      */
     open fun profitGatheringReady(): Boolean = profitGathering?.canContinue(bot) != false

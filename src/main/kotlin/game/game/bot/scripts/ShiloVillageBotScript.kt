@@ -94,6 +94,11 @@ class ShiloVillageBotScript(bot: Bot, private val data: Data = Data()) : BotScri
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
+
+    /**
+     * The quest leads through caves and tombs that the web doesn't cover.
+     */
+    override val visitsClosedPlaces = true
     override fun allowsLoot(item: GroundItem) = item.id == Quest.REMAINS || item in bot.deathItems
     private val localPaths = PathfinderWalkEstimator(bot.world.collisionManager)
     var failure: String? = null

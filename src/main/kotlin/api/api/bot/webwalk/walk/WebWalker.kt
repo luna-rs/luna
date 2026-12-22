@@ -32,6 +32,7 @@ import api.bot.webwalk.walk.crossing.WebCrossing
 import api.predef.*
 import game.content.sailing.ShipRoute
 import game.obj.webs.Web
+import engine.controllers.WildernessLocatableController
 import io.luna.game.model.Position
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.bot.Bot
@@ -156,6 +157,7 @@ object WebWalker {
     private val fromBankPlan = WebWalkPlanQueue.Kind<BankStandPlan?>("from_bank")
     private val nearestBankPlan = WebWalkPlanQueue.Kind<WebWalkPlan?>("nearest_bank")
     private val interactionPlan = WebWalkPlanQueue.Kind<WebWalkPlan?>("interaction")
+    private val wayOutPlan = WebWalkPlanQueue.Kind<Boolean>("way_out")
 
     /**
      * Current movement goals on the game thread, including walks between planning stages.
@@ -337,6 +339,28 @@ object WebWalker {
     } catch (e: Exception) {
         logger.error("Could not plan a trip for ${bot.username}!", e)
         true
+    }
+
+    /**
+     * Whether moving a bot to a destination would strand it: no trip leads from there to a bank with what it carries, while
+     * one does from where it is. Must be called on the game thread. When no plan could be made at all, this is `false`.
+     */
+    internal suspend fun wouldStrand(bot: Bot, destination: Position): Boolean {
+        val planner = planner
+        val start = bot.position
+        val snapshot = BotCapabilities.snapshot(bot, graph.teleports)
+        fun canLeave(from: Position) = planner.planToNearestBank(from,
+            snapshot.copy(wildernessLevel = WildernessLocatableController.levelAt(from)), refine = false) != null
+        return try {
+            enqueuePlan(bot, wayOutPlan, listOf(start, destination, snapshot)) {
+                !canLeave(destination) && canLeave(start)
+            }.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Could not plan a way out for ${bot.username}!", e)
+            false
+        }
     }
 
     private fun planTrip(bot: Bot, destination: Position, bank: BankAccess, random: Random?,

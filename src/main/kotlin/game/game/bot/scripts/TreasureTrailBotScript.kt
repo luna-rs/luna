@@ -61,6 +61,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class TreasureTrailBotScript(bot: Bot, private val data: TrailData = TrailData()) : BotScript(bot) {
     override val actionSafety = ActionSafety.COMBAT
+
+    /**
+     * About one clue in ten is behind a gate or on an island that most bots can't get to by themselves.
+     */
+    override val visitsClosedPlaces = true
     companion object {
         /**
          * Failed or timed-out trails wait thirty minutes before general activities consider another attempt.

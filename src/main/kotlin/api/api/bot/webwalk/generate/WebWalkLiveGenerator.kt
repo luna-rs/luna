@@ -292,11 +292,12 @@ object WebWalkLiveGenerator {
         climbs += BillTeachRouteGenerator.gather(billTeachPlanks, report)
         jarvald(climbs, report)
         waterbirthParty(climbs, report)
+        val ships = ships(leavingPlanks, climbs, report)
         report.count("climbs", climbs.size)
         report.count("entrances", climbs.count { it.type == EdgeType.ENTRANCE })
         val waypoints = waypoints(report)
         return Gathered(climbs, waypoints + scatter(waypoints + manualWaypoints(directory), report), teleports(report),
-                        bankSeeds(report), ships(leavingPlanks, report), report)
+                        bankSeeds(report), ships, report)
     }
 
     private fun chickenShrine(shrine: GameObject, climbs: MutableList<GeneratedObstacle>, report: GenerationReport) {
@@ -330,9 +331,14 @@ object WebWalkLiveGenerator {
      * Routes where one of those can't be found, or that have no [ShipBoarding], are left out and reported. Must be called on
      * the game thread.
      *
+     * The gangplank is an entrance of its own too, from the deck to the dock. A trip never ends on a deck, but a bot that is
+     * interrupted there starts one from it.
+     *
      * @param leavingPlanks The gangplanks of the map that lead ashore.
+     * @param climbs Where the ways off the decks are added.
      */
-    private fun ships(leavingPlanks: List<GameObject>, report: GenerationReport): List<GeneratedShip> {
+    private fun ships(leavingPlanks: List<GameObject>, climbs: MutableList<GeneratedObstacle>,
+                      report: GenerationReport): List<GeneratedShip> {
         val ships = ArrayList<GeneratedShip>()
         for (route in ShipRoute.entries) {
             val what = "ship ${route.name}"
@@ -368,6 +374,7 @@ object WebWalkLiveGenerator {
             val requirements = Requirements(coins = route.fare,
                                             flags = setOfNotNull(BotConditions.shipSearchFlag(route.search)))
             ships += GeneratedShip(route.name, departure, arrival, plank.id, plank.position, cost, requirements)
+            climbs += GeneratedObstacle(EdgeType.ENTRANCE, plank.id, plank.position, deck, arrival, "Cross", cost = PLANK_TICKS)
         }
         report.count("ships", ships.size)
         return ships

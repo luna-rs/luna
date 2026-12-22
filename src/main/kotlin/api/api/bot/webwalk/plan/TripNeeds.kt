@@ -111,6 +111,19 @@ data class TripNeeds(val spend: Spend, val buffer: Spend, val blade: Boolean = f
         }.filterValues { it > 0 }
         return Withdrawal(Spend(requiredItems, requiredCharges), Spend(wantedItems, wantedCharges))
     }
+
+    /**
+     * Works out what a bot would have to withdraw to have the dearest fare of the trip once more when it arrives, for a trip
+     * that would otherwise leave it without a way back.
+     *
+     * @param carried What the bot carries, as a snapshot that doesn't count its bank.
+     * @return What to withdraw, or `null` if the bot carries that much.
+     */
+    fun returnFare(carried: CapabilitySnapshot): Withdrawal? {
+        val coins = CapabilitySnapshot.COINS
+        val missing = short((spend.items[coins] ?: 0).toLong() + (buffer.items[coins] ?: 0), carried.items[coins])
+        return if (missing == 0) null else Spend(mapOf(coins to missing), emptyMap()).let { Withdrawal(it, it) }
+    }
 }
 
 /**

@@ -19,7 +19,9 @@ import kotlin.coroutines.coroutineContext
 internal object WebWalkRecovery {
 
     /**
-     * Attempts a recovery teleport, preserving the original failure and trip metadata if it cannot finish.
+     * Attempts a recovery teleport, preserving the original failure and trip metadata if it cannot finish. A place that no
+     * trip leads to is left alone if the bot couldn't leave it again either (see [WebWalker.wouldStrand]), unless its
+     * script means to go to such places ([api.bot.script.BotScript.visitsClosedPlaces]).
      * The action is owned here so timeout or coroutine cancellation can stop it without touching other actions.
      */
     suspend fun recover(bot: Bot, destination: Position, radius: Int, result: WebWalkResult): WebWalkResult {
@@ -27,6 +29,13 @@ internal object WebWalkRecovery {
         if (result.success || result.failure !in setOf(WebWalkFailure.NO_ROUTE, WebWalkFailure.EXECUTION)) {
             return result
         }
+        if (result.failure == WebWalkFailure.NO_ROUTE && bot.scriptStack.current()?.visitsClosedPlaces != true &&
+            WebWalker.wouldStrand(bot, destination)) {
+            bot.log("WebWalk: no recovery teleport to $destination, because no trip leads out of it. ${result.message}")
+            return result
+        }
+        // Another walk can have replaced this one while the way out was looked up.
+        coroutineContext[WebWalker.WalkIntent]?.ensureCurrent()
         if (bot.state != EntityState.ACTIVE || !bot.isAlive || bot.isLocked || bot.combat.inCombat() ||
             bot.actions.getAll<Action<*>>(ActionType.STRONG).isNotEmpty() ||
             bot.navigator.currentPending?.isDone == false) {

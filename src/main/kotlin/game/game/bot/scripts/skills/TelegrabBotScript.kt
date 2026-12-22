@@ -65,6 +65,11 @@ class TelegrabBotScript(bot: Bot, val itemId: Int, val profit: Boolean, duration
     override val verifiedProductionWithdrawals = true
     override val ownedSuppliesOnly get() = ownedRunesOnly
     override val actionSafety get() = if (itemId == WINE) ActionSafety.COMBAT else ActionSafety.NON_COMBAT
+
+    /**
+     * The ruby ring lies in the basement of Varrock's west bank, whose gate never opens.
+     */
+    override val visitsClosedPlaces get() = itemId == RUBY_RING
     override val allowsCombatResponse get() = !bot.inWilderness()
 
     companion object {

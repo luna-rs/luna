@@ -90,7 +90,8 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
             ?: return TripPlan.NoTrip("$route.")
         // What the bot avoids depends only on what it carries, so every snapshot of the trip avoids the same ground.
         val avoided = carried.avoided
-        if (TripNeeds.of(first, top, expected).withdrawal(carried) == null) {
+        val needs = TripNeeds.of(first, top, expected)
+        if (needs.withdrawal(carried) == null && !strands(needs, destination, carried)) {
             return TripPlan.Direct(planner.refine(first, random, avoided, habits))
         }
 
@@ -129,7 +130,8 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
                               ?: "with what the bot carries")
         }
         val fetchesBlade = BotConditions.SLASH_WEB in expected && candidate.withdrawal.any { it.id == Web.KNIFE }
-        if (direct != null && candidate.cost >= direct.cost && !fetchesBlade) {
+        if (direct != null && candidate.cost >= direct.cost && !fetchesBlade &&
+            !strands(TripNeeds.of(direct, carried, expected), destination, carried)) {
             return TripPlan.Direct(planner.refine(direct, random, avoided, habits), candidate)
         }
         // The trip from the bank is planned again at the bank, and refined then.
@@ -164,10 +166,30 @@ class TripPlanner(private val planner: WebWalkPlanner, private val banks: List<B
                  habits: RouteHabits? = null): BankStandPlan? {
         val plan = planner.plan(stand, destination, snapshot, intelligence, random, refine, habits) ?: return null
         val needs = TripNeeds.of(plan, snapshot, expected)
-        val withdrawal = needs.withdrawal(carried) ?: return BankStandPlan(plan, needs, null, null)
+        val withdrawal = needs.withdrawal(carried)
+            ?: (if (strands(needs, destination, carried)) needs.returnFare(carried) else null)
+            ?: return BankStandPlan(plan, needs, null, null)
         // Worn jewellery is taken off into the inventory to be rubbed, so a slot is kept for it.
         val keepFree = if (needs.spend.charges.keys.any { it in view.wornJewellery }) 1 else 0
         return BankStandPlan(plan, needs, withdrawal, BankWithdrawal.choose(view, withdrawal, keepFree))
+    }
+
+    /**
+     * Determines if a bot that can pay for a trip would arrive with too few coins for any way back to a bank, such as on an
+     * island with a ferry. That takes another search, so it is only made for a trip with a fare that the bot can't pay again.
+     *
+     * @param needs What the trip spends, all of which the bot carries.
+     * @param destination Where the trip ends.
+     * @param carried What the bot can do with what it carries.
+     */
+    private fun strands(needs: TripNeeds, destination: Position, carried: CapabilitySnapshot): Boolean {
+        if ((needs.spend.items[CapabilitySnapshot.COINS] ?: 0) == 0 || needs.returnFare(carried) == null) {
+            return false
+        }
+        val left = carried.copy(
+            items = carried.items.mapValues { (id, amount) -> amount - (needs.spend.items[id] ?: 0) },
+            charges = carried.charges.mapValues { (name, amount) -> amount - (needs.spend.charges[name] ?: 0) })
+        return planner.planToNearestBank(destination, left, refine = false) == null
     }
 
     companion object {
