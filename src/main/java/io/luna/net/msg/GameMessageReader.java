@@ -131,30 +131,36 @@ public abstract class GameMessageReader<E extends Event> {
             }
             E event = decode(player, msg);
 
-            if (event == VoidEvent.INSTANCE) {
-                // Canvas clicks and camera keys carry input even though they have no game event.
-                if (trackActivity && (this instanceof MouseClickMessageReader || this instanceof ArrowKeyMessageReader)) {
-                    player.resetIdleTimer();
-                }
-                return;
-            }
-
-            ClientInterfaceState state = trackActivity ? player.getClient().getInterfaceState() : null;
-            if (trackActivity && (state == null || !ClientPacketValidator.allows(player, event, state))) {
-                if (state != null) {
-                    int rejected = state.recordRejectedInput();
-                    if (rejected > 0) {
-                        logger.warn("{} rejected {} unauthorized client actions (latest: {}).", player, rejected,
-                                event.getClass().getSimpleName());
-                    }
-                }
-                return;
-            }
-            Event previous = state == null ? null : state.beginEvent(event);
             try {
-                processEvent(player, event, trackActivity);
+                if (event == VoidEvent.INSTANCE) {
+                    // Canvas clicks and camera keys carry input even though they have no game event.
+                    if (trackActivity && (this instanceof MouseClickMessageReader || this instanceof ArrowKeyMessageReader)) {
+                        player.resetIdleTimer();
+                    }
+                    return;
+                }
+
+                ClientInterfaceState state = trackActivity ? player.getClient().getInterfaceState() : null;
+                if (trackActivity && (state == null || !ClientPacketValidator.allows(player, event, state))) {
+                    if (state != null) {
+                        int rejected = state.recordRejectedInput();
+                        if (rejected > 0) {
+                            logger.warn("{} rejected {} unauthorized client actions (latest: {}).", player, rejected,
+                                    event.getClass().getSimpleName());
+                        }
+                    }
+                    return;
+                }
+                Event previous = state == null ? null : state.beginEvent(event);
+                try {
+                    processEvent(player, event, trackActivity);
+                } finally {
+                    if (state != null) state.endEvent(previous);
+                }
             } finally {
-                if (state != null) state.endEvent(previous);
+                if (trackActivity && event instanceof ArrangeItemEvent arrangement) {
+                    reconcileInventoryArrangement(player, arrangement);
+                }
             }
         } catch (Exception e) {
 
@@ -162,6 +168,18 @@ public abstract class GameMessageReader<E extends Event> {
             logger.error("{} failed in reading game message.", player, e);
             player.disconnect();
         }
+    }
+
+    /**
+     * Reconciles the client's immediate inventory rearrangement against the authoritative container.
+     * A rejected request or a swap that changes no slots may produce no incremental item updates.
+     */
+    private void reconcileInventoryArrangement(Player player, ArrangeItemEvent event) {
+        int widget = event.getWidgetId();
+        if (widget != 3214 && widget != 5064 && widget != 7423) return;
+        var inventory = player.getInventory();
+        inventory.updatePrimaryWidget(player);
+        inventory.updateSecondaryWidget(player);
     }
 
     /**
