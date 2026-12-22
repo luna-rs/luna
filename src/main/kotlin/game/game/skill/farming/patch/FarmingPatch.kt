@@ -3,6 +3,7 @@ package game.skill.farming.patch
 import api.predef.*
 import com.google.gson.JsonObject
 import game.skill.farming.*
+import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import kotlin.math.floor
 
@@ -229,6 +230,11 @@ abstract class FarmingPatch(val location: PatchLocation) {
      * Determines if something is in this patch that stops it from being planted. By default, only a planted crop.
      */
     open fun isOccupied(): Boolean = hasPlant()
+
+    /**
+     * Returns why [plr] cannot plant this empty patch right now, or `null` if they can. By default nothing stops them.
+     */
+    open fun plantingBlock(plr: Player): String? = null
 
     /**
      * Called when the patch is reset, to reset any state a subclass adds. See [reset].

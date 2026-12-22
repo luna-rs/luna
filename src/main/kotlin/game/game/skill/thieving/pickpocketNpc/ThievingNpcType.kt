@@ -6,6 +6,7 @@ import api.drops.GenericDropTables
 import api.predef.*
 import api.predef.ext.*
 import com.google.common.collect.ImmutableMap
+import game.content.treasureTrails.TrailTier
 import io.luna.game.model.def.NpcDefinition
 import io.luna.game.model.mob.Npc
 
@@ -52,8 +53,14 @@ private val HAM_MEMBER_DROPS = DropTableHandler.createSimple {
     4306 x 1 chance (1 of 100) // H.A.M. logo.
     4308 x 1 chance (1 of 100) // H.A.M. gloves.
     4310 x 1 chance (1 of 100) // H.A.M. boots.
-    // TODO@0.5.0 Easy clue scroll 2/100.
 }
+
+/**
+ * The [chance] of stealing a clue scroll of [tier], at the rates of the wiki.
+ *
+ * @author cbartram
+ */
+class ClueChance(val tier: TrailTier, val chance: Double)
 
 /**
  * Represents an [Npc] that can be stolen from.
@@ -66,6 +73,7 @@ private val HAM_MEMBER_DROPS = DropTableHandler.createSimple {
  * @param ids NPC ids this type covers, each with its pocket word, for NPCs that share their name with another type.
  * @param shouts What the NPC says when it catches the player, one picked at random.
  * @param blackjackOnly Whether the NPC always catches the player, because it can only be robbed once knocked out.
+ * @param clue The clue scroll that can be stolen besides [drops], if any.
  * @author lare96
  */
 enum class ThievingNpcType(val level: Int,
@@ -79,7 +87,8 @@ enum class ThievingNpcType(val level: Int,
                            val maxDamage: Int = damage,
                            val ids: Map<Int, String> = emptyMap(),
                            val shouts: List<String> = listOf(shout),
-                           val blackjackOnly: Boolean = false) {
+                           val blackjackOnly: Boolean = false,
+                           val clue: ClueChance? = null) {
     MAN_AND_WOMAN(level = 1,
                   xp = 8.0,
                   stunTicks = 8,
@@ -158,9 +167,9 @@ enum class ThievingNpcType(val level: Int,
             drops = DropTableHandler.createSimple {
                 "Chaos rune" x 2 chance ALWAYS
                 "Coins" x 80 chance ALWAYS
-                // TODO@0.5.0 Clue scroll (hard) 1/1000
             },
-            chance = 12 to 150),
+            chance = 12 to 150,
+            clue = ClueChance(TrailTier.HARD, 1 of 500)),
     GNOME(level = 75,
           xp = 198.3,
           stunTicks = 8,
@@ -173,9 +182,9 @@ enum class ThievingNpcType(val level: Int,
               "Gold ore" x 1 chance (8 of 128)
               "Earth rune" x 1 chance (5 of 128)
               "Fire orb" x 1 chance (2 of 128)
-              // TODO@0.5.0 medium clue scroll 1/150
           },
-          chance = 8 to 120),
+          chance = 8 to 120,
+          clue = ClueChance(TrailTier.MEDIUM, 1 of 150)),
     HERO(level = 80,
          xp = 273.3,
          stunTicks = 10,
@@ -271,7 +280,8 @@ enum class ThievingNpcType(val level: Int,
                       pockets = emptyMap(),
                       ids = mapOf(1715 to "H.A.M. member"),
                       drops = HAM_MEMBER_DROPS,
-                      chance = 135 to 240),
+                      chance = 135 to 240,
+                      clue = ClueChance(TrailTier.EASY, 1 of 50)),
     MALE_HAM_MEMBER(level = 20,
                     xp = 22.2,
                     stunTicks = 7,
@@ -280,7 +290,8 @@ enum class ThievingNpcType(val level: Int,
                     pockets = emptyMap(),
                     ids = mapOf(1714 to "H.A.M. member"),
                     drops = HAM_MEMBER_DROPS,
-                    chance = 135 to 240);
+                    chance = 135 to 240,
+                    clue = ClueChance(TrailTier.EASY, 1 of 50));
 
     /**
      * The NPC names this type covers.

@@ -1,17 +1,16 @@
 package game.skill.farming.seedling
 
 import game.skill.farming.*
+import game.skill.farming.calquat.*
 import game.skill.farming.fruitTree.*
 import game.skill.farming.patch.*
+import game.skill.farming.spiritTree.*
 import game.skill.farming.tree.*
 
 /**
  * Data for growing tree and fruit tree seeds into saplings in plant pots. A [seed] planted in a filled plant pot becomes
  * a [seedling], watering it makes it a [wateredSeedling], and that grows into the [sapling] that is planted in a patch.
  * Planting the seed needs the Farming level of the tree, taken from [tree].
- *
- * Spirit and calquat seedlings are in the cache too, but are left out until there are patches to plant their saplings
- * in.
  *
  * @author hydrozoa
  */
@@ -27,7 +26,9 @@ enum class TreeSeedling(val seed: Int, val seedling: Int, val wateredSeedling: I
     CURRY(5286, 5483, 5491, FruitTreeSapling.CURRY),
     PINEAPPLE(5287, 5484, 5492, FruitTreeSapling.PINEAPPLE),
     PAPAYA(5288, 5485, 5493, FruitTreeSapling.PAPAYA),
-    PALM(5289, 5486, 5494, FruitTreeSapling.PALM);
+    PALM(5289, 5486, 5494, FruitTreeSapling.PALM),
+    CALQUAT(5290, 5487, 5495, CalquatSapling.CALQUAT),
+    SPIRIT(5317, 5363, 5369, SpiritTreeSapling.SPIRIT);
 
     /**
      * The sapling the watered seedling grows into.

@@ -2,6 +2,7 @@ package game.skill.farming.compostBin
 
 import game.skill.farming.*
 import game.skill.farming.herb.*
+import game.skill.farming.spiritTree.SpiritTreeSapling
 import game.skill.farming.tree.*
 
 /**
@@ -61,6 +62,7 @@ enum class CompostBinType(val fillValue: Int, val product: Int, val experience: 
             Farming.LOCATIONS.flatMap { it.createPatch().crops }.distinct().forEach { crop ->
                 when {
                     crop is TreeSapling -> map[crop.roots] = SUPERCOMPOST
+                    crop is SpiritTreeSapling -> Unit // It has no produce.
                     crop.produce.id in NOT_COMPOSTABLE -> Unit
                     crop.level >= SUPERCOMPOST_LEVEL || crop == HerbSeed.TOADFLAX -> map[crop.produce.id] = SUPERCOMPOST
                     else -> map[crop.produce.id] = COMPOST

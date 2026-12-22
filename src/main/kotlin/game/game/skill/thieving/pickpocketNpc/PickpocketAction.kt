@@ -7,6 +7,7 @@ import game.player.Animations
 import game.player.Messages
 import game.player.Sound
 import game.content.randomEvents.RandomEvents
+import game.content.treasureTrails.TreasureTrails
 import game.skill.thieving.Thieving
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
@@ -91,6 +92,7 @@ class PickpocketAction(val mob: Player,
         repeat(rolls) {
             loot += thievable.drops.roll(mob, target)
         }
+        thievable.clue?.let { if (rand(it.chance)) TreasureTrails.newScroll(mob, it.tier)?.let(loot::add) }
 
         if (!mob.inventory.hasSpaceForAll(loot)) {
             mob.sendMessage(Messages.inventoryFull())
@@ -109,7 +111,10 @@ class PickpocketAction(val mob: Player,
                     }
                     mob.thieving.addExperience(thievable.xp)
                     mob.animation(Animations.PICKPOCKET)
+                    // The player may have picked up another scroll since the loot was rolled.
+                    if (TreasureTrails.hasTrail(mob)) loot.removeIf { TreasureTrails.isScroll(it.id) }
                     mob.inventory.addAll(loot)
+                    loot.forEach { TreasureTrails.acquired(mob, it.id) }
 
                     if (loot.isNotEmpty()) {
                         mob.playSound(Sound.PICK)

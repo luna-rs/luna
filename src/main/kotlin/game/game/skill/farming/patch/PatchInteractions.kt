@@ -32,6 +32,7 @@ fun plant(plr: Player, objectId: Int, crop: Crop) {
             plr.sendMessage("You need ${articleItemName(tool).lowercase()} to plant ${addArticle(seedName)}.")
         }
 
+        patch.plantingBlock(plr) != null -> plr.sendMessage(patch.plantingBlock(plr)!!)
         else -> {
             plr.animation(patch.plantAnimation)
             plr.inventory.remove(Item(crop.seedId, seeds))

@@ -1,18 +1,21 @@
 package game.skill.farming.tree
 
 import api.predef.*
+import game.content.spiritTrees.SpiritTrees
 import game.player.Sound
 import game.skill.farming.*
 import game.skill.farming.action.*
 import game.skill.farming.fruitTree.*
 import game.skill.farming.patch.*
+import game.skill.farming.spiritTree.*
 import game.skill.woodcutting.cutTree.Axe
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 
 /**
- * Handles the first option of the fully grown tree in the tree or fruit tree patch [objectId]: checking its health,
- * which gives the tree's [Crop.checkHealthXp], then picking its fruit while it has any, then chopping it down.
+ * Handles the first option of the fully grown tree in the tree patch [objectId]: checking its health,
+ * which gives the tree's [Crop.checkHealthXp], then travelling with a spirit tree, picking its fruit while it has
+ * any, or chopping it down.
  */
 fun treeOption(plr: Player, objectId: Int) {
     val patch = Farming.findPatch(objectId, plr) as? AbstractTreePatch ?: return
@@ -25,7 +28,10 @@ fun treeOption(plr: Player, objectId: Int) {
             Farming.commit(plr)
         }
 
-        patch is FruitTreePatch && patch.canPick() -> plr.submitAction(PickFruitAction(plr, patch))
+        patch is SpiritTreePatch && patch.canTravel() ->
+            SpiritTrees.talkToGrownTree(plr, patch.location as SpiritTreePatchLocation)
+
+        patch is PickablePatch && patch.canPick() -> plr.submitAction(PickFruitAction(plr, patch))
         patch.canChop() -> {
             val axe = Axe.computeAxeType(plr)
             if (axe == null) {
@@ -58,7 +64,14 @@ fun chopFruitTree(plr: Player, axe: Axe, patch: FruitTreePatch) {
 fun digStump(plr: Player, patch: AbstractTreePatch) {
     val roots = (patch.crop as? TreeSapling)?.roots
     when {
-        patch.harvestReady() && !patch.stump -> plr.sendMessage("You need to chop this tree down first.")
+        patch.canUproot() -> {
+            plr.animation(Farming.DIG_ANIMATION)
+            plr.sendMessage("You dig up the tree.")
+            patch.clear()
+            Farming.commit(plr)
+        }
+
+        patch.harvestReady() && !patch.stump -> plr.sendMessage(patch.uprootHint)
         !patch.stump -> return
         roots != null && !plr.inventory.hasSpaceFor(Item(roots)) ->
             plr.sendMessage("You don't have enough inventory space.")

@@ -4,6 +4,7 @@ import api.attr.*
 import com.google.gson.JsonObject
 import game.skill.farming.allotment.*
 import game.skill.farming.bush.*
+import game.skill.farming.calquat.*
 import game.skill.farming.compostBin.*
 import game.skill.farming.flower.*
 import game.skill.farming.fruitTree.*
@@ -12,6 +13,7 @@ import game.skill.farming.hops.*
 import game.skill.farming.patch.*
 import game.skill.farming.seedling.*
 import game.skill.farming.special.*
+import game.skill.farming.spiritTree.*
 import game.skill.farming.toolLeprechaun.*
 import game.skill.farming.tree.*
 import io.luna.game.model.item.Item
@@ -54,6 +56,12 @@ object Farming {
      * The varp holding the state of the Yanille, Entrana, Lumbridge and McGrubor's Wood hops patches.
      */
     const val HOPS_PATCH_VARP = 506
+
+    /**
+     * The varp holding the state of the Port Sarim, Etceteria and Brimhaven spirit tree patches and the calquat patch, in
+     * six bits each.
+     */
+    const val SPIRIT_TREE_PATCH_VARP = 507
 
     /**
      * The varp holding the state of the Falador, Catherby, Ardougne and Port Phasmatys flower patches.
@@ -251,7 +259,8 @@ object Farming {
      */
     val LOCATIONS: List<PatchLocation> = AllotmentPatchLocation.values().toList() + HerbPatchLocation.values() +
             TreePatchLocation.values() + FruitTreePatchLocation.values() + HopsPatchLocation.values() +
-            FlowerPatchLocation.values() + SpecialPatchLocation.values() + BushPatchLocation.values()
+            FlowerPatchLocation.values() + SpecialPatchLocation.values() + BushPatchLocation.values() +
+            SpiritTreePatchLocation.values() + CalquatPatchLocation.values()
 
     /**
      * The location of every farming patch, keyed by object id.

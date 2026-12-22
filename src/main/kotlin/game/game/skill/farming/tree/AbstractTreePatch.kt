@@ -10,7 +10,8 @@ import game.skill.farming.patch.*
  * is planted from a sapling with a spade, and once fully grown it must have its health checked before it can be used.
  * Once chopped down it leaves a stump, which is dug up with a spade to empty the patch.
  *
- * How the tree is chopped down, and what happens to its stump, is up to the subclass.
+ * How the tree is chopped down, and what happens to its stump, is up to the subclass. Some are never chopped down and are
+ * dug up as they stand, see [canUproot].
  *
  * @author hydrozoa
  */
@@ -49,6 +50,16 @@ abstract class AbstractTreePatch(location: PatchLocation) : FarmingPatch(locatio
      * @return True if the tree can be chopped down.
      */
     abstract fun canChop(): Boolean
+
+    /**
+     * The message for using a spade on the fully grown tree while it cannot be dug up.
+     */
+    open val uprootHint = "You need to chop this tree down first."
+
+    /**
+     * @return True if the fully grown tree can be dug up without being chopped down first.
+     */
+    open fun canUproot(): Boolean = false
 
     /**
      * Checks the health of the fully grown tree.

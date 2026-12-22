@@ -164,6 +164,15 @@ public enum SpecialAttackType {
     MAGIC_SHORTBOW(861),
 
     /**
+     * Name: Soulshot
+     *
+     * <p>Energy Used: 100%
+     *
+     * <p>Description: Fires a shot that is guaranteed to hit and lowers the target's Magic level by the damage dealt.
+     */
+    SEERCULL(6724),
+
+    /**
      * Name: Shove
      *
      * <p>Energy Used: 25%

@@ -187,6 +187,9 @@ object FarmingScriptFactory : SkillingScriptFactory(SKILL_FARMING) {
                 }
             }
             for (seedling in TreeSeedling.entries.shuffled()) {
+                if (FarmingBotScript.SITES.keys.none {
+                        Farming.patches(bot).getValue(it).findCrop(seedling.sapling) != null
+                    }) continue // Bots visit no patch for this sapling.
                 val available = FarmingBotScript.SITES.keys.count { location ->
                     val patch = Farming.patches(bot).getValue(location)
                     (!patch.isOccupied() || patch.dead) && patch.findCrop(seedling.sapling) != null

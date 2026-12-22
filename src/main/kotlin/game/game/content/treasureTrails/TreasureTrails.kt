@@ -105,9 +105,16 @@ object TreasureTrails {
         }
         val tier = TrailClues.tierForNpc(npc.id) ?: return
         if (hasTrail(player) || random(128) != 0) return
+        newScroll(player, tier, random)?.let { world.addItem(it.id, position = npc.position, plr = player) }
+    }
+
+    /**
+     * Picks the first clue of a new trail of [tier], or returns `null` if [player] already has a trail.
+     */
+    fun newScroll(player: Player, tier: TrailTier, random: (Int) -> Int = { Random.nextInt(it) }): Item? {
+        if (hasTrail(player)) return null
         val choices = TrailClues.all.filter { it.tier == tier }
-        val clue = choices[random(choices.size)]
-        world.addItem(clue.id, position = npc.position, plr = player)
+        return Item(choices[random(choices.size)].id)
     }
 
     /**

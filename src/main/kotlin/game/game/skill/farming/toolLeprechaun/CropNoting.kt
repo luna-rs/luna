@@ -2,6 +2,7 @@ package game.skill.farming.toolLeprechaun
 
 import game.skill.farming.allotment.AllotmentSeed
 import game.skill.farming.bush.BushSeed
+import game.skill.farming.calquat.CalquatSapling
 import game.skill.farming.flower.FlowerSeed
 import game.skill.farming.fruitTree.FruitTreeSapling
 import game.skill.farming.herb.HerbSeed
@@ -25,7 +26,8 @@ object CropNoting {
 
     val produceIds = buildSet {
         val crops = listOf<List<Crop>>(AllotmentSeed.entries, BushSeed.entries, FlowerSeed.entries,
-                                      FruitTreeSapling.entries, HerbSeed.entries, HopsSeed.entries, SpecialSeed.entries)
+                                      FruitTreeSapling.entries, HerbSeed.entries, HopsSeed.entries, SpecialSeed.entries,
+                                      CalquatSapling.entries)
         crops.flatten().forEach { add(it.produce.id) }
         HerbSeed.entries.mapNotNull { Herb.UNID_TO_HERB[it.produce.id] }.forEach { add(it.identified) }
         TreeSapling.entries.forEach { add(it.roots) }

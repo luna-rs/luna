@@ -2,8 +2,12 @@ package game.content.spiritTrees
 
 import api.predef.*
 import game.obj.entrances.Entrances
+import game.skill.farming.spiritTree.SpiritTreePatch
+import game.skill.farming.spiritTree.SpiritTreePatchLocation
+import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 import io.luna.game.model.mob.dialogue.Expression
 
 /**
@@ -42,6 +46,12 @@ object SpiritTrees {
      * The old trees' option to see the list of destinations.
      */
     const val ASK_DESTINATIONS = "Where can I go?"
+
+    /**
+     * The most options a dialogue can show.
+     */
+    private const val MAX_OPTIONS = 5
+
     /**
      * The young trees' option to accept their one offered trip.
      */
@@ -66,18 +76,48 @@ object SpiritTrees {
     }
 
     /**
-     * Asks an old spirit tree where it can send [plr], then picks one of its three [destinations].
+     * Asks an old spirit tree where it can send [plr], then picks one of its [destinations] or a tree the player grew.
      */
     private fun askWhere(plr: Player, destinations: List<SpiritTree>) {
-        val (first, second, third) = destinations
         plr.newDialogue()
             .player(Expression.QUIZZICAL, ASK_DESTINATIONS)
             .text("The tree talks again...")
             .text("You can travel to the trees", "which are related to me.")
-            .options(first.option, { travel(it, first) },
-                     second.option, { travel(it, second) },
-                     third.option, { travel(it, third) })
+            .options(destinationOptions(destinations.map { it.option to it.landing } + grownDestinations(plr)))
             .open()
+    }
+
+    /**
+     * Talks to the spirit tree [plr] grew in the patch at [location], which offers a trip to every other tree.
+     */
+    fun talkToGrownTree(plr: Player, location: SpiritTreePatchLocation) {
+        val destinations = SpiritTree.entries.map { it.option to it.landing } + grownDestinations(plr, location)
+        plr.newDialogue()
+            .text("The young spirit tree talks...")
+            .text("You can travel to the trees", "which are related to me.")
+            .options(destinationOptions(destinations))
+            .open()
+    }
+
+    /**
+     * Returns the names and landings of the spirit trees [plr] grew, without the one at [except].
+     */
+    private fun grownDestinations(plr: Player, except: SpiritTreePatchLocation? = null): List<Pair<String, Position>> =
+        SpiritTreePatch.grown(plr).filter { it != except }.map { it.option to it.landing }
+
+    /**
+     * Builds one page of [destinations], starting at [from]. A dialogue shows up to [MAX_OPTIONS] options, so the last one
+     * of a longer list turns the page.
+     */
+    internal fun destinationOptions(destinations: List<Pair<String, Position>>, from: Int = 0): List<DialogueOption> {
+        fun option(destination: Pair<String, Position>) =
+            DialogueOption(destination.first) { travel(it, destination.second) }
+        if (destinations.size <= MAX_OPTIONS) return destinations.map(::option)
+        val page = destinations.drop(from).take(MAX_OPTIONS - 1)
+        val next = if (from + page.size < destinations.size) from + page.size else 0
+        return page.map(::option) + DialogueOption("More...") {
+            it.newDialogue().options(destinationOptions(destinations, next)).open()
+        }
     }
 
     /**
@@ -90,7 +130,7 @@ object SpiritTrees {
             .options(ACCEPT_YOUNG_TREE, {
                 it.newDialogue()
                     .player(ACCEPT_YOUNG_TREE)
-                    .then { player -> travel(player, youngDestination) }
+                    .then { player -> travel(player, youngDestination.landing) }
                     .open()
             }, "No thank you.", { it.newDialogue().player("No thank you.").open() })
             .open()
@@ -99,12 +139,12 @@ object SpiritTrees {
     /**
      * Sends [plr] through the tree they're talking with to [destination].
      */
-    private fun travel(plr: Player, destination: SpiritTree) {
+    private fun travel(plr: Player, destination: Position) {
         plr.newDialogue()
             .text("You place your hands on the dry tough bark of the spirit tree,",
                   "and feel a surge of energy run through your veins.")
             .then {
-                Entrances.travel(it, destination.landing, delay = 1, animation = TOUCH_TREE,
+                Entrances.travel(it, destination, delay = 1, animation = TOUCH_TREE,
                                  onArrival = ::destroyPlagueSamples)
             }
             .open()

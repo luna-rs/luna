@@ -40,6 +40,7 @@ enum class EnchantJewelleryType(val spellId: Int,
           ),
           enchantMap = mapOf(
               1639 to EnchantItem(2552, Animation(931), Graphic(238), Sound.ENCHANT_EMERALD_RING), // Ring of dueling
+              1658 to EnchantItem(5521, Animation(720), Graphic(115, 100), Sound.ENCHANT_EMERALD_AMULET), // Binding necklace
               1696 to EnchantItem(1729, Animation(720), Graphic(115, 100), Sound.ENCHANT_EMERALD_AMULET), // Ring of defence
               6041 to EnchantItem(6040, Animation(720), Graphic(115, 100), Sound.ENCHANT_EMERALD_AMULET), // Pre-nature amulet
           )),
