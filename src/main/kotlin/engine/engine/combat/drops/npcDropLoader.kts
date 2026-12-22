@@ -71,7 +71,8 @@ fun loadTable(table: StaticNpcDropTable, subTables: ListMultimap<Int, StaticNpcD
                     noted {
                         for (drop in noted) {
                             // Add noted items to the noted section of this sub-table.
-                            drop.id.x(getAmountRange(drop.quantity)).chance(drop.rarity)
+                            val notedId = itemDef(drop.id).notedId.orElse(drop.id)
+                            notedId.x(getAmountRange(drop.quantity)).chance(drop.rarity)
                         }
                     }
                 }
