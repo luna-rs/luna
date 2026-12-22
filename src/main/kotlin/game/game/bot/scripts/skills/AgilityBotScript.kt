@@ -3,6 +3,8 @@ package game.bot.scripts.skills
 import api.bot.bank.Supplies
 import game.bot.scripts.YanilleDungeonBotSupplies
 import api.bot.Suspendable.waitFor
+import api.bot.action.BotActionHandler
+import api.bot.action.BotPyramidTravel
 import api.bot.bank.TripKit
 import api.bot.script.ZonedBotScript
 import api.bot.action.BotPotionSupport
@@ -105,7 +107,8 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
         fun canTrain(bot: Bot, course: AgilityBotCourse): Boolean = when (course) {
             AgilityBotCourse.APE_ATOLL -> NINJA_GREEGREES.any { bot.itemTracker.count(it) > 0 }
             AgilityBotCourse.WEREWOLF -> bot.hitpoints.staticLevel > 45
-            AgilityBotCourse.AGILITY_PYRAMID -> bot.hitpoints.staticLevel > 10
+            AgilityBotCourse.AGILITY_PYRAMID -> bot.hitpoints.staticLevel > 10 &&
+                (!BotPyramidTravel.leadsThroughPass(bot, course.zone) || BotPyramidTravel.canSupplyPass(bot))
             else -> !course.isYanille || YANILLE_ANTIPOISONS.any { bot.itemTracker.count(it) > 0 }
         }
 
@@ -249,6 +252,11 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
 
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean {
         handler.potions.drinkTravelEnergy(bot.position.computeLongestDistance(zone.inside))
+        if (BotPyramidTravel.leadsThroughPass(bot, zone)) {
+            return BotPyramidTravel.travel(bot, handler, zone.inside, bank, BotActionHandler.WEB_WALK_AREA_RADIUS) {
+                isActionSafe() && !isPaused() && !isTerminated()
+            }
+        }
         return handler.webWalkTo(zone = zone, attempts = if (course.isYanille) 4 else 1,
             bank = bank, fallback = !course.isYanille)
     }

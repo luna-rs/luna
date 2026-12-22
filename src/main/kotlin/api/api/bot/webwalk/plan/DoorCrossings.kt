@@ -63,7 +63,7 @@ class DoorCrossings(steps: Iterable<Pair<Position, Position>>, doorTiles: Iterab
     /**
      * The tiles of the diagonal doors.
      */
-    private val doorTiles: Set<Position> = doorTiles.toHashSet()
+    val doorTiles: Set<Position> = doorTiles.toHashSet()
 
     /**
      * Determines if two positions are the tiles on either side of a door, in either order.

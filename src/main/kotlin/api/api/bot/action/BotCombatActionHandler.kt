@@ -553,7 +553,7 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
             !bot.inWilderness() && canUseSpellbook(bot, spellbook)
         if (bot.state != EntityState.ACTIVE || !bot.isAlive || !canUseSpellbook(bot, spellbook)) return false
         if (bot.spellbook == spellbook) return true
-        if (!BotPyramidTravel.travel(bot, handler, BotPyramidTravel.altarStand, BankAccess.ALL, ::safe)) return false
+        if (!BotPyramidTravel.travel(bot, handler, BotPyramidTravel.altarStand, BankAccess.ALL, allowed = ::safe)) return false
         if (bot.spellbook == spellbook) return true
         val altar = bot.world.objects.findAll(BotPyramidTravel.altarPosition)
             .filter { it.id == BotPyramidTravel.ALTAR }.findFirst().orElse(null) ?: return false

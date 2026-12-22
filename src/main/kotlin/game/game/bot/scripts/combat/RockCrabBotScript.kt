@@ -1,6 +1,8 @@
 package game.bot.scripts.combat
 
 import api.bot.webwalk.plan.BankAccess
+import api.bot.webwalk.walk.WebWalkFailure
+import api.bot.webwalk.walk.WebWalker
 import api.bot.zone.SubZone
 import api.predef.*
 import com.google.common.collect.ImmutableSetMultimap
@@ -83,6 +85,11 @@ class RockCrabBotScript(bot: Bot,
          * How many places the bot tries to walk to before giving up on a reset.
          */
         const val RESET_ATTEMPTS = 4
+
+        /**
+         * How many places the bot looks up a route to for a reset. Many tiles around a beach are out of reach.
+         */
+        const val RESET_PLANS = 12
     }
 
     /**
@@ -104,6 +111,11 @@ class RockCrabBotScript(bot: Bot,
      * The tile the bot trains from, or `null` if it hasn't picked one.
      */
     private var spot: Position? = null
+
+    /**
+     * Tiles beside rocks that the bot could not walk to, which it does not pick again in this zone.
+     */
+    private val unreachableTiles = HashSet<Position>()
 
     /**
      * The rock crabs around [spot].
@@ -134,7 +146,15 @@ class RockCrabBotScript(bot: Bot,
         rocks = emptyList()
         waiting = null
         campEstablished = false
+        unreachableTiles.clear()
     }
+
+    /**
+     * Never uses the recovery teleport to Waterbirth. Without the fare back, the bot could not leave the island.
+     */
+    override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean =
+        if (zone == SubZone.WATERBIRTH_SURFACE_CRABS) handler.webWalkTo(zone, attempts = 2, bank = bank, fallback = false)
+        else super.travelToWorkZone(zone, bank)
 
     override fun isLoot(item: GroundItem) = false
 
@@ -177,7 +197,9 @@ class RockCrabBotScript(bot: Bot,
         val spot = spot ?: pickSpot(zone) ?: return
         if (!bot.isWithinDistance(spot, CAMP_RADIUS + 1)) {
             waiting = null
-            if (!handler.webWalkTo(spot, bank = BankAccess.NONE)) {
+            val walked = handler.webWalk(spot, bank = BankAccess.NONE, fallback = false)
+            if (!walked.success) {
+                if (walked.failure == WebWalkFailure.NO_ROUTE) unreachableTiles += spot
                 bot.log("Could not walk to rock crab spot $spot. Picking another one.")
                 this.spot = null
             }
@@ -217,8 +239,17 @@ class RockCrabBotScript(bot: Bot,
     private suspend fun wake(sleeping: List<Npc>) {
         val rock = if (rand(bot.personality.dexterity)) sleeping.minBy { bot.position.computeLongestDistance(it.position) }
         else sleeping.random()
-        val tile = standingTiles(rock.position).minByOrNull { bot.position.computeLongestDistance(it) } ?: return
-        handler.webWalkTo(tile, bank = BankAccess.NONE)
+        val tile = standingTiles(rock.position).filter { it !in unreachableTiles }
+            .minByOrNull { bot.position.computeLongestDistance(it) }
+        if (tile == null) {
+            idle()
+            return
+        }
+        val walked = handler.webWalk(tile, bank = BankAccess.NONE, fallback = false)
+        if (!walked.success) {
+            if (walked.failure == WebWalkFailure.NO_ROUTE) unreachableTiles += tile
+            idle()
+        }
     }
 
     /**
@@ -228,9 +259,12 @@ class RockCrabBotScript(bot: Bot,
         bot.log("Rock crabs have stopped waking. Walking away so they forget about us.")
         val started = System.currentTimeMillis()
         var reset = false
-        for (destination in resetDestinations(spot).take(RESET_ATTEMPTS)) {
+        var attempts = 0
+        for (destination in resetDestinations(spot).take(RESET_PLANS)) {
             if (!isActionSafe() || forceBanking) return
-            if (!handler.webWalkTo(destination, radius = 2, bank = BankAccess.NONE)) continue
+            if (!WebWalker.hasTrip(bot, destination, BankAccess.NONE)) continue
+            if (!isActionSafe() || forceBanking || attempts++ == RESET_ATTEMPTS) break
+            if (!handler.webWalkTo(destination, radius = 2, bank = BankAccess.NONE, fallback = false)) continue
             // The tolerance timer restarts on the way out, so it's now shorter than the walk.
             if (bot.tolerance.duration.toMillis() < System.currentTimeMillis() - started) {
                 reset = true
@@ -258,7 +292,7 @@ class RockCrabBotScript(bot: Bot,
         val scores = HashMap<Position, Int>()
         for (crab in crabs) {
             for (tile in standingTiles(crab.basePosition)) {
-                if (!zone.area.contains(tile) || crabs.any { it.basePosition == tile }) continue
+                if (!zone.area.contains(tile) || tile in unreachableTiles || crabs.any { it.basePosition == tile }) continue
                 val nearby = crabs.count { it.basePosition.isWithinDistance(tile, CAMP_RADIUS) }
                 val crowd = world.locator.findPlayers(tile, 2) { it != bot }.size
                 scores[tile] = nearby - crowd * 2

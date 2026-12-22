@@ -1551,7 +1551,7 @@ enum class SubZone(
         parent = { LUMBRIDGE }),
 
     /**
-     * Level-one rat spawns in Rimmington.
+     * Level-one rat spawns inside Melzar's Maze, whose front door needs the maze key.
      */
     RIMMINGTON_RATS(
         inside = Position(2931, 3249),
@@ -3483,6 +3483,11 @@ enum class SubZone(
     companion object {
 
         /**
+         * The Agility level of the Yanille Dungeon monkey bars.
+         */
+        private const val YANILLE_BARS_LEVEL = 57
+
+        /**
          * Reads a saved activity name, discarding retired areas that have no accessible entrance.
          * Other unknown names remain errors so malformed saved data is not silently accepted.
          */
@@ -3591,6 +3596,19 @@ enum class SubZone(
                 CHAOS_DRUID_TOWER !in bot.subZones && CHAOS_DRUID_TOWER_DUNGEON !in bot.subZones
             )
                 "the tower door needs level ${ChaosDruidTowerDoorAction.REQUIRED_LEVEL} Thieving" else null
+
+        // The stairs south of the bank lead to a locked door before this room. Only the monkey bars are open to a bot,
+        // because the web never takes the lockpick for that door out of the bank.
+        YANILLE_DUNGEON_CHAOS_DRUIDS -> when {
+            this in bot.subZones -> null
+            bot.agility.level < YANILLE_BARS_LEVEL ->
+                "the Yanille Dungeon monkey bars need level $YANILLE_BARS_LEVEL Agility"
+            bot.hitpoints.level <= YanilleDungeon.fallDamage(bot) ->
+                "Hitpoints are too low to survive a Yanille Dungeon fall"
+            else -> null
+        }
+
+        RIMMINGTON_RATS -> if (this in bot.subZones) null else "Melzar's Maze is locked"
 
         YANILLE_DUNGEON_ZAMORAK_WINE -> when {
             this in bot.subZones -> null

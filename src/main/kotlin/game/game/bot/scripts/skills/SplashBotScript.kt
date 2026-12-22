@@ -86,7 +86,7 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
         private const val LESSER_DEMON = 82
         private const val CAST_RANGE = 10
         private val RAT_ZONES = listOf(SubZone.LUMBRIDGE_COURTYARD_RATS, SubZone.LUMBRIDGE_WEST_RATS,
-            SubZone.RIMMINGTON_RATS, SubZone.DRAYNOR_SEWER_RATS, SubZone.VARROCK_SEWER_RATS)
+            SubZone.DRAYNOR_SEWER_RATS, SubZone.VARROCK_SEWER_RATS)
         private val SPLASH_ZONES = RAT_ZONES + SubZone.WIZARDS_TOWER_SPLASHING
         private val ORIGINAL_ZONES = setOf(SubZone.LUMBRIDGE_COURTYARD_RATS, SubZone.WIZARDS_TOWER_SPLASHING)
         private val STARTER_ARMOUR = setOf(1155, 1117, 1075, 1189)

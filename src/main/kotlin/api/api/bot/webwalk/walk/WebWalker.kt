@@ -111,8 +111,16 @@ object WebWalker {
      * shared by all bots.
      */
     private val planner: WebWalkPlanner by lazy {
-        WebWalkPlanner(graph, PathfinderWalkEstimator(world.collisionManager, doors = DoorCrossings.of(graph)))
+        WebWalkPlanner(graph, PathfinderWalkEstimator(world.collisionManager, doors = doorCrossings))
     }
+
+    private val doorCrossings by lazy { DoorCrossings.of(graph) }
+
+    /**
+     * The tiles that diagonal doors stand on, or none while the web's files are missing. Collision lets a mob stand there,
+     * but no trip ends on one.
+     */
+    fun diagonalDoors(): Set<Position> = if (banks().isEmpty()) emptySet() else doorCrossings.doorTiles
 
     /**
      * Chooses between trips straight to a destination and trips by the bank, with the [planner].
@@ -317,6 +325,19 @@ object WebWalker {
     fun planTrip(bot: Bot, destination: Position, bank: BankAccess = BankAccess.ALL,
                  random: Random? = null): CompletableFuture<TripPlan> =
         planTrip(bot, destination, bank, random, forWalk = false)
+
+    /**
+     * Whether a bot has a trip to a destination, without taking it or logging a failed walk. Must be called from a bot
+     * script, on the game thread. When no plan could be made at all, which says nothing about the route, this is `true`.
+     */
+    suspend fun hasTrip(bot: Bot, destination: Position, bank: BankAccess = BankAccess.ALL): Boolean = try {
+        planTrip(bot, destination, bank).await() !is TripPlan.NoTrip
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logger.error("Could not plan a trip for ${bot.username}!", e)
+        true
+    }
 
     private fun planTrip(bot: Bot, destination: Position, bank: BankAccess, random: Random?,
                          forWalk: Boolean): CompletableFuture<TripPlan> {

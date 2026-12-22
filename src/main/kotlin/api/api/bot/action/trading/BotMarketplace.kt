@@ -3,6 +3,7 @@ package api.bot.action.trading
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
 import api.bot.script.BotScript
+import api.bot.webwalk.walk.WebWalker
 import api.predef.*
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
@@ -140,7 +141,8 @@ enum class BotMarketplace(val parent: Zone, val activityZone: SubZone, val skill
     val positions: List<Position>
         get() {
             val collision = world.collisionManager.view(false)
-            return tiles.filter { canStandAt(collision, it) }
+            val doors = WebWalker.diagonalDoors()
+            return tiles.filter { canStandAt(collision, it) && it !in doors }
         }
 
     private fun canStandAt(collision: CollisionView, tile: Position): Boolean =
@@ -184,7 +186,7 @@ enum class BotMarketplace(val parent: Zone, val activityZone: SubZone, val skill
      * Keeps portable production and social activity away from reserved trading positions.
      */
     fun canWorkAt(bot: Bot, position: Position): Boolean =
-        canStandAt(world.collisionManager.view(false), position) &&
+        canStandAt(world.collisionManager.view(false), position) && position !in WebWalker.diagonalDoors() &&
                 !tradingSpots.reserved(position) && unoccupied(position, bot)
 
     /**

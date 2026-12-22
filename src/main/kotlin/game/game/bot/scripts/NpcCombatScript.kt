@@ -25,6 +25,7 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotCombatMagic
 import api.bot.action.BotEnchantedGem
 import api.bot.action.BotLootActionHandler
+import api.bot.action.BotActionHandler
 import api.bot.action.BotPyramidTravel
 import api.bot.action.MagicOnlyCombat
 import api.bot.action.MagicSupplyPreparation
@@ -380,6 +381,7 @@ open class NpcCombatScript(bot: Bot,
          */
         internal fun campSuppliesOwned(bot: Bot, zone: SubZone): Boolean {
             if (zone == SubZone.MORTTON_SURFACE) return MorttonSlayerSupplies.ownedReady(bot)
+            if (BotPyramidTravel.leadsThroughPass(bot, zone) && !BotPyramidTravel.canSupplyPass(bot)) return false
             if (zone == SubZone.CHAOS_ELEMENTAL_WILDERNESS && !ChaosElementalTrip.ready(bot)) return false
             if (zone == SubZone.ICE_QUEEN_LAIR && zone !in bot.subZones &&
                 (bot.mining.level < IceQueenRockSlide.LEVEL ||
@@ -1761,8 +1763,9 @@ open class NpcCombatScript(bot: Bot,
         if (zone in KALPHITE_LAIR_CAMPS && bot.position !in KALPHITE_UPPER_LAIR &&
             !handler.shop.obtainWantedItem(RopeEntranceCrossing.ROPE)) return false
         if (zone == SubZone.SMOKE_DUNGEON_FIRE_GIANTS_WEST || zone == SubZone.SMOKE_DUNGEON_FIRE_GIANTS_EAST ||
-            zone in KALPHITE_LAIR_CAMPS || zone == SubZone.UZER_JACKALS) {
-            return BotPyramidTravel.travel(bot, handler, zone.inside, bank) {
+            zone in KALPHITE_LAIR_CAMPS || zone == SubZone.UZER_JACKALS || BotPyramidTravel.leadsThroughPass(bot, zone)) {
+            val radius = if (zone in KALPHITE_LAIR_CAMPS) 0 else BotActionHandler.WEB_WALK_AREA_RADIUS
+            return BotPyramidTravel.travel(bot, handler, zone.inside, bank, radius) {
                 isActionSafe() && !isPaused() && !isTerminated()
             }
         }

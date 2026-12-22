@@ -2,6 +2,9 @@ package api.bot.action
 
 import api.bot.bank.BankFetch
 import api.bot.webwalk.plan.BankAccess
+import api.bot.webwalk.walk.WebWalker
+import api.bot.zone.SubZone
+import api.bot.zone.Zone
 import api.predef.ext.totalItemAmount
 import game.npc.spawn.shantayPass.ShantayPass
 import io.luna.game.model.Position
@@ -19,7 +22,27 @@ internal object BotPyramidTravel {
     const val ALTAR = 6552
     const val PASS_BUDGET = 10
     private const val COINS = 995
+
+    /**
+     * The first row of tiles south of the Shantay pass gate.
+     */
+    private const val GATE_SOUTH_Y = 3115
     private const val SHOP = "Shantay Pass Shop"
+
+    /**
+     * Whether [zone] is in the desert beyond the Shantay pass, and the bot is still outside of it.
+     */
+    fun leadsThroughPass(bot: Bot, zone: SubZone): Boolean =
+        zone.parent(bot) == Zone.KHARIDIAN_DESERT && !isBeyondPass(bot)
+
+    /**
+     * Whether the bot is on the desert's side of the gate, in one of its zones or on the open ground between them.
+     */
+    private fun isBeyondPass(bot: Bot): Boolean {
+        if (bot.subZones.any { it.parent(bot) == Zone.KHARIDIAN_DESERT }) return true
+        val position = bot.position
+        return position.y <= GATE_SOUTH_Y && Zone.of(position) == Zone.KHARIDIAN_DESERT
+    }
 
     /**
      * Checks if the bot can bring a ticket or pay for one before booking a hunt.
@@ -40,13 +63,19 @@ internal object BotPyramidTravel {
     }
 
     /**
-     * Tries the carried or bank-assisted route first. If a pass is missing, buys one through Shantay's native shop.
+     * Takes the carried or bank-assisted route if there is one. If a pass is missing, buys one through Shantay's native
+     * shop. Without a pass the route is only planned at first, so that a trip that cannot work is not walked or retried.
      * A bounded equipment trip carries funding from its own bank visit and uses no additional bank detour.
+     *
+     * @param radius How close to [destination], in tiles, is close enough.
      */
     suspend fun travel(bot: Bot, handler: BotActionHandler, destination: Position, bank: BankAccess,
-                       allowed: () -> Boolean): Boolean {
+                       radius: Int = 0, allowed: () -> Boolean): Boolean {
         if (!allowed()) return false
-        if (handler.webWalkTo(destination, attempts = 2, bank = bank, fallback = false)) return allowed()
+        val routed = ShantayPass.PASS in bot.inventory ||
+            WebWalker.hasTrip(bot, destination, bank)
+        if (!allowed()) return false
+        if (routed && handler.webWalkTo(destination, radius, attempts = 2, bank = bank, fallback = false)) return allowed()
         if (!allowed() || ShantayPass.PASS in bot.inventory) return false
         if (bank != BankAccess.NONE && (ShantayPass.PASS in bot.bank ||
                 bot.inventory.computeAmountForId(COINS) < PASS_BUDGET)) {
@@ -64,6 +93,6 @@ internal object BotPyramidTravel {
                 handler.widgets.clickCloseInterface()
             }
         }
-        return allowed() && handler.webWalkTo(destination, attempts = 2, bank = bank, fallback = false) && allowed()
+        return allowed() && handler.webWalkTo(destination, radius, attempts = 2, bank = bank, fallback = false) && allowed()
     }
 }
