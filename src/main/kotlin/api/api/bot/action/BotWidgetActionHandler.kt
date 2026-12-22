@@ -270,9 +270,9 @@ class BotWidgetActionHandler(private val bot: Bot, private val handler: BotActio
      */
     fun clickAutoRetaliate(enabled: Boolean) {
         if(enabled) {
-            bot.output.clickButton(151)
-        } else {
             bot.output.clickButton(150)
+        } else {
+            bot.output.clickButton(151)
         }
     }
 }

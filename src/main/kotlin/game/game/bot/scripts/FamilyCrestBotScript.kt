@@ -28,6 +28,7 @@ import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.interact.InteractionPolicy
+import io.luna.game.model.mob.varp.PersistentVarp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
@@ -224,13 +225,13 @@ class FamilyCrestBotScript(bot: Bot, private val data: CrestData = CrestData()) 
         if (bot.spellbook != Spellbook.REGULAR && !handler.combat.switchSpellbook(Spellbook.REGULAR)) return false
         if (!supplies(runeStock)) return false
         if (bot.overlays.hasWindow()) bot.overlays.closeWindows()
-        val autoRetaliate = bot.combat.isAutoRetaliate
+        val previousRetaliate = bot.varpManager.getValue(PersistentVarp.AUTO_RETALIATE)
         val disabledReflex = bot.reflex.isDisableCombatReflex
         val meleeProtection = CombatPrayer.PROTECT_FROM_MELEE
         val canAddProtection = listOf(meleeProtection, CombatPrayer.PROTECT_FROM_MAGIC,
             CombatPrayer.PROTECT_FROM_MISSILES).none(bot.combat.prayers::isActive)
         bot.reflex.isDisableCombatReflex = true
-        if (autoRetaliate) handler.widgets.clickAutoRetaliate(false)
+        bot.sendVarp(PersistentVarp.AUTO_RETALIATE, 1)
         return try {
             if (!handler.webWalkTo(chronozon, radius = 3, attempts = 2, fallback = false)) return false
             if (canAddProtection && bot.prayer.staticLevel >= meleeProtection.level && bot.prayer.level > 0) {
@@ -251,7 +252,8 @@ class FamilyCrestBotScript(bot: Bot, private val data: CrestData = CrestData()) 
             if ((bot.combat.target as? Npc)?.id == Quest.CHRONOZON) {
                 bot.combat.target = null
             }
-            if (autoRetaliate && live()) handler.widgets.clickAutoRetaliate(true)
+            // Set directly, because a click is lost if the bot died or logged out during the fight.
+            bot.sendVarp(PersistentVarp.AUTO_RETALIATE, previousRetaliate)
             if (canAddProtection && bot.combat.prayers.isActive(meleeProtection)) {
                 bot.combat.prayers.deactivate(meleeProtection, true)
             }
