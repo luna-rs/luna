@@ -15,13 +15,13 @@ import java.util.zip.ZipFile
 // fresh clone can run the server and its tests without a manual download. By default it downloads the cache that CI
 // and the Docker image use and checks its SHA-256. To install your own, pass -PcacheZip=path/to/cache.zip, or pass
 // -PcacheUrl=... together with -PcacheSha256=... for another download. A complete cache is left alone, so delete
-// data/game/cache first to switch caches. When any store is missing, all six are installed again.
+// data/game/cache first to switch caches, also after the defaults below have changed. When any store is missing, all six are installed again.
 val installCache = tasks.register("installCache") {
     group = "luna"
     description = "Installs the revision 377 cache into data/game/cache when it is missing."
 
-    val defaultUrl = "https://github.com/luna-rs/luna-client/releases/download/v1.0/luna-cache.zip"
-    val defaultSha256 = "db6401aeb2dc0d3c3b4340dad70488cdb8cddad5e69685772a7effa3e68fe1e2"
+    val defaultUrl = "https://seaweed.kraken-plugins.com/luna-static/cache/50c49ae403ad/luna-cache.zip"
+    val defaultSha256 = "50c49ae403ad43578c13a74617b6d059cdde997fa642b2e55cd8ff90475f459c"
     val stores = listOf("main_file_cache.dat") + (0..4).map { "main_file_cache.idx$it" }
 
     val projectDirectory = layout.projectDirectory.asFile

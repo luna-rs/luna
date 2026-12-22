@@ -170,7 +170,8 @@ The listener does not handle TLS, so a public HTTPS site needs a proxy in front 
 
 ## Building with another cache
 
-The cache comes from the `luna-client` release that CI tests against. To use another one, pass its URL and SHA-256:
+The image has the cache that CI tests against: the revision 377 one with newer map areas added. Use the same one for the
+client. To use another one, pass its URL and SHA-256:
 
 ```bash
 docker build -t luna --build-arg LUNA_CACHE_URL=https://example.com/cache.zip --build-arg LUNA_CACHE_SHA256=<hash> .

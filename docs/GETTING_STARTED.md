@@ -200,6 +200,7 @@ Back up the saves together with the security keys. Bank PINs and IP bans cannot 
 | The client cannot connect | Check that the server logged `Luna is now online`, and that `connectHost` and `connectPort` in `client.properties` point at it. With Docker, check that the container publishes the port: `docker ps` |
 | Login fails right after you changed keys | The client's `rsaModulus` and `rsaExponent` must come from the same pair as the server's `rsapriv.json` |
 | The server is slow or runs out of memory | Lower `bots.base_online_count`. The benchmarks ran 1,500 bots in a 6 GB heap |
+| Areas such as Prifddinas are empty or black in the client, or walls stand where the server lets you walk | The server and the client have different caches. Update both repositories, delete `data/game/cache` in `luna`, and start both again. The download only happens when that folder is empty |
 | You want a different cache | Delete `data/game/cache`, then run once with `-PcacheZip=path/to/cache.zip`. Use the same cache for the client |
 
 Still stuck? Ask in the upstream project's [Discord](https://discord.gg/bqkGY7cmVX).
