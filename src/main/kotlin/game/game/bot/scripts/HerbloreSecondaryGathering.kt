@@ -11,6 +11,7 @@ import game.skill.slayer.SlayerTaskType
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType
 import kotlin.time.Duration
+import game.bot.scripts.combat.npc.SlayerKit
 
 /**
  * Selects source-backed Herblore secondary drops from named revision 377 NPC camps.
@@ -102,7 +103,7 @@ object HerbloreSecondaryGathering {
             val task = camp.slayerTask
             (task == null || assignment != null && assignment.task == task && assignment.remaining > 0 &&
                 bot.slayer.level >= task.level) &&
-                NpcCombatScript.slayerLoadout(bot, BotGearPurpose.MELEE, task) != null
+                SlayerKit.loadout(bot, BotGearPurpose.MELEE, task) != null
         }
         val (hillGiants, otherCamps) = ready.partition { it.npcName == CombatCoordinator.HILL_GIANT }
         val weighted = otherCamps.flatMapTo(mutableListOf()) { camp -> List(camp.weight) { camp } }

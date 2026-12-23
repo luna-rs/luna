@@ -11,7 +11,7 @@ import com.google.gson.JsonObject
 import engine.bot.coordinator.skill.SlayerScriptFactory
 import game.bot.scripts.DruidPouchBotScript
 import game.bot.scripts.ElementalWorkshopBotScript
-import game.bot.scripts.NpcCombatScript
+import game.bot.scripts.combat.npc.SlayerKit
 import game.skill.slayer.ActiveSlayerTask
 import game.skill.slayer.Slayer.TURAEL_BOT_REPLACEMENT
 import game.skill.slayer.Slayer.activeSlayerTask
@@ -173,7 +173,7 @@ class SlayerBotScript private constructor(
                 bot.overlays.closeWindows()
                 ownsDialogue = false
                 // The master who just gave the task also sells the gem players carry to check on it.
-                val supplies = bot.activeSlayerTask?.let { NpcCombatScript.slayerSupplyTargets(bot, it.task) }.orEmpty()
+                val supplies = bot.activeSlayerTask?.let { SlayerKit.missing(bot, it.task) }.orEmpty()
                 BotEnchantedGem.buy(bot, master, supplies) { isActionSafe() && System.currentTimeMillis() < deadline }
                 return true
             }

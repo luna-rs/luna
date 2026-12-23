@@ -10,6 +10,7 @@ import api.bot.script.DynamicBotScript
 import api.bot.webwalk.plan.BankAccess
 import api.predef.ext.totalItemAmount
 import api.predef.prayer
+import game.bot.scripts.combat.npc.MorttonSlayerSupplies
 import game.content.mortMyre.MortMyre
 import game.content.mortMyre.MortMyre.BLESSED_SICKLE
 import game.content.mortMyre.MortMyre.Blossom

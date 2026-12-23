@@ -1,4 +1,4 @@
-package game.bot.scripts
+package game.bot.scripts.combat.npc
 
 import api.bot.zone.SubZone
 import api.bot.zone.SubZone.*
