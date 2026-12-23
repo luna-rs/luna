@@ -443,8 +443,11 @@ object BankFetch {
      * Carries out an [order] at the bank the bot has open, and leaves the bank open: for a step of a [BankTrip] that
      * takes all of something or none of it, which a kit's supplies can't say.
      */
-    suspend fun atOpenBank(bot: Bot, allowed: () -> Boolean = { true }, order: Order.() -> Unit): Result =
-        fill(bot, Order(bot).apply(order), allowed)
+    suspend fun atOpenBank(bot: Bot, allowed: () -> Boolean = { true }, order: Order.() -> Unit): Result {
+        if (!allowed()) return Result.Interrupted
+        if (!bot.bank.isOpen) return Result.NoBank
+        return fill(bot, Order(bot).apply(order)) { bot.bank.isOpen && allowed() }
+    }
 
     /**
      * Puts away in one visit every piece of [ids] the bot carries, and with [worn], wears: what it may not take into a

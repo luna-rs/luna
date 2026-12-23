@@ -1,6 +1,7 @@
 package game.bot.scripts
 
 import api.bot.bank.BankFetch
+import api.bot.script.BotScript.ActionSafety
 import api.predef.ext.totalItemAmount
 import api.predef.world
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
@@ -37,11 +38,12 @@ internal object CannonPacking {
                 bot.preferences.likesActivity(BotActivity.PROFIT_COMBAT))
         val count = if (rangedTraining) maxOf(allowance, minOf(owned, DwarfMulticannon.MAX_AMMO)) else allowance
         if (count < DwarfMulticannon.MAX_AMMO) return 0
-        val packed = BankFetch.atOpenBank(bot) {
+        val packed = BankFetch.atOpenBank(bot, allowed = { ActionSafety.NON_COMBAT.allows(bot) }) {
             CannonStage.PARTS.forEach { take(it) }
             exactly(DwarfMulticannon.CANNONBALL, count)
         }
-        return if (packed.fetched) count else 0
+        return if (packed.fetched && bot.inventory.computeAmountForId(DwarfMulticannon.CANNONBALL) == count)
+            count else 0
     }
 
     /**
