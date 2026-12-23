@@ -70,8 +70,8 @@ internal object BotCombatKit {
     /**
      * @param bot The bot, whose owned stock caps the finishing items.
      * @param shield Whether the trip goes among dragons, where the bot wears an anti-dragon shield.
-     * @param tools The tools for getting into its camps ([NpcCombatScript.travelTools]). They must be in the inventory:
-     * the gear the bot fights in may take the place of one it wields.
+     * @param tools The tools for getting into its camps ([game.bot.scripts.combat.npc.CampRules.travelTools]). They
+     * must be in the inventory: the gear the bot fights in may take the place of one it wields.
      * @param slayerItems The finishing items of the task, each with the least the bot fights with.
      * @param killsLeft The kills left on the task, or `null` without one.
      * @param gear What the task or the camp needs worn, such as earmuffs or climbing boots.

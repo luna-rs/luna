@@ -11,6 +11,7 @@ import game.skill.slayer.SlayerTaskType
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType
 import kotlin.time.Duration
+import game.bot.scripts.combat.npc.CampRules
 import game.bot.scripts.combat.npc.SlayerKit
 
 /**
@@ -97,7 +98,7 @@ object HerbloreSecondaryGathering {
         val assignment = bot.activeSlayerTask
         val ready = camps.filter { camp ->
             if (camp.minimum > readiness || camp.zone.entryBlocker(bot) != null ||
-                !NpcCombatScript.campSuppliesOwned(bot, camp.zone) ||
+                !CampRules.suppliesOwned(bot, camp.zone) ||
                 bot.totalItemAmount(camp.itemId) >= stockCaps.getValue(camp.itemId) ||
                 bot.world.economy.getPrice(camp.itemId) <= 0) return@filter false
             val task = camp.slayerTask

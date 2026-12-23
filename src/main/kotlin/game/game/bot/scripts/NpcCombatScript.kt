@@ -20,7 +20,6 @@ import api.bot.boss.BossAttendance
 import api.bot.boss.BossEncounterLearning
 import api.bot.boss.BossOutings
 import api.bot.boss.BossOutingTravel
-import api.bot.boss.ChaosElementalTrip
 import api.bot.boss.KalphiteQueenFight
 import api.bot.boss.KalphiteQueenTrip
 import api.bot.action.CombatLoadout
@@ -79,6 +78,7 @@ import game.bot.scripts.combat.PkBotScript
 import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.combat.WineTheftLesson
 import game.bot.scripts.combat.WildernessDefence
+import game.bot.scripts.combat.npc.CampRules
 import game.bot.scripts.combat.npc.MorttonSlayerSupplies
 import game.bot.scripts.combat.npc.SlayerAssignment
 import game.bot.scripts.combat.npc.SlayerHunt
@@ -99,21 +99,12 @@ import game.skill.herblore.identifyHerb.Herb
 import game.skill.magic.Magic
 import game.skill.magic.Staff
 import game.skill.mining.Ore
-import game.skill.mining.Pickaxe
-import game.obj.entrances.IceQueenRockSlide
-import game.obj.entrances.BrimhavenDungeonAccess
 import game.skill.prayer.Bone
 import game.skill.smithing.BarType
 import game.skill.smithing.smithBar.SmithingTable
 import game.skill.woodcutting.cutTree.Tree
-import game.skill.woodcutting.cutTree.Axe
 import api.bot.action.BotLightSources
-import game.obj.entrances.SwampCaveEntrance.swampCavesRoped
-import game.obj.entrances.EvilChickenLair
-import game.obj.entrances.Zanaris
-import game.content.quests.QuestGates
 import io.luna.game.model.Position
-import io.luna.game.model.area.SimpleBoxArea
 import io.luna.game.model.def.CombatStyleDefinition
 import io.luna.game.model.def.CombatSpellDefinition
 import io.luna.game.model.def.AmmoDefinition
@@ -157,7 +148,7 @@ import kotlin.time.Duration.Companion.minutes
  * Dragon sessions require a one-handed weapon and an owned anti-dragon shield, equipped before travel.
  * Green dragon camps also admit Magic loadouts for terrain safespotting.
  * Losing that protection blocks further attack clicks and requests banking.
- * Metal dragon trips retain owned antifire and stronger food.
+ * What else a camp needs, such as a light, antifire or stronger food, is in [CampRules].
  *
  * Magic sessions switch to their saved spell's book at the Ancient altar before preparing equipment. Ancient Magicks requires
  * combat level 60, a compatible staff and owned rune supplies.
@@ -303,127 +294,6 @@ open class NpcCombatScript(bot: Bot,
          * ([checkGearAfterDeath]): enough for a toll gate or a ship there and back.
          */
         private const val GEAR_FARE_SPARE = 100L
-
-        private val KALPHITE_LAIR_CAMPS = setOf(SubZone.KALPHITE_WORKERS, SubZone.KALPHITE_SOLDIERS,
-            SubZone.KALPHITE_GUARDIANS)
-        private val POISONOUS_CAMPS = (KALPHITE_LAIR_CAMPS - SubZone.KALPHITE_WORKERS) + SubZone.TAVERLEY_POISON_SPIDERS
-        private val KALPHITE_UPPER_LAIR = SimpleBoxArea.of(3456, 9472, 3519, 9535, 2)
-        private val WALL_BEAST_APPROACH_CAMPS = setOf(SubZone.LUMBRIDGE_SWAMP_CAVE_GOBLINS,
-            SubZone.LUMBRIDGE_SWAMP_CAVE_ROCKSLUGS)
-        private val DARK_CAVE_ZONES = WALL_BEAST_APPROACH_CAMPS + SubZone.LUMBRIDGE_SWAMP_CAVES
-        private val ANTIFIRE_REQUIRED_CAMPS = setOf(SubZone.BRIMHAVEN_METAL, SubZone.EVIL_CHICKEN_ADULT_DRAGONS)
-
-        /**
-         * Source-native entry and high-damage supplies are checked without inspecting camp occupancy.
-         */
-        internal fun campSuppliesOwned(bot: Bot, zone: SubZone): Boolean {
-            if (zone == SubZone.MORTTON_SURFACE) return MorttonSlayerSupplies.ownedReady(bot)
-            if (zone == SubZone.CHAOS_ELEMENTAL_WILDERNESS && !ChaosElementalTrip.ready(bot)) return false
-            if (zone == SubZone.ICE_QUEEN_LAIR && zone !in bot.subZones &&
-                (bot.mining.level < IceQueenRockSlide.LEVEL ||
-                    Pickaxe.entries.none { bot.itemTracker.contains(it.id) })) return false
-            if (zone == SubZone.BRIMHAVEN_UPPER_FIRE_GIANTS && zone !in bot.subZones &&
-                (bot.woodcutting.level < BrimhavenDungeonAccess.Vine.FIRST.level ||
-                    Axe.entries.none { bot.woodcutting.level >= it.level && bot.itemTracker.contains(it.id) })) return false
-            if (zone == SubZone.TROLLHEIM_MOUNTAIN_TROLLS && !bot.itemTracker.contains(3105)) return false
-            if (zone in DARK_CAVE_ZONES && BotLightSources.owned(bot, sealed = true) == null) return false
-            if (needsSpinyHelmet(zone) && (!bot.itemTracker.contains(WallBeasts.HELMET) ||
-                    !equipDef(WallBeasts.HELMET).meetsAllRequirements(bot))) return false
-            if (zone in ANTIFIRE_REQUIRED_CAMPS && !bot.status.isAntiFire() &&
-                Potion.ANTI_FIRE_POTION.doses.none { bot.itemTracker.contains(it) }) return false
-            if (zone in POISONOUS_CAMPS && !bot.status.isAntiPoison() &&
-                Supplies.ANTIPOISONS.none { bot.itemTracker.contains(it) }) return false
-            return zone !in STRONG_FOOD_ZONES || Food.ID_TO_FOOD.filterValues { it.heal >= 16 }
-                .keys.sumOf { bot.itemTracker.count(it).toLong() } >= 20
-        }
-
-        private fun needsSpinyHelmet(zone: SubZone): Boolean =
-            zone in WALL_BEAST_APPROACH_CAMPS && io.luna.Luna.settings().skills().slayerEquipmentNeeded()
-
-        /**
-         * Waterfall chambers share the same rope crossing.
-         */
-        private val WATERFALL_ZONES = setOf(SubZone.WATERFALL_FIRE_GIANTS_WEST, SubZone.WATERFALL_FIRE_GIANTS_EAST)
-
-        private val BRIMHAVEN_ZONES = setOf(SubZone.BRIMHAVEN_DUNGEON_FIRE_GIANTS,
-            SubZone.BRIMHAVEN_UPPER_FIRE_GIANTS, SubZone.BRIMHAVEN_RED,
-            SubZone.BRIMHAVEN_GREATER_DEMONS_NORTH, SubZone.BRIMHAVEN_GREATER_DEMONS_SOUTH,
-            SubZone.BRIMHAVEN_METAL, SubZone.BRIMHAVEN_MOSS_GIANTS_SOUTH, SubZone.BRIMHAVEN_MOSS_GIANTS_WEST,
-            SubZone.BRIMHAVEN_MOSS_GIANTS_CENTRAL, SubZone.BRIMHAVEN_MOSS_GIANTS_PASSAGE,
-            SubZone.BRIMHAVEN_MOSS_GIANTS_NORTH)
-
-        /**
-         * Physical tools for entering a camp, excluding return-only travel from a camp already occupied.
-         * Tied Swamp ropes are personal and permanent; Waterfall ropes are carried and reused. Brimhaven uses
-         * the native current Woodcutting-level rule and keeps a usable worn axe instead of replacing the outfit.
-         */
-        internal fun travelTools(bot: Bot, zones: Collection<SubZone>): List<Item> {
-            val entering = zones.filter { it !in bot.subZones }
-            val tools = mutableListOf<Item>()
-            if (entering.any { it in WATERFALL_ZONES } && bot.subZones.none { it in WATERFALL_ZONES } ||
-                entering.any { it in DARK_CAVE_ZONES } && !bot.swampCavesRoped) tools += Item(954)
-            if (SubZone.EVIL_CHICKEN_ADULT_DRAGONS in entering) {
-                tools += Item(EvilChickenLair.RAW_CHICKEN)
-                if (QuestGates.enabled() && bot.position !in SubZone.ZANARIS_MAIN.area &&
-                    bot.equipment.weapon?.id != Zanaris.STAFF) tools += Item(Zanaris.STAFF)
-            }
-            if (SubZone.ICE_QUEEN_LAIR in entering) {
-                // Carry a pickaxe even if the bot currently wields one. Its combat loadout may replace it.
-                val pickaxe = Pickaxe.entries.lastOrNull { bot.itemTracker.contains(it.id) } ?: Pickaxe.BRONZE
-                tools += Item(pickaxe.id)
-            }
-            if (entering.any { it in BRIMHAVEN_ZONES } && Axe.computeAxeType(bot) == null) {
-                val axe = Axe.entries.filter { bot.woodcutting.level >= it.level && bot.itemTracker.contains(it.id) }
-                    .maxByOrNull { it.level } ?: Axe.BRONZE
-                tools += Item(axe.id)
-            }
-            return tools
-        }
-
-        /**
-         * The travel tools of [zone] ([travelTools]) that the bot owns nowhere, bank included.
-         *
-         * @param want Whether the bot wants one of each, kept over logout, so that its errands get them. A want never
-         * lowers one the bot already has.
-         */
-        internal fun missingTravelTools(bot: Bot, zone: SubZone, want: Boolean = false): List<Int> {
-            val missing = travelTools(bot, listOf(zone)).map { it.id }.filterNot { bot.itemTracker.contains(it) }
-            if (want) missing.forEach {
-                val target = bot.preferences.getWantedItem(it)?.target ?: 1
-                bot.preferences.raiseWantedItemTarget(it, maxOf(1, target))
-            }
-            return missing
-        }
-
-        /**
-         * These stronger ordinary assignments retain the existing boss-food withdrawal policy.
-         */
-        private val STRONG_FOOD_ZONES = setOf(SubZone.BRIMHAVEN_METAL, SubZone.ASGARNIAN_WYVERNS,
-            SubZone.DARK_BEAST_CAVE, SubZone.KALPHITE_GUARDIANS, SubZone.EVIL_CHICKEN_ADULT_DRAGONS)
-
-        /**
-         * Deliberate discovery belongs to the configured spawn footprint, even after a target wanders locally.
-         * Self-defence against an existing opponent is handled before this discovery filter.
-         */
-        internal fun campSpawn(zone: SubZone, npc: Npc): Boolean = npc.basePosition in zone.area
-
-        /**
-         * Camps that require an equipped anti-dragon shield before fighting.
-         */
-        val DRAGON_ZONES = setOf(
-            SubZone.GREEN_DRAGONS,
-            SubZone.TAVERLY_DUNGEON_BLUE_DRAGONS,
-            SubZone.EVIL_CHICKEN_ADULT_DRAGONS,
-            SubZone.BRIMHAVEN_RED,
-            SubZone.BRIMHAVEN_METAL,
-            SubZone.KBD_LAIR
-        )
-
-        /**
-         * Green dragons allow shield-equipped mages to use terrain safespots.
-         */
-        internal fun supportsDragonCampPurpose(zone: SubZone, purpose: BotGearPurpose): Boolean =
-            purpose == BotGearPurpose.MELEE || zone == SubZone.GREEN_DRAGONS && purpose == BotGearPurpose.MAGIC
 
         /** Per-zone NPC restrictions must survive script persistence. */
         open class NpcCombatData : ZonedBotScriptData() {
@@ -596,17 +466,12 @@ open class NpcCombatScript(bot: Bot,
     private val requiredSlayerItems get() = assignment.items
 
     private val needsAntipoison: Boolean
-        get() = SlayerKit.isPoisonous(slayerTask) || toolReadyZones.any { it in POISONOUS_CAMPS }
+        get() = SlayerKit.isPoisonous(slayerTask) || toolReadyZones.any(CampRules::isPoisonous)
 
     /**
      * Access equipment is retained through initial gearing, bank deposits and saved-session restoration.
      */
-    private var requiredCampGear = campGear()
-
-    private fun campGear(): Map<Int, Int> = buildMap {
-        if (SubZone.TROLLHEIM_MOUNTAIN_TROLLS in toolReadyZones) put(Equipment.BOOTS, 3105)
-        if (toolReadyZones.any(::needsSpinyHelmet)) put(Equipment.HEAD, WallBeasts.HELMET)
-    }
+    private var requiredCampGear = CampRules.gear(toolReadyZones)
 
     /**
      * The rules of the boss this trip is for, or `null` if it has none of its own.
@@ -621,13 +486,13 @@ open class NpcCombatScript(bot: Bot,
     /**
      * Prepares dragon protection for the entire candidate set, before a work zone is selected.
      */
-    private val dragonTrip: Boolean get() = toolReadyZones.any { it in DRAGON_ZONES }
+    private val dragonTrip: Boolean get() = toolReadyZones.any(CampRules::hasDragons)
 
     /**
      * Every swamp-cave assignment keeps an enclosed lit source through bank deposits and restoration.
      */
-    private val darkCaveTrip: Boolean get() = toolReadyZones.any { it in DARK_CAVE_ZONES }
-    private val needsAntifire: Boolean get() = toolReadyZones.any { it in ANTIFIRE_REQUIRED_CAMPS }
+    private val darkCaveTrip: Boolean get() = toolReadyZones.any(CampRules::isDark)
+    private val needsAntifire: Boolean get() = toolReadyZones.any(CampRules::needsAntifire)
 
     /**
      * Optional cannon supplies are selected once at each bank visit and never manufactured by this session.
@@ -658,7 +523,7 @@ open class NpcCombatScript(bot: Bot,
             BotCombatActionHandler.wantsToTrain(bot, SKILL_RANGED)
 
     private val socialCamp: Boolean get() = bossFight?.sharedCamp != false &&
-        activeZone != null && activeZone !in DRAGON_ZONES
+        activeZone != null && !CampRules.hasDragons(activeZone)
 
     internal val campBehavior = CombatCampBehavior(this) { canAttack(it) }
 
@@ -755,8 +620,8 @@ open class NpcCombatScript(bot: Bot,
         val boss = bossTarget
         if (boss != null && !BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
         if (!dropToolless()) return false
-        if (dragonTrip && (!bot.itemTracker.contains(1540) ||
-                toolReadyZones.any { it in DRAGON_ZONES && !supportsDragonCampPurpose(it, purpose) })) return false
+        if (dragonTrip && (!bot.itemTracker.contains(1540) || toolReadyZones.any {
+                CampRules.hasDragons(it) && !CampRules.canFightDragons(it, purpose) })) return false
 
         if (purpose == BotGearPurpose.MAGIC) {
             if (usesOrdinaryMagicPolicy()) {
@@ -809,7 +674,7 @@ open class NpcCombatScript(bot: Bot,
             BotLightSources.want(bot)
             return false
         }
-        if (toolReadyZones.any { zone -> boss?.zone != zone && !campSuppliesOwned(bot, zone) }) return false
+        if (toolReadyZones.any { zone -> boss?.zone != zone && !CampRules.suppliesOwned(bot, zone) }) return false
         requiredCampGear.forEach { (slot, id) -> loadout!!.gear[slot] = id }
         if (loadout!!.gear[Equipment.SHIELD] != null) {
             val weapon = loadout!!.gear[Equipment.WEAPON] ?: return false
@@ -835,9 +700,10 @@ open class NpcCombatScript(bot: Bot,
     }
 
     /**
-     * Drops the candidate zones that need a travel tool ([travelTools]) the bot owns nowhere, bank included, and has
-     * the bot want one of each such tool. The want is kept over logout, so that the bot's errands get the tool before a
-     * later session, whose candidates then include those zones again. This session carries on in the zones left.
+     * Drops the candidate zones that need a travel tool ([CampRules.travelTools]) the bot owns nowhere, bank included,
+     * and has the bot want one of each such tool. The want is kept over logout, so that the bot's errands get the tool
+     * before a later session, whose candidates then include those zones again. This session carries on in the zones
+     * left.
      *
      * @return Whether a candidate zone is left.
      */
@@ -845,14 +711,14 @@ open class NpcCombatScript(bot: Bot,
         val dropped = ArrayList<SubZone>()
         val tools = LinkedHashSet<Int>()
         for (zone in toolReadyZones) {
-            val missing = missingTravelTools(bot, zone, want = true)
+            val missing = CampRules.missingTravelTools(bot, zone, want = true)
             if (missing.isEmpty()) continue
             dropped += zone
             tools += missing
         }
         if (dropped.isEmpty()) return zones.isNotEmpty()
         toolReadyZones = toolReadyZones.filterNot { it in dropped }
-        requiredCampGear = campGear()
+        requiredCampGear = CampRules.gear(toolReadyZones)
         zones.removeAll(dropped)
         bot.log("Dropping candidate zones that need a tool the bot owns nowhere. zones=$dropped, " +
             "wanted=${tools.joinToString { itemName(it) }}, remainingCandidates=${zones.size}")
@@ -900,7 +766,7 @@ open class NpcCombatScript(bot: Bot,
                 ?.let { mutableListOf(it) } ?: mutableListOf()
         }
         val options = world.locator.findNpcs(searchBase, searchRadius, true) {
-            (activeZone?.let { zone -> campSpawn(zone, it) } != false) && canAttack(it) &&
+            (activeZone?.let { zone -> CampRules.isSpawn(zone, it) } != false) && canAttack(it) &&
                 (slayerHunt?.canWake(it) == true || it.combat.isAttackable)
                     && bot.combat.checkMultiCombat(it)
                      && (slayerCamp?.projectileOnly == true || it.id == WallBeasts.DORMANT ||
@@ -911,7 +777,7 @@ open class NpcCombatScript(bot: Bot,
     }
 
     override fun wildernessNotingItems(): Set<Int> = handler.banking.wildernessLootIds() -
-        requiredSlayerItems.keys - travelTools(bot, originalZones).map { it.id }
+        requiredSlayerItems.keys - CampRules.travelTools(bot, originalZones).map { it.id }
 
     override suspend fun onBankRequestedTargeting(initial: Boolean): Boolean {
         safespotCombat.release()
@@ -1056,7 +922,7 @@ open class NpcCombatScript(bot: Bot,
             }
         } else {
             val stocked = tripFood()?.fetch(bot, handler) { !isPaused() && !isTerminated() }
-            if (stocked == false && toolReadyZones.any { it in STRONG_FOOD_ZONES }) {
+            if (stocked == false && toolReadyZones.any(CampRules::needsStrongFood)) {
                 stop()
                 return
             }
@@ -1107,7 +973,8 @@ open class NpcCombatScript(bot: Bot,
         val camp = activeZone ?: toolReadyZones.firstOrNull()
         val target = camp?.let { zone ->
             world.locator.findNpcs(zone.inside, zone.area.tileRadius, true) { npc ->
-                campSpawn(zone, npc) && npc.isAlive && (names[zone].let { it.isEmpty() || npc.def().name in it }) &&
+                CampRules.isSpawn(zone, npc) && npc.isAlive &&
+                    (names[zone].let { it.isEmpty() || npc.def().name in it }) &&
                     (exclusiveNpcIds?.contains(npc.id) != false)
             }.firstOrNull()
         }
@@ -1123,9 +990,9 @@ open class NpcCombatScript(bot: Bot,
         val budget = (BotPotionTrip.coins(bot) / 20L).coerceAtMost(2_000L)
         val forecast = target?.let { tactics.expectedPrayers(it, melee = purpose == BotGearPurpose.MELEE) }.orEmpty()
         val poison = needsAntipoison || BotPotionActionHandler.inflictsPoison(target)
-        val fire = BotPotionActionHandler.breathesFire(target) || camp in DRAGON_ZONES
+        val fire = BotPotionActionHandler.breathesFire(target) || CampRules.hasDragons(camp)
         val supports = BotPotionSupport.combatNeeds(bot, ticks, poison, fire, forecast, budget,
-            brews = bossTarget != null || camp in STRONG_FOOD_ZONES)
+            brews = bossTarget != null || CampRules.needsStrongFood(camp))
         val boosts = NpcPotionPolicy.boosts(bot, purpose, target, ticks, trainingGoal != null, healingValue, budget) { id ->
             if (this is NpcDropGatheringScript) id == itemId else id in ALL_LOOT_ITEMS.value
         }
@@ -1418,7 +1285,7 @@ open class NpcCombatScript(bot: Bot,
         safespotCombat.release()
         if (socialCamp) campBehavior.tick(activeZone)
         if (activeZone == SubZone.MORTTON_SURFACE && !forceBanking) checkMorttonArrival()
-        if (!forceBanking && activeZone in DRAGON_ZONES && 1540 !in bot.equipment &&
+        if (!forceBanking && CampRules.hasDragons(activeZone) && 1540 !in bot.equipment &&
             (1540 !in bot.inventory || !handler.equipment.equip(1540) || bot.equipment.weapon == null)) {
             stop()
         }
@@ -1432,8 +1299,8 @@ open class NpcCombatScript(bot: Bot,
             if (arrived && isActionSafe() && !isPaused() && !isTerminated()) checkMorttonArrival()
             return arrived
         }
-        val missing = travelTools(bot, listOf(zone)).filterNot { bot.inventory.contains(it) }
-        if (missingTravelTools(bot, zone, want = true).isNotEmpty() ||
+        val missing = CampRules.travelTools(bot, listOf(zone)).filterNot { bot.inventory.contains(it) }
+        if (CampRules.missingTravelTools(bot, zone, want = true).isNotEmpty() ||
             !bot.inventory.hasSpaceForAll(missing)) return false
         // A tool the bot wears comes off; the rest come from the bank.
         val banked = missing.filter { !bot.equipment.contains(it) || !handler.equipment.unequip(it.equipDef.index) }
@@ -1465,10 +1332,9 @@ open class NpcCombatScript(bot: Bot,
                 return arrived
             }
         }
-        if (zone in KALPHITE_LAIR_CAMPS && bot.position !in KALPHITE_UPPER_LAIR &&
+        if (CampRules.needsLairRope(bot, zone) &&
             !handler.shop.obtainWantedItem(RopeEntranceCrossing.ROPE)) return false
-        if (zone == SubZone.SMOKE_DUNGEON_FIRE_GIANTS_WEST || zone == SubZone.SMOKE_DUNGEON_FIRE_GIANTS_EAST ||
-            zone in KALPHITE_LAIR_CAMPS || zone == SubZone.UZER_JACKALS) {
+        if (CampRules.buysShantayPass(zone)) {
             return BotPyramidTravel.travel(bot, handler, zone.inside, bank) {
                 isActionSafe() && !isPaused() && !isTerminated()
             }
@@ -2108,7 +1974,7 @@ open class NpcCombatScript(bot: Bot,
         }
         if (bot.preferences.isSkiller) return false
         val camp = activeZone
-        if (camp != null && camp in DRAGON_ZONES && (!supportsDragonCampPurpose(camp, purpose) ||
+        if (camp != null && CampRules.hasDragons(camp) && (!CampRules.canFightDragons(camp, purpose) ||
                 bot.equipment.shield?.id != 1540 || bot.equipment.weapon?.let {
                     equipDef(it.id).isTwoHanded
                 } != false)) {
@@ -2157,7 +2023,7 @@ open class NpcCombatScript(bot: Bot,
      */
     override fun tripKit(): TripKit? {
         val fixed = BotCombatKit.fixed(bot, shield = dragonTrip,
-            tools = travelTools(bot, toolReadyZones).map { it.id },
+            tools = CampRules.travelTools(bot, toolReadyZones).map { it.id },
             slayerItems = requiredSlayerItems, killsLeft = assignment.remaining,
             gear = (requiredSlayerGear + requiredCampGear).values) + bossFight?.supplies().orEmpty()
         val supplies = fixed + listOfNotNull(antipoisonSupply()) + loadoutSupplies(fixed) + runeSupplies() +
@@ -2172,7 +2038,7 @@ open class NpcCombatScript(bot: Bot,
      */
     protected open fun tripFood(): Supply? =
         if (ownedCombatSuppliesOnly || bossTarget != null || SubZone.MORTTON_SURFACE in zones) null
-        else BotCombatKit.food(strong = toolReadyZones.any { it in STRONG_FOOD_ZONES }, pieces = restockFood())
+        else BotCombatKit.food(strong = toolReadyZones.any(CampRules::needsStrongFood), pieces = restockFood())
 
     private fun ammoSupply(): Supply? {
         val selected = loadout ?: return null

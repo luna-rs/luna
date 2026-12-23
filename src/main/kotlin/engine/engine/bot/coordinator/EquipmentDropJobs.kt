@@ -23,8 +23,8 @@ import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.combat.prayer.CombatPrayer
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.AncientStaffHuntBotScript
-import game.bot.scripts.NpcCombatScript
 import game.bot.scripts.NpcDropGatheringScript
+import game.bot.scripts.combat.npc.CampRules
 import game.bot.scripts.combat.npc.SlayerKit
 import game.player.item.consume.food.Food
 import game.npc.spawn.shantayPass.ShantayPass
@@ -159,18 +159,18 @@ internal object EquipmentDropJobs {
     /**
      * Uses actual native capability and owned protection independently of any Slayer assignment the bot may hold. Asked
      * only while the bot picks a job for an item it wants for itself, so it also wants each travel tool of the source's
-     * camp that it owns nowhere, and its errands get it ([NpcCombatScript.missingTravelTools]).
+     * camp that it owns nowhere, and its errands get it ([CampRules.missingTravelTools]).
      */
     internal fun loadout(bot: Bot, source: EquipmentDropSources.Source): CombatLoadout? {
         if (!bot.isAlive || source.zone.entryBlocker(bot) != null ||
             CombatCoordinator.combatReadiness(bot, BotGearPurpose.MELEE) < source.minimumReadiness ||
             source.monster?.let { bot.slayer.level < it.level } == true ||
-            !NpcCombatScript.campSuppliesOwned(bot, source.zone)) return null
+            !CampRules.suppliesOwned(bot, source.zone)) return null
         val selected = SlayerKit.loadout(bot, BotGearPurpose.MELEE, source.monster,
             nativeRules = true) ?: return null
         val weapon = selected.gear[Equipment.WEAPON] ?: return null
         if (!bot.itemTracker.contains(weapon) ||
-            NpcCombatScript.missingTravelTools(bot, source.zone, want = true).isNotEmpty()) return null
+            CampRules.missingTravelTools(bot, source.zone, want = true).isNotEmpty()) return null
         if (source.zone == SubZone.JALDRAOCHT_PYRAMID_MUMMIES &&
             (!BotPyramidTravel.canSupplyPass(bot) || !mummyProtectionReady(bot, selected))) return null
         return selected

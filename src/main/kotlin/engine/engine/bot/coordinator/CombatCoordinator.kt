@@ -39,6 +39,7 @@ import game.bot.scripts.DagannothKingsBotScript
 import api.bot.boss.DagannothKingsTrip
 import game.bot.scripts.SalarinBotScript
 import game.bot.scripts.combat.RockCrabBotScript
+import game.bot.scripts.combat.npc.CampRules
 import game.bot.scripts.skills.HerbGatheringScript
 import game.skill.slayer.SlayerTaskType
 import io.luna.game.model.mob.bot.Bot
@@ -173,7 +174,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
          */
         internal fun hasStarterAimCamp(bot: Bot): Boolean = starterAimCamps.any {
             it.zone.entryBlocker(bot) == null && bot.recentEscape?.avoids(it.zone) != true &&
-                !bot.findsDangerous(it.zone) && NpcCombatScript.campSuppliesOwned(bot, it.zone)
+                !bot.findsDangerous(it.zone) && CampRules.suppliesOwned(bot, it.zone)
         }
 
         /**
@@ -233,8 +234,8 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             zone == SubZone.VARROCK_ZAMORAK_TEMPLE -> false
             zone == SubZone.KALPHITE_QUEEN -> purpose == BotGearPurpose.MELEE && queenReady
             zone == SubZone.GIANT_MOLE_LAIR -> moleReady
-            zone in NpcCombatScript.DRAGON_ZONES ->
-                NpcCombatScript.supportsDragonCampPurpose(zone, purpose) && hasDragonShield
+            CampRules.hasDragons(zone) ->
+                CampRules.canFightDragons(zone, purpose) && hasDragonShield
             else -> true
         }
 
@@ -250,7 +251,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                     SubZone.DEEP_WILDERNESS_GREATER_DEMONS,
                     SubZone.CHAOS_ELEMENTAL_WILDERNESS)) &&
                 (!training || (it.zone !in setOf(SubZone.KALPHITE_QUEEN, SubZone.GIANT_MOLE_LAIR) &&
-                    (it.zone !in NpcCombatScript.DRAGON_ZONES ||
+                    (!CampRules.hasDragons(it.zone) ||
                         it.zone == SubZone.GREEN_DRAGONS && purpose == BotGearPurpose.MAGIC))) &&
                 canUseCamp(it.zone, purpose, hasDragonShield, queenReady, moleReady) }
             val preferred = if (training) eligible else eligible.filter { it.profit }.ifEmpty { eligible }
@@ -339,7 +340,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                     (zone == null || zone == it.zone && bot.recentEscape?.avoids(zone) != true) &&
                     !bot.findsDangerous(it.zone) &&
                     canUseCamp(it.zone, BotGearPurpose.MELEE, shieldReady) &&
-                    it.zone.entryBlocker(bot) == null && NpcCombatScript.campSuppliesOwned(bot, it.zone) }
+                    it.zone.entryBlocker(bot) == null && CampRules.suppliesOwned(bot, it.zone) }
                 val options = campGroups(available).shuffled().take(3).flatten()
                 if (options.isEmpty()) continue
                 val names = HashMultimap.create<SubZone, String>()
@@ -364,7 +365,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             fun options(zones: Set<SubZone>) = camps.filter {
                 it.zone in zones && it.minimum <= readiness && it.zone.entryBlocker(bot) == null &&
                     bot.recentEscape?.avoids(it.zone) != true && !bot.findsDangerous(it.zone) &&
-                    NpcCombatScript.campSuppliesOwned(bot, it.zone)
+                    CampRules.suppliesOwned(bot, it.zone)
             }.sortedBy { bot.position.computeLongestDistance(it.zone.inside) }.take(3)
 
             val higher = if (bot.personality.isDextrous) options(giants) else emptyList()
@@ -426,7 +427,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                     camp.zone.entryBlocker(bot) == null && !bot.findsDangerous(camp.zone) &&
                         (aimSkill == null || bot.recentEscape?.avoids(camp.zone) != true) &&
                         when (boss) {
-                            null -> NpcCombatScript.campSuppliesOwned(bot, camp.zone)
+                            null -> CampRules.suppliesOwned(bot, camp.zone)
                             mole -> moleReady
                             else -> BossReadiness.ready(bot, boss, false, purpose)
                         }
