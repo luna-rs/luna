@@ -81,6 +81,8 @@ object ProductionCoordinator : BotCoordinator {
             SKILL_RUNECRAFTING -> RunecraftingScriptFactory.getBindTiaraScript(bot, mode, duration, deficits)
                 ?: RunecraftingScriptFactory.getProductionScript(bot, mode, duration, deficits)
             SKILL_FARMING -> FarmingScriptFactory.getProductionScript(bot, mode, duration, deficits)
+            SKILL_SMITHING -> BotProductionPlanner.selectSmithing(bot, bot.skill(skill).staticLevel,
+                training = false, duration = duration, allowBlastFurnace = true, mode = mode, outputDeficits = deficits)
             else -> {
                 if (skill == SKILL_COOKING) {
                     MillFlourBotScript.sharedSession(bot, mode, duration, deficits[FlourMill.POT_OF_FLOUR] ?: 0)

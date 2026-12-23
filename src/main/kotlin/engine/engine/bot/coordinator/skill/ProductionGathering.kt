@@ -15,6 +15,8 @@ import game.skill.fishing.catchFish.Fish
 import game.skill.runecrafting.essencePouch.EssencePouch
 import game.skill.mining.Ore
 import game.skill.mining.Pickaxe
+import game.skill.smithing.BarType
+import game.content.blastFurnace.BlastFurnace
 import game.skill.woodcutting.cutTree.Axe
 import game.skill.woodcutting.cutTree.Tree
 import io.luna.game.model.mob.bot.Bot
@@ -119,6 +121,23 @@ internal object ProductionGathering {
         if (!GatheringLiquidity.available(bot) || duration <= Duration.ZERO ||
             !BotCombatActionHandler.mayGainExperience(bot, skill)) return null
         val current = minOf(level, bot.skill(skill).level)
+        if (skill == api.predef.SKILL_SMITHING) {
+            // Restock a complete bulk smelting recipe through the existing personal gathering goal.
+            val bars = listOf(BarType.IRON, BarType.STEEL).filter {
+                it.level <= current && (wantedProducts == null || it.id in wantedProducts)
+            }.sortedByDescending { bar ->
+                BlastFurnace.ingredients(bar).minOf { bot.totalItemAmount(it.id) / it.amount }
+            }
+            val target = (duration.inWholeMilliseconds / 4_000L).coerceIn(24L, 1_000L).toInt()
+            for (bar in bars) {
+                val recipe = BlastFurnace.ingredients(bar)
+                val missing = recipe.filter { bot.totalItemAmount(it.id) < it.amount * target }
+                if (missing.isEmpty() || missing.any { !canGather(bot, it.id) }) continue
+                for (ingredient in missing) {
+                    forAim(bot, ingredient.id, ingredient.amount * target, duration)?.let { return it }
+                }
+            }
+        }
         val entries = recipesBySkill[skill] ?: return null
         val recipes = entries.asSequence()
             .filter { wantedProducts == null || it.outputs.any(wantedProducts::contains) }

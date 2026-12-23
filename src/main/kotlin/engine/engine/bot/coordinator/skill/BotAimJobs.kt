@@ -18,6 +18,7 @@ import api.predef.SKILL_HERBLORE
 import api.predef.herblore
 import api.predef.SKILL_MINING
 import api.predef.SKILL_RUNECRAFTING
+import api.predef.SKILL_SMITHING
 import api.predef.SKILL_SLAYER
 import api.predef.SKILL_THIEVING
 import api.predef.SKILL_WOODCUTTING
@@ -109,6 +110,8 @@ object BotAimJobs {
         val script = when {
             skill == SKILL_FARMING -> FarmingScriptFactory.aimVisit(bot, duration, acquire = false)
             skill == SKILL_RUNECRAFTING -> RunecraftingScriptFactory.getAimScript(bot, duration, AimStock.OWNED)
+            skill == SKILL_SMITHING -> BotProductionPlanner.selectSmithing(bot, level, true, duration,
+                allowBlastFurnace = true, aimStock = AimStock.OWNED)
             productionAim(skill) -> BotProductionPlanner.select(bot, skill, level, true, duration,
                 aimStock = AimStock.OWNED) ?: if (skill == SKILL_HERBLORE && HerbloreScriptFactory.shouldUseDruidicFallback(bot, level)) DruidicRitualBotScript(bot) else null
             skill == SKILL_SLAYER -> SlayerBotScript(bot, duration).takeIf { ordinaryReadiness(bot, skill) > 0.0 }
@@ -130,6 +133,20 @@ object BotAimJobs {
         if (!productionAim(skill)) return null
 
         val level = minOf(bot.skill(skill).staticLevel, bot.skill(skill).level)
+        if (skill == SKILL_SMITHING) {
+            val script = BotProductionPlanner.selectSmithing(bot, level, true, duration,
+                allowBlastFurnace = true, aimStock = AimStock.ACQUIRE)
+            if (script != null) {
+                val observed = when (script) {
+                    is game.bot.scripts.BlastFurnaceBotScript ->
+                        game.content.blastFurnace.BlastFurnace.ingredients(script.selectedBar).mapTo(linkedSetOf()) { it.id } +
+                            script.selectedBar.id
+                    is api.bot.script.InventoryBotScript -> script.productionPlan?.targets()?.keys.orEmpty()
+                    else -> emptySet()
+                }
+                return Supply(bounded(script, skill, duration) ?: return null, observed)
+            }
+        }
         val purchase = if (skill == SKILL_RUNECRAFTING)
             RunecraftingScriptFactory.getAimScript(bot, duration, AimStock.ACQUIRE)
         else BotProductionPlanner.select(bot, skill, level, true, duration, aimStock = AimStock.ACQUIRE)

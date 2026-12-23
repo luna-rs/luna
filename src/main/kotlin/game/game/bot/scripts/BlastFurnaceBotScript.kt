@@ -18,6 +18,10 @@ import api.attr.getValue
 import api.attr.setValue
 import api.predef.*
 import com.google.gson.JsonObject
+import engine.bot.economy.BotProductionMetrics
+import engine.bot.economy.BotProductionMetrics.FurnaceStage
+import engine.bot.coordinator.GoldAcquisitionCoordinator
+import engine.bot.coordinator.skill.ThievingScriptFactory
 import engine.bot.coordinator.skill.SkillingScriptFactory
 import engine.bot.coordinator.skill.SmithingScriptFactory
 import engine.controllers.Controllers.inWilderness
@@ -45,6 +49,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.ArrayDeque
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -69,7 +74,10 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
                             private var shopPurchaseDeadline: Long = 0L,
                             private var remainingOre: Int = -1,
                             private var lastProgress: Long = 0L,
-                            private var feeBalance: Long = -1L) : BotScript(bot) {
+                            private var feeBalance: Long = -1L,
+                            private var acquireOre: Boolean = false,
+                            private var fundingStage: Int = 0,
+                            private var fundingStartedAt: Long = 0L) : BotScript(bot) {
     companion object {
         private const val TRAVEL_MILLIS = 20 * 60_000L
         private const val PURCHASE_MILLIS = 120_000L
@@ -106,8 +114,8 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
          */
         private const val BURST_MIN_TICKS = 2
         private const val BURST_MAX_TICKS = 4
-        private const val MINIMUM_VISIT_ORE = 200
-        private const val MAXIMUM_VISIT_ORE = 500
+        private const val MAXIMUM_VISIT_BARS = 10_000
+        private const val FUNDING_MILLIS = 30 * 60_000L
         private const val COLD_WAIT_MILLIS = 5 * 60_000L
         private const val CREW_WAIT_MILLIS = 10 * 60_000L
         private const val APPROACH_WAIT_MILLIS = 15 * 60_000L
@@ -177,22 +185,26 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
          * @author lare96
          */
         internal data class Visit(val bar: BarType, val ore: Int, val ticks: Double, val fee: Long,
-                                  val bars: Int, val recover: Boolean)
+                                  val bars: Int, val recover: Boolean, val acquire: Boolean, val ownedBars: Long)
 
         /**
-         * Quotes physically owned ore across multiple trips to the furnace chest.
-         * Saved furnace stock can be recovered independently of the minimum fresh load.
+         * Plans repeated bank loads for the session timer. Recovery always takes precedence.
+         * Iron and steel are the usual bulk recipes; other bars remain valid for specific goals.
          */
-        internal fun quoteVisit(bot: Bot, level: Int, durationMillis: Long, training: Boolean): Visit? {
+        internal fun quoteVisit(bot: Bot, level: Int, durationMillis: Long, training: Boolean,
+                                allowAcquisition: Boolean = true, outputDeficits: Map<Int, Int>? = null,
+                                preferredBar: BarType? = null): Visit? {
             if (durationMillis <= 0 || !available(bot) || !canWork(bot, Role.SMELTER)) return null
             val recover = pendingWork(bot)
-            val coins = owned(bot, 995)
             val now = System.currentTimeMillis()
-            val paidMillis = BlastFurnace.accessRemainingMillis(bot, now)
             val travelTicks = if (BlastFurnace.present(bot)) 20.0 else 180.0
             val crewTicks = if (BlastFurnaceCrew.members(bot).any { it.arrived && it.role != Role.SMELTER })
                 60.0 else 240.0
-            return BarType.entries.asSequence().filter { it.level <= minOf(level, bot.smithing.staticLevel, bot.smithing.level) }
+            val coins = owned(bot, 995)
+            val candidates = BarType.entries.asSequence()
+                .filter { it.level <= minOf(level, bot.smithing.staticLevel, bot.smithing.level) }
+                .filter { recover || (preferredBar == null || preferredBar == it) &&
+                    (outputDeficits == null || (outputDeficits[it.id] ?: 0) > 0) }
                 .mapNotNull { bar ->
                     val recipe = BlastFurnace.ingredients(bar)
                     val perBar = recipe.sumOf { it.amount }
@@ -200,28 +212,37 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
                     val stored = BlastFurnace.barCount(bot, bar) + recipe.minOf {
                         BlastFurnace.oreCount(bot, it.id) / it.amount
                     }
-                    val maximum = if (recover) stored else
-                        minOf(ownedBars, (MAXIMUM_VISIT_ORE / perBar).toLong()).toInt()
-                    val load = ((bot.inventory.capacity() - 3) / perBar).coerceAtLeast(1)
-                    val minimum = if (recover) 1 else (MINIMUM_VISIT_ORE + perBar - 1) / perBar
-                    for (bars in maximum downTo minimum) {
-                        val ticks = travelTicks + crewTicks + bars * 2.0 + ((bars + load - 1) / load) * 25.0
-                        val useMillis = ((ticks - travelTicks) * 600).toLong()
-                        if ((ticks * 600).toLong() > durationMillis) continue
-                        val unpaid = (useMillis - (paidMillis - (travelTicks * 600).toLong()).coerceAtLeast(0)).coerceAtLeast(0)
-                        val fee = if (bot.smithing.staticLevel >= 60) 0L
-                            else ((unpaid + BlastFurnace.ACCESS_MILLIS - 1) / BlastFurnace.ACCESS_MILLIS) * BlastFurnace.FEE
-                        if (fee > if (recover) coins else coins / 2) continue
-                        return@mapNotNull Visit(bar, if (recover) 0 else bars * perBar, ticks, fee, bars, recover)
-                    }
-                    null
-                }.maxByOrNull { visitScore(bot, it, training) }
-                ?.takeIf { it.recover || visitScore(bot, it, training) > 0 }
+                    val load = ((bot.inventory.capacity() - 4) / perBar).coerceAtLeast(1)
+                    val capacity = ((durationMillis / 600.0 - travelTicks - crewTicks) /
+                        (2.0 + 25.0 / load)).toInt().coerceIn(0, MAXIMUM_VISIT_BARS)
+                    val limit = minOf(capacity, outputDeficits?.get(bar.id) ?: MAXIMUM_VISIT_BARS)
+                    val fee = if (bot.smithing.staticLevel >= 60) 0L else
+                        fees(bot, maxOf(FUNDING_MILLIS, durationMillis)).toLong() * BlastFurnace.FEE
+                    val acquire = !recover && allowAcquisition && ownedBars < limit &&
+                        coins > fee && BlastFurnaceSupplies.canAcquire(bot, bar, tools(bot, Role.SMELTER),
+                            now + durationMillis, fee, limit)
+                    val bars = if (recover) stored else if (acquire) limit else minOf(ownedBars, limit.toLong()).toInt()
+                    if (bars < 1) return@mapNotNull null
+                    val ticks = travelTicks + crewTicks + bars * 2.0 + ((bars + load - 1) / load) * 25.0
+                    Visit(bar, if (recover) 0 else bars * perBar, ticks, fee, bars, recover, acquire, ownedBars)
+                }.filter { it.recover || training || outputDeficits != null || visitScore(bot, it, false) > 0 }
+                .toList()
+            if (recover) return candidates.maxByOrNull { it.bars }
+            val stocked = candidates.filter { it.ownedBars >= minOf(it.bars, 24).toLong() }
+            val available = stocked.ifEmpty { candidates }
+            val bulk = available.filter { it.bar == BarType.IRON || it.bar == BarType.STEEL }
+            return (if (preferredBar == null && outputDeficits == null) bulk.ifEmpty { available } else available)
+                .maxByOrNull { visitScore(bot, it, training || outputDeficits != null) }
         }
 
         /**
-         * Values a whole visit, including costs and the time between inventory loads.
+         * Gives a stocked smelting session priority when bars still need replenishing.
          */
+        internal fun preferredVisit(bot: Bot, visit: Visit): Boolean =
+            visit.recover || (visit.ownedBars >= minOf(visit.bars, 24).toLong() &&
+                (owned(bot, visit.bar.id) < 100 || visit.ownedBars >= 2 * owned(bot, visit.bar.id))) ||
+                visit.acquire && owned(bot, visit.bar.id) < 24
+
         internal fun visitScore(bot: Bot, visit: Visit, training: Boolean): Double {
             if (visit.recover) return Double.MAX_VALUE
             val bar = visit.bar
@@ -237,7 +258,9 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
         internal fun startVisit(bot: Bot, visit: Visit, durationMillis: Long): BlastFurnaceBotScript? {
             val now = System.currentTimeMillis()
             val script = BlastFurnaceBotScript(bot, visit.bar, deadline = now + durationMillis,
-                remainingOre = visit.ore, feeBalance = visit.fee)
+                remainingOre = visit.ore, feeBalance = visit.fee, acquireOre = visit.acquire)
+            // A funding trip must not recruit workers before the smelter can pay for access.
+            if (owned(bot, 995) < visit.fee || visit.ownedBars == 0L && !visit.recover) return script
             return script.takeIf { BlastFurnaceCrew.claim(bot, it, Role.SMELTER, script.deadline) }
         }
 
@@ -338,6 +361,9 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
         var remainingOre = -1
         var lastProgress = 0L
         var feeBalance = -1L
+        var acquireOre = false
+        var fundingStage = 0
+        var fundingStartedAt = 0L
         override fun load(data: JsonObject) {
             bar = BarType.valueOf(data.get("bar").asString)
             prepared = data.get("prepared").asBoolean
@@ -350,6 +376,9 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             remainingOre = data.get("remaining_ore")?.asInt ?: -1
             lastProgress = data.get("last_progress")?.asLong ?: 0L
             feeBalance = data.get("fee_balance")?.asLong ?: -1L
+            acquireOre = data.get("acquire_ore")?.asBoolean ?: false
+            fundingStage = data.get("funding_stage")?.asInt ?: 0
+            fundingStartedAt = data.get("funding_started_at")?.asLong ?: 0L
         }
         override fun save(data: JsonObject) {
             data.addProperty("bar", bar.name)
@@ -363,12 +392,15 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             data.addProperty("remaining_ore", remainingOre)
             data.addProperty("last_progress", lastProgress)
             data.addProperty("fee_balance", feeBalance)
+            data.addProperty("acquire_ore", acquireOre)
+            data.addProperty("funding_stage", fundingStage)
+            data.addProperty("funding_started_at", fundingStartedAt)
         }
     }
 
     constructor(bot: Bot, data: FurnaceData) : this(bot, data.bar, data.prepared, data.deadline, data.failures,
         data.role, data.supplyPlan, data.workDuration, data.shopPurchaseDeadline, data.remainingOre, data.lastProgress,
-        data.feeBalance)
+        data.feeBalance, data.acquireOre, data.fundingStage, data.fundingStartedAt)
     private var fallback = false
     internal var travellingToFurnace = false
         private set
@@ -451,7 +483,7 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             } == true }
 
     private fun spendingBudget(maximum: Long): Int = minOf(maximum,
-        (owned(bot, 995) - if (bot.smithing.staticLevel >= 60) 0 else BlastFurnace.FEE).coerceAtLeast(0L))
+        (owned(bot, 995) - if (bot.smithing.staticLevel >= 60) 0L else maxOf(BlastFurnace.FEE.toLong(), feeBalance)).coerceAtLeast(0L))
         .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
     /**
@@ -489,14 +521,16 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             BotTrainingSupplies.remember(bot, SKILL_SMITHING, BlastFurnace.ingredients(selectedBar), carriedBatch = true)
         val purchase = supplyPlan
         if (purchase == null && plan() != null) return true
-        if (remainingOre >= 0) return false
+        if (remainingOre >= 0 && !acquireOre) return false
         val acquisition = purchase ?: BlastFurnaceSupplies.create(bot, selectedBar, tools(bot, role),
-            minOf(deadline, System.currentTimeMillis() + TRAVEL_MILLIS + 2 * PURCHASE_MILLIS))
+            minOf(deadline, System.currentTimeMillis() + TRAVEL_MILLIS + 2 * PURCHASE_MILLIS),
+            feeBalance.coerceAtLeast(0L), if (remainingOre < 0) 100 else
+                remainingOre / BlastFurnace.ingredients(selectedBar).sumOf { it.amount })
             ?.also { supplyPlan = it } ?: return false
         if (acquisition.supplyDeadline == 0L)
             acquisition.supplyDeadline = minOf(acquisition.deadline, System.currentTimeMillis() + PURCHASE_MILLIS)
         BotTradeIntentions.recordProductionPlan(bot, acquisition, this)
-        fun supplied() = plan() != null
+        fun supplied() = acquisition.targets().all { (id, amount) -> owned(bot, id) >= amount }
         if (!supplied() && System.currentTimeMillis() < acquisition.supplyDeadline) {
             for ((id, target) in acquisition.targets()) {
                 if (owned(bot, id) >= target || !acquisition.attemptedMarketItems.add(id)) continue
@@ -525,8 +559,9 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             }
             acquisition.shopAttempted = true
         }
-        if (!supplied()) bot.log("Blast Furnace: $role supply acquisition ended without a complete recipe.")
-        return retireSupplies() && supplied()
+        val ready = plan() != null
+        if (!ready) bot.log("Blast Furnace: $role supply acquisition ended without a complete recipe.")
+        return retireSupplies() && ready
     }
 
     private suspend fun retireSupplies(): Boolean {
@@ -541,17 +576,53 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
 
     private fun carriedOre(): Boolean = BlastFurnace.ingredients(selectedBar).any { bot.inventory.contains(it.id) }
 
+    /**
+     * Raises the native fee for at least thirty minutes of access using ordinary profit scripts.
+     * Each funding attempt runs at most once; an unfunded visit falls back to ordinary smelting.
+     */
+    private fun fundAccess(): Boolean {
+        if (role != Role.SMELTER || bot.isEventBot || feeBalance <= 0 || owned(bot, 995) >= feeBalance) return false
+        if (trainingGoal == SKILL_SMITHING && remainingOre > 0) {
+            val recipe = BlastFurnace.ingredients(selectedBar)
+            val bars = remainingOre / recipe.sumOf { it.amount }
+            BotTrainingSupplies.remember(bot, SKILL_SMITHING, recipe.map { Item(it.id, it.amount * bars) })
+        }
+        val job = when (fundingStage) {
+            0 -> ThievingScriptFactory.goldScript(bot, 15.minutes)
+            1 -> GoldAcquisitionCoordinator.liquidation(bot, 15.minutes)
+            else -> null
+        }
+        fundingStage++
+        if (job == null) {
+            if (fundingStage == 1) return fundAccess()
+            markStalled()
+            return false
+        }
+        BotProductionMetrics.recordFurnace(FurnaceStage.FUNDING)
+        fundingStartedAt = System.currentTimeMillis()
+        BlastFurnaceCrew.release(bot, this)
+        bot.scriptStack.pushHead(job)
+        return true
+    }
+
     override suspend fun init(resumed: Boolean): Boolean {
+        if (fundingStartedAt > 0L) {
+            deadline += (System.currentTimeMillis() - fundingStartedAt).coerceIn(0L, 15.minutes.inWholeMilliseconds)
+            fundingStartedAt = 0L
+        }
         if (System.currentTimeMillis() >= deadline || failures >= 5 ||
-            (!bot.isEventBot && !available(bot)) || !canWork(bot, role) ||
-            !BlastFurnaceCrew.claim(bot, this, role, deadline)) return true
+            (!bot.isEventBot && !available(bot)) || !canWork(bot, role)) return true
+        if (fundAccess()) return true
+        if (fallback || role != Role.SMELTER && !BlastFurnaceCrew.claim(bot, this, role, deadline)) return true
         BlastFurnaceCrew.refresh(bot, this)
         if (bot.isEventBot) {
+            if (!BlastFurnaceCrew.claim(bot, this, role, deadline)) return true
             resetProgress()
             return !BlastFurnace.present(bot) || !BlastFurnace.hasAccess(bot)
         }
         val finished = withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(1L)) {
-            if (!prepareSupplies()) return@withTimeoutOrNull true
+            if (!prepareSupplies() || !BlastFurnaceCrew.claim(bot, this@BlastFurnaceBotScript, role, deadline))
+                return@withTimeoutOrNull true
             if (!prepared || tools(bot, role).any { !bot.inventory.contains(it.id) }) {
                 val plan = plan(!pendingWork()) ?: return@withTimeoutOrNull true
                 if ((!bot.inventory.containsAll(plan) || remainingOre >= 0 && carriesBars()) &&
@@ -569,6 +640,7 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             if (workDuration > 0L) { deadline = System.currentTimeMillis() + workDuration; workDuration = 0L }
             if (!BlastFurnaceCrew.claim(bot, this, role, deadline)) return true
             if (lastProgress == 0L) resetProgress()
+            if (role == Role.SMELTER) BotProductionMetrics.recordFurnace(FurnaceStage.ARRIVED)
             bot.log("Blast Furnace: arrived as $role.")
         }
         return finished
@@ -670,6 +742,7 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             return finishBanking()
         }
         if (role == Role.SMELTER) {
+            if (deadline - System.currentTimeMillis() < 90_000L && !pendingWork()) return finishBanking()
             if (remainingOre == 0 && !pendingWork() && !carriedOre()) return finishBanking()
             observe()
             val needed = crewNeeded()
@@ -699,6 +772,8 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             if (!renewed) { markStalled(); return finishBanking() }
         }
         if (role != Role.SMELTER) {
+            if (!BlastFurnace.hasSmeltingWork(bot) && BlastFurnaceCrew.members(bot).none { it.role == Role.SMELTER })
+                return finishBanking()
             val success = withTimeoutOrNull(30_000) { maintain() } == true
             failures = if (success) 0 else failures + 1
             delay(2.seconds)
@@ -728,6 +803,7 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
     }
 
     private fun markStalled() {
+        if (role == Role.SMELTER && !fallback) BotProductionMetrics.recordFurnace(FurnaceStage.STALLED)
         defer(bot)
         fallback = role == Role.SMELTER && !bot.isEventBot
     }
@@ -945,7 +1021,7 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
         if (!fallback || !isActionSafe() || trainingComplete()) return
         val left = (deadline - System.currentTimeMillis()).milliseconds
         if (left > Duration.ZERO) {
-            SmithingScriptFactory.alternative(bot, left, trainingGoal == SKILL_SMITHING)
+            SmithingScriptFactory.alternative(bot, left, trainingGoal == SKILL_SMITHING, selectedBar)
                 ?.let { bot.scriptStack.pushTail(it) }
         }
     }
@@ -958,5 +1034,8 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
         it.remainingOre = remainingOre
         it.lastProgress = lastProgress
         it.feeBalance = feeBalance
+        it.acquireOre = acquireOre
+        it.fundingStage = fundingStage
+        it.fundingStartedAt = fundingStartedAt
     }
 }

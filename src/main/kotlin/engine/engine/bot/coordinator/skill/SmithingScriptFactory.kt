@@ -30,8 +30,19 @@ object SmithingScriptFactory : SkillingScriptFactory(SKILL_SMITHING) {
     /**
      * Continues the remaining Smithing session after the Blast Furnace releases its claim.
      */
-    internal fun alternative(bot: Bot, duration: Duration, training: Boolean): BotScript? {
+    internal fun alternative(bot: Bot, duration: Duration, training: Boolean, bar: BarType? = null): BotScript? {
         val level = minOf(bot.smithing.level, bot.smithing.staticLevel)
+        if (bar != null) {
+            val usable = (listOf(bar, BarType.IRON, BarType.STEEL) + BarType.entries).distinct().firstOrNull {
+                it.level <= level && it.oreList.all { ore -> bot.itemTracker.count(ore.id) >= ore.amount }
+            }
+            val smelting = BotProductionPlanner.select(bot, skillId, level, training, duration,
+                keyPrefix = "smelt:" + (usable?.name ?: ""), aimStock = BotProductionPlanner.AimStock.OWNED)
+                ?: usable?.let { SmeltOreBotScript(bot, it, duration, ProductionZones.FURNACES.toMutableList()) }
+            if (smelting != null) return smelting.also { it.trainingGoal = skillId.takeIf { training } }
+            BotProductionPlanner.select(bot, skillId, level, training, duration, keyPrefix = "smelt:")
+                ?.let { return it.also { it.trainingGoal = skillId.takeIf { training } } }
+        }
         return (BotProductionPlanner.selectSmithing(bot, level, training, duration, allowBlastFurnace = false)
             ?: ProductionGathering.forSkill(bot, skillId, level, duration))
             ?.also { it.trainingGoal = if (training) skillId else null }

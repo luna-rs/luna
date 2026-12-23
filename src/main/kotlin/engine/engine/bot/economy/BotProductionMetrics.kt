@@ -111,6 +111,22 @@ object BotProductionMetrics {
         SKILL_ROLL, SELECTED, PLAN, NO_PLAN, ACQUISITION, PURCHASE, ALTAR, CRAFTED, ALTERNATIVE
     }
 
+    /**
+     * Actual native furnace flow and bounded visit outcomes.
+     *
+     * @author lare96
+     */
+    enum class FurnaceStage { SELECTED, FUNDING, ARRIVED, STALLED, ORE_CONSUMED, BAR_CREATED, BAR_COLLECTED }
+
+    private val furnace = LongArray(FurnaceStage.entries.size)
+
+    fun recordFurnace(stage: FurnaceStage, quantity: Long = 1L) {
+        if (quantity > 0L) furnace[stage.ordinal] += minOf(quantity, Long.MAX_VALUE - furnace[stage.ordinal])
+    }
+
+    fun furnaceCounts(): Map<FurnaceStage, Long> =
+        FurnaceStage.entries.associateWith { furnace[it.ordinal] }
+
     private val runecrafting = LongArray(RunecraftingStage.entries.size)
 
     fun recordRunecrafting(stage: RunecraftingStage) {

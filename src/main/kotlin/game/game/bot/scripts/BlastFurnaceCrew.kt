@@ -148,7 +148,7 @@ object BlastFurnaceCrew {
      * Keeps an active furnace staffed before ordinary activity selection leaves a repair vacancy unattended.
      */
     fun needsRepairer(bot: Bot): Boolean = !occupied(bot, Role.REPAIR) &&
-        (members(bot).isNotEmpty() || BlastFurnace.damage(bot) != null || BlastFurnace.hasSmeltingWork(bot))
+        (members(bot).any { it.role == Role.SMELTER } || BlastFurnace.hasSmeltingWork(bot))
 
     /**
      * Reports a job the furnace cannot run without: a repair as above, or the stove, pump or pedals while a

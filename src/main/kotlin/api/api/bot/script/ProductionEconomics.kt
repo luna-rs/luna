@@ -2,6 +2,7 @@ package api.bot.script
 
 import api.predef.SKILL_MAGIC
 import api.predef.SKILL_RUNECRAFTING
+import api.predef.SKILL_SMITHING
 import engine.bot.coordinator.skill.RunecraftingScriptFactory.BIND_TIARA_KEY
 import engine.bot.economy.BotProductionMetrics.Reason
 import game.skill.runecrafting.equipTiara.Tiara
@@ -84,7 +85,8 @@ object ProductionEconomics {
     internal fun isCrystalKeyAssembly(recipe: ProductionRecipe): Boolean = recipe == MakeCrystalKeyBotScript.recipe
 
     internal fun operationLimit(skill: Int, training: Boolean): Int =
-        if (training && skill == SKILL_RUNECRAFTING) MAX_RUNECRAFTING_TRAINING_OPERATIONS else MAX_OPERATIONS
+        if (skill == SKILL_SMITHING) MAX_PRODUCTION_OPERATIONS
+        else if (training && skill == SKILL_RUNECRAFTING) MAX_RUNECRAFTING_TRAINING_OPERATIONS else MAX_OPERATIONS
 
     internal fun operationLimit(recipe: ProductionRecipe, training: Boolean): Int =
         when {
