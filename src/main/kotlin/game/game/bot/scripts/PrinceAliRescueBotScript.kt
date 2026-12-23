@@ -6,9 +6,8 @@ import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
-import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
-import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.princeAliRescue.DraynorJail
 import game.content.princeAliRescue.PrinceAliContacts
 import game.content.princeAliRescue.PrinceAliRescue as Quest
@@ -106,17 +105,7 @@ class PrinceAliRescueBotScript(bot: Bot, private val data: Data = Data()) : BotS
      *
      * @author lare96
      */
-    class Data : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class Data : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.NON_COMBAT
     var failure: String? = null

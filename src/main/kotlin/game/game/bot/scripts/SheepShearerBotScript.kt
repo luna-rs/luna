@@ -6,8 +6,8 @@ import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.QuestBotScript
 import api.bot.zone.SubZone
 import com.google.gson.JsonObject
 import engine.spawn.PersistentGroundItem
@@ -24,7 +24,6 @@ import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.MakeItemDialogue
 import io.luna.game.model.mob.dialogue.PlayerDialogue
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -33,7 +32,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class SheepShearerBotScript(bot: Bot) : BotScript(bot) {
+class SheepShearerBotScript(bot: Bot) : QuestBotScript(bot) {
     companion object {
         private val farm = Position(3189, 3273)
         private val shearsSpawn = Position(3192, 3272)
@@ -65,61 +64,65 @@ class SheepShearerBotScript(bot: Bot) : BotScript(bot) {
         override fun save(data: JsonObject) {}
     }
 
-    var failure: String? = null
-        private set
-
     override fun snapshot(): SheepShearerData = SheepShearerData()
 
-    override suspend fun run(): Boolean {
-        var step = "speak to Fred"
-        val finished = withTimeoutOrNull(12.minutes) {
-            var failures = 0
-            while (live() && Quest.stage(bot) < Quest.COMPLETE) {
-                val needed = Quest.ballsRemaining(bot)
-                val balls = count(ball)
-                val raw = count(wool)
-                val full = bot.inventory.isFull
-                val progressed = when {
-                    Quest.stage(bot) == Quest.NOT_STARTED -> {
-                        step = "accept Fred's request"
-                        talk(starting = true)
-                    }
-                    balls >= needed || full && balls > 0 -> {
-                        step = "deliver balls of wool to Fred"
-                        talk(starting = false)
-                    }
-                    raw > 0 && (raw + balls >= needed || full) -> {
-                        step = "spin wool in Lumbridge Castle"
-                        spin(minOf(raw, needed - balls))
-                    }
-                    full -> {
-                        step = "make room for wool"
-                        makeRoom()
-                    }
-                    SHEARS !in bot.inventory -> {
-                        step = "pick up the shears at Fred's farm"
-                        takeShears()
-                    }
-                    else -> {
-                        step = "shear sheep in Fred's pen"
-                        gather(needed - balls)
-                    }
+    override val questName = "Sheep Shearer"
+
+    // No saved deadline: every pass starts past it, so each one gets exactly the in-memory budget.
+    override val attemptDeadline = 0L
+    override val minimumAttemptTime = 12.minutes
+    override val retryCooldown = 15.minutes
+    override val startObjective = "speak to Fred"
+
+    override fun questStage() = Quest.stage(bot)
+
+    override fun questComplete() = Quest.stage(bot) == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.sheepShearerRetryAt = timestamp
+    }
+
+    override suspend fun executeQuest(): Boolean {
+        var failures = 0
+        while (live() && Quest.stage(bot) < Quest.COMPLETE) {
+            val needed = Quest.ballsRemaining(bot)
+            val balls = count(ball)
+            val raw = count(wool)
+            val full = bot.inventory.isFull
+            val progressed = when {
+                Quest.stage(bot) == Quest.NOT_STARTED -> {
+                    objective = "accept Fred's request"
+                    talk(starting = true)
                 }
-                if (progressed) {
-                    failures = 0
-                } else {
-                    if (++failures >= 3) break
-                    delay(600)
+                balls >= needed || full && balls > 0 -> {
+                    objective = "deliver balls of wool to Fred"
+                    talk(starting = false)
+                }
+                raw > 0 && (raw + balls >= needed || full) -> {
+                    objective = "spin wool in Lumbridge Castle"
+                    spin(minOf(raw, needed - balls))
+                }
+                full -> {
+                    objective = "make room for wool"
+                    makeRoom()
+                }
+                SHEARS !in bot.inventory -> {
+                    objective = "pick up the shears at Fred's farm"
+                    takeShears()
+                }
+                else -> {
+                    objective = "shear sheep in Fred's pen"
+                    gather(needed - balls)
                 }
             }
-            Quest.stage(bot) == Quest.COMPLETE
-        } == true
-        if (!finished) {
-            failure = "Could not $step at ${bot.position}, quest stage ${Quest.stage(bot)}."
-            bot.log("Sheep Shearer: $failure")
-            bot.sheepShearerRetryAt = System.currentTimeMillis() + 15.minutes.inWholeMilliseconds
+            if (progressed) {
+                failures = 0
+            } else {
+                if (++failures >= 3) break
+                delay(600)
+            }
         }
-        return true
+        return Quest.stage(bot) == Quest.COMPLETE
     }
 
     private fun live(): Boolean = bot.state == EntityState.ACTIVE && isActionSafe(ActionSafety.NON_COMBAT)

@@ -11,6 +11,7 @@ import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.PathfinderWalkEstimator
 import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.junglePotion.JunglePotion
 import game.content.shiloVillage.AhZaRhoon as Temple
 import game.content.shiloVillage.Nazastarool
@@ -84,11 +85,11 @@ class ShiloVillageBotScript(bot: Bot, private val data: Data = Data()) : BotScri
             private set
 
         override fun load(data: JsonObject) {
-            deadline = data.get("deadline")?.asLong ?: deadline
+            deadline = QuestAttemptData.loadDeadline(data, deadline)
         }
 
         override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
+            QuestAttemptData.saveDeadline(data, deadline)
         }
     }
 

@@ -238,6 +238,22 @@ class BotWidgetActionHandler(private val bot: Bot, private val handler: BotActio
     }
 
     /**
+     * Closes [window] and nothing else. The close packet is bound to the window's current opening, so if the window is
+     * closed, replaced or reopened before the packet is handled, the packet is dropped rather than closing whatever is
+     * open by then.
+     *
+     * @return `true` once that opening of [window] has ended, or `false` if [window] isn't the open window, an input
+     * box covers it, or it stays open past the wait's timeout.
+     */
+    suspend fun clickCloseInterface(window: StandardInterface): Boolean {
+        val opening = window.openCount
+        if (!bot.output.sendCloseInterface(window)) return false
+        val suspendCond = SuspendableCondition { !window.isOpen || window.openCount != opening }
+        bot.log("Clicking close interface button.")
+        return suspendCond.submit().await()
+    }
+
+    /**
      * Toggles the bot's running state.
      *
      * This updates the walking state directly instead of clicking the run widget. Future movement requests will use the
@@ -254,9 +270,9 @@ class BotWidgetActionHandler(private val bot: Bot, private val handler: BotActio
      */
     fun clickAutoRetaliate(enabled: Boolean) {
         if(enabled) {
-            bot.output.clickButton(151)
-        } else {
             bot.output.clickButton(150)
+        } else {
+            bot.output.clickButton(151)
         }
     }
 }

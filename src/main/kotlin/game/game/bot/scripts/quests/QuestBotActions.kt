@@ -123,10 +123,22 @@ open class QuestAttemptData(attemptMillis: Long = 30 * 60_000L) : BotScriptData(
     var deadline = System.currentTimeMillis() + attemptMillis
 
     override fun load(data: JsonObject) {
-        deadline = data.get("deadline").asLong
+        deadline = loadDeadline(data, deadline)
     }
 
     override fun save(data: JsonObject) {
-        data.addProperty("deadline", deadline)
+        saveDeadline(data, deadline)
+    }
+
+    companion object {
+        /**
+         * Reads a saved attempt deadline. A save without one keeps [fresh], the budget the data was built with, so the
+         * script is restored rather than dropped. A saved deadline is kept exactly, even one that has passed. A null,
+         * an array, an object or text that is not a number throws, which drops the saved script.
+         */
+        fun loadDeadline(data: JsonObject, fresh: Long): Long =
+            if (data.has("deadline")) data.getAsJsonPrimitive("deadline").asLong else fresh
+
+        fun saveDeadline(data: JsonObject, deadline: Long) = data.addProperty("deadline", deadline)
     }
 }

@@ -8,6 +8,7 @@ import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.blackKnightsFortress.BlackKnightsFortress as Quest
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
@@ -60,11 +61,11 @@ class BlackKnightsFortressBotScript(bot: Bot, private val data: Data = Data()) :
             private set
 
         override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
+            deadline = QuestAttemptData.loadDeadline(data, deadline)
         }
 
         override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
+            QuestAttemptData.saveDeadline(data, deadline)
         }
     }
 
@@ -102,7 +103,7 @@ class BlackKnightsFortressBotScript(bot: Bot, private val data: Data = Data()) :
             }
             stage() == Quest.COMPLETE
         } == true
-        if (!finished) {
+        if (!finished && stage() != Quest.COMPLETE) {
             failure = "Could not $objective at ${bot.position} (stage ${stage()})."
             bot.log("Black Knights' Fortress: $failure")
             bot.fortressRetryAt = System.currentTimeMillis() + RETRY_MS

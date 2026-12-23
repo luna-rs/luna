@@ -6,7 +6,7 @@ import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
-import api.bot.script.BotScript
+import api.bot.script.QuestBotScript
 import game.content.treeGnomeVillage.TreeGnomeVillage as Quest
 import io.luna.game.model.Entity
 import io.luna.game.model.EntityState
@@ -27,6 +27,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -34,7 +35,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class TreeGnomeVillageBotScript(bot: Bot, private val data: QuestAttemptData = QuestAttemptData()) : BotScript(bot) {
+class TreeGnomeVillageBotScript(bot: Bot, private val data: QuestAttemptData = QuestAttemptData()) :
+    QuestBotScript(bot) {
     companion object {
         private var Bot.retryAt by Attr.long().persist("tree_gnome_village_bot_retry_at")
         private val food = BankFood.Budget(minimumBiteHealing = 8, requiredHealing = 48)
@@ -60,34 +62,41 @@ class TreeGnomeVillageBotScript(bot: Bot, private val data: QuestAttemptData = Q
     override val ignoredLoot = setOf(Quest.ORB, Quest.ORBS)
     override fun snapshot() = data
     private val actions = QuestBotActions(bot)
-    var failure: String? = null
-        private set
+    override val questName = "Tree Gnome Village"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 30.minutes
+    override val startObjective = "proceed"
 
-    override suspend fun run(): Boolean {
-        val success = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            var failures = 0
-            while (actions.live() && Quest.stage(bot) < Quest.COMPLETE) {
-                val before = Quest.stage(bot)
-                bot.log("Tree Gnome Village: working on saved stage $before.")
-                val progressed = try {
-                    if (handleBattlefieldThreat(before)) step(before) else false
-                } catch (cancelled: CancellationException) {
-                    if (!currentCoroutineContext().isActive) throw cancelled
-                    bot.log("Tree Gnome Village: native action interrupted at stage $before; retrying.")
-                    false
-                }
-                failures = if (progressed || Quest.stage(bot) != before) 0 else failures + 1
-                if (failures >= 3) break
-                delay(if (progressed) 600 else 2_000)
+    override fun questStage() = Quest.stage(bot)
+
+    override fun questComplete() = Quest.stage(bot) == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.retryAt = timestamp
+    }
+
+    /**
+     * Records an unfinished pass only while the bot is live and the quest is still incomplete.
+     */
+    override fun recordsFailure() = actions.live() && !questComplete()
+
+    override suspend fun executeQuest(): Boolean {
+        var failures = 0
+        while (actions.live() && Quest.stage(bot) < Quest.COMPLETE) {
+            val before = Quest.stage(bot)
+            bot.log("Tree Gnome Village: working on saved stage $before.")
+            val progressed = try {
+                if (handleBattlefieldThreat(before)) step(before) else false
+            } catch (cancelled: CancellationException) {
+                if (!currentCoroutineContext().isActive) throw cancelled
+                bot.log("Tree Gnome Village: native action interrupted at stage $before; retrying.")
+                false
             }
-            Quest.stage(bot) == Quest.COMPLETE
-        } == true
-        if (!success && actions.live()) {
-            failure = "Could not proceed at ${bot.position}, quest stage ${Quest.stage(bot)}."
-            bot.log("Tree Gnome Village: $failure")
-            bot.retryAt = System.currentTimeMillis() + 30 * 60_000L
+            failures = if (progressed || Quest.stage(bot) != before) 0 else failures + 1
+            if (failures >= 3) break
+            delay(if (progressed) 600 else 2_000)
         }
-        return true
+        return Quest.stage(bot) == Quest.COMPLETE
     }
 
     private suspend fun handleBattlefieldThreat(stage: Int): Boolean {

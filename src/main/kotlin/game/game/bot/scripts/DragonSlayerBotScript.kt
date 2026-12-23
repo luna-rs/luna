@@ -8,11 +8,10 @@ import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
+import api.bot.script.QuestBotScript
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.WebWalker
-import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.dragonSlayer.DragonSlayer as Quest
 import game.content.dragonSlayer.DragonSlayerDialogue as Dialogue
 import game.content.dragonSlayer.DragonSlayerMap as MapPieces
@@ -41,6 +40,7 @@ import io.luna.game.model.`object`.GameObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -49,11 +49,10 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class DragonSlayerBotScript(bot: Bot, private val data: DragonSlayerData = DragonSlayerData()) : BotScript(bot) {
+class DragonSlayerBotScript(bot: Bot, private val data: DragonSlayerData = DragonSlayerData()) : QuestBotScript(bot) {
     companion object {
         private const val QUEST_REWARD_XP = 18_650.0
         private const val ATTEMPT_MS = 18 * 60_000L
-        private const val COOLDOWN_MS = 60 * 60_000L
         private val food = BankFood.Budget(minimumBiteHealing = 10, requiredHealing = 120)
         private var Bot.dragonSlayerRetryAt by Attr.long().persist("dragon_slayer_bot_retry_at")
 
@@ -112,60 +111,48 @@ class DragonSlayerBotScript(bot: Bot, private val data: DragonSlayerData = Drago
      *
      * @author lare96
      */
-    class DragonSlayerData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class DragonSlayerData : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
-    var failure: String? = null
-        private set
+    override val questName = "Dragon Slayer"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 60.minutes
+    override val startObjective = "prepare supplies"
+
+    override fun questStage() = stage()
+
+    override fun questComplete() = stage() == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.dragonSlayerRetryAt = timestamp
+    }
 
     override fun snapshot(): DragonSlayerData = data
 
     override fun allowsLoot(item: GroundItem): Boolean = item.id in MapPieces.colouredKeys || item.id in Quest.mapParts
 
-    override suspend fun run(): Boolean {
-        if (stage() == Quest.COMPLETE) return true
-        val remaining = data.deadline - System.currentTimeMillis()
-        var step = "prepare supplies"
-        val finished = if (remaining > 0) withTimeoutOrNull(remaining) {
-            if (!prepare()) return@withTimeoutOrNull false
-            while (live() && stage() != Quest.COMPLETE) {
-                step = when (stage()) {
-                    0 -> "speak to the Guildmaster"
-                    Quest.GUILD_MASTER_SPOKEN_TO -> "accept Oziach's challenge"
-                    Quest.OZIACH_SPOKEN_TO -> "prepare for Crandor and buy the ship"
-                    in Quest.SHIP_BOUGHT until Quest.SHIP_REPAIRED -> "repair the hull"
-                    Quest.SHIP_REPAIRED -> "complete the map and hire Ned"
-                    Quest.MAP_GIVEN_TO_NED -> "sail to Crandor"
-                    Quest.SAILED_TO_CRANDOR -> "reach and defeat Elvarg"
-                    else -> return@withTimeoutOrNull false
-                }
-                bot.log("Dragon Slayer: $step.")
-                val priorStage = stage()
-                if (!advance() && stage() == priorStage) {
-                    if (!live()) return@withTimeoutOrNull false
-                    delay(600)
-                    if (!advance() && stage() == priorStage) return@withTimeoutOrNull false
-                }
+    override suspend fun executeQuest(): Boolean {
+        if (!prepare()) return false
+        while (live() && stage() != Quest.COMPLETE) {
+            attempt.note(when (stage()) {
+                0 -> "speak to the Guildmaster"
+                Quest.GUILD_MASTER_SPOKEN_TO -> "accept Oziach's challenge"
+                Quest.OZIACH_SPOKEN_TO -> "prepare for Crandor and buy the ship"
+                in Quest.SHIP_BOUGHT until Quest.SHIP_REPAIRED -> "repair the hull"
+                Quest.SHIP_REPAIRED -> "complete the map and hire Ned"
+                Quest.MAP_GIVEN_TO_NED -> "sail to Crandor"
+                Quest.SAILED_TO_CRANDOR -> "reach and defeat Elvarg"
+                else -> return false
+            })
+            val priorStage = stage()
+            if (!advance() && stage() == priorStage) {
+                if (!live()) return false
+                delay(600)
+                if (!live() || stage() == priorStage && !advance() && stage() == priorStage) return false
             }
-            stage() == Quest.COMPLETE
-        } == true else false
-        if (!finished) {
-            failure = "Could not $step at ${bot.position}, quest stage ${stage()}."
-            bot.log("Dragon Slayer: $failure")
-            bot.dragonSlayerRetryAt = System.currentTimeMillis() + COOLDOWN_MS
         }
-        return true
+        return stage() == Quest.COMPLETE
     }
 
     private fun stage(): Int = Quest.stage(bot)

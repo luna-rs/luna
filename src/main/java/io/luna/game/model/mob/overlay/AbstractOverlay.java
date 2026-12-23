@@ -23,6 +23,12 @@ public abstract class AbstractOverlay {
     private OverlayState state = OverlayState.IDLE;
 
     /**
+     * How many times this overlay has been opened, so input queued for one opening can be told apart from a later
+     * reopening of the same instance.
+     */
+    private long openCount;
+
+    /**
      * Creates a new {@link AbstractOverlay} with the given type.
      *
      * @param type The overlay type classification.
@@ -99,6 +105,7 @@ public abstract class AbstractOverlay {
     final void setOpened(Player player) {
         if (!isOpen()) {
             state = OverlayState.OPEN;
+            openCount++;
             onOpen(player);
             open(player);
         }
@@ -125,5 +132,12 @@ public abstract class AbstractOverlay {
      */
     public final OverlayState getState() {
         return state;
+    }
+
+    /**
+     * @return How many times this overlay has been opened.
+     */
+    public final long getOpenCount() {
+        return openCount;
     }
 }

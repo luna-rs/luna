@@ -7,8 +7,8 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
 import api.bot.action.stockIdFor
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.QuestBotScript
 import api.bot.zone.Zone
 import com.google.gson.JsonObject
 import game.content.piratesTreasure.PiratesTreasure as Quest
@@ -25,7 +25,6 @@ import io.luna.game.model.mob.dialogue.OptionDialogue
 import io.luna.game.model.mob.dialogue.TextDialogue
 import io.luna.game.model.mob.overlay.StandardInterface
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -34,7 +33,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class PiratesTreasureBotScript(bot: Bot) : BotScript(bot) {
+class PiratesTreasureBotScript(bot: Bot) : QuestBotScript(bot) {
     companion object {
         private const val SPADE = 952
         private const val RUM_SHOP = "Karamja Wines, Spirits, and Beers."
@@ -71,27 +70,32 @@ class PiratesTreasureBotScript(bot: Bot) : BotScript(bot) {
         override fun save(data: JsonObject) {}
     }
 
-    var failure: String? = null
-        private set
-    private var objective = "speak to Redbeard Frank"
-
     override fun snapshot() = PiratesTreasureData()
 
-    override suspend fun run(): Boolean {
-        val finished = withTimeoutOrNull(18.minutes) {
-            var attempts = 0
-            while (stage() != Quest.COMPLETE && awaitActionSafety()) {
-                if (step()) attempts = 0 else if (++attempts >= 3) break
-                delay(600)
-            }
-            stage() == Quest.COMPLETE
-        } == true
-        if (!finished) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${stage()}."
-            bot.log("Pirate's Treasure: $failure")
-            bot.piratesTreasureRetryAt = System.currentTimeMillis() + 15.minutes.inWholeMilliseconds
+    override val questName = "Pirate's Treasure"
+
+    // No saved deadline: every pass starts past it, so each one gets exactly the in-memory budget.
+    override val attemptDeadline = 0L
+    override val minimumAttemptTime = 18.minutes
+    override val retryCooldown = 15.minutes
+    override val startObjective = "speak to Redbeard Frank"
+    override val keepsObjective = true
+
+    override fun questStage() = stage()
+
+    override fun questComplete() = stage() == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.piratesTreasureRetryAt = timestamp
+    }
+
+    override suspend fun executeQuest(): Boolean {
+        var attempts = 0
+        while (stage() != Quest.COMPLETE && awaitActionSafety()) {
+            if (step()) attempts = 0 else if (++attempts >= 3) break
+            delay(600)
         }
-        return true
+        return stage() == Quest.COMPLETE
     }
 
     private fun live() = bot.state == EntityState.ACTIVE && isActionSafe(ActionSafety.NON_COMBAT)

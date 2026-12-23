@@ -6,11 +6,10 @@ import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
+import api.bot.script.QuestBotScript
 import api.bot.webwalk.plan.BankAccess
-import com.google.gson.JsonObject
 import engine.obj.SpecialLadder
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.restlessGhost.RestlessGhost as Quest
 import game.content.restlessGhost.RestlessGhostDialogue as Dialogue
 import io.luna.game.model.EntityState
@@ -20,8 +19,7 @@ import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.DialogueInterface
 import io.luna.game.model.`object`.GameObject
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -30,7 +28,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class RestlessGhostBotScript(bot: Bot, private val data: RestlessGhostData = RestlessGhostData()) : BotScript(bot) {
+class RestlessGhostBotScript(bot: Bot, private val data: RestlessGhostData = RestlessGhostData()) :
+    QuestBotScript(bot) {
     companion object {
         private var Bot.restlessGhostRetryAt by Attr.long().persist("restless_ghost_bot_retry_at")
         private val down = SpecialLadder.WIZARDS_TOWER_DOWN
@@ -52,70 +51,53 @@ class RestlessGhostBotScript(bot: Bot, private val data: RestlessGhostData = Res
      *
      * @author lare96
      */
-    class RestlessGhostData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + 12.minutes.inWholeMilliseconds
-
-        override fun load(data: JsonObject) {
-            deadline = data["deadline"]?.asLong ?: deadline
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class RestlessGhostData : QuestAttemptData(12.minutes.inWholeMilliseconds)
 
     override val allowsPaidTravel = false
-    var failure: String? = null
-        private set
+    override val questName = "The Restless Ghost"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 15.minutes
+    override val startObjective = "speak to Father Aereck"
+
+    override fun questStage() = stage()
+
+    override fun questComplete() = stage() >= Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.restlessGhostRetryAt = timestamp
+    }
 
     override fun snapshot() = data
 
-    override suspend fun run(): Boolean {
-        var objective = "speak to Father Aereck"
-        suspend fun step(description: String, action: suspend () -> Boolean): Boolean {
-            objective = description
-            bot.log("The Restless Ghost: $objective.")
-            repeat(3) {
-                if (!live()) return false
-                if (action()) return true
-                delay(600)
-            }
-            return false
-        }
-
-        val finished = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            while (stage() < Quest.COMPLETE && live()) {
-                val progressed = when (stage()) {
-                    Quest.NOT_STARTED -> step("speak to Father Aereck") {
-                        talk(npc(Quest.AERECK, Quest.church), listOf(Dialogue.ASK_FOR_QUEST)) { stage() >= Quest.STARTED }
-                    }
-                    Quest.STARTED -> step("get Father Urhney's advice") {
-                        (ownsAmulet() || makeRoom(Quest.AMULET)) &&
-                            talk(npc(Quest.URHNEY, Quest.hut), listOf(Dialogue.REFERRED, Dialogue.HAUNTED)) {
-                                stage() >= Quest.SPOKE_TO_URHNEY
-                            }
-                    }
-                    Quest.SPOKE_TO_URHNEY -> step("wear the amulet and speak to the ghost") {
-                        wearAmulet() && callGhost() && talk(Quest.findGhost(bot), listOf(Dialogue.UNDERSTAND),
-                            setOf(Dialogue.ASK_PROBLEM)) { stage() >= Quest.SPOKE_TO_GHOST }
-                    }
-                    else -> if (Quest.SKULL !in bot.inventory) {
-                        step("retrieve the skull from the Wizards' Tower") { obtainSkull() }
-                    } else {
-                        step("return the skull to the coffin") { leaveBasement() && returnSkull() }
-                    }
+    override suspend fun executeQuest(): Boolean {
+        while (stage() < Quest.COMPLETE && live()) {
+            val progressed = when (stage()) {
+                Quest.NOT_STARTED -> step("speak to Father Aereck") {
+                    talk(npc(Quest.AERECK, Quest.church), listOf(Dialogue.ASK_FOR_QUEST)) { stage() >= Quest.STARTED }
                 }
-                if (!progressed) break
+                Quest.STARTED -> step("get Father Urhney's advice") {
+                    (ownsAmulet() || makeRoom(Quest.AMULET)) &&
+                        talk(npc(Quest.URHNEY, Quest.hut), listOf(Dialogue.REFERRED, Dialogue.HAUNTED)) {
+                            stage() >= Quest.SPOKE_TO_URHNEY
+                        }
+                }
+                Quest.SPOKE_TO_URHNEY -> step("wear the amulet and speak to the ghost") {
+                    wearAmulet() && callGhost() && talk(Quest.findGhost(bot), listOf(Dialogue.UNDERSTAND),
+                        setOf(Dialogue.ASK_PROBLEM)) { stage() >= Quest.SPOKE_TO_GHOST }
+                }
+                else -> if (Quest.SKULL !in bot.inventory) {
+                    step("retrieve the skull from the Wizards' Tower") { obtainSkull() }
+                } else {
+                    step("return the skull to the coffin") { leaveBasement() && returnSkull() }
+                }
             }
-            stage() == Quest.COMPLETE
-        } == true
-        if (!finished && stage() < Quest.COMPLETE) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${stage()}."
-            bot.log("The Restless Ghost: $failure")
-            bot.restlessGhostRetryAt = System.currentTimeMillis() + 15.minutes.inWholeMilliseconds
+            if (!progressed) break
         }
-        return true
+        return stage() == Quest.COMPLETE
     }
+
+    private suspend fun step(description: String, action: suspend () -> Boolean): Boolean =
+        attempt.step(description, tries = 3, pause = 600.milliseconds, live = ::live, action = action)
 
     private fun stage() = Quest.stage(bot)
     private fun live() = bot.state == EntityState.ACTIVE && bot.isAlive

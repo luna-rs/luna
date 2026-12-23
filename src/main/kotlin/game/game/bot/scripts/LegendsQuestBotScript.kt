@@ -140,7 +140,7 @@ class LegendsQuestBotScript(bot: Bot) : BotScript(bot) {
             }
             stage() == Quest.COMPLETE
         } == true
-        if (!completed && bot.state == EntityState.ACTIVE) {
+        if (!completed && bot.state == EntityState.ACTIVE && stage() != Quest.COMPLETE) {
             failure = "Could not $objective at ${bot.position}, stage ${stage()}."
             bot.log("Legends' Quest: $failure")
             bot.legendsRetryAt = System.currentTimeMillis() + 15 * 60_000

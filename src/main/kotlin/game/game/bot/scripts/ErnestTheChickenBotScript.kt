@@ -5,10 +5,9 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.script.BotScript
-import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.WebWalker
-import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.ernestTheChicken.DraynorManor as Manor
 import game.content.ernestTheChicken.ErnestTheChicken as Quest
 import game.content.ernestTheChicken.ManorLeverPuzzle as Puzzle
@@ -60,17 +59,7 @@ class ErnestTheChickenBotScript(bot: Bot, private val data: ErnestData = ErnestD
      *
      * @author lare96
      */
-    class ErnestData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class ErnestData : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
@@ -86,15 +75,16 @@ class ErnestTheChickenBotScript(bot: Bot, private val data: ErnestData = ErnestD
             while (live() && stage() != Quest.COMPLETE) {
                 step = nextStep()
                 bot.log("Ernest the Chicken: $step.")
+                val before = stage()
                 if (!advance()) {
                     delay(1_200)
-                    if (!live() || !advance()) return@withTimeoutOrNull false
+                    if (!live() || stage() == before && !advance() && stage() == before) return@withTimeoutOrNull false
                 }
             }
             stage() == Quest.COMPLETE
         } == true
 
-        if (!finished) {
+        if (!finished && stage() != Quest.COMPLETE) {
             failure = "Could not $step at ${bot.position}, quest stage ${stage()}."
             bot.ernestRetryAt = System.currentTimeMillis() + RETRY_MS
             bot.log("Ernest the Chicken: $failure")

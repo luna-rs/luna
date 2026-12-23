@@ -76,10 +76,8 @@ class GertrudesCatBotScript(bot: Bot) : BotScript(bot) {
             }
             stage() == Quest.COMPLETE
         } == true
-        if (finished) {
-            if (bot.overlays.getOverlay(StandardInterface::class.java)?.id == Quest.REWARD_INTERFACE) {
-                handler.widgets.clickCloseInterface()
-            }
+        if (finished || stage() == Quest.COMPLETE) {
+            rewardScroll()?.let { handler.widgets.clickCloseInterface(it) }
         } else {
             failure = "Could not $objective at ${bot.position}, quest stage ${stage()}."
             bot.log("Gertrude's Cat: $failure")
@@ -92,6 +90,14 @@ class GertrudesCatBotScript(bot: Bot) : BotScript(bot) {
     private fun has(item: Int) = item in bot.inventory
     private fun live() = bot.state == EntityState.ACTIVE && isActionSafe(ActionSafety.NON_COMBAT)
     private fun inYard() = bot.x in 3294..3323 && bot.y in 3493..3524
+
+    /**
+     * This quest's reward scroll, if it is the open window. Most quests share the scroll's id, so it must also be the
+     * window the Gertrude's Cat content built.
+     */
+    private fun rewardScroll() = bot.overlays.getOverlay(StandardInterface::class.java)?.takeIf {
+        it.id == Quest.REWARD_INTERFACE && it.javaClass.enclosingClass == Quest::class.java
+    }
 
     private suspend fun step(): Boolean = when (stage()) {
         Quest.NOT_STARTED -> {

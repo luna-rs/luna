@@ -8,11 +8,10 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.BotNpcDialogues
 import api.bot.action.stockIdFor
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
+import api.bot.script.QuestBotScript
 import api.bot.webwalk.plan.BankAccess
 import api.bot.zone.Zone
-import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.biohazard.Biohazard as Quest
 import game.content.biohazard.Biohazard.admittedAsDoctor
 import game.content.biohazard.Biohazard.admittedAsPriest
@@ -32,6 +31,7 @@ import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.`object`.GameObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -39,10 +39,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class BiohazardBotScript(bot: Bot, private val data: Data = Data()) : BotScript(bot) {
+class BiohazardBotScript(bot: Bot, private val data: Data = Data()) : QuestBotScript(bot) {
     companion object {
         private const val ATTEMPT_MS = 35 * 60_000L
-        private const val RETRY_MS = 30 * 60_000L
         private val elena = Position(2593, 3339)
         private val pigeonCages = Position(2618, 3324)
         private val tower = Position(2562, 3301)
@@ -82,47 +81,43 @@ class BiohazardBotScript(bot: Bot, private val data: Data = Data()) : BotScript(
      *
      * @author lare96
      */
-    class Data : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class Data : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
     override val ignoredLoot = setOf(Quest.DISTILLATOR, Quest.BIRD_FEED, Quest.DOCTORS_GOWN, Quest.MOURNER_KEY,
         Quest.PIGEONS, Quest.EMPTY_CAGE, Quest.SAMPLE, Quest.TOUCH_PAPER) + Quest.vials.keys
 
-    var failure: String? = null
-        private set
+    override val questName = "Biohazard"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 30.minutes
+    override val startObjective = "speak to Elena"
+    override val keepsObjective = true
 
-    private var objective = "speak to Elena"
+    override fun questStage() = stage()
+
+    override fun questComplete() = stage() == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.retryAt = timestamp
+    }
+
+    /**
+     * Records an unfinished pass only while the bot is live and the quest is still incomplete.
+     */
+    override fun recordsFailure() = live() && !questComplete()
 
     override fun snapshot() = data
 
-    override suspend fun run(): Boolean {
-        val done = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            while (live() && stage() < Quest.COMPLETE) {
-                val before = stage()
-                bot.log("Biohazard: working on saved stage $before.")
-                if (step(before)) continue
-                delay(1200)
-                if (!live() || stage() == before && !step(before)) return@withTimeoutOrNull false
-            }
-            stage() == Quest.COMPLETE
-        } == true
-        if (!done && live()) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${stage()}."
-            bot.log("Biohazard: $failure")
-            bot.retryAt = System.currentTimeMillis() + RETRY_MS
+    override suspend fun executeQuest(): Boolean {
+        while (live() && stage() < Quest.COMPLETE) {
+            val before = stage()
+            bot.log("Biohazard: working on saved stage $before.")
+            if (step(before)) continue
+            delay(1200)
+            if (!live() || stage() == before && !step(before) && stage() == before) return false
         }
-        return true
+        return stage() == Quest.COMPLETE
     }
 
     private suspend fun step(before: Int): Boolean {

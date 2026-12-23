@@ -45,6 +45,12 @@ class TempleOfIkovBotScript(bot: Bot, private val data: Data = Data()) : BotScri
                         (IkovDialogue.crossingPaid(bot) || bot.inventory.computeAmountForId(IkovDialogue.LIMPWURT_ROOTS) +
                             bot.bank.computeAmountForId(IkovDialogue.LIMPWURT_ROOTS) >= IkovDialogue.ROOT_FEE))
         }
+
+        /**
+         * Whether the bot helps the Guardians of Armadyl rather than Lucien. Its kindness decides, so every attempt
+         * picks the same side. A bot that already has the staff keeps to Lucien, because the Guardians attack it.
+         */
+        fun helpsArmadyl(bot: Bot): Boolean = bot.personality.kindness >= 0.5 && !IkovDialogue.owns(bot, Quest.STAFF)
     }
 
     /**
@@ -74,7 +80,10 @@ class TempleOfIkovBotScript(bot: Bot, private val data: Data = Data()) : BotScri
     override fun snapshot() = data
 
     override suspend fun run(): Boolean {
-        if (Quest.completed(bot)) return true
+        if (Quest.completed(bot)) {
+            rewardScroll()?.let { handler.widgets.clickCloseInterface(it) }
+            return true
+        }
         withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
             var stalls = 0
             while (!Quest.completed(bot) && actions.live() && awaitActionSafety()) {
@@ -85,13 +94,21 @@ class TempleOfIkovBotScript(bot: Bot, private val data: Data = Data()) : BotScri
             }
         }
         if (Quest.completed(bot)) {
-            if (bot.overlays.getOverlay(StandardInterface::class.java)?.id == 12140) handler.widgets.clickCloseInterface()
+            rewardScroll()?.let { handler.widgets.clickCloseInterface(it) }
         } else {
             failure = "Could not $objective at ${bot.position}, quest stage ${Quest.stage(bot)}."
             bot.log("Temple of Ikov: $failure")
             bot.ikovRetryAt = System.currentTimeMillis() + 30 * 60_000L
         }
         return true
+    }
+
+    /**
+     * This quest's reward scroll, if it is the open window. Most quests share the scroll's id, so it must also be the
+     * window the Temple of Ikov content built.
+     */
+    private fun rewardScroll() = bot.overlays.getOverlay(StandardInterface::class.java)?.takeIf {
+        it.id == 12140 && it.javaClass.enclosingClass == Quest::class.java
     }
 
     private suspend fun step(stage: Int): Boolean = when (stage) {

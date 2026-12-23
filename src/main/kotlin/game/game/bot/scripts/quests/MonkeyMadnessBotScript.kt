@@ -186,7 +186,7 @@ class MonkeyMadnessBotScript(bot: Bot, private val data: Data = Data()) : BotScr
             }
             stage() == Quest.TRAINED
         } == true
-        if (!completed && actions.live()) {
+        if (!completed && actions.live() && stage() != Quest.TRAINED) {
             failure = "Could not proceed at " + bot.position + ", quest stage " + stage() + "."
             bot.log("Monkey Madness: $failure")
             bot.monkeyMadnessRetry = System.currentTimeMillis() + RETRY

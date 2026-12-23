@@ -6,9 +6,9 @@ import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
-import api.bot.script.BotScriptData
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.undergroundPass.PassBridge
 import game.content.undergroundPass.PassDoll
 import game.content.undergroundPass.PassObstacles
@@ -129,8 +129,7 @@ class UndergroundPassBotScript(bot: Bot, private val data: Data = Data()) : BotS
      *
      * @author lare96
      */
-    class Data : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
+    class Data : QuestAttemptData(ATTEMPT_MS) {
         var melee = -1
         val rows = IntArray(3) { -1 }
         val rejected = IntArray(3)
@@ -139,7 +138,7 @@ class UndergroundPassBotScript(bot: Bot, private val data: Data = Data()) : BotS
         var pendingRow = -1
 
         override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
+            super.load(data)
             melee = data.get("melee")?.asInt ?: -1
             pendingPart = data.get("pendingPart")?.asInt ?: -1
             pendingRow = data.get("pendingRow")?.asInt ?: -1
@@ -155,7 +154,7 @@ class UndergroundPassBotScript(bot: Bot, private val data: Data = Data()) : BotS
         }
 
         override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
+            super.save(data)
             data.addProperty("melee", melee)
             data.addProperty("pendingPart", pendingPart)
             data.addProperty("pendingRow", pendingRow)
@@ -206,7 +205,7 @@ class UndergroundPassBotScript(bot: Bot, private val data: Data = Data()) : BotS
             }
             stage() == Quest.COMPLETE
         } == true
-        if (!finished && bot.state == EntityState.ACTIVE) {
+        if (!finished && bot.state == EntityState.ACTIVE && stage() != Quest.COMPLETE) {
             failure = "Could not $objective at ${bot.position}, stage ${stage()}."
             bot.log("Underground Pass: $failure")
             bot.retryAt = System.currentTimeMillis() + RETRY_MS

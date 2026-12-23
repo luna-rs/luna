@@ -7,7 +7,7 @@ import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
-import api.bot.script.BotScript
+import api.bot.script.QuestBotScript
 import api.predef.*
 import game.content.mortMyre.MortMyre
 import game.content.mortMyre.MortMyre.Blossom
@@ -26,6 +26,7 @@ import io.luna.game.model.mob.dialogue.DialogueInterface
 import io.luna.game.model.mob.interact.InteractionPolicy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -34,7 +35,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class NatureSpiritBotScript(bot: Bot, private val data: NatureSpiritData = NatureSpiritData()) : BotScript(bot) {
+class NatureSpiritBotScript(bot: Bot, private val data: NatureSpiritData = NatureSpiritData()) : QuestBotScript(bot) {
     companion object {
         private val gate = Position(3443, 3458)
         private val exit = Position(3442, 9733, 1)
@@ -67,32 +68,40 @@ class NatureSpiritBotScript(bot: Bot, private val data: NatureSpiritData = Natur
     class NatureSpiritData : QuestAttemptData(25.minutes.inWholeMilliseconds)
 
     private val actions = QuestBotActions(bot)
-    private var objective = "speak to Drezel"
-    var failure: String? = null
-        private set
+    override val questName = "Nature Spirit"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 15.minutes
+    override val startObjective = "speak to Drezel"
+    override val keepsObjective = true
+
+    /**
+     * A pass started after the deadline still runs until it first waits.
+     */
+    override val minimumAttemptTime = 1.milliseconds
+
+    override fun questStage() = stage()
+
+    override fun questComplete() = stage() >= Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.natureSpiritRetryAt = timestamp
+    }
 
     override fun snapshot() = data
 
-    override suspend fun run(): Boolean {
+    override suspend fun executeQuest(): Boolean {
         val reflex = bot.reflex.isDisableCombatReflex
         bot.reflex.isDisableCombatReflex = true
         try {
-            withTimeoutOrNull((data.deadline - System.currentTimeMillis()).coerceAtLeast(1)) {
-                var misses = 0
-                while (actions.live() && stage() < Quest.COMPLETE) {
-                    if (step()) misses = 0 else if (++misses >= 3) break
-                    delay(650)
-                }
+            var misses = 0
+            while (actions.live() && stage() < Quest.COMPLETE) {
+                if (step()) misses = 0 else if (++misses >= 3) break
+                delay(650)
             }
+            return stage() >= Quest.COMPLETE
         } finally {
             bot.reflex.isDisableCombatReflex = reflex
         }
-        if (stage() < Quest.COMPLETE) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${stage()}."
-            bot.log("Nature Spirit: $failure")
-            bot.natureSpiritRetryAt = System.currentTimeMillis() + 15.minutes.inWholeMilliseconds
-        }
-        return true
     }
 
     private fun stage() = Quest.stage(bot)

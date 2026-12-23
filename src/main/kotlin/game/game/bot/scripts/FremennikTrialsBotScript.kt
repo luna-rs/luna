@@ -8,10 +8,10 @@ import api.bot.action.BotNpcDialogues
 import api.bot.action.eating.PvmEating
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
-import api.bot.script.BotScriptData
 import api.bot.webwalk.plan.BankAccess
 import com.google.gson.JsonObject
 import engine.obj.LadderDestination
+import game.bot.scripts.quests.QuestAttemptData
 import game.bot.scripts.quests.QuestBotActions
 import game.content.fremennikTrials.BardTrial
 import game.content.fremennikTrials.DraugenHunt
@@ -100,17 +100,16 @@ class FremennikTrialsBotScript(bot: Bot, private val data: TrialsData = TrialsDa
      *
      * @author lare96
      */
-    class TrialsData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + BUDGET_MS
+    class TrialsData : QuestAttemptData(BUDGET_MS) {
         var aimForBlade = false
 
         override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
+            super.load(data)
             aimForBlade = data.get("aim_for_blade")?.asBoolean ?: false
         }
 
         override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
+            super.save(data)
             data.addProperty("aim_for_blade", aimForBlade)
         }
     }
@@ -155,7 +154,7 @@ class FremennikTrialsBotScript(bot: Bot, private val data: TrialsData = TrialsDa
                 Quest.stage(bot) == Quest.COMPLETE
             }
         } == true
-        if (!success) {
+        if (!success && Quest.stage(bot) != Quest.COMPLETE) {
             failure = "Could not $objective at ${bot.position} with Fremennik Trials stage ${Quest.stage(bot)}."
             bot.log("The Fremennik Trials: $failure")
             bot.fremennikRetryAt = System.currentTimeMillis() + 30 * 60_000L

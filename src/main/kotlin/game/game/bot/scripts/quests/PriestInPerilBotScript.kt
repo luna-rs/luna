@@ -2,7 +2,7 @@ package game.bot.scripts.quests
 
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
+import api.bot.script.QuestBotScript
 import api.predef.attack
 import api.attr.getValue
 import api.attr.setValue
@@ -18,7 +18,8 @@ import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.DialogueInterface
 import io.luna.game.model.mob.overlay.StandardInterface
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -26,7 +27,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class PriestInPerilBotScript(bot: Bot, private val data: PriestInPerilData = PriestInPerilData()) : BotScript(bot) {
+class PriestInPerilBotScript(bot: Bot, private val data: PriestInPerilData = PriestInPerilData()) :
+    QuestBotScript(bot) {
     companion object {
         private val palace = Position(3222, 3476)
         private val door = Position(3408, 3489)
@@ -64,33 +66,40 @@ class PriestInPerilBotScript(bot: Bot, private val data: PriestInPerilData = Pri
     class PriestInPerilData : QuestAttemptData(45 * 60_000L)
 
     private val actions = QuestBotActions(bot)
-    private var objective = "speak to King Roald"
-    var failure: String? = null
-        private set
+    override val questName = "Priest in Peril"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 15.minutes
+    override val startObjective = "speak to King Roald"
+    override val keepsObjective = true
+
+    /**
+     * A pass started after the deadline still runs until it first waits.
+     */
+    override val minimumAttemptTime = 1.milliseconds
+
+    override fun questStage() = stage()
+
+    override fun questComplete() = stage() >= Quest.WARNED
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.priestInPerilRetryAt = timestamp
+    }
 
     override fun snapshot() = data
 
-    override suspend fun run(): Boolean {
+    override suspend fun executeQuest(): Boolean {
         val previousReflex = bot.reflex.isDisableCombatReflex
         bot.reflex.isDisableCombatReflex = true
-        val finished = try {
-            withTimeoutOrNull((data.deadline - System.currentTimeMillis()).coerceAtLeast(1)) {
-                var failures = 0
-                while (stage() < Quest.WARNED && actions.live()) {
-                    if (step()) failures = 0 else if (++failures >= 3) break
-                    delay(600)
-                }
-                stage() >= Quest.WARNED
-            } == true
+        try {
+            var failures = 0
+            while (stage() < Quest.WARNED && actions.live()) {
+                if (step()) failures = 0 else if (++failures >= 3) break
+                delay(600)
+            }
+            return stage() >= Quest.WARNED
         } finally {
             bot.reflex.isDisableCombatReflex = previousReflex
         }
-        if (!finished) {
-            failure = "Could not $objective at ${bot.position}, quest stage ${stage()}."
-            bot.log("Priest in Peril: $failure")
-            bot.priestInPerilRetryAt = System.currentTimeMillis() + 15 * 60_000L
-        }
-        return true
     }
 
     private fun stage() = Quest.stage(bot)
@@ -146,12 +155,20 @@ class PriestInPerilBotScript(bot: Bot, private val data: PriestInPerilData = Pri
             }
             Quest.COMPLETE -> {
                 objective = "hear Drezel's warning about Morytania"
-                if (bot.overlays.getOverlay(StandardInterface::class.java)?.id == Quest.REWARD_INTERFACE &&
-                    !handler.widgets.clickCloseInterface()) false
+                val reward = rewardScroll()
+                if (reward != null && !handler.widgets.clickCloseInterface(reward)) false
                 else actions.talk(Quest.DREZEL, drezel) { stage() >= Quest.WARNED }
             }
             else -> false
         }
+    }
+
+    /**
+     * This quest's reward scroll, if it is the open window. Most quests share the scroll's id, so it must also be the
+     * window the Priest in Peril content built.
+     */
+    private fun rewardScroll() = bot.overlays.getOverlay(StandardInterface::class.java)?.takeIf {
+        it.id == Quest.REWARD_INTERFACE && it.javaClass.enclosingClass == Quest::class.java
     }
 
     private suspend fun findKey(): Boolean {

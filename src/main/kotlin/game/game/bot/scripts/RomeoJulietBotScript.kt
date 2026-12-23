@@ -6,8 +6,8 @@ import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.QuestBotScript
 import com.google.gson.JsonObject
 import engine.spawn.PersistentGroundItem
 import game.content.romeoJuliet.RomeoJuliet as Quest
@@ -20,7 +20,6 @@ import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.DialogueInterface
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -29,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class RomeoJulietBotScript(bot: Bot) : BotScript(bot) {
+class RomeoJulietBotScript(bot: Bot) : QuestBotScript(bot) {
     companion object {
         private val square = Position(3211, 3425)
         private val julietHouse = Position(3158, 3425, 1)
@@ -49,9 +48,6 @@ class RomeoJulietBotScript(bot: Bot) : BotScript(bot) {
         }
     }
 
-    var failure: String? = null
-        private set
-
     /**
      * The registered script resumes from the character's quest stage and belongings.
      *
@@ -66,35 +62,40 @@ class RomeoJulietBotScript(bot: Bot) : BotScript(bot) {
 
     override fun allowsLoot(item: GroundItem): Boolean = item.id in questItems
 
-    override suspend fun run(): Boolean {
-        var step = "start the quest"
-        val finished = withTimeoutOrNull(15.minutes) {
-            while (live() && stage() < Quest.COMPLETE) {
-                val previous = stage()
-                step = when (previous) {
-                    Quest.NOT_STARTED -> "speak to Romeo"
-                    Quest.SPOKEN_ROMEO -> "get Juliet's message"
-                    Quest.SPOKEN_JULIET -> "deliver Juliet's message"
-                    Quest.PASSED_MESSAGE -> "speak to Father Lawrence"
-                    Quest.SPOKEN_FATHER -> "learn the Cadava recipe"
-                    Quest.SPOKEN_APOTHECARY -> "brew and deliver the Cadava potion"
-                    Quest.JULIET_CRYPT -> "tell Romeo the plan"
-                    else -> return@withTimeoutOrNull false
-                }
-                bot.log("Romeo & Juliet: $step.")
-                if (!advance() && stage() == previous) {
-                    delay(600)
-                    if (!live() || !advance() && stage() == previous) return@withTimeoutOrNull false
-                }
+    override val questName = "Romeo & Juliet"
+
+    // No saved deadline: every pass starts past it, so each one gets exactly the in-memory budget.
+    override val attemptDeadline = 0L
+    override val minimumAttemptTime = 15.minutes
+    override val retryCooldown = 30.minutes
+
+    override fun questStage() = stage()
+
+    override fun questComplete() = stage() == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.romeoJulietRetryAt = timestamp
+    }
+
+    override suspend fun executeQuest(): Boolean {
+        while (live() && stage() < Quest.COMPLETE) {
+            val previous = stage()
+            attempt.note(when (previous) {
+                Quest.NOT_STARTED -> "speak to Romeo"
+                Quest.SPOKEN_ROMEO -> "get Juliet's message"
+                Quest.SPOKEN_JULIET -> "deliver Juliet's message"
+                Quest.PASSED_MESSAGE -> "speak to Father Lawrence"
+                Quest.SPOKEN_FATHER -> "learn the Cadava recipe"
+                Quest.SPOKEN_APOTHECARY -> "brew and deliver the Cadava potion"
+                Quest.JULIET_CRYPT -> "tell Romeo the plan"
+                else -> return false
+            })
+            if (!advance() && stage() == previous) {
+                delay(600)
+                if (!live() || !advance() && stage() == previous) return false
             }
-            stage() == Quest.COMPLETE
-        } == true
-        if (!finished) {
-            failure = "Could not $step at ${bot.position}, quest stage ${stage()}."
-            bot.log("Romeo & Juliet: $failure")
-            bot.romeoJulietRetryAt = System.currentTimeMillis() + 30.minutes.inWholeMilliseconds
         }
-        return true
+        return stage() == Quest.COMPLETE
     }
 
     private fun stage(): Int = Quest.stage(bot)

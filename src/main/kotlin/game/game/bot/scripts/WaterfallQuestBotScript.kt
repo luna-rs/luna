@@ -6,9 +6,8 @@ import api.attr.setValue
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
-import api.bot.script.BotScriptData
 import api.predef.hitpoints
-import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.waterfallQuest.WaterfallQuest as Quest
 import game.content.waterfallQuest.GlarialsTomb
 import game.content.waterfallQuest.BaxtorianBook
@@ -65,17 +64,7 @@ class WaterfallQuestBotScript(bot: Bot, private val data: WaterfallData = Waterf
      *
      * @author lare96
      */
-    class WaterfallData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline")?.asLong ?: deadline
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class WaterfallData : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val ignoredLoot = props
@@ -103,7 +92,9 @@ class WaterfallQuestBotScript(bot: Bot, private val data: WaterfallData = Waterf
                 bot.log("Waterfall Quest: $objective.")
                 if (!advance(before) && stage() == before) {
                     delay(1_200)
-                    if (!live() || (!advance(before) && stage() == before)) return@withTimeoutOrNull false
+                    if (!live() || (stage() == before && !advance(before) && stage() == before)) {
+                        return@withTimeoutOrNull false
+                    }
                 }
             }
             stage() == Quest.COMPLETE

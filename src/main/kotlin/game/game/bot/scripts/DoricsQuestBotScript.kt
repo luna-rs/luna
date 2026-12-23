@@ -6,8 +6,8 @@ import api.attr.setValue
 import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
-import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.QuestBotScript
 import api.bot.zone.SubZone
 import api.predef.mining
 import com.google.gson.JsonObject
@@ -22,7 +22,6 @@ import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.DialogueInterface
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -31,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class DoricsQuestBotScript(bot: Bot) : BotScript(bot) {
+class DoricsQuestBotScript(bot: Bot) : QuestBotScript(bot) {
     companion object {
         private val smithy = Position(2952, 3451)
         private val mine = SubZone.RIMMINGTON_MINE
@@ -70,48 +69,52 @@ class DoricsQuestBotScript(bot: Bot) : BotScript(bot) {
         override fun save(data: JsonObject) {}
     }
 
-    var failure: String? = null
-        private set
-
     override fun snapshot(): DoricsQuestData = DoricsQuestData()
 
-    override suspend fun run(): Boolean {
-        var step = "accept Doric's request"
-        val finished = withTimeoutOrNull(12.minutes) {
-            var failures = 0
-            while (Quest.stage(bot) < Quest.COMPLETE && awaitActionSafety()) {
-                val missing = Quest.materials.mapValues { (ore, amount) -> (amount - count(ore.item)).coerceAtLeast(0) }
-                    .filterValues { it > 0 }
-                val ore = missing.keys.firstOrNull()
-                val progressed = when {
-                    Quest.stage(bot) == Quest.NOT_STARTED -> talk(starting = true)
-                    ore == null -> {
-                        step = "hand the materials to Doric"
-                        talk(starting = false)
-                    }
-                    missing.keys.any { it.item in bot.bank } || Pickaxe.computePickType(bot) == null ||
-                        bot.inventory.computeRemainingSize() < missing.values.sum() -> {
-                        step = "prepare materials and a pickaxe"
-                        prepare(missing)
-                    }
-                    else -> {
-                        step = "mine ${ore.name.lowercase()}"
-                        gather(ore)
-                    }
+    override val questName = "Doric's Quest"
+
+    // No saved deadline: every pass starts past it, so each one gets exactly the in-memory budget.
+    override val attemptDeadline = 0L
+    override val minimumAttemptTime = 12.minutes
+    override val retryCooldown = 15.minutes
+    override val startObjective = "accept Doric's request"
+
+    override fun questStage() = Quest.stage(bot)
+
+    override fun questComplete() = Quest.stage(bot) == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.doricsQuestRetryAt = timestamp
+    }
+
+    override suspend fun executeQuest(): Boolean {
+        var failures = 0
+        while (Quest.stage(bot) < Quest.COMPLETE && awaitActionSafety()) {
+            val missing = Quest.materials.mapValues { (ore, amount) -> (amount - count(ore.item)).coerceAtLeast(0) }
+                .filterValues { it > 0 }
+            val ore = missing.keys.firstOrNull()
+            val progressed = when {
+                Quest.stage(bot) == Quest.NOT_STARTED -> talk(starting = true)
+                ore == null -> {
+                    objective = "hand the materials to Doric"
+                    talk(starting = false)
                 }
-                if (!live()) continue
-                failures = if (progressed) 0 else failures + 1
-                if (failures >= 3) break
-                if (!progressed) delay(600)
+                missing.keys.any { it.item in bot.bank } || Pickaxe.computePickType(bot) == null ||
+                    bot.inventory.computeRemainingSize() < missing.values.sum() -> {
+                    objective = "prepare materials and a pickaxe"
+                    prepare(missing)
+                }
+                else -> {
+                    objective = "mine ${ore.name.lowercase()}"
+                    gather(ore)
+                }
             }
-            Quest.stage(bot) == Quest.COMPLETE
-        } == true
-        if (!finished) {
-            failure = "Could not $step at ${bot.position}, quest stage ${Quest.stage(bot)}."
-            bot.log("Doric's Quest: $failure")
-            bot.doricsQuestRetryAt = System.currentTimeMillis() + 15.minutes.inWholeMilliseconds
+            if (!live()) continue
+            failures = if (progressed) 0 else failures + 1
+            if (failures >= 3) break
+            if (!progressed) delay(600)
         }
-        return true
+        return Quest.stage(bot) == Quest.COMPLETE
     }
 
     private fun live(): Boolean = bot.state == EntityState.ACTIVE && isActionSafe(ActionSafety.NON_COMBAT)

@@ -7,9 +7,8 @@ import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.boss.BossFood
-import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import api.bot.script.QuestBotScript
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.demonSlayer.Delrith
 import game.content.demonSlayer.DemonSlayer as Quest
 import game.content.demonSlayer.DemonSlayerDialogue as Dialogue
@@ -26,6 +25,7 @@ import io.luna.game.model.mob.dialogue.OptionDialogue
 import io.luna.game.model.`object`.GameObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -34,10 +34,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @author lare96
  */
-class DemonSlayerBotScript(bot: Bot, private val data: DemonSlayerData = DemonSlayerData()) : BotScript(bot) {
+class DemonSlayerBotScript(bot: Bot, private val data: DemonSlayerData = DemonSlayerData()) : QuestBotScript(bot) {
     companion object {
         private const val ATTEMPT_MS = 18 * 60_000L
-        private const val RETRY_MS = 60 * 60_000L
         private const val SINK = 874
         private val food = BankFood.Budget(minimumBiteHealing = 3, requiredHealing = 0)
         private var Bot.retryAt by Attr.long().persist("demon_slayer_bot_retry_at")
@@ -72,48 +71,36 @@ class DemonSlayerBotScript(bot: Bot, private val data: DemonSlayerData = DemonSl
      *
      * @author lare96
      */
-    class DemonSlayerData : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data.get("deadline").asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class DemonSlayerData : QuestAttemptData(ATTEMPT_MS)
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
-    var failure: String? = null
-        private set
+    override val questName = "Demon Slayer"
+    override val attemptDeadline get() = data.deadline
+    override val retryCooldown = 60.minutes
+
+    override fun questStage() = stage()
+
+    override fun questComplete() = stage() == Quest.COMPLETE
+
+    override fun setRetryAt(timestamp: Long) {
+        bot.retryAt = timestamp
+    }
 
     override fun snapshot(): DemonSlayerData = data
 
     override fun allowsLoot(item: GroundItem): Boolean = item === Quest.washedKey(bot)
 
-    override suspend fun run(): Boolean {
-        if (stage() == Quest.COMPLETE) return true
-        var step = "start the quest"
-        val finished = withTimeoutOrNull(data.deadline - System.currentTimeMillis()) {
-            while (live() && stage() != Quest.COMPLETE) {
-                step = nextStep()
-                bot.log("Demon Slayer: $step.")
-                val previousStage = stage()
-                if (!advance() && stage() == previousStage) {
-                    delay(600)
-                    if (!live() || !advance() && stage() == previousStage) return@withTimeoutOrNull false
-                }
+    override suspend fun executeQuest(): Boolean {
+        while (live() && stage() != Quest.COMPLETE) {
+            attempt.note(nextStep())
+            val previousStage = stage()
+            if (!advance() && stage() == previousStage) {
+                delay(600)
+                if (!live() || !advance() && stage() == previousStage) return false
             }
-            stage() == Quest.COMPLETE
-        } == true
-        if (!finished) {
-            failure = "Could not $step at ${bot.position}, quest stage ${stage()}."
-            bot.log("Demon Slayer: $failure")
-            bot.retryAt = System.currentTimeMillis() + RETRY_MS
         }
-        return true
+        return stage() == Quest.COMPLETE
     }
 
     private fun nextStep(): String = when (stage()) {

@@ -8,8 +8,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
-import api.bot.script.BotScriptData
-import com.google.gson.JsonObject
+import game.bot.scripts.quests.QuestAttemptData
 import game.content.junglePotion.JunglePotion as Quest
 import game.content.junglePotion.JunglePotion.Find
 import game.content.junglePotion.JunglePotionDialogue as Dialogue
@@ -63,17 +62,7 @@ class JunglePotionBotScript(bot: Bot, private val data: Data = Data()) : BotScri
      *
      * @author lare96
      */
-    class Data : BotScriptData() {
-        var deadline = System.currentTimeMillis() + ATTEMPT_MS
-
-        override fun load(data: JsonObject) {
-            deadline = data["deadline"].asLong
-        }
-
-        override fun save(data: JsonObject) {
-            data.addProperty("deadline", deadline)
-        }
-    }
+    class Data : QuestAttemptData(ATTEMPT_MS)
 
     var failure: String? = null
         private set
