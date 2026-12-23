@@ -3,8 +3,6 @@ package game.bot.scripts
 import api.bot.bank.Supplies
 import api.bot.bank.Supply
 import api.bot.bank.Supply.WhenNone
-import api.bot.boss.BossReadiness
-import api.bot.boss.KalphiteQueenTrip
 import api.predef.itemDef
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.combat.npcHooks.mogre.Mogres
@@ -77,13 +75,10 @@ internal object BotCombatKit {
      * @param slayerItems The finishing items of the task, each with the least the bot fights with.
      * @param killsLeft The kills left on the task, or `null` without one.
      * @param gear What the task or the camp needs worn, such as earmuffs or climbing boots.
-     * @param kbdCure Whether the trip is to the King Black Dragon and the bot isn't already safe from poison.
-     * @param queen Whether the trip is to the Kalphite Queen ([KalphiteQueenTrip.supplies]).
-     * @return The supplies, in the order the bank hook used to take them. No trip lists an item twice: a Queen trip is
-     * one zone, so none of its travel tools is the Queen's rope.
+     * @return The supplies, in the order the bank hook used to take them.
      */
     fun fixed(bot: Bot, shield: Boolean, tools: List<Int>, slayerItems: Map<Int, Int>, killsLeft: Int?,
-              gear: Collection<Int>, kbdCure: Boolean, queen: Boolean): List<Supply> =
+              gear: Collection<Int>): List<Supply> =
         buildList {
             if (shield) add(Supplies.item(ANTI_DRAGON_SHIELD, whenNone = WhenNone.Want(1)))
             for (tool in tools) {
@@ -98,10 +93,6 @@ internal object BotCombatKit {
                 add(Supplies.item(id, fill = stock, least = least, whenNone = WhenNone.Want(want), worn = false))
             }
             for (id in gear) add(Supplies.item(id))
-            if (kbdCure) add(Supplies.item(BossReadiness.poisonCures, worn = false))
-            if (queen) for ((id, amount) in KalphiteQueenTrip.supplies) {
-                add(Supplies.item(id, fill = amount, least = amount, whenNone = WhenNone.Want(amount), worn = false))
-            }
         }
 
     /**
