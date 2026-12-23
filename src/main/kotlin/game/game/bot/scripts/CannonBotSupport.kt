@@ -14,7 +14,6 @@ import api.bot.zone.SubZone
 import api.predef.ext.totalItemAmount
 import api.predef.world
 import engine.bot.gear.BotGearPurpose
-import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.content.dwarfMulticannon.Cannon
 import game.content.dwarfMulticannon.CannonStage
 import game.content.dwarfMulticannon.DwarfMulticannon
@@ -24,7 +23,6 @@ import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.bot.brain.BotActivity
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType
 import io.luna.game.model.mob.dialogue.OptionDialogue
 import kotlinx.coroutines.withTimeoutOrNull
@@ -75,19 +73,6 @@ object CannonBotSupport {
     }
 
     /**
-     * Uses 0.5–2% of locally owned economy value per outing, capped at 1,000 owned balls.
-     * Confidence, intelligence and combat affinity increase spending within this outing limit.
-     * Invalid prices disable optional cannon use rather than inventing an ammunition price.
-     */
-    internal fun allowance(wealth: Double, price: Double, owned: Int, confidence: Double,
-                           intelligence: Double, likesCombat: Boolean): Int {
-        if (!wealth.isFinite() || wealth <= 0 || !price.isFinite() || price <= 0 || owned <= 0) return 0
-        val fraction = 0.005 + 0.0075 * confidence.coerceIn(0.0, 1.0) +
-            0.005 * intelligence.coerceIn(0.0, 1.0) + if (likesCombat) 0.0025 else 0.0
-        return minOf(owned, 1000, (wealth * fraction / price).toInt().coerceAtLeast(0))
-    }
-
-    /**
      * Uses the shared permanent-build policy for incidental Ranged experience, including saved PK builds.
      * Compatible sessions opt in only when Ranged is their discipline or a preferred skill.
      */
@@ -124,42 +109,15 @@ object CannonBotSupport {
             CannonStage.PARTS.all { bot.totalItemAmount(it) > 0 }
 
     /**
-     * Prepares only owned hardware and ammunition at an already-open bank. Failure leaves ordinary combat available.
-     * The outing carries no more balls than its budget, since the native loading menu fills the magazine at once.
+     * Packs the cannon for an outing at an already-open bank ([CannonPacking]), and authorizes the loads it packed.
+     * Failure leaves ordinary combat available.
      */
     suspend fun prepare(bot: Bot, zones: List<SubZone>, purpose: BotGearPurpose,
                         rangedTraining: Boolean = false): Boolean {
         if (!canPrepare(bot, zones, purpose)) return false
-        val price = world.economy.getRealPrice(DwarfMulticannon.CANNONBALL)
-        val wealth = bot.itemTracker.entrySet().sumOf {
-            val value = if (it.element == 995) 1.0 else world.economy.getRealPrice(it.element)
-            if (value.isFinite() && value > 0) value * it.count else 0.0
-        }
-        val owned = bot.totalItemAmount(DwarfMulticannon.CANNONBALL)
-        val allowance = allowance(wealth, price, owned,
-            bot.personality.confidence, bot.personality.intelligence,
-            bot.preferences.likesActivity(BotActivity.TRAINING_COMBAT) ||
-                bot.preferences.likesActivity(BotActivity.PROFIT_COMBAT))
-        val count = if (rangedTraining) maxOf(allowance, minOf(owned, DwarfMulticannon.MAX_AMMO)) else allowance
-        if (count < DwarfMulticannon.MAX_AMMO) return false
-        val handler = bot.actionHandler
-        val ammo = DwarfMulticannon.CANNONBALL
-        val excess = bot.inventory.computeAmountForId(ammo) - count
-        if (excess > 0 && !handler.banking.deposit(Item(ammo, excess))) return false
-        val supplies = CannonStage.PARTS.map { Item(it) } + Item(ammo, count)
-        val missing = supplies.mapNotNull { item ->
-            val amount = item.amount - bot.inventory.computeAmountForId(item.id)
-            if (amount > 0) item.withAmount(amount) else null
-        }
-        if (!bot.inventory.hasSpaceForAll(missing)) return false
-        handler.banking.clickBankingMode(false)
-        for (item in missing) {
-            if (!ActionSafety.NON_COMBAT.allows(bot)) return false
-            if (!handler.banking.withdraw(item)) return false
-        }
-        if (CannonStage.PARTS.any { it !in bot.inventory } ||
-            bot.inventory.computeAmountForId(ammo) != count) return false
-        bot.cannonAllowance = count
+        val cannonballs = CannonPacking.pack(bot, rangedTraining)
+        if (cannonballs == 0) return false
+        bot.cannonAllowance = cannonballs
         return true
     }
 
