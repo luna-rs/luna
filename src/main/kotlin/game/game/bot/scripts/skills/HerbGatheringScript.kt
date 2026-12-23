@@ -12,6 +12,7 @@ import engine.bot.coordinator.CombatCoordinator
 import engine.bot.gear.BotGearPurpose
 import game.bot.scripts.NpcCombatScript
 import game.bot.scripts.TreasureTrailBotScript
+import game.bot.scripts.combat.npc.CampRules
 import game.bot.scripts.NpcCombatScript.Companion.NpcCombatData
 import game.skill.herblore.identifyHerb.Herb
 import game.skill.herblore.makeUnfPotion.UnfPotion
@@ -79,7 +80,7 @@ class HerbGatheringScript(
             val readiness = CombatCoordinator.combatReadiness(bot, BotGearPurpose.MELEE)
             val zones = profitMinimums.filter { (zone, minimum) ->
                 (camp == null || camp == zone && bot.recentEscape?.avoids(zone) != true) &&
-                    readiness >= minimum && zone.entryBlocker(bot) == null && NpcCombatScript.campSuppliesOwned(bot, zone)
+                    readiness >= minimum && zone.entryBlocker(bot) == null && CampRules.suppliesOwned(bot, zone)
             }.keys.shuffled().take(3).toMutableList()
             if (zones.isEmpty()) return null
             return HerbGatheringScript(bot, herb, minOf(duration, 90.minutes), zones)

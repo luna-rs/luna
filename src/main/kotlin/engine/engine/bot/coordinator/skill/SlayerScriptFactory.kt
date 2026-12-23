@@ -20,6 +20,7 @@ import api.bot.boss.KalphiteQueenTrip
 import game.bot.scripts.NpcCombatScript
 import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.skills.SlayerBotScript
+import game.bot.scripts.combat.npc.CampRules
 import game.bot.scripts.combat.npc.MorttonSlayerSupplies
 import game.bot.scripts.combat.npc.SlayerKit
 import game.bot.scripts.combat.npc.SlayerTargetCamp
@@ -291,7 +292,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         val queenReady = purpose == BotGearPurpose.MELEE && KalphiteQueenTrip.ready(bot, loadout)
         return ordinaryCamps(task).filter { (camp, _) ->
             camp.minimum <= readiness && CombatCoordinator.canUseCamp(camp.zone, purpose, hasDragonShield, queenReady) &&
-                camp.zone.entryBlocker(bot) == null && NpcCombatScript.campSuppliesOwned(bot, camp.zone)
+                camp.zone.entryBlocker(bot) == null && CampRules.suppliesOwned(bot, camp.zone)
         }.groupBy({ it.first.zone }, { it.second }).mapValues { (_, names) -> names.flatten().toSet() }
     }
 
@@ -300,7 +301,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
 
     /**
      * @param wantTools Whether the bot wants the travel tools a camp needs that it owns nowhere, once the camp's level,
-     * entry and supply checks pass, so that its errands get them ([NpcCombatScript.missingTravelTools]). Only an actual
+     * entry and supply checks pass, so that its errands get them ([CampRules.missingTravelTools]). Only an actual
      * dispatch asks for this, never the preflight.
      */
     private fun exactCamps(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose, loadout: CombatLoadout?, readyOnly: Boolean,
@@ -309,8 +310,8 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         val readiness = CombatCoordinator.combatReadiness(bot, purpose)
         return SlayerTargetCamp.byTask[task].orEmpty().mapNotNull { camp ->
             if (camp.minimum > readiness || camp.projectileOnly && purpose == BotGearPurpose.MELEE ||
-                camp.zone.entryBlocker(bot) != null || !NpcCombatScript.campSuppliesOwned(bot, camp.zone) ||
-                NpcCombatScript.missingTravelTools(bot, camp.zone, wantTools).isNotEmpty()) {
+                camp.zone.entryBlocker(bot) != null || !CampRules.suppliesOwned(bot, camp.zone) ||
+                CampRules.missingTravelTools(bot, camp.zone, wantTools).isNotEmpty()) {
                 return@mapNotNull null
             }
             val kit = if (camp.encounter == null) loadout else {
@@ -353,7 +354,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
     private fun travelReady(bot: Bot, zone: SubZone): Boolean =
         !bot.findsDangerous(zone) &&
             (zone in bot.subZones || zone.entryItem?.let { bot.itemTracker.contains(it) } != false) &&
-            NpcCombatScript.travelTools(bot, listOf(zone)).all { bot.itemTracker.contains(it.id) }
+            CampRules.travelTools(bot, listOf(zone)).all { bot.itemTracker.contains(it.id) }
 
     /**
      * Builds one assignment-bound session using the shared gear, food, ammunition and rune lifecycle.
