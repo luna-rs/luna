@@ -38,7 +38,7 @@ import java.util.stream.StreamSupport;
  * {@link #findViewableChunks(Position, Position)}), and:
  * <ul>
  *     <li>Sends grouped updates for chunks that remain visible.</li>
- *     <li>Sends grouped updates + persistent replays for chunks newly entering view.</li>
+ *     <li>Clears and replays chunks newly entering view, including those without updates.</li>
  * </ul>
  * <p>
  * <b>Reset flow:</b> Any chunk that had updates queued is tracked in {@link #updated}, whether or not a player received
@@ -287,8 +287,8 @@ public final class ChunkManager implements Iterable<ChunkRepository> {
      *     <li>chunks newly entering view</li>
      * </ul>
      * <p>
-     * For chunks remaining in view, only the current tick's queued updates are sent. For chunks newly entering
-     * view, persistent updates are replayed first, followed by current tick updates.
+     * For chunks remaining in view, only the current tick's queued updates are sent. Chunks newly entering view
+     * are cleared, then persistent updates are replayed followed by current tick updates.
      *
      * @param player The player to send updates to.
      * @param oldPosition The player's previous position.
@@ -329,10 +329,10 @@ public final class ChunkManager implements Iterable<ChunkRepository> {
             // This tick's updates are newer than the persistent ones, so they go last.
             updates.addAll(chunk.getUpdates(player));
 
-            if (!updates.isEmpty()) {
-                player.queue(new ClearChunkMessageWriter(player.getLastRegion(), chunk));
-                GroupedEntityMessageWriter.batches(lastRegion, chunk, updates).forEach(player::queue);
-            }
+            // The client may retain ground items removed while this chunk was out of update range.
+            // Clear it even when there is nothing left to replay.
+            player.queue(new ClearChunkMessageWriter(lastRegion, chunk));
+            GroupedEntityMessageWriter.batches(lastRegion, chunk, updates).forEach(player::queue);
         }
     }
 
