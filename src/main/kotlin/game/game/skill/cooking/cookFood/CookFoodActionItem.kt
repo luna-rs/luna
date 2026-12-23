@@ -6,6 +6,7 @@ import game.content.randomEvents.RandomEvents
 import game.player.Animations
 import game.player.Sound
 import io.luna.game.action.impl.ItemContainerAction.InventoryAction
+import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.`object`.GameObject
@@ -34,7 +35,7 @@ class CookFoodActionItem(plr: Player,
                 mob.sendMessage("You need a Cooking level of ${food.lvl} to cook this.")
                 false
             }
-
+            cookObj.state != EntityState.ACTIVE -> false
             start && RandomEvents.offerProduction(mob, remove()) -> false
             else -> true
         }
