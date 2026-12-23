@@ -13,6 +13,8 @@ import game.skill.magic.telekineticGrab.TelekineticGrabAction
 import io.luna.game.action.impl.LockedAction
 import io.luna.game.event.impl.ControllableEvent
 import io.luna.game.event.impl.GroundItemClickEvent
+import io.luna.game.event.impl.GroundItemClickEvent.GroundItemSecondClickEvent
+import io.luna.game.event.impl.GroundItemClickEvent.PickupItemEvent
 import io.luna.game.event.impl.GroundItemOptionEvent
 import io.luna.game.event.impl.UseSpellEvent.MagicOnGroundItemEvent
 import io.luna.game.model.Direction
@@ -206,11 +208,22 @@ object TelekineticTheatre : ArenaRoom("Telekinetic Theatre", 10778, 33, 15962, P
             is GroundItemOptionEvent -> {
                 if (event.groundItem.id != STATUE) return true
                 if (attempt == null || event.groundItem !== attempt.statue) return false
+                plr.walking.clear()
                 if (event.option == 0) observe(plr, attempt) else reset(plr, attempt)
                 return false
             }
 
-            is GroundItemClickEvent -> return event.groundItem.id != STATUE
+            is GroundItemClickEvent -> {
+                if (event.groundItem.id != STATUE) return true
+                if (attempt == null || event.groundItem !== attempt.statue) return false
+                // The cache defines Observe and Reset in ground action slots 2 and 3.
+                plr.walking.clear()
+                when (event) {
+                    is PickupItemEvent -> observe(plr, attempt)
+                    is GroundItemSecondClickEvent -> reset(plr, attempt)
+                }
+                return false
+            }
         }
         return true
     }
