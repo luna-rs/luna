@@ -15,7 +15,6 @@ import game.bot.scripts.skills.MiningBehavior
 import game.skill.fishing.catchFish.Tool
 import game.skill.fishing.catchFish.Fish
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
-import game.bot.scripts.GiantMoleTrip
 import game.obj.entrances.SwampCaveEntrance.swampCavesRoped
 import game.skill.fishing.catchFish.Tool.*
 import io.luna.game.model.mob.bot.Bot
@@ -195,7 +194,7 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
                 if (tool == KARAMBWAN_VESSEL) Tool.EMPTY_KARAMBWAN_VESSEL else tool.id) &&
                 (if (tool == KARAMBWAN_VESSEL) Fish.KARAMBWANJI.id else tool.bait)
                     ?.let { bot.itemTracker.contains(it) } != false &&
-                (tool != CAVE_EEL_FISHING_ROD || GiantMoleTrip.lightOwned(bot) &&
+                (tool != CAVE_EEL_FISHING_ROD || BotLightSources.owned(bot, sealed = true) != null &&
                     (bot.swampCavesRoped || bot.itemTracker.contains(954)))
         }.mapNotNull { tool ->
             val heal = tool.fish.filter { it.level <= fishing }.mapNotNull { edible[it.id] }.maxOrNull()
@@ -245,7 +244,8 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
             if (tool == HARPOON && fishing >= Fish.SWORDFISH.level) Fish.SWORDFISH.level else tool.level
         }, options)
         val choice = choose(activities)
-        val ready = if (choice?.tokens?.single() == CAVE_EEL_FISHING_ROD && !GiantMoleTrip.lightOwned(bot)) {
+        val ready = if (choice?.tokens?.single() == CAVE_EEL_FISHING_ROD &&
+            BotLightSources.owned(bot, sealed = true) == null) {
             BotLightSources.want(bot)
             choose(activities.filterNot { CAVE_EEL_FISHING_ROD in it.tokens })
         } else choice
@@ -334,7 +334,7 @@ object FishingScriptFactory : SkillingScriptFactory(SKILL_FISHING) {
         return tool != BIG_NET && tool.level <= level && ownsTool &&
             (bait == null || ProfitGatheringGoal.physical(bot, bait) > 0L) &&
             (tool != LAVA_EEL_FISHING_ROD || bot.itemTracker.contains(tool.id)) &&
-            (tool != CAVE_EEL_FISHING_ROD || GiantMoleTrip.lightOwned(bot) &&
+            (tool != CAVE_EEL_FISHING_ROD || BotLightSources.owned(bot, sealed = true) != null &&
                 (bot.swampCavesRoped || bot.itemTracker.contains(954)))
     }
 

@@ -1,8 +1,6 @@
-package game.bot.scripts
+package api.bot.boss
 
 import api.bot.action.CombatLoadout
-import api.bot.boss.BossFood
-import api.bot.boss.BossTarget
 import api.predef.*
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.npc.spawn.shantayPass.ShantayPass

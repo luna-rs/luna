@@ -14,7 +14,6 @@ import api.predef.ext.totalItemAmount
 import engine.bot.gear.BotEquipmentPreferences
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
-import game.bot.scripts.GiantMoleTrip
 import game.player.item.consume.food.Food
 import game.skill.firemaking.Firemaking
 import game.skill.firemaking.lightSource.LightSource

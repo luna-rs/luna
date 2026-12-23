@@ -1,8 +1,6 @@
-package game.bot.scripts
+package api.bot.boss
 
 import api.bot.action.BotLightSources
-import api.bot.boss.BossFood
-import api.bot.boss.BossTarget
 import api.predef.hitpoints
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import io.luna.game.model.item.Item
@@ -28,14 +26,9 @@ internal object GiantMoleTrip {
     fun suppliesOwned(bot: Bot): Boolean = bot.itemTracker.contains(SPADE) && lightOwned(bot)
 
     /**
-     * Shares owned sealed-light admission with ordinary dark-cave assignments.
+     * Whether the bot owns a sealed light, which the mole's mud can't put out.
      */
     fun lightOwned(bot: Bot): Boolean = BotLightSources.owned(bot, sealed = true) != null
-
-    /**
-     * Verifies real illumination without requiring a digging tool outside the Mole's lair.
-     */
-    fun lightCarried(bot: Bot): Boolean = BotLightSources.carried(bot, sealed = true)
 
     /**
      * Admission requires enough real remaining healing for this solo or grouped outing.
@@ -46,7 +39,8 @@ internal object GiantMoleTrip {
     /**
      * Rechecks physical supplies before attacks and after saved-session restoration or item loss.
      */
-    fun carried(bot: Bot): Boolean = bot.inventory.contains(SPADE) && lightCarried(bot)
+    fun carried(bot: Bot): Boolean = bot.inventory.contains(SPADE) &&
+        BotLightSources.carried(bot, sealed = true)
 
     /**
      * Collects existing tools through native banking and verifies delivery, retaining an already worn lit helmet.
@@ -54,24 +48,14 @@ internal object GiantMoleTrip {
     suspend fun collect(bot: Bot): Boolean {
         if (!bot.inventory.contains(SPADE) && (!bot.actionHandler.banking.withdraw(Item(SPADE)) ||
                     !bot.inventory.contains(SPADE))) return false
-        return collectLight(bot)
+        return BotLightSources.collect(bot, sealed = true)
     }
-
-    /**
-     * Withdraws an owned enclosed light and, when needed, its tinderbox through ordinary banking.
-     */
-    suspend fun collectLight(bot: Bot): Boolean = BotLightSources.collect(bot, sealed = true)
 
     /**
      * Lights a collected source after the bank is closed, verifying the actual item transformation before travel.
      * Failed native clicks or interrupted lighting cannot authorize a dark-cave attack.
      */
     suspend fun ensureLit(bot: Bot): Boolean {
-        return bot.inventory.contains(SPADE) && ensureLight(bot)
+        return bot.inventory.contains(SPADE) && BotLightSources.ensureLit(bot, sealed = true)
     }
-
-    /**
-     * Uses the existing light-source item transformation after closing the bank.
-     */
-    suspend fun ensureLight(bot: Bot): Boolean = BotLightSources.ensureLit(bot, sealed = true)
 }

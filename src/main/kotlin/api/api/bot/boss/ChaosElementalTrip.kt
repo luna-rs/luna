@@ -1,8 +1,6 @@
-package game.bot.scripts
+package api.bot.boss
 
 import api.predef.*
-import api.bot.boss.BossFood
-import api.bot.boss.BossTarget
 import io.luna.game.model.mob.bot.Bot
 
 /**
