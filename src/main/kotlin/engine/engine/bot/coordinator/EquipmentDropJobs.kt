@@ -25,6 +25,7 @@ import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.AncientStaffHuntBotScript
 import game.bot.scripts.NpcCombatScript
 import game.bot.scripts.NpcDropGatheringScript
+import game.bot.scripts.combat.npc.SlayerKit
 import game.player.item.consume.food.Food
 import game.npc.spawn.shantayPass.ShantayPass
 import io.luna.game.model.EntityState
@@ -165,7 +166,7 @@ internal object EquipmentDropJobs {
             CombatCoordinator.combatReadiness(bot, BotGearPurpose.MELEE) < source.minimumReadiness ||
             source.monster?.let { bot.slayer.level < it.level } == true ||
             !NpcCombatScript.campSuppliesOwned(bot, source.zone)) return null
-        val selected = NpcCombatScript.slayerLoadout(bot, BotGearPurpose.MELEE, source.monster,
+        val selected = SlayerKit.loadout(bot, BotGearPurpose.MELEE, source.monster,
             nativeRules = true) ?: return null
         val weapon = selected.gear[Equipment.WEAPON] ?: return null
         if (!bot.itemTracker.contains(weapon) ||

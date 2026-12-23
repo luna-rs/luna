@@ -17,11 +17,12 @@ import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.CannonBotSupport
 import api.bot.boss.KalphiteQueenTrip
-import game.bot.scripts.MorttonSlayerSupplies
 import game.bot.scripts.NpcCombatScript
-import game.bot.scripts.SlayerTargetCamp
 import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.skills.SlayerBotScript
+import game.bot.scripts.combat.npc.MorttonSlayerSupplies
+import game.bot.scripts.combat.npc.SlayerKit
+import game.bot.scripts.combat.npc.SlayerTargetCamp
 import game.skill.slayer.ActiveSlayerTask
 import game.skill.slayer.Slayer.activeSlayerTask
 import game.skill.slayer.SlayerMaster
@@ -251,10 +252,10 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
                 })
 
     internal fun canPrepareAssignment(bot: Bot, task: SlayerTaskType): Boolean {
-        if (assignmentBlocked(bot, task) || NpcCombatScript.requiredSlayerEquipment(task).values.any {
+        if (assignmentBlocked(bot, task) || SlayerKit.gear(task).values.any {
                 !equipDef(it).meetsAllRequirements(bot)
             }) return false
-        val targets = NpcCombatScript.slayerSupplyTargets(bot, task)
+        val targets = SlayerKit.missing(bot, task)
         if (targets.isEmpty()) return false
         var cash = BotCashBudget.optionalCoins(bot)
         for (id in targets.keys) {
@@ -284,7 +285,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
      */
     private fun camps(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose,
                       loadout: CombatLoadout): Map<SubZone, Set<String>> {
-        if (!NpcCombatScript.acceptsSlayerLoadout(bot, purpose, task, loadout)) return emptyMap()
+        if (!SlayerKit.accepts(bot, purpose, task, loadout)) return emptyMap()
         val readiness = CombatCoordinator.combatReadiness(bot, purpose)
         val hasDragonShield = hasDragonShield(bot, loadout)
         val queenReady = purpose == BotGearPurpose.MELEE && KalphiteQueenTrip.ready(bot, loadout)
@@ -345,9 +346,9 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
     }
 
     private fun campLoadout(bot: Bot, purpose: BotGearPurpose, task: SlayerTaskType, readyOnly: Boolean): CombatLoadout? =
-        if (readyOnly) NpcCombatScript.ownedSlayerLoadout(bot, purpose, task)
+        if (readyOnly) SlayerKit.ownedLoadout(bot, purpose, task)
             ?.takeIf { it.gear[Equipment.WEAPON] != null }
-        else NpcCombatScript.slayerLoadout(bot, purpose, task)
+        else SlayerKit.loadout(bot, purpose, task)
 
     private fun travelReady(bot: Bot, zone: SubZone): Boolean =
         !bot.findsDangerous(zone) &&
@@ -363,7 +364,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         if (!canTrain(bot) || readyOnly && !canStartGeneral(bot)) return null
         val task = bot.activeSlayerTask ?: return null
         if (task.remaining <= 0 || bot.slayer.level < task.task.level) return null
-        if (!readyOnly && !NpcCombatScript.prepareSlayerSupplies(bot, task.task)) return null
+        if (!readyOnly && !SlayerKit.prepare(bot, task.task)) return null
         for (purpose in disciplines.shuffled().sortedByDescending { CombatCoordinator.combatReadiness(bot, it) }) {
             if (training && !BotCombatActionHandler.trainingPurposeEligible(bot, purpose)) continue
             val (loadout, camps, exact) = campOptions(bot, task.task, purpose, readyOnly, wantTools = !readyOnly)
