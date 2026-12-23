@@ -145,6 +145,7 @@ class TempleOfIkovBotScript(bot: Bot, private val data: Data = Data()) : BotScri
                 crossWithWinelda { Quest.stage(bot) == Quest.WINELDA_PAID }
         }
         Quest.WINELDA_PAID -> {
+            if (IkovDialogue.owns(bot, Quest.STAFF)) data.helpArmadyl = false
             objective = if (data.helpArmadyl) "join the Guardians of Armadyl" else "take the staff to Lucien"
             if (data.helpArmadyl) joinArmadyl() else deliverStaff()
         }
