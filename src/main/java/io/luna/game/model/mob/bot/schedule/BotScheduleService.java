@@ -31,9 +31,15 @@ import io.luna.util.markov.MarkovChain;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -46,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -132,6 +139,11 @@ public final class BotScheduleService extends AbstractScheduledService {
      */
     private final AtomicBoolean saveRequested = new AtomicBoolean();
 
+    private static final Path LIFECYCLE_SETTINGS_PATH = Paths.get("data", "game", "bots", "lifecycle.jsonc");
+    private static final Path LOGIN_REQUESTS_BACKUP = LOGIN_REQUESTS_PATH.resolveSibling("login_requests.json.bak");
+    private final Object scheduleWriteLock = new Object();
+    private volatile BotLifecycle lifecycle = new BotLifecycle(null, Clock.systemUTC(), new Random());
+
     /**
      * The world this scheduler logs bots into and out of.
      */
@@ -155,7 +167,7 @@ public final class BotScheduleService extends AbstractScheduledService {
     /**
      * Scheduler-thread retry deadlines for failed login attempts, independent of the persisted offline timers.
      */
-    private final Map<String, Instant> loginRetries = new HashMap<>();
+    private final Map<String, Instant> loginRetries = new ConcurrentHashMap<>();
 
     /**
      * A multiplier applied to the calculated login goal.
@@ -243,17 +255,21 @@ public final class BotScheduleService extends AbstractScheduledService {
             return;
         }
 
-        // Load all previously saved login requests.
-        if (Files.exists(LOGIN_REQUESTS_PATH)) {
-            JsonObject loadedLogouts = GsonUtils.readAsType(LOGIN_REQUESTS_PATH, JsonObject.class);
-            if (loadedLogouts != null) {
-                for (var entry : loadedLogouts.entrySet()) {
-                    LoginRequest request = LoginRequest.read(entry.getValue());
-                    if (request != null) {
-                        // Saves were renamed to canonical names at startup.
-                        PlayerCredentials.canonicalUsername(entry.getKey())
-                                .ifPresent(name -> loginRequests.put(name, request));
-                    }
+        BotLifecycleSettings lifecycleSettings = BotLifecycleSettings.read(LIFECYCLE_SETTINGS_PATH);
+        if (!Files.exists(LOGIN_REQUESTS_PATH) && !Files.exists(LOGIN_REQUESTS_BACKUP)) {
+            lifecycle = new BotLifecycle(lifecycleSettings, Clock.systemUTC(), new Random());
+        } else {
+            try {
+                loadSchedule(LOGIN_REQUESTS_PATH, lifecycleSettings);
+            } catch (IOException | RuntimeException error) {
+                logger.error("Could not load the bot schedule. Trying its recovery snapshot.", error);
+                try {
+                    loadSchedule(LOGIN_REQUESTS_BACKUP, lifecycleSettings);
+                    saveRequested.set(true);
+                    flushSchedule();
+                } catch (IOException | RuntimeException recoveryError) {
+                    recoveryError.addSuppressed(error);
+                    throw recoveryError;
                 }
             }
         }
@@ -261,16 +277,111 @@ public final class BotScheduleService extends AbstractScheduledService {
         logger.info("Bot scheduler is now running!");
     }
 
+    private void loadSchedule(Path path, BotLifecycleSettings lifecycleSettings) throws IOException {
+        JsonObject root = GsonUtils.readAsType(path, JsonObject.class);
+        if (root == null) throw new IOException("Missing bot schedule at " + path);
+
+        JsonObject requests = root;
+        BotLifecycle loaded = new BotLifecycle(lifecycleSettings, Clock.systemUTC(), new Random());
+        boolean versioned = root.has("schemaVersion");
+        if (versioned) {
+            if (root.get("schemaVersion").getAsInt() != 2) throw new IOException("Unsupported bot schedule version.");
+            requests = root.getAsJsonObject("requests");
+            if (requests == null || !root.has("lifecycle")) throw new IOException("Incomplete bot schedule.");
+            BotLifecycle.Snapshot snapshot = GsonUtils.getAsType(root.get("lifecycle"), BotLifecycle.Snapshot.class);
+            loaded.restore(snapshot, this::ordinarySaved);
+        }
+        Map<String, LoginRequest> restored = new HashMap<>();
+        for (var entry : requests.entrySet()) {
+            LoginRequest request = LoginRequest.read(entry.getValue());
+            var name = PlayerCredentials.canonicalUsername(entry.getKey());
+            if (request == null || name.isEmpty()) {
+                if (versioned) throw new IOException("Invalid bot login request for " + entry.getKey());
+                continue;
+            }
+            if (ordinarySaved(name.get())) restored.put(name.get(), request);
+        }
+        loginRequests.clear();
+        loginRequests.putAll(restored);
+        lifecycle = loaded;
+    }
+
+    private boolean ordinarySaved(String username) {
+        return world.getBots().getSavedNames().contains(username);
+    }
+
+    private int ordinarySavedCount() {
+        return world.getBots().getSavedNames().size();
+    }
+
+    private void flushSchedule() throws IOException {
+        synchronized (scheduleWriteLock) {
+            if (!saveRequested.getAndSet(false)) return;
+            try {
+                JsonObject requests = new JsonObject();
+                loginRequests.forEach((name, request) -> requests.add(name, request.save()));
+                JsonObject root = new JsonObject();
+                root.addProperty("schemaVersion", 2);
+                root.add("requests", requests);
+                root.add("lifecycle", GsonUtils.toJsonTree(lifecycle.snapshot()));
+                String json = GsonUtils.GSON.toJson(root);
+                atomicWrite(LOGIN_REQUESTS_PATH, json);
+                atomicWrite(LOGIN_REQUESTS_BACKUP, json);
+            } catch (IOException | RuntimeException error) {
+                saveRequested.set(true);
+                throw error;
+            }
+        }
+    }
+
+    private static void atomicWrite(Path path, String json) throws IOException {
+        Path temp = Files.createTempFile(path.getParent(), path.getFileName().toString(), ".tmp");
+        try {
+            Files.writeString(temp, json);
+            try (FileChannel file = FileChannel.open(temp, StandardOpenOption.WRITE)) {
+                file.force(true);
+            }
+            Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    /**
+     * Flushes pending lifecycle and normal schedule changes after the game's final logout processing.
+     */
+    public void flushForShutdown() {
+        try {
+            flushSchedule();
+        } catch (IOException error) {
+            throw new UncheckedIOException("Could not persist the bot schedule during shutdown.", error);
+        }
+    }
+
+    @Override
+    protected void shutDown() {
+        flushForShutdown();
+    }
+
+    private boolean tryFlushSchedule() {
+        try {
+            flushSchedule();
+            return true;
+        } catch (IOException error) {
+            logger.error("Could not save the bot schedule. Will retry before admitting more bots.", error);
+            return false;
+        }
+    }
+
     @Override
     protected void runOneIteration() throws Exception {
+        if (lifecycle.advance(Instant.now(), this::ordinarySaved)) saveRequested.set(true);
+        // A successful retirement review or dormancy return must be recorded before admission.
+        if (!tryFlushSchedule()) return;
         handleLoginRequests();
         handleLogoutRequests();
 
-        if (saveRequested.compareAndSet(true, false)) {
-            JsonObject requests = new JsonObject();
-            loginRequests.forEach((name, request) -> requests.add(name, request.save()));
-            GsonUtils.writeJson(requests, LOGIN_REQUESTS_PATH);
-        }
+        tryFlushSchedule();
     }
 
     @Override
@@ -289,6 +400,7 @@ public final class BotScheduleService extends AbstractScheduledService {
      * @param bot The bot that joined the world.
      */
     public void onBotLogin(Bot bot) {
+        lifecycle.login(bot);
         if (loginRequests.remove(bot.getUsername()) != null) {
             saveRequested.set(true);
         }
@@ -321,6 +433,7 @@ public final class BotScheduleService extends AbstractScheduledService {
      * @param bot The bot that is logging out.
      */
     public void addLoginRequest(Bot bot) {
+        if (lifecycle.logout(bot, ordinarySavedCount())) saveRequested.set(true);
         Instant drawn = calculateNextLogin(bot.getPersonality());
         Instant preferred = BotHours.preferredLogin(bot, drawn);
         Hours hours = bot.isTemporary() || BotHours.dials().pull() <= 0.0 ? null : bot.getMemory().getHours().hours();
@@ -340,6 +453,58 @@ public final class BotScheduleService extends AbstractScheduledService {
     public void addLoginRequest(String username, BotPersonality personality) {
         loginRequests.putIfAbsent(username, new LoginRequest(calculateNextLogin(personality)));
         saveRequested.set(true);
+    }
+
+    /**
+     * Requests a scheduled logout, tagging it only if the client actually accepted a new logout request.
+     * Administrative and shutdown logouts retain their original path.
+     *
+     * @param bot The bot whose ordinary session is ending.
+     * @param force Whether the existing scheduler has decided to force the logout.
+     */
+    public void scheduledLogout(Bot bot, boolean force) {
+        boolean pending = bot.getClient().isPendingLogout();
+        if (force) bot.forceLogout();
+        else bot.logout(false);
+        if (!pending && bot.getClient().isPendingLogout()) {
+            lifecycle.scheduledLogout(bot);
+        } else if (!pending && !bot.getClient().isPendingLogout()) {
+            addLogoutRequest(bot.getUsernameHash(), Instant.now().plus(1, ChronoUnit.MINUTES));
+        }
+    }
+
+    /**
+     * Returns the private lifecycle diagnostics for a saved ordinary account without loading it.
+     *
+     * @param username The canonical username to inspect.
+     * @return The inspection snapshot, or null if the account is outside the lifecycle.
+     */
+    public JsonObject lifecycleInspection(String username) {
+        if (!ordinarySaved(username)) return null;
+        BotLifecycle.Inspection inspection = lifecycle.inspect(username);
+        JsonObject result = GsonUtils.toJsonTree(inspection).getAsJsonObject();
+        result.addProperty("state", inspection.entry() == null ? "ACTIVE" : inspection.entry().state().name());
+        result.addProperty("online", world.getBots().isOnline(username));
+        var request = loginRequests.get(username);
+        if (request != null) {
+            result.addProperty("normalReadyAt", request.readyAt().toString());
+            result.addProperty("preferredAt", request.preferredAt().toString());
+        }
+        Instant now = Instant.now();
+        result.addProperty("eligible", lifecycle.active(username) &&
+                (request == null || !request.readyAt().isAfter(now)) &&
+                !loginRetries.getOrDefault(username, Instant.MIN).isAfter(now) && canAttemptLogin(username));
+        return result;
+    }
+
+    /**
+     * Returns aggregate lifecycle statistics suitable for the public Beta population report.
+     *
+     * @return Counts and transition totals, without per-account details.
+     */
+    public JsonObject lifecyclePopulation() {
+        return GsonUtils.toJsonTree(lifecycle.statistics(ordinarySavedCount(), world.getBots().getOnlineCount(),
+                effectiveOnlineTarget())).getAsJsonObject();
     }
 
     /**
@@ -480,6 +645,8 @@ public final class BotScheduleService extends AbstractScheduledService {
         long localTime = preferHours ? BotHoursMemory.local(now.toEpochMilli(), ZoneId.systemDefault()) : 0;
         Instant overdueAt = now.minus(LOGIN_PREFERENCE_LIMIT);
         return candidates.entrySet().stream()
+                .filter(entry -> ordinarySaved(entry.getKey()))
+                .filter(entry -> lifecycle.active(entry.getKey()))
                 .filter(entry -> !entry.getValue().readyAt().isAfter(now))
                 .filter(entry -> !loginRetries.containsKey(entry.getKey()) && canAttemptLogin(entry.getKey()))
                 .sorted(Comparator.<Entry<String, LoginRequest>>comparingInt(
@@ -505,10 +672,20 @@ public final class BotScheduleService extends AbstractScheduledService {
      */
     private void handleLoginRequests() {
         int loginGoal = getLoginGoal();
-        if (loginGoal < 1) {
-            return;
+        Instant now = Instant.now();
+        var eligibleLogins = loginGoal > 0 ? getEligibleLogins(now) : List.<Entry<String, LoginRequest>>of();
+        {
+            var activated = lifecycle.reserve(now, world.getBots().getOnlineCount(), effectiveOnlineTarget(), loginGoal,
+                    !eligibleLogins.isEmpty(), username -> ordinarySaved(username) &&
+                            !loginRetries.containsKey(username) && canAttemptLogin(username));
+            if (!activated.isEmpty()) {
+                saveRequested.set(true);
+                if (!tryFlushSchedule()) return;
+                eligibleLogins = getEligibleLogins(now);
+            }
         }
-        var eligibleLogins = getEligibleLogins(Instant.now());
+        if (loginGoal < 1) return;
+
         double newAccountLoginChance = settings.newAccountLoginChance();
         if (!eligibleLogins.isEmpty() && newAccountLoginChance > 0.0 &&
                 RandomUtils.roll(newAccountLoginChance) && createNewBot().join() && --loginGoal == 0) {
@@ -518,7 +695,7 @@ public final class BotScheduleService extends AbstractScheduledService {
         for (var request : eligibleLogins) {
             String username = request.getKey();
             // A concurrent logout can replace the offline timer after the snapshot was taken.
-            if (!canAttemptLogin(username) ||
+            if (!canAttemptLogin(username) || (!lifecycle.active(username)) ||
                     !request.getValue().equals(loginRequests.getOrDefault(username, IMMEDIATE_LOGIN))) {
                 continue;
             }
@@ -531,7 +708,9 @@ public final class BotScheduleService extends AbstractScheduledService {
             }
         }
         finishSavedLogins(batch);
-        createNewBots(Math.min(loginGoal, getLoginGoal()));
+        if (newAccountLoginChance > 0.0) {
+            createNewBots(Math.min(loginGoal, getLoginGoal()));
+        }
     }
 
     private void finishSavedLogins(Map<String, CompletableFuture<Boolean>> batch) {
@@ -633,17 +812,18 @@ public final class BotScheduleService extends AbstractScheduledService {
                             if (bot.isRuneRunning()) {
                                 // Retry after the rune-running job has had time to finish.
                                 addLogoutRequest(usernameHash, Instant.now().plus(1, ChronoUnit.MINUTES));
-                            } else if (script instanceof LogoutBotScript) {
-                                bot.forceLogout();
+                            } else if (script instanceof LogoutBotScript logout) {
+                                if (logout.getScheduled()) scheduledLogout(bot, true);
+                                else bot.forceLogout();
                             } else if (script instanceof CombatBotScript) {
                                 // We're in combat. Push a logout script to run after combat completes.
-                                bot.getScriptStack().softPushHead(new LogoutBotScript(bot));
+                                bot.getScriptStack().softPushHead(new LogoutBotScript(bot, true));
                             } else if (bot.getControllers().checkLogout()) {
                                 // Otherwise, push a logout script that runs instantly.
-                                bot.getScriptStack().pushHead(new LogoutBotScript(bot));
+                                bot.getScriptStack().pushHead(new LogoutBotScript(bot, true));
                             } else if (script != null) {
                                 // We can't log out right now, but have an active script. Push a logout script to the tail.
-                                bot.getScriptStack().pushTail(new LogoutBotScript(bot));
+                                bot.getScriptStack().pushTail(new LogoutBotScript(bot, true));
                             } else {
                                 // We can't log out right now, and have no active script. Try again in 10 minutes.
                                 logoutRequests.putIfAbsent(usernameHash, Instant.now().plus(10, ChronoUnit.MINUTES));
@@ -662,8 +842,17 @@ public final class BotScheduleService extends AbstractScheduledService {
      *
      * @return The number of bots this pass should attempt to log in.
      */
+    private int configuredOnlineTarget() {
+        return (int) (Luna.settings().bots().baseOnlineCount() * onlineMultiplier.get());
+    }
+
+    private int effectiveOnlineTarget() {
+        int freeSlots = Math.max(0, world.getPlayers().capacity() - 1 - world.getPlayerMap().size());
+        return Math.min(configuredOnlineTarget(), world.getBots().getOnlineCount() + freeSlots);
+    }
+
     private int getLoginGoal() {
-        int baseCount = (int) (Luna.settings().bots().baseOnlineCount() * onlineMultiplier.get());
+        int baseCount = configuredOnlineTarget();
         if (baseCount < 1) {
             // Automatic bot logins are disabled when no baseline population is configured.
             return 0;

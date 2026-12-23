@@ -815,6 +815,45 @@ public final class BotDiaryMemory implements BotMemoryPart {
     }
 
     /**
+     * Summarizes retained, completed work within a recent online-time window for the population lifecycle.
+     * A missing or short history supplies less evidence instead of implying a bad experience.
+     *
+     * @param lookbackMillis How far back to consider completed activity.
+     * @param aimSkill The current aim's skill, or the sentinel for no aim.
+     * @return The observed work and outcome counts.
+     */
+    public LifecycleEvidence lifecycleEvidence(long lookbackMillis, int aimSkill) {
+        long now = memory.now();
+        long since = Math.max(0L, now - lookbackMillis);
+        long minutes = 0L;
+        int adverse = 0;
+        int positive = 0;
+        int aimIdle = 0;
+        int aimProductive = 0;
+        for (Session session : sessions) {
+            if (session.endedAt < since || session.minutes <= 0) continue;
+            long overlap = Math.min(session.minutes, Math.max(0L, session.endedAt - since) / 60_000L);
+            if (overlap == 0L) continue;
+            minutes += overlap;
+            if (session.went < 0.0 && (session.deaths > 0 || session.coins < 0)) adverse++;
+            if (session.went > 0.0) positive++;
+            if (aimSkill >= 0 && session.skill == aimSkill) {
+                if (session.experience > 0) aimProductive++;
+                else aimIdle++;
+            }
+        }
+        return new LifecycleEvidence(minutes, adverse, positive, aimIdle, aimProductive);
+    }
+
+    /**
+     * The amount of recent work and the results retained in the existing diary.
+     *
+     * @author lare96
+     */
+    public record LifecycleEvidence(long minutes, int adverse, int positive, int aimIdle, int aimProductive) {}
+
+
+    /**
      * @return The multiplier for the sessions that match, from tiredness, results and failed starts together.
      */
     private double interest(Predicate<Session> same, double patience, String key) {

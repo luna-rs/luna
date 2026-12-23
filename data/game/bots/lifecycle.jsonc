@@ -1,0 +1,64 @@
+{
+  // Calibrated using the isolated two-year population simulation.
+  "enabled": true,
+  "reference_hours": 8,
+  // Per reference period (decimal probabilities, interpolated by lifetime hours).
+  "progression": [
+    { "hours": 0, "dormancy": 0.01, "retirement": 0.0004 },
+    { "hours": 10, "dormancy": 0.009, "retirement": 0.00032 },
+    { "hours": 50, "dormancy": 0.008, "retirement": 0.00025 },
+    { "hours": 200, "dormancy": 0.007, "retirement": 0.00019 },
+    { "hours": 500, "dormancy": 0.006, "retirement": 0.00015 }
+  ],
+  "total_level": [
+    { "at": 100, "multiplier": 1.10 },
+    { "at": 300, "multiplier": 1.00 },
+    { "at": 500, "multiplier": 0.90 },
+    { "at": 1000, "multiplier": 0.75 }
+  ],
+  "personality_minimum": 0.75,
+  "personality_maximum": 1.25,
+  "positive_protection": 0.35,
+  "negative_maximum": 1.75,
+  "stagnation_maximum": 1.50,
+  "combined_minimum": 0.25,
+  "combined_maximum": 3.00,
+  "memory_lookback_hours": 24,
+  "minimum_evidence_hours": 6,
+  "minimum_negative_outcomes": 3,
+  // Pressure coordinates: 0.5 = halfway to target, 1 = target, 1.5 = halfway to cap, 2 = cap.
+  "dormancy": {
+    "target": 0.08,
+    "cap": 0.12,
+    "pressure": [
+      { "at": 0.5, "multiplier": 1.25 },
+      { "at": 1.0, "multiplier": 1.00 },
+      { "at": 1.5, "multiplier": 0.50 },
+      { "at": 2.0, "multiplier": 0.00 }
+    ]
+  },
+  "retirement": {
+    "target": 0.02,
+    "cap": 0.03,
+    "pressure": [
+      { "at": 0.5, "multiplier": 1.25 },
+      { "at": 1.0, "multiplier": 1.00 },
+      { "at": 1.5, "multiplier": 0.50 },
+      { "at": 2.0, "multiplier": 0.00 }
+    ]
+  },
+  "breaks": [
+    { "minimum_days": 14, "maximum_days": 30, "weight": 0.70 },
+    { "minimum_days": 31, "maximum_days": 60, "weight": 0.25 },
+    { "minimum_days": 61, "maximum_days": 90, "weight": 0.05 }
+  ],
+  "duration_adjustment": 0.20,
+  "retirement_minimum_days": 90,
+  "retirement_review_days": 30,
+  "retirement_maximum_chance_days": 365,
+  "retirement_initial_return_chance": 0.05,
+  "retirement_maximum_return_chance": 0.10,
+  "reserve_online_share": 0.95,
+  "reserve_shortage_minutes": 15,
+  "reserve_completed_share": 0.75
+}
