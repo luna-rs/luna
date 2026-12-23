@@ -2086,7 +2086,9 @@ open class NpcCombatScript(bot: Bot,
         if (!acceptsAssignment(npc)) return false
         if (encounterTask == SlayerTaskType.MOGRE && Mogres.liveMogre(bot) !== npc) return false
         if (npc.id in Zygomites.FORMS) return slayerTask == SlayerTaskType.ZYGOMITE
-        if (bossFight != null) return bossFight.canAttack(npc)
+        if (npc.id == 50) return bossTarget == BossTarget.KBD && activeZone == SubZone.KBD_LAIR &&
+            bossFight?.canAttack(npc) == true
+        if (bossFight != null && bossTarget != BossTarget.KBD) return bossFight.canAttack(npc)
         slayerCamp?.let { return activeZone == it.zone && npc.basePosition in it.spawnArea }
         if (npc.combat.target == bot) {
             return true
