@@ -15,7 +15,7 @@ import game.content.witchsHouse.WitchsHouse
 for (id in QuestDoors.doors.keys) {
     if (id == WaterfallQuest.PUZZLE_DOOR || id in PlagueCity.plagueDoorIds ||
         id == PlagueCity.REHNISON_DOOR || id == PlagueCity.CELL_DOOR || id == WitchsHouse.FRONT_DOOR ||
-        id == WitchsHouse.EAST_GATE || id == WitchsHouse.WEST_GATE) continue
+        id == WitchsHouse.EAST_GATE || id == WitchsHouse.WEST_GATE || id == WitchsHouse.SHED_DOOR) continue
     object1(id) {
         if (id in QuestDoors.cauldronDoors) CauldronArmour.rattle(plr, gameObject)
         if (id in Biohazard.crateGateIds) BiohazardScenes.crossCrateGate(plr, gameObject)

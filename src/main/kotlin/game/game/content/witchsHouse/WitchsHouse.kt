@@ -139,7 +139,7 @@ object WitchsHouse {
 
     internal fun crossShed(player: Player, door: GameObject) {
         QuestDoors.cross(player, door) {
-            if (stage(player) in MOUSE_DOOR until DEFEATED && openedMouseDoor(player) &&
+            if (stage(player) < DEFEATED && openedMouseDoor(player) && !player.shedUnlocked &&
                 player.inventory.contains(SHED_KEY)) {
                 player.shedUnlocked = true
                 player.sendMessage("You unlock the shed with the fountain key.")
@@ -170,8 +170,22 @@ object WitchsHouse {
                 player.playSound(Sound.PICKUP_ITEM)
             }
             else -> if (openedMouseDoor(player) && player.shedUnlocked) WitchsExperiment.disturb(player)
-                    else player.sendMessage("You should work out the witch's security first.")
+                    else player.sendMessage(ballHint(player))
         }
+    }
+
+    private fun ballHint(player: Player): String = when {
+        stage(player) == STARTED && !player.frontUnlocked -> "Open the front door with the key from under the flowerpot."
+        stage(player) == STARTED && !player.insulatedGate -> "Wear leather gloves and open the cellar gate."
+        !openedMouseDoor(player) -> when {
+            stage(player) >= FOUND_MAGNET && player.inventory.contains(MAGNET) ->
+                "Lure the mouse with cheese and use the magnet on it to unlock the garden door."
+            player.bank.contains(MAGNET) -> "Get the magnet from your bank."
+            else -> "Search the cellar cupboard for a magnet."
+        }
+        player.inventory.contains(SHED_KEY) -> "Open the shed door with the fountain key in your inventory."
+        player.bank.contains(SHED_KEY) -> "Get the shed key from your bank and open the shed door."
+        else -> "Search the garden fountain for the shed key."
     }
 
     internal fun finish(player: Player) {
