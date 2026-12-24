@@ -30,18 +30,11 @@ open class ImmobilizedStatusEffect(mob: Mob, duration: Duration, private val cas
                            startMsg = "You have been frozen!") {
 
     /**
-     * World tick on which the status action should remove this freeze.
-     */
-    var expiresAt = 0L
-        private set
-
-    /**
      * Whether a PvP caster has already left range; movement release is permanent for this application.
      */
     private var released = false
 
     override fun onStart(restored: Boolean) {
-        expiresAt = mob.world.currentTick + countdown
         mob.walking.clear()
     }
 
@@ -50,12 +43,6 @@ open class ImmobilizedStatusEffect(mob: Mob, duration: Duration, private val cas
             (caster.state != EntityState.ACTIVE || !caster.position.isWithinDistance(mob.position, 10))) {
             released = true
         }
-        return released || mob.world.currentTick >= expiresAt
-    }
-
-    override fun process() {
-        // isReady decrements after this hook; include that decrement when projecting the absolute deadline.
-        countdown = if (hasExpired()) 1 else
-            (expiresAt - mob.world.currentTick + 1).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+        return released || super.hasExpired()
     }
 }

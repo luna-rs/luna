@@ -37,7 +37,7 @@ open class BasicStatusEffect<T : Mob>(mob: T,
                                       protected val persistent: Boolean = false,
                                       refreshable: Boolean = false) : StatusEffect<T>(mob, duration, type, refreshable) {
 
-    final override fun start(restored: Boolean) {
+    final override fun startEffect(restored: Boolean) {
         onStart(restored)
 
         if (startMsg != null && !restored && mob is Player) {

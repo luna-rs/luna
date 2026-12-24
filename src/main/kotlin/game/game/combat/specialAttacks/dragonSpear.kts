@@ -24,7 +24,7 @@ val BARRICADE_IDS = setOf(1532, 1533, 1534, 1535)
 
 /**
  * Shove's five-tick stun duration for players and NPCs. The Lost City scripts express this as a delay of four,
- * documented as five game ticks; Luna's status countdown directly counts the five processing ticks.
+ * documented as five game ticks; Luna's stun deadline is five world ticks after application.
  */
 val STUN_DURATION = 5.ticks
 

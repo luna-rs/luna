@@ -20,7 +20,7 @@ class ChargeStatusEffect(player: Player) : StatusEffect<Player>(player, DURATION
         const val DURATION_TICKS = 700
     }
 
-    override fun start(restored: Boolean) {
+    override fun startEffect(restored: Boolean) {
         if (!restored) mob.sendMessage("You feel charged with magic power.")
     }
 

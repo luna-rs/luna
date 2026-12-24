@@ -8,8 +8,9 @@ import kotlin.time.Duration
 /**
  * Base class for a timed combat status effect.
  *
- * A status effect owns one countdown timer and one [StatusEffectType]. [StatusAction] ticks the effect every game tick
- * through [isReady]. When [isReady] returns `true`, [run] is called to apply the periodic or completion behaviour.
+ * [StatusAction] processes the effect every game tick through [isReady]. When [isReady] returns `true`, [run] is
+ * called to apply the periodic or completion behaviour. Fixed-duration status types with absolute expiry take their
+ * remaining time from the world tick, so missed status processing cannot extend their lifetime.
  *
  * For one-shot effects, [run] should return `true` so the effect is removed. For repeating effects, [run] can return
  * `false` so the countdown restarts and the effect continues.
@@ -27,17 +28,40 @@ abstract class StatusEffect<T : Mob>(val mob: T,
                                      val refreshable: Boolean) {
 
     /**
-     * Remaining ticks before this effect is ready to run.
+     * World tick on which an absolute-duration effect expires, or -1 until a deadline is established.
+     */
+    var expiresAt = -1L
+        private set
+
+    /**
+     * Remaining ticks before this effect is ready to run. Absolute-duration effects derive this from their deadline.
      */
     var countdown = duration.toTicks()
+        get() = if (expiresAt >= 0) {
+            (expiresAt - mob.world.currentTick).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+        } else {
+            field
+        }
         protected set
 
     /**
-     * Starts this status effect.
+     * Starts this status effect, establishing its world-tick deadline where applicable.
      *
      * @param restored Whether this effect was restored from saved player data instead of newly applied.
      */
-    abstract fun start(restored: Boolean)
+    fun start(restored: Boolean) {
+        if (type.absoluteExpiry) {
+            expiresAt = mob.world.currentTick + countdown.coerceAtLeast(0)
+        }
+        startEffect(restored)
+    }
+
+    /**
+     * Performs effect-specific startup logic after timing has been initialized.
+     *
+     * @param restored Whether this effect was restored from saved player data instead of newly applied.
+     */
+    protected abstract fun startEffect(restored: Boolean)
 
     /**
      * Runs the effect once its countdown expires.
@@ -55,19 +79,22 @@ abstract class StatusEffect<T : Mob>(val mob: T,
      *
      * @return `true` if this effect has reached its absolute expiry deadline.
      */
-    open fun hasExpired(): Boolean = false
+    open fun hasExpired(): Boolean = expiresAt >= 0 && mob.world.currentTick >= expiresAt
 
     /**
      * Processes one game tick and checks whether this effect is ready to run.
      *
      * [process] runs before countdown is decremented. When the countdown reaches zero, it is reset to the original
-     * duration and this method returns `true`.
+     * duration and this method returns `true`. Absolute-duration effects become ready when [hasExpired] is true.
      *
      * @return `true` if [run] should be called this tick, otherwise `false`.
      */
     fun isReady(): Boolean {
         process()
 
+        if (type.absoluteExpiry) {
+            return hasExpired()
+        }
         if (--countdown > 0) {
             return false
         }

@@ -19,9 +19,11 @@ import api.predef.ext.ticks
  * Status effects without a [loadFunction] are not restored from saved player data.
  *
  * @property loadFunction Creates a placeholder status effect for a player during save restoration.
+ * @property absoluteExpiry Whether this fixed-duration effect expires according to the world tick.
  * @author lare96
  */
-enum class StatusEffectType(val loadFunction: (Player) -> StatusEffect<out Mob>? = { null }) {
+enum class StatusEffectType(val loadFunction: (Player) -> StatusEffect<out Mob>? = { null },
+                            val absoluteExpiry: Boolean = false) {
 
     /**
      * Poison damage over time.
@@ -31,12 +33,12 @@ enum class StatusEffectType(val loadFunction: (Player) -> StatusEffect<out Mob>?
     /**
      * Prevents movement for a fixed duration.
      */
-    IMMOBILIZED,
+    IMMOBILIZED(absoluteExpiry = true),
 
     /**
      * Temporarily disables actions.
      */
-    STUNNED,
+    STUNNED(absoluteExpiry = true),
 
     /**
      * Prevents teleporting for a fixed duration.
