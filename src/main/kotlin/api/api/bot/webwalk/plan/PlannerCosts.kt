@@ -19,8 +19,8 @@ package api.bot.webwalk.plan
  * @property wildernessEntry The penalty for walking into the wilderness, or arriving in it.
  * @property wildernessWalkFactor The penalty for each tick walked in the wilderness, as a multiple of those ticks.
  * @property wildernessLevelScale How much each level of the wilderness adds to that multiple, as a fraction of it.
- * @property avoidedEntry The penalty for walking onto ground that the bot would rather avoid (see [AvoidedGround]). It is
- * the reach of monsters whose poison kills a bot without a cure, so it is worth a long way round, such as a ship.
+ * @property avoidedEntry The penalty for walking onto ground that the bot would rather avoid, or landing on it (see
+ * [AvoidedGround]). It is the reach of monsters that kill the bot, so it is worth a long way round, such as a ship.
  * @property avoidedWalkFactor The penalty for each tick walked over that ground, as a multiple of those ticks.
  * @property linkRadius How far, in tiles, nodes are looked for to link the start and the destination to. This is the range
  * of the route pathfinder, so that the estimates are made without the long range search.
