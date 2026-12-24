@@ -65,9 +65,9 @@ internal object SlayerKit {
     )
 
     /**
-     * The items in [ITEMS] that are used up, so bots stock many.
+     * The items in [ITEMS] that each kill uses up, so bots stock many: salt, ice coolers and fishing explosives.
      */
-    private val USED_UP = setOf(4161, 6696, Mogres.EXPLOSIVE)
+    val USED_UP = setOf(4161, 6696, Mogres.EXPLOSIVE)
 
     private val POISONOUS = setOf(SlayerTaskType.CAVE_CRAWLER, SlayerTaskType.CAVE_SLIME)
 

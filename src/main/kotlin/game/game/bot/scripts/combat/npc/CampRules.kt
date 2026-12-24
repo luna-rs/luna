@@ -1,13 +1,14 @@
 package game.bot.scripts.combat.npc
 
 import api.bot.action.BotLightSources
+import api.bot.action.CombatLoadout
 import api.bot.bank.Supplies
-import api.bot.boss.ChaosElementalTrip
 import api.bot.zone.SubZone
 import api.predef.*
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.combat.npcHooks.wallBeast.WallBeasts
+import game.content.dragonSlayer.DragonSlayer
 import game.content.quests.QuestGates
 import game.obj.entrances.BrimhavenDungeonAccess
 import game.obj.entrances.EvilChickenLair
@@ -110,6 +111,13 @@ internal object CampRules {
         purpose == BotGearPurpose.MELEE || zone == SubZone.GREEN_DRAGONS && purpose == BotGearPurpose.MAGIC
 
     /**
+     * Whether the bot owns an anti-dragon shield, and [loadout] has a weapon that leaves a hand free for it.
+     */
+    fun ownsDragonShield(bot: Bot, loadout: CombatLoadout): Boolean =
+        bot.itemTracker.contains(DragonSlayer.ANTI_DRAGON_SHIELD) &&
+            loadout.gear[Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true
+
+    /**
      * Whether the dragons of [zone] need antifire on top of the shield.
      */
     fun needsAntifire(zone: SubZone?): Boolean = zone in ANTIFIRE
@@ -147,11 +155,10 @@ internal object CampRules {
 
     /**
      * Whether the bot owns what it can't fight at [zone] without, bank included, and has the levels for the way in. The
-     * other tools for the way in are in [missingTravelTools].
+     * other tools for the way in are in [missingTravelTools], and what a boss takes is in [api.bot.boss.BossReadiness].
      */
     fun suppliesOwned(bot: Bot, zone: SubZone): Boolean {
         if (zone == SubZone.MORTTON_SURFACE) return MorttonSlayerSupplies.ownedReady(bot)
-        if (zone == SubZone.CHAOS_ELEMENTAL_WILDERNESS && !ChaosElementalTrip.ready(bot)) return false
         if (zone == SubZone.ICE_QUEEN_LAIR && zone !in bot.subZones &&
             (bot.mining.level < IceQueenRockSlide.LEVEL ||
                 Pickaxe.entries.none { bot.itemTracker.contains(it.id) })) return false

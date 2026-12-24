@@ -3,7 +3,9 @@ package game.bot.scripts
 import api.bot.bank.BankFetch
 import api.bot.bank.Supply.WhenNone
 import api.bot.bank.Supplies
+import api.bot.boss.KingBlackDragonFight
 import game.content.demonSlayer.Delrith
+import game.content.dragonSlayer.DragonSlayer.ANTI_DRAGON_SHIELD
 import game.content.dwarfMulticannon.DwarfMulticannon
 import api.predef.ext.totalItemAmount
 
@@ -620,7 +622,7 @@ open class NpcCombatScript(bot: Bot,
         val boss = bossTarget
         if (boss != null && !BossReadiness.levelsReady(bot, boss, groupBoss, purpose)) return false
         if (!dropToolless()) return false
-        if (dragonTrip && (!bot.itemTracker.contains(1540) || toolReadyZones.any {
+        if (dragonTrip && (!bot.itemTracker.contains(ANTI_DRAGON_SHIELD) || toolReadyZones.any {
                 CampRules.hasDragons(it) && !CampRules.canFightDragons(it, purpose) })) return false
 
         if (purpose == BotGearPurpose.MAGIC) {
@@ -680,12 +682,11 @@ open class NpcCombatScript(bot: Bot,
             val weapon = loadout!!.gear[Equipment.WEAPON] ?: return false
             if (equipDef(weapon).isTwoHanded) return false
         }
-        if (bossFight != null && (originalZones.size != 1 || !bossFight.canStart(loadout!!, purpose, resumed)))
+        if (bossFight != null && (originalZones.size != 1 || !bossFight.canStart(loadout!!, purpose)))
             return false
         if (dragonTrip) {
-            val weapon = loadout!!.gear[Equipment.WEAPON] ?: return false
-            if (equipDef(weapon).isTwoHanded || !bot.itemTracker.contains(1540)) return false
-            loadout!!.gear[Equipment.SHIELD] = 1540
+            if (!CampRules.ownsDragonShield(bot, loadout!!)) return false
+            loadout!!.gear[Equipment.SHIELD] = ANTI_DRAGON_SHIELD
         }
         spell = loadout!!.spell?.spell
         if (purpose == BotGearPurpose.RANGED && plannedRangedRounds == 0 && loadout!!.rangedAmmunition != null) {
@@ -1044,7 +1045,7 @@ open class NpcCombatScript(bot: Bot,
     }
 
     private fun magicDragonProtection(): Map<Int, Int> =
-        if (dragonTrip) mapOf(Equipment.SHIELD to 1540) else emptyMap()
+        if (dragonTrip) mapOf(Equipment.SHIELD to ANTI_DRAGON_SHIELD) else emptyMap()
 
     /**
      * Prepares an ordinary staff and the chosen spell's actual rune costs before resolving or refilling a camp kit.
@@ -1105,7 +1106,7 @@ open class NpcCombatScript(bot: Bot,
         val upgrade = if (weapon != null && canTreatWeapon()) {
             BotWeaponPoison.collect(bot, weapon, ::canTreat)
         } else null
-        val shield = dragonTrip && bot.equipment.shield?.id != 1540
+        val shield = dragonTrip && bot.equipment.shield?.id != ANTI_DRAGON_SHIELD
         val unarmedTraining = trainingStyleSkill != null && weapon == null &&
             (bot.equipment.weapon != null || bot.equipment.shield != null)
         // More of the worn ammunition, or of a thrown weapon, in the pack joins the worn stack, as a player wields it.
@@ -1114,7 +1115,7 @@ open class NpcCombatScript(bot: Bot,
             it != weapon && (bot.equipment.computeAmountForId(it) == 0 || it in bot.inventory)
         }) +
                 (requiredSlayerGear + requiredCampGear).filter { (slot, id) -> bot.equipment[slot]?.id != id }.values +
-                listOfNotNull(1540.takeIf { shield })
+                listOfNotNull(ANTI_DRAGON_SHIELD.takeIf { shield })
         val needsLight = bossFight?.toolsCarried() == false ||
             (darkCaveTrip && !BotLightSources.carried(bot, sealed = true))
         if (upgrade == null && (weapon == null || bot.equipment.weapon?.id == weapon && !carriedThrown) &&
@@ -1285,8 +1286,9 @@ open class NpcCombatScript(bot: Bot,
         safespotCombat.release()
         if (socialCamp) campBehavior.tick(activeZone)
         if (activeZone == SubZone.MORTTON_SURFACE && !forceBanking) checkMorttonArrival()
-        if (!forceBanking && CampRules.hasDragons(activeZone) && 1540 !in bot.equipment &&
-            (1540 !in bot.inventory || !handler.equipment.equip(1540) || bot.equipment.weapon == null)) {
+        if (!forceBanking && CampRules.hasDragons(activeZone) && ANTI_DRAGON_SHIELD !in bot.equipment &&
+            (ANTI_DRAGON_SHIELD !in bot.inventory || !handler.equipment.equip(ANTI_DRAGON_SHIELD) ||
+                bot.equipment.weapon == null)) {
             stop()
         }
     }
@@ -1354,8 +1356,7 @@ open class NpcCombatScript(bot: Bot,
         if (MorttonSlayerSupplies.readyOnArrival(bot)) return
         retreatToBank("arrived in Mort'ton without enough health or food to start fighting")
     }
-    // todo auto bury bones after each kill
-    // todo use potions, etc. when available and needed
+
     // todo dumb bots collect all loot, smart bots only collect good loot
 
     // todo discard focus if not reachable.
@@ -1572,9 +1573,8 @@ open class NpcCombatScript(bot: Bot,
         if (!assignment.accepts(npc)) return false
         if (slayerHunt?.canAttack(npc) == false) return false
         if (npc.id in Zygomites.FORMS) return slayerTask == SlayerTaskType.ZYGOMITE
-        if (npc.id == 50) return bossTarget == BossTarget.KBD && activeZone == SubZone.KBD_LAIR &&
-            bossFight?.canAttack(npc) == true
-        if (bossFight != null && bossTarget != BossTarget.KBD) return bossFight.canAttack(npc)
+        if (bossFight != null) bossFight.canAttack(npc, activeZone)?.let { return it }
+        else if (npc.id == KingBlackDragonFight.KING_BLACK_DRAGON) return false
         slayerCamp?.let { return activeZone == it.zone && npc.basePosition in it.spawnArea }
         if (npc.combat.target == bot) {
             return true
@@ -1977,7 +1977,7 @@ open class NpcCombatScript(bot: Bot,
         if (bot.preferences.isSkiller) return false
         val camp = activeZone
         if (camp != null && CampRules.hasDragons(camp) && (!CampRules.canFightDragons(camp, purpose) ||
-                bot.equipment.shield?.id != 1540 || bot.equipment.weapon?.let {
+                bot.equipment.shield?.id != ANTI_DRAGON_SHIELD || bot.equipment.weapon?.let {
                     equipDef(it.id).isTwoHanded
                 } != false)) {
             bot.combat.target = null

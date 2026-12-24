@@ -5,7 +5,8 @@ import api.bot.bank.Supply
 import api.bot.bank.Supply.WhenNone
 import api.predef.itemDef
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
-import game.combat.npcHooks.mogre.Mogres
+import game.bot.scripts.combat.npc.SlayerKit
+import game.content.dragonSlayer.DragonSlayer
 import game.obj.entrances.EvilChickenLair
 import io.luna.game.model.mob.bot.Bot
 
@@ -46,17 +47,6 @@ internal object BotCombatKit {
     const val STRONG_FOOD_HEAL = 16
 
     /**
-     * The anti-dragon shield.
-     */
-    private const val ANTI_DRAGON_SHIELD = 1540
-
-    /**
-     * Finishing items that each kill uses up: salt, ice coolers and fishing explosives. They are stocked for the kills
-     * left on the task, up to 50 of one that stacks or 3 of one that doesn't, and never more than the bot owns.
-     */
-    private val USED_UP = setOf(4161, 6696, Mogres.EXPLOSIVE)
-
-    /**
      * Travel tools that each way in uses up: the raw chicken offered at the Chicken Shrine.
      */
     private val USED_UP_TOOLS = setOf(EvilChickenLair.RAW_CHICKEN)
@@ -68,6 +58,10 @@ internal object BotCombatKit {
     private const val USED_UP_WANT = 50
 
     /**
+     * The supplies a trip always takes. The finishing items that each kill uses up ([SlayerKit.USED_UP]) are stocked
+     * for the kills left on the task, up to 50 of one that stacks or 3 of one that doesn't, and never more than the
+     * bot owns.
+     *
      * @param bot The bot, whose owned stock caps the finishing items.
      * @param shield Whether the trip goes among dragons, where the bot wears an anti-dragon shield.
      * @param tools The tools for getting into its camps ([game.bot.scripts.combat.npc.CampRules.travelTools]). They
@@ -80,13 +74,13 @@ internal object BotCombatKit {
     fun fixed(bot: Bot, shield: Boolean, tools: List<Int>, slayerItems: Map<Int, Int>, killsLeft: Int?,
               gear: Collection<Int>): List<Supply> =
         buildList {
-            if (shield) add(Supplies.item(ANTI_DRAGON_SHIELD, whenNone = WhenNone.Want(1)))
+            if (shield) add(Supplies.item(DragonSlayer.ANTI_DRAGON_SHIELD, whenNone = WhenNone.Want(1)))
             for (tool in tools) {
                 val want = if (tool in USED_UP_TOOLS) USED_UP_WANT else 1
                 add(Supplies.item(tool, whenNone = WhenNone.Want(want), worn = false))
             }
             for ((id, least) in slayerItems) {
-                val usedUp = id in USED_UP
+                val usedUp = id in SlayerKit.USED_UP
                 val stock = if (!usedUp) least else
                     minOf(if (itemDef(id).isStackable) 50 else 3, killsLeft ?: 1, bot.itemTracker.count(id))
                 val want = if (usedUp) USED_UP_WANT else 1

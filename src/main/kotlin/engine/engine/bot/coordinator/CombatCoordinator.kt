@@ -18,7 +18,6 @@ import engine.bot.gear.BotGearProgression
 import engine.bot.gear.BotCombatGearScore
 import engine.bot.gear.RangedEquipmentUpkeep
 import engine.bot.gear.BotGearPurpose
-import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import api.bot.action.CombatLoadout
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.food.BotFood
@@ -259,14 +258,12 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             if (training && purpose == BotGearPurpose.RANGED) return preferred
             // Keep several adjacent tiers available so sessions distribute across camps instead of one top-level zone.
             // Optional boss outings and advanced camps retain the ordinary mid-game alternatives.
-            val bosses = setOf(SubZone.KBD_LAIR, SubZone.KALPHITE_QUEEN, SubZone.GIANT_MOLE_LAIR,
-                SubZone.CHAOS_ELEMENTAL_WILDERNESS)
-            val ordinary = preferred.filter { it.zone !in bosses }.ifEmpty { preferred }
+            val ordinary = preferred.filter { it.zone !in BossTarget.ZONES }.ifEmpty { preferred }
             // Advanced alternatives supplement the established mid-game camps rather than displacing them.
             val tierThreshold = minOf(75, ordinary.maxOfOrNull { it.minimum } ?: 3) - 25
             // Hill giants and other mid-level camps remain training alternatives as readiness increases.
             val threshold = if (training) minOf(35, tierThreshold) else tierThreshold
-            return preferred.filter { it.zone in bosses || it.minimum >= threshold ||
+            return preferred.filter { it.zone in BossTarget.ZONES || it.minimum >= threshold ||
                 (training && it.zone in RockCrabBotScript.CAMPS) }
         }
 
@@ -331,8 +328,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
         internal fun profitDropGatheringScript(bot: Bot, duration: Duration, zone: SubZone? = null): NpcDropGatheringScript? {
             val loadout = CombatLoadout.find(bot, BotGearPurpose.MELEE) ?: return null
             val readiness = combatReadiness(bot, BotGearPurpose.MELEE)
-            val shieldReady = bot.itemTracker.contains(1540) &&
-                loadout.gear[io.luna.game.model.item.Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true
+            val shieldReady = CampRules.ownsDragonShield(bot, loadout)
             for (goal in dropGoals.shuffled()) {
                 if (goal.itemId == FEATHERS && !bot.isEarlyGame()) continue
                 val current = bot.totalItemAmount(goal.itemId)
@@ -362,8 +358,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             if (bot.preferences.isSkiller) return null
             val loadout = CombatLoadout.find(bot, BotGearPurpose.MELEE) ?: return null
             val readiness = combatReadiness(bot, BotGearPurpose.MELEE)
-            val shieldReady = bot.itemTracker.contains(1540) &&
-                loadout.gear[io.luna.game.model.item.Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true
+            val shieldReady = CampRules.ownsDragonShield(bot, loadout)
 
             fun available(candidates: List<Camp>) = candidates.filter {
                 it.minimum <= readiness && it.zone.entryBlocker(bot) == null &&
@@ -444,8 +439,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 BossReadiness.readyForMoleCombat(bot, false, purpose) && BossTripSupplies.canBuyMoleTools(bot))
             val allowedCamps = if (aimSkill != null && BotFood.count(bot) < BotFood.MONSTER_TRIP) starterAimCamps
             else eligibleCamps(combatReadiness(bot, purpose), training, purpose,
-                bot.itemTracker.contains(1540) &&
-                    loadout.gear[io.luna.game.model.item.Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true,
+                CampRules.ownsDragonShield(bot, loadout),
                 queenReady = purpose == BotGearPurpose.MELEE && KalphiteQueenTrip.ready(bot, loadout),
                 moleReady = moleReady)
             val candidates = allowedCamps
@@ -486,10 +480,8 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                     zones = crabGroups.flatten().map { it.zone }.toMutableList(),
                     magicOnly = magicOnly).also { if (training) it.trainingGoal = trainingGoal }
             }
-            val dedicated = setOf(SubZone.KBD_LAIR, SubZone.KALPHITE_QUEEN, SubZone.GIANT_MOLE_LAIR,
-                SubZone.CHAOS_ELEMENTAL_WILDERNESS)
-            val selected = if (first in dedicated) groups.first()
-                else otherGroups.filter { it.first().zone !in dedicated }.take(4).flatten()
+            val selected = if (first in BossTarget.ZONES) groups.first()
+                else otherGroups.filter { it.first().zone !in BossTarget.ZONES }.take(4).flatten()
             if (selected.isEmpty()) return null
             val names = HashMultimap.create<SubZone, String>()
             selected.forEach { names.putAll(it.zone, it.names) }

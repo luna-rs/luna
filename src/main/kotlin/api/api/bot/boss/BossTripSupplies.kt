@@ -14,6 +14,7 @@ import api.predef.ext.totalItemAmount
 import engine.bot.gear.BotEquipmentPreferences
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
+import game.content.dragonSlayer.DragonSlayer
 import game.player.item.consume.food.Food
 import game.skill.firemaking.Firemaking
 import game.skill.firemaking.lightSource.LightSource
@@ -37,7 +38,6 @@ import kotlin.time.Duration.Companion.minutes
 internal class BossTripSupplies(private val bot: Bot) {
     companion object {
         const val CANDLE_LANTERN = 4531
-        const val DRAGON_SHIELD = 1540
         private val RETRY = 20.minutes
         private val SHOPPING_TIME = 8.minutes
         private val meals = listOf(Food.PLAIN_PIZZA, Food.APPLE_PIE, Food.MEAT_PIZZA, Food.PINEAPPLE_PIZZA,
@@ -82,7 +82,8 @@ internal class BossTripSupplies(private val bot: Bot) {
 
         if (!shopping()) return
         val supplyIds = if (target == BossTarget.MOLE) listOf(GiantMoleTrip.SPADE, Firemaking.TINDERBOX) +
-            LightSource.entries.flatMap { listOf(it.lit, it.unlit) } else listOf(DRAGON_SHIELD) + BossReadiness.poisonCures
+            LightSource.entries.flatMap { listOf(it.lit, it.unlit) } else listOf(DragonSlayer.ANTI_DRAGON_SHIELD) +
+            BossReadiness.poisonCures
         val notes = (meals + supplyIds).mapNotNull {
             ItemDefinition.ALL.get(it).orElse(null)?.notedId?.orElse(-1)?.takeIf { note -> note >= 0 }
         }.toSet()
@@ -90,7 +91,7 @@ internal class BossTripSupplies(private val bot: Bot) {
         if (target == BossTarget.MOLE) {
             prepareMoleTools(::shopping)
         } else {
-            buyOne(listOf(DRAGON_SHIELD), ::shopping)
+            buyOne(listOf(DragonSlayer.ANTI_DRAGON_SHIELD), ::shopping)
             if (!bot.status.isAntiPoison() && BossReadiness.poisonCures.none { bot.totalItemAmount(it) > 0 }) {
                 buyOne(BossReadiness.poisonCures, ::shopping)
             }

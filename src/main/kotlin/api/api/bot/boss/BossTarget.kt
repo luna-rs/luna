@@ -17,5 +17,13 @@ enum class BossTarget(val zone: SubZone, val soloReadiness: Int, val groupReadin
     MOLE(SubZone.GIANT_MOLE_LAIR, 75, 55, setOf("Giant Mole")),
     KBD(SubZone.KBD_LAIR, 85, 65, setOf("King black dragon")),
     CHAOS_ELEMENTAL(SubZone.CHAOS_ELEMENTAL_WILDERNESS, 95, 80, setOf("Chaos Elemental")),
-    KALPHITE_QUEEN(SubZone.KALPHITE_QUEEN, 110, 90, setOf("Kalphite Queen"))
+    KALPHITE_QUEEN(SubZone.KALPHITE_QUEEN, 110, 90, setOf("Kalphite Queen"));
+
+    companion object {
+
+        /**
+         * The lairs of every boss here.
+         */
+        val ZONES: Set<SubZone> = entries.mapTo(HashSet()) { it.zone }
+    }
 }

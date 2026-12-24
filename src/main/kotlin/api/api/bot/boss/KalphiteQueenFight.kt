@@ -35,9 +35,9 @@ internal class KalphiteQueenFight(private val bot: Bot, private val group: Boole
      */
     val inChamber: Boolean get() = bot.position.z == 0 && SubZone.KALPHITE_QUEEN.area.contains(bot)
 
-    override fun canStart(loadout: CombatLoadout, purpose: BotGearPurpose, resumed: Boolean): Boolean =
+    override fun canStart(loadout: CombatLoadout, purpose: BotGearPurpose): Boolean =
         purpose == BotGearPurpose.MELEE && KalphiteQueenTrip.levelsReady(bot, group) &&
-            KalphiteQueenTrip.gearReady(loadout.gear) && (resumed || KalphiteQueenTrip.ready(bot, loadout, group))
+            KalphiteQueenTrip.gearReady(loadout.gear)
 
     override fun supplies(): List<Supply> = KalphiteQueenTrip.supplies.map { (id, amount) ->
         Supplies.item(id, fill = amount, least = amount, whenNone = WhenNone.Want(amount), worn = false)
@@ -47,7 +47,8 @@ internal class KalphiteQueenFight(private val bot: Bot, private val group: Boole
 
     override fun canHelp(loadout: CombatLoadout): Boolean = KalphiteQueenTrip.canContinue(bot, group = true)
 
-    override fun canAttack(npc: Npc): Boolean = (npc.id == FIRST_FORM || npc.id == SECOND_FORM) && canContinue()
+    override fun canAttack(npc: Npc, zone: SubZone?): Boolean =
+        (npc.id == FIRST_FORM || npc.id == SECOND_FORM) && canContinue()
 
     /**
      * She is away between her first form's death and her second form, which isn't a finished kill.

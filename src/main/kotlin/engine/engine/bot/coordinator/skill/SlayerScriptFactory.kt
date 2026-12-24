@@ -288,16 +288,13 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
                       loadout: CombatLoadout): Map<SubZone, Set<String>> {
         if (!SlayerKit.accepts(bot, purpose, task, loadout)) return emptyMap()
         val readiness = CombatCoordinator.combatReadiness(bot, purpose)
-        val hasDragonShield = hasDragonShield(bot, loadout)
+        val hasDragonShield = CampRules.ownsDragonShield(bot, loadout)
         val queenReady = purpose == BotGearPurpose.MELEE && KalphiteQueenTrip.ready(bot, loadout)
         return ordinaryCamps(task).filter { (camp, _) ->
             camp.minimum <= readiness && CombatCoordinator.canUseCamp(camp.zone, purpose, hasDragonShield, queenReady) &&
                 camp.zone.entryBlocker(bot) == null && CampRules.suppliesOwned(bot, camp.zone)
         }.groupBy({ it.first.zone }, { it.second }).mapValues { (_, names) -> names.flatten().toSet() }
     }
-
-    private fun hasDragonShield(bot: Bot, loadout: CombatLoadout): Boolean =
-        bot.itemTracker.contains(1540) && loadout.gear[Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true
 
     /**
      * @param wantTools Whether the bot wants the travel tools a camp needs that it owns nowhere, once the camp's level,
@@ -318,7 +315,9 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
                 if (bot.slayer.level < camp.encounter.level) return@mapNotNull null
                 campLoadout(bot, purpose, camp.encounter, readyOnly)
             } ?: return@mapNotNull null
-            (camp to kit).takeIf { CombatCoordinator.canUseCamp(camp.zone, purpose, hasDragonShield(bot, kit)) }
+            (camp to kit).takeIf {
+                CombatCoordinator.canUseCamp(camp.zone, purpose, CampRules.ownsDragonShield(bot, kit))
+            }
         }
     }
 

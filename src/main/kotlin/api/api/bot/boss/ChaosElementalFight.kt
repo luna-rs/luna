@@ -1,7 +1,7 @@
 package api.bot.boss
 
 import api.bot.action.CombatLoadout
-import engine.bot.gear.BotGearPurpose
+import api.bot.zone.SubZone
 import game.combat.npcHooks.chaosElemental.ChaosElementalAttack
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
@@ -12,10 +12,9 @@ import io.luna.game.model.mob.bot.Bot
  * is in [ChaosElementalTrip].
  *
  * @property bot The bot in the fight.
- * @property group Whether other bots share the fight, which lowers what each of them needs.
  * @author lare96
  */
-internal class ChaosElementalFight(private val bot: Bot, private val group: Boolean) : BossFight {
+internal class ChaosElementalFight(private val bot: Bot) : BossFight {
 
     /**
      * The tick on which the bot dresses again, or `null` while it has all its gear on.
@@ -26,12 +25,9 @@ internal class ChaosElementalFight(private val bot: Bot, private val group: Bool
 
     override val disarms: Boolean get() = true
 
-    override fun canStart(loadout: CombatLoadout, purpose: BotGearPurpose, resumed: Boolean): Boolean =
-        resumed || ChaosElementalTrip.ready(bot, group)
-
     override fun canHelp(loadout: CombatLoadout): Boolean = slotsOff(loadout).isEmpty()
 
-    override fun canAttack(npc: Npc): Boolean = npc.id == ChaosElementalAttack.CHAOS_ELEMENTAL
+    override fun canAttack(npc: Npc, zone: SubZone?): Boolean = npc.id == ChaosElementalAttack.CHAOS_ELEMENTAL
 
     override fun gearLost(loadout: CombatLoadout): Boolean =
         slotsOff(loadout).any { slot -> loadout.gear[slot]?.let { it !in bot.inventory } == true }
