@@ -132,7 +132,7 @@ object BotAim {
             }
             return null
         }
-        val mayRestock = plansAhead(bot)
+        val mayRestock = canRestock(bot, goals.aimSkill())
         if (BotAimJobs.waitingForHarvest(bot, goals.aimSkill(), mayRestock)) {
             bot.stint?.let { finish(bot, it, End.AWAITING_HARVEST) }
             return null
@@ -263,6 +263,12 @@ object BotAim {
     internal fun budget(drive: Double, progress: Double): Duration =
         (50.0 + 60.0 * ((drive - 0.35) / 0.55).coerceIn(0.0, 1.0) +
             30.0 * progress.coerceIn(0.0, 1.0)).minutes
+
+    /**
+     * @return Whether the bot may fetch supplies for its aim in [skill]. Every bot may, except that Farming leaves
+     * shopping to bots that plan ahead. Those bots also pick aims they have yet to buy for, and stock up further.
+     */
+    private fun canRestock(bot: Bot, skill: Int): Boolean = skill != Skill.FARMING || plansAhead(bot)
 
     internal fun plansAhead(bot: Bot): Boolean {
         val intelligence = bot.personality.intelligence
