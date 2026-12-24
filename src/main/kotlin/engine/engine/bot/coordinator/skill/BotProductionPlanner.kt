@@ -15,6 +15,7 @@ import api.bot.script.*
 import api.predef.*
 import api.predef.ext.totalItemAmount
 import game.bot.scripts.BlastFurnaceBotScript
+import game.bot.scripts.skills.CraftRuneBotScript.Companion.RUNE_ESSENCE
 import game.bot.scripts.skills.HerbloreVialRefill
 import game.bot.scripts.skills.BlowGlassBotScript
 import game.bot.scripts.skills.CutTreeBotScript
@@ -1063,8 +1064,13 @@ object BotProductionPlanner {
             for (shop in shops) add(shop.unitPrice to shop.quantity)
             addAll(trades)
         }
-        val price = prices.minOfOrNull { it.first } ?: return null
-        return RuneSupply(prices.filter { it.first <= price }.sumOf { it.second.toLong() }, price)
+        val cheapest = prices.minOfOrNull { it.first } ?: return null
+        if (id != RUNE_ESSENCE && id != PURE_ESSENCE)
+            return RuneSupply(prices.filter { it.first == cheapest }.sumOf { it.second.toLong() }, cheapest)
+        val guide = bot.world.economy.getPrice(id).coerceIn(1L, Int.MAX_VALUE.toLong())
+        val ceiling = maxOf(cheapest, guide + maxOf(1L, guide / 4))
+        val affordable = prices.filter { it.first <= ceiling }
+        return RuneSupply(affordable.sumOf { it.second.toLong() }, affordable.maxOf { it.first })
     }
 
     private fun singlePurchasePrice(bot: Bot, id: Int, amount: Int): Long? {

@@ -37,7 +37,7 @@ internal class GatheringOpportunity(
         val time = minOf(duration, maximumDuration)
         quote.shortage?.let { shortage ->
             val working = ProfitGatheringGoal.workingStock(bot, quote.itemId)
-            val surplus = if (quote.quantity == 0) 0 else GatheringLiquidity.surplusTarget(working, shortage.multiplier)
+            val surplus = minOf(quote.quantity, GatheringLiquidity.surplusTarget(working, shortage.multiplier, quote.itemId))
             val amount = ProfitGatheringGoal.restockAmount(ProfitGatheringGoal.physical(bot, quote.itemId),
                 working, surplus)
             if (amount == 0) return VoidBotScript(bot)

@@ -1,5 +1,7 @@
 package game.content.ectofuntus
 
+import engine.bot.economy.BotProductionMetrics
+import api.bot.isRealBot
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -196,6 +198,10 @@ object Ectofuntus {
                     player.inventory[slimeIndex] = Item(BUCKET)
                     player.ectoTokens = pendingTokens(player) + TOKEN_REWARD
                     player.prayer.addExperience(recipe.baseXp * 4.0)
+                    if (player.isRealBot()) {
+                        BotProductionMetrics.recordPrayer(BotProductionMetrics.PrayerStage.WORSHIPPED)
+                        BotProductionMetrics.recordSink(recipe.boneId)
+                    }
                 } finally {
                     player.inventory.finishBulkUpdate()
                 }

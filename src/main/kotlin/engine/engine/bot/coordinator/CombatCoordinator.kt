@@ -41,6 +41,7 @@ import game.bot.scripts.SalarinBotScript
 import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.combat.npc.CampRules
 import game.bot.scripts.skills.HerbGatheringScript
+import game.skill.prayer.Bone
 import game.skill.slayer.SlayerTaskType
 import io.luna.game.model.mob.bot.Bot
 import io.luna.util.RandomUtils
@@ -353,29 +354,55 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
         }
 
         /**
-         * Gathers one load of naturally dropped bones when a Prayer trainee has no usable stock or purchase.
+         * Gathers worthwhile native bones in repeated bank loads. Adult and baby dragons share their real
+         * camp's shield, access and safety requirements; regular bones remain a low-combat fallback.
          */
-        internal fun prayerBoneGatheringScript(bot: Bot, duration: Duration): NpcDropGatheringScript? {
-            if (bot.preferences.isSkiller || CombatLoadout.find(bot, BotGearPurpose.MELEE) == null) return null
+        internal fun prayerBoneGatheringScript(bot: Bot, duration: Duration,
+                                               gatheringBudget: Duration? = null): NpcDropGatheringScript? {
+            if (bot.preferences.isSkiller) return null
+            val loadout = CombatLoadout.find(bot, BotGearPurpose.MELEE) ?: return null
             val readiness = combatReadiness(bot, BotGearPurpose.MELEE)
-            val giants = setOf(SubZone.EDGEVILLE_DUNGEON_HILL_GIANTS, SubZone.TAVERLY_HILL_GIANTS,
-                SubZone.GNOME_STRONGHOLD_HILL_GIANTS, SubZone.SOUTHWEST_ARDOUGNE_HILL_GIANTS)
-            val starters = setOf(SubZone.LUMBRIDGE_CHICKEN_COOP, SubZone.NORTH_LUMBRIDGE_COW_FIELD,
-                SubZone.SOUTH_FALADOR_FARM_WEST_CHICKENS, SubZone.SOUTH_FALADOR_FARM_EAST_CHICKENS)
-            fun options(zones: Set<SubZone>) = camps.filter {
-                it.zone in zones && it.minimum <= readiness && it.zone.entryBlocker(bot) == null &&
+            val shieldReady = bot.itemTracker.contains(1540) &&
+                loadout.gear[io.luna.game.model.item.Equipment.WEAPON]?.let { !equipDef(it).isTwoHanded } == true
+
+            fun available(candidates: List<Camp>) = candidates.filter {
+                it.minimum <= readiness && it.zone.entryBlocker(bot) == null &&
                     bot.recentEscape?.avoids(it.zone) != true && !bot.findsDangerous(it.zone) &&
-                    CampRules.suppliesOwned(bot, it.zone)
+                    canUseCamp(it.zone, BotGearPurpose.MELEE, shieldReady) && CampRules.suppliesOwned(bot, it.zone)
             }.sortedBy { bot.position.computeLongestDistance(it.zone.inside) }.take(3)
 
-            val higher = if (bot.personality.isDextrous) options(giants) else emptyList()
-            val available = higher.ifEmpty { options(starters) }
-            if (available.isEmpty()) return null
-            val id = if (higher.isEmpty()) 526 else BIG_BONES
+            val dragonCamps = camps.filter { it.zone == SubZone.TAVERLY_DUNGEON_BLUE_DRAGONS || it.zone == SubZone.GREEN_DRAGONS }
+            val babyCamps = listOf(Camp(SubZone.TAVERLY_DUNGEON_BLUE_DRAGONS, 55, setOf("Baby blue dragon")))
+            val giantCamps = dropCamps.filter { camp -> dropGoals.any { goal ->
+                goal.itemId == BIG_BONES && camp.zone in goal.zones
+            } }
+            val starterCamps = camps.filter { it.zone in setOf(SubZone.LUMBRIDGE_CHICKEN_COOP,
+                SubZone.NORTH_LUMBRIDGE_COW_FIELD, SubZone.SOUTH_FALADOR_FARM_WEST_CHICKENS,
+                SubZone.SOUTH_FALADOR_FARM_EAST_CHICKENS) }
+            val choices = listOf(Bone.DRAGON_BONES to dragonCamps, Bone.BABYDRAGON_BONES to babyCamps,
+                Bone.BIG_BONES to giantCamps, Bone.BONES to starterCamps)
+            val (bone, options) = choices.firstNotNullOfOrNull { (bone, candidates) ->
+                available(candidates).takeIf { it.isNotEmpty() }?.let { bone to it }
+            } ?: return null
+            val time = (gatheringBudget ?: maxOf(duration, 90.minutes)).coerceAtMost(240.minutes)
+            val amount = prayerBoneTarget(bone, time)
+            val current = bot.totalItemAmount(bone.id)
+            val target = minOf(Int.MAX_VALUE.toLong(), current.toLong() + amount).toInt()
             val names = HashMultimap.create<SubZone, String>()
-            available.forEach { names.putAll(it.zone, it.names) }
-            return NpcDropGatheringScript(bot, id, bot.totalItemAmount(id) + 28, minOf(duration, 20.minutes),
-                available.map { it.zone }.toMutableList(), names, sellOnCompletion = false)
+            options.forEach { names.putAll(it.zone, it.names) }
+            return NpcDropGatheringScript(bot, bone.id, target, time,
+                options.map { it.zone }.toMutableList(), names, sellOnCompletion = false)
+                .also { it.resumePrayer(duration, current) }
+        }
+
+        internal fun prayerBoneTarget(bone: Bone, duration: Duration): Int {
+            val perMinute = when (bone) {
+                Bone.DRAGON_BONES -> 2L
+                Bone.BABYDRAGON_BONES -> 4L
+                Bone.BIG_BONES -> 5L
+                else -> 6L
+            }
+            return (duration.inWholeMinutes * perMinute).coerceIn(100L, 1_000L).toInt()
         }
 
         /**

@@ -12,6 +12,7 @@ import api.bot.webwalk.plan.BankAccess
 import api.bot.webwalk.walk.crossing.AbyssCrossing
 import api.bot.webwalk.walk.crossing.AltarCrossing
 import api.bot.script.BotAim
+import api.bot.script.ProductionMode
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
 import api.bot.zone.Zone
@@ -25,7 +26,6 @@ import api.predef.ext.*
 import com.google.gson.JsonObject
 import engine.bot.coordinator.RuneRunningCoordinator
 import engine.bot.coordinator.skill.BotProductionPlanner
-import engine.bot.coordinator.skill.ProductionGathering
 import engine.bot.coordinator.skill.RunecraftingScriptFactory
 import engine.bot.economy.BotProductionMetrics
 import engine.bot.economy.BotProductionMetrics.RunecraftingStage
@@ -263,8 +263,10 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
             return false
         val craftingRune = rune ?: return false
         if (compatibleEssence(bot, craftingRune) != null) return false
-        val gathering = ProductionGathering.forSkill(bot, SKILL_RUNECRAFTING, bot.runecrafting.staticLevel,
-            remainingDuration(), wantedProducts = setOf(craftingRune.id)) ?: return false
+        val gathering = RunecraftingScriptFactory.essenceRestock(bot, bot.runecrafting.staticLevel,
+            remainingDuration(), plan.training, plan.mode,
+            if (plan.mode == ProductionMode.PRODUCTION) mapOf(craftingRune.id to plan.remainingOperations) else emptyMap(),
+            preferredRune = craftingRune) ?: return false
         gathering.trainingGoal = trainingGoal
         bot.scriptStack.softPushHead(gathering)
         stop()

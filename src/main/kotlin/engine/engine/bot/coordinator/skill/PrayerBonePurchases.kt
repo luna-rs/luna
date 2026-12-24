@@ -17,7 +17,8 @@ import io.luna.game.model.mob.bot.Bot
  * @author lare96
  */
 internal object PrayerBonePurchases {
-    const val MAX_STOCK = 500
+    const val MAX_STOCK = 1_000
+    private const val RESTOCK_THRESHOLD = 100
     private const val BULK = 100
     private var Bot.prayerPurchaseRetryAt by Attr.long()
     private var Bot.prayerFailedSource by Attr.int { -1 }
@@ -52,22 +53,17 @@ internal object PrayerBonePurchases {
             bot.bank.computeNonDynamicAmountForId(995)
         val budget = wallet / if (merchant && !bot.personality.isDextrous) 5 else 4
         if (budget < 1) return null
-        val reserves = PrayerBoneStock.reserves(bot)
         val owned = Bone.entries.associateWith { PrayerBoneStock.owned(bot, it.id) }
         val dextrous = bot.personality.isDextrous
-        val usable = owned.filter { (bone, count) -> count > (reserves[bone.id] ?: 0) }
-        if (!dextrous && usable.any { (bone, count) ->
-                count - (reserves[bone.id] ?: 0) >= bot.inventory.capacity()
-            }) return null
+        val usable = owned.filterValues { it > 0 }
+        if (usable.values.sumOf { it.toLong() } >= RESTOCK_THRESHOLD) return null
         val traders = NativeOutputDemand.traders(bot).toList()
-        val highestOwnedXp = if (dextrous) usable.keys.maxOfOrNull { it.exp } ?: 0.0 else 0.0
         val failed = if (bot.prayerPurchaseRetryAt > System.currentTimeMillis()) bot.prayerFailedSource else -1
         val orders = buildList {
             for (bone in Bone.entries) {
-                if (bone.exp < highestOwnedXp) continue
                 if (!ItemDefinition.ALL.get(bone.id).map { it.isTradeable }.orElse(false)) continue
                 val count = owned.getValue(bone)
-                if (count - (reserves[bone.id] ?: 0) >= bot.inventory.capacity()) continue
+                if (count >= RESTOCK_THRESHOLD) continue
                 val target = MAX_STOCK - count
                 if (failed == sourceKey(bone.id, listed = false)) continue
                 val offers = traders.mapNotNull { it.profitGatheringSupply(bone.id) }
@@ -100,10 +96,10 @@ internal object PrayerBonePurchases {
     fun choose(orders: List<Order>, dextrous: Boolean, merchant: Boolean): Order? {
         val tieBreak = compareByDescending<Order> { it.quantity }.thenBy { it.gpPerBone }
             .thenByDescending { it.listed }.thenBy { it.bone.id }
-        if (dextrous) return orders.minWithOrNull(compareByDescending<Order> { it.bone.exp }.then(tieBreak))
         val plentiful = orders.filter { it.quantity >= BULK }
             .ifEmpty { orders.filter { it.quantity >= 28 } }.ifEmpty { orders.filter { it.quantity >= 8 } }
             .ifEmpty { orders }
+        if (dextrous) return plentiful.minWithOrNull(compareByDescending<Order> { it.bone.exp }.then(tieBreak))
         return plentiful.minWithOrNull(compareBy<Order> {
             if (merchant) it.gpPerBone else it.gpPerBone / it.bone.exp
         }.then(tieBreak))

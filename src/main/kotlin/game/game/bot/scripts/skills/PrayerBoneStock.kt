@@ -8,7 +8,7 @@ import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.mob.bot.Bot
 
 /**
- * Tracks loose and noted bones and protects part of each bulk purchase for future use.
+ * Tracks loose and noted bones and protects part of each bulk purchase from merchant sales.
  *
  * @author lare96
  */

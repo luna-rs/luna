@@ -47,7 +47,10 @@ class BuryBoneAction(plr: Player, val bone: Bone) : ThrottledAction<Player>(plr,
 
     override fun execute() {
         if (mob.state != EntityState.ACTIVE || mob.health <= 0 || !mob.inventory.remove(bone.boneItem)) return
-        if (mob.isRealBot()) BotProductionMetrics.recordSink(bone.id)
+        if (mob.isRealBot()) {
+            BotProductionMetrics.recordSink(bone.id)
+            BotProductionMetrics.recordPrayer(BotProductionMetrics.PrayerStage.BURIED)
+        }
         mob.animation(ANIMATION)
         mob.prayer.addExperience(bone.exp)
         mob.playSound(Sound.BONES_DOWN)

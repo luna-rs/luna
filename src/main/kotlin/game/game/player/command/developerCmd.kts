@@ -128,6 +128,12 @@ cmd("botblastfurnace", RIGHTS_DEV) {
     }
 }
 
+cmd("botprayer", RIGHTS_DEV) {
+    for ((stage, count) in BotProductionMetrics.prayerCounts()) {
+        plr.sendMessage("Prayer ${stage.name.lowercase()} = $count")
+    }
+}
+
 cmd("botrunecrafting", RIGHTS_DEV) {
     for ((stage, count) in BotProductionMetrics.runecraftingCounts()) {
         plr.sendMessage("${stage.name.lowercase().replace('_', ' ')} = $count")

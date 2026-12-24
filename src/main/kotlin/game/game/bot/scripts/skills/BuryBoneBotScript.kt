@@ -22,7 +22,7 @@ import kotlin.time.Duration
  * Every existing [Bone] recipe uses the same script and safe banked processing zones. Partial bank stock
  * is supported, up to twenty-eight bones per withdrawal. [InventoryBotScript] provides verified unnoted
  * banking, safety checks, progress detection, and independent persistent retry budgets. Owned outings
- * withdraw and process each load while leaving the designated bone reserve in the bank.
+ * withdraw and process each available load, including stock protected from market sales.
  *
  * The player [BuryBoneAction] consumes one bone and awards its configured experience. Its shared cooldown
  * is checked before clicking, so normal cooldown deferrals do not count as failed production attempts.
@@ -95,12 +95,12 @@ class BuryBoneBotScript(
     /** Returns up to twenty-eight banked bones, or a smaller final batch. */
     fun bankBatch(): List<Item> {
         if (!ownedOuting) return bot.productionBatch(materials)
-        val available = bot.bank.computeNonDynamicAmountForId(bone.id) - PrayerBoneStock.reserve(bot, bone.id)
+        val available = bot.bank.computeNonDynamicAmountForId(bone.id)
         return if (available > 0) listOf(Item(bone.id, minOf(available, bot.inventory.capacity()))) else emptyList()
     }
 
     private fun availableForBurial() = !ownedOuting ||
-        PrayerBoneStock.owned(bot, bone.id) > PrayerBoneStock.reserve(bot, bone.id)
+        PrayerBoneStock.owned(bot, bone.id) > 0
 
     override fun withdraw(): List<Item> {
         if (!availableForBurial() || bankRelief && !BankResourceCoordinator.canProcess(bot, SKILL_PRAYER, materials)) {

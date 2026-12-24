@@ -32,22 +32,23 @@ object PrayerScriptFactory : SkillingScriptFactory(SKILL_PRAYER) {
             override suspend fun run() = true
         }
 
-    internal fun getProductionScript(bot: Bot, duration: Duration = getDuration(bot, skillId)): BotScript? {
+    internal fun getProductionScript(bot: Bot, duration: Duration = getDuration(bot, skillId),
+                                     gatheringBudget: Duration? = null): BotScript? {
         if (!BotCombatActionHandler.wantsToTrain(bot, skillId)) return null
         EctofuntusBotScript.recover(bot, duration)?.let { return it }
         MorttonPrayerBotScript.select(bot, duration)?.let { return it }
         PrayerBonePurchases.select(bot)?.let { return PrayerPurchaseBotScript(bot, duration, it) }
         if (PrayerBoneStock.hasNotes(bot)) return PrayerPurchaseBotScript(bot, duration)
         ownedTraining(bot, duration)?.let { return it }
-        return CombatCoordinator.prayerBoneGatheringScript(bot, duration)
+        return CombatCoordinator.prayerBoneGatheringScript(bot, duration, gatheringBudget)
     }
 
     internal fun ownedTraining(bot: Bot, duration: Duration, preferred: Bone? = null): BotScript? {
         if (!BotCombatActionHandler.wantsToTrain(bot, skillId)) return null
-        val reserves = PrayerBoneStock.reserves(bot)
-        val options = Bone.entries.filter { PrayerBoneStock.owned(bot, it.id) > (reserves[it.id] ?: 0) }
+        val owned = Bone.entries.associateWith { PrayerBoneStock.owned(bot, it.id) }.filterValues { it > 0 }
+        val options = owned.filterValues { it >= 28 }.keys.ifEmpty { owned.keys }
         val merchant = BotMarketPreference.profitSeeking(bot)
-        val bone = preferred?.takeIf { it in options } ?: if (bot.personality.isDextrous) {
+        val bone = preferred?.takeIf { it in owned } ?: if (bot.personality.isDextrous) {
             options.maxByOrNull { it.exp }
         } else {
             options.minByOrNull {
@@ -55,9 +56,10 @@ object PrayerScriptFactory : SkillingScriptFactory(SKILL_PRAYER) {
                 if (merchant) guide.toDouble() else guide / it.exp
             }
         }
-        if (bone == null) return EctofuntusBotScript.select(bot, duration, preferWorship = true)
+        val reliable = game.bot.scripts.skills.PrayerOuting.reliableAccess(bot)
+        if (bone == null) return EctofuntusBotScript.select(bot, duration, preferWorship = reliable)
         val recipe = EctofuntusBone.forBone(bone.id)
-        return recipe?.let { EctofuntusBotScript.select(bot, duration, it, preferWorship = true) }
+        return recipe?.let { EctofuntusBotScript.select(bot, duration, it, preferWorship = reliable) }
             ?: BuryBoneBotScript(bot, bone, duration, ownedOuting = true)
     }
 }

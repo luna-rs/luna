@@ -23,6 +23,7 @@ import game.skill.mining.Ore
 import game.skill.mining.Ore.*
 import io.luna.game.model.mob.bot.Bot
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Mining methods keep each mine's rocks together with its access and personality preferences.
@@ -120,11 +121,16 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
                 quotes[ore] = it
             }
         }
-        val ore = quotes.entries.firstOrNull { it.value.nativeFireEssence }?.key
-            ?: ProfitGatheringDemand.select(bot, quotes) ?: return null
+        // Thin essence stock is a separate supply opportunity at every Mining level.
+        val essence = quotes[RUNE_ESSENCE]
+        val ore = if (mine == null && items == null && !personal && essence?.shortage != null &&
+            essence.quantity > 0 && rand(0.35)) RUNE_ESSENCE
+            else quotes.entries.firstOrNull { it.value.nativeFireEssence }?.key ?: ProfitGatheringDemand.select(bot, quotes) ?: return null
         val locations = available.filter { ore in it.tokens }.flatMap { it.zones }.distinct().filter(::reachable)
         val quote = quotes.getValue(ore)
-        return GatheringOpportunity(quote, locations, bot, getDuration(bot, skillId),
+        val time = if (ore == RUNE_ESSENCE) maxOf(120.minutes, getDuration(bot, skillId))
+            else getDuration(bot, skillId)
+        return GatheringOpportunity(quote, locations, bot, time,
             if (ore == RUNE_ESSENCE) setOf(RUNE_ESSENCE.item, PURE_ESSENCE.item) else
                 setOf(quote.itemId) + if (ore.rollsGems) setOf(1623, 1621, 1619, 1617) else emptySet(),
             reorder = true) { duration, zones ->

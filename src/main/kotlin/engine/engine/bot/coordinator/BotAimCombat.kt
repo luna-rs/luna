@@ -44,8 +44,7 @@ object BotAimCombat {
         val purpose = combatPurpose(skill)
         if (purpose == null && skill != SKILL_PRAYER || !BotCombatActionHandler.wantsToTrain(bot, skill)) return 0.0
         if (skill == SKILL_PRAYER) {
-            val reserves = PrayerBoneStock.reserves(bot)
-            if (Bone.entries.any { PrayerBoneStock.owned(bot, it.id) > (reserves[it.id] ?: 0) }) return 1.0
+            if (Bone.entries.any { PrayerBoneStock.owned(bot, it.id) > 0 }) return 1.0
             val canFight = CombatLoadout.find(bot, BotGearPurpose.MELEE) != null
             return if (canFight && CombatCoordinator.hasStarterAimCamp(bot) || PrayerBonePurchases.select(bot) != null)
                 0.4 else 0.0
@@ -83,7 +82,7 @@ object BotAimCombat {
         val basePurpose = combatPurpose(skill)
         if (basePurpose == null && skill != SKILL_PRAYER || duration <= Duration.ZERO ||
             !BotScript.ActionSafety.COMBAT.allows(bot) || !BotCombatActionHandler.wantsToTrain(bot, skill)) return null
-        if (skill == SKILL_PRAYER) return PrayerScriptFactory.getProductionScript(bot, duration)
+        if (skill == SKILL_PRAYER) return PrayerScriptFactory.getProductionScript(bot, duration, duration * 2 / 3)
         val purpose = discipline(bot, skill, basePurpose) ?: return null
         val loadout = if (purpose == BotGearPurpose.MAGIC) {
             magicKit(bot) ?: if (canBuyStarterMagicKit(bot)) {

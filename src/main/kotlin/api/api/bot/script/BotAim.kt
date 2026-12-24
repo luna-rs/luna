@@ -12,6 +12,7 @@ import engine.bot.gear.RangedEquipmentUpkeep
 import engine.bot.coordinator.skill.BotAimJobs
 import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.controllers.Controllers.inWilderness
+import game.bot.scripts.NpcDropGatheringScript
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotActivity
@@ -152,8 +153,9 @@ object BotAim {
         }
 
         val errandTime = minOf(supplyBudget, remaining)
+        val essenceTime = maxOf(errandTime, remaining / 2)
         if (stint.seekSupplies && mayRestock) {
-            val supply = BotAimJobs.supply(bot, skill, errandTime)
+            val supply = BotAimJobs.supply(bot, skill, errandTime, essenceTime)
             if (supply != null) return step(stint, supply.script, BotActivity.TRAINING_SKILLS, supply.items)
         }
 
@@ -171,11 +173,13 @@ object BotAim {
             val fight = BotAimCombat.work(bot, skill, remaining)
             if (fight != null) {
                 val activity = if (skill == Skill.PRAYER) BotActivity.TRAINING_SKILLS else BotActivity.TRAINING_COMBAT
-                return step(stint, fight, activity)
+                val supplies = if (skill == Skill.PRAYER && fight is NpcDropGatheringScript)
+                    setOf(fight.itemId) else emptySet()
+                return step(stint, fight, activity, supplies)
             }
         }
         if (!stint.seekSupplies && mayRestock) {
-            val supply = BotAimJobs.supply(bot, skill, errandTime)
+            val supply = BotAimJobs.supply(bot, skill, errandTime, essenceTime)
             if (supply != null) return step(stint, supply.script, BotActivity.TRAINING_SKILLS, supply.items)
         }
 

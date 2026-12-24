@@ -72,9 +72,10 @@ class EctofuntusBotScript(
          */
         fun select(bot: Bot, duration: Duration, recipe: EctofuntusBone? = null,
                    preferWorship: Boolean = false): EctofuntusBotScript? {
-            val budget = duration.inWholeMilliseconds.coerceIn(300_000L, 1_200_000L)
+            val budget = duration.inWholeMilliseconds.coerceIn(300_000L,
+                if (preferWorship) 5_400_000L else 1_200_000L)
             return selectVisit(bot, System.currentTimeMillis() + budget, recipe, preferWorship,
-                if (preferWorship) 3 else 1)
+                if (preferWorship) (budget / 360_000L).toInt().coerceIn(3, 16) else 1)
         }
 
         internal fun recover(bot: Bot, duration: Duration): EctofuntusBotScript? {
@@ -336,11 +337,11 @@ class EctofuntusBotScript(
     override suspend fun completed() {
         val now = System.currentTimeMillis()
         if (failures > 0 || now >= deadline) bot.ectoRetryAt = now + 300_000
-        if (!preferWorship || maxWorships == 0 || !valid() ||
+        if (maxWorships == 0 || !valid() ||
             !BotCombatActionHandler.wantsToTrain(bot, SKILL_PRAYER)) return
-        val next = if (failures == 0 && remainingLoads > 1) {
+        val next = if (preferWorship && failures == 0 && remainingLoads > 1) {
             selectVisit(bot, deadline, bone, true, remainingLoads - 1)
-        } else if (failures > 0 && PrayerBoneStock.owned(bot, bone.boneId) > PrayerBoneStock.reserve(bot, bone.boneId)) {
+        } else if (failures > 0 && PrayerBoneStock.owned(bot, bone.boneId) > 0) {
             BuryBoneBotScript(bot, bone.bone, (deadline - now).milliseconds, ownedOuting = true)
         } else null
         if (next != null) {

@@ -55,6 +55,16 @@ internal object PrayerOuting {
         val saving get() = burialTicks - ticks - rawValueTicks - purchaseCoins / COINS_PER_TICK
     }
 
+    /**
+     * A nearby route or a reusable Ectophial makes repeated temple trips practical.
+     */
+    internal fun reliableAccess(bot: Bot): Boolean =
+        (bot.position.z == 0 && bot.position.computeLongestDistance(atrium) <= 100) ||
+            hasEctophial(bot)
+
+    private fun hasEctophial(bot: Bot) =
+        bot.inventory.contains(EctophialTeleport.FULL) || bot.bank.contains(EctophialTeleport.FULL)
+
     fun select(bot: Bot, maximumTicks: Long, maxWorships: Int = MAX_WORSHIPS, shop: Boolean = true,
                onlyRecipe: EctofuntusBone? = null, recover: Boolean = true,
                preferWorship: Boolean = false, recoveryOnly: Boolean = false): Batch? {
@@ -76,8 +86,8 @@ internal object PrayerOuting {
             Ectofuntus.GHOSTSPEAK_IDS.firstOrNull { owned(it) > 0 } ?: return null else null
         val coins by lazy { owned(995).toLong() }
         val bank by lazy { banks.filter { it.z == position.z }.minByOrNull { it.computeLongestDistance(position) } }
-        val reserves = if (preferWorship) PrayerBoneStock.reserves(bot) else emptyMap()
-        fun rawStock(recipe: EctofuntusBone) = (owned(recipe.boneId) - (reserves[recipe.boneId] ?: 0)).coerceAtLeast(0)
+        fun rawStock(recipe: EctofuntusBone) = owned(recipe.boneId)
+        val teleport = EctophialTeleport.FULL.takeIf { !atTemple(position) && hasEctophial(bot) }
         val pot = owned(Ectofuntus.POT)
         val bucket = owned(Ectofuntus.BUCKET)
         val slime = owned(Ectofuntus.SLIME)
@@ -109,6 +119,7 @@ internal object PrayerOuting {
                 if (filled > 0) add(Item(Ectofuntus.SLIME, filled))
                 if (empty > 0) add(Item(Ectofuntus.BUCKET, empty))
                 if (amulet != null) add(Item(amulet))
+                if (teleport != null) add(Item(teleport))
             }
             if (supplies.sumOf { it.amount } + 1 > bot.inventory.capacity()) return null
             val purchases = buildMap {
@@ -128,7 +139,7 @@ internal object PrayerOuting {
             val bankNeeded = needsBank(bot, recipe, supplies, raw, meals, worships > 0)
             val departure = if (bankNeeded) bank ?: position else position
             val toBank = if (bankNeeded) position.computeLongestDistance(departure) + BANK_TICKS else 0
-            val travel = if (!bankNeeded && carried(EctophialTeleport.FULL) > 0 && !atTemple(position)) 8
+            val travel = if ((teleport != null) && !atTemple(departure)) 8
                          else surfaceTicks(departure, recoverLoad || worships == 0) ?: return null
             if (!preferWorship && travel > 190 && !recoverLoad && worships > 0) return null
             val atGrinder = !bankNeeded && position.z == 1 && atTemple(position)

@@ -18,8 +18,8 @@ import game.bot.scripts.skills.CraftRuneBotScript.Companion.RUNE_ESSENCE
  */
 internal object GatheringLiquidity {
     private const val MARKET_TURNOVER_TARGET = ProfitGatheringDemand.NORMAL_QUANTITY * 3
-    private const val ESSENCE_ASK_BUFFER = 512
-    const val ESSENCE_WORKING_STOCK = 1_000
+    private const val ESSENCE_ASK_BUFFER = 4_096
+    const val ESSENCE_WORKING_STOCK = 56
     private const val QUOTE_MILLIS = 5_000L
 
     /**
@@ -104,8 +104,9 @@ internal object GatheringLiquidity {
         val available = room - NativeOutputDemand.promised(bot.world, id, now)
         val alreadyOwned = bot.totalItemAmount(id)
         val working = workingStock(id)
-        val desired = surplusTarget(working, multiplier)
-        val saleLot = if (available > 0L) desired else 0
+        val desired = surplusTarget(working, multiplier, id)
+        val saleLot = if (isEssence(id)) available.coerceIn(0L, desired.toLong()).toInt()
+            else if (available > 0L) desired else 0
         if ((!personal && (saleLot == 0 || alreadyOwned >= working.toLong() + desired)) ||
             personal && saleLot == 0 && alreadyOwned >= working) return null
         return ProfitGatheringDemand.Quote(id, saleLot, guide, net / ticks * multiplier,
@@ -118,6 +119,8 @@ internal object GatheringLiquidity {
         else -> 2
     }
 
-    internal fun surplusTarget(workingStock: Int, multiplier: Int): Int =
-        maxOf(ProfitGatheringDemand.NORMAL_QUANTITY * multiplier, workingStock - workingStock / 2)
+    internal fun surplusTarget(workingStock: Int, multiplier: Int, itemId: Int = -1): Int =
+        if (isEssence(itemId))
+            maxOf(600 * multiplier, workingStock - workingStock / 2)
+        else maxOf(ProfitGatheringDemand.NORMAL_QUANTITY * multiplier, workingStock - workingStock / 2)
 }

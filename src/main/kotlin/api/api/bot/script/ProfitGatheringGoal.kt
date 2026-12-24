@@ -48,7 +48,7 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
         require(maximumProduced > 0 && produced in 0..maximumProduced && lastPhysicalStock >= 0L &&
             deadline > 0 && minimumUnitPrice > 0 && openingOutputStock >= 0L)
         if (workingStock == null) require(saleLot == 0)
-        else require(workingStock >= 0 && saleLot in 0..GatheringLiquidity.surplusTarget(workingStock, 3) &&
+        else require(workingStock >= 0 && saleLot in 0..GatheringLiquidity.surplusTarget(workingStock, 3, itemId) &&
             maximumProduced.toLong() <= workingStock.toLong() + saleLot && !marketOnly && outputs == setOf(itemId))
     }
 

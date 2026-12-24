@@ -80,8 +80,14 @@ object BotTrainingSupplies {
             val unit = bot.world.economy.getPrice(id).coerceAtLeast(1L)
             (BotSupplyLots.paymentLimit(unit) / quantity).coerceAtLeast(1)
         })
-        val basket = minimum.mapValues { (_, quantity) ->
-            Stock(quantity * minOf(trips, batches), quantity * batches)
+        val basket = minimum.mapValues { (id, quantity) ->
+            val required = quantity * minOf(trips, batches)
+            if (skill == Skill.RUNECRAFTING && (id == game.bot.scripts.skills.CraftRuneBotScript.RUNE_ESSENCE ||
+                    id == game.bot.scripts.skills.CraftRuneBotScript.PURE_ESSENCE)) {
+                val previous = stock(bot, System.currentTimeMillis())[id]?.target() ?: 0
+                val reserve = maxOf(previous.toLong(), 4L * quantity).coerceAtMost(4_000L).toInt()
+                Stock(required, maxOf(required, reserve))
+            } else Stock(required, quantity * batches)
         }
         val goals = memory.goals
         val aim = if (goals.aimSkill() == skill) goals.aimTarget().coerceAtLeast(0) else 0

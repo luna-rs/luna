@@ -1,5 +1,8 @@
 package game.skill.runecrafting.craftRune
 
+import engine.bot.economy.BotProductionMetrics
+import api.bot.isRealBot
+
 import api.predef.*
 import game.bot.scripts.skills.CraftRuneBotScript
 import game.player.Sound
@@ -75,6 +78,10 @@ fun craft(plr: Player, rune: CraftableRune) {
         plr.overlays.closeWindows()
 
         plr.runecrafting.addExperience(rune.exp * essenceAmt)
+        if (plr.isRealBot()) {
+            BotProductionMetrics.recordRunecrafting(BotProductionMetrics.RunecraftingStage.ALTAR_BATCH)
+            BotProductionMetrics.recordRunecrafting(BotProductionMetrics.RunecraftingStage.ESSENCE_CONSUMED, essenceAmt.toLong())
+        }
     }
 }
 

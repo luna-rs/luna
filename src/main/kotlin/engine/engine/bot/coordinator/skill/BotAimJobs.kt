@@ -123,7 +123,7 @@ object BotAimJobs {
     /**
      * Uses the existing shopping, direct trade and gathering paths for the aim's next usable manufacturing attempt.
      */
-    fun supply(bot: Bot, skill: Int, duration: Duration): Supply? {
+    fun supply(bot: Bot, skill: Int, duration: Duration, essenceBudget: Duration): Supply? {
         if (duration <= Duration.ZERO || !BotCombatActionHandler.wantsToTrain(bot, skill)) return null
         if (skill == SKILL_FARMING) {
             val script = FarmingScriptFactory.aimVisit(bot, duration, acquire = true) ?: return null
@@ -155,6 +155,12 @@ object BotAimJobs {
             return Supply(bounded(purchase, skill, duration) ?: return null, observed)
         }
 
+        if (skill == SKILL_RUNECRAFTING) {
+            RunecraftingScriptFactory.essenceRestock(bot, level, essenceBudget, training = true, aimErrand = true)?.let {
+                val item = it.profitGathering?.itemId ?: return null
+                return Supply(bounded(it, skill, essenceBudget) ?: return null, setOf(item))
+            }
+        }
         val tried = hashSetOf<Int>()
         for (recipe in recipes(bot, skill)) {
             for ((id, amount) in recipe.materials) {

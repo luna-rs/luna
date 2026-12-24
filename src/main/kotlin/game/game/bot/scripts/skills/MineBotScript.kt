@@ -5,6 +5,10 @@ import io.luna.game.model.mob.bot.memory.BotPlacesMemory
 import api.bot.script.rememberCrowding
 import api.bot.script.BotAim
 import api.bot.script.BotScriptData
+import api.bot.script.ProductionMode
+import api.bot.script.ProfitGatheringGoal
+import api.bot.action.trading.BotTradeIntentions
+import game.skill.runecrafting.craftRune.CraftableRune
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
@@ -92,6 +96,25 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
     override val reuseTargetOptions = false
 
     override fun wildernessNotingItems(): Set<Int> = ores.mapTo(HashSet()) { it.item }
+
+    private var runeResume: CraftableRune? = null
+    private var runeResumeMillis = 0L
+    private var runeTraining = false
+    private var runeMode: ProductionMode? = null
+    private var runeEssence = -1
+    private var runeStockTarget = 0
+    private var runeOpeningStock = 0L
+
+    internal fun resumeRunecrafting(rune: CraftableRune, duration: Duration, training: Boolean,
+                                    mode: ProductionMode?, essence: Int, stockTarget: Int) {
+        runeResume = rune
+        runeResumeMillis = duration.inWholeMilliseconds
+        runeTraining = training
+        runeMode = mode
+        runeEssence = essence
+        runeStockTarget = stockTarget
+        runeOpeningStock = ProfitGatheringGoal.physical(bot, essence)
+    }
 
     private var cluster: Position? = null
     private var surveyZone: SubZone? = null
@@ -216,6 +239,13 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
             var profitMining = false
             var coalTruckHaulPending = false
             var coalTruckRetryAt = 0L
+            var runeResume: CraftableRune? = null
+            var runeResumeMillis = 0L
+            var runeTraining = false
+            var runeMode: ProductionMode? = null
+            var runeEssence = -1
+            var runeStockTarget = 0
+            var runeOpeningStock = 0L
 
             override fun load(data: JsonObject) {
                 super.load(data)
@@ -228,6 +258,13 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
                 profitMining = data.get("profitMining")?.asBoolean ?: false
                 coalTruckHaulPending = data.get("coalTruckHaulPending")?.asBoolean ?: false
                 coalTruckRetryAt = data.get("coalTruckRetryAt")?.asLong ?: 0L
+                runeResume = data.get("rune_resume")?.asString?.let(CraftableRune::valueOf)
+                runeResumeMillis = data.get("rune_resume_millis")?.asLong ?: 0L
+                runeTraining = data.get("rune_training")?.asBoolean ?: false
+                runeMode = data.get("rune_mode")?.asString?.let(ProductionMode::valueOf)
+                runeEssence = data.get("rune_essence")?.asInt ?: -1
+                runeStockTarget = data.get("rune_stock_target")?.asInt ?: 0
+                runeOpeningStock = data.get("rune_opening_stock")?.asLong ?: 0L
             }
 
             override fun save(data: JsonObject) {
@@ -238,6 +275,15 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
                 data.addProperty("profitMining", profitMining)
                 data.addProperty("coalTruckHaulPending", coalTruckHaulPending)
                 data.addProperty("coalTruckRetryAt", coalTruckRetryAt)
+                runeResume?.let {
+                    data.addProperty("rune_resume", it.name)
+                    data.addProperty("rune_resume_millis", runeResumeMillis)
+                    data.addProperty("rune_training", runeTraining)
+                    runeMode?.let { mode -> data.addProperty("rune_mode", mode.name) }
+                    data.addProperty("rune_essence", runeEssence)
+                    data.addProperty("rune_stock_target", runeStockTarget)
+                    data.addProperty("rune_opening_stock", runeOpeningStock)
+                }
             }
         }
     }
@@ -252,6 +298,13 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
         data.powerMining, data.profitMining) {
         coalTrucks.haulPending = data.coalTruckHaulPending
         coalTrucks.retryAt = data.coalTruckRetryAt
+        runeResume = data.runeResume
+        runeResumeMillis = data.runeResumeMillis
+        runeTraining = data.runeTraining
+        runeMode = data.runeMode
+        runeEssence = data.runeEssence
+        runeStockTarget = data.runeStockTarget
+        runeOpeningStock = data.runeOpeningStock
     }
 
     /**
@@ -600,9 +653,29 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
         data.profitMining = profitMining
         data.coalTruckHaulPending = coalTrucks.haulPending
         data.coalTruckRetryAt = coalTrucks.retryAt
+        data.runeResume = runeResume
+        data.runeResumeMillis = runeResumeMillis
+        data.runeTraining = runeTraining
+        data.runeMode = runeMode
+        data.runeEssence = runeEssence
+        data.runeStockTarget = runeStockTarget
+        data.runeOpeningStock = runeOpeningStock
         data.duration = duration
         data.zones = originalZones.toMutableList()
         return data
+    }
+
+    override fun completedProfitGathering(goal: ProfitGatheringGoal) {
+        val rune = runeResume
+        if (rune == null) {
+            super.completedProfitGathering(goal)
+            return
+        }
+        if (BotAim.ownsStep(bot, this) || runeResumeMillis <= 0 || runeEssence != goal.itemId ||
+            ProfitGatheringGoal.physical(bot, runeEssence) <= runeOpeningStock) return
+        BotTradeIntentions.recordStockTarget(bot, runeEssence, runeStockTarget)
+        RunecraftingScriptFactory.resumeEssence(bot, rune, runeResumeMillis.milliseconds,
+            runeTraining, runeMode)?.let(bot.scriptStack::softPushHead)
     }
 
     override suspend fun completed() {

@@ -7,6 +7,10 @@ import api.bot.action.trading.BotTradePrice
 import api.bot.action.trading.BotTradePurpose
 import api.bot.zone.SubZone
 import api.bot.script.EquipmentDropPlan
+import api.bot.script.BotAim
+import engine.bot.coordinator.skill.PrayerScriptFactory
+import game.skill.prayer.Bone
+import kotlin.time.Duration.Companion.milliseconds
 import api.bot.webwalk.plan.BankAccess
 import api.predef.ext.totalItemAmount
 import com.google.common.collect.ImmutableSetMultimap
@@ -68,6 +72,8 @@ open class NpcDropGatheringScript(
         var stockTarget = 0
         var sellOnCompletion = true
         var equipmentPlan: EquipmentDropPlan? = null
+        var prayerResumeMillis = 0L
+        var prayerOpeningStock = 0
 
         override fun load(data: JsonObject) {
             super.load(data)
@@ -75,6 +81,8 @@ open class NpcDropGatheringScript(
             stockTarget = data.get("stock_target")?.asInt ?: 0
             sellOnCompletion = data.get("sell_on_completion")?.asBoolean ?: true
             equipmentPlan = data.getAsJsonObject("equipment_drop_plan")?.let(EquipmentDropPlan::load)
+            prayerResumeMillis = data.get("prayer_resume_millis")?.asLong ?: 0L
+            prayerOpeningStock = data.get("prayer_opening_stock")?.asInt ?: 0
         }
 
         override fun save(data: JsonObject) {
@@ -83,12 +91,27 @@ open class NpcDropGatheringScript(
             data.addProperty("stock_target", stockTarget)
             data.addProperty("sell_on_completion", sellOnCompletion)
             equipmentPlan?.let { data.add("equipment_drop_plan", it.save()) }
+            if (prayerResumeMillis > 0) {
+                data.addProperty("prayer_resume_millis", prayerResumeMillis)
+                data.addProperty("prayer_opening_stock", prayerOpeningStock)
+            }
         }
     }
 
     constructor(bot: Bot, data: DropGatheringData) : this(bot, data.itemId, data.stockTarget,
         data.duration, data.zones, data.names, data.sellOnCompletion, data.slayerTask, data.slayerMaster,
-        data.equipmentPlan, data.monsterRequirement)
+        data.equipmentPlan, data.monsterRequirement) {
+        prayerResumeMillis = data.prayerResumeMillis
+        prayerOpeningStock = data.prayerOpeningStock
+    }
+
+    private var prayerResumeMillis = 0L
+    private var prayerOpeningStock = 0
+
+    internal fun resumePrayer(duration: Duration, openingStock: Int) {
+        prayerResumeMillis = duration.inWholeMilliseconds
+        prayerOpeningStock = openingStock
+    }
 
     private val engagedLives = IdentityHashMap<Npc, Int>()
     private val creditedLives = IdentityHashMap<Npc, Int>()
@@ -262,6 +285,7 @@ open class NpcDropGatheringScript(
                 bankToUnload()
             } else {
                 queueSale()
+                queuePrayerTraining()
                 stop()
                 return true
             }
@@ -272,6 +296,7 @@ open class NpcDropGatheringScript(
     override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
         if (goalReached()) {
             queueSale()
+            queuePrayerTraining()
             stop()
             return false
         }
@@ -280,6 +305,18 @@ open class NpcDropGatheringScript(
 
     override suspend fun completed() {
         queueSale()
+        queuePrayerTraining()
+    }
+
+    private fun queuePrayerTraining() {
+        if (prayerResumeMillis > 0 && !BotAim.ownsStep(bot, this) &&
+            bot.totalItemAmount(itemId) > prayerOpeningStock) {
+            val bone = Bone.ID_TO_BONE[itemId] ?: return
+            PrayerScriptFactory.ownedTraining(bot, prayerResumeMillis.milliseconds, bone)?.let {
+                it.trainingGoal = api.predef.SKILL_PRAYER
+                bot.scriptStack.softPushHead(it)
+            }
+        }
     }
 
     override suspend fun finish() {
@@ -306,6 +343,8 @@ open class NpcDropGatheringScript(
         it.itemId = itemId
         it.stockTarget = stockTarget
         it.sellOnCompletion = sellOnCompletion
+        it.prayerResumeMillis = prayerResumeMillis
+        it.prayerOpeningStock = prayerOpeningStock
         observeEquipmentSupplies()
         it.equipmentPlan = equipmentPlan
         it.monsterRequirement = monsterRequirement

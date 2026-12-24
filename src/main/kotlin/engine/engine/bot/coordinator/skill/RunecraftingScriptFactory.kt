@@ -3,6 +3,9 @@ package engine.bot.coordinator.skill
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotScript
+import api.bot.script.ProfitGatheringGoal
+import api.bot.action.trading.BotTradeIntentions
+import api.bot.action.trading.BotTrainingSupplies
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.InventoryBotScript
 import api.bot.script.ProductionMode
@@ -16,6 +19,9 @@ import engine.bot.coordinator.skill.SkillingCoordinator.Companion.profitMode
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.controllers.Controllers.inWilderness
 import game.bot.scripts.skills.CraftRuneBotScript
+import game.bot.scripts.skills.MineBotScript
+import game.skill.mining.Pickaxe
+import io.luna.game.model.item.Item
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.RUNE_ESSENCE
 import game.player.item.consume.food.Food
@@ -25,6 +31,8 @@ import game.skill.runecrafting.equipTiara.Tiara
 import io.luna.game.model.mob.bot.Bot
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.hours
 
 /**
  * Chooses a Runecrafting trip using owned materials or executable supply and a viable altar entrance.
@@ -66,6 +74,9 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
         return (funded ?: choose(bot, level, training, duration))?.also {
             zones.clear()
             zones.add(it.altar.zone)
+        } ?: essenceRestock(bot, level, duration, training)?.also {
+            zones.clear()
+            zones.add(SubZone.ESSENCE_MINE)
         } ?: VoidBotScript(bot)
     }
 
@@ -96,7 +107,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
             Food.values().any { it.heal >= 8 && bot.itemTracker.count(it.id) >= 4 }
 
     internal fun getProductionScript(bot: Bot, mode: ProductionMode, duration: Duration,
-                                     deficits: Map<Int, Int>): CraftRuneBotScript? {
+                                     deficits: Map<Int, Int>): BotScript? {
         val sessionDuration = duration * SESSION_DURATION_MULTIPLIER
         val level = bot.runecrafting.staticLevel
         if (mode == ProductionMode.PROFIT) {
@@ -104,6 +115,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
             BotProductionPlanner.fundedRune(bot, level, sessionDuration, CraftableRune.FIRE)?.let { return it }
         }
         return choose(bot, level, false, sessionDuration, mode = mode, deficits = deficits)
+            ?: essenceRestock(bot, level, sessionDuration, false, mode, deficits)
     }
 
     /**
@@ -181,11 +193,65 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
             mode = plan.mode, deficits = if (plan.mode == ProductionMode.PRODUCTION)
                 ProductionCoordinator.outputDeficits(bot) else emptyMap())
 
+    /**
+     * Sizes one crafting session to repeated altar loads, then mines a four-session stock target.
+     * The existing personal gathering goal counts only actual native output and preserves partial stock.
+     */
+    internal fun sessionEssence(duration: Duration): Int =
+        (duration.inWholeMilliseconds / 180_000L * 27L).coerceIn(100L, 1_000L).toInt()
+
+    internal fun essenceRestock(bot: Bot, level: Int, duration: Duration, training: Boolean,
+                                mode: ProductionMode? = null, deficits: Map<Int, Int> = emptyMap(),
+                                preferredRune: CraftableRune? = null, aimErrand: Boolean = false): MineBotScript? {
+        if (duration <= Duration.ZERO || !ActionSafety.NON_COMBAT.allows(bot) || bot.inWilderness() ||
+            !BotCombatActionHandler.mayGainExperience(bot, skillId) ||
+            training && !BotCombatActionHandler.wantsToTrain(bot, skillId)) return null
+        val essence = if (bot.mining.level >= 30) PURE_ESSENCE else RUNE_ESSENCE
+        if (!ProductionGathering.canGather(bot, essence)) return null
+        val current = minOf(level, bot.runecrafting.level, bot.runecrafting.staticLevel)
+        val rune = CraftableRune.entries.asSequence().filter {
+            it.level <= current && (essence == PURE_ESSENCE || it.level <= 20) &&
+                (mode != ProductionMode.PRODUCTION || it.id in deficits) &&
+                (preferredRune == null || preferredRune == it) &&
+                bot.recentEscape?.avoids(it.altar.zone) != true &&
+                (it.altar == Altar.DEATH && canUseAbyss(bot) ||
+                    it.altar != Altar.DEATH && (bot.itemTracker.contains(it.altar.talisman) ||
+                        bot.itemTracker.contains(it.altar.tiara))) &&
+                (training || mode == ProductionMode.PRODUCTION ||
+                    CraftRuneBotScript.profitable(bot, it, essence))
+        }.maxByOrNull { if (mode == ProductionMode.PRODUCTION) deficits.getValue(it.id).toDouble()
+            else if (training) it.exp else bot.world.economy.getPrice(it.id).toDouble() * it.outputMultiplier(current) }
+            ?: return null
+        val target = 4 * sessionEssence(if (aimErrand) maxOf(duration, 60.minutes) else duration)
+        if (ProfitGatheringGoal.physical(bot, essence) >= target) return null
+        val pickaxe = Pickaxe.entries.filter { it.level <= bot.mining.level &&
+            ProfitGatheringGoal.physical(bot, it.id) > 0L }.minByOrNull { it.speed } ?: return null
+        val missing = target - ProfitGatheringGoal.physical(bot, essence)
+        val estimated = (missing * pickaxe.speed * 900L).milliseconds + 10.minutes
+        val miningTime = if (aimErrand) duration else maxOf(90.minutes, estimated).coerceAtMost(6.hours)
+        val script = ProductionGathering.forAim(bot, essence, target, miningTime) as? MineBotScript ?: return null
+        BotTradeIntentions.recordStockTarget(bot, essence, target)
+        if (training) BotTrainingSupplies.remember(bot, skillId, listOf(Item(essence, target / 4)))
+        if (!aimErrand) script.resumeRunecrafting(rune, duration, training, mode, essence, target)
+        return script
+    }
+
+    /**
+     * Resumes only native crafting after a personal essence outing, never recursively opening another mining trip.
+     */
+    internal fun resumeEssence(bot: Bot, rune: CraftableRune, duration: Duration, training: Boolean,
+                               mode: ProductionMode?): BotScript? {
+        val deficits = if (mode == ProductionMode.PRODUCTION) ProductionCoordinator.outputDeficits(bot) else emptyMap()
+        return choose(bot, bot.runecrafting.staticLevel, training, duration, mode = mode, deficits = deficits,
+            aimStock = BotProductionPlanner.AimStock.OWNED, preferredRune = rune)
+            ?.also { it.trainingGoal = skillId.takeIf { training } }
+    }
+
     private fun choose(bot: Bot, level: Int, training: Boolean, duration: Duration,
                        previous: ProductionPlan? = null, altarUnavailable: Boolean = false,
                        mode: ProductionMode? = null, deficits: Map<Int, Int> = emptyMap(),
                        aimStock: BotProductionPlanner.AimStock? = null,
-                       highRunesOnly: Boolean = false): CraftRuneBotScript? {
+                       highRunesOnly: Boolean = false, preferredRune: CraftableRune? = null): CraftRuneBotScript? {
         val production = mode == ProductionMode.PRODUCTION
         val currentLevel = minOf(level, bot.runecrafting.level)
         val supply = HashMap<Int, BotProductionPlanner.RuneSupply?>()
@@ -200,6 +266,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
         val abyssAvailable by lazy { previous == null && canUseAbyss(bot) }
         val candidates = buildList {
             for (rune in CraftableRune.entries) {
+                if (preferredRune != null && rune != preferredRune) continue
                 if (production && rune.id !in deficits) continue
                 if (rune.level > currentLevel || bot.recentEscape?.avoids(rune.altar.zone) == true) continue
                 if (highRunesOnly && rune !in highProfitRunes) continue
