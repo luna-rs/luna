@@ -7,6 +7,7 @@ import api.bot.action.trading.BotMarketplace
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.social.BotConversations
+import api.bot.social.BotGfOffer
 import api.bot.social.BotHomeGathering
 import api.bot.social.BotIdleEmotes
 import api.bot.social.BotSocialInteractions
@@ -105,6 +106,7 @@ open class IdleBotScript(bot: Bot, private val destination: SubZone, private val
                 bot.scriptStack.softPushHead(it)
                 return true
             }
+            BotGfOffer.consider(bot)
         }
         if (BotConversations.engaged(bot)) {
             nextConsideration = now + 60_000
