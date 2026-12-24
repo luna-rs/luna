@@ -51,7 +51,12 @@ public final class NpcAggressionProfile {
         /**
          * Hunts completed Mage Arena participants unless they wear this mage's matching cape and staff.
          */
-        MAGE_ARENA
+        MAGE_ARENA,
+
+        /**
+         * The NPC is aggressive toward players carrying Saradomin or Zamorak equipment.
+         */
+        CARRYING_SARADOMIN_OR_ZAMORAK
     }
 
     /**

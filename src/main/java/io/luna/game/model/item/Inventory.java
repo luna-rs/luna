@@ -24,7 +24,7 @@ import io.luna.game.model.mob.Player;
  *
  * @author lare96
  */
-public final class Inventory extends ItemContainer {
+public final class Inventory extends PlayerItemContainer {
 
     /**
      * Creates a new {@link Inventory} for {@code player}.

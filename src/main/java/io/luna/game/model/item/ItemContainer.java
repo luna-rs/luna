@@ -1158,6 +1158,7 @@ public class ItemContainer implements Iterable<Item> {
             items[item.getIndex()] = item.toItem();
             size++;
         }
+        onContentsReplaced();
         initialize();
     }
 
@@ -1205,6 +1206,7 @@ public class ItemContainer implements Iterable<Item> {
     private void installContents(ItemContainer prepared) {
         System.arraycopy(prepared.items, 0, items, 0, capacity);
         size = prepared.size;
+        onContentsReplaced();
     }
 
     private void notifyContentsChanged(Item[] previous) {
@@ -1269,7 +1271,20 @@ public class ItemContainer implements Iterable<Item> {
         Item oldItem = get(index);
         items[index] = item;
 
+        onSlotReplaced(oldItem, item);
         onItemsChanged(index, oldItem, item);
+    }
+
+    /**
+     * Updates derived state after a slot is written, before any listeners are notified.
+     */
+    protected void onSlotReplaced(Item oldItem, Item newItem) {
+    }
+
+    /**
+     * Rebuilds derived state after a load or whole-container replacement, before listeners are notified.
+     */
+    protected void onContentsReplaced() {
     }
 
     /**
