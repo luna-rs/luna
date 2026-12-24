@@ -6,6 +6,7 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.OUTING_TRIP_TIMEOUT
 import api.bot.webwalk.plan.BankAccess
 import api.predef.*
 import api.predef.ext.*
@@ -109,7 +110,7 @@ class PestControlBotScript(bot: Bot, private var boarded: Boolean = false,
             waitingUntil = Long.MAX_VALUE
             return !boarded
         }
-        return withTimeoutOrNull(180_000) {
+        return withTimeoutOrNull(OUTING_TRIP_TIMEOUT) {
             if (!PestControl.atOutpost(bot.position)) {
                 fun owned(id: Int) = bot.inventory.computeAmountForId(id).toLong() + bot.bank.computeAmountForId(id)
                 val supplies = mutableListOf<Item>()
@@ -121,8 +122,10 @@ class PestControlBotScript(bot: Bot, private var boarded: Boolean = false,
                     !handler.webWalkTo(PestControl.SARIM, radius = 3)) return@withTimeoutOrNull true
                 val squire = world.locator.findNpcs(PestControl.SARIM, 12) { it.id == 3801 }.firstOrNull()
                     ?: return@withTimeoutOrNull true
-                if (!handler.interactions.interact(1, squire) { eligible(bot) } ||
-                    !waitFor(10.seconds) { OptionDialogue::class in bot.overlays } ||
+                suspend fun talk(): Boolean = handler.interactions.interact(1, squire) { eligible(bot) } &&
+                    waitFor(5.seconds) { OptionDialogue::class in bot.overlays }
+                // A bot standing on the squire steps aside as it talks, which closes the dialogue, so it talks again.
+                if (!talk() && !talk() ||
                     !isActionSafe() || !handler.widgets.clickDialogueOption("Take me to the outpost.") ||
                     !waitFor(10.seconds) { PestControl.atOutpost(bot.position) }) return@withTimeoutOrNull true
             }

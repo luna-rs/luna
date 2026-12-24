@@ -6,6 +6,7 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.OUTING_TRIP_TIMEOUT
 import api.bot.social.BotConversations
 import api.bot.social.SocialBotScript
 import api.bot.webwalk.plan.BankAccess
@@ -172,15 +173,15 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
         } ?: false
         if (!banked) return true
         // The walk from the bank can take longer than the banking steps, so it gets its own limit.
-        return withTimeoutOrNull(900_000) {
+        return withTimeoutOrNull(OUTING_TRIP_TIMEOUT) {
             if (!handler.webWalkTo(CastleWarsGame.LOBBY, radius = 3)) return@withTimeoutOrNull true
             val portal = world.locator.findObjects(CastleWarsGame.LOBBY, 16) { it.id == 4408 }.firstOrNull()
                 ?: return@withTimeoutOrNull true
             entered = true
-            if (!handler.interactions.interact(1, portal)) return@withTimeoutOrNull true
-            delay(2.seconds)
             waitingUntil = System.currentTimeMillis() + 480_000
-            CastleWars.game.match.team(bot) == null
+            if (!support.clickObject(portal) { isActionSafe() && System.currentTimeMillis() < deadline })
+                return@withTimeoutOrNull true
+            !waitFor(5.seconds) { CastleWars.game.match.team(bot) != null }
         } ?: true
     }
 
@@ -336,7 +337,7 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
 
     private suspend fun click(obj: GameObject, option: Int = 1): Boolean {
         val interacted = withTimeoutOrNull(12_000) {
-            handler.interactions.interact(option, obj) {
+            support.clickObject(obj, option) {
                 CastleWars.game.match.isPlaying(bot) && !bot.status.isImmobilized() &&
                     isActionSafe() && System.currentTimeMillis() < deadline
             }

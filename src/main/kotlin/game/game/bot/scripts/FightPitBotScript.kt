@@ -9,6 +9,7 @@ import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.OUTING_TRIP_TIMEOUT
 import api.bot.webwalk.plan.BankAccess
 import api.predef.*
 import com.google.gson.JsonObject
@@ -41,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class FightPitBotScript(bot: Bot, private var entered: Boolean = false, private var started: Boolean = false,
                         private var leaving: Boolean = false, private var roundId: Long = -1,
-                        private var waitingUntil: Long = System.currentTimeMillis() + 300_000,
+                        private var waitingUntil: Long = System.currentTimeMillis() + 1_200_000,
                         private val deadline: Long = System.currentTimeMillis() + 1_200_000,
                         private var discipline: BotGearPurpose? = null,
                         private var previousRetaliate: Int? = null,
@@ -129,7 +130,7 @@ class FightPitBotScript(bot: Bot, private var entered: Boolean = false, private 
             discipline = BotGearPurpose.MELEE
             if (DuelBotPolicy.loadout(bot, BotGearPurpose.MELEE, true) == null) return true
         }
-        return withTimeoutOrNull(180_000) {
+        return withTimeoutOrNull(OUTING_TRIP_TIMEOUT) {
             if (eventCanStart == null) {
                 if (!prepare() || !handler.webWalkTo(FightPit.OUTSIDE, radius = 0)) return@withTimeoutOrNull true
             } else if (bot.position != FightPit.OUTSIDE) return@withTimeoutOrNull true

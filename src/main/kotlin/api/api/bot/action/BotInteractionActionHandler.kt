@@ -82,12 +82,15 @@ class BotInteractionActionHandler(private val bot: Bot, private val handler: Bot
     internal fun interactionStands(target: Entity, policy: InteractionPolicy): List<Position> {
         val anchor = target.position
         if (policy.distance == 0) return listOf(anchor)
+        // An object on a bridge or pier is stored one level above the tiles it's used from.
+        val lowered = target is GameObject && anchor.z > 0 && world.collisionManager.isLoweredOnto(target, anchor.z - 1)
+        val z = if (lowered) anchor.z - 1 else anchor.z
         val size = maxOf(1, target.sizeX(), target.sizeY())
         val reach = maxOf(1, policy.distance)
         return buildList {
             for (x in anchor.x - reach..anchor.x + size - 1 + reach)
                 for (y in anchor.y - reach..anchor.y + size - 1 + reach) {
-                    val stand = Position(x, y, anchor.z)
+                    val stand = Position(x, y, z)
                     if (world.collisionManager.reached(stand, target, policy)) add(stand)
                 }
         }

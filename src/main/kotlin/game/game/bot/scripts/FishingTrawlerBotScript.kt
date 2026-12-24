@@ -5,9 +5,11 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
+import api.bot.action.SUPPLY_TRIP_TIMEOUT
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.OUTING_TRIP_TIMEOUT
 import api.predef.*
 import api.predef.ext.*
 import com.google.gson.JsonObject
@@ -16,6 +18,7 @@ import game.content.fishingTrawler.FishingTrawler
 import game.content.fishingTrawler.FishingTrawler.catchRolls
 import game.content.fishingTrawler.FishingTrawler.unclaimedCatch
 import game.content.fishingTrawler.TrawlerCatchInterface
+import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.mob.bot.Bot
@@ -29,9 +32,12 @@ import kotlin.time.Duration.Companion.seconds
  * @author lare96
  */
 class FishingTrawlerBotScript(bot: Bot, private var boarded: Boolean = false,
-                              private val deadline: Long = System.currentTimeMillis() + 1_200_000,
+                              private val deadline: Long = System.currentTimeMillis() + 2_700_000,
                               private val eventCanStart: (() -> Boolean)? = null) : BotScript(bot) {
     companion object {
+        // The cache stores both pier objects on plane 1, though the pier is walked on plane 0.
+        private val GANGPLANK = Position(2675, 3170, 1)
+        private val REWARD_NET = Position(2666, 3167, 1)
         private var Bot.supplyRetryAt by Attr.long()
 
         private fun owned(bot: Bot, id: Int): Long = bot.inventory.computeAmountForId(id).toLong() +
@@ -90,16 +96,17 @@ class FishingTrawlerBotScript(bot: Bot, private var boarded: Boolean = false,
     constructor(bot: Bot, data: VoyageData) : this(bot, data.boarded, data.deadline)
 
     /**
-     * Obtains the missing kit through ordinary wanted-item acquisition within one shared supply deadline.
+     * Obtains the missing kit through ordinary wanted-item acquisition, allowing one supply trip for each item.
      * Partial purchases stay owned, and a failed attempt backs off before another fresh voyage is offered.
      */
     internal suspend fun prepareSupplies(): Boolean {
         if (!isActionSafe() || bot.inWilderness() || bot.fishing.level < 15 ||
             System.currentTimeMillis() >= deadline) return false
-        if (missingSupplies(bot).isEmpty()) return true
-        val budget = minOf(120_000L, deadline - System.currentTimeMillis())
+        val missing = missingSupplies(bot)
+        if (missing.isEmpty()) return true
+        val budget = minOf((SUPPLY_TRIP_TIMEOUT * missing.size).inWholeMilliseconds, deadline - System.currentTimeMillis())
         withTimeoutOrNull(budget) {
-            for ((id, amount) in missingSupplies(bot)) {
+            for ((id, amount) in missing) {
                 if (!isActionSafe() || System.currentTimeMillis() >= deadline) break
                 handler.shop.obtainWantedItem(id, amount)
             }
@@ -118,7 +125,7 @@ class FishingTrawlerBotScript(bot: Bot, private var boarded: Boolean = false,
         if (bot.inWilderness()) return true
         if (bot.catchRolls <= 0 && bot.unclaimedCatch.isEmpty() && !prepareSupplies()) return true
         // Shopping has its own budget; it must not consume the existing banking, travel and boarding allowance.
-        val boardingBudget = minOf(180_000L, deadline - System.currentTimeMillis())
+        val boardingBudget = minOf(OUTING_TRIP_TIMEOUT.inWholeMilliseconds, deadline - System.currentTimeMillis())
         if (boardingBudget <= 0L) return true
         return withTimeoutOrNull(boardingBudget) {
             if (bot.catchRolls > 0 || bot.unclaimedCatch.isNotEmpty()) {
@@ -132,10 +139,12 @@ class FishingTrawlerBotScript(bot: Bot, private var boarded: Boolean = false,
                     !waitFor(5.seconds) { bot.inventory.contains(583) }) return@withTimeoutOrNull true
             }
             if (bot.catchRolls > 0 || bot.unclaimedCatch.isNotEmpty()) return@withTimeoutOrNull false
-            val plank = world.locator.findObjects(bot.position, 20) { it.id == 2178 }.firstOrNull()
+            val plank = world.objects.findAll(GANGPLANK).filter { it.id == 2178 }.findFirst().orElse(null)
                 ?: return@withTimeoutOrNull true
             boarded = true
-            if (!handler.interactions.interact(1, plank)) return@withTimeoutOrNull true
+            // Boarding moves the bot away from the plank, so being at sea is the acknowledgement.
+            if (!handler.interactions.approach(plank) || !bot.output.sendObjectInteraction(1, plank))
+                return@withTimeoutOrNull true
             !waitFor(90.seconds) { FishingTrawler.atSea(bot.position) && !bot.isLocked }
         } ?: true
     }
@@ -166,12 +175,12 @@ class FishingTrawlerBotScript(bot: Bot, private var boarded: Boolean = false,
         }
         if (!FishingTrawler.atSea(bot.position)) {
             if (bot.catchRolls <= 0 && bot.unclaimedCatch.isEmpty()) return true
-            return withTimeoutOrNull(120_000) {
+            return withTimeoutOrNull(OUTING_TRIP_TIMEOUT) {
                 if (bot.inventory.isFull) {
                     if (!BankFetch.depositAll(bot).fetched) return@withTimeoutOrNull true
                 }
                 if (!handler.webWalkTo(FishingTrawler.DOCK, radius = 3)) return@withTimeoutOrNull true
-                val net = world.locator.findObjects(FishingTrawler.DOCK, 25) { it.id == 2166 }.firstOrNull()
+                val net = world.objects.findAll(REWARD_NET).filter { it.id == 2166 }.findFirst().orElse(null)
                     ?: return@withTimeoutOrNull true
                 if (!handler.interactions.interact(1, net)) return@withTimeoutOrNull true
                 delay(2.seconds)
