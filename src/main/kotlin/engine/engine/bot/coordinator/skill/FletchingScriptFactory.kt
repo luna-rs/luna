@@ -60,15 +60,6 @@ object FletchingScriptFactory : SkillingScriptFactory(SKILL_FLETCHING) {
     }
 
     /**
-     * Retains arrow-only selection for callers that specifically need shaft preparation or finished arrows.
-     */
-    internal fun getOwnedArrowScript(bot: Bot, level: Int): MakeArrowBotScript? {
-        val candidates = ownedArrowScripts(bot, getDuration(bot, skillId)).filter { it.requiredLevel <= level }
-        return getBestActivity(bot, level, { it.requiredLevel },
-            candidates.filter { it.hasCompleteSupplies() }.ifEmpty { candidates })
-    }
-
-    /**
      * Continues headless arrows using the ordinary level/personality choice and the caller's remaining budget.
      * Ready tip stock takes priority over recipes that require a purchase.
      */

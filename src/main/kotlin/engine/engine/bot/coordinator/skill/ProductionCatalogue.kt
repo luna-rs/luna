@@ -403,11 +403,4 @@ internal object ProductionCatalogue {
     val byOutput: Map<Int, List<Entry>> by lazy {
         entries.flatMap { entry -> entry.outputs.map { it to entry } }.groupBy({ it.first }, { it.second })
     }
-
-    /**
-     * Reverse processing links are static too; zero-XP preparation searches only consumers of its actual output.
-     */
-    val byInput: Map<Int, List<Entry>> by lazy {
-        entries.flatMap { entry -> entry.inputs.map { it to entry } }.groupBy({ it.first }, { it.second })
-    }
 }

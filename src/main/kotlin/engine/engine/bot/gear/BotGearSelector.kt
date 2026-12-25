@@ -426,11 +426,6 @@ object BotGearSelector {
     }
 
     /**
-     * Returns usable outfit upgrades and missing pieces of the bot's favourite cosmetic families.
-     */
-    fun computeWantedEquipment(bot: Bot): Set<Int> = BotEquipmentPreferences.purchaseCandidates(bot).toSet()
-
-    /**
      * Returns whether the bot can select an item for the requested equipment slot.
      *
      * An item is valid only when:
