@@ -35,6 +35,7 @@ object2(Quest.FOUNTAIN) {
     Quest.offerProp(plr, Quest.SHED_KEY, "You find a small key in the fountain's hidden compartment.",
         "There is nothing else in the fountain.")
 }
+object1(Quest.SHED_DOOR) { Quest.crossShed(plr, gameObject) }
 useItem(Quest.SHED_KEY).onObject(Quest.SHED_DOOR) { Quest.crossShed(plr, gameObject) }
 
 for (id in WitchsExperiment.ids) {

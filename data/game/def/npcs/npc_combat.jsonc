@@ -25729,7 +25729,10 @@
   {
     "id": 1926, // Bandit
     "respawn_ticks": 9,
-    "aggression": null,
+    "aggression": {
+      "policy": "CARRYING_SARADOMIN_OR_ZAMORAK",
+      "tolerance_minutes": -1
+    },
     "poisonous": false,
     "immune_poison": true,
     "hitpoints": 65,
@@ -25761,7 +25764,10 @@
   {
     "id": 1931, // Bandit
     "respawn_ticks": 9,
-    "aggression": null,
+    "aggression": {
+      "policy": "CARRYING_SARADOMIN_OR_ZAMORAK",
+      "tolerance_minutes": -1
+    },
     "poisonous": false,
     "immune_poison": true,
     "hitpoints": 50,

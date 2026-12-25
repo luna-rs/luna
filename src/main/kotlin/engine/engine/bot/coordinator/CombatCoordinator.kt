@@ -397,7 +397,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 Bone.BIG_BONES -> 5L
                 else -> 6L
             }
-            return (duration.inWholeMinutes * perMinute).coerceIn(100L, 1_000L).toInt()
+            return (duration.inWholeMinutes * perMinute).coerceIn(100L, 500L).toInt()
         }
 
         /**

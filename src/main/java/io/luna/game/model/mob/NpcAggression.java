@@ -2,9 +2,9 @@ package io.luna.game.model.mob;
 import game.content.mageArena.MageArenaCombat;
 import game.item.greegree.Greegree;
 
-import com.google.common.collect.ImmutableSet;
 import io.luna.game.model.World;
 import io.luna.game.model.Position;
+import io.luna.game.model.item.GodAlignment;
 import io.luna.game.model.mob.NpcAggressionProfile.NpcAggressionPolicy;
 import io.luna.game.model.mob.combat.CombatRestriction;
 
@@ -18,8 +18,7 @@ import java.time.Duration;
  * {@link NpcAggressionPolicy}, the player's aggression tolerance state, and a small set of contextual checks such as
  * distance, lock state, life state, and multi-combat rules.
  * <p>
- * God-affiliated aggression policies are backed by static item id sets that represent equipment which protects a
- * player from aggression by followers of a specific god.
+ * God-affiliated aggression policies read cached equipment alignments from the player's item containers.
  *
  * @author lare96
  */
@@ -41,64 +40,9 @@ public class NpcAggression {
     }
 
     /**
-     * Equipment ids considered Saradomin-aligned for aggression immunity checks.
+     * The god alignments that provoke Desert Bandit Camp bandits.
      */
-    private static final ImmutableSet<Integer> SARADOMIN_ITEMS = ImmutableSet.of(
-            1716, // Unblessed symbol
-            1718, // Holy symbol
-            2412, // Saradomin cape
-            2415, // Saradomin staff
-            2661, // Saradomin plate
-            2663, // Saradomin legs
-            2665, // Saradomin full
-            2667, // Saradomin kite
-            3479, // Saradomin skirt
-            3839, // Damaged book
-            3840, // Holy book
-            4037, // Saradomin banner
-            4041, // Hooded cloak
-            4513, // Castlewars hood
-            6762  // Saradomin mjolnir
-    );
-
-    /**
-     * Equipment ids considered Guthix-aligned for aggression immunity checks.
-     */
-    private static final ImmutableSet<Integer> GUTHIX_ITEMS = ImmutableSet.of(
-            2413, // Guthix cape
-            2416, // Guthix staff
-            2669, // Guthix platebody
-            2671, // Guthix platelegs
-            2673, // Guthix full helm
-            2675, // Guthix kiteshield
-            3480, // Guthix plateskirt
-            3843, // Damaged book
-            3844, // Book of balance
-            6760  // Guthix mjolnir
-    );
-
-    /**
-     * Equipment ids considered Zamorak-aligned for aggression immunity checks.
-     */
-    private static final ImmutableSet<Integer> ZAMORAK_ITEMS = ImmutableSet.of(
-            1033, // Zamorak robe
-            1035, // Zamorak robe
-            1722, // Unpowered symbol
-            1724, // Unholy symbol
-            2414, // Zamorak cape
-            2417, // Zamorak staff
-            2653, // Zamorak platebody
-            2655, // Zamorak platelegs
-            2657, // Zamorak full helm
-            2659, // Zamorak kiteshield
-            3478, // Zamorak plateskirt
-            3841, // Damaged book
-            3842, // Unholy book
-            4039, // Zamorak banner
-            4042, // Hooded cloak
-            4515, // Castlewars hood
-            6764  // Zamorak mjolnir
-    );
+    private static final int BANDIT_GOD_ALIGNMENTS = GodAlignment.SARADOMIN.mask() | GodAlignment.ZAMORAK.mask();
 
     /**
      * The NPC performing aggression checks.
@@ -194,6 +138,7 @@ public class NpcAggression {
      *     <li>{@link NpcAggressionPolicy#WEARING_GUTHIX}: The player must not be wearing any Guthix-protective item.</li>
      *     <li>{@link NpcAggressionPolicy#WEARING_ZAMORAK}: The player must not be wearing any Zamorak-protective item.</li>
      *     <li>{@link NpcAggressionPolicy#WEARING_SARADOMIN}: The player must not be wearing any Saradomin-protective item.</li>
+     *     <li>{@link NpcAggressionPolicy#CARRYING_SARADOMIN_OR_ZAMORAK}: The player must carry or wear equipment aligned with either god.</li>
      *     <li>All other policies default to allowing aggression.</li>
      * </ul>
      *
@@ -208,11 +153,15 @@ public class NpcAggression {
             case COMBAT_LEVEL:
                 return player.getCombatLevel() <= attacker.def().getCombatLevel() * 2;
             case WEARING_GUTHIX:
-                return !player.getEquipment().containsAnyIds(GUTHIX_ITEMS);
+                return !player.getEquipment().hasGodEquipment(GodAlignment.GUTHIX);
             case WEARING_ZAMORAK:
-                return !player.getEquipment().containsAnyIds(ZAMORAK_ITEMS);
+                return !player.getEquipment().hasGodEquipment(GodAlignment.ZAMORAK);
             case WEARING_SARADOMIN:
-                return !player.getEquipment().containsAnyIds(SARADOMIN_ITEMS);
+                return !player.getEquipment().hasGodEquipment(GodAlignment.SARADOMIN);
+            case CARRYING_SARADOMIN_OR_ZAMORAK:
+                int carriedAlignments = player.getEquipment().getGodAlignmentMask() |
+                        player.getInventory().getGodAlignmentMask();
+                return (carriedAlignments & BANDIT_GOD_ALIGNMENTS) != 0;
             default:
                 return true;
         }

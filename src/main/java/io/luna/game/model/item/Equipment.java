@@ -40,7 +40,7 @@ import java.util.function.IntUnaryOperator;
  *
  * @author lare96
  */
-public final class Equipment extends ItemContainer {
+public final class Equipment extends PlayerItemContainer {
 
     /**
      * Represents a single equipment bonus entry and its fixed index in the equipment bonus array.
