@@ -112,6 +112,8 @@ object DwarfMulticannon {
         Zone(3380, 3267, 3384, 3271) // Duel Arena
     )
 
+    internal fun inBank(pos: Position) = BANKS.any { it.contains(pos) }
+
     /**
      * The Duel Arena's fight zones, the Castle Wars game and its waiting rooms.
      */
@@ -163,7 +165,7 @@ object DwarfMulticannon {
     fun checkSetUp(pos: Position): String? {
         return when {
             DWARF_AREAS.any { it.contains(pos) } -> "The dwarves won't be happy if you set up a cannon here."
-            BANKS.any { it.contains(pos) } || MINIGAMES.any { it.contains(pos) } -> "You can't set up a cannon here."
+            inBank(pos) || MINIGAMES.any { it.contains(pos) } -> "You can't set up a cannon here."
             // An instance can be deleted with the cannon still in it, and the cannon can't be picked up after that.
             pos.x >= DynamicMapSpacePool.MIN_X || FightPit.inside(pos) -> "You can't set up a cannon here."
             FIGHT_ARENA.contains(pos) -> "It is not permitted to set up a cannon inside the Fight Arena."

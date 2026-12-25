@@ -77,7 +77,7 @@ object WaterfallQuest {
     private const val OPENED_GOLRIE_DOOR = 1 shl 19
     private const val DIAMOND = 1601
     private const val GOLD_BAR = 2357
-    private const val MITHRIL_SEEDS = 299
+    const val MITHRIL_SEEDS = 299
     private const val REWARD_XP = 13_750.0
     private val reward = listOf(Item(DIAMOND, 2), Item(GOLD_BAR, 2), Item(MITHRIL_SEEDS, 40))
     private val progress = QuestProgress(PersistentVarp.WATERFALL_QUEST, COMPLETE, 1)

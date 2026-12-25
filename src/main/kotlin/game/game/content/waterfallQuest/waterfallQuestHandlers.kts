@@ -34,6 +34,7 @@ npc1(Quest.HADLEY) {
 
 object1(Quest.BOOKCASE) { if (gameObject.position == Quest.bookcase) Quest.searchBookcase(plr) }
 item1(Quest.BOOK) { Quest.readBook(plr) }
+item1(Quest.MITHRIL_SEEDS) { MithrilSeeds.plant(plr, index) }
 object1(Quest.GOLRIE_CRATE) { if (gameObject.position == Quest.golrieCrate) Quest.searchGolrieCrate(plr) }
 object1(Quest.GOLRIE_DOOR) { Quest.crossGolrieDoor(plr, gameObject, keyed = false) }
 useItem(Quest.GOLRIE_KEY).onObject(Quest.GOLRIE_DOOR) {
