@@ -73,6 +73,18 @@ class ChunkManagerTest {
         return captor.getAllValues();
     }
 
+    private void assertChunkReplay(Player player, int newlyVisible, int updated) {
+        List<GameMessageWriter> queued = queuedMessages(player, newlyVisible + updated);
+        assertEquals(newlyVisible, queued.stream().filter(ClearChunkMessageWriter.class::isInstance).count());
+        assertEquals(updated, queued.stream().filter(GroupedEntityMessageWriter.class::isInstance).count());
+        for (int i = 0; i < queued.size(); i++) {
+            if (queued.get(i) instanceof GroupedEntityMessageWriter) {
+                assertTrue(i > 0);
+                assertInstanceOf(ClearChunkMessageWriter.class, queued.get(i - 1));
+            }
+        }
+    }
+
     @Test
     void viewableChunksCoverTheFullRadiusWhenCenteredInRegion() {
         List<ChunkRepository> chunks = manager.findViewableChunks(local(52, 52), REGION);
@@ -156,9 +168,7 @@ class ChunkManagerTest {
 
         manager.sendUpdates(player, local(16, 16), true);
 
-        List<GameMessageWriter> queued = queuedMessages(player, 2);
-        assertInstanceOf(ClearChunkMessageWriter.class, queued.get(0));
-        assertInstanceOf(GroupedEntityMessageWriter.class, queued.get(1));
+        assertChunkReplay(player, 36, 1);
     }
 
     @Test
@@ -169,9 +179,7 @@ class ChunkManagerTest {
 
         manager.sendUpdates(player, local(44, 52), false);
 
-        List<GameMessageWriter> queued = queuedMessages(player, 2);
-        assertInstanceOf(ClearChunkMessageWriter.class, queued.get(0));
-        assertInstanceOf(GroupedEntityMessageWriter.class, queued.get(1));
+        assertChunkReplay(player, 7, 1);
     }
 
     @Test
@@ -184,6 +192,6 @@ class ChunkManagerTest {
 
         manager.sendUpdates(player, center, true);
 
-        verify(player, times(4)).queue(any(GameMessageWriter.class));
+        assertChunkReplay(player, 49, 2);
     }
 }
