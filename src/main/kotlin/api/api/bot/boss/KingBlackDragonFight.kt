@@ -3,7 +3,9 @@ package api.bot.boss
 import api.bot.action.CombatLoadout
 import api.bot.bank.Supplies
 import api.bot.bank.Supply
+import api.bot.zone.SubZone
 import api.predef.*
+import game.content.dragonSlayer.DragonSlayer
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
 
@@ -19,10 +21,10 @@ import io.luna.game.model.mob.bot.Bot
 internal class KingBlackDragonFight(private val bot: Bot, private val group: Boolean) : BossFight {
 
     companion object {
-        private const val KING_BLACK_DRAGON = 50
+        const val KING_BLACK_DRAGON = 50
     }
 
-    private val shielded: Boolean get() = bot.equipment.shield?.id == BossTripSupplies.DRAGON_SHIELD
+    private val shielded: Boolean get() = bot.equipment.shield?.id == DragonSlayer.ANTI_DRAGON_SHIELD
 
     override val onlyBoss: Boolean get() = false
 
@@ -40,6 +42,11 @@ internal class KingBlackDragonFight(private val bot: Bot, private val group: Boo
 
     override fun canHelp(loadout: CombatLoadout): Boolean = shielded
 
-    override fun canAttack(npc: Npc): Boolean = npc.id == KING_BLACK_DRAGON && bot.equipment.weapon != null &&
-        BossReadiness.levelsReady(bot, BossTarget.KBD, group) && canContinue()
+    /**
+     * Only his lair has him, and anything else there or on the way is fought like at any camp.
+     */
+    override fun canAttack(npc: Npc, zone: SubZone?): Boolean? =
+        if (npc.id != KING_BLACK_DRAGON) null
+        else zone == SubZone.KBD_LAIR && bot.equipment.weapon != null &&
+            BossReadiness.levelsReady(bot, BossTarget.KBD, group) && canContinue()
 }

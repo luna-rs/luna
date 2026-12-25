@@ -4,7 +4,6 @@ import api.bot.isRealBot
 import io.luna.game.model.EntityState
 import io.luna.game.model.mob.bot.Bot
 import game.bot.scripts.NpcCombatScript
-import game.player.item.consume.food.Food
 
 /**
  * Independent encounter attendance after the travel party has dissolved. Humans never supply the bot quorum.

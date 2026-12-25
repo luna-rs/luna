@@ -24,8 +24,8 @@ internal interface BossFight {
          */
         fun of(bot: Bot, zones: Collection<SubZone>, group: Boolean): BossFight? = when {
             SubZone.KALPHITE_QUEEN in zones -> KalphiteQueenFight(bot, group)
-            SubZone.GIANT_MOLE_LAIR in zones -> GiantMoleFight(bot, group)
-            SubZone.CHAOS_ELEMENTAL_WILDERNESS in zones -> ChaosElementalFight(bot, group)
+            SubZone.GIANT_MOLE_LAIR in zones -> GiantMoleFight(bot)
+            SubZone.CHAOS_ELEMENTAL_WILDERNESS in zones -> ChaosElementalFight(bot)
             SubZone.KBD_LAIR in zones -> KingBlackDragonFight(bot, group)
             else -> null
         }
@@ -53,10 +53,10 @@ internal interface BossFight {
     val buriesBones: Boolean get() = true
 
     /**
-     * Whether the bot is up to the trip, beyond what [BossReadiness] has already checked. A resumed trip has used some
-     * of its supplies, so it needn't have a full stock.
+     * Whether the bot is up to the trip, fresh or resumed. [BossReadiness] has already checked the full stock that a
+     * fresh one needs, and a resumed trip has used some of it.
      */
-    fun canStart(loadout: CombatLoadout, purpose: BotGearPurpose, resumed: Boolean): Boolean = true
+    fun canStart(loadout: CombatLoadout, purpose: BotGearPurpose): Boolean = true
 
     /**
      * What the trip kit lists for this boss, besides the bot's gear and food. Nothing in it is also a travel tool,
@@ -74,7 +74,12 @@ internal interface BossFight {
      */
     fun canHelp(loadout: CombatLoadout): Boolean
 
-    fun canAttack(npc: Npc): Boolean
+    /**
+     * Whether the bot may attack [npc], or `null` when that's up to the rules of an ordinary camp.
+     *
+     * @param zone The camp the bot is in, or `null` while it's on its way.
+     */
+    fun canAttack(npc: Npc, zone: SubZone?): Boolean?
 
     /**
      * Whether [focus] is the boss while nobody can fight it for a moment. The bot waits and keeps it as its target.

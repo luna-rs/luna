@@ -69,11 +69,6 @@ object BossOutings {
             ?: BossReadiness.requiredCompanions(host)
 
         internal val openSlots: Int get() = (requiredCompanions + 1 - roster.size).coerceAtLeast(0)
-
-        /**
-         * The first remaining member leads after the host has already reached the boss.
-         */
-        fun leader(): Bot? = roster.firstOrNull()?.bot
     }
 
     /**

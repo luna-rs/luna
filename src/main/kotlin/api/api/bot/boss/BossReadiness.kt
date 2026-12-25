@@ -5,6 +5,7 @@ import api.bot.action.CombatLoadout
 import api.predef.*
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
+import game.content.dragonSlayer.DragonSlayer
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.mob.bot.Bot
@@ -74,7 +75,7 @@ internal object BossReadiness {
     fun loadout(bot: Bot, target: BossTarget, group: Boolean,
                 purpose: BotGearPurpose = BotGearPurpose.MELEE): CombatLoadout? {
         if (!levelsReady(bot, target, group, purpose)) return null
-        val required = if (target == BossTarget.KBD) mapOf(Equipment.SHIELD to BossTripSupplies.DRAGON_SHIELD)
+        val required = if (target == BossTarget.KBD) mapOf(Equipment.SHIELD to DragonSlayer.ANTI_DRAGON_SHIELD)
             else emptyMap()
         fun find(ammo: Int? = null) = CombatLoadout.find(bot, purpose, requiredEquipment = required,
             requiredAmmo = ammo, minimumCasts = if (purpose == BotGearPurpose.MAGIC) 100 else 1)
