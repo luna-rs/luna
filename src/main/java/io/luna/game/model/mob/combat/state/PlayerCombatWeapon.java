@@ -12,8 +12,9 @@ import io.luna.game.model.mob.combat.SpecialAttackType;
 import io.luna.game.model.mob.combat.Weapon;
 import io.luna.game.model.mob.varp.Varp;
 
-import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 
 import static java.util.Objects.requireNonNull;
 
@@ -58,7 +59,7 @@ public final class PlayerCombatWeapon {
     /**
      * Explicit choices by weapon type. An automatic fallback must not replace a player's choice.
      */
-    private final EnumMap<Weapon, CombatStyleDefinition> selectedStyles = new EnumMap<>(Weapon.class);
+    private final EnumSet<CombatStyle> selectedStyles = EnumSet.noneOf(CombatStyle.class);
 
     /**
      * The last deliberate selection, used when trying a new weapon type.
@@ -68,7 +69,7 @@ public final class PlayerCombatWeapon {
     /**
      * The resolved special attack type for the currently equipped weapon.
      * <p>
-     * This is looked up from the equipped weapon's item identifier during {@link #refreshWeapon(CombatStance)} and
+     * This is looked up from the equipped weapon's item identifier during {@link #resolveWeapon()} and
      * will be {@code null} when the player is unarmed or when the weapon has no registered special attack type.
      */
     private SpecialAttackType specialAttackType;
@@ -89,14 +90,36 @@ public final class PlayerCombatWeapon {
     }
 
     /**
-     * Restores the saved stance on login.
+     * Captures the selected styles and the active button for the equipped weapon in a detached save snapshot.
+     */
+    public Set<CombatStyle> saveStyles() {
+        EnumSet<CombatStyle> styles = selectedStyles.clone();
+        // An inferred button only needs saving if the stance alone would restore a different one.
+        if (styleDef != findStyle(styleDef.getStance(), -1)) {
+            styles.add(styleDef.getType());
+        }
+        return styles;
+    }
+
+    /**
+     * Restores valid button choices before resolving the equipped weapon on login.
+     */
+    public void restoreStyles(Set<CombatStyle> styles) {
+        selectedStyles.clear();
+        if (styles != null) {
+            selectedStyles.addAll(styles);
+        }
+    }
+
+    /**
+     * Restores the equipped style on login, using the saved stance for older saves.
      */
     public void refreshWeapon(CombatStance lastStance) {
         resolveWeapon();
         preferredStyle = findStyle(lastStance, -1);
         styleDef = preferredStyle;
         if (lastStance != null) {
-            selectedStyles.put(getType(), styleDef);
+            selectedStyles.add(styleDef.getType());
         }
     }
 
@@ -105,10 +128,7 @@ public final class PlayerCombatWeapon {
      */
     public void refreshWeapon() {
         resolveWeapon();
-        styleDef = selectedStyles.get(getType());
-        if (styleDef == null) {
-            styleDef = findStyle(preferredStyle.getStance(), preferredStyle.getConfig());
-        }
+        styleDef = findStyle(preferredStyle.getStance(), preferredStyle.getConfig());
     }
 
     /**
@@ -130,21 +150,19 @@ public final class PlayerCombatWeapon {
     }
 
     /**
-     * Prefers the same button position when several styles share a stance.
+     * Uses the saved choice first, then matches stance and button position for unfamiliar weapons.
      */
     private CombatStyleDefinition findStyle(CombatStance stance, int config) {
-        CombatStyleDefinition firstMatch = null;
+        CombatStyleDefinition match = null;
         for (CombatStyleDefinition style : typeDef.getStyles()) {
-            if (style.getStance() == stance) {
-                if (style.getConfig() == config) {
-                    return style;
-                }
-                if (firstMatch == null) {
-                    firstMatch = style;
-                }
+            if (selectedStyles.contains(style.getType())) {
+                return style;
+            }
+            if (style.getStance() == stance && (match == null || style.getConfig() == config)) {
+                match = style;
             }
         }
-        return firstMatch != null ? firstMatch : typeDef.getStyles().get(0);
+        return match != null ? match : typeDef.getStyles().get(0);
     }
 
     /**
@@ -161,7 +179,10 @@ public final class PlayerCombatWeapon {
             if (style.getButton() == buttonIdClicked) {
                 styleDef = style;
                 preferredStyle = style;
-                selectedStyles.put(getType(), style);
+                for (CombatStyleDefinition option : typeDef.getStyles()) {
+                    selectedStyles.remove(option.getType());
+                }
+                selectedStyles.add(style.getType());
                 break;
             }
         }

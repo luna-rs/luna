@@ -2,7 +2,11 @@ package io.luna.game.persistence;
 
 import api.bot.action.trading.BotTradeIntentions;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonDeserializationContext;
+import com.google.gson.JsonDeserializer;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.annotations.JsonAdapter;
 import com.google.gson.annotations.SerializedName;
 import io.luna.Luna;
 import io.luna.game.GameService;
@@ -22,12 +26,16 @@ import io.luna.game.model.mob.bot.brain.BotPersonality;
 import io.luna.game.model.mob.bot.script.BotScriptSnapshot;
 import io.luna.game.model.mob.combat.CombatSpell;
 import io.luna.game.model.mob.combat.CombatStance;
+import io.luna.game.model.mob.combat.CombatStyle;
 
+import java.lang.reflect.Type;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -37,6 +45,35 @@ import java.util.concurrent.atomic.AtomicLong;
  * @author lare96
  */
 public class PlayerData {
+
+    /**
+     * Reads compact style lists and the earlier weapon-to-style format.
+     *
+     * @author lare96
+     */
+    private static final class CombatStylesReader implements JsonDeserializer<Set<CombatStyle>> {
+        @Override
+        public Set<CombatStyle> deserialize(JsonElement json, Type type, JsonDeserializationContext context) {
+            Iterable<JsonElement> choices;
+            if (json.isJsonObject()) {
+                choices = json.getAsJsonObject().asMap().values();
+            } else if (json.isJsonArray()) {
+                choices = json.getAsJsonArray();
+            } else {
+                return null;
+            }
+            EnumSet<CombatStyle> styles = EnumSet.noneOf(CombatStyle.class);
+            for (JsonElement choice : choices) {
+                if (choice.isJsonPrimitive() && choice.getAsJsonPrimitive().isString()) {
+                    CombatStyle style = context.deserialize(choice, CombatStyle.class);
+                    if (style != null) {
+                        styles.add(style);
+                    }
+                }
+            }
+            return styles;
+        }
+    }
 
     /* This should be avoided this unless necessary and attributes used instead. But if you wish to save player data
        the 'old' way simply declare a field then add it to the 'save' and 'load' functions. */
@@ -74,6 +111,8 @@ public class PlayerData {
     public Map<String, Object> attributes;
     public JsonArray potions;
     public CombatStance lastCombatStance;
+    @JsonAdapter(CombatStylesReader.class)
+    public Set<CombatStyle> combatStyles;
     public int specialAttackEnergy;
     public int poisonSeverity;
     public int teleBlock;
@@ -147,6 +186,7 @@ public class PlayerData {
         player.setTimePlayed(timePlayed);
         player.setCreatedAt(createdAt);
         player.setPrivacyOptions(privacyOptions);
+        player.getCombat().getWeapon().restoreStyles(combatStyles);
         player.getCombat().getWeapon().refreshWeapon(lastCombatStance);
         player.getCombat().getSpecialBar().setEnergy(specialAttackEnergy);
         player.getCombat().getMagic().setAutocastSpell(autocast, false);
@@ -205,6 +245,7 @@ public class PlayerData {
         createdAt = player.getCreatedAt();
         privacyOptions = player.getPrivacyOptions();
         lastCombatStance = player.getCombat().getWeapon().getStyleDef().getStance();
+        combatStyles = player.getCombat().getWeapon().saveStyles();
         specialAttackEnergy = player.getCombat().getSpecialBar().getEnergy();
         autocast = player.getCombat().getMagic().getAutocastSpell().getSpell();
         autocasting = player.getCombat().getMagic().isAutocasting();
