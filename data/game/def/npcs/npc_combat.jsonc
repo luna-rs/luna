@@ -19868,12 +19868,17 @@
   {
     "id": 1473, // Spider
     "respawn_ticks": 9,
-    "aggression": null,
-    "poisonous": false,
+    "aggression": {
+      "policy": "ALWAYS",
+      "tolerance_minutes": 10,
+      "hunt_range": 5
+    },
+    "poisonous": true,
+    "poison_severity": 15,
     "immune_poison": false,
     "hitpoints": 2,
     "maximum_hit": 1,
-    "attack_speed": 4,
+    "attack_speed": 6,
     "attack_animation": 280,
     "defence_animation": 281,
     "death_animation": 282,

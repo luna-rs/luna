@@ -16,8 +16,9 @@ import io.luna.game.model.`object`.ObjectType
 
 /**
  * The level 142 skeletons of the Ape Atoll Dungeon. The bones they leave shake on the floor: a while after a player's
- * last kill, a skeleton climbs back out of each pile lying around that player and goes for them. With enough skeletons
- * around already, the bones catch fire instead. The bones crumble to dust when carried out of the dungeon.
+ * last kill, a skeleton climbs back out of the bones on each tile around that player and goes for them. Only one pile
+ * on a tile rises at a time, so the rest wait for the next kill. A risen skeleton that nobody kills falls apart after
+ * a while and its bones burn. The bones crumble to dust when carried out of the dungeon.
  *
  * @author TheLining
  */
@@ -34,7 +35,7 @@ object ApeAtollSkeletons {
     const val BONES = 3187
 
     /**
-     * The pile of burning bones that a pile of bones turns into when it can't rise.
+     * The pile of burning bones that a risen skeleton falls into when its time is up.
      */
     private const val BURNING_BONES = 3862
 
@@ -59,19 +60,9 @@ object ApeAtollSkeletons {
     private const val RISEN_TICKS = 195
 
     /**
-     * How far around the player skeletons are counted as a crowd.
+     * How long a skeleton's bones burn.
      */
-    private const val CROWD_RADIUS = 4
-
-    /**
-     * How many skeletons around the player stop more from rising.
-     */
-    private const val CROWD_SIZE = 9
-
-    /**
-     * How long a pile of bones burns.
-     */
-    private const val BURN_TICKS = 16
+    private const val BURN_TICKS = 50
 
     /**
      * The Ape Atoll Dungeon.
@@ -82,6 +73,12 @@ object ApeAtollSkeletons {
      * The tick of the player's last skeleton kill.
      */
     private var Player.lastSkeletonKill by Attr.long { -1L }
+
+    /**
+     * Whether a risen skeleton is dying because its time is up, and not because it was killed.
+     */
+    var Npc.isSpent by Attr.boolean()
+        private set
 
     /**
      * Notes that [plr] killed a skeleton. Each kill puts back the moment the bones around them rise.
@@ -105,26 +102,18 @@ object ApeAtollSkeletons {
     }
 
     /**
-     * Raises a skeleton from each pile of bones [plr] can see on their tile and the tiles around it.
+     * Raises a skeleton from the bones on each tile around [plr], one pile per tile.
      */
     private fun raise(plr: Player) {
         if (plr.state != EntityState.ACTIVE || !plr.isAlive || !DUNGEON.contains(plr.position)) {
             return
         }
         val piles = world.locator.findItems(plr, 1) { it.id == BONES && it.isVisibleTo(plr) }
-        for (pile in piles) {
-            if (crowded(plr)) burn(pile) else rise(pile, plr)
-        }
+        piles.distinctBy { it.position }.forEach { rise(it, plr) }
     }
 
     /**
-     * Whether enough skeletons stand around [plr] already.
-     */
-    private fun crowded(plr: Player): Boolean =
-        world.locator.findNpcs(plr, CROWD_RADIUS) { it.id == SKELETON && it.isAlive }.size >= CROWD_SIZE
-
-    /**
-     * Puts a skeleton where [pile] lies. It attacks [plr], and falls apart for good when its time is up.
+     * Puts a skeleton where [pile] lies. It attacks [plr], and falls apart when its time is up.
      */
     private fun rise(pile: GroundItem, plr: Player) {
         val skeleton = Npc(plr.context, SKELETON, pile.position)
@@ -142,17 +131,16 @@ object ApeAtollSkeletons {
         }
         world.scheduleOnce(RISEN_TICKS) {
             if (skeleton.state == EntityState.ACTIVE && skeleton.isAlive) {
-                world.npcs.remove(skeleton)
+                skeleton.isSpent = true
+                skeleton.health = 0
             }
         }
     }
 
     /**
-     * Sets [pile] alight. Nothing is left of it.
+     * Leaves burning bones where a spent skeleton fell, unless something is on the tile already.
      */
-    private fun burn(pile: GroundItem) {
-        val position = pile.position
-        world.removeItem(pile)
+    fun burn(position: Position) {
         if (blocked(position)) {
             return
         }

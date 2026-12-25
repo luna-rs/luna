@@ -95,13 +95,19 @@ object ApeAtollCaves {
             player.queue(ResetCameraMessageWriter())
             val under = player.position
             // A ledge overhead takes the fall instead.
-            if (!player.isAlive || !inTunnels(under) || LadderDestination.canLand(under.translate(0, 0, 1))) {
+            if (!player.isAlive || !inTunnels(under) || underLedge(under)) {
                 return@scheduleOnce
             }
             LocalGraphic(player.context, ROOF_COLLAPSE, 0, 0, under, ChunkUpdatableView.localView(player)).display()
             player.damage(player.health * 3 / 100 + 1)
         }
     }
+
+    /**
+     * Whether [position] is under one of the rock ledges: the tile above it is part of the rock.
+     */
+    private fun underLedge(position: Position) =
+        ctx.cache.mapIndexTable.getTile(position.translate(0, 0, 1)).isBlocked
 
     fun inspectSpringRock(player: Player) = player.talk {
         text("The rock appears to move slightly as you touch it... It's a trap! You don't see any way to disarm " +
