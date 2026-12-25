@@ -692,9 +692,16 @@ public final class WalkingQueue {
     }
 
     /**
+     * Returns the queued endpoint by identity so an interaction can release its own route on cancellation.
+     */
+    public Position getLastStep() {
+        return current.peekLast();
+    }
+
+    /**
      * Cancels only the route whose last step is still the one owned by the finishing action.
      */
-    void cancelPathEndingAt(Position step) {
+    public void cancelPathEndingAt(Position step) {
         if (step != null && current.peekLast() == step) {
             clear();
         }

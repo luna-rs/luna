@@ -7,7 +7,6 @@ import io.luna.game.model.Locatable;
 import io.luna.game.model.Position;
 import io.luna.game.model.collision.CollisionManager;
 import io.luna.game.model.mob.Mob;
-import io.luna.game.model.mob.Npc;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.interact.InteractionPolicy;
 import io.luna.game.model.mob.interact.InteractionType;
@@ -540,16 +539,23 @@ public class WalkingNavigator {
     }
 
     /**
-     * Queues an asynchronous local path to a moved NPC. The owning interaction still checks its live reach policy.
+     * Routes a click to the current footprint of a player or NPC. The interaction verifies live reach on arrival.
      */
-    public CompletableFuture<Void> walkToNpcInteraction(Npc target, InteractionPolicy policy) {
+    public CompletableFuture<Void> walkToMobInteraction(Mob target, InteractionPolicy policy) {
+        return walkToMobInteraction(target, policy, Pathfinders.localForPlayer(mob), true);
+    }
+
+    /**
+     * Shares approach rules with navigation requests that supply their own walking strategy.
+     */
+    CompletableFuture<Void> walkToMobInteraction(Mob target, InteractionPolicy policy,
+                                                  GamePathfinder<Position> pathfinder, boolean async) {
         if (policy.getType() == InteractionType.LINE_OF_SIGHT) {
-            return walkIntoLineOfSight(target, policy.getDistance(), true);
+            return walkIntoLineOfSight(target, policy.getDistance(), async);
         }
-        var pathfinder = Pathfinders.localForPlayer(mob);
         return policy.getDistance() == 0
-                ? walk(target.getPosition(), pathfinder, true)
-                : walkToInteraction(target, Optional.empty(), pathfinder, true);
+                ? walk(target.getPosition(), pathfinder, async)
+                : walkToInteraction(target, Optional.empty(), pathfinder, async);
     }
 
     /**

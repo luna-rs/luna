@@ -7,7 +7,6 @@ import io.luna.game.action.ActionType;
 import io.luna.game.event.impl.GroundItemClickEvent.PickupItemEvent;
 import io.luna.game.event.impl.InteractableEvent;
 import io.luna.net.client.ClientPacketValidator;
-import io.luna.game.event.impl.NpcClickEvent;
 import io.luna.game.event.impl.NpcClickEvent.AttackNpcEvent;
 import io.luna.game.event.impl.PlayerClickEvent.PlayerFirstClickEvent;
 import io.luna.game.event.impl.UseSpellEvent.MagicOnNpcEvent;
@@ -55,9 +54,9 @@ import java.util.concurrent.CompletableFuture;
 public final class InteractionAction extends Action<Player> {
 
     /**
-     * Bounds server path searches while an NPC continues to wander during one click.
+     * Allow detours and brief changes in direction, but stop chasing a target that keeps its lead.
      */
-    private static final int MAX_NPC_REROUTES = 3;
+    private static final int MAX_STALLED_APPROACHES = 8;
 
     /**
      * A one-tick action that executes deferred interaction listeners after the parent interaction has been prepared.
@@ -103,15 +102,31 @@ public final class InteractionAction extends Action<Player> {
                     !sameNpcTarget() || !ClientPacketValidator.allowsInteraction(mob, expectedEvent))) {
                 return true;
             }
+            if (!validateClientInput && expectedTarget instanceof Mob other &&
+                    (!sameNpcTarget() || !isLocalTarget(other))) {
+                return true;
+            }
+            List<InteractionActionListener> ready = pending;
+            if (validateClientInput || expectedTarget instanceof Mob) {
+                ready = pending.stream().filter(listener -> stillReached(listener.getPolicy(), expectedTarget)).toList();
+            }
+            if (ready.isEmpty() && expectedTarget instanceof Mob other) {
+                // The target stepped away during the corrective step. Keep only the unexecuted callbacks.
+                if (++missedHandoffs >= MAX_STALLED_APPROACHES) return onStanding();
+                var next = new InteractionAction(mob, pending, other, expectedEvent);
+                next.setClientInput(validateClientInput);
+                next.missedHandoffs = missedHandoffs;
+                next.retry = true;
+                mob.getCombat().transferFirstAttack(this, next);
+                complete();
+                next.submit();
+                return true;
+            }
             if (!moved) {
                 mob.getWalking().clear();
             }
             mob.interact(expectedTarget);
-            for (InteractionActionListener listener : pending) {
-                if (!validateClientInput || stillReached(listener.getPolicy(), expectedTarget)) {
-                    executeListener(listener, this);
-                }
-            }
+            ready.forEach(listener -> executeListener(listener, this));
             return true;
         }
 
@@ -158,17 +173,26 @@ public final class InteractionAction extends Action<Player> {
     private Position lastAttemptPosition;
 
     /**
-     * The last NPC tile used for the client route or for a server reroute.
+     * The click's original target tile and, after a server search, the tile that search used.
+     * The route start stays unset until the first server search.
      */
-    private Position routedNpcPosition;
+    private Position routedTarget;
+    private Position routeStart;
 
     /**
-     * Whether this NPC attack was pending while the player still had walking steps.
+     * Identity of the last queued step. A new click can replace the walk before cancelling this action.
      */
-    private boolean followedNpcAttackRoute;
+    private Position queuedEndpoint;
+    private CompletableFuture<Void> route;
 
-    private int npcReroutes;
-    private CompletableFuture<Void> npcRoute;
+    /**
+     * Count searches that fail to close the gap separately from ticks blocked on one path.
+     */
+    private int bestDistance = Integer.MAX_VALUE;
+    private int stalledApproaches;
+    private int stationaryChecks;
+    private int missedHandoffs;
+    private boolean followedWalk;
 
     /**
      * @return {@link ActionPhase#INTERACTION}, before listeners can establish outgoing combat.
@@ -187,6 +211,7 @@ public final class InteractionAction extends Action<Player> {
     public boolean runAfterMovement() {
         return !mob.getPosition().equals(lastAttemptPosition) && run();
     }
+
     /**
      * Creates a new {@link InteractionAction}.
      *
@@ -201,14 +226,19 @@ public final class InteractionAction extends Action<Player> {
         this.target = target;
         captureNpcTarget();
         this.event = event;
-        routedNpcPosition = target instanceof Npc ? target.getPosition() : null;
+        routedTarget = target instanceof Mob ? target.getPosition() : null;
         claimFirstAttack(this);
-    } // todo navigation action can handle most of this?
+    }
 
     @Override
     public void onSubmit() {
         try {
-            // Interrupt any other weak actions so this interaction takes precedence.
+            // Supersede a mob click even during the one-tick gap before its listeners run.
+            mob.getActions().getAll(DelayedInteractionAction.class).stream()
+                    .filter(action -> action.expectedTarget instanceof Mob)
+                    .forEach(Action::interrupt);
+
+            // Release competing weak actions before taking over movement.
             mob.getActions().getAll(ActionType.WEAK).forEach(action -> {
                 if (!(action instanceof InteractionAction)) {
                     action.interrupt();
@@ -255,6 +285,7 @@ public final class InteractionAction extends Action<Player> {
     @Override
     public boolean run() {
         if (clientInput && (!sameNpcTarget() || !ClientPacketValidator.allowsInteraction(mob, event))) return true;
+        Position previousAttempt = lastAttemptPosition;
         lastAttemptPosition = mob.getPosition();
         if (listeners.isEmpty()) {
             mob.sendMessage("Nothing interesting happens.");
@@ -271,9 +302,7 @@ public final class InteractionAction extends Action<Player> {
             return true;
         }
 
-        boolean npcAttack = event instanceof AttackNpcEvent;
-        boolean normalNpcClick = target instanceof Npc && event instanceof NpcClickEvent && !npcAttack;
-        if (normalNpcClick && !isLocalNpc((Npc) target)) {
+        if (!clientInput && target instanceof Npc npc && !(event instanceof AttackNpcEvent) && !isLocalTarget(npc)) {
             return true;
         }
 
@@ -302,7 +331,7 @@ public final class InteractionAction extends Action<Player> {
         }
 
         if (!pending.isEmpty()) {
-            cancelNpcRoute();
+            cancelRoute();
             boolean instantEvent = event instanceof AttackNpcEvent || event instanceof PlayerFirstClickEvent ||
                     event instanceof MagicOnNpcEvent || event instanceof MagicOnPlayerEvent || event instanceof PickupItemEvent;
             onReached(target instanceof Mob, instantEvent, trigger, pending);
@@ -311,25 +340,16 @@ public final class InteractionAction extends Action<Player> {
         if (listeners.isEmpty()) {
             return true;
         }
-        if (!mob.getWalking().isEmpty()) {
-            if (npcAttack) {
-                followedNpcAttackRoute = true;
-            }
-            return false;
-        }
-        if (npcRoute != null && !npcRoute.isDone()) {
-            return false;
-        }
-        if (!retry) {
+        if (mob.getWalking().isEmpty() && !retry) {
             retry = true;
             return false;
         }
-        if (target instanceof Npc npc && (normalNpcClick || followedNpcAttackRoute && isLocalNpc(npc)) &&
-                rerouteNpc(npc, listeners.getFirst().getPolicy())) {
-            return false;
+        if (target instanceof Mob other) {
+            if (!clientInput && !isLocalTarget(other)) return onStanding();
+            return approach(other, listeners.getFirst().getPolicy(), lastAttemptPosition.equals(previousAttempt));
         }
-        onStanding();
-        return true;
+        if (!mob.getWalking().isEmpty()) return false;
+        return onStanding();
     }
 
     private void captureNpcTarget() {
@@ -350,31 +370,69 @@ public final class InteractionAction extends Action<Player> {
         return collision.reached(mob, target, policy);
     }
 
-    private boolean isLocalNpc(Npc npc) {
-        return npc.getState() == EntityState.ACTIVE && npc.isAlive() && mob.getPosition().isViewable(npc.getPosition());
+    private boolean isLocalTarget(Mob other) {
+        return other.getState() == EntityState.ACTIVE && other.isAlive() &&
+                mob.getPosition().isViewable(other.getPosition());
     }
 
     /**
-     * Replaces an exhausted route when the NPC has moved. The first attack route can already be stale
-     * at packet dispatch, before the server records the NPC tile.
+     * Keep the client walk while it is useful. Its destination may already have been stale when the click
+     * arrived, so always allow a first local search, even with no recorded movement from either mob.
+     *
+     * @return Whether the click has finished. Queued movement and pending searches keep it alive.
      */
-    private boolean rerouteNpc(Npc npc, InteractionPolicy policy) {
-        Position position = npc.getPosition();
-        boolean firstAttackReroute = followedNpcAttackRoute && npcReroutes == 0;
-        if ((!firstAttackReroute && position.equals(routedNpcPosition)) || npcReroutes >= MAX_NPC_REROUTES ||
-                mob.getWalking().isLocked() || mob.getStatus().isImmobilized() || mob.getNavigator().isActive()) {
-            return false;
+    private boolean approach(Mob other, InteractionPolicy policy, boolean stationary) {
+        Position here = mob.getPosition();
+        Position destination = other.getPosition();
+        var walking = mob.getWalking();
+        // Scripted attack attempts without a click or walk leave pursuit to their caller.
+        if (!clientInput && event instanceof AttackNpcEvent && walking.isEmpty() && !mob.isBot() && !followedWalk) {
+            return onStanding();
         }
-        routedNpcPosition = position;
-        npcReroutes++;
-        npcRoute = mob.getNavigator().walkToNpcInteraction(npc, policy);
-        return true;
+        followedWalk |= !walking.isEmpty();
+        boolean waiting = route != null && !route.isDone();
+        if (stationary && (waiting || walking.size() > 0)) {
+            if (++stationaryChecks >= MAX_STALLED_APPROACHES) {
+                return onStanding();
+            }
+        } else {
+            stationaryChecks = 0;
+        }
+        if (waiting) return false;
+        if (!walking.isEmpty()) {
+            if (routeStart == null) queuedEndpoint = walking.getLastStep();
+            if (walking.size() != 1 || destination.equals(routedTarget)) return false;
+        }
+        if (walking.isLocked() || mob.getStatus().isImmobilized() || mob.getNavigator().isActive()) {
+            return onStanding();
+        }
+        if (here.equals(routeStart) && destination.equals(routedTarget)) {
+            // The last search supplied no usable steps for this exact pair of tiles.
+            return onStanding();
+        }
+        int distance = here.computeFootprintDistance(destination, mob.size(), other.size());
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            stalledApproaches = 0;
+        } else if (++stalledApproaches >= MAX_STALLED_APPROACHES) {
+            return onStanding();
+        }
+        routeStart = here;
+        routedTarget = destination;
+        route = mob.getNavigator().walkToMobInteraction(other, policy);
+        // The navigator delivers the path on the game thread. The queue may already hold a new click at cleanup.
+        route.thenRun(() -> queuedEndpoint = walking.getLastStep());
+        return false;
     }
 
-    private void cancelNpcRoute() {
-        if (npcRoute != null) {
-            npcRoute.cancel(false);
-            npcRoute = null;
+    private void cancelRoute() {
+        if (route != null) {
+            route.cancel(false);
+            route = null;
+        }
+        if (queuedEndpoint != null) {
+            mob.getWalking().cancelPathEndingAt(queuedEndpoint);
+            queuedEndpoint = null;
         }
     }
 
@@ -414,7 +472,7 @@ public final class InteractionAction extends Action<Player> {
 
     @Override
     public void onFinished() {
-        cancelNpcRoute();
+        cancelRoute();
         mob.getCombat().finishFirstAttack(this);
     }
 
@@ -502,9 +560,12 @@ public final class InteractionAction extends Action<Player> {
      * Handles the case where the player has stopped walking without reaching the target.
      * <p>
      * This usually indicates that no valid route exists to satisfy any remaining interaction listeners.
+     *
+     * @return Always true to finish the failed click.
      */
-    private void onStanding() {
+    private boolean onStanding() {
         mob.sendMessage("I can't reach that!");
+        return true;
     }
 
     /**
@@ -589,13 +650,18 @@ public final class InteractionAction extends Action<Player> {
      * @param target The new interaction target.
      */
     public void setTarget(Entity target) {
-        cancelNpcRoute();
+        cancelRoute();
         mob.getCombat().finishFirstAttack(this);
         this.target = target;
         captureNpcTarget();
-        routedNpcPosition = target instanceof Npc ? target.getPosition() : null;
-        followedNpcAttackRoute = false;
-        npcReroutes = 0;
+        routedTarget = target instanceof Mob ? target.getPosition() : null;
+        routeStart = null;
+        bestDistance = Integer.MAX_VALUE;
+        stalledApproaches = 0;
+        stationaryChecks = 0;
+        missedHandoffs = 0;
+        followedWalk = false;
+        lastAttemptPosition = null;
         claimFirstAttack(this);
         retry = false;
     }

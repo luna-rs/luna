@@ -227,9 +227,8 @@ final class NavigationAction extends Action<Mob> {
                 List<Position> destinations = objectApproach ?
                         navigator.interactionApproachPositions((Entity) target, request.getOffsetDir()) : List.of(targetPos);
                 journey = new BoundedJourney(mob, route, destinations);
-            } else if (mob instanceof Player && target instanceof Mob targetMob && request.getOffsetDir().isEmpty() &&
-                    request.getPolicy().getType() == InteractionType.LINE_OF_SIGHT) {
-                current = navigator.walkIntoLineOfSight(targetMob, request.getPolicy().getDistance(), request.isAsync());
+            } else if (mobApproach && mob instanceof Player && target instanceof Mob targetMob) {
+                current = navigator.walkToMobInteraction(targetMob, request.getPolicy(), request.getPathfinder(), request.isAsync());
             } else if (objectApproach || mobApproach) {
                 current = navigator.walkToInteraction((Entity) target, request.getOffsetDir(), request.getPathfinder(), request.isAsync());
             } else {
