@@ -166,7 +166,18 @@ public final class PlayerCombatWeapon {
      * @return The attack speed in ticks for the active style.
      */
     public int getSpeed() {
-        return styleDef.getSpeed();
+        return getSpeed(styleDef);
+    }
+
+    /**
+     * @return The attack interval in ticks for the supplied style with this weapon equipped.
+     */
+    public int getSpeed(CombatStyleDefinition style) {
+        // Karil's crossbow uses the regular crossbow interface and range at every usable charge level.
+        return switch (getId()) {
+            case 4734, 4934, 4935, 4936, 4937 -> style.getType() == CombatStyle.CROSSBOW_RAPID ? 3 : 4;
+            default -> style.getSpeed();
+        };
     }
 
     /**

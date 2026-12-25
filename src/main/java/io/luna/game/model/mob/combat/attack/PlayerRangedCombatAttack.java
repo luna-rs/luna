@@ -121,7 +121,7 @@ public class PlayerRangedCombatAttack extends RangedCombatAttack<Player> {
     public PlayerRangedCombatAttack(Player attacker, Mob victim, CombatStyleDefinition style, AmmoDefinition ammo) {
         super(attacker, victim, attacker.getCombat().getAttackAnimation(CombatDamageType.RANGED),
                 ammo.getStartGraphic(), ammo.getProjectile(), ammo.getEndGraphic(),
-                style.getSpeed(), style.getRange());
+                attacker.getCombat().getWeapon().getSpeed(style), style.getRange());
         this.style = style;
         this.ammo = ammo;
     }
