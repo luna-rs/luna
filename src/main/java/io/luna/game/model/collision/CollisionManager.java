@@ -24,6 +24,7 @@ import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.interact.InteractionPolicy;
 import io.luna.game.model.mob.interact.InteractionType;
 import io.luna.game.model.object.GameObject;
+import io.luna.game.model.object.ObjectDirection;
 import io.luna.game.model.object.ObjectType;
 import io.luna.game.model.path.route.LineOfSight;
 import io.luna.game.model.path.route.RouteStrategy;
@@ -648,6 +649,13 @@ public final class CollisionManager {
             return start.equals(end);
         } else if (policy.getType() == InteractionType.DISTANCE) {
             return start.isWithinDistance(end, distance);
+        } else if (policy.getType() == InteractionType.OBJECT_FOOTPRINT) {
+            if (!(target instanceof GameObject object)) return false;
+            boolean rotated = object.getDirection() == ObjectDirection.NORTH || object.getDirection() == ObjectDirection.SOUTH;
+            int width = rotated ? object.sizeY() : object.sizeX();
+            int length = rotated ? object.sizeX() : object.sizeY();
+            return start.getX() >= end.getX() - distance && start.getX() < end.getX() + width + distance &&
+                    start.getY() >= end.getY() - distance && start.getY() < end.getY() + length + distance;
         }
 
         // The reach checks read the flags of the start tile, so they need the matrix of the chunk the start is in.

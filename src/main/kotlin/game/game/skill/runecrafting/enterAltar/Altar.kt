@@ -139,7 +139,15 @@ enum class Altar(
     val portalPolicy: InteractionPolicy
         get() = if (this == WATER) WATER_PORTAL_POLICY else InteractionPolicy.STANDARD_SIZE
 
+    /**
+     * Trees beside the swamp ruins can leave players diagonally adjacent to a corner of the ruins.
+     */
+    val entrancePolicy: InteractionPolicy
+        get() = if (this == WATER) WATER_ENTRANCE_POLICY else InteractionPolicy.STANDARD_SIZE
+
     companion object {
+
+        private val WATER_ENTRANCE_POLICY = InteractionPolicy(InteractionType.OBJECT_FOOTPRINT, 1)
 
         /**
          * Keeps the Water portal usable while its surrounding water tiles remain blocked for walking.
