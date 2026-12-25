@@ -46,7 +46,6 @@ import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.combat.CombatSpell
 import io.luna.game.model.mob.combat.attack.CombatAttack
 import io.luna.game.model.mob.combat.attack.PlayerMagicCombatAttack
-import io.luna.game.model.mob.combat.CombatStance
 import io.luna.game.model.mob.combat.state.CombatContext.COMBAT_TIMER_TICKS
 import io.luna.game.model.mob.combat.Weapon
 import kotlin.time.Duration.Companion.seconds
@@ -109,7 +108,6 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
         /**
          * Rechecks native spell identity, casting state and real costs without consuming supplies.
          * Manual casts can be unarmed; autocasting still requires its compatible staff.
-         * Magic training uses an offensive stance so a saved defensive staff style cannot train Defence.
          */
         internal fun isNativeMagicAttack(bot: Bot, attack: CombatAttack<*>): Boolean {
             val definition = (attack as? PlayerMagicCombatAttack)?.spellEffect ?: return false
@@ -117,7 +115,6 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
             return !bot.preferences.isSkiller && mayGainExperience(bot, SKILL_MAGIC) &&
                 definition != CombatSpellDefinition.NONE && definition.spellbook == bot.spellbook &&
                 canUseSpellbook(bot, definition.spellbook) && bot.magic.level >= definition.level &&
-                bot.combat.stance != CombatStance.DEFENSIVE &&
                 (magic.selectedSpell == definition || bot.combat.weapon.type == Weapon.STAFF &&
                     magic.isAutocasting && magic.autocastSpell == definition &&
                     magic.canAutocast(definition)) && Magic.checkRequirements(bot, definition, true) != null

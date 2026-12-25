@@ -2140,11 +2140,6 @@ open class NpcCombatScript(bot: Bot,
                 return false
             }
             val definition = selected.spell ?: return false
-            if (magicOnly && bot.combat.stance == CombatStance.DEFENSIVE) {
-                val style = bot.combat.weapon.typeDef.styles.firstOrNull { it.stance != CombatStance.DEFENSIVE }
-                    ?: return false
-                bot.combat.weapon.changeStyle(style.button)
-            }
             if (bot.spellbook != definition.spellbook || bot.magic.level < definition.level ||
                 !BotCombatActionHandler.canUseSpellbook(bot, definition.spellbook)) {
                 clearMagic()
