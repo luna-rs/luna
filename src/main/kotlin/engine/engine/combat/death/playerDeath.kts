@@ -22,7 +22,6 @@ import game.skill.runecrafting.essencePouch.EssencePouch
 import io.luna.Luna
 import io.luna.game.model.chunk.ChunkUpdatableView
 import io.luna.game.model.item.DeathGroundItem
-import io.luna.game.model.item.GroundItem
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation.AnimationPriority
 import io.luna.game.model.mob.bot.Bot

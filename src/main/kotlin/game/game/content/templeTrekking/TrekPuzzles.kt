@@ -39,7 +39,6 @@ object TrekPuzzles {
     const val BROKEN_BRIDGE = 13834
     const val FIXED_BRIDGE = 13837
     const val ZOMBIE = 3622
-    const val BRONZE_AXE = 1351
 
     /**
      * The small swamp tree as its vines are cut, from three vines to none.

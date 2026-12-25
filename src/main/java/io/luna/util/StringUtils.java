@@ -1,6 +1,5 @@
 package io.luna.util;
 
-import com.google.common.base.Joiner;
 import io.luna.net.codec.ByteMessage;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -16,12 +15,6 @@ import static com.google.common.base.Preconditions.checkArgument;
  * @author lare96
  */
 public final class StringUtils {
-
-    /**
-     * A {@link Joiner} that concatenates elements using a comma and space ({@code ", "}). Null elements are
-     * skipped automatically.
-     */
-    public static final Joiner COMMA_JOINER = Joiner.on(", ").skipNulls();
 
     /**
      * An immutable empty {@code String[]} used as a constant.
@@ -261,41 +254,6 @@ public final class StringUtils {
         StringBuilder builder = new StringBuilder(s);
         builder.setCharAt(0, Character.toUpperCase(s.charAt(0)));
         return builder.toString();
-    }
-
-    /**
-     * Converts a dotted-decimal IP address (e.g., {@code "127.0.0.1"}) into a single packed integer.
-     * <p>
-     * Each section must be between 0 and 255, and the input must contain exactly four segments separated by dots.
-     * </p>
-     *
-     * @param address The IP address to pack.
-     * @return The packed 32-bit integer representation.
-     * @throws IllegalStateException If the input is malformed or contains out-of-range values.
-     */
-    public static int packIpAddress(String address) {
-        int start = 24;
-        int minus = 8;
-        int last = 0;
-        String[] splitAddress = address.split("\\.");
-        if (splitAddress.length != 4) {
-            throw new IllegalStateException("Invalid IP address (does not contain 4 integers separated by '.')");
-        }
-        int[] splitIntAddress = new int[splitAddress.length];
-        for (int index = 0; index < splitIntAddress.length; index++) {
-            String section = splitAddress[index];
-            int sectionInt = Integer.parseInt(section);
-            if (sectionInt < 0 || sectionInt > 255) {
-                throw new IllegalStateException("Invalid section! Integers within IP addresses must be between 0-255");
-            }
-            int total = sectionInt << start;
-            start -= minus;
-            splitIntAddress[index] = total;
-        }
-        for (int section : splitIntAddress) {
-            last = last == 0 ? section : last | section;
-        }
-        return last;
     }
 
     /**

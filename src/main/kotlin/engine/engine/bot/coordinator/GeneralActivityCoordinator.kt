@@ -30,7 +30,6 @@ import game.bot.scripts.TradeMolePartsBotScript
 import game.bot.scripts.skills.DecantPotionBotScript
 import game.bot.scripts.skills.ShearSheepBotScript
 import game.skill.woodcutting.searchNest.Nest
-import io.luna.game.model.Position
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotActivity
 import io.luna.game.model.mob.bot.brain.BotBrain.BotCoordinator

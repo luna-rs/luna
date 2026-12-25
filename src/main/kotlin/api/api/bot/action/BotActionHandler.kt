@@ -1,6 +1,5 @@
 package api.bot.action
 
-import api.bot.Suspendable.waitFor
 import api.bot.SuspendableFuture
 import api.bot.action.prayer.BotPrayerRestoration
 import io.luna.game.model.mob.bot.Bot
@@ -12,13 +11,10 @@ import api.bot.zone.SubZone
 import api.bot.zone.Zone
 import api.predef.*
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
-import engine.controllers.WildernessLocatableController.wildernessLevel
 import game.skill.magic.Magic.teleport
-import io.luna.Luna
 import io.luna.game.model.Entity
 import io.luna.game.model.Position
 import io.luna.game.model.item.Item
-import io.luna.game.model.`object`.GameObject
 
 /**
  * Provides high-level action helpers for a server-controlled [Bot].
@@ -112,24 +108,6 @@ class BotActionHandler(val bot: Bot) {
     }
 
     /**
-     * Determines whether the bot owns the requested quantity of at least one supplied item.
-     *
-     * Each candidate uses the combined tracked quantity through [has]. The method returns as soon as one candidate's
-     * requested amount is met.
-     *
-     * @param items The candidate items to search for.
-     * @return `true` if the tracked total meets any candidate's requested amount.
-     */
-    fun hasAny(items: Iterable<Item>): Boolean {
-        for (it in items) {
-            if (has(it)) {
-                return true
-            }
-        }
-        return false
-    }
-
-    /**
      * Determines whether the bot owns the requested quantity of every supplied item.
      *
      * Each entry independently checks the combined tracked quantity through [has]. Repeated item ids are checked
@@ -158,39 +136,6 @@ class BotActionHandler(val bot: Bot) {
      */
     fun has(id: Int): Boolean {
         return bot.itemTracker.contains(id)
-    }
-
-    /**
-     * Determines whether the bot owns at least one item with one of the supplied ids.
-     *
-     * @param ids The candidate item ids to search for.
-     * @return `true` if any supplied id exists in equipment, inventory, or bank storage.
-     */
-    fun hasAnyIds(ids: Iterable<Int>): Boolean {
-        for (id in ids) {
-            if (has(id)) {
-                return true
-            }
-        }
-        return false
-    }
-
-    /**
-     * Determines whether the bot owns every supplied item id.
-     *
-     * This method checks whether each id can be found somewhere across equipment, inventory, or bank storage. It does not
-     * currently reserve or count duplicate id requirements atomically.
-     *
-     * @param ids The required item ids to search for.
-     * @return `true` if every supplied id exists in equipment, inventory, or bank storage.
-     */
-    fun hasAllIds(ids: Iterable<Int>): Boolean {
-        for (id in ids) {
-            if (!has(id)) {
-                return false
-            }
-        }
-        return true
     }
 
     /**

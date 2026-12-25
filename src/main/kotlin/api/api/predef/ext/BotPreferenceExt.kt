@@ -1,6 +1,5 @@
 package api.predef.ext
 
-import api.bot.action.trading.BotTradeIntentions
 import api.predef.*
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import game.player.item.consume.food.Food
@@ -15,7 +14,6 @@ import io.luna.game.model.def.WantedItemDefinition.WantedItemTag
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotActivity
 import io.luna.game.model.mob.bot.brain.BotPreference
-import io.luna.game.model.item.Item
 
 /**
  * Returns the bot's total ownership of an item across all tracked containers.
@@ -203,35 +201,6 @@ fun BotPreference.wantedItemsToTrim(): List<Pair<WantedItemDefinition, Int>> {
         }
     }
     return candidates.sortedByDescending { (item, surplus) -> world.economy.getRealPrice(item.id) * surplus.toDouble() }
-}
-
-/**
- * Ensures the bot has a wanted-item target for a required quantity.
- *
- * If the bot already owns the requested amount, no changes are made. Otherwise, a temporary
- * wanted item is created when no definition exists, or an existing target is raised without
- * replacing its other metadata.
- *
- * @param id The required item id.
- * @param amount The required total ownership quantity.
- * @return `true` if the bot already owns the required amount, otherwise `false`.
- */
-fun BotPreference.requireItem(id: Int, amount: Int): Boolean {
-    BotTradeIntentions.recordSupplies(bot, listOf(Item(id, amount)), stockTarget = amount)
-    if (bot.totalItemAmount(id) >= amount) {
-        return true
-    }
-
-    val existing = getWantedItem(id)
-    if (existing == null) {
-        // No long-term definition exists, so create a temporary requirement.
-        addWantedItem(id, amount)
-    } else if (amount > existing.target) {
-        // Do not replace persistent min/skill/max-level metadata just because another script needs more of the item.
-        addWantedItem(id, amount, existing.skill(), existing.maxLevel())
-    }
-
-    return false
 }
 
 /**

@@ -87,26 +87,6 @@ public final class LocalSound extends LocalEntity {
     }
 
     /**
-     * Creates a {@link LocalSound} using a raw sound id instead of a predefined {@link Sound} value.
-     * <p>
-     * This is useful when a sound is not represented in the {@link Sound} enum or when the caller is working directly
-     * with raw cache-defined sound ids.
-     *
-     * @param context The active {@link LunaContext}.
-     * @param soundId The raw sound identifier.
-     * @param position The world position where the sound originates.
-     * @param view The view used to determine which players can receive the update.
-     * @param radius The audible radius in tiles. Must be greater than {@code 0}.
-     * @param loops The repeat count from {@code 1} to {@code 7}, inclusive.
-     * @return A new {@link LocalSound} instance.
-     */
-    public static LocalSound ofId(LunaContext context, int soundId,
-                                  Position position, ChunkUpdatableView view,
-                                  int radius, int loops) {
-        return new LocalSound(context, soundId, position, view, radius, loops);
-    }
-
-    /**
      * The audible radius of the sound, in tiles.
      */
     private final int radius;

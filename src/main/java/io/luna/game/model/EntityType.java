@@ -1,11 +1,6 @@
 package io.luna.game.model;
 
-import com.google.common.collect.ImmutableBiMap;
 import com.google.common.collect.Sets;
-import io.luna.game.model.item.GroundItem;
-import io.luna.game.model.mob.Npc;
-import io.luna.game.model.mob.Player;
-import io.luna.game.model.object.GameObject;
 
 import java.util.EnumSet;
 import java.util.Set;

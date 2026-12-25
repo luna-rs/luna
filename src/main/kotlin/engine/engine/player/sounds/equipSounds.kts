@@ -3,7 +3,6 @@ package engine.player.sounds
 import api.predef.*
 import io.luna.game.event.impl.EquipItemEvent
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerLaunchEvent
-import io.luna.game.model.item.Equipment
 /*
 val LEATHER = HashSet<Int>()
 val METAL = HashSet<Int>()

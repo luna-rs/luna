@@ -10,7 +10,6 @@ import api.bot.webwalk.plan.AvoidedGround
 import api.bot.webwalk.plan.BotCapabilities
 import api.bot.webwalk.plan.CapabilitySnapshot
 import api.bot.webwalk.plan.PlanLeg
-import api.bot.webwalk.plan.TeleportAvailability
 import api.bot.webwalk.plan.WebWalkPlan
 import api.bot.webwalk.walk.crossing.CrossingHandlers
 import api.bot.webwalk.walk.ship.ShipVoyage

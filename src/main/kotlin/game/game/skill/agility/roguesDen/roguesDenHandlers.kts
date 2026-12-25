@@ -20,7 +20,6 @@ import game.skill.agility.roguesDen.RoguesDenMap.Trap
 import game.skill.agility.roguesDen.RoguesDenPuzzles.MOSAIC_DOOR
 import game.skill.agility.roguesDen.RoguesDenPuzzles.ROTATION_DOOR
 import io.luna.game.action.impl.LockedAction
-import io.luna.game.event.impl.ButtonClickEvent
 import io.luna.game.event.impl.LoginEvent
 import io.luna.game.event.impl.PlayerTickEvent
 import io.luna.game.event.impl.ServerStateChangedEvent.ServerLaunchEvent

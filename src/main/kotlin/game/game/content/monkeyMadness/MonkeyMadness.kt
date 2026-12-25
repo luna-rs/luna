@@ -78,7 +78,6 @@ object MonkeyMadness {
     const val MONKEYS_AUNT = 1454
     const val NINJA_GUARD = 1455
     val ARCHERS = listOf(1456, 1457, 1458)
-    const val RAVINE_ARCHER = 1457
     const val ELDER_GUARD_WEST = 1461
     const val ELDER_GUARD_EAST = 1462
     const val ZOO_MONKEY = 1463
@@ -114,7 +113,6 @@ object MonkeyMadness {
     val GREEGREES = (4024..4031).toSet()
 
     val APE_ATOLL_LANDING = Position(2801, 2707)
-    val GNOMEBALL_LANDING = Position(2393, 3466)
 
     /**
      * A number kept in a run of bits of one of the quest's packed progress varps.

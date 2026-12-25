@@ -3,7 +3,6 @@ package api.bot.social
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
-import api.bot.script.BotScript
 import api.bot.script.BotScript.ActionSafety
 import engine.bot.speech.BotConversationPool.ConversationSpeech
 import engine.trade.tradingWith

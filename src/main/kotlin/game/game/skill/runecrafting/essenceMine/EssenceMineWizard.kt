@@ -7,10 +7,9 @@ import io.luna.game.model.Position
  *
  * @property npcId The wizard's npc id.
  * @property exit Where the mine's portals return players this wizard sent.
- * @property animates Whether the wizard plays the casting animation. Brimstail is a gnome, so he doesn't.
  * @author TheLining
  */
-enum class EssenceMineWizard(val npcId: Int, val exit: Position, val animates: Boolean = true) {
+enum class EssenceMineWizard(val npcId: Int, val exit: Position) {
     AUBURY(npcId = 553,
            exit = Position(3253, 3401)),
     SEDRIDOR(npcId = 300,
@@ -20,8 +19,7 @@ enum class EssenceMineWizard(val npcId: Int, val exit: Position, val animates: B
     WIZARD_CROMPERTY(npcId = 844,
                      exit = Position(2684, 3322)),
     BRIMSTAIL(npcId = 171,
-              exit = Position(2390, 9810),
-              animates = false);
+              exit = Position(2390, 9810));
 
     companion object {
 

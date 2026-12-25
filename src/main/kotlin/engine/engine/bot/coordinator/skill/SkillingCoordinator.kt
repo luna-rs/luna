@@ -8,7 +8,6 @@ import api.bot.script.BotGoals
 import api.bot.script.BotScript
 import api.bot.script.ProductionMode
 import api.bot.script.VoidBotScript
-import api.bot.zone.SubZone
 import api.predef.SKILL_MAGIC
 import api.predef.SKILL_HERBLORE
 import api.predef.SKILL_SMITHING
@@ -75,13 +74,6 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
     companion object {
         private const val PRODUCTION = -1
         private val rawGathering = setOf(SKILL_MINING, SKILL_FISHING, SKILL_WOODCUTTING)
-
-        /**
-         * Base skilling session duration, in minutes.
-         *
-         * Bot traits may scale the final script duration beyond this range.
-         */
-        val BASE_SKILLING_DURATION_MINUTES = 30..180
 
         /**
          * Maximum level-based influence applied to a skill's selection weight.

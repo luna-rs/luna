@@ -156,9 +156,4 @@ enum class HideArmor(val id: Int, val level: Int, val exp: Double, val hides: Pa
             null -> null
             else -> Item(hides.first.tan, hides.second)
         }
-
-    /**
-     * The formatted name.
-     */
-    val formattedName = itemName(id).lowercase()
 }

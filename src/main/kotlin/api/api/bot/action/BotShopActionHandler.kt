@@ -70,7 +70,7 @@ internal fun skillingRestockTarget(bot: Bot, id: Int, fallbackTarget: Int, maxim
 class BotShopActionHandler(private val bot: Bot, private val handler: BotActionHandler) {
 
     private val visits = BotShopVisits(bot, handler)
-    private val toolShops = BotToolShops(bot, handler, visits)
+    private val toolShops = BotToolShops(bot, visits)
 
     /**
      * Opens the expected shop by travelling to and interacting with one of its NPCs.
@@ -227,21 +227,6 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
      * Attempts to purchase 1 of [id] from the currently open shop.
      */
     fun buy1(id: Int) = buy(id, 1)
-
-    /**
-     * Attempts to purchase 5 of [id] from the currently open shop.
-     */
-    fun buy5(id: Int) = buy(id, 5)
-
-    /**
-     * Attempts to purchase 10 of [id] from the currently open shop.
-     */
-    fun buy10(id: Int) = buy(id, 10)
-
-    /**
-     * Attempts to purchase 100 of [id] from the currently open shop.
-     */
-    fun buy100(id: Int) = buy(id, 100)
 
     /**
      * Attempts to sell 1 of [id] to the currently open shop.

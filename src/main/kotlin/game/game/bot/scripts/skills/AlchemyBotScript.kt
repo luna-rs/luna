@@ -271,20 +271,6 @@ class AlchemyBotScript(
         }
 
         /**
-         * Returns whether [bot] currently owns at least one item that can be used by an alchemy script.
-         *
-         * Both the inventory and bank are checked. Unnoted armour is considered valid because the script can bank it and
-         * withdraw it again as a note before alching.
-         *
-         * @param bot The bot to check.
-         * @return `true` if at least one valid alchemy target is available.
-         */
-        fun hasAlchableItems(bot: Bot): Boolean {
-            val type = AlchemyType.entries.lastOrNull { bot.magic.staticLevel >= it.level } ?: return false
-            return hasAlchableItems(bot, type, profit = false)
-        }
-
-        /**
          * Checks usable surplus against the selected activity's economic policy before supplying it.
          */
         fun hasAlchableItems(bot: Bot, type: AlchemyType, profit: Boolean): Boolean {

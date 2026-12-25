@@ -39,11 +39,11 @@ class DagannothAttack(npc: Npc, victim: Mob, val style: Style) : CombatAttack<Np
      * @author lare96
      */
     enum class Style(val type: CombatDamageType, val animation: Int, val projectile: Int,
-                     val end: Int?, val radius: Int, val spinolyp: Boolean = false) {
+                     val end: Int?, val radius: Int) {
         SUPREME(CombatDamageType.RANGED, 2855, 473, 474, 3),
         PRIME(CombatDamageType.MAGIC, 2854, 162, 477, 1),
-        SPINOLYP_MAGIC(CombatDamageType.MAGIC, 2868, 94, 95, 0, true),
-        SPINOLYP_RANGED(CombatDamageType.RANGED, 2868, 476, null, 0, true)
+        SPINOLYP_MAGIC(CombatDamageType.MAGIC, 2868, 94, 95, 0),
+        SPINOLYP_RANGED(CombatDamageType.RANGED, 2868, 476, null, 0)
     }
 
     override fun getNpcAttackSound(): Int =

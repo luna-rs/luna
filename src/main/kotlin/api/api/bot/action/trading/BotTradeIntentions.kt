@@ -12,7 +12,6 @@ import api.attr.Attr
 import game.bot.scripts.skills.AlchemyBotScript
 import api.bot.action.CombatLoadout
 import api.bot.script.ProductionPlan
-import api.predef.ext.allSuitableFood
 import api.predef.ext.canUseWantedItem
 import api.predef.ext.totalItemAmount
 import api.predef.SKILL_MAGIC
@@ -27,7 +26,6 @@ import engine.bot.gear.BotEquipmentPreferences
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.bot.gear.BotGearSelector
 import engine.bot.gear.BotGearPurpose
-import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.CombatSpellDefinition
 import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.def.WantedItemDefinition
@@ -168,7 +166,7 @@ object BotTradeIntentions {
      * Useful owned tools retain one working copy instead of creating another purchase.
      */
     internal fun recordToolUpgrade(bot: Bot, family: Set<Int>, id: Int?,
-                                   satisfying: List<Int> = emptyList(), retained: Int? = null,
+                                   retained: Int? = null,
                                    activeForMillis: Long = 2 * 60 * 60_000L,
                                    now: Long = System.currentTimeMillis()) {
         val current = bot.attributes()[toolUpgrades.attr]
@@ -319,9 +317,9 @@ object BotTradeIntentions {
             BotFoodDemand.allowance(bot).toLong())) {
             val wanted = BotFoodDemand.demand(bot, quote.item.id, true) ?: continue
             if (quote.item.id !in result) {
-                result[quote.item.id] = if (true) definition(quote.item.id,
+                result[quote.item.id] = definition(quote.item.id,
                     minOf(wanted.min, bot.totalItemAmount(quote.item.id) + quote.item.amount),
-                    bot.totalItemAmount(quote.item.id) + quote.item.amount, wanted.priority) else wanted
+                    bot.totalItemAmount(quote.item.id) + quote.item.amount, wanted.priority)
                 foodOnly += quote.item.id
             }
         }

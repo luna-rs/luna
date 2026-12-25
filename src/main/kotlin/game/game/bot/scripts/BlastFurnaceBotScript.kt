@@ -335,13 +335,6 @@ class BlastFurnaceBotScript(bot: Bot, val selectedBar: BarType = BarType.STEEL,
             if (carried > 0L) supplies += Item(995, carried.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
             return supplies + ore
         }
-
-        fun eligible(bot: Bot): Boolean = eligible(bot, BarType.STEEL)
-        fun eligible(bot: Bot, bar: BarType): Boolean = available(bot) && canWork(bot, Role.SMELTER) &&
-            bar.level <= bot.smithing.level && bar.level <= bot.smithing.staticLevel &&
-            (supplies(bot, bar, !pendingWork(bot)) != null ||
-                BlastFurnaceSupplies.create(bot, bar, tools(bot, Role.SMELTER),
-                    System.currentTimeMillis() + 120_000L) != null)
     }
 
     /**
