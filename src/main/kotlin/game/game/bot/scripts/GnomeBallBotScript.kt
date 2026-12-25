@@ -6,6 +6,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.BotCombatActionHandler
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.OUTING_TRIP_TIMEOUT
 import api.bot.webwalk.plan.BankAccess
 import api.bot.zone.SubZone
 import api.predef.*
@@ -148,7 +149,7 @@ class GnomeBallBotScript(bot: Bot, private var attempted: Boolean = false,
             ownedSession = GnomeBall.session(bot)
             return false
         }
-        return withTimeoutOrNull(180_000) {
+        return withTimeoutOrNull(OUTING_TRIP_TIMEOUT) {
             if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) {
                 takeOffAll()
                 food(8, minimumHeal = 3)

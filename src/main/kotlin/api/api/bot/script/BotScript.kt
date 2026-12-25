@@ -17,6 +17,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.coroutineContext
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * Lets an outing prepare at a bank and then cross the map to its venue.
+ */
+internal val OUTING_TRIP_TIMEOUT = 15.minutes
 
 /**
  * A coroutine-driven base class for bot behavior scripts.

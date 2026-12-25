@@ -196,12 +196,12 @@ open class IdleBotScript(bot: Bot, private val destination: SubZone, private val
     private fun ended(): Boolean = System.currentTimeMillis() >= deadline
 
     /**
-     * Uses ordinary travel and webwalking, with a bounded whole-trip timeout and verified final arrival.
+     * Uses ordinary travel and webwalking, with the visit's own expiry as the trip limit and verified final arrival.
      * The visit requests neither stock deposits nor equipment changes; ordinary travel may pay its usual costs.
      */
     private suspend fun arrive(): Boolean {
         if (ended() || !supported()) return false
-        val remaining = minOf(120_000L, deadline - System.currentTimeMillis()).coerceAtLeast(1)
+        val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1)
         travelling = true
         var reached = false
         try {

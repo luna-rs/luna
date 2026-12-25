@@ -6,6 +6,7 @@ import api.bot.Suspendable.delay
 import api.bot.Suspendable.waitFor
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
+import api.bot.script.OUTING_TRIP_TIMEOUT
 import api.predef.*
 import api.predef.ext.*
 import com.google.gson.JsonObject
@@ -31,7 +32,7 @@ import kotlin.time.Duration.Companion.seconds
 class GamesRoomBotScript(bot: Bot, private var attempted: Boolean = false,
                          private var started: Boolean = false,
                          private val runeLink: Boolean = rand().nextBoolean(),
-                         private val waitingUntil: Long = System.currentTimeMillis() + 300_000,
+                         private var waitingUntil: Long = System.currentTimeMillis() + 1_200_000,
                          private val deadline: Long = System.currentTimeMillis() + 1_200_000,
                          private val eventCanStart: (() -> Boolean)? = null) : BotScript(bot) {
     companion object {
@@ -96,10 +97,22 @@ class GamesRoomBotScript(bot: Bot, private var attempted: Boolean = false,
         if (System.currentTimeMillis() >= deadline || !isActionSafe()) return true
         if (attempted || started) return !GamesRoom.playing(bot)
         if (System.currentTimeMillis() >= waitingUntil || !eligible(bot)) return true
-        if (eventCanStart != null) return eventCanStart?.invoke() == false || !GamesRoom.inRoom(bot.position)
-        return withTimeoutOrNull(180_000) {
-            (!GamesRoom.inRoom(bot.position) || bot.position.z != LOBBY.z) && !handler.webWalkTo(LOBBY, radius = 3)
-        } ?: true
+        if (eventCanStart != null) {
+            startWaiting()
+            return eventCanStart?.invoke() == false || !GamesRoom.inRoom(bot.position)
+        }
+        val arrived = withTimeoutOrNull(OUTING_TRIP_TIMEOUT) {
+            GamesRoom.inRoom(bot.position) && bot.position.z == LOBBY.z || handler.webWalkTo(LOBBY, radius = 3)
+        } == true
+        if (arrived) startWaiting()
+        return !arrived
+    }
+
+    /**
+     * Gives the visit five minutes to find an opponent, counted from arrival instead of from setting out.
+     */
+    private fun startWaiting() {
+        waitingUntil = minOf(waitingUntil, System.currentTimeMillis() + 300_000)
     }
 
     override suspend fun run(): Boolean {
