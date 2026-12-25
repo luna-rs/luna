@@ -37,6 +37,9 @@ import io.luna.util.RandomUtils
  * - It can't win, and still fears the kind ([BotEmotion.RUN_FROM_KILLER]): the planner also takes it around that kind's
  *   ground when there is another way, such as a ship or a teleport (see [avoidedGround]).
  *
+ * The fight is weighed against one monster, and most of them come in packs. So once a kind has killed a bot often enough
+ * for it to learn (see [deathsToLearn]), the bot treats it as one it can't beat, for as long as it fears the kind.
+ *
  * @author TheLining
  */
 object BotRoadDanger {
@@ -58,8 +61,9 @@ object BotRoadDanger {
      * What a bot has learned about the monsters on the roads, worked out at [tick] for the [combat] level and the
      * [wielded] weapon it had then.
      *
-     * @property avoided The ground of the feared kinds it can't beat.
-     * @property danger The ground of every kind that has killed it and that it doesn't beat easily.
+     * @property avoided The ground of the feared kinds it can't beat, or has learned to stay away from.
+     * @property danger The ground of every kind that has killed it and that it doesn't beat easily, or has learned to stay
+     * away from.
      */
     private class View(val tick: Long, val combat: Int, val wielded: Int, val avoided: AvoidedGround,
                        val danger: AvoidedGround)
@@ -79,6 +83,11 @@ object BotRoadDanger {
      * threat when it recovers.
      */
     private const val EASY_SCORE = 0.4
+
+    /**
+     * How many deaths to one kind of monster it takes the least intelligent bot to learn to stay away from it.
+     */
+    private const val MOST_DEATHS_TO_LEARN = 4
 
     /**
      * How far, in tiles, a bot looks for other monsters that would join a fight on the road.
@@ -132,14 +141,15 @@ object BotRoadDanger {
     }
 
     /**
-     * The ground a bot walks around when it can: the reach of the feared kinds it can't beat that would attack it, and
-     * of the jungle's poisonous monsters for a bot that knows their poison and carries no cure (see [BotJungleCure]).
+     * The ground a bot walks around when it can: the reach of the feared kinds that would attack it and that it can't
+     * beat or has learned to stay away from, and of the jungle's poisonous monsters for a bot that knows their poison
+     * and carries no cure (see [BotJungleCure]).
      */
     fun avoidedGround(bot: Bot): AvoidedGround = BotJungleCure.avoidedGround(bot) + view(bot).avoided
 
     /**
      * The ground a bot runs through and saves its run energy for: the reach of every kind that has killed it that it
-     * doesn't beat easily, and of the jungle's poisonous monsters while it avoids them.
+     * doesn't beat easily or has learned to stay away from, and of the jungle's poisonous monsters while it avoids them.
      */
     fun dangerGround(bot: Bot): AvoidedGround = BotJungleCure.avoidedGround(bot) + view(bot).danger
 
@@ -216,6 +226,13 @@ object BotRoadDanger {
     }
 
     /**
+     * How many deaths to one kind of monster it takes a bot to learn to stay away from it, whatever it makes of the
+     * fight: one for an intelligent bot, and up to [MOST_DEATHS_TO_LEARN] for a dumb one.
+     */
+    private fun deathsToLearn(bot: Bot): Int =
+        (1 + ((1.0 - bot.personality.intelligence) * MOST_DEATHS_TO_LEARN).toInt()).coerceIn(1, MOST_DEATHS_TO_LEARN)
+
+    /**
      * Weighs every kind that has killed the bot and attacks on sight.
      */
     private fun look(bot: Bot, tick: Long, wielded: Int): View {
@@ -223,6 +240,7 @@ object BotRoadDanger {
         val knowHow = bot.memory.knowHow
         val avoided = ArrayList<AvoidedGround.Spot>()
         val danger = ArrayList<AvoidedGround.Spot>()
+        val deathsToLearn = deathsToLearn(bot)
         for (seen in knowHow.monsters()) {
             if (seen.deaths() <= 0) {
                 continue
@@ -235,11 +253,13 @@ object BotRoadDanger {
             // A skiller never fights, so it can't beat any of them.
             val fight = if (bot.personality.type == PersonalityTemplateType.SKILLER) null else
                 bot.actionHandler.combat.assessThreat(lurking.first().npc, Context.RECOVERY)
-            if (fight != null && fight.score <= EASY_SCORE) {
+            val feared = knowHow.respect(seen.kind()) >= BotEmotion.RUN_FROM_KILLER
+            val learned = feared && seen.deaths() >= deathsToLearn
+            if (!learned && fight != null && fight.score <= EASY_SCORE) {
                 continue
             }
             danger += spots
-            if ((fight == null || fight.threatened) && knowHow.respect(seen.kind()) >= BotEmotion.RUN_FROM_KILLER) {
+            if (learned || (feared && (fight == null || fight.threatened))) {
                 avoided += spots
             }
         }

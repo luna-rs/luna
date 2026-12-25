@@ -499,7 +499,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
     private fun walkOf(from: Position, to: Position, ticks: Double, avoided: AvoidedGround): PlanLeg {
         val penalty = wildernessPenalty(WildernessLocatableController.levelAt(from),
                                         WildernessLocatableController.levelAt(to), ticks) +
-                avoidedPenalty(avoided, from, to, ticks)
+                avoidedPenalty(avoided, EdgeType.WALK, from, to, ticks)
         return PlanLeg(EdgeType.WALK, from, to, ticks + penalty)
     }
 
@@ -860,8 +860,7 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
             val exposure = if (exposed) ticks else 0.0
             val arrival = target ?: position(to)
             val arrivalLevel = if (target != null) WildernessLocatableController.levelAt(target) else level(to)
-            val avoided = if (type == EdgeType.WALK)
-                avoidedPenalty(request.snapshot.avoided, position(from.node), arrival, exposure) else 0.0
+            val avoided = avoidedPenalty(request.snapshot.avoided, type, position(from.node), arrival, exposure)
             val wilderness = if (request.journey == null) wildernessPenalty(level(from.node), arrivalLevel, exposure) else 0.0
             val cost = ticks + extra + wilderness + avoided
             // Habits scale what a step takes and costs, never the penalties for danger.
@@ -908,10 +907,11 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
 
         // A teleport doesn't cost the same from everywhere: one that lands in the wilderness costs the wilderness entry penalty
         // more when it is cast from outside it, and nothing more from inside it. Apart from that its cost doesn't depend on
-        // where it is cast from. So the first label taken off the queue that can cast it from outside the wilderness, and the
-        // first from inside it, are the cheapest places to cast it from, and it isn't tried from any other. That is
-        // only so for a label that hasn't spent anything that is counted: one that has may not be able to pay for what
-        // comes after, so the teleport is still tried from the labels after it.
+        // where it is cast from: a label that got onto ground to avoid has paid for it already. So the first label taken off
+        // the queue that can cast it from outside the wilderness, and the first from inside it, are the cheapest places to
+        // cast it from, and it isn't tried from any other. That is only so for a label that hasn't spent anything that is
+        // counted: one that has may not be able to pay for what comes after, so the teleport is still tried from the labels
+        // after it.
         val triedOutside = BooleanArray(request.teleports.size)
         val triedInside = BooleanArray(request.teleports.size)
         var untried = request.teleports.size
@@ -1064,16 +1064,25 @@ class WebWalkPlanner(private val graph: WebWalkGraph,
     }
 
     /**
-     * Computes the penalty for walking over ground that the bot would rather avoid. Like the wilderness, it is large so that
-     * bots go around it, but a bot still walks over it when there is no other way.
+     * Computes the penalty for a step onto or over ground that the bot would rather avoid. Like the wilderness, it is large
+     * so that bots go around it, but a bot still walks over it when there is no other way. Anything but a walk only costs
+     * the penalty for entering, when it lands there from outside, such as a glider does.
      *
      * @param avoided The ground.
-     * @param from Where the walk starts.
+     * @param type How the step is taken.
+     * @param from Where the step starts.
      * @param to Where it ends.
-     * @param exposedTicks The ticks of the walk.
+     * @param exposedTicks The ticks of the step.
      */
-    private fun avoidedPenalty(avoided: AvoidedGround, from: Position, to: Position, exposedTicks: Double): Double {
-        if (avoided.isEmpty || !avoided.crosses(from, to)) {
+    private fun avoidedPenalty(avoided: AvoidedGround, type: EdgeType, from: Position, to: Position,
+                               exposedTicks: Double): Double {
+        if (avoided.isEmpty) {
+            return 0.0
+        }
+        if (type != EdgeType.WALK) {
+            return if (avoided.covers(to) && !avoided.covers(from)) costs.avoidedEntry else 0.0
+        }
+        if (!avoided.crosses(from, to)) {
             return 0.0
         }
         var penalty = exposedTicks * costs.avoidedWalkFactor
