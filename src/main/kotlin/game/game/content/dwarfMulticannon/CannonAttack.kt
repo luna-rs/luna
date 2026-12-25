@@ -28,6 +28,15 @@ class CannonAttack(owner: Player, victim: Npc) :
          * The most damage a cannonball deals.
          */
         const val MAX_HIT = 30
+
+        /**
+         * Applies the 377 NPC damage limits before rolling the cannonball's damage.
+         */
+        internal fun maxHit(target: Mob): Int = when ((target as? Npc)?.id) {
+            408 -> 3 // Hostile strange plant
+            205, 411, 3353 -> 0 // Salarin the twisted and both random-event swarms
+            else -> MAX_HIT
+        }
     }
 
     override fun attack() {
@@ -51,7 +60,7 @@ class CannonAttack(owner: Player, victim: Npc) :
             else -> CombatDamageType.MELEE
         }
         val request = if (CombatFormula.isAccurateHit(attacker, other, style)) {
-            CombatDamageRequest.damage(attacker, other, CombatDamageType.RANGED, MAX_HIT)
+            CombatDamageRequest.damage(attacker, other, CombatDamageType.RANGED, maxHit(other))
         } else {
             CombatDamageRequest.zero(attacker, other, CombatDamageType.RANGED)
         }
