@@ -21,7 +21,7 @@ object RockCrabs {
     /**
      * The disguised rock forms, mapped to the crabs they wake up as.
      */
-    val DISGUISES = mapOf(1266 to 1265, 1268 to 1267)
+    val DISGUISES = mapOf(1266 to 1265, 1268 to 1267, 2453 to 2452, 2886 to 2885)
 
     /**
      * How long a player can stay around the crabs before they stop waking for them.
@@ -87,9 +87,16 @@ object RockCrabs {
     /**
      * Finds a player standing next to [crab] that it can attack.
      */
-    private fun findVictim(crab: Npc): Player? =
-        world.locator.findPlayers(crab, 1) { it.isAlive && !it.isLocked && !isTolerant(it) &&
-            crab.combat.isWithinLeash(it) && crab.combat.checkMultiCombat(it) }.firstOrNull()
+    private fun findVictim(crab: Npc): Player? {
+        // The locator measures from the south-west tile. Giant crabs occupy a 2x2 square.
+        val size = crab.size()
+        val origin = crab.position
+        return crab.world.locator.findPlayers(crab, size) {
+            it.position.x >= origin.x - 1 && it.position.y >= origin.y - 1 &&
+                it.isAlive && !it.isLocked && !isTolerant(it) &&
+                crab.combat.isWithinLeash(it) && crab.combat.checkMultiCombat(it)
+        }.firstOrNull()
+    }
 
     /**
      * Determines if [player] has been around long enough that rock crabs ignore them.

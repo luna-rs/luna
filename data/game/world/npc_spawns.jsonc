@@ -686,10 +686,6 @@
       "x": 1803,
       "y": 4365,
       "z": 2
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -698,10 +694,6 @@
       "x": 1805,
       "y": 4370,
       "z": 2
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -710,10 +702,6 @@
       "x": 1810,
       "y": 4363,
       "z": 2
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2887) x2
@@ -761,10 +749,6 @@
       "x": 1817,
       "y": 4362,
       "z": 2
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -773,10 +757,6 @@
       "x": 1817,
       "y": 4367,
       "z": 2
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2888) x2
@@ -1015,10 +995,6 @@
       "x": 1829,
       "y": 4407,
       "z": 3
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2888)
@@ -1041,10 +1017,6 @@
       "x": 1835,
       "y": 4396,
       "z": 3
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -1053,10 +1025,6 @@
       "x": 1836,
       "y": 4403,
       "z": 3
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2888)
@@ -1079,10 +1047,6 @@
       "x": 1841,
       "y": 4399,
       "z": 3
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -1091,10 +1055,6 @@
       "x": 1842,
       "y": 4405,
       "z": 3
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -1103,10 +1063,6 @@
       "x": 1849,
       "y": 4406,
       "z": 3
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Rat (id 47) x3
@@ -29624,10 +29580,6 @@
       "x": 2497,
       "y": 10165,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Wallasalki (id 2457)
@@ -29700,10 +29652,6 @@
       "x": 2500,
       "y": 10162,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -29789,10 +29737,6 @@
       "x": 2504,
       "y": 10161,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -29801,10 +29745,6 @@
       "x": 2504,
       "y": 10166,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -29878,10 +29818,6 @@
       "x": 2508,
       "y": 10159,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -29890,10 +29826,6 @@
       "x": 2508,
       "y": 10164,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -29967,10 +29899,6 @@
       "x": 2512,
       "y": 10160,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -30006,10 +29934,6 @@
       "x": 2513,
       "y": 10164,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Wallasalki (id 2457)
@@ -30057,10 +29981,6 @@
       "x": 2516,
       "y": 10161,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Wallasalki (id 2457) x2
@@ -30133,10 +30053,6 @@
       "x": 2518,
       "y": 10165,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -30197,10 +30113,6 @@
       "x": 2521,
       "y": 10158,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -30209,10 +30121,6 @@
       "x": 2521,
       "y": 10163,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456) x2
@@ -30298,10 +30206,6 @@
       "x": 2523,
       "y": 10166,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -30363,10 +30267,6 @@
       "x": 2526,
       "y": 10163,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -30389,10 +30289,6 @@
       "x": 2528,
       "y": 10161,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456) x2
@@ -30489,10 +30385,6 @@
       "x": 2531,
       "y": 10165,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -30501,10 +30393,6 @@
       "x": 2532,
       "y": 10160,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -30590,10 +30478,6 @@
       "x": 2536,
       "y": 10162,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -30602,10 +30486,6 @@
       "x": 2537,
       "y": 10158,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -30628,10 +30508,6 @@
       "x": 2538,
       "y": 10166,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -30654,10 +30530,6 @@
       "x": 2540,
       "y": 10162,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -30680,10 +30552,6 @@
       "x": 2542,
       "y": 10166,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Door-support (id 2443)
@@ -30716,10 +30584,6 @@
       "x": 2544,
       "y": 10158,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -30787,10 +30651,6 @@
       "x": 2546,
       "y": 10150,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -30799,10 +30659,6 @@
       "x": 2546,
       "y": 10155,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   {
@@ -30811,10 +30667,6 @@
       "x": 2546,
       "y": 10165,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
@@ -30837,10 +30689,6 @@
       "x": 2549,
       "y": 10153,
       "z": 0
-    },
-    "wander": {
-      "radius": 5,
-      "frequency": "NORMAL"
     }
   },
   // Dagannoth (id 2456)
