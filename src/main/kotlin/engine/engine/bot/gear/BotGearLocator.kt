@@ -60,9 +60,10 @@ class BotGearLocator @JvmOverloads constructor(
             bot.log("Already wearing this gear, with nothing to put away. No bank visit.")
             return true
         }
+        // The limit starts at the open bank: a far one can take longer than that to walk to, and a walk ends by itself.
+        val banking = bot.actionHandler.banking
+        if (!banking.travelToBankOpen() || !permitted() || !bot.bank.isOpen) return false
         return withTimeoutOrNull(120.seconds) {
-            val banking = bot.actionHandler.banking
-            if (!banking.travelToBankOpen() || !permitted() || !bot.bank.isOpen) return@withTimeoutOrNull false
             banking.depositInventory(ids + carried.orEmpty())
             if (!permitted() || !bot.bank.isOpen) return@withTimeoutOrNull false
             if (!carried.isNullOrEmpty() && bot.inventory.computeRemainingSize() < room(requested)) {
