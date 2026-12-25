@@ -20,7 +20,7 @@ on(EquipmentChangeEvent::class, EventPriority.HIGH) {
         val weapon = plr.combat.weapon
 
         // Resolve new weapon, update combat style interface, update model animations.
-        weapon.refreshWeapon(weapon.styleDef.stance)
+        weapon.refreshWeapon()
         weapon.display(newItem?.id)
         weapon.updateModelAnimations()
 
