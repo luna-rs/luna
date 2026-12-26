@@ -244,8 +244,7 @@ class FenkenstrainBotScript(bot: Bot, private val data: Attempt = Attempt()) : Q
         if (stored != null) return fetch(stored, if (stored == Q.CANE) minOf(3, bot.bank.computeAmountForId(stored)) else 1)
         val brush = (Q.BRUSH..4193).firstOrNull { actions.has(it) }
         val required = if (brush == null) 3 else 4193 - brush
-        if (insideShed() && (actions.has(Q.MOULD) || actions.has(Q.ROD) ||
-                brush != null && (required == 0 || actions.has(Q.CANE, required)))) {
+        if (insideShed() && (!Q.has(bot, Q.SHED_OPEN) || brush != null || actions.has(Q.MOULD) || actions.has(Q.ROD))) {
             return clickUntil(5174, shed) { !insideShed() }
         }
         if (!actions.has(2347) || !actions.has(Q.ROD) && (!actions.has(2355) ||
@@ -270,7 +269,7 @@ class FenkenstrainBotScript(bot: Bot, private val data: Attempt = Attempt()) : Q
                 if (!NatureSpirit.ghostSpeak(bot)) handler.equipment.equip(NatureSpirit.AMULET)
                 else obtainKey(Q.SHED_KEY, Q.GARDENER, gardener, 1675, Story.KEY)
             }
-            !insideShed() && (brush == null || !actions.has(Q.CANE, required)) ->
+            !insideShed() && brush == null ->
                 clickUntil(5174, shed) { insideShed() }
             brush == null -> {
                 val cupboard = Position(3546, 3563)
@@ -286,7 +285,7 @@ class FenkenstrainBotScript(bot: Bot, private val data: Attempt = Attempt()) : Q
     }
 
     private suspend fun cast(): Boolean {
-        val at = Position(3226, 3255)
+        val at = Position(3686, 3478)
         if (!actions.walk(at, 3)) return false
         val furnace = bot.world.locator.findObjects(at, 5) { it.def().name == "Furnace" && "Smelt" in it.def().actions }
             .firstOrNull() ?: return false
