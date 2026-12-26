@@ -164,9 +164,25 @@ class TearsQuestBotScript(bot: Bot) : QuestBotScript(bot) {
             actions.await { bot.position == to && !bot.isLocked }
     }
 
+    /**
+     * A wall beast may interrupt the approach even with a spiny helmet. Resume after the normal
+     * combat response instead of recording a failed quest attempt inside the swamp caves.
+     */
+    private suspend fun reachJuna(): Boolean {
+        repeat(3) {
+            if (!awaitActionSafety()) return false
+            if (actions.walk(TearsOfGuthix.OUTSIDE)) return true
+            if (DarkArea.forPosition(bot.position) != DarkArea.LUMBRIDGE_SWAMP_CAVES) return false
+            if (!actions.await(30_000L) {
+                    !bot.isLocked && bot.walking.isEmpty && bot.reflex.activeReflex == null && isActionSafe()
+                }) return false
+        }
+        return false
+    }
+
     private suspend fun talk(returning: Boolean): Boolean {
         objective = if (returning) "give Juna the bowl" else "tell Juna a story"
-        if (!actions.walk(TearsOfGuthix.OUTSIDE)) return false
+        if (!reachJuna()) return false
         val juna = actions.objectAt(TearsOfGuthix.JUNA, TearsOfGuthix.JUNA_POSITION) ?: return false
         val choice = if (returning) Juna.RETURN_BOWL else Juna.OFFER
         return BotNpcDialogues.respondVirtual(bot, TearsOfGuthix.JUNA_HEAD, listOf(choice),
