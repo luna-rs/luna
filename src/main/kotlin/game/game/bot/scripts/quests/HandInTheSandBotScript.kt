@@ -131,7 +131,7 @@ class HandInTheSandBotScript(bot: Bot, private val data: QuestAttemptData = Ques
             Quest.HOURS -> talk(Quest.BERT, bert, done = ::advanced)
             Quest.SEARCH, Quest.COMPARE -> when {
                 !actions.has(Quest.BERT_ROTA) -> talk(Quest.BERT, bert) { actions.has(Quest.BERT_ROTA) }
-                !actions.has(Quest.SANDY_ROTA) -> actions.walk(office, 4) && actions.click(Quest.DESK, desk) &&
+                !actions.has(Quest.SANDY_ROTA) -> actions.click(Quest.DESK, desk) &&
                     actions.await { actions.has(Quest.SANDY_ROTA) }
                 !actions.has(Quest.SAMPLE) -> sample()
                 else -> talk(Quest.BERT, bert, done = ::advanced)
@@ -164,7 +164,7 @@ class HandInTheSandBotScript(bot: Bot, private val data: QuestAttemptData = Ques
 
     private suspend fun wizard(done: () -> Boolean): Boolean {
         objective = "ring the Wizards' Guild bell"
-        return actions.walk(bell, 3) && actions.click(Quest.BELL, bell) && actions.await(done = done)
+        return actions.click(Quest.BELL, bell) && actions.await(done = done)
     }
 
     private suspend fun sample(): Boolean {

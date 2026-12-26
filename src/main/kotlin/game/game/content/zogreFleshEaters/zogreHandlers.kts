@@ -1,6 +1,8 @@
 package game.content.zogreFleshEaters
 
 import api.predef.*
+import game.content.handInTheSand.HandInTheSand as Sand
+import game.content.handInTheSand.SandDialogue
 import engine.combat.status.hooks.DiseaseStatusEffect
 import engine.combat.status.StatusEffectType
 import io.luna.game.model.item.Equipment
@@ -19,9 +21,19 @@ on(DefaultTabOpenedEvent::class).filter { tab == TabIndex.QUEST }.then { ZogreFl
 button(ZogreFleshEaters.JOURNAL_BUTTON) { ZogreFleshEaters.journal(plr) }
 npc1(2038) { Investigation.grish(plr) }
 npc1(2042) { Investigation.guard(plr) }
-npc1(2059) { Investigation.zavistic(plr) }
+fun guildSecretary(player: Player) {
+    when (Sand.stage(player)) {
+        Sand.IDENTIFY, Sand.SPELL, Sand.RECORDING, Sand.SUPPLIES, Sand.SANDPIT, Sand.RETURN ->
+            SandDialogue.wizard(player)
+        in Sand.POTION..Sand.QUESTION -> if (!player.inventory.containsAny(Sand.ORB, Sand.ACTIVE_ORB) ||
+            Sand.stage(player) == Sand.POTION && 229 in player.inventory) SandDialogue.wizard(player)
+            else Investigation.zavistic(player)
+        else -> Investigation.zavistic(player)
+    }
+}
 
-object1(6847) { Investigation.zavistic(plr) }
+npc1(Sand.ZAVISTIC) { guildSecretary(plr) }
+object1(Sand.BELL) { guildSecretary(plr) }
 object1(6893) { Tomb.search(plr, 2058, gameObject.position) }
 object1(6897) { Tomb.search(plr, 2060, gameObject.position) }
 for (id in listOf(6843, 6844, 6845)) {

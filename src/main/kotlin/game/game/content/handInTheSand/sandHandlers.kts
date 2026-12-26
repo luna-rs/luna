@@ -17,8 +17,6 @@ button(Quest.JOURNAL) { Quest.journal(plr) }
 npc1(Quest.BERT) { SandDialogue.bert(plr) }
 npc1(Quest.CAPTAIN) { SandDialogue.captain(plr) }
 useItem(1917).onNpc(Quest.CAPTAIN) { SandDialogue.captain(plr) }
-npc1(Quest.ZAVISTIC) { SandDialogue.wizard(plr) }
-object1(Quest.BELL) { SandDialogue.wizard(plr) }
 npc1(Quest.MAZION) { SandDialogue.mazion(plr) }
 npc1(Quest.SANDY) { SandDialogue.sandy(plr) }
 npc2(Quest.SANDY) { Quest.pocket(plr) }
