@@ -37,6 +37,7 @@ import game.bot.scripts.WaterfallQuestBotScript
 import game.bot.scripts.WitchsHouseBotScript
 import game.bot.scripts.WitchsPotionBotScript
 import game.bot.scripts.quests.FishingContestBotScript
+import game.bot.scripts.quests.RecruitmentDriveBotScript
 import game.bot.scripts.quests.HeroesQuestBotScript
 import game.bot.scripts.quests.MerlinsCrystalBotScript
 import game.bot.scripts.quests.MonkeyMadnessBotScript
@@ -81,6 +82,7 @@ internal object QuestCoordinator {
      * @return A new quest script, or `null` if none of these quests is eligible.
      */
     fun remaining(bot: Bot): BotScript? = when {
+        RecruitmentDriveBotScript.eligible(bot) -> RecruitmentDriveBotScript(bot)
         BlackKnightsFortressBotScript.eligible(bot) -> BlackKnightsFortressBotScript(bot)
         DemonSlayerBotScript.eligible(bot) -> DemonSlayerBotScript(bot)
         DragonSlayerBotScript.eligible(bot) -> DragonSlayerBotScript(bot)

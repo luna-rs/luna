@@ -33,7 +33,9 @@ object QuestGates {
     private val equipment: Map<Int, EquipGate> =
         listOf(1127, 2615, 2623, 2653, 2661, 2669, 3481, 1135).associateWith { dragonSlayer } +
             listOf(1215, 1231, 5680, 5698, 1305).associateWith { lostCity } +
-            mapOf(3204 to regicide, 4587 to monkeyMadness)
+            mapOf(3204 to regicide, 4587 to monkeyMadness) +
+            (5574..5576).associateWith { EquipGate(Quest.RECRUITMENT_DRIVE,
+                listOf("Complete Recruitment Drive to wear Initiate armour.")) }
 
     /**
      * Whether quest gates are on.
