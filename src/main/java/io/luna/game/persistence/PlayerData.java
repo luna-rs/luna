@@ -1,7 +1,6 @@
 package io.luna.game.persistence;
 
 import api.bot.action.trading.BotTradeIntentions;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonElement;
@@ -109,13 +108,10 @@ public class PlayerData {
     public PlayerPrivacy privacyOptions;
     public Map<String, Integer> varps;
     public Map<String, Object> attributes;
-    public JsonArray potions;
     public CombatStance lastCombatStance;
     @JsonAdapter(CombatStylesReader.class)
     public Set<CombatStyle> combatStyles;
     public int specialAttackEnergy;
-    public int poisonSeverity;
-    public int teleBlock;
     public CombatSpell autocast;
     public boolean autocasting;
     public PlayerAggressionTolerance tolerance;

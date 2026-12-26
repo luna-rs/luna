@@ -3,7 +3,6 @@ package api.bot.action.trading
 import api.predef.*
 import engine.bot.gear.BotEquipmentPreferences
 import engine.bot.economy.BotProductionUses
-import game.skill.magic.lowHighAlch.AlchemyType
 import io.luna.game.model.World
 import io.luna.game.model.def.ItemEconomyDefinition
 import io.luna.game.model.mob.bot.Bot
@@ -108,18 +107,6 @@ object BotMerchantValuation {
      * Estimates the best available unit value after alchemy's rune costs and accessible GP shop restrictions.
      */
     fun reference(bot: Bot, id: Int, guide: Long): Long = snapshot(bot).reference(id, guide)
-
-    /**
-     * Computes raw spell arithmetic; executable recovery additionally requires the shared native policy.
-     */
-    internal fun liquidationReference(guide: Long, shop: Long, baseValue: Int, magic: Int,
-                                      naturePrice: Long, firePrice: Long): Long {
-        val alchemy = if (magic < AlchemyType.HIGH.level) 0L else {
-            val runes = naturePrice.coerceAtLeast(0).toDouble() + firePrice.coerceAtLeast(0).toDouble() * 5
-            (baseValue * AlchemyType.HIGH.valueMultiplier - runes).coerceAtLeast(0.0).toLong()
-        }
-        return maxOf(guide, shop, alchemy, 1L)
-    }
 
     /**
      * Quotes tradeable resale stock or a separately identified personal requirement.

@@ -18,9 +18,7 @@ import api.predef.ext.totalItemAmount
 import api.predef.SKILL_MAGIC
 import api.predef.SKILL_RANGED
 import api.predef.equipDef
-import api.predef.prayer
 import game.player.item.consume.food.Food
-import game.player.item.consume.potion.Potion
 import game.player.item.consume.potion.PotionFamily
 import game.skill.smithing.BarType
 import game.skill.smithing.Smithing.DRAGON_SQUARE_SHIELD
@@ -246,51 +244,6 @@ object BotTradeIntentions {
                     maximumHeal: Int = Int.MAX_VALUE): Food? =
         BotFoodDemand.request(bot, minimum, minimumHeal, maximumHeal)
 
-    /**
-     * Requests only potions useful for the combat trip being prepared. A bot favors ordinary boosts
-     * and cures, while advanced supplies appear for dangerous trips and experienced accounts.
-     */
-    fun requestCombatPotions(bot: Bot, purpose: BotGearPurpose, poison: Boolean, dragons: Boolean,
-                             dangerous: Boolean, prayer: Boolean) {
-        val seed = bot.username.orEmpty().hashCode()
-        val boost = when (purpose) {
-            BotGearPurpose.MELEE -> {
-                val advanced = bot.combatLevel >= 70 && Math.floorMod(mix(seed + 17), 4) != 0
-                val options = if (advanced) listOf(Potion.SUPER_STRENGTH to 4,
-                    Potion.SUPER_ATTACK to 3, Potion.SUPER_DEFENCE to 2)
-                else listOf(Potion.STRENGTH_POTION to 4, Potion.ATTACK_POTION to 3,
-                    Potion.DEFENCE_POTION to 2)
-                weightedChoice(options, seed + 31)
-            }
-            BotGearPurpose.RANGED -> Potion.RANGING_POTION
-            BotGearPurpose.MAGIC -> Potion.MAGIC_POTION
-            else -> null
-        }
-        if (boost != null) requestPotion(bot, boost)
-        val support = when {
-            dragons -> Potion.ANTI_FIRE_POTION
-            poison -> weightedChoice(listOf(Potion.ANTIPOISON_POTION to 6,
-                Potion.SUPER_ANTIPOISON to 4, Potion.ANTIDOTE_PLUS to 2,
-                Potion.ANTIDOTE_PLUS_PLUS to 1), seed + 53)
-            dangerous && bot.combatLevel >= 90 -> weightedChoice(listOf(
-                Potion.SARADOMIN_BREW to 4, Potion.SUPER_RESTORE to 4,
-                Potion.ZAMORAK_BREW to if (purpose == BotGearPurpose.MELEE) 1 else 0), seed + 71)
-            prayer && bot.prayer.staticLevel >= 30 -> weightedChoice(listOf(
-                Potion.PRAYER_POTION to 5, Potion.SUPER_RESTORE to 1), seed + 89)
-            else -> null
-        }
-        if (support != null) requestPotion(bot, support)
-    }
-
-    /**
-     * Adds a small shopping need for a potion that supports the current skilling or travel activity.
-     */
-    fun requestSupportPotion(bot: Bot, potion: Potion) = requestPotion(bot, potion)
-
-    private fun requestPotion(bot: Bot, potion: Potion) {
-        BotPotionDemand.request(bot, potion)
-    }
-
     fun requestedPotionFamilies(bot: Bot): Set<PotionFamily> = BotPotionDemand.requestedPotionFamilies(bot)
 
     fun reserveDoses(bot: Bot, family: PotionFamily): Int =
@@ -345,23 +298,6 @@ object BotTradeIntentions {
     fun generatedEquipmentTargets(bot: Bot): Set<Int> {
         BotEquipmentPreferences.progressionCandidates(bot)
         return BotGearDemand.targets(bot)
-    }
-
-    private fun <T> weightedChoice(options: List<Pair<T, Int>>, seed: Int): T {
-        var roll = Math.floorMod(mix(seed), options.sumOf { it.second })
-        for ((value, weight) in options) {
-            if (roll < weight) return value
-            roll -= weight
-        }
-        return options.last().first
-    }
-
-    private fun mix(value: Int): Int {
-        var result = value xor (value ushr 16)
-        result *= 0x7feb352d
-        result = result xor (result ushr 15)
-        result *= 0x846ca68b.toInt()
-        return result xor (result ushr 16)
     }
 
     /**

@@ -433,12 +433,6 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
     }
 
     /**
-     * Prepares a wanted-item trade so a caller can verify a complete basket before scheduling the first visit.
-     */
-    internal fun wantedItemTrade(id: Int, target: Int, deadline: Long): TradeBotScript? =
-        TradeBotScript.buySpecific(bot, id, target, deadline)
-
-    /**
      * Queues a prepared wanted-item trade for the time still available to its owner.
      */
     internal fun obtainWantedItem(trade: TradeBotScript, time: Duration): Boolean {
