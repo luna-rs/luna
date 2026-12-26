@@ -118,9 +118,9 @@ class TearsQuestBotScript(bot: Bot) : QuestBotScript(bot) {
             if (!actions.has(Quest.STONE)) {
                 if (!south() && !cross(Quest.NORTH, Quest.SOUTH)) return false
                 objective = "mine the blue stone"
-                if (!actions.walk(rock, 1) || !actions.click(6670, rock) ||
-                    !actions.await { actions.has(Quest.STONE) })
-                    return false
+                val target = actions.objectAt(6670, rock) ?: return false
+                if (!handler.interactions.interactLocally(1, target, allowed = ::live) ||
+                    !actions.await { actions.has(Quest.STONE) }) return false
             }
             objective = "carve the stone bowl"
             if (!use(Quest.CHISEL, Quest.STONE, TearsOfGuthix.BOWL)) return false
