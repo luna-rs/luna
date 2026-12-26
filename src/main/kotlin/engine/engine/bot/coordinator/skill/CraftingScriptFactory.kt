@@ -33,7 +33,6 @@ import game.skill.crafting.textileCrafting.TextileType
 import game.obj.resource.fillable.WaterResource
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.Skill
-import io.luna.util.RandomUtils.roll
 import kotlin.time.Duration
 
 /**
@@ -141,7 +140,7 @@ object CraftingScriptFactory : SkillingScriptFactory(SKILL_CRAFTING) {
     /**
      * Creates a script that collects cowhides.
      *
-     * Intelligent bots only use [NEAR_BANK_COW_FIELDS]. Dumb bots sometimes leave the hides on the ground.
+     * Intelligent bots only use [NEAR_BANK_COW_FIELDS].
      * Bots whose permanent build rejects every damaging combat skill collect existing ground hides instead.
      * Their collection always retains hides and uses the same owned-stock goal as the tanning continuation.
      *
@@ -150,7 +149,7 @@ object CraftingScriptFactory : SkillingScriptFactory(SKILL_CRAFTING) {
      * @return The script for an early combat account, or `null` once it has outgrown cow-hide collection.
      */
     internal fun getCollectHidesScript(
-        bot: Bot, zones: MutableList<SubZone>, pickUpHides: Boolean? = null,
+        bot: Bot, zones: MutableList<SubZone>,
         stockTarget: Int? = null, duration: Duration = getDuration(bot, skillId)
     ): BotScript? {
         if (!bot.isEarlyGame()) return null
@@ -160,8 +159,7 @@ object CraftingScriptFactory : SkillingScriptFactory(SKILL_CRAFTING) {
             return CollectGroundItemBotScript(bot, CollectHidesBotScript.COWHIDE,
                 stockTarget ?: CollectHidesBotScript.hideTarget(bot), duration, zones)
         }
-        val collect = pickUpHides ?: (!bot.personality.isDumb || !roll(1 of 3))
-        return CollectHidesBotScript(bot, duration, zones, collect, stockTarget)
+        return CollectHidesBotScript(bot, duration, zones, true, stockTarget)
     }
 
     /**

@@ -104,25 +104,19 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
         BankChoice.home(bot)?.let { BankWithdrawal.resolve(it, bot.world) as? GameObject } ?: homeBanks.random()
 
     /**
-     * Takes the bot to the bank it chooses among those of [scope] (see [BankChoice]), with the web walker, and opens it if
-     * [open] is set. Travel may carry a combat script away from an attacker; opening waits for peace.
+     * Takes the bot to the bank it chooses among those of [scope] (see [BankChoice]), with the web walker. Travel may
+     * carry a combat script away from an attacker.
      *
      * @param scope Which banks the bot may use.
-     * @param open Whether to open the bank once there.
-     * @param allowed Whether the bot may still open the bank, checked again after each wait.
-     * @return The booth or banker that the bot is at, or `null` if it couldn't get to one or, with [open], open it.
+     * @return The booth or banker that the bot is at, or `null` if it couldn't get to one.
      */
-    suspend fun visit(scope: BankScope = BankScope.Anywhere, open: Boolean = true,
-                      allowed: () -> Boolean = { true }): Entity? {
+    suspend fun visit(scope: BankScope = BankScope.Anywhere): Entity? {
         if (!ActionSafety.COMBAT.await(bot)) return null
         val result = WebWalker.webWalkToBank(bot, scope, attempts = BotActionHandler.WEB_WALK_ATTEMPTS)
         if (!ActionSafety.COMBAT.await(bot)) return null
         val bank = result.takeIf { it.success }?.bank?.let { BankWithdrawal.resolve(it, bot.world) }
-        if (bank == null) {
-            bot.log("Could not get to a bank of $scope. ${result.message}")
-            return null
-        }
-        return if (!open || open(bank, allowed = allowed)) bank else null
+        if (bank == null) bot.log("Could not get to a bank of $scope. ${result.message}")
+        return bank
     }
 
     /**
@@ -436,11 +430,11 @@ class BotBankingActionHandler(private val bot: Bot, private val handler: BotActi
         bot.log("Travelling to nearest bank.")
 
         if (SubZone.HOME in bot.subZones) {
-            return visit(BankScope.Home, open = false) ?: if (ActionSafety.COMBAT.await(bot)) homeBank() else null
+            return visit(BankScope.Home) ?: if (ActionSafety.COMBAT.await(bot)) homeBank() else null
         }
 
         bot.log("Web-walking to the nearest bank.")
-        val bank = visit(BankScope.Anywhere, open = false)
+        val bank = visit(BankScope.Anywhere)
         if (!ActionSafety.COMBAT.await(bot)) return null
         if (bank != null) {
             return bank

@@ -982,7 +982,7 @@ class AlchemyBotScript(
                 if (!supplySafe() || eligibleTargets(staffId, prices).isEmpty()) break
                 val price = prices[id] ?: continue
                 runePrices[id] = maxOf(runePrices[id] ?: 0L, price)
-                if (before >= target || !supplySafe()) continue
+                if (!supplySafe()) continue
                 val coins = ownedCoins()
                 try {
                     val budget = (supplyBudget - supplySpent).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()

@@ -130,14 +130,11 @@ class CastleWarsMatch<K : Any> {
         return Update(started = playing.toMap())
     }
 
-    fun pickup(player: K, flagTeam: Team, atOwnBase: Boolean): Boolean {
+    fun pickup(player: K, flagTeam: Team): Boolean {
         val team = playing[player] ?: return false
         val flag = flag(flagTeam)
         if (!active || flag.carrier != null || carried(player) != null) return false
-        if (team == flagTeam) {
-            if (flag.position == flagTeam.home) return false
-            if (atOwnBase) { resetFlag(flagTeam); return true }
-        }
+        if (team == flagTeam && flag.position == flagTeam.home) return false
         flags[flagTeam] = Flag(player, null, clock)
         return true
     }

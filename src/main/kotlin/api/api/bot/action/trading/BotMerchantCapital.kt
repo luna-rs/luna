@@ -107,19 +107,13 @@ object BotMerchantCapital {
         fun hasPersonalDemand(): Boolean = spare.food > 0 || spare.potions.values.any { it > 0 } ||
             spare.exact.values.any { it > 0 }
 
-        /**
-         * Checks a real batch cost, including the different guide mark of discounted purchases.
-         */
-        fun permits(id: Int, quantity: Int, cost: Long, personal: Boolean = true): Boolean {
-            return permitsQuantity(id, quantity, cost, if (personal) personalDeficit(id) else 0L, personal)
-        }
 
         /**
          * Allows a small cash-funded restock of useful default stock when guide marks constrain speculative capital.
          */
         fun permitsShopPurchase(id: Int, quantity: Int, cost: Long): Boolean =
             quantity > 0 && cost > 0 && (BotShopResale.target(id) > 0 && cost <= stockingCoins ||
-                !cashRecovery && permits(id, quantity, cost, personal = false))
+                !cashRecovery && permitsQuantity(id, quantity, cost, 0L, personal = false))
 
         private fun permitsQuantity(id: Int, quantity: Int, cost: Long, personalLimit: Long, personal: Boolean): Boolean {
             if (busy || quantity < 1 || cost < 0L || cost > coins) return false
@@ -132,15 +126,15 @@ object BotMerchantCapital {
         /**
          * Binary-searches only scalar quantity/cost arithmetic, never ownership, shops or the world catalogue.
          */
-        fun quantity(id: Int, requested: Int, unitPrice: Long, personal: Boolean = true): Int {
+        fun quantity(id: Int, requested: Int, unitPrice: Long): Int {
             if (requested < 1 || unitPrice < 1 || busy) return 0
             var low = 1L
             var high = minOf(requested.toLong(), coins / unitPrice, Int.MAX_VALUE.toLong() / unitPrice)
             var result = 0
-            val personalLimit = if (personal) personalDeficit(id) else 0L
+            val personalLimit = personalDeficit(id)
             while (low <= high) {
                 val middle = (low + high) ushr 1
-                if (permitsQuantity(id, middle.toInt(), middle * unitPrice, personalLimit, personal)) {
+                if (permitsQuantity(id, middle.toInt(), middle * unitPrice, personalLimit, personal = true)) {
                     result = middle.toInt(); low = middle + 1
                 } else high = middle - 1
             }
@@ -269,9 +263,9 @@ object BotMerchantCapital {
     /**
      * Keeps personal funding available while restricting a purely speculative prepared purse.
      */
-    fun purse(bot: Bot, existing: Int, balance: Balance? = null): Int {
+    fun purse(bot: Bot, existing: Int): Int {
         if (!active(bot)) return existing
-        val current = balance ?: snapshot(bot)
+        val current = snapshot(bot)
         return if (current.busy) 0 else if (current.hasPersonalDemand()) existing
         else minOf(existing.toLong(), current.electiveCoins).toInt()
     }

@@ -33,7 +33,7 @@ internal class PrayerPurchaseBotScript private constructor(
 
     constructor(bot: Bot, duration: Duration, order: PrayerBonePurchases.Order? = null) : this(
         bot, duration, order?.let { purchasePlan(bot, it) }, order?.let { PrayerBoneStock.owned(bot, it.bone.id) } ?: 0,
-        order?.listed == true, false)
+        false, false)
 
     constructor(bot: Bot, data: PurchaseData) :
         this(bot, data.duration.milliseconds, data.plan, data.initialStock, data.listed, data.attempted)

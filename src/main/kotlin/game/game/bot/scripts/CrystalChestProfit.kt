@@ -52,12 +52,8 @@ internal object CrystalChestProfit {
     fun allowance(bot: Bot): Long = minOf(BotCashBudget.optionalCoins(bot),
         BotTradeManager.computeBudgetedCoinOffer(bot, BotTradePurpose.BUY)?.item?.amount?.toLong() ?: 0L)
 
-    private fun listingRoom(bot: Bot): Int {
-        
-        val listed = 0L
-        return (MAX_UNSOLD_DRAGONSTONES - owned(bot, UNCUT_DRAGONSTONE) - listed)
-            .coerceIn(0L, MAX_UNFUNDED_OPENINGS.toLong()).toInt()
-    }
+    private fun listingRoom(bot: Bot): Int = (MAX_UNSOLD_DRAGONSTONES - owned(bot, UNCUT_DRAGONSTONE))
+        .coerceIn(0L, MAX_UNFUNDED_OPENINGS.toLong()).toInt()
 
     /**
      * Includes guaranteed coin proceeds and current sale exits. Existing competing stock and commitments

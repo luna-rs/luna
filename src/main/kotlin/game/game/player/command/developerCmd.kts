@@ -349,30 +349,6 @@ cmd("testscript", RIGHTS_DEV) {
             world.scheduleOnce(5) {
                 bot.scriptStack.pushHead(LogoutBotScript(bot))
                 // todo test rune essence mine
-                /*if (rand(3) == 0) {
-                    bot.scriptStack.pushHead(MineBotScript(bot,
-                                                           setOf(Ore.TIN, Ore.COPPER),
-                                                           Duration.INFINITE,
-                                                           mutableListOf(SubZone.VARROCK_SE_MINE)))
-                } else if (randBoolean()) {
-                    bot.thieving.staticLevel = 60
-                    bot.scriptStack.pushHead(PickpocketBotScript(bot,
-                                                                 setOf(ThievingNpcType.GUARD,
-                                                                       ThievingNpcType.KNIGHT_OF_ARDOUGNE),
-                                                                 Duration.INFINITE,
-                                                                 mutableListOf(SubZone.ARDOUGNE_SQUARE_THIEVING)))
-                } else {
-                    bot.thieving.staticLevel = 75
-                    bot.scriptStack.pushHead(StealBotScript(bot,
-                                                            if (randBoolean()) setOf(ThievingStallType.GEM) else
-                                                                setOf(ThievingStallType.GEM,
-                                                                      ThievingStallType.SILVER,
-                                                                      ThievingStallType.SILK,
-                                                                      ThievingStallType.SPICE,
-                                                                      ThievingStallType.FUR),
-                                                            Duration.INFINITE,
-                                                            mutableListOf(SubZone.ARDOUGNE_SQUARE_THIEVING)))
-                }*/
             }
         }
     }
