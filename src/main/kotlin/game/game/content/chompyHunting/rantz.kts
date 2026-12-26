@@ -1,6 +1,7 @@
 package game.content.chompyHunting
 
 import api.predef.*
+import game.content.chompyHunting.ChompyQuest as Quest
 import game.content.chompyHunting.ChompyHunting.BLOATED_TOAD
 import game.content.chompyHunting.ChompyHunting.CHOMPY_BOWS
 import game.content.chompyHunting.ChompyHunting.COOKED_CHOMPY
@@ -55,12 +56,37 @@ val HAT_PAGES = listOf(HATS.subList(0, 4), HATS.subList(4, 8), HATS.subList(8, 1
                        HATS.subList(15, 18))
 
 npc1(RANTZ) {
-    // TODO Big Chompy Bird Hunting: until the quest is finished Rantz talks the player through it instead. Until the
-    //  quest exists every player has finished it.
-    if (!QuestRewards.owns(plr, OGRE_BOW)) sellBow(plr) else talk(plr)
+    val speaker = targetNpc
+    val stage = Quest.stage(plr)
+    val missing = !QuestRewards.owns(plr, OGRE_BOW)
+    when {
+        stage == Quest.COMPLETE -> if (missing) sellBow(plr) else talk(plr)
+        else -> {
+            val chat = plr.newDialogue().npc(RANTZ, "What you want, creature?")
+            val options = mutableListOf(DialogueOption(if (stage == 0) "Big Chompy Bird Hunting" else "About the hunt...",
+                { ChompyDialogue.talk(it, speaker) }))
+            if (missing) options += DialogueOption("I'd like to buy an ogre bow.", { sellBow(it) })
+            options += DialogueOption("Tell me about chompy hats.", { hatQuestions(it) })
+            options += DialogueOption("Goodbye.", {})
+            chat.options(options).open()
+        }
+    }
+}
+
+npc1(Quest.FYCIE) { ChompyDialogue.child(plr, targetNpc) }
+npc1(Quest.BUGS) { ChompyDialogue.child(plr, targetNpc) }
+
+useItem(ChompyHunting.OGRE_ARROW).onNpc(RANTZ) { ChompyDialogue.talk(plr, targetNpc) }
+useItem(Quest.SEASONED).onNpc(RANTZ) {
+    if (Quest.stage(plr) == Quest.COOKED) ChompyDialogue.talk(plr, targetNpc)
+    else plr.sendMessage("Rantz isn't waiting for a seasoned chompy.")
 }
 
 useItem(RAW_CHOMPY).onNpc(RANTZ) {
+    if (Quest.stage(plr) in Quest.KILLED..Quest.MEAL) {
+        ChompyDialogue.talk(plr, targetNpc)
+        return@onNpc
+    }
     plr.newDialogue()
         .npc(RANTZ, *lines("Erk! You's creature can cook da chompy on da spit! Rantz not do it for you!"))
         .open()
@@ -75,6 +101,10 @@ useItem(COOKED_CHOMPY).onNpc(RANTZ) {
 }
 
 useItem(BLOATED_TOAD).onNpc(RANTZ) {
+    if (Quest.stage(plr) in Quest.ARROWS..Quest.CHEST) {
+        ChompyDialogue.showToad(plr, targetNpc)
+        return@onNpc
+    }
     plr.newDialogue()
         .give(Item(BLOATED_TOAD), boxText("You show the bloated toad to Rantz."), false)
         .npc(RANTZ, *lines("Hey creature got da fatsy toady Is you's gonna stick da chompy?"))
@@ -123,6 +153,10 @@ fun sellBow(plr: Player) {
  * Rantz's talk once the quest is done.
  */
 fun talk(plr: Player) {
+    if (Quest.stage(plr) != Quest.COMPLETE) {
+        hatQuestions(plr)
+        return
+    }
     plr.newDialogue()
         .npc(RANTZ, *lines("Hey deyr, t'anks for da chompy, it was scrumbly!"))
         .player(*lines("Hey, I hear you're giving away free hats!"))
