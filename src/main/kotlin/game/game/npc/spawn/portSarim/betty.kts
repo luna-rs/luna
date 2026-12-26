@@ -50,6 +50,9 @@ ShopHandler.create(SHOP_NAME) {
  * The player can either open the magic shop or decline it.
  */
 npc1(BETTY_ID) {
+    if (game.content.handInTheSand.SandDialogue.betty(plr) {
+            it.overlays.open(ShopInterface(world, SHOP_NAME))
+        }) return@npc1
     plr.newDialogue()
         .npc(targetNpc.id, Expression.HAPPY, "Welcome to the magic emporium.")
         .options(

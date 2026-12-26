@@ -3,6 +3,7 @@ package game.content.quests
 import game.content.dragonSlayer.DragonSlayer
 import game.content.druidicRitual.DruidicRitual
 import game.content.fremennikTrials.FremennikTrials
+import game.content.handInTheSand.HandInTheSand
 import game.content.lostCity.LostCity
 import game.content.monkeyMadness.MonkeyMadness
 import game.content.recruitmentDrive.RecruitmentDrive
@@ -20,6 +21,7 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
     CREATURE_OF_FENKENSTRAIN({ game.content.fenkenstrain.Fenkenstrain.stage(it) == game.content.fenkenstrain.Fenkenstrain.COMPLETE }),
     DRAGON_SLAYER({ DragonSlayer.stage(it) == DragonSlayer.COMPLETE }),
     LOST_CITY({ LostCity.stage(it) == LostCity.COMPLETE }),
+    THE_HAND_IN_THE_SAND({ HandInTheSand.stage(it) == HandInTheSand.COMPLETE }),
     DRUIDIC_RITUAL({ DruidicRitual.stage(it) == DruidicRitual.COMPLETE }),
 
     // TODO Cabin Fever: read its completion once the quest exists.
