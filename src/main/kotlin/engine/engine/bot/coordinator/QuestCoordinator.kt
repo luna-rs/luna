@@ -37,6 +37,7 @@ import game.bot.scripts.WaterfallQuestBotScript
 import game.bot.scripts.WitchsHouseBotScript
 import game.bot.scripts.WitchsPotionBotScript
 import game.bot.scripts.quests.FishingContestBotScript
+import game.bot.scripts.quests.TearsQuestBotScript
 import game.bot.scripts.quests.HeroesQuestBotScript
 import game.bot.scripts.quests.MerlinsCrystalBotScript
 import game.bot.scripts.quests.MonkeyMadnessBotScript
@@ -105,6 +106,7 @@ internal object QuestCoordinator {
         MonksFriendBotScript.eligible(bot) -> MonksFriendBotScript(bot)
         DoricsQuestBotScript.eligible(bot) -> DoricsQuestBotScript(bot)
         FishingContestBotScript.eligible(bot) -> FishingContestBotScript(bot)
+        TearsQuestBotScript.eligible(bot) -> TearsQuestBotScript(bot)
         PiratesTreasureBotScript.eligible(bot) -> PiratesTreasureBotScript(bot)
         KnightsSwordBotScript.eligible(bot) -> KnightsSwordBotScript(bot)
         UndergroundPassBotScript.eligible(bot) -> UndergroundPassBotScript(bot)

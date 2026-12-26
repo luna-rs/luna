@@ -12,6 +12,7 @@ import game.combat.npcHooks.wallBeast.WallBeasts
 import game.content.darkness.DarkArea
 import game.content.tearsOfGuthix.AdventureStories
 import game.content.tearsOfGuthix.Juna
+import game.content.tearsOfGuthix.TearsQuest
 import game.content.tearsOfGuthix.TearStreams
 import game.content.tearsOfGuthix.TearsController
 import game.content.tearsOfGuthix.TearsOfGuthix
@@ -39,7 +40,7 @@ internal class TearsOfGuthixBotScript private constructor(bot: Bot) : DynamicBot
         private var Bot.tearsRetryAt by Attr.long()
 
         fun select(bot: Bot): TearsOfGuthixBotScript? {
-            if (!TearsOfGuthix.eligible(bot) || !ActionSafety.NON_COMBAT.allows(bot) ||
+            if (!TearsQuest.finished(bot) || !TearsOfGuthix.eligible(bot) || !ActionSafety.NON_COMBAT.allows(bot) ||
                 bot.overlays.hasWindow() || bot.isEventBot || bot.reflex.activeReflex != null ||
                 System.currentTimeMillis() < bot.tearsRetryAt ||
                 !bot.inventory.hasSpaceForAll(HANDS.mapNotNull { bot.equipment[it] })) return null

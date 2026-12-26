@@ -6,6 +6,7 @@ import game.content.fremennikTrials.FremennikTrials
 import game.content.lostCity.LostCity
 import game.content.monkeyMadness.MonkeyMadness
 import game.content.runeMysteries.RuneMysteries
+import game.content.tearsOfGuthix.TearsQuest
 import io.luna.game.model.mob.Player
 
 /**
@@ -56,8 +57,7 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
 
     MONKEY_MADNESS({ MonkeyMadness.finished(it) }),
 
-    // TODO Tears of Guthix: read its completion once the quest exists.
-    TEARS_OF_GUTHIX(null),
+    TEARS_OF_GUTHIX({ TearsQuest.finished(it) }),
 
     // TODO The Feud: read its completion once the quest exists.
     THE_FEUD(null);

@@ -135,6 +135,7 @@ public enum PersistentVarp {
     ACCEPT_AID(427),
     THE_THING_SHEARED(690),
     FLOUR_BIN(695),
+    TEARS_OF_GUTHIX(449),
     BARROWS(452),
     BARROWS_KILLS(453),
     HIDE_ROOFS(718),
