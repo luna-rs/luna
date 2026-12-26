@@ -4,6 +4,8 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.bank.BankFetch
+import io.luna.game.model.mob.Skill
+import engine.combat.prayer.CombatPrayer
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
 import api.bot.script.QuestBotScript
@@ -122,14 +124,27 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
     }
 
     private suspend fun supplies(vararg supplies: Pair<Int, Int>, food: Int = 0): Boolean {
-        val wanted = supplies.toMap()
-        if (food > 0 && !arm()) return false
+        val wanted = supplies.toMap().toMutableMap()
+        // Include the weapon in the same bank transaction as the ingredients after Entrana.
+        val gear = mutableListOf<Int>()
+        if (food > 0) {
+            val melee = BotGearSelector.find(bot, setOf(BotGearPurpose.MELEE)).equipment
+            if (bot.equipment[Equipment.WEAPON] == null) {
+                gear += data.weapon.takeIf { it >= 0 && QuestRewards.owns(bot, it) }
+                    ?: melee[Equipment.WEAPON] ?: return false
+            }
+            for (slot in listOf(Equipment.CHEST, Equipment.LEGS)) {
+                if (bot.equipment[slot] == null) melee[slot]?.let { gear += it }
+            }
+            for (item in gear) wanted[item] = 1
+        }
         if (food == 0 && wanted.all { (id, amount) -> actions.has(id, amount) }) return true
-        return BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 2), allowed = actions::live) {
+        val result = BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 2), allowed = actions::live) {
             bankRest()
             for ((id, amount) in wanted) take(id, amount)
             if (food > 0) this.food(food, minimumHeal = 10, least = 2)
-        }.fetched
+        }
+        return result.fetched && gear.all { wear(it) }
     }
 
     private suspend fun wear(id: Int): Boolean {
@@ -198,14 +213,6 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
         return questStage() > 7
     }
 
-    private suspend fun arm(): Boolean {
-        if (bot.equipment[Equipment.WEAPON] != null) return true
-        if (data.weapon >= 0 && QuestRewards.owns(bot, data.weapon)) return wear(data.weapon)
-        val weapon = BotGearSelector.find(bot, setOf(BotGearPurpose.MELEE)).equipment[Equipment.WEAPON]
-            ?: return false
-        return wear(weapon)
-    }
-
     private suspend fun hunt(): Boolean {
         val gem = listOf(Diamond.BLOOD, Diamond.SHADOW, Diamond.ICE, Diamond.SMOKE).first { !it.placed(bot) }
         objective = "recover the ${gem.title} diamond"
@@ -213,6 +220,10 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
             return talk(1925, mirrors) { actions.has(gem.item) }
         }
         if (QuestRewards.owns(bot, gem.item)) {
+            // The smoke gate is a quest door. The bank planner cannot open it from the arena.
+            if (gem == Diamond.SMOKE && bot.y in 9344..9407 && bot.x > 3305) {
+                return click(6451, Position(3305, 9375)) { bot.x <= 3305 }
+            }
             val at = when (gem) {
                 Diamond.BLOOD -> Position(3220, 2909)
                 Diamond.SMOKE -> Position(3244, 2909)
@@ -238,7 +249,8 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
                     .firstOrNull() as? Guardian
                 target != null || done()
             }) return false
-        return done() || actions.fight(target ?: return false, done) && actions.await(done = done)
+        return done() || protectedFight { actions.fight(target ?: return@protectedFight false, done) } &&
+            actions.await(done = done)
     }
 
     private suspend fun entrana(): Boolean {
@@ -270,6 +282,8 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
     }
 
     private suspend fun season(): Boolean {
+        // Giving blood inflicts a hit and can leave a dialogue open for the next tick.
+        if (!actions.await { !bot.isLocked && !bot.overlays.has(DialogueInterface::class.java) }) return false
         val pot = listOf(4661, 4663, 4665).first { actions.has(it) }
         val ingredients = mutableListOf(pot to 1)
         if (pot != 4663) {
@@ -277,7 +291,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
             else ingredients += listOf(233 to 1, 1550 to 1)
         }
         if (pot != 4665) ingredients += 2007 to 1
-        if (!supplies(*ingredients.toTypedArray(), food = 14)) return false
+        if (!supplies(*ingredients.toTypedArray(), food = 20)) return false
         if (pot != 4663 && !actions.has(4668) && (!handler.inventory.useItem(233).onItem(1550) ||
                 !actions.await { actions.has(4668) })) return false
         val ingredient = if (pot == 4663) 2007 else 4668
@@ -307,7 +321,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
                 if (!QuestRewards.owns(bot, 4657) && !talk(1972, rasolo) { actions.has(4657) }) return false
                 if (!wear(4657)) return false
                 if (bot.y !in 5056..5119) {
-                    if (!supplies(food = 16)) return false
+                    if (!supplies(food = 21)) return false
                     if (!click(6560, Position(2547, 3421)) { bot.y in 5056..5119 }) return false
                 }
                 fun second() = bot.world.locator.findNpcs(Guardians.damis, 12) {
@@ -319,28 +333,44 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
         }
     }
 
+    private suspend fun protectedFight(fight: suspend () -> Boolean): Boolean {
+        val protect = CombatPrayer.PROTECT_FROM_MELEE
+        val useProtection = bot.skill(Skill.PRAYER).staticLevel >= protect.level &&
+            bot.skill(Skill.PRAYER).level > 0 && !bot.combat.prayers.isActive(protect) && bot.output.clickButton(protect.button)
+        return try {
+            fight()
+        } finally {
+            if (useProtection) bot.combat.prayers.deactivate(protect, false)
+        }
+    }
+
     private suspend fun ice(): Boolean {
         if (bot.parents == 3) return talk(1932, child) { actions.has(4671) }
         if (!QuestRewards.owns(bot, 3107)) {
             return supplies(3105 to 1, 2351 to 1) && talk(1082, Position(2919, 3574)) { actions.has(3107) }
         }
-        if (bot.ice == 0) return supplies(1897 to 1, 3107 to 1, food = 14) &&
+        if (bot.ice == 0) return supplies(1897 to 1, 3107 to 1, food = 24) &&
             give(1897, 1932, child) { bot.ice == 1 }
         if (bot.ice == 1) return talk(1932, child, Intro.FREE) { bot.ice == 2 }
         if (!wear(3107)) return false
+        if (bot.y < 3700 && !supplies(food = 24)) return false
         if (bot.z == 0 && (bot.x !in 2839..2879 || bot.y !in 3712..3839)) {
             return click(5043, Position(2838, 3739)) { bot.x > 2838 }
         }
         if (bot.trolls < 5) {
             val area = Position(2857, 3729)
-            if (!actions.walk(area, 8)) return false
+            if (!bot.position.isWithinDistance(area, 8) && !actions.walk(area, 8)) return false
             val troll = bot.world.locator.findNpcs(area, 14) { it.id in 1936..1942 && it.isAlive }
                 .minByOrNull { it.position.computeLongestDistance(bot.position) } ?: return false
             val before = bot.trolls
-            return actions.fight(troll) { bot.trolls > before }
+            return protectedFight { actions.fight(troll) { bot.trolls > before } }
         }
-        if (bot.z == 0 && bot.y < 3740 && bot.x < 2872 &&
-            !click(6440, Position(2868, 3718)) { bot.x >= 2872 }) return false
+        if (bot.z == 0 && bot.y < 3740 && bot.x < 2872) {
+            // Leave the aggressive trolls before opening the cave. An interrupted trip is retried from the new tile.
+            val approach = Position(2867, 3720)
+            if (!bot.position.isWithinDistance(approach, 1)) return actions.walk(approach, 1)
+            return click(6440, Position(2868, 3718)) { bot.x >= 2872 }
+        }
         if (bot.kamil == 0) return fight(1913, Guardians.kamil) { bot.kamil == 1 }
         if (bot.z == 0) return click(6455, Position(2838, 3804)) { bot.z == 1 }
         if (bot.z == 1) return click(6462, Position(2853, 3810, 1)) { bot.z == 2 }
@@ -354,7 +384,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
         if (!wear(4164) || !wear(1580)) return false
         if (bot.y !in 9344..9407) {
             val key = if (bot.gate == 0 && QuestRewards.owns(bot, 4656)) 4656 else 590
-            if (!desertSupplies(key, food = 12) ||
+            if (!desertSupplies(key, food = 20) ||
                 !click(6279, Position(3310, 2962)) { bot.y in 9344..9407 }) return false
         }
         if (bot.gate == 0 && !actions.has(4656)) {
@@ -380,7 +410,10 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
             at.x in 2816..2879 && at.z == 2 -> click(6499, Position(2846, 4973, 2)) { bot.z != 2 }
             at.x in 2752..2815 && at.z == 1 -> click(6500, Position(2784, 4941, 1)) { bot.z != 1 }
             at.y in 9280..9343 && at.x in 3200..3263 -> {
-                if (at.y > 9324 && !click(6555, Position(3233, 9324)) { bot.y < 9324 }) return false
+                // The last ladder lands south of the sealed room. Circle it to reach the north door.
+                if (at.x !in 3228..3237 || at.y !in 9310..9323) {
+                    return click(6555, Position(3233, 9324)) { bot.y == 9323 }
+                }
                 talk(1970, Position(3233, 9317)) { questComplete() }
             }
             at.x in 3228..3238 && at.y in 2893..2899 -> click(6497, Position(3233, 2897)) { bot.z == 3 }
