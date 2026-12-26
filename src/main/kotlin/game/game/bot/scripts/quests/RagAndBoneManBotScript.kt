@@ -1,5 +1,7 @@
 package game.bot.scripts.quests
 
+import api.combat.death.DeathHookHandler.deathItems
+import io.luna.game.model.item.GroundItem
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -64,8 +66,11 @@ class RagAndBoneManBotScript(bot: Bot, private val data: QuestAttemptData = Ques
     }
 
     override val actionSafety = ActionSafety.COMBAT
-    override val allowsCombatResponse = true
-    override val ignoredLoot = hunts.keys.map { it.raw }.toSet()
+    // QuestBotActions.fight handles eating and combat. Keep control through the death and pickup.
+    override val allowsCombatResponse = false
+    override fun allowsLoot(item: GroundItem) =
+         item.id in questItems || item in bot.deathItems
+
     override fun snapshot() = data
     private val actions = QuestBotActions(bot)
     override val questName = "Rag and Bone Man"
