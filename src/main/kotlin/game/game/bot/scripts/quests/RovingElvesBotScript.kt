@@ -3,6 +3,7 @@ package game.bot.scripts.quests
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
+import api.bot.action.eating.PvmEating
 import api.bot.bank.BankFetch
 import api.bot.bank.BankFood
 import api.bot.quest.QuestAttempt
@@ -17,6 +18,7 @@ import game.bot.scripts.WaterfallRoute
 import game.content.rovingElves.ElvenDialogue
 import game.content.rovingElves.RovingElves as Quest
 import game.content.tirannwn.CrystalElves.ISLWYN
+import game.content.waterfallQuest.GlarialsTomb
 import game.content.waterfallQuest.WaterfallQuest as Falls
 import game.item.teleport.TeleportCrystal.ELUNED_ISAFDAR
 import game.skill.agility.IsafdarForest
@@ -36,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
 class RovingElvesBotScript(bot: Bot, private val data: Data = Data()) : WaterfallRoute(bot) {
     companion object {
         private var Bot.retryAt by Attr.long().persist("roving_elves_bot_retry_at")
-        private val supplies = BankFood.Budget(minimumBiteHealing = 6, requiredHealing = 110)
+        private val supplies = BankFood.Budget(minimumBiteHealing = 6, requiredHealing = 216)
         private val clearing = SubZone.ELUNED_CLEARING.inside
         private val guardian = Position(2541, 9845)
 
@@ -61,6 +63,7 @@ class RovingElvesBotScript(bot: Bot, private val data: Data = Data()) : Waterfal
     class Data : QuestAttemptData(45 * 60_000L)
 
     private val actions = QuestBotActions(bot)
+    private val eating = PvmEating(bot)
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
@@ -123,16 +126,28 @@ class RovingElvesBotScript(bot: Bot, private val data: Data = Data()) : Waterfal
 
     private suspend fun hunt(): Boolean {
         if (!inTomb()) {
-            if (!surface() || !BankFetch.fetch(bot, allowed = ::live) {
+            if (!surface()) return false
+            val needsBank = bot.inventory.any { it != null && GlarialsTomb.banned(it.id) } ||
+                bot.equipment.any { it != null } || BankFood.carriedHealing(bot, supplies) < supplies.requiredHealing
+            if (needsBank && !BankFetch.fetch(bot, allowed = ::live) {
                     takeOffAll()
                     bankRest()
                     healing(supplies)
-                }.fetched || !enterTomb()) return false
+                }.fetched) return false
+            if (!enterTomb()) return false
         }
         if (actions.loot(Quest.SEED, bot.position)) return true
         if (bot.inventory.computeRemainingSize() == 0 && !handler.inventory.eatAnyFood()) return false
         val giant = actions.npc(Quest.GUARDIAN, guardian) ?: return false
-        if (!actions.fight(giant) { has(Quest.SEED) }) return false
+        // Keep the fight and its death drop in one attempt, even when a food reflex would normally pre-empt us.
+        try {
+            actions.fight(giant) {
+                eating.attend()
+                has(Quest.SEED)
+            }
+        } finally {
+            eating.stopAttending()
+        }
         return has(Quest.SEED) || actions.loot(Quest.SEED, giant.position, wait = 8_000)
     }
 

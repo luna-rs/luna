@@ -112,7 +112,8 @@ abstract class WaterfallRoute(bot: Bot) : BotScript(bot) {
             if (!click(LADDER_UP, gnomeLadderUp) { !inGnomeDungeon() }) return false
         }
         if (inTomb() && !leaveTomb()) return false
-        return bot.z == 0 && bot.y < 6400
+        // The web walker handles other bank exits, including Stronghold stairs and Lumbridge cellar.
+        return true
     }
 
     private suspend fun leaveTomb() = click(LADDER_UP, Quest.tombExit) { !inTomb() }
@@ -135,7 +136,7 @@ abstract class WaterfallRoute(bot: Bot) : BotScript(bot) {
 
     private suspend fun approach(obj: GameObject, local: Boolean): Boolean =
         if (local) handler.interactions.approachLocally(obj, InteractionPolicy.STANDARD_SIZE)
-        else handler.interactions.approach(obj, timeout = 120.seconds, allowOutOfView = true, canContinue = ::live)
+        else handler.interactions.approach(obj, timeout = 300.seconds, allowOutOfView = true, canContinue = ::live)
 
     protected suspend fun walk(position: Position): Boolean = bot.position == position || withTimeoutOrNull(65_000) {
         bot.navigator.navigate(position, false).await() == NavigationResult.REACHED
