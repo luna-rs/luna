@@ -130,7 +130,7 @@ class RagAndBoneManBotScript(bot: Bot, private val data: QuestAttemptData = Ques
             if (wood > 0) need[Boiler.LOGS] = wood
         }
         if (raw > 0) {
-            need[Boiler.POT] = 1
+            if (!actions.has(Boiler.FILLED)) need[Boiler.POT] = 1
             val vinegar = raw - count(Boiler.FILLED).coerceAtMost(raw)
             if (vinegar > 0) need[Boiler.VINEGAR] = vinegar
         }
@@ -230,7 +230,7 @@ class RagAndBoneManBotScript(bot: Bot, private val data: QuestAttemptData = Ques
         if (before == Boiler.LOADED && !actions.has(Boiler.TINDERBOX)) {
             return prepare(mapOf(Boiler.TINDERBOX to 1), emptyList())
         }
-        if (!actions.walk(Boiler.site, 2)) return false
+        if (!actions.walk(oldMan, 1)) return false
         val boiler = actions.objectAt(Boiler.BASE, Boiler.site) ?: return false
         val item = when (before) {
             Boiler.EMPTY -> Boiler.LOGS
