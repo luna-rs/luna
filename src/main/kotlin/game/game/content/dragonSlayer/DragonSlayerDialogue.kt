@@ -106,6 +106,11 @@ object DragonSlayerDialogue {
             },
             DialogueOption("Good day.") { }
         )
+        if (game.content.lostTribe.LostTribe.stage(player) in 1..10) {
+            options.add(0, DialogueOption(game.content.lostTribe.TribeDialogue.DUKE_TOPIC) {
+                game.content.lostTribe.TribeDialogue.duke(it)
+            })
+        }
         if (player.varpManager.getValue(DRAGON_SLAYER_SHIELD) == 1 || DragonSlayer.stage(player) == DragonSlayer.COMPLETE) {
             options.add(0, DialogueOption(SHIELD) { p ->
                 if (DragonSlayer.nearby(p, npc)) {

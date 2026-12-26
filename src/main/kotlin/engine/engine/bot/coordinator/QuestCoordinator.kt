@@ -1,6 +1,7 @@
 package engine.bot.coordinator
 
 import api.bot.script.BotScript
+import game.bot.scripts.BigChompyBirdHuntingBotScript
 import game.bot.scripts.BiohazardBotScript
 import game.bot.scripts.BlackKnightsFortressBotScript
 import game.bot.scripts.ClockTowerBotScript
@@ -20,6 +21,7 @@ import game.bot.scripts.GrandTreeBotScript
 import game.bot.scripts.ImpCatcherBotScript
 import game.bot.scripts.JunglePotionBotScript
 import game.bot.scripts.KnightsSwordBotScript
+import game.bot.scripts.LostTribeBotScript
 import game.bot.scripts.LegendsQuestBotScript
 import game.bot.scripts.MonksFriendBotScript
 import game.bot.scripts.MurderMysteryBotScript
@@ -37,14 +39,17 @@ import game.bot.scripts.WaterfallQuestBotScript
 import game.bot.scripts.WitchsHouseBotScript
 import game.bot.scripts.WitchsPotionBotScript
 import game.bot.scripts.quests.FishingContestBotScript
+import game.bot.scripts.quests.RecruitmentDriveBotScript
 import game.bot.scripts.quests.TearsQuestBotScript
 import game.bot.scripts.quests.HeroesQuestBotScript
 import game.bot.scripts.quests.MerlinsCrystalBotScript
 import game.bot.scripts.quests.MonkeyMadnessBotScript
 import game.bot.scripts.quests.MyrequeBotScript
 import game.bot.scripts.quests.FenkenstrainBotScript
+import game.bot.scripts.quests.GardenOfTranquillityBotScript
 import game.bot.scripts.quests.NatureSpiritBotScript
 import game.bot.scripts.quests.PriestInPerilBotScript
+import game.bot.scripts.quests.RovingElvesBotScript
 import game.bot.scripts.quests.ShadesOfMorttonBotScript
 import game.bot.scripts.quests.ShieldOfArravBotScript
 import game.bot.scripts.quests.TempleOfIkovBotScript
@@ -85,6 +90,7 @@ internal object QuestCoordinator {
      * @return A new quest script, or `null` if none of these quests is eligible.
      */
     fun remaining(bot: Bot): BotScript? = when {
+        RecruitmentDriveBotScript.eligible(bot) -> RecruitmentDriveBotScript(bot)
         BlackKnightsFortressBotScript.eligible(bot) -> BlackKnightsFortressBotScript(bot)
         DemonSlayerBotScript.eligible(bot) -> DemonSlayerBotScript(bot)
         DragonSlayerBotScript.eligible(bot) -> DragonSlayerBotScript(bot)
@@ -96,6 +102,7 @@ internal object QuestCoordinator {
         PriestInPerilBotScript.eligible(bot) -> PriestInPerilBotScript(bot)
         MyrequeBotScript.eligible(bot) -> MyrequeBotScript(bot)
         FenkenstrainBotScript.eligible(bot) -> FenkenstrainBotScript(bot)
+        GardenOfTranquillityBotScript.eligible(bot) -> GardenOfTranquillityBotScript(bot)
         NatureSpiritBotScript.eligible(bot) -> NatureSpiritBotScript(bot)
         ShadesOfMorttonBotScript.eligible(bot) -> ShadesOfMorttonBotScript(bot)
         GertrudesCatBotScript.eligible(bot) -> GertrudesCatBotScript(bot)
@@ -109,6 +116,7 @@ internal object QuestCoordinator {
         FishingContestBotScript.eligible(bot) -> FishingContestBotScript(bot)
         TearsQuestBotScript.eligible(bot) -> TearsQuestBotScript(bot)
         PiratesTreasureBotScript.eligible(bot) -> PiratesTreasureBotScript(bot)
+        LostTribeBotScript.eligible(bot) -> LostTribeBotScript(bot)
         KnightsSwordBotScript.eligible(bot) -> KnightsSwordBotScript(bot)
         UndergroundPassBotScript.eligible(bot) -> UndergroundPassBotScript(bot)
         PlagueCityBotScript.eligible(bot) -> PlagueCityBotScript(bot)
@@ -132,7 +140,9 @@ internal object QuestCoordinator {
         ClockTowerBotScript.eligible(bot) -> ClockTowerBotScript(bot)
         ElementalWorkshopBotScript.eligible(bot) -> ElementalWorkshopBotScript(bot)
         FamilyCrestBotScript.eligible(bot) -> FamilyCrestBotScript(bot)
+        BigChompyBirdHuntingBotScript.eligible(bot) -> BigChompyBirdHuntingBotScript(bot)
         WaterfallQuestBotScript.eligible(bot) -> WaterfallQuestBotScript(bot)
+        RovingElvesBotScript.eligible(bot) -> RovingElvesBotScript(bot)
         FremennikTrialsBotScript.eligible(bot) -> FremennikTrialsBotScript(bot)
         RestlessGhostBotScript.eligible(bot) -> RestlessGhostBotScript(bot)
         else -> null

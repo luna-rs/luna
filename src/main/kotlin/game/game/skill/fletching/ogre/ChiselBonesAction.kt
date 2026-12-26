@@ -34,7 +34,6 @@ class ChiselBonesAction(plr: Player, amount: Int) : InventoryAction(plr, false, 
                 mob.sendMessage("You need a Fletching level of ${OgreFletching.OGRE_ARROW_LEVEL} to make this.")
                 false
             }
-            // TODO Ogre arrows need Big Chompy Bird Hunting completed. Check it here once quests exist.
             !mob.inventory.contains(CHISEL) -> false
             else -> true
         }

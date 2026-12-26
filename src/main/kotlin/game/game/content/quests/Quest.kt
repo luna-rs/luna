@@ -5,6 +5,8 @@ import game.content.druidicRitual.DruidicRitual
 import game.content.fremennikTrials.FremennikTrials
 import game.content.lostCity.LostCity
 import game.content.monkeyMadness.MonkeyMadness
+import game.content.recruitmentDrive.RecruitmentDrive
+import game.content.rovingElves.RovingElves
 import game.content.runeMysteries.RuneMysteries
 import game.content.tearsOfGuthix.TearsQuest
 import io.luna.game.model.mob.Player
@@ -39,14 +41,12 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
     // Culinaromancer's chest, and the whole quest opens all of it.
     RECIPE_FOR_DISASTER(null),
 
-    // TODO Recruitment Drive: read its completion once the quest exists. Keep its optional gate closed until then.
-    RECRUITMENT_DRIVE({ false }),
+    RECRUITMENT_DRIVE({ RecruitmentDrive.stage(it) == RecruitmentDrive.COMPLETE }),
 
     // TODO Regicide: read its completion once the quest exists.
     REGICIDE(null),
 
-    // TODO Roving Elves: read its completion once the quest exists.
-    ROVING_ELVES(null),
+    ROVING_ELVES({ RovingElves.stage(it) == RovingElves.COMPLETE }),
 
     FREMENNIK_TRIALS({ FremennikTrials.stage(it) == FremennikTrials.COMPLETE }),
 
@@ -60,7 +60,10 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
     TEARS_OF_GUTHIX({ TearsQuest.finished(it) }),
 
     // TODO The Feud: read its completion once the quest exists.
-    THE_FEUD(null);
+    THE_FEUD(null),
+
+    // TODO Replace the ring recovery at Draynor when Creature of Fenkenstrain is available.
+    GARDEN_OF_TRANQUILLITY({ game.content.gardenOfTranquillity.Garden.stage(it) == 63 });
 
     /**
      * Whether [player] has finished this quest. A quest that Luna does not have yet counts as finished.

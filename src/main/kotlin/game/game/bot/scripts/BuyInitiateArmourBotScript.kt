@@ -4,7 +4,9 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.bank.BankFetch
+import api.bot.script.BotScript
 import api.bot.script.DynamicBotScript
+import game.bot.scripts.quests.RecruitmentDriveBotScript
 import api.predef.ext.get
 import api.predef.ext.totalItemAmount
 import game.content.quests.Quest
@@ -29,9 +31,11 @@ internal class BuyInitiateArmourBotScript private constructor(bot: Bot) : Dynami
         private const val COINS = 995
         private var Bot.nextArmouryVisit by Attr.long()
 
-        fun select(bot: Bot): BuyInitiateArmourBotScript? {
+        fun select(bot: Bot): BotScript? {
             if (System.currentTimeMillis() < bot.nextArmouryVisit || missingPieces(bot).isEmpty()) return null
-            // TODO Recruitment Drive: queue the quest bot here when the optional gate is closed.
+            if (!QuestGates.passes(bot, Quest.RECRUITMENT_DRIVE)) {
+                return if (RecruitmentDriveBotScript.eligible(bot)) RecruitmentDriveBotScript(bot) else null
+            }
             if (!canBuy(bot)) return null
             val shop = bot.world.shops.lookup(InitiateArmoury.ARMOURY).orElse(null) ?: return null
             return BuyInitiateArmourBotScript(bot).takeIf {

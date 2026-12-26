@@ -50,6 +50,8 @@ for (id in Entrance.BY_ID.keys) {
         } else if (entrance == Entrance.UNDERGROUND_PASS_TEMPLE_LEFT ||
                    entrance == Entrance.UNDERGROUND_PASS_TEMPLE_RIGHT) {
             PassQuestScenes.useTempleDoor(plr, gameObject, entrance)
+        } else if (entrance == Entrance.LOST_TRIBE_TUNNEL) {
+            game.content.lostTribe.TribeCaves.swamp(plr)
         } else if (entrance == Entrance.DWARF_CANNON_CAVE_IN) {
             Entrances.use(plr, entrance, DwarfCannon::enterCave)
         } else if (entrance == Entrance.FENKENSTRAIN_CAVE_GATE) {
