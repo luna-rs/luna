@@ -87,8 +87,7 @@ object GardenStory {
                 if (Q.owns(p, 4202)) d.npc(Q.WISE, "Bring your ring of charos in your pack.").open()
                 else if (Q.give(p, 4202)) d.npc(Q.WISE, "This old ring belonged to Charos. Bring it back to me and we'll see if you can use it.").open()
             }
-            else -> d.npc(Q.WISE, "Charos understood people. Let's see if you do. Answer at least four of my seven questions wisely.")
-                .then { quiz(it, 0, 0) }.open()
+            else -> quiz(p, 0, 0)
         }
     }
 
@@ -105,7 +104,9 @@ object GardenStory {
         }
         val q = questions[index]
         fun answer(choice: Int) = { who: Player -> quiz(who, index + 1, score + if (choice == q.answer) 1 else 0) }
-        p.newDialogue().npc(Q.WISE, q.prompt)
+        val page = p.newDialogue()
+        if (index == 0) page.npc(Q.WISE, "Charos understood people. Answer at least four of my seven questions wisely.")
+        page.npc(Q.WISE, q.prompt)
             .options(q.choices[0], answer(0), q.choices[1], answer(1), q.choices[2], answer(2)).open()
     }
 

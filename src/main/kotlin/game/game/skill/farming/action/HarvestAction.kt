@@ -60,7 +60,6 @@ class HarvestAction(plr: Player, private val patchObject: GameObject) : Action<P
 
         mob.animation(patch.harvestAnimation)
         mob.inventory.add(crop.produce)
-        game.content.gardenOfTranquillity.Gardening.picked(mob, patchObject.id, crop)
         mob.farming.addExperience(crop.harvestXp)
 
         val emptied = patch.harvest(rand(patch.chanceToSave(mob.farming.level)))

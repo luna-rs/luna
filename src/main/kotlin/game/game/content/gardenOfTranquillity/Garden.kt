@@ -90,10 +90,16 @@ object Garden {
     fun owns(p: Player, id: Int) = id in p.inventory || id in p.equipment || id in p.bank
 
     fun exchange(p: Player, inputs: List<Item>, vararg outputs: Item): Boolean {
-        if (inputs.any { p.inventory.computeAmountForId(it.id) < it.amount }) return false
-        if (p.inventory.updateAll(outputs.toList(), inputs)) return true
-        p.sendMessage("Make some more space in your inventory first.")
-        return false
+        val inventory = p.inventory
+        if (!inventory.containsAll(inputs)) return false
+        val rewards = outputs.toList()
+        // updateAll reports any change, including a partial grant. Reserve the whole exchange first.
+        val freed = inputs.count { inventory.computeAmountForId(it.id) == it.amount }
+        if (inventory.computeSpaceForAll(rewards) > inventory.computeRemainingSize() + freed) {
+            p.sendMessage("Make some more space in your inventory first.")
+            return false
+        }
+        return inventory.updateAll(rewards, inputs)
     }
 
     fun give(p: Player, id: Int, amount: Int = 1): Boolean =
