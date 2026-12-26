@@ -23,8 +23,6 @@ import kotlin.time.Duration.Companion.seconds
  * @author lare96
  */
 object RuneRunningTrade {
-    internal fun matches(items: Collection<Item?>, expected: List<Item>): Boolean = ExactBotTrade.matches(items, expected)
-
     suspend fun exchange(bot: Bot, other: Bot, give: List<Item>, receive: List<Item>,
                          onPaid: () -> Unit = {}, canContinue: () -> Boolean): Boolean =
         give.isNotEmpty() && receive.isNotEmpty() && ExactBotTrade.exchange(bot, other, give, receive, onPaid, canContinue = canContinue)

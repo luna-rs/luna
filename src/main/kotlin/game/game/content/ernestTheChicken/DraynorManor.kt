@@ -27,8 +27,6 @@ object DraynorManor {
     const val CLOSET = 131
     const val LADDER_UP = 132
     const val LADDER_DOWN = 133
-    const val FRONT_DOOR = 134
-    const val SIDE_DOOR = 136
     const val COMPOST = 152
     const val FOUNTAIN = 153
     const val BOOKCASE_SOUTH = 155

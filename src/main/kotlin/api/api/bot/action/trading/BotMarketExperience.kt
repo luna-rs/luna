@@ -80,9 +80,6 @@ object BotMarketExperience {
 
         private val entries = linkedMapOf<Pair<Int, Boolean>, Entry>()
 
-        internal val size: Int
-            get() = entries.size
-
         fun unsuccessful(id: Int, buying: Boolean, now: Long): Boolean {
             entries.entries.removeIf { expired(it.value, now) }
             val key = id to buying

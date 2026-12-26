@@ -385,29 +385,6 @@ object BotGearSelector {
     }
 
     /**
-     * Finds the valid owned items from a requested equipment layout.
-     *
-     * This is used when a script wants to request exact item ids for one or more slots. Each non-null requested item is
-     * accepted only if the bot owns it, meets its requirements, and the item belongs to the requested slot.
-     *
-     * @param bot The bot selecting gear.
-     * @param requested The requested item ids, indexed by equipment slot.
-     *
-     * @return A mutable fill builder containing the valid owned items from [requested].
-     */
-    fun find(bot: Bot, requested: Array<Int?>): BotGearSelectorFill {
-        val equipment = arrayOfNulls<Int>(14)
-
-        requested.forEachIndexed { index, value ->
-            if (value != null && valid(bot, index, value)) {
-                equipment[index] = value
-            }
-        }
-
-        return BotGearSelectorFill(bot, equipment)
-    }
-
-    /**
      * Returns whether the bot can select an item for the requested equipment slot.
      *
      * An item is valid only when:

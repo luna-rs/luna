@@ -176,9 +176,7 @@ cmd("goto", RIGHTS_DEV) {
         }
     }
 }
-cmd("rockcrabs", RIGHTS_DEV) {
 
-}
 cmd("zonebots", RIGHTS_DEV) {
     for (nextPlr in world.players) {
         if (nextPlr.isRealBot()) {
@@ -337,11 +335,7 @@ cmd("spawnbots", RIGHTS_DEV) {
         }).setUsername("test$it").setTemporary().build()
         bot.speechStack.setDisableAll(true)
         bot.logManager.setStreamType(BotLogManager.BotStreamType.ALL)
-        bot.login().thenRun {
-            world.scheduleOnce(rand(2, 10)) {
-                // FletchBotScript.testScript(bot)
-            }
-        }
+        bot.login()
     }
 }
 

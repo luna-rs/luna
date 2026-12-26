@@ -41,11 +41,6 @@ public final class CollisionMatrix {
     private static final int ALL_BLOCKED = -1;
 
     /**
-     * Bit pattern representing a tile where mobs are blocked but projectiles may still pass.
-     */
-    private static final int ALL_MOBS_BLOCKED = ALL_BLOCKED & ~CollisionFlag.PROJECTILE_BLOCKERS;
-
-    /**
      * The flags that stop a mob standing on a tile from stepping off it, regardless of side.
      */
     private static final int SOLID = CollisionFlag.LOC | CollisionFlag.FLOOR_BLOCKED;
@@ -194,31 +189,6 @@ public final class CollisionMatrix {
     }
 
     /**
-     * Marks the tile at (x, y) as fully blocked for mob movement, and optionally for projectiles.
-     * <p>
-     * When {@code impenetrable} is {@code true}, both mobs and projectiles are blocked. When {@code false}, mobs are
-     * blocked but projectiles may still traverse the tile.
-     * </p>
-     *
-     * @param x The local X coordinate.
-     * @param y The local Y coordinate.
-     * @param impenetrable {@code true} to block projectiles as well as mobs; {@code false} to block mobs only.
-     */
-    void block(int x, int y, boolean impenetrable) {
-        set(x, y, impenetrable ? ALL_BLOCKED : ALL_MOBS_BLOCKED);
-    }
-
-    /**
-     * Marks the tile at (x, y) as fully blocked for both mobs and projectiles.
-     *
-     * @param x The local X coordinate.
-     * @param y The local Y coordinate.
-     */
-    void block(int x, int y) {
-        block(x, y, true);
-    }
-
-    /**
      * Clears the specified {@link CollisionFlag} for the tile at (x, y).
      *
      * @param x The local X coordinate.
@@ -359,16 +329,6 @@ public final class CollisionMatrix {
     }
 
     /**
-     * Resets the tile at (x, y) to a fully open state (no collision flags).
-     *
-     * @param x The local X coordinate.
-     * @param y The local Y coordinate.
-     */
-    void reset(int x, int y) {
-        set(x, y, ALL_ALLOWED);
-    }
-
-    /**
      * Resets all tiles in this matrix to a fully open state.
      */
     void reset() {
@@ -376,25 +336,6 @@ public final class CollisionMatrix {
         overlapLow = null;
         overlapHigh = null;
         overlapOverflow = null;
-    }
-
-    /**
-     * Replaces all flags for the tile at (x, y) with the supplied {@link CollisionFlag} mask.
-     *
-     * @param x The local X coordinate.
-     * @param y The local Y coordinate.
-     * @param flag The collision flag mask to set (overwriting any existing flags).
-     */
-    void set(int x, int y, int flag) {
-        int index = indexOf(x, y);
-        matrix[index] = flag;
-        if (overlapLow != null) {
-            overlapLow[index] = 0;
-            overlapHigh[index] = 0;
-        }
-        if (overlapOverflow != null) {
-            overlapOverflow.keySet().removeIf(key -> (key >>> 5) == index);
-        }
     }
 
     @Override

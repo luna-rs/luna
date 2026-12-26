@@ -64,15 +64,10 @@ final class RecentTradeWindow {
     private boolean extremeQualified;
 
     /**
+     * Stores an admitted actual payment in its bounded channel without publishing unqualified outliers.
+     * <p>
      * Admits at most one payment per pair, two per participant and thirty-two per commodity in a service cycle.
      * Repeated, reversed, self, stale and future-dated trades cannot supply extra movement or independent evidence.
-     */
-    boolean record(String traderA, String traderB, double price, long timestamp, long now, long currentCycle) {
-        return record(traderA, traderB, price, timestamp, now, currentCycle, false);
-    }
-
-    /**
-     * Stores an admitted actual payment in its bounded channel without publishing unqualified outliers.
      */
     boolean record(String traderA, String traderB, double price, long timestamp, long now, long currentCycle,
                    boolean extreme) {

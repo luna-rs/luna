@@ -60,7 +60,7 @@ object PiscatorisHole {
             mob.walking.clear()
             mob.sendMessage("You crawl through the hole.")
             mob.animation(Animation(844))
-            mob.exactMove(ExactMovement(mob.lastRegion, start, destination, 0,
+            mob.exactMove(ExactMovement(start, destination, 0,
                 CRAWL_TICKS * AgilityAction.CYCLES_PER_TICK, Direction.between(start, destination)))
         }
 

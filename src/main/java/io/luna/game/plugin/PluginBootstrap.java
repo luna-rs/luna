@@ -12,8 +12,6 @@ import io.luna.game.event.EventMatcherListener;
 import io.luna.game.model.mob.bot.BotManager;
 import io.luna.game.model.mob.bot.injection.BotContextInjector;
 import kotlin.script.templates.standard.ScriptTemplateWithArgs;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,11 +34,6 @@ public final class PluginBootstrap {
     private static void setBindings(LunaContext context) {
         bindings = new KotlinBindings(context);
     }
-
-    /**
-     * The asynchronous logger.
-     */
-    private static final Logger logger = LogManager.getLogger();
 
     /**
      * The bindings. Has to be global in order for Kotlin scripts to access it.

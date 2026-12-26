@@ -2,7 +2,6 @@ package game.bot.scripts.skills
 
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
-import api.bot.script.ownsProductionSupplies
 import api.bot.script.productionRuneCosts
 import api.bot.script.bypassesSpellCosts
 import api.bot.zone.SubZone
@@ -80,10 +79,6 @@ class ChargeOrbBotScript(bot: Bot, val type: ChargeOrbType, duration: Duration, 
 
     /** Minimum owned inputs required by the normal production startup and wanted-item handling. */
     private fun materials() = listOf(Item(UNPOWERED_ORB)) + bot.productionRuneCosts(type.requirements)
-
-    /** Checks permanent level, regular spellbook, and owned inputs across bank/inventory. */
-    fun isEligible(): Boolean = bot.spellbook == Spellbook.REGULAR &&
-        bot.skill(SKILL_MAGIC).staticLevel >= requiredLevel && bot.ownsProductionSupplies(materials())
 
     /** Returns a balanced orb/rune batch, reserving one slot per stack and limiting casts to banked costs. */
     fun bankBatch(): List<Item> {

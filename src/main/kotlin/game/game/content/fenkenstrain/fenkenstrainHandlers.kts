@@ -5,7 +5,6 @@ import api.predef.*
 import game.content.fenkenstrain.Fenkenstrain as Q
 import game.content.fenkenstrain.CastleObjects as Castle
 import game.content.fenkenstrain.CastleDialogue as Story
-import game.content.priestInPeril.PriestInPeril
 import game.obj.doors.QuestDoors
 import game.obj.entrances.Entrance
 import game.obj.entrances.Entrances

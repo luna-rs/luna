@@ -1,11 +1,8 @@
 package io.luna.game.model.def;
 
-import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.luna.game.model.Region;
 import io.luna.game.model.mob.varp.PersistentVarp;
-
-import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
 
@@ -26,25 +23,6 @@ public final class MusicDefinition implements Definition {
      * The repository of all music definitions keyed by song id.
      */
     public static final MapDefinitionRepository<MusicDefinition> ALL = new MapDefinitionRepository<>();
-
-    /**
-     * Attempts to find the appropriate song for the given region id.
-     *
-     * @param id The region id to look up.
-     * @return The matching {@link MusicDefinition}, if any.
-     */
-    public static Optional<MusicDefinition> getMusicForRegion(int id) {
-        return Optional.ofNullable(getAllMusicForRegions().get(id));
-    }
-
-    /**
-     * Returns the general region mappings indexed at startup.
-     *
-     * @return An immutable region mapping.
-     */
-    public static ImmutableMap<Integer, MusicDefinition> getAllMusicForRegions() {
-        return MusicLibrary.getLoaded().getRegions();
-    }
 
     /**
      * The song id.

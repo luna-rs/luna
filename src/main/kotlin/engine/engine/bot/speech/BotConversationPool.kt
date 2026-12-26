@@ -63,11 +63,8 @@ object BotConversationPool : BotSpeechPool<BotConversationPool.ConversationSpeec
     const val CONTEXT_CHANCE = 0.85
 
     /**
-     * Validated exchanges, with skill-level tokens retained until the speakers are known.
+     * Validated exchanges by topic, with skill-level tokens retained until the speakers are known.
      */
-    internal var conversations: List<List<String>> = emptyList()
-        private set
-
     private var topics: Map<ConversationSpeech, List<List<String>>> = emptyMap()
 
     override fun read(data: JsonElement) {
@@ -99,7 +96,6 @@ object BotConversationPool : BotSpeechPool<BotConversationPool.ConversationSpeec
         val grouped = ConversationSpeech.entries.associateWith { topic ->
             loaded.filterValues { topic in it }.keys.toList()
         }
-        conversations = loaded.keys.toList()
         topics = grouped
     }
 

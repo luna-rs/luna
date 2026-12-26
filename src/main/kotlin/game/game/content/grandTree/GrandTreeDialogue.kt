@@ -118,7 +118,7 @@ object GrandTreeDialogue {
             } else dialogue.npc(Quest.KING, Expression.HAPPY, "That's the Daconia rock! The tree is already recovering.")
                 .npc(Quest.KING, "You saved the Grand Tree and helped bring peace between gnomes and humans.")
                 .then(Quest::finish).open()
-            Quest.COMPLETE -> if (!MmNarnode.talk(player, npc)) {
+            Quest.COMPLETE -> if (!MmNarnode.talk(player)) {
                 dialogue.npc(Quest.KING, Expression.HAPPY, "The tree is better than ever, thanks to you!").open()
             }
         }

@@ -22,11 +22,6 @@ public final class Graphic {
     }
 
     /**
-     * A constant graphic representing the absence of any effect.
-     */
-    public static final Graphic NULL = new Graphic(-1);
-
-    /**
      * Graphic identifier.
      */
     private final int id;

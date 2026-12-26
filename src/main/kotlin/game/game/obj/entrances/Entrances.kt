@@ -91,7 +91,7 @@ object Entrances {
     fun slide(plr: Player, destination: Position, startCycle: Int, endCycle: Int, animation: Int? = null) {
         animation?.let { plr.animation(Animation(it)) }
         val start = plr.position
-        plr.exactMove(ExactMovement(plr.lastRegion, start, destination, startCycle, endCycle,
+        plr.exactMove(ExactMovement(start, destination, startCycle, endCycle,
                                     Direction.between(start, destination)))
         plr.move(destination)
     }

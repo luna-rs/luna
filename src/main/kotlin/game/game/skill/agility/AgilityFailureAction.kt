@@ -113,7 +113,7 @@ class AgilityFailureAction(plr: Player, private val failure: AgilityFailure,
         val next = from.translate(1, direction)
         mob.animation(Animation(Agility.STONE_JUMP_ANIMATION))
         mob.playSound(Sound.JUMP_NO_LAND)
-        mob.exactMove(ExactMovement(mob.lastRegion, from, next, Agility.STONE_JUMP_START, Agility.STONE_JUMP_END,
+        mob.exactMove(ExactMovement(from, next, Agility.STONE_JUMP_START, Agility.STONE_JUMP_END,
             direction))
         stone = next
     }

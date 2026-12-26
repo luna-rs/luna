@@ -52,7 +52,7 @@ fun lowOffer(plr: Player, npc: Npc, offer: String) {
 /**
  * Sells [plr] woad leaves for [price] coins, if they can afford it.
  */
-fun buyLeaves(plr: Player, npc: Npc, price: Int, leaves: Int) {
+fun buyLeaves(plr: Player, price: Int, leaves: Int) {
     if (plr.inventory.computeAmountForId(COINS) < price) {
         plr.newDialogue()
             .player(Expression.SAD, "I don't have enough coins to buy the leaves.", "I'll come back later.")
@@ -82,7 +82,7 @@ fun woadDialogue(plr: Player, npc: Npc) {
                 plr.newDialogue()
                     .player("How about 15 coins?")
                     .npc(npc.id, "Mmmm... okay, sounds fair.")
-                    .then { buyLeaves(it, npc, 15, 1) }
+                    .then { buyLeaves(it, 15, 1) }
                     .open()
             },
             "How about 20 coins?",
@@ -93,7 +93,7 @@ fun woadDialogue(plr: Player, npc: Npc) {
                 if (plr.inventory.computeAmountForId(COINS) >= 20) {
                     reply.npc(npc.id, Expression.HAPPY, "Here, have two, you're a generous person.")
                 }
-                reply.then { buyLeaves(it, npc, 20, 2) }.open()
+                reply.then { buyLeaves(it, 20, 2) }.open()
             }
         ).open()
 }

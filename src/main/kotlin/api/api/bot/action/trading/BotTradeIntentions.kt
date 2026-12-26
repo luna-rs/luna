@@ -242,8 +242,6 @@ object BotTradeIntentions {
                     maximumHeal: Int = Int.MAX_VALUE): Food? =
         BotFoodDemand.request(bot, minimum, minimumHeal, maximumHeal)
 
-    fun requestedPotionFamilies(bot: Bot): Set<PotionFamily> = BotPotionDemand.requestedPotionFamilies(bot)
-
     fun reserveDoses(bot: Bot, family: PotionFamily): Int =
         maxOf(BotPotionDemand.reserveDoses(bot, family), BotPotionTrip.protectedDoses(bot)[family] ?: 0)
 
@@ -312,7 +310,6 @@ object BotTradeIntentions {
             val priority = if (owned < plan.minimum || urgentSmithing) WantedItemPriority.URGENT else WantedItemPriority.STANDARD
             result[id] = definition(id, plan.minimum, plan.target, priority)
         }
-        val foodOnly = HashSet<Int>()
         for (quote in BotFoodDemand.purchases(bot, BotTradePrice.EXACT, BotTradePurpose.BUY,
             BotFoodDemand.allowance(bot).toLong())) {
             val wanted = BotFoodDemand.demand(bot, quote.item.id, true) ?: continue
@@ -320,7 +317,6 @@ object BotTradeIntentions {
                 result[quote.item.id] = definition(quote.item.id,
                     minOf(wanted.min, bot.totalItemAmount(quote.item.id) + quote.item.amount),
                     bot.totalItemAmount(quote.item.id) + quote.item.amount, wanted.priority)
-                foodOnly += quote.item.id
             }
         }
         val potionCoins = (BotTradeManager.transferableAmount(bot, 995).toDouble() *

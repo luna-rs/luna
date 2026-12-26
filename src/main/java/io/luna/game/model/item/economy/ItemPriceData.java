@@ -198,7 +198,7 @@ public final class ItemPriceData {
      * <p>
      * This should be used for trusted/manual price assignments such as admin tools, migrations, imports, controlled
      * resets, or SQL-loaded state. Normal trade-driven movement should use
-     * {@link #setCalculatedPrice(double, SampleType, Item)} instead.
+     * {@link #setCalculatedPrice(double, SampleType, long)} instead.
      *
      * @param newPrice The new internal guide price.
      * @param additionalSamples The number of effective samples to add to the lifetime sample count.
@@ -217,22 +217,15 @@ public final class ItemPriceData {
     /**
      * Creates a new price snapshot by moving the current guide price toward an observed trade price.
      * <p>
-     * Raw samples are derived from {@code samplesFrom}, converted into effective samples using {@code type}, then used
+     * Raw samples are derived from {@code amount}, converted into effective samples using {@code type}, then used
      * to calculate movement strength. If fewer than one effective sample is produced, this snapshot is returned
-     * unchanged.
+     * unchanged. The quantity is sampled using this guide's base item rather than its note presentation.
      *
      * @param tradePrice The observed per-item trade price.
      * @param type The source/type of trade sample being applied.
-     * @param samplesFrom The item stack used to determine the raw sample count.
+     * @param amount The normalized commodity quantity used to determine the raw sample count.
      * @return A new {@link ItemPriceData} snapshot if at least one effective sample was produced, otherwise this
      * snapshot.
-     */
-    public ItemPriceData setCalculatedPrice(double tradePrice, SampleType type, Item samplesFrom) {
-        return samplesFrom.isDynamic() ? this : setCalculatedPrice(tradePrice, type, (long) samplesFrom.getAmount());
-    }
-
-    /**
-     * Samples a normalized commodity quantity using this guide's base item rather than its note presentation.
      */
     ItemPriceData setCalculatedPrice(double tradePrice, SampleType type, long amount) {
         checkState(Double.isFinite(tradePrice) && tradePrice > 0, "<tradePrice> must be finite and positive.");

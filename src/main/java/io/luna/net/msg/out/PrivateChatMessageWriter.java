@@ -30,16 +30,6 @@ public final class PrivateChatMessageWriter extends GameMessageWriter {
     private final int rights;
 
     /**
-     * Creates a new {@link PrivateChatMessageWriter}.
-     *
-     * @param name The sender of the message.
-     * @param message The message to send.
-     */
-    public PrivateChatMessageWriter(long name, byte[] message) {
-        this(name, message, PlayerRights.PLAYER);
-    }
-
-    /**
      * Creates a private message carrying the sender's rank independently of its recipient.
      *
      * @param name The sender of the message.

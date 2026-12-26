@@ -352,10 +352,9 @@ object WebWalkCrossingGenerator {
      * The result of a generation.
      *
      * @property obstacles The crossings, which are not sorted.
-     * @property text The text of `crossings.jsonc`.
      * @property report What was made and what was left out.
      */
-    class Result(val obstacles: List<GeneratedObstacle>, val text: String, val report: GenerationReport)
+    class Result(val obstacles: List<GeneratedObstacle>, val report: GenerationReport)
 
     /**
      * Makes the crossings of the specs that are in the map data.
@@ -390,7 +389,7 @@ object WebWalkCrossingGenerator {
                 report.count("${spec.handler} crossings")
             }
         }
-        return Result(crossings, WebWalkWriter.obstacles(crossings), report)
+        return Result(crossings, report)
     }
 
     /**

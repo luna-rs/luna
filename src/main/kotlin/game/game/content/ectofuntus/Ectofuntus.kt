@@ -30,7 +30,6 @@ object Ectofuntus {
     const val SLIME = 4286
     internal const val FILL_TICKS = 2
     const val TOKEN = 4278
-    const val GHOSTSPEAK = 552
     val GHOSTSPEAK_IDS = setOf(552, 4250)
     const val FOUNTAIN = 5282
     const val LOADER = 11162

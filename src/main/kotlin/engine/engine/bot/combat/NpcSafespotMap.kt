@@ -67,16 +67,8 @@ object NpcSafespotMap {
     private val cache = LinkedHashMap<Key, Candidate>(16, 0.75f, true)
     private val rejectedUntil = LinkedHashMap<Key, Long>()
 
-    var proposals = 0L
-        private set
-    var cacheHits = 0L
-        private set
     var confirmations = 0L
         private set
-    var rejections = 0L
-        private set
-    val cacheSize: Int
-        get() = cache.size
 
     /**
      * Finds a currently shootable position in [zone], preferring a previously confirmed spot.
@@ -84,7 +76,6 @@ object NpcSafespotMap {
      */
     fun propose(bot: Bot, npc: Npc, zone: SubZone, policy: InteractionPolicy): Candidate? {
         checkThread(bot.world)
-        proposals++
         if (!eligible(bot, npc, policy)) {
             return null
         }
@@ -93,7 +84,6 @@ object NpcSafespotMap {
         for (entry in known) {
             val trap = predict(bot, npc, zone, entry.stand, policy)
             if (trap != null && !rejected(entry.key)) {
-                cacheHits++
                 cache[entry.key] // Refresh access order only after iteration has finished.
                 return Candidate(entry.stand, trap, true, entry.key)
             }
@@ -151,7 +141,6 @@ object NpcSafespotMap {
      */
     fun reject(candidate: Candidate) {
         checkThread(candidate.key.world)
-        rejections++
         cache.remove(candidate.key)
         rejectedUntil[candidate.key] = candidate.key.world.currentTick + REJECT_TICKS
         trim(rejectedUntil)

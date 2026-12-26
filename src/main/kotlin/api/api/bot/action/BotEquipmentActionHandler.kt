@@ -16,9 +16,8 @@ import java.util.function.BooleanSupplier
  * changes as suspendable, result-based operations.
  *
  * @property bot The bot performing equipment actions.
- * @property handler The parent action handler.
  */
-class BotEquipmentActionHandler(private val bot: Bot, private val handler: BotActionHandler) {
+class BotEquipmentActionHandler(private val bot: Bot) {
 
     /**
      * Rubs a charged ring or amulet in place. The caller handles the destination dialogue.

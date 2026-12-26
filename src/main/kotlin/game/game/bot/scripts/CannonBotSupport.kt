@@ -154,7 +154,7 @@ object CannonBotSupport {
             cannon = Cannon.ALL[bot.username] ?: return false
         }
         if (bot.cannonCamp != zone || System.currentTimeMillis() >= bot.cannonRebuildAt) return false
-        var active = cannon ?: return false
+        var active: Cannon = cannon
         while (active.stage.next != null) {
             if (!ActionSafety.COMBAT.allows(bot) || bot.emotions.isNervousAboutHp) return false
             val next = active.stage.next ?: break

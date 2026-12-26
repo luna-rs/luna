@@ -87,9 +87,8 @@ object BotMerchantCapital {
      *
      * @author lare96
      */
-    class Balance internal constructor(private val bot: Bot, val coins: Long, val reservedCoins: Long, val lockedCoins: Long,
-                                       val collectableCoins: Long, val exposure: Long,
-                                       val stockExposure: Long, val busy: Boolean,
+    class Balance internal constructor(private val bot: Bot, val coins: Long, val reservedCoins: Long,
+                                       val collectableCoins: Long, val exposure: Long, val busy: Boolean,
                                        private val stock: Map<Int, Long>, private val spare: Protection,
                                        private val requiredCoins: Long, private val fraction: Double,
                                        private val prices: MutableMap<Int, Long>) {
@@ -232,11 +231,9 @@ object BotMerchantCapital {
         }
         val protection = Protection(targets, BotFoodDemand.reserve(bot).toLong(), families.toMutableMap(), foodIds)
         val protectedEquipment = protection.take(cached.equipped)
-        var locked = 0L
         var claims = 0L
         for (position in positions) {
             if (position.stock > 0) physical[position.id] = add(physical[position.id] ?: 0L, position.stock)
-            locked = add(locked, multiply(position.bidQuantity, position.bidPrice))
             claims = add(claims, position.collectableCoins)
         }
         val protected = protection.take(physical)
@@ -265,7 +262,7 @@ object BotMerchantCapital {
         }
         val fraction = BotTradeIntentions.budgetFraction(bot, BotTradePurpose.MERCHANT_BUY)
         val reserve = maxOf(required.coerceAtMost(coins), (coins.toDouble() * (1.0 - fraction)).toLong())
-        return Balance(bot, coins, reserve, locked, claims, exposure, stockExposure, BotMerchantMarket.busy(bot),
+        return Balance(bot, coins, reserve, claims, exposure, BotMerchantMarket.busy(bot),
             surplus, protection, required, fraction, prices)
     }
 

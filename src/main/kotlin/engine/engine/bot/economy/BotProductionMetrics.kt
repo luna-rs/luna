@@ -43,7 +43,7 @@ object BotProductionMetrics {
     data class Decision(val source: Source, val reason: Reason, val recipeKey: String?, val skill: Int,
                         val itemId: Int, val completedOperations: Int, val remainingOperations: Int,
                         val stage: Int, val stages: Int, val maximumCoins: Long, val spentCoins: Long,
-                        val deadline: Long, val observedAt: Long)
+                        val observedAt: Long)
 
     /**
      * Fixed-size game-thread counters; no recipe keys, accounts or arbitrary strings become ledger keys.
@@ -204,7 +204,7 @@ object BotProductionMetrics {
         bot.attributes()[latestDecision.attr] = Decision(source, reason, key, plan?.goalSkill ?: skill, itemId,
             plan?.completedOperations ?: 0, plan?.remainingOperations ?: 0,
             plan?.let { it.currentStageIndex + 1 } ?: 0, plan?.recipes?.size ?: 0,
-            plan?.maximumCoins ?: 0L, plan?.spentCoins ?: 0L, plan?.deadline ?: 0L,
+            plan?.maximumCoins ?: 0L, plan?.spentCoins ?: 0L,
             System.currentTimeMillis())
         decisions.record(source, reason)
     }

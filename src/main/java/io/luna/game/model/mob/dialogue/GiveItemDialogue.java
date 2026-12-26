@@ -37,25 +37,6 @@ public final class GiveItemDialogue extends DialogueInterface {
     private boolean itemGiven;
 
     /**
-     * Creates a new {@link GiveItemDialogue}.
-     *
-     * @param item The item to give.
-     * @param displayText The text to display when giving the item.
-     */
-    public GiveItemDialogue(Item item, String displayText) {
-        this(item, displayText, true);
-    }
-
-    /**
-     * Creates a new {@link GiveItemDialogue} with the default display text.
-     *
-     * @param item The item to give.
-     */
-    public GiveItemDialogue(Item item) {
-        this(item, true);
-    }
-
-    /**
      * Creates an item display with explicit reward ownership.
      *
      * @param item The item to display and optionally give.
@@ -67,16 +48,6 @@ public final class GiveItemDialogue extends DialogueInterface {
         this.item = item;
         this.displayText = displayText == null ? computeDisplayText() : displayText;
         this.addItem = addItem;
-    }
-
-    /**
-     * Creates an item display using the default description and explicit reward ownership.
-     *
-     * @param item The item to display and optionally give.
-     * @param addItem Whether to grant the item on the first successful opening.
-     */
-    public GiveItemDialogue(Item item, boolean addItem) {
-        this(item, null, addItem);
     }
 
     @Override

@@ -67,9 +67,6 @@ public final class BotDiaryMemory implements BotMemoryPart {
      */
     public record Closed(String activity, int skill, boolean started, double wealth, boolean jobSelected,
                          long elapsedMillis) {
-        public Closed(String activity, int skill, boolean started, double wealth, boolean jobSelected) {
-            this(activity, skill, started, wealth, jobSelected, 0L);
-        }
     }
 
     /**

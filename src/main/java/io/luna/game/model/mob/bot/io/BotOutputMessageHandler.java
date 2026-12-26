@@ -26,7 +26,6 @@ import io.luna.net.msg.in.ButtonClickMessageReader;
 import io.luna.net.msg.in.ArrangeItemMessageReader;
 import io.luna.net.msg.in.ChatMessageReader;
 import io.luna.net.msg.in.CloseInterfaceMessageReader;
-import io.luna.net.msg.in.CommandMessageReader;
 import io.luna.net.msg.in.ContinueDialogueMessageReader;
 import io.luna.net.msg.in.DesignPlayerMessageReader;
 import io.luna.net.msg.in.GroundItemClickMessageReader;
@@ -618,23 +617,6 @@ public final class BotOutputMessageHandler {
                 break;
         }
         client.queueSimulated(new GameMessage(opcode, MessageType.FIXED, msg, guard));
-        return true;
-    }
-
-    /**
-     * Sends the {@link CommandMessageReader} packet. No colons are required.
-     *
-     * @param commandWithArgs The command to send, as you would type it.
-     * @return {@code true} if successfully queued, otherwise {@code false}.
-     */
-    public boolean sendCommand(String commandWithArgs) {
-        if (commandWithArgs == null || commandWithArgs.isBlank()) {
-            bot.log("Cannot send empty command.");
-            return false;
-        }
-        ByteMessage msg = ByteMessage.raw();
-        msg.putString(commandWithArgs.replace("::", ""));
-        client.queueSimulated(new GameMessage(56, MessageType.VAR, msg));
         return true;
     }
 

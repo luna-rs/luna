@@ -103,15 +103,6 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
         private final CompletableFuture<Void> syncFuture = new CompletableFuture<>();
 
         /**
-         * Creates a new {@link LogoutRequest}.
-         *
-         * @param player The player.
-         */
-        public LogoutRequest(Player player) {
-            this(player, null, null);
-        }
-
-        /**
          * Creates a logout request for a specific connection.
          *
          * @param player The current world player.

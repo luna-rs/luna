@@ -45,16 +45,4 @@ public abstract class GamePathfinder<T extends Locatable> {
      */
     public abstract PathResult<T> find(T origin, T target);
 
-    /**
-     * Determines whether this pathfinder is able to search for a path between the two locatables. A pathfinder that
-     * limits its ordinary search range returns {@code false} for destinations that require a journey.
-     *
-     * @param origin The starting locatable.
-     * @param target The target locatable.
-     * @return {@code true} if {@link #find(Locatable, Locatable)} can search for this path, otherwise {@code false}.
-     */
-    public boolean supports(T origin, T target) {
-        return true;
-    }
-
 }
