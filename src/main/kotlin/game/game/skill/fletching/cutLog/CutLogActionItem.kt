@@ -3,6 +3,7 @@ package game.skill.fletching.cutLog
 import api.predef.*
 import api.predef.ext.*
 import game.player.Animations
+import game.player.Sound
 import game.skill.fletching.attachArrow.Arrow
 import game.skill.fletching.stringBow.Bow
 import io.luna.game.action.ActionState
@@ -21,7 +22,6 @@ class CutLogActionItem(plr: Player,
                        val log: Int,
                        val bow: Bow,
                        makeTimes: Int) : InventoryAction(plr, false, 2, makeTimes) {
-    // TODO@0.5.0 Implement correct sounds: FLETCH_ONCE(812), FLETCH(813).
 
     companion object {
 
@@ -94,7 +94,7 @@ class CutLogActionItem(plr: Player,
             inventory.swap(emptySlot, logSlot)
         }
 
-       //mob.playSound(Sound.LIGHT_FIRE)
+        mob.playSound(Sound.FLETCH)
         mob.animation(Animations.CUT_LOG)
         mob.fletching.addExperience(bow.exp)
         delay = 3
