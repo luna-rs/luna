@@ -17,6 +17,7 @@ import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.DialogueInterface
+import io.luna.game.model.mob.dialogue.OptionDialogue
 import io.luna.game.model.mob.interact.InteractionPolicy
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.minutes
@@ -196,7 +197,13 @@ class HandInTheSandBotScript(bot: Bot, private val data: QuestAttemptData = Ques
         if (!Quest.distracted(bot)) {
             val choice = SandDialogue.tricks[trick]
             trick = (trick + 1) % SandDialogue.tricks.size
-            if (!talk(Quest.SANDY, office, choice) { Quest.distracted(bot) }) return false
+            // A rejected distraction dismisses the choices without changing the quest stage.
+            var offered = false
+            talk(Quest.SANDY, office, choice) {
+                if (bot.overlays.has(OptionDialogue::class.java)) offered = true
+                Quest.distracted(bot) || offered && !bot.overlays.has(DialogueInterface::class.java)
+            }
+            if (!Quest.distracted(bot)) return false
         }
         val mug = actions.objectAt(Quest.COFFEE, coffee) ?: return false
         return bot.actionHandler.inventory.useItem(Quest.SERUM).onObject(mug) &&
