@@ -1,6 +1,8 @@
 package api.bot.action
 
 import api.bot.SuspendableCondition
+import game.item.degradable.jewellery.TeleportJewellery
+import io.luna.game.model.item.Equipment
 import io.luna.game.model.mob.bot.Bot
 import api.predef.*
 import io.luna.game.model.def.EquipmentDefinition
@@ -17,6 +19,16 @@ import java.util.function.BooleanSupplier
  * @property handler The parent action handler.
  */
 class BotEquipmentActionHandler(private val bot: Bot, private val handler: BotActionHandler) {
+
+    /**
+     * Rubs a charged ring or amulet in place. The caller handles the destination dialogue.
+     */
+    internal fun rub(jewellery: TeleportJewellery): Boolean {
+        val slot = jewellery.chargedSlot(bot.equipment)
+        if (slot != Equipment.RING && slot != Equipment.AMULET) return false
+        val piece = bot.equipment[slot] ?: return false
+        return bot.output.sendItemAction(4, slot, bot.equipment.primaryWidget, piece.id)
+    }
 
     /**
      * Attempts to equip the inventory item with the specified [id].

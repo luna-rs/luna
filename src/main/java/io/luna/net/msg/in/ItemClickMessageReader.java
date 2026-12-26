@@ -2,12 +2,14 @@ package io.luna.net.msg.in;
 
 import game.content.monkeyMadness.HangarPuzzle;
 import game.content.treasureTrails.TrailPuzzle;
+import game.item.degradable.jewellery.TeleportJewellery;
 import io.luna.game.event.impl.ItemClickEvent;
 import io.luna.game.event.impl.ItemClickEvent.ItemFifthClickEvent;
 import io.luna.game.event.impl.ItemClickEvent.ItemFirstClickEvent;
 import io.luna.game.event.impl.ItemClickEvent.ItemFourthClickEvent;
 import io.luna.game.event.impl.ItemClickEvent.ItemThirdClickEvent;
 import io.luna.game.model.def.ItemDefinition;
+import io.luna.game.model.item.Equipment;
 import io.luna.game.model.mob.Player;
 import io.luna.net.codec.ByteMessage;
 import io.luna.net.codec.ByteOrder;
@@ -65,6 +67,19 @@ public final class ItemClickMessageReader extends GameMessageReader<ItemClickEve
 
         if (event.getInterfaceId() == 3214) {
             return player.getInventory().contains(event.getIndex(), event.getId());
+        }
+        if (event.getInterfaceId() == player.getEquipment().getPrimaryWidget()) {
+            int slot = event.getIndex();
+            if (!(event instanceof ItemFourthClickEvent) || (slot != Equipment.RING && slot != Equipment.AMULET) ||
+                    !player.getEquipment().contains(slot, event.getId())) {
+                return false;
+            }
+            for (TeleportJewellery jewellery : TeleportJewellery.values()) {
+                if (jewellery.charges(event.getId()) > 0) {
+                    return true;
+                }
+            }
+            return false;
         }
         if (event instanceof ItemFifthClickEvent && event.getInterfaceId() == 6980) {
             return TrailPuzzle.INSTANCE.validClick(player, event.getIndex(), event.getId());

@@ -134,7 +134,7 @@ object TeleportAvailability {
             // Counted as a long, because a bank may hold enough pieces to overflow an int.
             val total = jewellery.items.sumOf { id ->
                 val banked = bank?.amount(id)?.toLong() ?: 0L
-                val worn = if (bot.inventory.computeRemainingSize() > 0) bot.equipment.computeAmountForId(id) else 0
+                val worn = bot.equipment.computeAmountForId(id)
                 (bot.inventory.computeAmountForId(id) + worn + banked) * jewellery.charges(id)
             }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             if (total > 0) {

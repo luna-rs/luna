@@ -384,15 +384,11 @@ class WebWalkExecutor(private val bot: Bot,
      *
      * The teleport spells and jewellery are taken from the game, and so are the ways that they are used: a spell is cast by
      * clicking its button, jewellery is rubbed and a destination is chosen from the dialogue that it opens.
-     * The jewellery is taken out of the equipment into the inventory if it is worn, as it is only
-     * rubbed from there.
      *
      * @return `null` if the bot arrived, or why it didn't.
      */
     private suspend fun teleport(leg: PlanLeg): String? {
         val teleport = leg.teleport ?: return "the leg has no teleport"
-        // Rub only from the inventory. Never bank the current load to make room for a worn piece.
-        var restoreSlot = -1
         when (teleport.kind) {
             TeleportKind.SPELL -> {
                 val spell = TeleportSpell.named(teleport.key)
@@ -419,12 +415,6 @@ class WebWalkExecutor(private val bot: Bot,
             }
             TeleportKind.JEWELLERY -> {
                 val jewellery = TeleportJewellery.named(teleport.key) ?: return "unknown teleport jewellery"
-                if (jewellery.chargedSlot(bot.inventory) < 0) {
-                    restoreSlot = jewellery.chargedSlot(bot.equipment)
-                    if (restoreSlot < 0 || !handler.equipment.unequip(restoreSlot)) {
-                        return "no room to rub the equipped jewellery"
-                    }
-                }
                 val failure = useJewellery(jewellery, teleport.option)
                 if (failure != null) {
                     return failure
@@ -432,12 +422,6 @@ class WebWalkExecutor(private val bot: Bot,
             }
         }
         val arrived = awaitArrival(leg)
-        if (arrived && restoreSlot >= 0 && bot.equipment[restoreSlot] == null) {
-            // The charge was spent on landing. The id may have changed or the piece may have crumbled.
-            val jewellery = TeleportJewellery.named(teleport.key)
-            val slot = jewellery?.chargedSlot(bot.inventory) ?: -1
-            if (slot >= 0) bot.inventory[slot]?.let { handler.equipment.equip(it.id) }
-        }
         return if (arrived) null else
             "the teleport ${teleport.id} did not take the bot near ${leg.to}, it is at ${bot.position}"
     }
@@ -451,14 +435,16 @@ class WebWalkExecutor(private val bot: Bot,
      */
     private suspend fun useJewellery(jewellery: TeleportJewellery, option: Int?): String? {
         val choice = option ?: return "the teleport has no destination option"
-        val slot = jewellery.chargedSlot(bot.inventory)
-        val item = if (slot >= 0) bot.inventory[slot] else null
-        if (item == null) return "no charged teleport jewellery in the inventory"
-        if (!handler.inventory.clickItem(4, item.id, slot)) {
-            return "could not rub ${item.name}"
+        val name = jewellery.name.lowercase()
+        if (!handler.equipment.rub(jewellery)) {
+            val slot = jewellery.chargedSlot(bot.inventory)
+            val item = if (slot >= 0) bot.inventory[slot] else null
+            if (item == null || !handler.inventory.clickItem(4, item.id, slot)) {
+                return "could not rub $name"
+            }
         }
         if (!waitFor(ACTION_TIMEOUT) { OptionDialogue::class in bot.overlays }) {
-            return "the destinations of ${item.name} were not shown"
+            return "the destinations of $name were not shown"
         }
         return if (handler.widgets.clickDialogueOption(choice)) null else "could not choose destination $choice"
     }
