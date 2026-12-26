@@ -44,6 +44,7 @@ import game.bot.scripts.quests.TearsQuestBotScript
 import game.bot.scripts.quests.HeroesQuestBotScript
 import game.bot.scripts.quests.MerlinsCrystalBotScript
 import game.bot.scripts.quests.MonkeyMadnessBotScript
+import game.bot.scripts.quests.HandInTheSandBotScript
 import game.bot.scripts.quests.MyrequeBotScript
 import game.bot.scripts.quests.FenkenstrainBotScript
 import game.bot.scripts.quests.GardenOfTranquillityBotScript
@@ -99,6 +100,7 @@ internal object QuestCoordinator {
         GoblinDiplomacyBotScript.eligible(bot) -> GoblinDiplomacyBotScript(bot)
         MurderMysteryBotScript.eligible(bot) -> MurderMysteryBotScript(bot)
         PriestInPerilBotScript.eligible(bot) -> PriestInPerilBotScript(bot)
+        HandInTheSandBotScript.eligible(bot) -> HandInTheSandBotScript(bot)
         MyrequeBotScript.eligible(bot) -> MyrequeBotScript(bot)
         FenkenstrainBotScript.eligible(bot) -> FenkenstrainBotScript(bot)
         GardenOfTranquillityBotScript.eligible(bot) -> GardenOfTranquillityBotScript(bot)
