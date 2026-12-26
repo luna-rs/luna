@@ -117,9 +117,21 @@ class GardenOfTranquillityBotScript(bot: Bot, private val data: GardenOfTranquil
     private suspend fun wearRing(): Boolean =
         Quest.RING in bot.equipment || carry(Quest.RING) && handler.equipment.equip(Quest.RING)
 
+    /**
+     * The centre of a farming patch or statue can be blocked. Let Luna's route planner choose a
+     * reachable approach tile. The interaction handler handles the last steps and line of sight.
+     */
+    private suspend fun approachArea(tile: Position): Boolean {
+        if (bot.position.isWithinDistance(tile, 7)) return true
+        val nearby = buildList {
+            for (dx in -3..3) for (dy in -3..3) add(tile.translate(dx, dy))
+        }
+        return actions.live() && handler.webWalkToAny(nearby)
+    }
+
     private suspend fun visit(id: Int, tile: Position, vararg choices: String, done: () -> Boolean): Boolean {
         if (done()) return true
-        if (!bot.position.isWithinDistance(tile, 8) && !actions.walk(tile, 3)) return false
+        if (!approachArea(tile)) return false
         val speakers = if (id == 648) setOf(Quest.QUEEN) else emptySet()
         return actions.talk(id, tile, *choices, additionalSpeakers = speakers, done = done)
     }
@@ -127,7 +139,7 @@ class GardenOfTranquillityBotScript(bot: Bot, private val data: GardenOfTranquil
     private suspend fun use(item: Int, id: Int, tile: Position, done: () -> Boolean): Boolean {
         if (done()) return true
         if (!carry(item)) return false
-        if (!bot.position.isWithinDistance(tile, 8) && !actions.walk(tile, 3)) return false
+        if (!approachArea(tile)) return false
         val target = actions.objectAt(id, tile) ?: return false
         return handler.inventory.useItem(item).onObject(target, actions::live) && actions.await(done = done)
     }
@@ -234,7 +246,7 @@ class GardenOfTranquillityBotScript(bot: Bot, private val data: GardenOfTranquil
             delay(15_000)
             return true
         }
-        return carry(952) && actions.walk(tile, 3) && actions.click(id, tile) && actions.await { job.state(bot) == 3 }
+        return carry(952) && approachArea(tile) && actions.click(id, tile) && actions.await { job.state(bot) == 3 }
     }
 
     private suspend fun tree(): Boolean {
@@ -279,7 +291,7 @@ class GardenOfTranquillityBotScript(bot: Bot, private val data: GardenOfTranquil
             else -> {
                 val seed = (6453..6455).first(::need)
                 val (id, tile) = bushes.getValue(seed)
-                actions.walk(tile, 3) && actions.click(id, tile) && actions.await { actions.has(seed) }
+                approachArea(tile) && actions.click(id, tile) && actions.await { actions.has(seed) }
             }
         }
     }
