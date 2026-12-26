@@ -67,7 +67,7 @@ class RovingElvesBotScript(bot: Bot, private val data: Data = Data()) : Waterfal
 
     override val actionSafety = ActionSafety.COMBAT
     override val allowsCombatResponse = false
-    override val ignoredLoot = setOf(Quest.SEED, Quest.ENCHANTED, Falls.DUNGEON_KEY)
+    override val ignoredLoot = setOf(Quest.ENCHANTED, Falls.DUNGEON_KEY)
     override fun snapshot() = data
 
     override suspend fun run(): Boolean {
@@ -136,12 +136,12 @@ class RovingElvesBotScript(bot: Bot, private val data: Data = Data()) : Waterfal
                 }.fetched) return false
             if (!enterTomb()) return false
         }
-        if (actions.loot(Quest.SEED, bot.position)) return true
+        if (has(Quest.SEED) || actions.loot(Quest.SEED, bot.position)) return true
         if (bot.inventory.computeRemainingSize() == 0 && !handler.inventory.eatAnyFood()) return false
         val giant = actions.npc(Quest.GUARDIAN, guardian) ?: return false
         // Keep the fight and its death drop in one attempt, even when a food reflex would normally pre-empt us.
         try {
-            actions.fight(giant) {
+            actions.fight(giant, timeoutMillis = 4.minutes.inWholeMilliseconds) {
                 eating.attend()
                 has(Quest.SEED)
             }

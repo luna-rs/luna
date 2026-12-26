@@ -72,10 +72,12 @@ internal class QuestBotActions(private val bot: Bot) {
         return fight(target, done)
     }
 
-    suspend fun fight(target: Npc, done: () -> Boolean): Boolean {
+    suspend fun fight(target: Npc, done: () -> Boolean): Boolean = fight(target, 90_000L, done)
+
+    suspend fun fight(target: Npc, timeoutMillis: Long, done: () -> Boolean): Boolean {
         if (done()) return true
         if (!approach(target) || !bot.output.sendNpcInteraction(3, target)) return false
-        return withTimeoutOrNull(90_000) {
+        return withTimeoutOrNull(timeoutMillis) {
             while (live()) {
                 if (done() || !target.isAlive || target.state != EntityState.ACTIVE) return@withTimeoutOrNull true
                 if (bot.healthPercent < 45 && !BossFood.eat(bot, food)) return@withTimeoutOrNull false
