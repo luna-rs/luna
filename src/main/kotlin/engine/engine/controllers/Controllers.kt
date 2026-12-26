@@ -7,6 +7,7 @@ import game.content.duelArena.DuelAreaListener
 import game.content.gnomeBall.GnomeBallAreaListener
 import game.content.brimhavenArena.ArenaAreaListener
 import game.content.darkness.DarknessAreaListener
+import game.content.desertHeat.DesertHeat
 import game.content.barrows.BarrowsAreaListener
 import game.content.monkeyMadness.ApeAtollAreaListener
 import game.content.undergroundPass.PassAreaListener
@@ -29,6 +30,7 @@ object Controllers {
         GnomeBallAreaListener,
         ArenaAreaListener,
         DarknessAreaListener,
+        DesertHeat,
         BarrowsAreaListener,
         PassAreaListener,
         IkovBridge,

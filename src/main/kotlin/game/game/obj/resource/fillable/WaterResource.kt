@@ -1,6 +1,7 @@
 package game.obj.resource.fillable
 
 import api.predef.*
+import game.content.desertHeat.Waterskins
 import game.content.priestInPeril.PriestInPeril
 import game.skill.farming.Farming
 import game.player.Sound
@@ -41,10 +42,10 @@ object WaterResource : FillableResource() {
     val EMPTY_IDS = FILLABLES.keys.map { it }
 
     /**
-     * Containers accepted by water sources, including empty and partly charged watering cans.
-     * The reversible food/container map remains separate because every can refills to the same eight-dose item.
+     * Containers accepted by water sources, including partly filled watering cans and waterskins.
+     * The reversible food/container map remains separate because each type has several inputs and one full item.
      */
-    val REFILLABLE_IDS = EMPTY_IDS + Farming.EMPTY_WATERING_CAN + Farming.WATERING_CANS.dropLast(1)
+    val REFILLABLE_IDS = EMPTY_IDS + Farming.EMPTY_WATERING_CAN + Farming.WATERING_CANS.dropLast(1) + Waterskins.refillable
 
     /**
      * The names of all water resources.
@@ -65,8 +66,10 @@ object WaterResource : FillableResource() {
         }
     }
 
-    override fun getFilled(empty: Int): Int? = FILLABLES[empty] ?: Farming.WATERING_CANS.last().takeIf {
-        empty == Farming.EMPTY_WATERING_CAN || empty in Farming.WATERING_CANS.dropLast(1)
+    override fun getFilled(empty: Int): Int? = when (empty) {
+        in Waterskins.refillable -> Waterskins.FULL
+        Farming.EMPTY_WATERING_CAN, in Farming.WATERING_CANS.dropLast(1) -> Farming.WATERING_CANS.last()
+        else -> FILLABLES[empty]
     }
 
     override fun onFill(plr: Player, resourceObject: GameObject) {
