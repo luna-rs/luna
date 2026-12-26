@@ -140,8 +140,7 @@ val lastShout = mutableMapOf<Npc, Long>()
  * unlocked 6465) did that.
  */
 fun Player.passesAsWerewolf(): Boolean {
-    // TODO Once Creature of Fenkenstrain is added, only players wearing a Ring of Charos pass.
-    return true
+    return game.content.fenkenstrain.Fenkenstrain.wearsRing(this)
 }
 
 /**
@@ -386,9 +385,8 @@ npc1(TRAPDOOR_GUARD) {
     }
 }
 
-// The guard speaks as the trapdoor opens.
+// The guard checks the visitor before the trapdoor opens.
 object1(TRAPDOOR) {
-    // TODO Once Creature of Fenkenstrain is added, the trapdoor stays shut for players without a Ring of Charos.
     if (plr.passesAsWerewolf()) {
         plr.newDialogue()
             .npc(TRAPDOOR_GUARD,

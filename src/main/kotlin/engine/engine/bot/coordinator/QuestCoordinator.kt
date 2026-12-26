@@ -38,10 +38,12 @@ import game.bot.scripts.WitchsHouseBotScript
 import game.bot.scripts.WitchsPotionBotScript
 import game.bot.scripts.quests.FishingContestBotScript
 import game.bot.scripts.quests.RecruitmentDriveBotScript
+import game.bot.scripts.quests.TearsQuestBotScript
 import game.bot.scripts.quests.HeroesQuestBotScript
 import game.bot.scripts.quests.MerlinsCrystalBotScript
 import game.bot.scripts.quests.MonkeyMadnessBotScript
 import game.bot.scripts.quests.MyrequeBotScript
+import game.bot.scripts.quests.FenkenstrainBotScript
 import game.bot.scripts.quests.NatureSpiritBotScript
 import game.bot.scripts.quests.PriestInPerilBotScript
 import game.bot.scripts.quests.ShadesOfMorttonBotScript
@@ -49,6 +51,7 @@ import game.bot.scripts.quests.ShieldOfArravBotScript
 import game.bot.scripts.quests.TempleOfIkovBotScript
 import game.bot.scripts.quests.ThroneOfMiscellaniaBotScript
 import game.bot.scripts.quests.TreeGnomeVillageBotScript
+import game.bot.scripts.quests.ZogreFleshEatersBotScript
 import io.luna.game.model.mob.bot.Bot
 
 /**
@@ -93,6 +96,7 @@ internal object QuestCoordinator {
         MurderMysteryBotScript.eligible(bot) -> MurderMysteryBotScript(bot)
         PriestInPerilBotScript.eligible(bot) -> PriestInPerilBotScript(bot)
         MyrequeBotScript.eligible(bot) -> MyrequeBotScript(bot)
+        FenkenstrainBotScript.eligible(bot) -> FenkenstrainBotScript(bot)
         NatureSpiritBotScript.eligible(bot) -> NatureSpiritBotScript(bot)
         ShadesOfMorttonBotScript.eligible(bot) -> ShadesOfMorttonBotScript(bot)
         GertrudesCatBotScript.eligible(bot) -> GertrudesCatBotScript(bot)
@@ -104,6 +108,7 @@ internal object QuestCoordinator {
         MonksFriendBotScript.eligible(bot) -> MonksFriendBotScript(bot)
         DoricsQuestBotScript.eligible(bot) -> DoricsQuestBotScript(bot)
         FishingContestBotScript.eligible(bot) -> FishingContestBotScript(bot)
+        TearsQuestBotScript.eligible(bot) -> TearsQuestBotScript(bot)
         PiratesTreasureBotScript.eligible(bot) -> PiratesTreasureBotScript(bot)
         KnightsSwordBotScript.eligible(bot) -> KnightsSwordBotScript(bot)
         UndergroundPassBotScript.eligible(bot) -> UndergroundPassBotScript(bot)
@@ -111,6 +116,7 @@ internal object QuestCoordinator {
         BiohazardBotScript.eligible(bot) -> BiohazardBotScript(bot)
         WitchsHouseBotScript.eligible(bot) -> WitchsHouseBotScript(bot)
         WitchsPotionBotScript.eligible(bot) -> WitchsPotionBotScript(bot)
+        ZogreFleshEatersBotScript.eligible(bot) -> ZogreFleshEatersBotScript(bot)
         TreeGnomeVillageBotScript.eligible(bot) -> TreeGnomeVillageBotScript(bot)
         GrandTreeBotScript.eligible(bot) -> GrandTreeBotScript(bot)
         RuneMysteriesBotScript.eligible(bot) -> RuneMysteriesBotScript(bot)

@@ -214,8 +214,6 @@ enum class Entrance(val id: Int,
                         position = Position(3493, 9726)),
 
     // Fenkenstrain's experiment cave, the gate in the passage to the mausoleum (Creature of Fenkenstrain).
-    // TODO Once Creature of Fenkenstrain is added, the gate needs the cavern key from the chest by the ladder ("The
-    //  door is locked.") until the quest is done.
     FENKENSTRAIN_CAVE_GATE(id = 5170, landing = across(3510, 3511)),
 
     // Jaldraocht Pyramid's doors (Desert Treasure).

@@ -12,6 +12,7 @@ import game.content.fremennikTrials.ManniTrial
 import game.content.mageArena.MageArena
 import game.content.heroesQuest.HeroesProofs
 import game.content.heroesQuest.HeroesQuest
+import game.content.fenkenstrain.Fenkenstrain
 import game.content.murderMystery.MurderEvidence
 import game.content.natureSpirit.NatureSpirit
 import game.content.restlessGhost.RestlessGhost
@@ -67,6 +68,8 @@ on(PickupItemEvent::class, EventPriority.HIGH, InteractionPolicy.GROUND_ITEM_PIC
         !TreasureTrails.canAcquire(plr, pickupItem.id) -> Unit
         pickupItem.id == HeroesQuest.FIRE_FEATHER && !HeroesProofs.canTakeFeather(plr) -> Unit
         ZamorakWine.onPickup(plr, groundItem) -> Unit
+        pickupItem.id == Fenkenstrain.BRAIN && groundItem.position == Fenkenstrain.brainJar ->
+            plr.sendMessage("Roavar stops you reaching over the bar. Try asking him about the jar.")
         MurderEvidence.takeFromScene(plr, groundItem) -> Unit
         RestlessGhost.isTowerSkull(groundItem) && !RestlessGhost.canTakeSkull(plr) -> Unit
         Nazastarool.pickup(plr, groundItem) -> Unit

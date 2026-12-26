@@ -35,14 +35,63 @@ object Juna {
                 .open()
             return
         }
-        // TODO Tears of Guthix: Juna starts the quest here for a player who hasn't finished it.
-        if (!TearsOfGuthix.mayPlay(plr)) return
+        if (!TearsQuest.finished(plr)) {
+            quest(plr)
+            return
+        }
         plr.newDialogue()
             .npc(JUNA_HEAD, "Tell me... a story...")
             .options(ACCEPT_STORY, ::tellStory,
                 "You tell me a story.", ::askForStory,
                 "Not now.", { it.newDialogue().player("Not now.").open() })
             .open()
+    }
+
+    const val OFFER = "I have a story for you."
+    const val RETURN_BOWL = "I made your stone bowl."
+    const val QUEST_SUMMARY = "You tell Juna about a journey you have made."
+
+    private fun quest(plr: Player) {
+        val choices = ArrayList<DialogueOption>()
+        val dialogue = plr.newDialogue()
+        when {
+            TearsQuest.stage(plr) == 0 -> {
+                dialogue.npc(JUNA_HEAD, "I keep watch over the tears of Guthix. What tales have you brought me?")
+                choices += DialogueOption(OFFER) { p ->
+                    if (!TearsQuest.qualified(p)) {
+                        p.newDialogue().npc(JUNA_HEAD, "You have more to learn before you can collect the tears.")
+                            .text("You need 43 quest points, 49 Firemaking, 20 Mining and 20 Crafting.").open()
+                    } else {
+                        val story = p.newDialogue().text(QUEST_SUMMARY)
+                        AdventureStories.pick(p)?.let {
+                            story.player(it.told(p))
+                            it.reply?.let { reply -> story.npc(JUNA_HEAD, reply) }
+                        }
+                        story.npc(JUNA_HEAD, "A fine tale. I shall let you gather the tears, if you can make a bowl " +
+                            "from the blue stone across the chasm.")
+                            .npc(JUNA_HEAD, "Bring it back to me. I will keep it safe between your visits.")
+                            .then(TearsQuest::start).open()
+                    }
+                }
+            }
+            TearsOfGuthix.BOWL in plr.inventory -> {
+                dialogue.npc(JUNA_HEAD, "Have you brought me a bowl?")
+                choices += DialogueOption(RETURN_BOWL) {
+                    it.newDialogue().npc(JUNA_HEAD, "This will hold the tears. I will guard it for you. " +
+                        "When you are ready, tell me another story.").then(TearsQuest::finish).open()
+                }
+            }
+            else -> dialogue.npc(JUNA_HEAD, "Mine the blue stone on the south side of the chasm. " +
+                "Use a chisel to carve it into a bowl, then bring it here.")
+        }
+        choices += DialogueOption("How do I cross the chasm?") {
+            it.newDialogue().npc(JUNA_HEAD, "Shine a lit sapphire lantern at a light creature. " +
+                "It will carry you across and back.").open()
+        }
+        choices += DialogueOption("What are the Tears of Guthix?") { tearsOfGuthix(it.newDialogue()).open() }
+        if (TearsOfGuthix.mayPlay(plr)) choices += DialogueOption(ACCEPT_STORY, ::tellStory)
+        choices += DialogueOption("Not now.") { it.newDialogue().player("Not now.").open() }
+        dialogue.options(choices).open()
     }
 
     /**

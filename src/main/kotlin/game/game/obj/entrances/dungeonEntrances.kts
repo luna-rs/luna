@@ -52,6 +52,8 @@ for (id in Entrance.BY_ID.keys) {
             PassQuestScenes.useTempleDoor(plr, gameObject, entrance)
         } else if (entrance == Entrance.DWARF_CANNON_CAVE_IN) {
             Entrances.use(plr, entrance, DwarfCannon::enterCave)
+        } else if (entrance == Entrance.FENKENSTRAIN_CAVE_GATE) {
+            if (game.content.fenkenstrain.Fenkenstrain.unlock(plr, id)) Entrances.use(plr, entrance)
         } else if (entrance == Entrance.GROTTO_IN) {
             NatureSpiritScene.enter(plr)
         } else {
