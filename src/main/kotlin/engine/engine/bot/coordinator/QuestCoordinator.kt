@@ -45,6 +45,7 @@ import game.bot.scripts.quests.MyrequeBotScript
 import game.bot.scripts.quests.FenkenstrainBotScript
 import game.bot.scripts.quests.NatureSpiritBotScript
 import game.bot.scripts.quests.PriestInPerilBotScript
+import game.bot.scripts.quests.RovingElvesBotScript
 import game.bot.scripts.quests.ShadesOfMorttonBotScript
 import game.bot.scripts.quests.ShieldOfArravBotScript
 import game.bot.scripts.quests.TempleOfIkovBotScript
@@ -131,6 +132,7 @@ internal object QuestCoordinator {
         ElementalWorkshopBotScript.eligible(bot) -> ElementalWorkshopBotScript(bot)
         FamilyCrestBotScript.eligible(bot) -> FamilyCrestBotScript(bot)
         WaterfallQuestBotScript.eligible(bot) -> WaterfallQuestBotScript(bot)
+        RovingElvesBotScript.eligible(bot) -> RovingElvesBotScript(bot)
         FremennikTrialsBotScript.eligible(bot) -> FremennikTrialsBotScript(bot)
         RestlessGhostBotScript.eligible(bot) -> RestlessGhostBotScript(bot)
         else -> null

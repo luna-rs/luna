@@ -5,6 +5,7 @@ import game.content.druidicRitual.DruidicRitual
 import game.content.fremennikTrials.FremennikTrials
 import game.content.lostCity.LostCity
 import game.content.monkeyMadness.MonkeyMadness
+import game.content.rovingElves.RovingElves
 import game.content.runeMysteries.RuneMysteries
 import game.content.tearsOfGuthix.TearsQuest
 import io.luna.game.model.mob.Player
@@ -45,8 +46,7 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
     // TODO Regicide: read its completion once the quest exists.
     REGICIDE(null),
 
-    // TODO Roving Elves: read its completion once the quest exists.
-    ROVING_ELVES(null),
+    ROVING_ELVES({ RovingElves.stage(it) == RovingElves.COMPLETE }),
 
     FREMENNIK_TRIALS({ FremennikTrials.stage(it) == FremennikTrials.COMPLETE }),
 
