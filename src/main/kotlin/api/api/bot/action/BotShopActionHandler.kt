@@ -95,6 +95,8 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
      */
     fun canTradeWith(shop: Shop): Boolean = visits.canTradeWith(shop)
 
+    internal fun sellers(shop: Shop): List<Npc> = visits.sellers(shop)
+
     internal fun shopDistance(shop: Shop): Long? = visits.distance(shop)
 
     /**

@@ -19,9 +19,11 @@ import api.bot.webwalk.plan.CapabilitySnapshot
 import api.bot.webwalk.plan.DoorCrossings
 import api.bot.webwalk.plan.PathfinderWalkEstimator
 import api.bot.webwalk.plan.RouteHabits
+import api.bot.webwalk.plan.Spend
 import api.bot.webwalk.plan.StraightLineWalkEstimator
 import api.bot.webwalk.plan.WebWalkPlan
 import api.bot.webwalk.plan.WebWalkPlanner
+import api.bot.webwalk.plan.Withdrawal
 import api.bot.webwalk.walk.WebWalker.planAsync
 import api.bot.webwalk.walk.WebWalker.planToNearestBankAsync
 import api.bot.webwalk.walk.WebWalker.planTrip
@@ -146,6 +148,7 @@ object WebWalker {
     private val directPlan = WebWalkPlanQueue.Kind<WebWalkPlan?>("direct")
     private val tripPlan = WebWalkPlanQueue.Kind<TripPlan>("trip")
     private val fromBankPlan = WebWalkPlanQueue.Kind<BankStandPlan?>("from_bank")
+    private val resupplyPlan = WebWalkPlanQueue.Kind<List<Spend>>("resupply")
     private val nearestBankPlan = WebWalkPlanQueue.Kind<WebWalkPlan?>("nearest_bank")
     private val interactionPlan = WebWalkPlanQueue.Kind<WebWalkPlan?>("interaction")
 
@@ -299,6 +302,40 @@ object WebWalker {
         val habits = habitsOf(bot)
         return enqueuePlan(bot, directPlan, listOf(start, destination, snapshot, intelligence, habits), forWalk, random) {
             planner.plan(start, destination, snapshot, intelligence, random ?: Random(), habits = habits)
+        }
+    }
+
+    /**
+     * Estimates teleport supplies for a delivery and the trip back to a bank or store.
+     * Only the captured bank stock is available for extra travel supplies. Each walk still
+     * plans from the actual inventory when it starts.
+     */
+    internal fun resupplyTeleports(bot: Bot, destination: Position, store: Position?,
+                                   banked: BankItems, view: BankView, reserve: Int): CompletableFuture<List<Spend>> {
+        val planner = planner
+        val start = bot.position
+        val all = BotCapabilities.snapshot(bot, graph.teleports, bank = BankAccess.ALL, banked = banked)
+        // A faster spell that cannot fit should not hide a usable ring.
+        val fits = all.teleportSpends.filterValues { cost ->
+            BankWithdrawal.choose(view, Withdrawal(cost, cost), reserve) != null
+        }
+        if (fits.isEmpty()) return CompletableFuture.completedFuture(emptyList())
+        val snapshot = all.copy(usableTeleports = fits.keys, teleportSpends = fits)
+        val habits = habitsOf(bot)
+        val banks = if (store == null) BankChoice.candidates(bot, BankScope.Anywhere) else emptyList()
+        val preferences = if (banks.isEmpty()) emptyMap() else BankChoice.preferences(bot, banks)
+        val inputs = listOf(start, destination, store ?: Unit, snapshot, habits, banks.map { it.id }, preferences)
+        return enqueuePlan(bot, resupplyPlan, inputs, forWalk = false) {
+            val outbound = planner.plan(start, destination, snapshot, refine = false, habits = habits)
+            val inbound = if (store != null) {
+                planner.plan(destination, store, snapshot, refine = false, habits = habits)
+            } else {
+                planner.planToNearestBank(destination, snapshot, refine = false, habits = habits,
+                    banks = banks, preferences = preferences)
+            }
+            listOfNotNull(outbound, inbound).flatMap { route ->
+                route.legs.mapNotNull { leg -> leg.teleport?.let { snapshot.teleportSpends[it.id] } }
+            }
         }
     }
 

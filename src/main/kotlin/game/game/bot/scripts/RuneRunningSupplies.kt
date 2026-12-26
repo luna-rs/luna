@@ -5,6 +5,12 @@ import api.bot.action.BotActionHandler.Companion.WEB_WALK_ATTEMPTS
 import api.bot.bank.BankFetch
 import api.bot.script.BotScript.ActionSafety
 import api.bot.webwalk.plan.BankAccess
+import api.bot.webwalk.plan.BankItems
+import api.bot.webwalk.plan.Spend
+import api.bot.webwalk.plan.Withdrawal
+import api.bot.webwalk.walk.BankView
+import api.bot.webwalk.walk.BankWithdrawal
+import api.bot.webwalk.walk.WebWalker
 import api.predef.itemDef
 import engine.bot.coordinator.RuneRunningCoordinator
 import engine.bot.coordinator.RuneRunningCoordinator.BATCH
@@ -14,6 +20,7 @@ import io.luna.game.model.EntityState
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
+import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -32,6 +39,7 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
 
     private enum class Phase { PREPARING, BANK, TO_STORE, AT_STORE, OUTBOUND, RETURNING, AT_ALTAR }
 
+    private var inside = false
     private var phase = Phase.PREPARING
     private val altarName = altar.name.lowercase().replaceFirstChar { it.uppercaseChar() }
 
@@ -55,6 +63,7 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
         }
 
     suspend fun prepare(accessItem: Int?, loadEssence: Boolean = true, canContinue: () -> Boolean): Boolean {
+        inside = accessItem != null
         phase = Phase.BANK
         return (withTimeoutOrNull(tripTimeout) {
             retryAfterCombat(canContinue) { prepareAtBank(accessItem, loadEssence, canContinue) }
@@ -77,12 +86,18 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
                 if (loadEssence) take(essenceId, BATCH)
             }
             val notes = if (loadEssence) bot.bank.computeAmountForId(essenceId) / BATCH * BATCH else 0
-            if (!load.fetched || notes == 0) return@visit load
-            // The notes ride beside the unnoted load, which an order's notes would put away.
-            handler.banking.clickBankingMode(true)
-            if (handler.banking.withdraw(Item(essenceId, notes), canContinue) &&
-                bot.inventory.computeAmountForId(notedId) == notes) load
-            else BankFetch.Result.NotBanked(listOf(Item(essenceId, notes)))
+            if (!load.fetched) return@visit load
+            if (notes > 0) {
+                // Withdraw the notes separately so the loose essence stays in the inventory.
+                handler.banking.clickBankingMode(true)
+                if (!handler.banking.withdraw(Item(essenceId, notes), canContinue) ||
+                    bot.inventory.computeAmountForId(notedId) != notes) {
+                    return@visit BankFetch.Result.NotBanked(listOf(Item(essenceId, notes)))
+                }
+                handler.banking.clickBankingMode(false)
+            }
+            packTeleports(if (loadEssence) 0 else 2)
+            load
         }
         return loaded.fetched && canContinue() && (accessItem != altar.tiara || handler.equipment.equip(altar.tiara))
     }
@@ -115,13 +130,36 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
 
     private suspend fun unnoteAtBank(remainingNotes: Int): Boolean {
         // The notes past the remaining ones go back for the unnoted load; the access item and fare never do.
-        val loaded = BankFetch.fetch(bot, bankRoute, restoreNoteMode = true) {
-            exactly(notedId, remainingNotes)
-            take(essenceId, BATCH)
-            keep(altar.talisman, altar.tiara, COINS)
-            makeRoom()
+        val loaded = BankFetch.visit(bot, bankRoute, restoreNoteMode = true) {
+            val load = fetch {
+                exactly(notedId, remainingNotes)
+                take(essenceId, BATCH)
+                keep(altar.talisman, altar.tiara, COINS)
+                bankRest()
+            }
+            if (load.fetched) packTeleports()
+            load
         }
         return loaded.fetched && bot.inventory.computeAmountForId(essenceId) == BATCH
+    }
+
+    /**
+     * Packs optional travel items after the load is complete. A player supplying the first
+     * order needs room to hand over both coins and noted essence before any delivery.
+     */
+    private suspend fun BankFetch.Visit.packTeleports(reserve: Int = 0) {
+        if (bot.inventory.computeRemainingSize() <= reserve) return
+        val stock = BankItems.of(bot)
+        if (stock.items.isEmpty()) return
+        val target = if (inside) altar.zone.inside else altar.exit
+        val store = if (altar == Altar.NATURE) {
+            val shop = bot.world.shops.lookup("Karamja General Store").orElse(null) ?: return
+            handler.shop.sellers(shop).firstOrNull()?.position ?: return
+        } else null
+        val view = BankWithdrawal.view(bot, stock)
+        val costs = WebWalker.resupplyTeleports(bot, target, store, stock, view, reserve).await()
+        val items = travelItems(view, costs, reserve)
+        if (items.isNotEmpty()) fetch { take(items) }
     }
 
     private suspend fun retryAfterCombat(canContinue: () -> Boolean = { true }, action: suspend () -> Boolean): Boolean {
@@ -152,5 +190,26 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
 
     private val bankRoute = BankFetch.Route.At {
         handler.webWalkToNearestBank(attempts = walkAttempts, fallback = false, onRetry = onRouteRetry)
+    }
+
+    companion object {
+        /**
+         * Fit complete casts or charges, including repeated uses of the same piece.
+         */
+        internal fun travelItems(view: BankView, costs: List<Spend>, reserve: Int): List<Item> {
+            var packed = emptyList<Item>()
+            var total = Spend.NONE
+            for (cost in costs) {
+                val items = total.items.toMutableMap()
+                val charges = total.charges.toMutableMap()
+                cost.items.forEach { (id, amount) -> items.merge(id, amount, Int::plus) }
+                cost.charges.forEach { (key, amount) -> charges.merge(key, amount, Int::plus) }
+                val needed = Spend(items, charges)
+                val choice = BankWithdrawal.choose(view, Withdrawal(needed, needed), reserve) ?: continue
+                packed = choice
+                total = needed
+            }
+            return packed
+        }
     }
 }

@@ -13,6 +13,7 @@ import api.predef.itemDef
 import com.google.common.cache.CacheBuilder
 import engine.bot.coordinator.RuneRunningCoordinator
 import engine.bot.coordinator.RuneRunningCoordinator.BATCH
+import engine.bot.coordinator.RuneRunningCoordinator.MAX_RUNNERS
 import engine.bot.coordinator.RuneRunningCoordinator.Route
 import engine.bot.speech.BotChatHandler
 import engine.bot.speech.BotChatMessage
@@ -42,7 +43,6 @@ import java.util.concurrent.TimeUnit
  * @author lare96
  */
 internal object PlayerRuneRunning : BotChatHandler {
-    private const val MAX_RUNNERS = 3
     private const val MINIMUM_ESSENCE = 350
     private const val COMBAT_LIMIT = 60
 
