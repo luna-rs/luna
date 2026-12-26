@@ -165,14 +165,6 @@ object CraftingScriptFactory : SkillingScriptFactory(SKILL_CRAFTING) {
     }
 
     /**
-     * Creates the level-one leather-glove fallback with a personality-based session duration.
-     *
-     * @param bot The bot that will run the script.
-     * @return The basic armour-crafting activity.
-     */
-    fun getBasicScript(bot: Bot): CraftArmorBotScript = getBasicScript(bot, Textile.BOWSTRING.level)
-
-    /**
      * Trains only through the existing glove recipe until the pending activity's real level gate is reached.
      */
     fun getBasicScript(bot: Bot, targetLevel: Int): CraftArmorBotScript =

@@ -1,8 +1,6 @@
 package game.item.teleport
 
 import api.predef.*
-import io.luna.game.model.Position
-import io.luna.game.model.area.Area
 import io.luna.game.model.mob.Player
 
 /**

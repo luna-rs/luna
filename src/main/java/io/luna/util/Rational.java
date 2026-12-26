@@ -22,23 +22,6 @@ import static com.google.common.base.Preconditions.checkArgument;
 public final class Rational extends Number implements Comparable<Rational> {
 
     /**
-     * Creates a new {@link Rational} from a double value by converting it into a fraction.
-     * <p>
-     * This method uses decimal precision to determine the denominator based on the number of decimal places in the
-     * input.
-     *
-     * @param value The double value to convert.
-     * @return A {@link Rational} representing the given double value.
-     */
-    public static Rational fromDouble(double value) {
-        String decimalStr = String.valueOf(value);
-        int decimalPlaces = decimalStr.length() - decimalStr.indexOf('.') - 1;
-        long denominator = (long) Math.pow(10, decimalPlaces);
-        long numerator = (long) (value * denominator);
-        return new Rational(value < 0 ? -numerator : numerator, value < 0 ? -denominator : denominator);
-    }
-
-    /**
      * Creates a new {@link Rational} from a string value by converting it into a numerator and denominator.
      * <p>
      * {@code value} must be in a format like: "3/10" or it will throw.

@@ -3,7 +3,6 @@ package game.player.command
 import api.bot.isRealBot
 import api.bot.zone.SubZone
 import game.skill.magic.teleportSpells.TeleportAction
-import io.luna.game.action.ActionType
 import io.luna.game.event.impl.ButtonClickEvent
 import io.luna.game.event.impl.CommandEvent
 import io.luna.game.event.impl.ControllableEvent
@@ -118,11 +117,6 @@ object BotTrailerTour {
     fun logout(plr: Player) {
         sessions[plr]?.finish(false)
     }
-
-    /**
-     * Reports session ownership without exposing mutable tour state.
-     */
-    fun isActive(plr: Player): Boolean = sessions.containsKey(plr)
 
     /**
      * Owns one player's finite stop list, scene wait, orbit and idempotent return operation.

@@ -12,11 +12,6 @@ class TreeStump(val tree: Tree, val treeId: Int, val stumpId: Int) {
     companion object {
 
         /**
-         * List of every single: alive tree ID -> tree stump ID mapping.
-         */
-        val ALL_STUMPS: List<TreeStump>
-
-        /**
          * Alive tree ID -> TreeStump instance.
          */
         val TREE_ID_MAP: Map<Int, TreeStump>
@@ -35,7 +30,6 @@ class TreeStump(val tree: Tree, val treeId: Int, val stumpId: Int) {
                     aliveTreeMap.put(stump.tree, alive)
                 }
             }
-            ALL_STUMPS = stumpList
             TREE_ID_MAP = stumpList.associateBy { it.treeId }
             ALIVE_TREE_MAP = aliveTreeMap.build()
         }

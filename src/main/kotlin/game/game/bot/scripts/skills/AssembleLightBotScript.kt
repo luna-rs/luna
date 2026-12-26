@@ -3,7 +3,6 @@ package game.bot.scripts.skills
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.StationaryInventoryBotScript
-import api.bot.script.ownsProductionSupplies
 import api.bot.script.productionBatch
 import api.bot.zone.SubZone
 import api.predef.*
@@ -66,11 +65,6 @@ class AssembleLightBotScript(
         this(bot, LightAssembly.valueOf(data.assembly), data.duration, data.zones) {
         restoreInventoryState(data)
     }
-
-    /**
-     * Whether the bot owns one of each part across its inventory and bank.
-     */
-    fun isEligible(): Boolean = bot.ownsProductionSupplies(assembly.materials)
 
     override fun withdraw(): List<Item> = productionWithdraw(assembly.materials, requestMissing = false)
 

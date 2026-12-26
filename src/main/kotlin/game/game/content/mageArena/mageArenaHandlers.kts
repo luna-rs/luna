@@ -9,7 +9,6 @@ import io.luna.game.model.area.SimpleBoxArea
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.combat.attack.MagicCombatAttack
-import io.luna.game.model.mob.combat.CombatSpell
 import io.luna.game.model.mob.combat.damage.CombatDamageType
 import io.luna.game.model.mob.combat.damage.CombatDamage
 import io.luna.game.model.mob.interact.InteractionPolicy

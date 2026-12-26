@@ -1,7 +1,6 @@
 package game.content.monkeyMadness
 
 import api.predef.ext.*
-import game.content.monkeyMadness.MonkeyMadness as Mm
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
@@ -82,6 +81,4 @@ internal object MmTalk {
     fun hand(player: Player, id: Int, amount: Int = 1) {
         if (!player.inventory.add(Item(id, amount))) player.world.addItem(id, amount, player.position, player)
     }
-
-    fun owns(player: Player, id: Int) = Mm.carries(player, id) || player.bank.contains(id)
 }

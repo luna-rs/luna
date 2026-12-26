@@ -165,8 +165,6 @@
     "low_intelligence_chance": 0.15,
     // The chance that a newly created bot receives an unusually high intelligence value.
     "high_intelligence_chance": 0.05,
-    // The chance that a newly created bot becomes a merchant.
-    "high_merchanting_chance": 0.10,
     // The maximum sale stacks a merchant carries per batch. Clamped to 1-27 to leave room for payment.
     "merchant_sale_stack_limit": 7,
     // Each merchant sale stack must be worth strictly more than this many GP at its asking price.

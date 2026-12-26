@@ -3,8 +3,6 @@
  */
 package game.content.treasureTrails
 
-import io.luna.game.model.item.Item
-import kotlin.random.Random
 
 /**
  * Original easy reward distribution: two to four rolls, each with a 1/97 rare chance.
@@ -97,11 +95,4 @@ object EasyTrailRewards {
         Reward(7386), // blue_skirt_trim_gold
         Reward(7388), // blue_skirt_trim
     )
-
-    fun roll(random: (Int) -> Int = { Random.nextInt(it) }): List<Item> =
-        List(2 + random(3)) {
-            val table = if (random(97) == 0) rare else normal
-            val reward = table[random(table.size)]
-            Item(reward.pickId(random), reward.min + random(reward.max - reward.min + 1))
-        }
 }

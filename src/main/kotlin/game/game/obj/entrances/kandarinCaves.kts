@@ -8,7 +8,6 @@ import api.predef.ext.*
 import game.content.plagueCity.PlagueCity as Quest
 import game.content.plagueCity.PlagueCityDialogue
 import io.luna.game.event.impl.LoginEvent
-import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation

@@ -45,8 +45,6 @@ import io.luna.game.model.mob.varp.PersistentVarp;
 import io.luna.game.model.mob.varp.PersistentVarpManager;
 import io.luna.game.model.mob.varp.Varbit;
 import io.luna.game.model.mob.varp.Varp;
-import io.luna.game.model.path.GamePathfinder;
-import io.luna.game.model.path.Pathfinders;
 import io.luna.game.persistence.PersistenceService;
 import io.luna.game.persistence.PlayerData;
 import io.luna.net.LunaChannelFilter;
@@ -460,11 +458,6 @@ public class Player extends Mob {
     }
 
     @Override
-    public GamePathfinder<Position> getInteractionPf() {
-        return Pathfinders.forPlayer(this);
-    }
-
-    @Override
     public void onHit(Hit hit) {
         PlayerHitSounds.INSTANCE.play(this, hit);
         engine.combat.prayer.CombatPrayerEffects.INSTANCE.receivedHit(this, hit);
@@ -827,19 +820,6 @@ public class Player extends Mob {
         int deltaX = position.getLocalX(lastRegion);
         int deltaY = position.getLocalY(lastRegion);
         return deltaX <= 15 || deltaX >= 88 || deltaY <= 15 || deltaY >= 88;
-    }
-
-    /**
-     * Plays a random sound from the given set of {@link Sound}.
-     *
-     * @param sounds One or more possible sounds to choose from.
-     */
-    public void playRandomSound(Sound... sounds) {
-        if (sounds.length == 1) {
-            playSound(sounds[0]);
-        } else if (sounds.length > 1) {
-            playSound(RandomUtils.random(sounds), 0);
-        }
     }
 
     /**
@@ -1307,24 +1287,6 @@ public class Player extends Mob {
      */
     public void setLastRegion(Position lastRegion) {
         this.lastRegion = lastRegion;
-    }
-
-    /**
-     * Returns whether this player's region changed during the last update.
-     *
-     * @return {@code true} if the region changed.
-     */
-    public boolean isRegionChanged() {
-        return regionChanged;
-    }
-
-    /**
-     * Marks whether this player's region changed during the last update.
-     *
-     * @param regionChanged The new flag value.
-     */
-    public void setRegionChanged(boolean regionChanged) {
-        this.regionChanged = regionChanged;
     }
 
     /**

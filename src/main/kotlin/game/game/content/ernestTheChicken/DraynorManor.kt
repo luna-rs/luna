@@ -44,8 +44,6 @@ object DraynorManor {
     val closet = Position(3107, 3367)
     val ladderUp = Position(3117, 9754)
     val ladderDown = Position(3092, 3362)
-    val frontDoor = Position(3108, 3353)
-    val sideDoor = Position(3123, 3361)
     val compost = Position(3084, 3360)
     val fountain = Position(3087, 3334)
     val bookcaseSouth = Position(3097, 3358)

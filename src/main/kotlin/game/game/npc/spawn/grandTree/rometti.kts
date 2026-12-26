@@ -4,7 +4,6 @@ import api.shop.dsl.ShopHandler
 import io.luna.game.model.item.shop.BuyPolicy
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.item.shop.RestockPolicy
-import io.luna.game.model.mob.bot.brain.BotActivity
 
 /**
  * Fine Fashions shop in the Grand Tree.

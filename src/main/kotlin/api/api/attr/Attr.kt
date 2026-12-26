@@ -17,7 +17,6 @@ import com.google.gson.JsonSerializationContext
 import com.google.gson.JsonSerializer
 import com.google.gson.ReflectionAccessFilter
 import com.google.gson.TypeAdapter
-import com.google.gson.stream.JsonReader
 import game.skill.slayer.ActiveSlayerTask
 import io.luna.game.TickTimer
 import io.luna.game.action.TimeSource
@@ -156,15 +155,6 @@ object Attr {
      */
     fun <K, V> map(initialValues: () -> HashMap<K, V> = { HashMap() }): AttributeDelegate<HashMap<K, V>> =
         attribute(initialValues)
-
-    /**
-     * Validates and reads a json member. Intended to be used within [TypeAdapter]s.
-     */
-    fun <E> readJsonMember(reader: JsonReader, expected: String, valueProducer: (JsonReader) -> E): E {
-        val next = reader.nextName()
-        return if (next.equals(expected)) valueProducer(reader) else
-            throw IllegalArgumentException("Expected [$expected], got [$next]")
-    }
 
     /**
      * Creates a new attribute delegate for values of type [T].

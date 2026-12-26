@@ -126,11 +126,6 @@ object BossOutings {
     }
 
     /**
-     * Reports native preparation without giving an unprepared participant a place in the departure quorum.
-     */
-    fun prepared(bot: Bot): Boolean = member(bot)?.prepared == true
-
-    /**
      * Leaders wait while this is false; followers may still close gaps or execute native crossing legs.
      */
     fun canTravel(bot: Bot): Boolean {
@@ -159,14 +154,6 @@ object BossOutings {
         session.arrivals++
         remove(membership)
         if (session.roster.isEmpty()) close(session) else refresh(session)
-    }
-
-    /**
-     * Cancels the current membership. Host loss ends recruitment/travel; other unexpected travel losses
-     * retain a bounded recovery period. Callers holding an old token should use the token overload.
-     */
-    fun cancel(bot: Bot) {
-        memberships[bot]?.let(::cancel)
     }
 
     /**

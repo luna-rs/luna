@@ -151,13 +151,6 @@ public class BotSpeechPool<T extends Enum<T>> {
     }
 
     /**
-     * Clears all dynamic tags from the backing map.
-     */
-    public void clearTags() {
-        tags.clear();
-    }
-
-    /**
      * Retrieves a random phrase from the pool based on the {@code context} and {@code bot}.
      *
      * @param bot The bot that will speak this phrase.

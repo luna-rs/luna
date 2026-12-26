@@ -190,20 +190,6 @@ object BotEquipmentPreferences {
     }
 
     /**
-     * Combines usable progression, affordable empty-slot equipment and one personal fashion goal.
-     * Shopping applies its own cash reserve and quantity limits; this method never creates ownership targets.
-     */
-    fun purchaseCandidates(bot: Bot): List<Int> {
-        val completion = completionCandidates(bot)
-        val slots = completion.associateBy { equipDef(it).index }
-        val progression = progressionCandidates(bot).filter { id ->
-            val fallback = slots[equipDef(id).index]
-            fallback == null || fallback == id
-        }
-        return (progression + completion + fashionCandidates(bot)).distinct()
-    }
-
-    /**
      * Fills useful accessory gaps without turning every favourite or expensive requirement-free item into a need.
      * Intelligent bots always notice; other accounts have a smaller, stable chance based on intelligence.
      * Each slot may spend at most five percent of owned coins, preferring available shop stock before market goals.
@@ -348,21 +334,6 @@ object BotEquipmentPreferences {
             if (missing.isNotEmpty()) return missing
         }
         return emptyList()
-    }
-
-    /**
-     * Resolves suitable ammunition for the planned ranged weapon. Callers choose an activity-sized quantity.
-     */
-    fun suitableAmmo(bot: Bot): Int? {
-        if (planningPurpose(bot) != BotGearPurpose.RANGED || bot.preferences.isSkiller) return null
-        val planned = progressionCandidates(bot).firstOrNull { BotGearSelector.ALL_GEAR_IDS.value[it]?.index == WEAPON }
-        val weapon = planned ?: BotGearSelector.find(bot, setOf(BotGearPurpose.RANGED)).equipment[WEAPON] ?: return null
-        return AmmoDefinition.ALL.values.filter { weapon in it.weapons }
-            .sortedByDescending { it.strength }.firstNotNullOfOrNull { definition ->
-                definition.ammo.sorted().firstOrNull { id ->
-                    EquipmentDefinition.ALL.get(id).map { it.meetsAllRequirements(bot) }.orElse(false)
-                }
-            }
     }
 
     /**

@@ -34,7 +34,6 @@ class DoricsQuestBotScript(bot: Bot) : QuestBotScript(bot) {
     companion object {
         private val smithy = Position(2952, 3451)
         private val mine = SubZone.RIMMINGTON_MINE
-        private val materialIds = Quest.materials.keys.mapTo(hashSetOf()) { it.item }
         private var Bot.doricsQuestRetryAt by Attr.long().persist("dorics_quest_bot_retry_at")
 
         fun eligible(bot: Bot): Boolean {

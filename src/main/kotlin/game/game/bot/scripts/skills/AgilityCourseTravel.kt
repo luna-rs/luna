@@ -24,23 +24,6 @@ object AgilityCourseTravel {
     }
 
     /**
-     * Uses the course entrance pipe in either direction.
-     */
-    suspend fun barbarianPipe(bot: Bot, entering: Boolean): Boolean = traverse(bot,
-        Position(2552, if (entering) 3561 else 3558), setOf(2287)) {
-        bot.position == Position(2552, if (entering) 3558 else 3561)
-    }
-
-    /**
-     * Crosses the ridge through its native handler; a fall is reported as failed travel.
-     */
-    suspend fun wildernessRidge(bot: Bot, entering: Boolean): Boolean = traverse(bot,
-        Position(2998, if (entering) 3916 else 3932),
-        if (entering) setOf(2309) else setOf(2307, 2308)) {
-        bot.position == Position(2998, if (entering) 3933 else 3916)
-    }
-
-    /**
      * Resolves the actual ladder in a failure pit and waits for the surface transition.
      */
     suspend fun climbOut(bot: Bot, tile: Position): Boolean = withTimeoutOrNull(30.seconds) {

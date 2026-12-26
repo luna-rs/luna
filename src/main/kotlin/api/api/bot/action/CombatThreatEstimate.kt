@@ -19,7 +19,6 @@ import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
-import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.combat.CombatFormula
 import io.luna.game.model.mob.combat.CombatSpell
 import io.luna.game.model.mob.combat.damage.CombatDamageType

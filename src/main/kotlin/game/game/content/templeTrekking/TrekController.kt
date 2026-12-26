@@ -11,7 +11,6 @@ import io.luna.game.model.EntityState
 import io.luna.game.model.EntityType
 import io.luna.game.model.Position
 import io.luna.game.model.chunk.Chunk
-import io.luna.game.model.item.Item
 import io.luna.game.model.map.DynamicMap
 import io.luna.game.model.map.DynamicMapController
 import io.luna.game.model.map.builder.DynamicMapBuilder

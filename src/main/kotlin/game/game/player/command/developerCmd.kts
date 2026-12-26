@@ -53,7 +53,6 @@ import io.luna.net.msg.out.SoundMessageWriter
 import io.luna.util.CacheDumpUtils
 import io.luna.util.NumberUtils
 import io.luna.util.RandomUtils
-import java.lang.Boolean.parseBoolean
 import java.util.*
 import kotlin.time.Duration.Companion.hours
 
@@ -162,10 +161,6 @@ cmd("forcescript", RIGHTS_DEV) {
     }
 }
 
-cmd("setbotcount", RIGHTS_DEV) {
-    val amount = asInt(0)
-
-}
 cmd("goto", RIGHTS_DEV) {
     val name = getInputFrom(0).trim().uppercase().replace(' ', '_')
     for (zone in SubZone.entries) {
@@ -296,12 +291,11 @@ cmd("dumpcache", RIGHTS_DEV) {
 }
 
 /**
- * A command that creates and logs in bots. Arguments for amount and if their equipment should be randomized.
+ * A command that creates and logs in bots. Takes the amount.
  */
 cmd("bots", RIGHTS_DEV) {
     val username = "nhb"
     val count = if (args.isNotEmpty()) asInt(0) else 1
-    val randomEquipment = if (args.size == 2) parseBoolean(args[1]) else false
     val array = WanderingFrequency.values()
     plr.submitAction(SmartWanderingAction(plr,
                                           Area.of(plr.position,

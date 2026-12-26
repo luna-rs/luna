@@ -4,7 +4,6 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.trading.BotTradeManager.CONFIRM_WAIT_SECONDS
 import api.predef.ext.*
 import engine.trade.ConfirmTradeInterface
-import engine.trade.tradingWith
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
 import kotlin.time.Duration
@@ -28,12 +27,6 @@ class BotTradeConfirmStage(
 ) : BotTradeStage(bot, other) {
 
     /**
-     * Whether the bot has sent its confirmation click.
-     */
-    var confirmed = false
-        private set
-
-    /**
      * Confirms the trade and waits for the confirmation interface to close.
      *
      * Requires an active [ConfirmTradeInterface] before sending the confirmation click. Waits up
@@ -48,7 +41,6 @@ class BotTradeConfirmStage(
         if (confirm.offer.other !== other) return false
 
         bot.output.clickButton(3546)
-        confirmed = true
 
         val closed = waitFor(responseWindow) {
             bot.overlays[ConfirmTradeInterface::class] !== confirm

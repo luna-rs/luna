@@ -139,11 +139,6 @@ enum class TrekRoute(val button: Int,
     companion object {
 
         /**
-         * The route for a route-map button.
-         */
-        fun forButton(id: Int): TrekRoute? = entries.firstOrNull { it.button == id }
-
-        /**
          * The route a token was given for.
          */
         fun forToken(id: Int): TrekRoute? = entries.firstOrNull { it.token == id }

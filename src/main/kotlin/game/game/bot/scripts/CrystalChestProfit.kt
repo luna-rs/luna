@@ -135,7 +135,6 @@ internal object CrystalChestProfit {
             if (id in failed || amount < 1 || (pending[id] ?: 0L) > 0L) return null
             val store = shop[id]?.takeIf { it.quantity >= amount && it.maximumUnitPrice <= Int.MAX_VALUE }
                 ?.let { Purchase(id, amount, it.maximumUnitPrice, shop = true) }
-            var missing = amount.toLong()
             val listed = market[id].orEmpty().filter { it.quantity >= amount }.minByOrNull { it.unitPrice }?.let { Purchase(id, amount, it.unitPrice, shop = false) }
             return listOfNotNull(store, listed).minByOrNull { it.coins }
         }

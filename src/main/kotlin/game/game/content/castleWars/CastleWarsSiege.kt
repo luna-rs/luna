@@ -15,7 +15,6 @@ import io.luna.game.action.ActionType
 import io.luna.game.model.Position
 import io.luna.game.model.EntityState
 import io.luna.game.model.Direction
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.combat.CombatFormula

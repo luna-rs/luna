@@ -20,8 +20,6 @@ import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.varp.Varp
 import io.luna.game.model.`object`.GameObject
-import io.luna.game.model.`object`.ObjectDirection
-import io.luna.game.model.`object`.ObjectType
 import java.util.WeakHashMap
 
 /**

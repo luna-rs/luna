@@ -17,11 +17,6 @@ enum class CannonStage(val objectId: Int, val partId: Int, val partName: String,
          * The item IDs of every cannon part.
          */
         val PARTS = entries.map { it.partId }.toSet()
-
-        /**
-         * The object IDs of every stage.
-         */
-        val OBJECTS = entries.map { it.objectId }.toSet()
     }
 
     /**

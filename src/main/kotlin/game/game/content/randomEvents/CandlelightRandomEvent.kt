@@ -44,7 +44,6 @@ import kotlin.random.Random
  */
 class CandlelightRandomEvent(override val player: Player, private val priest: Npc) : RandomEventEncounter {
     companion object {
-        const val PRIEST = 3206
         const val PETE = 3207
         const val TAPER = 3208
         const val INTERFACE = 17525

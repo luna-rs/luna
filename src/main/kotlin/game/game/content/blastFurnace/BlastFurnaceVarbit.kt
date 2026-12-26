@@ -17,7 +17,6 @@ enum class BlastFurnaceVarbit(val id: Int, val parent: Int, val first: Int, val 
 
     val maximum = (1 shl (last - first + 1)) - 1
     private val mask = maximum shl first
-    fun read(value: Int): Int = value ushr first and maximum
     fun write(parentValue: Int, value: Int): Int {
         require(value in 0..maximum)
         return parentValue and mask.inv() or (value shl first)

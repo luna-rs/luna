@@ -16,7 +16,6 @@ import io.luna.game.model.LocalProjectile
 import io.luna.game.model.Position
 import io.luna.game.model.chunk.ChunkUpdatableView
 import io.luna.game.model.mob.Player
-import io.luna.game.model.`object`.GameObject
 import io.luna.game.model.`object`.ObjectDirection
 import io.luna.game.model.`object`.ObjectType
 import io.luna.net.msg.out.SoundMessageWriter

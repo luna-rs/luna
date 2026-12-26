@@ -97,10 +97,8 @@ class BuyToolAtMarketScript(bot: Bot, private val tool: Int, private val skill: 
     private fun record() {
         val order = BotTools.family(skill)
         val usable = order.filter { BotGearDemand.usableNow(bot, it) }
-        val place = usable.indexOf(tool)
-        val satisfying = if (place < 0) listOf(tool) else usable.take(place + 1)
         val owned = usable.firstOrNull { bot.totalItemAmount(it) > 0 }
-        BotTradeIntentions.recordToolUpgrade(bot, order.toSet(), tool, satisfying, retained = owned,
+        BotTradeIntentions.recordToolUpgrade(bot, order.toSet(), tool, retained = owned,
             activeForMillis = WANT_MILLIS)
     }
 
