@@ -27,6 +27,10 @@ object GoblinGenerals {
     private const val FIRST_GOBLIN_CHAT_SEQUENCE = 580
 
     fun talk(player: Player, general: Int) {
+        if (game.content.lostTribe.LostTribe.stage(player) == 6) {
+            game.content.lostTribe.TribeDialogue.generals(player, general)
+            return
+        }
         val stage = Quest.stage(player)
         val dialogue = player.newDialogue()
         when (stage) {

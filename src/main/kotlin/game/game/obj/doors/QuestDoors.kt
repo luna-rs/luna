@@ -171,8 +171,7 @@ object QuestDoors {
         4710 to 4711, 4807 to 4711,
         // TODO Haunted Mine: the crystal mine key.
         4962 to 1531, 4963 to 4963, 4964 to 4964,
-        // TODO Creature of Fenkenstrain: the tower and shed keys.
-        5172 to 1543, 5174 to 1514,
+        5172 to 5173, 5174 to 5175,
         // TODO The Feud: the villa.
         6238 to 6238, 6240 to 6240,
         // TODO Forgettable Tale of a Drunken Dwarf: the metal gate.
@@ -376,8 +375,12 @@ object QuestDoors {
 
         private val leafTile = across(door)
 
-        // TODO Check the door's quest here.
-        override fun checkAccess(entering: Boolean): Boolean = true
+        override fun checkAccess(entering: Boolean): Boolean =
+            when (type.closed) {
+                5172 -> !entering || game.content.fenkenstrain.Fenkenstrain.unlock(mob, type.closed)
+                5174 -> entering || game.content.fenkenstrain.Fenkenstrain.unlock(mob, type.closed)
+                else -> true
+            }
 
         override fun onPassage(entering: Boolean) {
             if (type.closed == 2341) mob.sendMessage("You push against the wall and find a secret passage.")

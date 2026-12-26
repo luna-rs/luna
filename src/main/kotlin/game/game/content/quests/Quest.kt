@@ -5,7 +5,10 @@ import game.content.druidicRitual.DruidicRitual
 import game.content.fremennikTrials.FremennikTrials
 import game.content.lostCity.LostCity
 import game.content.monkeyMadness.MonkeyMadness
+import game.content.recruitmentDrive.RecruitmentDrive
+import game.content.rovingElves.RovingElves
 import game.content.runeMysteries.RuneMysteries
+import game.content.tearsOfGuthix.TearsQuest
 import io.luna.game.model.mob.Player
 
 /**
@@ -14,6 +17,7 @@ import io.luna.game.model.mob.Player
  * @author TheLining
  */
 enum class Quest(private val completion: ((Player) -> Boolean)?) {
+    CREATURE_OF_FENKENSTRAIN({ game.content.fenkenstrain.Fenkenstrain.stage(it) == game.content.fenkenstrain.Fenkenstrain.COMPLETE }),
     DRAGON_SLAYER({ DragonSlayer.stage(it) == DragonSlayer.COMPLETE }),
     LOST_CITY({ LostCity.stage(it) == LostCity.COMPLETE }),
     DRUIDIC_RITUAL({ DruidicRitual.stage(it) == DruidicRitual.COMPLETE }),
@@ -37,14 +41,12 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
     // Culinaromancer's chest, and the whole quest opens all of it.
     RECIPE_FOR_DISASTER(null),
 
-    // TODO Recruitment Drive: read its completion once the quest exists. Keep its optional gate closed until then.
-    RECRUITMENT_DRIVE({ false }),
+    RECRUITMENT_DRIVE({ RecruitmentDrive.stage(it) == RecruitmentDrive.COMPLETE }),
 
     // TODO Regicide: read its completion once the quest exists.
     REGICIDE(null),
 
-    // TODO Roving Elves: read its completion once the quest exists.
-    ROVING_ELVES(null),
+    ROVING_ELVES({ RovingElves.stage(it) == RovingElves.COMPLETE }),
 
     FREMENNIK_TRIALS({ FremennikTrials.stage(it) == FremennikTrials.COMPLETE }),
 
@@ -55,14 +57,12 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
 
     MONKEY_MADNESS({ MonkeyMadness.finished(it) }),
 
-    // TODO Tears of Guthix: read its completion once the quest exists.
-    TEARS_OF_GUTHIX(null),
+    TEARS_OF_GUTHIX({ TearsQuest.finished(it) }),
 
     // TODO The Feud: read its completion once the quest exists.
     THE_FEUD(null),
 
     // TODO Replace the ring recovery at Draynor when Creature of Fenkenstrain is available.
-    CREATURE_OF_FENKENSTRAIN(null),
     GARDEN_OF_TRANQUILLITY({ game.content.gardenOfTranquillity.Garden.stage(it) == 63 });
 
     /**

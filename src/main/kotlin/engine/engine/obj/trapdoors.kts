@@ -4,6 +4,7 @@ import api.predef.*
 import api.predef.ext.*
 import engine.obj.TrapdoorLanding.Companion.BELOW
 import engine.obj.TrapdoorLanding.Companion.floorsDown
+import game.content.fenkenstrain.Fenkenstrain
 import game.content.grandTree.GrandTree
 import game.content.grandTree.GrandTreeScenes
 import game.obj.entrances.Entrances
@@ -257,12 +258,20 @@ on(ServerLaunchEvent::class) {
     for (trapdoor in Trapdoor.values()) {
         val closed = trapdoor.closed
         if (closed != null) {
-            object1(closed) { open(plr, gameObject, trapdoor.open) }
+            object1(closed) {
+                if (trapdoor != Trapdoor.WEREWOLF_AGILITY_COURSE || Fenkenstrain.wearsRing(plr)) {
+                    open(plr, gameObject, trapdoor.open)
+                }
+            }
             if ("Close" in GameObjectDefinition.ALL.retrieve(trapdoor.open).actions) {
                 object2(trapdoor.open) { close(plr, gameObject, closed) }
             }
         }
-        object1(trapdoor.open) { climbDown(plr, gameObject, trapdoor.landing) }
+        object1(trapdoor.open) {
+            if (trapdoor == Trapdoor.WEREWOLF_AGILITY_COURSE && !Fenkenstrain.wearsRing(plr)) {
+                plr.sendMessage("The guard bars your way.")
+            } else climbDown(plr, gameObject, trapdoor.landing)
+        }
     }
 }
 

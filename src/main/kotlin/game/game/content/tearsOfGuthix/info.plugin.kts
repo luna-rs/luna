@@ -6,8 +6,8 @@ plugin {
     name = "Tears of Guthix"
     description =
         """
-        Juna's cave beneath Lumbridge Swamp: a story for her, a bowl of tears from the weeping walls, and experience
-        in the player's weakest skill once a week.
+        Tell Juna a story, cross the chasm and carve a stone bowl to collect the Tears of Guthix.
+        The weekly visit rewards experience in the player's weakest skill.
         """
     version = "1.0"
     authors += "TheLining"

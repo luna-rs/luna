@@ -434,7 +434,6 @@
       74, // Zombie
       75, // Zombie
       751, // Zombie
-      76, // Zombie
       2058 // Zombie
     ],
     "rare": "RARE",
@@ -739,6 +738,176 @@
         "noted": false,
         "rarity": 0.0078125,
         "table": 1
+      }
+    ]
+  },
+  // Entrana Zombie - scripts/drop_tables/scripts/zombie.rs2 (zombie_entranan)
+  {
+    "ids": [
+      76 // Zombie
+    ],
+    "rare": null,
+    "drops": [
+      {
+        "id": 526, // Bones
+        "quantity": "1",
+        "noted": false,
+        "rarity": 1.0,
+        "table": 1
+      },
+      {
+        "id": 1351, // Bronze axe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.390625,
+        "table": 1
+      },
+      {
+        "id": 1139, // Bronze med helm
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 1291, // Bronze longsword
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 1349, // Iron axe
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 556, // Air rune
+        "quantity": "13",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 882, // Bronze arrow
+        "quantity": "8",
+        "noted": false,
+        "rarity": 0.03125,
+        "table": 1
+      },
+      {
+        "id": 561, // Nature rune
+        "quantity": "6",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 199, // Herb
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0078125,
+        "table": 1
+      },
+      {
+        "id": 201, // Herb
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.005859375,
+        "table": 1
+      },
+      {
+        "id": 203, // Herb
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00439453125,
+        "table": 1
+      },
+      {
+        "id": 205, // Herb
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00341796875,
+        "table": 1
+      },
+      {
+        "id": 207, // Herb
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.002685546875,
+        "table": 1
+      },
+      {
+        "id": 209, // Herb
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001953125,
+        "table": 1
+      },
+      {
+        "id": 211, // Herb
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.00146484375,
+        "table": 1
+      },
+      {
+        "id": 213, // Herb
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.001220703125,
+        "table": 1
+      },
+      {
+        "id": 215, // Herb
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0009765625,
+        "table": 1
+      },
+      {
+        "id": 2485, // Herb
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.000732421875,
+        "table": 1
+      },
+      {
+        "id": 217, // Herb
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.000732421875,
+        "table": 1
+      },
+      {
+        "id": 313, // Fishing bait
+        "quantity": "5",
+        "noted": false,
+        "rarity": 0.359375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "18",
+        "noted": false,
+        "rarity": 0.0234375,
+        "table": 1
+      },
+      {
+        "id": 995, // Coins
+        "quantity": "28",
+        "noted": false,
+        "rarity": 0.015625,
+        "table": 1
+      },
+      {
+        "id": 6807, // Champion scroll
+        "quantity": "1",
+        "noted": false,
+        "rarity": 0.0002,
+        "table": 2
       }
     ]
   },
@@ -17505,13 +17674,6 @@
     "drops": [
       {
         "id": 532, // Big bones
-        "quantity": "1",
-        "noted": false,
-        "rarity": 1.0,
-        "table": 1
-      },
-      {
-        "id": 4205, // Consecration seed
         "quantity": "1",
         "noted": false,
         "rarity": 1.0,

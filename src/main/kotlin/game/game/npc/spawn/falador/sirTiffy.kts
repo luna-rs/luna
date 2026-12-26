@@ -4,6 +4,7 @@ import api.bot.zone.SubZone
 import api.predef.*
 import api.shop.dsl.ShopHandler
 import game.content.quests.Quest
+import game.content.recruitmentDrive.RecruitmentDrive
 import game.content.quests.QuestGates
 import game.content.respawn.RespawnPoint.faladorRespawn
 import game.npc.spawn.GeneralStore
@@ -116,11 +117,18 @@ fun switchRespawn(plr: Player) {
 }
 
 npc1(SIR_TIFFY) {
-    if (QuestGates.passes(plr, Quest.RECRUITMENT_DRIVE)) {
+    val stage = RecruitmentDrive.stage(plr)
+    if (stage == RecruitmentDrive.PASSED || stage in 1..2 && QuestGates.enabled()) {
+        RecruitmentDrive.tiffy(plr)
+    } else if (QuestGates.passes(plr, Quest.RECRUITMENT_DRIVE)) {
         val dialogue = plr.newDialogue()
             .npc(SIR_TIFFY, "What ho, ${if (plr.appearance.isFemale) "milady" else "sir"}. Jolly good show on the " +
                 "old training grounds thingy, what?")
-        knightOptions(dialogue).open()
+        if (stage in 1..2) {
+            dialogue.options(RecruitmentDrive.RECRUIT, { RecruitmentDrive.tiffy(it) },
+                BUY_ARMOUR, { buyArmour(it) }, "Can I switch respawns please?", { switchRespawn(it) },
+                "Can you explain the Gaze of Saradomin to me?", { explainGaze(it) }).open()
+        } else knightOptions(dialogue).open()
     } else {
         plr.newDialogue()
             .player("Hello.")

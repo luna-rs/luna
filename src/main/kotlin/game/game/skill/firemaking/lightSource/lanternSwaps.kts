@@ -28,11 +28,12 @@ val GLASS_LENS = 4542
 val CUT_SAPPHIRE = 1607
 
 /**
- * Each unlit sapphire lantern, and the bullseye lantern it becomes with a glass lens.
+ * Each sapphire lantern, and the bullseye lantern it becomes with a glass lens.
  */
 val BULLSEYE_LANTERNS = mapOf(
     4700 to 4546,
-    4701 to 4548
+    4701 to 4548,
+    4702 to 4550
 )
 
 /**

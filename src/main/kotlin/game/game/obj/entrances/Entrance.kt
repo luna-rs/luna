@@ -80,7 +80,6 @@ enum class Entrance(val id: Int,
     EVIL_CHICKEN_LAIR_EXIT(id = EvilChickenLair.PORTAL, landing = EvilChickenLair.exitLanding),
 
     // The Lost Tribe's tunnel into the Lumbridge Swamp Caves.
-    // TODO Once The Lost Tribe is added, the tunnel is blocked with rocks until the quest has been started.
     LOST_TRIBE_TUNNEL(id = 6912, landing = acrossNorth(9600, 9604), delay = 3),
 
     // Smoke Dungeon, under the well near Pollnivneach.
@@ -214,8 +213,6 @@ enum class Entrance(val id: Int,
                         position = Position(3493, 9726)),
 
     // Fenkenstrain's experiment cave, the gate in the passage to the mausoleum (Creature of Fenkenstrain).
-    // TODO Once Creature of Fenkenstrain is added, the gate needs the cavern key from the chest by the ladder ("The
-    //  door is locked.") until the quest is done.
     FENKENSTRAIN_CAVE_GATE(id = 5170, landing = across(3510, 3511)),
 
     // Jaldraocht Pyramid's doors (Desert Treasure).
