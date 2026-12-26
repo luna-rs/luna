@@ -15,6 +15,7 @@ import api.predef.itemDef
 import engine.bot.coordinator.RuneRunningCoordinator
 import engine.bot.coordinator.RuneRunningCoordinator.BATCH
 import engine.bot.coordinator.RuneRunningCoordinator.COINS
+import game.item.degradable.jewellery.TeleportJewellery
 import game.skill.runecrafting.enterAltar.Altar
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.Equipment
@@ -99,7 +100,23 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
             packTeleports(if (loadEssence) 0 else 2)
             load
         }
-        return loaded.fetched && canContinue() && (accessItem != altar.tiara || handler.equipment.equip(altar.tiara))
+        if (!loaded.fetched || !canContinue()) return false
+        if (accessItem == altar.tiara && !handler.equipment.equip(altar.tiara)) return false
+        equipJewellery()
+        return canContinue()
+    }
+
+    /**
+     * A ring and a neck piece can ride outside the load. Never replace an occupied slot.
+     */
+    private suspend fun equipJewellery() {
+        for (type in TeleportJewellery.entries) {
+            val slot = type.chargedSlot(bot.inventory)
+            if (slot < 0) continue
+            val item = bot.inventory[slot] ?: continue
+            val index = item.equipDef?.index ?: continue
+            if (bot.equipment[index] == null) handler.equipment.equip(item.id)
+        }
     }
 
     fun hasNotesForLoad(): Boolean = bot.inventory.computeAmountForId(notedId) >= BATCH
@@ -132,6 +149,10 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
         // The notes past the remaining ones go back for the unnoted load; the access item and fare never do.
         val loaded = BankFetch.visit(bot, bankRoute, restoreNoteMode = true) {
             val load = fetch {
+                // Recount partially used pieces with the bank stock before choosing the next pair of legs.
+                takeOff(bot.equipment.withIndex().filter { (_, piece) ->
+                    piece != null && TeleportJewellery.entries.any { piece.id in it.items }
+                }.map { it.index })
                 exactly(notedId, remainingNotes)
                 take(essenceId, BATCH)
                 keep(altar.talisman, altar.tiara, COINS)
@@ -140,7 +161,9 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
             if (load.fetched) packTeleports()
             load
         }
-        return loaded.fetched && bot.inventory.computeAmountForId(essenceId) == BATCH
+        if (!loaded.fetched || bot.inventory.computeAmountForId(essenceId) != BATCH) return false
+        equipJewellery()
+        return true
     }
 
     /**

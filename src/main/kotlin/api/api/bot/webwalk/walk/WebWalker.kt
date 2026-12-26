@@ -320,7 +320,8 @@ object WebWalker {
             BankWithdrawal.choose(view, Withdrawal(cost, cost), reserve) != null
         }
         if (fits.isEmpty()) return CompletableFuture.completedFuture(emptyList())
-        val snapshot = all.copy(usableTeleports = fits.keys, teleportSpends = fits)
+        val snapshot = all.copy(usableTeleports = fits.keys + (all.usableTeleports - all.teleportSpends.keys),
+            teleportSpends = fits)
         val habits = habitsOf(bot)
         val banks = if (store == null) BankChoice.candidates(bot, BankScope.Anywhere) else emptyList()
         val preferences = if (banks.isEmpty()) emptyMap() else BankChoice.preferences(bot, banks)

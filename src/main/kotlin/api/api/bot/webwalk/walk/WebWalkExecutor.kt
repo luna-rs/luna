@@ -344,7 +344,8 @@ class WebWalkExecutor(private val bot: Bot,
                 return "could not choose a direction"
             }
         }
-        return if (awaitArrival(leg)) null else
+        val arrived = awaitArrival(leg)
+        return if (arrived) null else
             "the bot did not arrive near ${leg.to}, it is at ${bot.position}"
     }
 
@@ -373,7 +374,8 @@ class WebWalkExecutor(private val bot: Bot,
         if (!handler.interactions.interactOnLeg(1, obj)) {
             return "could not reach the open trapdoor at $position"
         }
-        return if (awaitArrival(leg)) null else
+        val arrived = awaitArrival(leg)
+        return if (arrived) null else
             "the bot did not arrive near ${leg.to}, it is at ${bot.position}"
     }
 
@@ -389,6 +391,8 @@ class WebWalkExecutor(private val bot: Bot,
      */
     private suspend fun teleport(leg: PlanLeg): String? {
         val teleport = leg.teleport ?: return "the leg has no teleport"
+        // Rub only from the inventory. Never bank the current load to make room for a worn piece.
+        var restoreSlot = -1
         when (teleport.kind) {
             TeleportKind.SPELL -> {
                 val spell = TeleportSpell.named(teleport.key)
@@ -414,29 +418,43 @@ class WebWalkExecutor(private val bot: Bot,
                     return "the native teleport item could not be activated"
             }
             TeleportKind.JEWELLERY -> {
-                val failure = useJewellery(teleport.key, teleport.option)
+                val jewellery = TeleportJewellery.named(teleport.key) ?: return "unknown teleport jewellery"
+                if (jewellery.chargedSlot(bot.inventory) < 0) {
+                    restoreSlot = jewellery.chargedSlot(bot.equipment)
+                    if (restoreSlot < 0 || !handler.equipment.unequip(restoreSlot)) {
+                        return "no room to rub the equipped jewellery"
+                    }
+                }
+                val failure = useJewellery(jewellery, teleport.option)
                 if (failure != null) {
                     return failure
                 }
             }
         }
-        return if (awaitArrival(leg)) null else
+        val arrived = awaitArrival(leg)
+        if (arrived && restoreSlot >= 0 && bot.equipment[restoreSlot] == null) {
+            // The charge was spent on landing. The id may have changed or the piece may have crumbled.
+            val jewellery = TeleportJewellery.named(teleport.key)
+            val slot = jewellery?.chargedSlot(bot.inventory) ?: -1
+            if (slot >= 0) bot.inventory[slot]?.let { handler.equipment.equip(it.id) }
+        }
+        return if (arrived) null else
             "the teleport ${teleport.id} did not take the bot near ${leg.to}, it is at ${bot.position}"
     }
 
     /**
      * Rubs a piece of teleport jewellery and chooses a destination.
      *
-     * @param key The name of the jewellery.
+     * @param jewellery The piece to rub.
      * @param option The number of the destination, from 1.
      * @return `null` if the destination was chosen, or why it wasn't.
      */
-    private suspend fun useJewellery(key: String?, option: Int?): String? {
-        val jewellery = TeleportJewellery.named(key) ?: return "there is no jewellery '$key'"
+    private suspend fun useJewellery(jewellery: TeleportJewellery, option: Int?): String? {
         val choice = option ?: return "the teleport has no destination option"
-        val item = handler.retrieveAny(jewellery.items.map { Item(it) })
-            ?: return "the bot has no ${jewellery.name.lowercase()} with a charge"
-        if (!handler.inventory.clickItem(4, item.id)) {
+        val slot = jewellery.chargedSlot(bot.inventory)
+        val item = if (slot >= 0) bot.inventory[slot] else null
+        if (item == null) return "no charged teleport jewellery in the inventory"
+        if (!handler.inventory.clickItem(4, item.id, slot)) {
             return "could not rub ${item.name}"
         }
         if (!waitFor(ACTION_TIMEOUT) { OptionDialogue::class in bot.overlays }) {
