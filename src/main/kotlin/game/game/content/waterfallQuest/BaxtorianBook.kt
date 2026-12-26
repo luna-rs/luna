@@ -9,8 +9,6 @@ import game.player.book.BookInterface
  */
 class BaxtorianBook : BookInterface("Book on Baxtorian", PAGES) {
     companion object {
-        const val PREVIOUS = BookInterface.PREVIOUS
-        const val NEXT = BookInterface.NEXT
         const val CLOSE = BookInterface.CLOSE
 
         private val PAGES = listOf(

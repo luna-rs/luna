@@ -15,7 +15,6 @@ import game.content.junglePotion.JunglePotionDialogue as Dialogue
 import game.obj.entrances.JungleCave
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.bot.Bot

@@ -19,7 +19,6 @@ import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
-import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.combat.CombatFormula
 import io.luna.game.model.mob.combat.CombatSpell
 import io.luna.game.model.mob.combat.damage.CombatDamageType
@@ -91,7 +90,7 @@ private fun estimatePlayer(player: Player, defender: Mob, capability: Boolean,
             return CombatThreatEstimate(0.0, 0)
         }
         val maximum = if (!capability) magic.getMaxHit(spell) else when (spell.spell) {
-            CombatSpell.MAGIC_DART -> 10 + level(player, Skill.MAGIC, true) / 10
+            CombatSpell.MAGIC_DART -> 10 + level(player, Skill.MAGIC) / 10
             CombatSpell.WIND_BOLT, CombatSpell.WATER_BOLT, CombatSpell.EARTH_BOLT, CombatSpell.FIRE_BOLT ->
                 spell.maxHit + if (player.equipment.computeIdForIndex(Equipment.HANDS) == 777) 3 else 0
             else -> spell.maxHit
@@ -107,9 +106,9 @@ private fun estimatePlayer(player: Player, defender: Mob, capability: Boolean,
         player.equipment.computeIdForIndex(Equipment.AMMUNITION) in ammo.ammo)
     if (!capability && ranged && !usableAmmo) return CombatThreatEstimate(0.0, 0)
     val strengthBonus = if (!ranged) player.equipment.getBonus(EquipmentBonus.STRENGTH)
-        else if (usableAmmo) ammo.strength else level(player, Skill.RANGED, true).coerceAtMost(100)
+        else if (usableAmmo) ammo.strength else level(player, Skill.RANGED).coerceAtMost(100)
     var maximum = if (!capability) player.combat.getDefaultMaxHit(type) else {
-        val strength = level(player, if (ranged) Skill.RANGED else Skill.STRENGTH, true)
+        val strength = level(player, if (ranged) Skill.RANGED else Skill.STRENGTH)
         floor(0.5 + (strength + 8.0) * (strengthBonus + 64.0).coerceAtLeast(0.0) / 640.0).toInt().coerceAtLeast(1)
     }
     if (!ranged && BarrowsEquipmentSet.DHAROK.isWorn(player.equipment)) {
@@ -202,11 +201,11 @@ private fun neutralHitChance(attacker: Mob, defender: Mob, type: CombatDamageTyp
         CombatDamageType.RANGED -> Skill.RANGED
         CombatDamageType.MELEE -> Skill.ATTACK
     }
-    val attackLevel = level(attacker, skill, true) + if (attacker is Npc) 9.0 else 8.0
+    val attackLevel = level(attacker, skill) + if (attacker is Npc) 9.0 else 8.0
     val attack = attackLevel * (accuracyBonus(attacker, bonus) + 64.0).coerceAtLeast(0.0)
-    val defenceLevel = if (type != CombatDamageType.MAGIC) level(defender, Skill.DEFENCE, true).toDouble()
-        else if (defender is Npc) level(defender, Skill.MAGIC, true).toDouble()
-        else floor(level(defender, Skill.DEFENCE, true) * 0.3 + level(defender, Skill.MAGIC, true) * 0.7)
+    val defenceLevel = if (type != CombatDamageType.MAGIC) level(defender, Skill.DEFENCE).toDouble()
+        else if (defender is Npc) level(defender, Skill.MAGIC).toDouble()
+        else floor(level(defender, Skill.DEFENCE) * 0.3 + level(defender, Skill.MAGIC) * 0.7)
     val defence = (defenceLevel + if (defender is Npc) 9.0 else 8.0) *
         (defenceBonus(defender, bonus) + 64.0).coerceAtLeast(0.0)
     return (if (attack > defence) 1.0 - (defence + 2) / (2 * (attack + 1))
@@ -225,8 +224,7 @@ private fun accuracyBonus(mob: Mob, bonus: EquipmentBonus): Int = if (mob is Pla
 private fun defenceBonus(mob: Mob, attackBonus: EquipmentBonus): Int = if (mob is Player)
     mob.equipment.getBonus(attackBonus.opposite) else npcDefinition(mob as Npc)?.getMatchingDefenceBonus(attackBonus) ?: 0
 
-private fun level(mob: Mob, skill: Int, capability: Boolean): Int =
-    (if (capability) mob.skill(skill).staticLevel else mob.skill(skill).level).coerceIn(0, 10000)
+private fun level(mob: Mob, skill: Int): Int = mob.skill(skill).staticLevel.coerceIn(0, 10000)
 
 /**
  * Gives unavailable profiles a bounded combat-level approximation rather than another NPC's fallback definition.

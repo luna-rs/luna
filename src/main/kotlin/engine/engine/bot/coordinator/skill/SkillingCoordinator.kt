@@ -8,7 +8,6 @@ import api.bot.script.BotGoals
 import api.bot.script.BotScript
 import api.bot.script.ProductionMode
 import api.bot.script.VoidBotScript
-import api.bot.zone.SubZone
 import api.predef.SKILL_MAGIC
 import api.predef.SKILL_HERBLORE
 import api.predef.SKILL_SMITHING
@@ -75,13 +74,6 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
     companion object {
         private const val PRODUCTION = -1
         private val rawGathering = setOf(SKILL_MINING, SKILL_FISHING, SKILL_WOODCUTTING)
-
-        /**
-         * Base skilling session duration, in minutes.
-         *
-         * Bot traits may scale the final script duration beyond this range.
-         */
-        val BASE_SKILLING_DURATION_MINUTES = 30..180
 
         /**
          * Maximum level-based influence applied to a skill's selection weight.
@@ -235,14 +227,11 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
             if (selectedSkill == SKILL_RUNECRAFTING) {
                 BotProductionMetrics.recordRunecrafting(
                     if (script is VoidBotScript) RunecraftingStage.NO_PLAN else RunecraftingStage.PLAN)
-                if (script is VoidBotScript) continue
             }
             if (script is VoidBotScript) continue
-            if (training || script !is VoidBotScript) {
-                if (training) bot.memory.diary.training(selectedSkill)
-                else bot.memory.diary.profitSkill(selectedSkill)
-                return script
-            }
+            if (training) bot.memory.diary.training(selectedSkill)
+            else bot.memory.diary.profitSkill(selectedSkill)
+            return script
         }
         return null
     }

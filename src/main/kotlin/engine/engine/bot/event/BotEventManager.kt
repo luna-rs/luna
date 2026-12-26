@@ -166,7 +166,7 @@ internal class BotEventManager(private val world: World) {
         }
 
         private fun login(index: Int, count: Int, username: String) {
-            val participant = BotEventParticipant(index, count, activity.spawn(index, count), ::accepting)
+            val participant = BotEventParticipant(index, activity.spawn(index, count), ::accepting)
             val brain = ActivityBrain(activity, participant)
             val builder = Bot.Builder(world.context).setUsername(username).setSpawnPosition(participant.spawn)
                 .setEventBot { participant.canStart() }.setBrain(brain)

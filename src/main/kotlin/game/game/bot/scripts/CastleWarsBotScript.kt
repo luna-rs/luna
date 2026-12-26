@@ -222,7 +222,7 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
         }
         val enemyFlag = match.flag(team.enemy)
         val roleDestination = support.destination(selectedRole, team)
-        val destination = when {
+        val actualDestination = when {
             carried != null -> team.home
             roleDestination != null -> roleDestination
             enemyFlag.position != null -> enemyFlag.position
@@ -242,7 +242,6 @@ class CastleWarsBotScript(bot: Bot, private var entered: Boolean = false,
         }
         bot.combat.target = null
         bot.combat.autoRetaliateTarget = null
-        val actualDestination = destination ?: team.enemy.home
         val stair = nextStair(bot.position, actualDestination)
         val target = if (stair != null) objects.firstOrNull { it.id == stair.first && it.position == stair.second }
         else objects.firstOrNull { it.position == actualDestination && it.id in setOf(4377, 4378, 4900, 4901, 4902, 4903) }

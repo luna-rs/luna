@@ -53,7 +53,6 @@ import io.luna.net.msg.out.SoundMessageWriter
 import io.luna.util.CacheDumpUtils
 import io.luna.util.NumberUtils
 import io.luna.util.RandomUtils
-import java.lang.Boolean.parseBoolean
 import java.util.*
 import kotlin.time.Duration.Companion.hours
 
@@ -162,10 +161,6 @@ cmd("forcescript", RIGHTS_DEV) {
     }
 }
 
-cmd("setbotcount", RIGHTS_DEV) {
-    val amount = asInt(0)
-
-}
 cmd("goto", RIGHTS_DEV) {
     val name = getInputFrom(0).trim().uppercase().replace(' ', '_')
     for (zone in SubZone.entries) {
@@ -181,9 +176,7 @@ cmd("goto", RIGHTS_DEV) {
         }
     }
 }
-cmd("rockcrabs", RIGHTS_DEV) {
 
-}
 cmd("zonebots", RIGHTS_DEV) {
     for (nextPlr in world.players) {
         if (nextPlr.isRealBot()) {
@@ -296,12 +289,11 @@ cmd("dumpcache", RIGHTS_DEV) {
 }
 
 /**
- * A command that creates and logs in bots. Arguments for amount and if their equipment should be randomized.
+ * A command that creates and logs in bots. Takes the amount.
  */
 cmd("bots", RIGHTS_DEV) {
     val username = "nhb"
     val count = if (args.isNotEmpty()) asInt(0) else 1
-    val randomEquipment = if (args.size == 2) parseBoolean(args[1]) else false
     val array = WanderingFrequency.values()
     plr.submitAction(SmartWanderingAction(plr,
                                           Area.of(plr.position,
@@ -343,11 +335,7 @@ cmd("spawnbots", RIGHTS_DEV) {
         }).setUsername("test$it").setTemporary().build()
         bot.speechStack.setDisableAll(true)
         bot.logManager.setStreamType(BotLogManager.BotStreamType.ALL)
-        bot.login().thenRun {
-            world.scheduleOnce(rand(2, 10)) {
-                // FletchBotScript.testScript(bot)
-            }
-        }
+        bot.login()
     }
 }
 
@@ -361,30 +349,6 @@ cmd("testscript", RIGHTS_DEV) {
             world.scheduleOnce(5) {
                 bot.scriptStack.pushHead(LogoutBotScript(bot))
                 // todo test rune essence mine
-                /*if (rand(3) == 0) {
-                    bot.scriptStack.pushHead(MineBotScript(bot,
-                                                           setOf(Ore.TIN, Ore.COPPER),
-                                                           Duration.INFINITE,
-                                                           mutableListOf(SubZone.VARROCK_SE_MINE)))
-                } else if (randBoolean()) {
-                    bot.thieving.staticLevel = 60
-                    bot.scriptStack.pushHead(PickpocketBotScript(bot,
-                                                                 setOf(ThievingNpcType.GUARD,
-                                                                       ThievingNpcType.KNIGHT_OF_ARDOUGNE),
-                                                                 Duration.INFINITE,
-                                                                 mutableListOf(SubZone.ARDOUGNE_SQUARE_THIEVING)))
-                } else {
-                    bot.thieving.staticLevel = 75
-                    bot.scriptStack.pushHead(StealBotScript(bot,
-                                                            if (randBoolean()) setOf(ThievingStallType.GEM) else
-                                                                setOf(ThievingStallType.GEM,
-                                                                      ThievingStallType.SILVER,
-                                                                      ThievingStallType.SILK,
-                                                                      ThievingStallType.SPICE,
-                                                                      ThievingStallType.FUR),
-                                                            Duration.INFINITE,
-                                                            mutableListOf(SubZone.ARDOUGNE_SQUARE_THIEVING)))
-                }*/
             }
         }
     }

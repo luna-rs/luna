@@ -913,43 +913,6 @@ public final class WorldLocator {
     }
 
     /**
-     * Computes the list of players visible to {@code player}.
-     * <p>
-     * This is typically used when building player update state for the current cycle.
-     *
-     * @param player The player whose visible players are being resolved.
-     * @return A list of visible players.
-     */
-    public List<Player> computeVisiblePlayersFor(Player player) {
-        return computeVisibleMobsFor(EntityType.PLAYER, player);
-    }
-
-    /**
-     * Computes the list of NPCs visible to {@code player}.
-     * <p>
-     * This is typically used when building player update state for the current cycle.
-     *
-     * @param player The player whose visible NPCs are being resolved.
-     * @return A list of visible NPCs.
-     */
-    public List<Npc> computeVisibleNpcsFor(Player player) {
-        return computeVisibleMobsFor(EntityType.NPC, player);
-    }
-
-    /**
-     * Computes the list of visible mobs of {@code type} for {@code player}.
-     *
-     * @param type The mob type to search for.
-     * @param player The player whose visible mob list is being resolved.
-     * @param <T> The mob type being returned.
-     * @return A list of visible mobs of the requested type.
-     */
-    private <T extends Mob> List<T> computeVisibleMobsFor(EntityType type, Player player) {
-        return find(type, player.getPosition(), Position.VIEWING_DISTANCE, mob -> mob.isViewableFrom(player),
-                ArrayList::new);
-    }
-
-    /**
      * Converts a tile distance into a chunk radius large enough to cover the relevant search area.
      * <p>
      * The extra padding helps avoid missing edge cases near chunk boundaries.

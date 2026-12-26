@@ -131,7 +131,6 @@ class DuelArenaBotScript(bot: Bot, private var attempted: Boolean = false,
     private var acceptedConfirmation = false
     private var failures = 0
     private var cleaned = false
-    private var loadout: CombatLoadout? = null
     private val magicTactics = BotCombatMagic(bot, handler)
 
     override suspend fun init(resumed: Boolean): Boolean {
@@ -139,7 +138,6 @@ class DuelArenaBotScript(bot: Bot, private var attempted: Boolean = false,
         val duel = DuelArena.session(bot)
         if (attempted || started) {
             observed = duel
-            discipline?.let { loadout = DuelBotPolicy.loadout(bot, it, true) }
             return duel == null
         }
         if (System.currentTimeMillis() >= waitingUntil || !eligible(bot)) return true
@@ -177,7 +175,6 @@ class DuelArenaBotScript(bot: Bot, private var attempted: Boolean = false,
                 val purpose = discipline ?: return true
                 val current = DuelBotPolicy.loadout(bot, purpose, true) ?: return true
                 if (!DuelBotPolicy.permitted(purpose, duel.rules)) return true
-                loadout = current
                 val other = duel.other(bot)
                 if (!duel.fighting(bot, other)) { delay(1.seconds); return false }
                 if (!DuelRules.NO_FOOD.enabled(duel.rules) && bot.emotions.isNervousAboutHp) {
@@ -281,8 +278,7 @@ class DuelArenaBotScript(bot: Bot, private var attempted: Boolean = false,
         }
         if (selected.runes.any { (id, amount) -> bot.inventory.computeAmountForId(id) < amount } ||
             bot.inventory.computeAmountForId(995) < stakeBudget) return false
-        loadout = DuelBotPolicy.loadout(bot, purpose, true) ?: return false
-        return true
+        return DuelBotPolicy.loadout(bot, purpose, true) != null
     }
 
     /**

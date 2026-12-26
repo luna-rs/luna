@@ -44,12 +44,6 @@ object BotReusableItems {
         id in 0..0xffff && ItemDefinition.ALL.get(id).map { it.unnotedId.orElse(id) in ids }.orElse(false)
 
     /**
-     * Supplies an ownership quota, rather than a request to acquire an absent item.
-     */
-    @JvmStatic
-    fun retained(id: Int): Int = if (isReusable(id)) 1 else 0
-
-    /**
      * Avoids consumable stockpiles for ordinary reusable requests while preserving a larger explicit minimum.
      */
     @JvmStatic

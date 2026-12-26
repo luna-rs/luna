@@ -6,7 +6,6 @@ import api.bot.action.trading.BotTradePurpose
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
-import api.predef.SKILL_CRAFTING
 import com.google.gson.JsonObject
 import engine.bot.coordinator.isEarlyGame
 import engine.bot.coordinator.skill.BotProductionPlanner
@@ -151,7 +150,7 @@ class StarterLeatherBotScript(bot: Bot, private val data: BatchData) : BotScript
                 val time = (data.deadline - System.currentTimeMillis()).milliseconds
                 if (time > Duration.ZERO) {
                     val gather = CraftingScriptFactory.getCollectHidesScript(bot, mutableListOf(),
-                        pickUpHides = true, stockTarget = funded.amount, duration = minOf(time, 3.minutes))
+                        stockTarget = funded.amount, duration = minOf(time, 3.minutes))
                     if (gather != null) {
                         data.collectionAttempted = true
                         bot.scriptStack.pushHead(gather)

@@ -354,14 +354,13 @@ abstract class TrekEncounter(val controller: TrekController) {
         }
 
         private var blessed = false
-        private var abidor: Npc? = null
 
         override val complete = true
 
         override fun start() {
             val real = controller.room.villager
             val tile = controller.tile(Position(real.x + 1, real.y + 2))
-            abidor = world.addNpc(Npc(ctx, ABIDOR, tile)).also {
+            world.addNpc(Npc(ctx, ABIDOR, tile)).also {
                 it.respawnTicks = -1
                 it.face(player.position)
             }

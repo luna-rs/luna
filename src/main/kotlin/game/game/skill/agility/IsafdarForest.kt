@@ -100,7 +100,7 @@ object IsafdarForest {
                             forest.isVisibleTo(plr)
                     }).also { action ->
                     action.onCancel = {
-                        plr.exactMove(ExactMovement(plr.lastRegion, plr.position, plr.position, 0, 1,
+                        plr.exactMove(ExactMovement(plr.position, plr.position, 0, 1,
                             Direction.between(start, destination)))
                         IsafdarForestMerge.cancel(plr, forest)
                     }

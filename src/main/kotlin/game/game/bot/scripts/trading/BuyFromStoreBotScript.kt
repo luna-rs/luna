@@ -22,7 +22,6 @@ import io.luna.game.model.mob.bot.brain.BotActivity
 import kotlin.math.ln
 import kotlin.math.sqrt
 import kotlin.random.Random
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Purchases wanted items and optional speculative stock by visiting the shops' native NPCs.

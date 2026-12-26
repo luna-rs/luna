@@ -4,9 +4,6 @@ import api.bot.Suspendable.naturalDecisionDelay
 import api.bot.Suspendable.naturalDelay
 import io.luna.game.model.mob.bot.Bot
 import api.predef.*
-import io.luna.game.model.mob.bot.io.BotInputMessageHandler
-import io.luna.net.msg.GameMessageWriter
-import kotlin.reflect.KClass
 import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -28,17 +25,6 @@ object Suspendable {
     suspend fun waitFor(duration: Duration = 10.seconds, cond: () -> Boolean): Boolean {
         if (coroutineContext[BotCoroutineContext]?.isSettled() == true && cond()) return true
         return SuspendableCondition(cond).submit(duration.inWholeSeconds.coerceAtLeast(1)).await()
-    }
-
-    /**
-     * Maybes runs [action] based on [prob]. Returns `true` if the action ran.
-     */
-    suspend fun maybe(prob: Double, action: suspend () -> Unit): Boolean {
-        if (rand(prob)) {
-            action()
-            return true
-        }
-        return false
     }
 
     /**
@@ -102,48 +88,6 @@ object Suspendable {
      */
     suspend fun Bot.naturalDecisionDelay() {
         delay(1200.milliseconds, 5400.milliseconds)
-    }
-
-    /**
-     * Waits for a message of the specified [type] to arrive that satisfies the given [cond].
-     *
-     * This suspends the coroutine until:
-     *  - A matching message arrives and the condition returns true.
-     *  - Or the [timeoutSeconds] elapses.
-     *
-     * @param timeoutSeconds How long to wait before timing out. Default = 5 minutes (300s).
-     * @param type The message class type to wait for.
-     * @param cond A predicate function that evaluates incoming messages.
-     * @return True if the condition was satisfied before timing out, false otherwise.
-     */
-    suspend fun <T : GameMessageWriter> BotInputMessageHandler.waitFor(timeoutSeconds: Long = 300, type: KClass<T>,
-                                                                       cond: T.() -> Boolean): Boolean = observe(type.java).use {
-        // Drop any messages from before we started waiting.
-        received[type.java].clear()
-
-        val condition = SuspendableCondition {
-            val messages = received[type.java]
-            val iterator = messages.iterator()
-            while (iterator.hasNext()) {
-                val msg = iterator.next()
-
-                @Suppress("UNCHECKED_CAST")
-                val typedMsg = msg.message as? T ?: continue
-
-                if (cond(typedMsg)) {
-                    // Found the message that matches the condition.
-                    return@SuspendableCondition true
-                }
-                // Otherwise remove from buffer.
-                iterator.remove()
-            }
-            false
-        }
-        if (!condition.submit(timeoutSeconds).await()) {
-            bot.log("Timed out waiting for input message {${type.simpleName}}.")
-            return@use false
-        }
-        true
     }
 }
 

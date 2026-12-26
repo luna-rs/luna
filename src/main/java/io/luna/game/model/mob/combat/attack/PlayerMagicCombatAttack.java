@@ -59,23 +59,10 @@ public class PlayerMagicCombatAttack extends MagicCombatAttack<Player> {
      * @param attacker The player performing the attack.
      * @param victim The mob receiving the attack.
      * @param spell The spell definition being cast.
-     * @param selectedSpell {@code true} if the spell was manually selected, or {@code false} if it is being auto-cast.
      */
-    public PlayerMagicCombatAttack(Player attacker, Mob victim, CombatSpellDefinition spell, boolean selectedSpell) {
+    public PlayerMagicCombatAttack(Player attacker, Mob victim, CombatSpellDefinition spell) {
         super(attacker, victim, spell, 5);
         magic = attacker.getCombat().getMagic();
-    }
-
-    /**
-     * Creates a new {@link PlayerMagicCombatAttack} from a {@link CombatSpell} wrapper.
-     *
-     * @param attacker The player performing the attack.
-     * @param victim The mob receiving the attack.
-     * @param spell The combat spell being cast.
-     * @param selectedSpell {@code true} if the spell was manually selected, or {@code false} if it is being auto-cast.
-     */
-    public PlayerMagicCombatAttack(Player attacker, Mob victim, CombatSpell spell, boolean selectedSpell) {
-        this(attacker, victim, spell.getDef(), selectedSpell);
     }
 
     /**

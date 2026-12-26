@@ -25,11 +25,11 @@ internal object RoguesDenBotRoute {
                     val objectTile: Position? = null, val agility: Int = 0, val thieving: Int = 0)
 
     /**
-     * A complete leg and its conservative skill-point cost, including searched traps and walking crossings.
+     * A complete leg within both skill budgets, including searched traps and walking crossings.
      *
      * @author lare96
      */
-    data class Plan(val steps: List<Step>, val agility: Int, val thieving: Int)
+    data class Plan(val steps: List<Step>)
 
     /**
      * Immutable shared edges; moving guards and per-player disarming remain execution-time checks.
@@ -68,7 +68,7 @@ internal object RoguesDenBotRoute {
                         steps += cursor.step!!
                         cursor = cursor.previous!!
                     }
-                    return Plan(steps.asReversed(), current.agility, current.thieving)
+                    return Plan(steps.asReversed())
                 }
                 for (edge in edges[current.at].orEmpty()) {
                     if (edge.objectId == 7246 && !canPickLocks) continue

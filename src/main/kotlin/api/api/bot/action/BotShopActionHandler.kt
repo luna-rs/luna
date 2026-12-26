@@ -70,7 +70,7 @@ internal fun skillingRestockTarget(bot: Bot, id: Int, fallbackTarget: Int, maxim
 class BotShopActionHandler(private val bot: Bot, private val handler: BotActionHandler) {
 
     private val visits = BotShopVisits(bot, handler)
-    private val toolShops = BotToolShops(bot, handler, visits)
+    private val toolShops = BotToolShops(bot, visits)
 
     /**
      * Opens the expected shop by travelling to and interacting with one of its NPCs.
@@ -223,25 +223,6 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         return bought && bot.inventory.computeAmountForId(id) == before + amount && spent == quoted
     }
 
-    /**
-     * Attempts to purchase 1 of [id] from the currently open shop.
-     */
-    fun buy1(id: Int) = buy(id, 1)
-
-    /**
-     * Attempts to purchase 5 of [id] from the currently open shop.
-     */
-    fun buy5(id: Int) = buy(id, 5)
-
-    /**
-     * Attempts to purchase 10 of [id] from the currently open shop.
-     */
-    fun buy10(id: Int) = buy(id, 10)
-
-    /**
-     * Attempts to purchase 100 of [id] from the currently open shop.
-     */
-    fun buy100(id: Int) = buy(id, 100)
 
     /**
      * Attempts to sell 1 of [id] to the currently open shop.
@@ -264,13 +245,13 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
     fun sell100(id: Int) = sell(id, 100)
 
     /**
-     * Attempts to purchase either 1, 5, 10, or 100 of an item.
+     * Attempts to purchase 1 of [id] from the currently open shop.
      */
-    private fun buy(id: Int, amount: Int): SuspendableFuture {
+    fun buy1(id: Int): SuspendableFuture {
         // Check if a shop is open.
         val shopInterface = bot.overlays[ShopInterface::class] ?: return SuspendableFutureFailed
 
-        bot.log("Buying $amount of ${itemName(id)}.")
+        bot.log("Buying 1 of ${itemName(id)}.")
         val shopIndex = shopInterface.shop.items.computeIndexForId(shopInterface.shop.stockIdFor(id))
         if (shopIndex == -1) {
             // Shop doesn't have the item.
@@ -294,13 +275,7 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
 
         val amountBefore = bot.inventory.computeAmountForId(id)
         val boughtItemCond = SuspendableCondition { bot.inventory.computeAmountForId(id) > amountBefore }
-        when (amount) {
-            1 -> bot.output.sendItemWidgetClick(2, shopIndex, 3900, id)
-            5 -> bot.output.sendItemWidgetClick(3, shopIndex, 3900, id)
-            10 -> bot.output.sendItemWidgetClick(4, shopIndex, 3900, id)
-            100 -> bot.output.sendItemWidgetClick(5, shopIndex, 3900, id)
-            else -> throw IllegalStateException("Invalid amount.")
-        }
+        bot.output.sendItemWidgetClick(2, shopIndex, 3900, id)
         return boughtItemCond.submit(5) // Unsuspend when the inventory amount increases.
     }
 
@@ -431,12 +406,6 @@ class BotShopActionHandler(private val bot: Bot, private val handler: BotActionH
         }
         return bot.inventory.computeAmountForId(id) > 0 || bot.bank.computeAmountForId(id) > 0
     }
-
-    /**
-     * Prepares a wanted-item trade so a caller can verify a complete basket before scheduling the first visit.
-     */
-    internal fun wantedItemTrade(id: Int, target: Int, deadline: Long): TradeBotScript? =
-        TradeBotScript.buySpecific(bot, id, target, deadline)
 
     /**
      * Queues a prepared wanted-item trade for the time still available to its owner.

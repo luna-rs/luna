@@ -2,7 +2,6 @@ package api.bot.action
 
 import io.luna.game.model.mob.bot.Bot
 import api.predef.ext.*
-import engine.trade.ConfirmTradeInterface
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerContextMenuOption.TRADE
 
@@ -45,26 +44,6 @@ class BotTradingActionHandler(private val bot: Bot, private val handler: BotActi
     suspend fun sendTradeRequest(plr: Player, beforeRequest: () -> Boolean, canContinue: () -> Boolean): Boolean {
         return handler.interactions.interactBeforeSubmit(TRADE.index, plr,
             allowed = { TRADE in bot.contextMenu && canContinue() }, beforeSubmit = beforeRequest)
-    }
-
-    /**
-     * Clicks the accept button on the final trade confirmation screen.
-     *
-     * @return `true` if the confirmation trade interface was open and the click was sent.
-     */
-    fun clickFinalAccept(): Boolean {
-        if (ConfirmTradeInterface::class in bot.overlays) {
-            bot.output.clickButton(3546)
-            return true
-        }
-        return false
-    }
-
-    /**
-     * Declines the current trade by closing open trade windows.
-     */
-    fun clickDecline() {
-        bot.overlays.closeWindows()
     }
 
 }

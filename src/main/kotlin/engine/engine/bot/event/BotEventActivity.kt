@@ -33,7 +33,6 @@ internal class BotEventActivity(
  */
 internal class BotEventParticipant(
     val index: Int,
-    val count: Int,
     val spawn: Position,
     val canStart: () -> Boolean
 )

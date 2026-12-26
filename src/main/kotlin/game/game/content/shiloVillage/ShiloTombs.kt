@@ -1,7 +1,6 @@
 package game.content.shiloVillage
 
 import api.predef.agility
-import api.predef.crafting
 
 import api.predef.ext.addObject
 import api.predef.ext.removeObject
@@ -14,8 +13,6 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.`object`.GameObject
-import io.luna.game.model.`object`.ObjectDirection
-import io.luna.game.model.`object`.ObjectType
 import game.content.shiloVillage.ShiloVillage as Quest
 
 /**
@@ -34,7 +31,6 @@ object ShiloTombs {
     const val BROKEN_CART = 2216
     const val CROSS_CART = "Yes, I am very nimble and agile!"
     const val ENTER_BERVIRIUS = "Yes Please, I can think of nothing nicer!"
-    const val OPEN_TOMB = "Open the tomb doors."
 
     val berviriusRocks = Position(2762, 2990)
     val berviriusDolmen = Position(2766, 9364)
@@ -51,7 +47,6 @@ object ShiloTombs {
     val lowerRocks = Position(2929, 9511)
     val innerDoor = Position(2892, 9480)
     val dolmen = Position(2892, 9487)
-    val otherDolmen = Position(2892, 9504)
     val hillsideDoors = 2240..2241
     val tombExitDoors = 2242..2243
     val skeletalDoors = 2246..2250

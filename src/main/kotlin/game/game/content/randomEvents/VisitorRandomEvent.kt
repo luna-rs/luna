@@ -12,12 +12,10 @@ import io.luna.game.model.LocalGraphic
 import io.luna.game.model.LocalProjectile
 import io.luna.game.model.Position
 import io.luna.game.model.chunk.ChunkUpdatableView
-import io.luna.game.model.item.Item
 import io.luna.game.model.item.Equipment.EquipmentBonus
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
-import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.combat.attack.MeleeCombatAttack
 import io.luna.game.model.mob.combat.damage.CombatDamage
 import io.luna.game.model.mob.combat.damage.CombatDamageAction

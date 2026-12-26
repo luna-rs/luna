@@ -75,7 +75,7 @@ object ChestGasRandomEvent {
                     }
                     else -> {
                         mob.animation(Animation(536))
-                        val view = if (type.globalRefresh) ChunkUpdatableView.globalView() else ChunkUpdatableView.localView(mob)
+                        val view = ChunkUpdatableView.globalView()
                         val gas = GameObject.createDynamic(mob.context, GAS_CHEST, chest.position,
                             chest.objectType, chest.direction, view)
                         if (!mob.world.objects.register(gas)) return true

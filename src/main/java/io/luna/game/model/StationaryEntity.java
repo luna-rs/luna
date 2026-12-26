@@ -1,8 +1,6 @@
 package io.luna.game.model;
 
-import com.google.common.collect.ImmutableList;
 import io.luna.LunaContext;
-import io.luna.game.model.chunk.ChunkRepository;
 import io.luna.game.model.chunk.ChunkUpdatable;
 import io.luna.game.model.chunk.ChunkUpdatableMessage;
 import io.luna.game.model.chunk.ChunkUpdatableRequest;
@@ -11,9 +9,6 @@ import io.luna.game.model.mob.Player;
 import io.luna.game.model.object.GameObject;
 import io.luna.net.msg.GameMessageWriter;
 
-import java.util.Collections;
-import java.util.Set;
-import java.util.function.Consumer;
 
 /**
  * Represents a non-moving {@link Entity} type that is also a {@link ChunkUpdatable}.
@@ -26,11 +21,6 @@ public abstract class StationaryEntity extends Entity implements ChunkUpdatable 
      * Who this entity can be viewed by.
      */
     private ChunkUpdatableView view;
-
-    /**
-     * The surrounding players. Initialized lazily, use {@link #getSurroundingPlayers()}.
-     */
-    private ImmutableList<Set<Player>> surroundingPlayers;
 
     /**
      * If this entity is hidden.
@@ -184,34 +174,5 @@ public abstract class StationaryEntity extends Entity implements ChunkUpdatable 
      */
     protected void setHidden(boolean hidden) {
         this.hidden = hidden;
-    }
-
-    /**
-     * Returns an {@link ImmutableList} representing surrounding players. Each set represents players within a viewable
-     * chunk.
-     * <p>
-     * We retain references to the original sets instead of flattening them, so that they implicitly stay updated as
-     * players move in and out of view of this entity. This means we only have to build the returned list once.
-     */
-    public final ImmutableList<Set<Player>> getSurroundingPlayers() {
-        if (surroundingPlayers == null) {
-            ImmutableList.Builder<Set<Player>> builder = ImmutableList.builder();
-            // Retrieve viewable chunks.
-            for (ChunkRepository chunk : world.getChunks().findViewableChunks(position)) {
-                // Wrap players in immutable view, add it.
-                Set<Player> players = Collections.unmodifiableSet(chunk.getAll(EntityType.PLAYER));
-                builder.add(players);
-            }
-            surroundingPlayers = builder.build();
-        }
-        return surroundingPlayers;
-    }
-
-    public void forSurroundingPlayers(Consumer<Player> action) {
-        for (Set<Player> playerSet : getSurroundingPlayers()) {
-            for (Player player : playerSet) {
-                action.accept(player);
-            }
-        }
     }
 }

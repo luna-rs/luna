@@ -71,11 +71,6 @@ public final class BotHours {
         ALL_DAY(660, 1_590, 0, 30, 120, 0.5);
 
         /**
-         * All habits, read once.
-         */
-        private static final Habit[] ALL = values();
-
-        /**
          * The usual start and end.
          */
         private final int from, until;

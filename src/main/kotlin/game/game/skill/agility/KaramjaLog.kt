@@ -68,7 +68,7 @@ object KaramjaLog {
                         }),
                     AgilityStep(Position(2908, 3050), 1, walkingAnimation = AgilityWalk.SWIM.walk, jump = true,
                         sounds = listOf(AgilitySound(Sound.POOL_PLOP)), begin = {
-                            player.exactMove(ExactMovement(player.lastRegion, Position(2908, 3049),
+                            player.exactMove(ExactMovement(Position(2908, 3049),
                                 Position(2908, 3050), 6, 9, Direction.NORTH))
                             LocalGraphic(player.context, 68, 0, 3, Position(2908, 3050),
                                 ChunkUpdatableView.globalView()).display()

@@ -238,11 +238,4 @@ enum class BotMarketplace(val parent: Zone, val activityZone: SubZone, val skill
      * Checks the precise ground-floor work area, excluding gaps inside the enclosing subzone box.
      */
     fun contains(position: Position): Boolean = position.z == 0 && anchors.any { position in it }
-
-    /**
-     * Selects a usable trading position. Callers handling a changing world may use positions.randomOrNull().
-     *
-     * @throws NoSuchElementException If no configured tile is currently available.
-     */
-    fun randomPosition(): Position = positions.random()
 }

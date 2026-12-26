@@ -53,8 +53,7 @@ object EssenceMine {
         val type = EssenceMineWizard.forNpc(wizard.id) ?: return
         plr.essenceMineExit = type
         teleOther(wizard, plr, SubZone.ESSENCE_MINE.inside) {
-            NpcTeleOtherAction(wizard, plr, SubZone.ESSENCE_MINE.inside, message = null,
-                               animate = false, essenceMine = true)
+            NpcTeleOtherAction(wizard, plr, SubZone.ESSENCE_MINE.inside, essenceMine = true)
         }
     }
 

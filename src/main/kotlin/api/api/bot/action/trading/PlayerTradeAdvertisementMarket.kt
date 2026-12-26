@@ -89,7 +89,6 @@ internal class PlayerTradeAdvertisementMarket(
         val unexpected: Boolean get() = pricing?.unexpected == true
 
         var response: PlayerTradeAdvertisementRegistry.Response? = null
-        var quantityNotified = false
         var lastNotifiedQuantity: Int? = null
         var quantityShrinkNotified = false
         var communicated = false

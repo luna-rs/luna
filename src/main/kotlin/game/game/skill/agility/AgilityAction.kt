@@ -209,7 +209,7 @@ open class AgilityAction(plr: Player, private val steps: List<AgilityStep>,
             else -> {
                 val from = step.exactStart ?: mob.position
                 val end = if (step.moveEnd == -1) step.ticks * CYCLES_PER_TICK else step.moveEnd
-                mob.exactMove(ExactMovement(mob.lastRegion, from, step.destination, step.moveStart, end,
+                mob.exactMove(ExactMovement(from, step.destination, step.moveStart, end,
                     Direction.between(from, step.destination)))
             }
         }

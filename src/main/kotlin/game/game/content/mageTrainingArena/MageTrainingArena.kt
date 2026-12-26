@@ -73,11 +73,11 @@ object MageTrainingArena {
     /**
      * The four kinds of Pizazz Points, with the most of each a progress hat can hold.
      */
-    enum class Points(val label: String, val cap: Int) {
-        TELEKINETIC("Telekinetic", 4000),
-        ALCHEMIST("Alchemist", 8000),
-        ENCHANTMENT("Enchantment", 16000),
-        GRAVEYARD("Graveyard", 4000)
+    enum class Points(val cap: Int) {
+        TELEKINETIC(4000),
+        ALCHEMIST(8000),
+        ENCHANTMENT(16000),
+        GRAVEYARD(4000)
     }
 
     var Player.telekineticPizazz by Attr.int().persist("mta_telekinetic_points")

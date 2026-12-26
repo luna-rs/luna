@@ -92,9 +92,9 @@ fun offerFlights(plr: Player, station: CarpetStation) {
 }
 
 /**
- * Offers [plr] the merchant's topics again after [asked], which is left out unless it was a question.
+ * Offers the merchant's topics again after [asked], which is left out unless it was a question.
  */
-fun followUp(plr: Player, station: CarpetStation, asked: Topic): List<DialogueOption> {
+fun followUp(station: CarpetStation, asked: Topic): List<DialogueOption> {
     val options = ArrayList<DialogueOption>()
     options += DialogueOption("I want to travel by magic carpet.") {
         it.newDialogue()
@@ -119,7 +119,7 @@ fun followUp(plr: Player, station: CarpetStation, asked: Topic): List<DialogueOp
  * Has the merchant at [station] and [plr] say [lines] in turn, then offers the topics that follow [asked].
  */
 fun chat(plr: Player, station: CarpetStation, asked: Topic, lines: List<Line>) {
-    plr.newDialogue().lines(station, lines).options(followUp(plr, station, asked)).open()
+    plr.newDialogue().lines(station, lines).options(followUp(station, asked)).open()
 }
 
 /**

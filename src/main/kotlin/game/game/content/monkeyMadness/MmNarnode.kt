@@ -28,7 +28,7 @@ object MmNarnode {
      * The King's conversation once The Grand Tree is over. Returns `false` when he has nothing to say about the
      * 10th squad, so the caller keeps its own greeting.
      */
-    fun talk(player: Player, npc: Npc): Boolean {
+    fun talk(player: Player): Boolean {
         if (!Mm.mayStart(player)) return false
         val stage = Mm.stage(player)
         when {

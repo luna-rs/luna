@@ -4,14 +4,12 @@ import api.predef.*
 import io.luna.game.model.mob.varp.PersistentVarp
 
 // Brightness constants.
-val DEFAULT_BRIGHTNESS = 0
 val LOW_BRIGHTNESS = 1
 val NORMAL_BRIGHTNESS = 2
 val MEDIUM_BRIGHTNESS = 3
 val HIGH_BRIGHTNESS = 4
 
 // Mouse button constants.
-val DEFAULT_MOUSE_BUTTONS = 0
 val ONE_MOUSE_BUTTON = 1
 val TWO_MOUSE_BUTTONS = 2
 

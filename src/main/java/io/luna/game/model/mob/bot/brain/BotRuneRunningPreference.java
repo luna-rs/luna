@@ -62,14 +62,8 @@ public final class BotRuneRunningPreference {
     }
 
     /**
-     * Accounts for online time once per bot tick. Backwards checkpoints rebase without consuming time.
-     */
-    public void advance(long onlineMillis) {
-        advance(onlineMillis, true);
-    }
-
-    /**
      * Counts only time spent in a running session, preserving the allowance while no host is available.
+     * Backwards checkpoints rebase without consuming time.
      */
     public void advance(long onlineMillis, boolean working) {
         if (!working) {

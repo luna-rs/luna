@@ -6,7 +6,6 @@ import api.attr.getValue
 import api.attr.setValue
 import api.predef.*
 import api.predef.ext.*
-import game.obj.entrances.EntranceLanding.Companion.near
 import io.luna.game.event.impl.EquipmentChangeEvent
 import io.luna.game.event.impl.LoginEvent
 import game.player.Sound

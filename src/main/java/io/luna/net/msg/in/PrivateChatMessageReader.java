@@ -5,9 +5,6 @@ import io.luna.game.event.impl.PrivateChatEvent;
 import io.luna.game.model.mob.Player;
 import io.luna.net.msg.GameMessage;
 import io.luna.net.msg.GameMessageReader;
-import io.luna.util.logging.LoggingSettings.FileOutputType;
-import org.apache.logging.log4j.Level;
-import org.apache.logging.log4j.Logger;
 
 /**
  * A {@link GameMessageReader} implementation that intercepts data sent on private chat.

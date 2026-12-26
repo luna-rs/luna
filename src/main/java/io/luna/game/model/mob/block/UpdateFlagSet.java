@@ -132,13 +132,4 @@ public final class UpdateFlagSet implements Iterable<UpdateFlag> {
     public ImmutableSet<UpdateFlag> snapshot() {
         return ImmutableSet.copyOf(flags);
     }
-
-    /**
-     * Returns the number of active update flags.
-     *
-     * @return The number of flags currently set.
-     */
-    public int size() {
-        return flags.size();
-    }
 }

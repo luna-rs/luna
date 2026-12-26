@@ -31,42 +31,4 @@ enum class Rune(val id: Int) {
          */
         val ID_TO_RUNE = entries.associateBy { it.id }
     }
-
-    /**
-     * Returns whether this rune is one of the four elemental runes.
-     *
-     * @return `true` for air, water, earth, and fire runes.
-     */
-    fun isElemental(): Boolean {
-        return when (this) {
-            EARTH, FIRE, AIR, WATER -> true
-            else -> false
-        }
-    }
-
-    /**
-     * Returns whether this rune is a standard non-elemental utility rune.
-     *
-     * This includes mind, body, cosmic, chaos, nature, and law runes.
-     *
-     * @return `true` if this rune belongs to the secondary rune group.
-     */
-    fun isSecondary(): Boolean {
-        return when (this) {
-            MIND, BODY, COSMIC, CHAOS, NATURE, LAW -> true
-            else -> false
-        }
-    }
-
-    /**
-     * Returns whether this rune is one of the higher-tier standard runes.
-     *
-     * @return `true` for death, blood, and soul runes.
-     */
-    fun isAdvanced(): Boolean {
-        return when (this) {
-            DEATH, BLOOD, SOUL -> true
-            else -> false
-        }
-    }
 }

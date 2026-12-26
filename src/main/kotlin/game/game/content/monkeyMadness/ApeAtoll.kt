@@ -502,7 +502,7 @@ object ApeAtoll {
         player.animation(Animation(FLY_BACK))
         player.damage(player.health / 5)
         if (landing != start) {
-            player.exactMove(ExactMovement(player.lastRegion, start, landing, 20, 40, Direction.between(landing, start)))
+            player.exactMove(ExactMovement(start, landing, 20, 40, Direction.between(landing, start)))
             player.move(landing)
         }
         world.scheduleOnce(1) { capture(player, Capture.PUNCH) }

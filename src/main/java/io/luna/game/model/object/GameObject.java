@@ -153,18 +153,7 @@ public class GameObject extends StationaryEntity {
     }
 
     /**
-     * Animates this object.
-     */
-    public void animate() {
-        if (definition != null && !isHidden()) {
-            int animationId = definition.getAnimationId().orElseThrow(() ->
-                    new IllegalStateException("Object [" + id + "] does not have an animation!"));
-            animate(animationId);
-        }
-    }
-
-    /**
-     * Animates this object with {@code animationId}, for objects with more than one animation.
+     * Animates this object with {@code animationId}.
      *
      * @param animationId The animation identifier.
      */

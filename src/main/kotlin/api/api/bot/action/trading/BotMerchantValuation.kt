@@ -3,7 +3,6 @@ package api.bot.action.trading
 import api.predef.*
 import engine.bot.gear.BotEquipmentPreferences
 import engine.bot.economy.BotProductionUses
-import game.skill.magic.lowHighAlch.AlchemyType
 import io.luna.game.model.World
 import io.luna.game.model.def.ItemEconomyDefinition
 import io.luna.game.model.mob.bot.Bot
@@ -105,28 +104,6 @@ object BotMerchantValuation {
     }
 
     /**
-     * Estimates the best available unit value after alchemy's rune costs and accessible GP shop restrictions.
-     */
-    fun reference(bot: Bot, id: Int, guide: Long): Long = snapshot(bot).reference(id, guide)
-
-    /**
-     * Computes raw spell arithmetic; executable recovery additionally requires the shared native policy.
-     */
-    internal fun liquidationReference(guide: Long, shop: Long, baseValue: Int, magic: Int,
-                                      naturePrice: Long, firePrice: Long): Long {
-        val alchemy = if (magic < AlchemyType.HIGH.level) 0L else {
-            val runes = naturePrice.coerceAtLeast(0).toDouble() + firePrice.coerceAtLeast(0).toDouble() * 5
-            (baseValue * AlchemyType.HIGH.valueMultiplier - runes).coerceAtLeast(0.0).toLong()
-        }
-        return maxOf(guide, shop, alchemy, 1L)
-    }
-
-    /**
-     * Quotes tradeable resale stock or a separately identified personal requirement.
-     */
-    fun buy(bot: Bot, id: Int, guide: Long, useful: Boolean = false): Long = snapshot(bot).buy(id, guide, useful)
-
-    /**
      * Recognizes common supplies and established markets from actual samples, independently of popularity seeds.
      * Notes use their unnoted commodity's history. Sparse non-supply markets gain protection gradually.
      */
@@ -155,11 +132,6 @@ object BotMerchantValuation {
         else cosmeticBid(guide.coerceAtLeast(1), bot.personality.intelligence,
             bot.emotions.isFeeling(EmotionType.GREEDY), BotEquipmentPreferences.likes(bot, id),
             BotEquipmentPreferences.prefers(bot, id), rand().nextDouble(), bot.personality.social)
-
-    /**
-     * Keeps resale asking prices above the liquidation estimate instead of discounting wanted stock into a loss.
-     */
-    fun sell(bot: Bot, id: Int, guide: Long, strategy: BotTradePrice): Long = snapshot(bot).sell(id, guide, strategy)
 
     /**
      * Quotes every resale category at seventy-five to ninety percent of reference. Personality and one captured

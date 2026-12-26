@@ -200,7 +200,7 @@ class StealFromAction(plr: Player, val obj: GameObject, val thievable: ThievingS
      * Replaces the stall object once its been looted.
      */
     private fun replaceStall() {
-        val view = if (thievable.globalRefresh) ChunkUpdatableView.globalView() else ChunkUpdatableView.localView(mob)
+        val view = ChunkUpdatableView.globalView()
         val newId = ThievingStallType.FULL_TO_EMPTY[obj.id]
         if (newId == null || newId == -1) {
             return

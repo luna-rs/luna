@@ -62,19 +62,6 @@ public final class CombatDamage {
     private final boolean accurate;
 
     /**
-     * Creates a resolved hit whose accuracy is inferred from the presence of a numeric amount.
-     * Use the explicit-accuracy constructor for physical misses, whose amount is present but whose accuracy failed.
-     *
-     * @param attacker The attacking mob.
-     * @param victim The defending mob.
-     * @param type The combat style used for the hit.
-     * @param amount The resolved damage amount.
-     */
-    CombatDamage(Mob attacker, Mob victim, CombatDamageType type, OptionalInt amount) {
-        this(attacker, victim, type, amount, amount.isPresent());
-    }
-
-    /**
      * Creates a resolved hit with an explicit accuracy result, allowing accurate zero hits to differ from misses.
      *
      * @param attacker The attacking mob.

@@ -3,7 +3,6 @@ package game.bot.scripts.skills
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.StationaryInventoryBotScript
-import api.bot.script.ownsProductionSupplies
 import api.bot.script.productionBatch
 import api.bot.zone.SubZone
 import api.predef.*
@@ -88,9 +87,6 @@ class BuryBoneBotScript(
         this(bot, Bone.valueOf(data.recipe), data.duration, data.zones, data.bankRelief, data.ownedOuting) {
         restoreInventoryState(data)
     }
-
-    /** Every implemented bone recipe is level-independent and requires an owned bone. */
-    fun isEligible(): Boolean = bot.ownsProductionSupplies(materials)
 
     /** Returns up to twenty-eight banked bones, or a smaller final batch. */
     fun bankBatch(): List<Item> {
