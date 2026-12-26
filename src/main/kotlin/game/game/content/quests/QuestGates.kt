@@ -26,16 +26,19 @@ object QuestGates {
     private val monkeyMadness = EquipGate(Quest.MONKEY_MADNESS, listOf("You have not earned the right to wear this yet.",
         "You need to complete the Monkey Madness quest."))
 
+    private val rovingElves = EquipGate(Quest.ROVING_ELVES, listOf("You need to complete Roving Elves first."))
+
     /**
      * Every rune platebody and the green d'hide body need Dragon Slayer, the dragon dagger and longsword Lost City,
-     * the dragon halberd Regicide, and the dragon scimitar Monkey Madness.
+     * the dragon halberd Regicide, and the dragon scimitar Monkey Madness and crystal bows and shields Roving Elves.
      */
     private val equipment: Map<Int, EquipGate> =
         listOf(1127, 2615, 2623, 2653, 2661, 2669, 3481, 1135).associateWith { dragonSlayer } +
             listOf(1215, 1231, 5680, 5698, 1305).associateWith { lostCity } +
             mapOf(3204 to regicide, 4587 to monkeyMadness) +
             (5574..5576).associateWith { EquipGate(Quest.RECRUITMENT_DRIVE,
-                listOf("Complete Recruitment Drive to wear Initiate armour.")) }
+                listOf("Complete Recruitment Drive to wear Initiate armour.")) } +
+            (4214..4234).associateWith { rovingElves } + mapOf(4212 to rovingElves)
 
     /**
      * Whether quest gates are on.
