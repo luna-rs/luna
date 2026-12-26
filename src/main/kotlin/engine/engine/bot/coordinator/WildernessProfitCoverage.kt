@@ -1,5 +1,6 @@
 package engine.bot.coordinator
 
+import api.bot.script.BotScript
 import api.bot.script.ZonedBotScript
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
@@ -86,6 +87,13 @@ internal object WildernessProfitCoverage {
     private val retryAt = IdentityHashMap<Bot, Long>()
     private var reportedAt = Long.MIN_VALUE
 
+    /**
+     * Queued and paused trips also reserve the bot, including trips restored before the first review.
+     */
+    internal fun pendingGreenDragons(stack: List<BotScript>): NpcDropGatheringScript? =
+        stack.firstOrNull { it is NpcDropGatheringScript && it.isGreenDragonProfitTrip &&
+            !it.isTerminated() && !it.isFinished() } as? NpcDropGatheringScript
+
     fun review(bots: Collection<Bot>, now: Long): String? {
         val loggedIn = bots.filter(PkCoverage::online)
         val population = loggedIn.filter { it.isAlive && !it.preferences.isPker }
@@ -93,8 +101,16 @@ internal object WildernessProfitCoverage {
         val active = IntArray(Route.entries.size)
         val committed = IntArray(Route.entries.size)
         val observed = HashSet<ZonedBotScript>()
+        val eligible = ArrayList<Bot>()
         for (bot in population) {
             val stack = bot.scriptStack.scripts
+            // The arrival deadline frees a camp slot for a replacement. The original bot still owns its trip.
+            val dragonTrip = pendingGreenDragons(stack)
+            if (dragonTrip != null) {
+                dragonTrip.greenDragonLog?.observe(now)
+            } else if ((retryAt[bot] ?: 0L) <= now && PkCoverage.safeToRecruit(bot)) {
+                eligible += bot
+            }
             if (stack.any { it is PkBotScript && !it.isTerminated() && !it.isFinished() }) continue
             val script = stack.firstOrNull { it is ZonedBotScript && !it.isTerminated() && !it.isFinished() }
                 as? ZonedBotScript ?: continue
@@ -113,9 +129,6 @@ internal object WildernessProfitCoverage {
         }
         arriving.keys.retainAll(observed)
 
-        val eligible = population.filter {
-            (retryAt[it] ?: 0L) <= now && PkCoverage.safeToRecruit(it)
-        }
         val targets = Route.entries.map { PkCoverage.scaled(loggedIn.size, it.fullTarget) }
         for (route in Route.entries.shuffled()) {
             val id = route.ordinal
@@ -132,6 +145,7 @@ internal object WildernessProfitCoverage {
                 retryAt[bot] = now + 120_000L
                 val trip = route.create(bot, rand(28, 45).minutes) ?: continue
                 bot.scriptStack.pushHead(trip)
+                if (trip is NpcDropGatheringScript) trip.greenDragonLog?.stage("assigned")
                 arriving[trip] = now + 240_000L
                 committed[id]++
                 starts--
