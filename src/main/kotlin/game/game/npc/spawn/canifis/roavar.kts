@@ -1,6 +1,7 @@
 package game.npc.spawn.canifis
 
 import api.predef.*
+import game.content.fenkenstrain.CastleDialogue
 import game.npc.spawn.Bartender
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.dialogue.Expression
@@ -28,6 +29,7 @@ npc1(ROAVAR) {
         .options("Can I buy a beer?", { askForBeer(it) },
                  "Can I hear some gossip?", { gossip(it) },
                  "Can I hear a story?", { story(it) },
+                 "What is in that jar?", { CastleDialogue.brain(it) },
                  "Nothing thanks.", {
                      it.newDialogue()
                          .player(Expression.QUIZZICAL, "Nothing thanks.")

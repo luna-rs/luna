@@ -34,6 +34,7 @@ fun Player.digWithSpade(spot: SpadeDigSpot?) {
     animation(SPADE_DIG_ANIMATION)
     if (TreasureTrails.dig(this)) return
     if (PiratesTreasure.dig(this)) return
+    if (game.content.fenkenstrain.CastleObjects.digNearby(this)) return
     if (spot == null) {
         sendMessage("Nothing interesting happens.")
         return
