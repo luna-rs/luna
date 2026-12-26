@@ -49,6 +49,7 @@ import game.bot.scripts.quests.ShieldOfArravBotScript
 import game.bot.scripts.quests.TempleOfIkovBotScript
 import game.bot.scripts.quests.ThroneOfMiscellaniaBotScript
 import game.bot.scripts.quests.TreeGnomeVillageBotScript
+import game.bot.scripts.quests.ZogreFleshEatersBotScript
 import io.luna.game.model.mob.bot.Bot
 
 /**
@@ -111,6 +112,7 @@ internal object QuestCoordinator {
         BiohazardBotScript.eligible(bot) -> BiohazardBotScript(bot)
         WitchsHouseBotScript.eligible(bot) -> WitchsHouseBotScript(bot)
         WitchsPotionBotScript.eligible(bot) -> WitchsPotionBotScript(bot)
+        ZogreFleshEatersBotScript.eligible(bot) -> ZogreFleshEatersBotScript(bot)
         TreeGnomeVillageBotScript.eligible(bot) -> TreeGnomeVillageBotScript(bot)
         GrandTreeBotScript.eligible(bot) -> GrandTreeBotScript(bot)
         RuneMysteriesBotScript.eligible(bot) -> RuneMysteriesBotScript(bot)

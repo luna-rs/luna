@@ -134,7 +134,6 @@ object OgreFletching {
         if (!hasLevel(plr, arrow.level, "attach this")) {
             return false
         }
-        // TODO Brutal arrows are learned in Zogre Flesh Eaters. Check it here once quests exist.
         val inventory = plr.inventory
         if (!inventory.contains(HAMMER)) {
             plr.sendMessage("Nothing interesting happens.")
@@ -162,7 +161,6 @@ object OgreFletching {
         if (!hasLevel(plr, COMP_BOW_LEVEL, "string this bow")) {
             return false
         }
-        // TODO The comp ogre bow is learned in Zogre Flesh Eaters. Check it here once quests exist.
         val inventory = plr.inventory
         if (!inventory.containsAll(BOW_STRING, UNSTRUNG_COMP_BOW)) {
             return false
