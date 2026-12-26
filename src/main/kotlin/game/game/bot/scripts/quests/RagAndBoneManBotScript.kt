@@ -19,6 +19,7 @@ import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.controller.PlayerController
 import io.luna.game.model.mob.dialogue.DialogueInterface
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -198,16 +199,23 @@ class RagAndBoneManBotScript(bot: Bot, private val data: QuestAttemptData = Ques
                 }.fetched) return false
         }
         if (bot.inventory.computeRemainingSize() < 1 || !actions.walk(at, 6)) return false
-        repeat(24) {
+        repeat(24) { attempt ->
             if (!actions.live()) return false
             if (actions.has(bone.raw) || actions.loot(bone.raw, at)) return true
-            val target = bone.sources.asSequence().firstNotNullOfOrNull { actions.npc(it, at) }
-            if (target == null) {
+            val targets = bot.world.locator.findNpcs(at, 10) {
+                it.id in bone.sources && it.z == at.z && it.state == EntityState.ACTIVE && it.isAlive
+            }.sortedBy { bot.position.computeLongestDistance(it.position) }
+            if (targets.isEmpty()) {
                 delay(1_200)
-            } else {
-                if (!actions.fight(target) { actions.has(bone.raw) }) return false
-                if (actions.has(bone.raw) || actions.loot(bone.raw, target.position, wait = 2_400L)) return true
+                return@repeat
             }
+
+            // Try another nearby spawn if a wandering or contested target never engages.
+            val target = targets[attempt % targets.size]
+            withTimeoutOrNull(35_000L) {
+                actions.fight(target) { actions.has(bone.raw) }
+            }
+            if (actions.has(bone.raw) || actions.loot(bone.raw, target.position, wait = 2_400L)) return true
         }
         return false
     }
