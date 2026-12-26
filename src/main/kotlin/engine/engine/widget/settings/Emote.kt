@@ -91,10 +91,5 @@ enum class Emote(val id: Int, val button: Int) {
          * Set of varbits that unlock emotes in the settings tab.
          */
         val UNLOCK_EMOTE_VARBITS = setOf(1367, 1368, 1369, 1370, 1371, 1920, 1921, 2055).map { Varbit(it, 1) }
-
-        /**
-         * The varbit that unlocks the goblin emotes.
-         */
-        val UNLOCK_GOBLIN_EMOTE_VARBIT = Varbit(532, 1)
     }
 }
