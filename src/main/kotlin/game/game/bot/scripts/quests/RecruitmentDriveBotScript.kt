@@ -3,6 +3,7 @@ package game.bot.scripts.quests
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
+import api.bot.action.BotNpcDialogues
 import api.bot.bank.BankFetch
 import api.bot.script.QuestBotScript
 import api.predef.attack
@@ -28,6 +29,7 @@ import io.luna.game.model.mob.movement.NavigationResult
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Uses the same nomination, makeover, bank, room controls and report as a player.
@@ -105,9 +107,24 @@ class RecruitmentDriveBotScript(bot: Bot, private val data: QuestAttemptData = Q
         if (female && !actions.has(995, Mage.FEE) &&
             !BankFetch.fetch(bot, allowed = actions::live) { take(995, Mage.FEE) }.fetched) return false
         if (!actions.walk(mage, 4)) return false
-        val npc = actions.npc(Mage.MALE_MAGE, mage) ?: actions.npc(Mage.FEMALE_MAGE, mage) ?: return false
         fun window() = bot.overlays.getOverlay(MakeoverMageInterface::class.java)
-        if (!actions.talk(npc.id, mage, "Sure. Do it.") { window() != null } && window() == null) return false
+        // The mage can change form while we are walking up to the conversation.
+        val forms = setOf(Mage.MALE_MAGE, Mage.FEMALE_MAGE)
+        repeat(3) {
+            if (window() == null) {
+                val npc = forms.firstNotNullOfOrNull { actions.npc(it, mage) } ?: return false
+                if (!native.interactions.approachLocally(npc, InteractionPolicy.STANDARD_SIZE)) return@repeat
+                BotNpcDialogues.respond(bot, npc, listOf("Sure. Do it."), timeout = 15.seconds,
+                    allowed = actions::live, completed = { window() != null }, advanceSpeech = true,
+                    textPages = emptySet(), additionalSpeakers = forms) {
+                    bot.output.sendNpcInteraction(1, npc)
+                }
+                if (window() == null && bot.overlays.has(DialogueInterface::class.java)) {
+                    bot.output.sendCloseInterface()
+                    if (!actions.await { !bot.overlays.has(DialogueInterface::class.java) }) return false
+                }
+            }
+        }
         val gender = if (female) Mage.FEMALE_BUTTONS.first() else Mage.MALE_BUTTONS.first()
         val page = window() ?: return false
         val original = page.gender
