@@ -45,13 +45,13 @@ internal class QuestBotActions(private val bot: Bot) {
 
     suspend fun talk(id: Int, at: Position, vararg options: String, portrait: Int = id,
                      playerSpeech: Set<String> = emptySet(), textPages: Set<String> = emptySet(),
-                     done: () -> Boolean): Boolean {
+                     additionalSpeakers: Set<Int> = emptySet(), done: () -> Boolean): Boolean {
         repeat(2) {
             if (done()) return true
             val speaker = npc(id, at) ?: return false
             if (approach(speaker) && (BotNpcDialogues.respond(bot, speaker, options.toList(), timeout = 15.seconds,
                     completed = done, allowed = ::live, advanceSpeech = true, speakerId = portrait,
-                    playerSpeech = playerSpeech, textPages = textPages) {
+                    playerSpeech = playerSpeech, textPages = textPages, additionalSpeakers = additionalSpeakers) {
                     bot.output.sendNpcInteraction(1, speaker)
                 } || await(4_000L, done))) return true
         }

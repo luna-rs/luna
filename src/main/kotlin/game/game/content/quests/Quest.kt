@@ -59,7 +59,11 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
     TEARS_OF_GUTHIX(null),
 
     // TODO The Feud: read its completion once the quest exists.
-    THE_FEUD(null);
+    THE_FEUD(null),
+
+    // TODO Replace the ring recovery at Draynor when Creature of Fenkenstrain is available.
+    CREATURE_OF_FENKENSTRAIN(null),
+    GARDEN_OF_TRANQUILLITY({ game.content.gardenOfTranquillity.Garden.stage(it) == 63 });
 
     /**
      * Whether [player] has finished this quest. A quest that Luna does not have yet counts as finished.

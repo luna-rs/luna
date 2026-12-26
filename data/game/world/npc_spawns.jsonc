@@ -119433,6 +119433,15 @@
       "frequency": "NORMAL"
     }
   },
+  // Wise Old Man (id 2253)
+  {
+    "id": 2253,
+    "position": {
+      "x": 3088,
+      "y": 3253,
+      "z": 0
+    }
+  },
   // King Roald (id 648)
   {
     "id": 648,

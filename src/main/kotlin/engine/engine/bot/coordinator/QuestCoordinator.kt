@@ -41,6 +41,7 @@ import game.bot.scripts.quests.HeroesQuestBotScript
 import game.bot.scripts.quests.MerlinsCrystalBotScript
 import game.bot.scripts.quests.MonkeyMadnessBotScript
 import game.bot.scripts.quests.MyrequeBotScript
+import game.bot.scripts.quests.GardenOfTranquillityBotScript
 import game.bot.scripts.quests.NatureSpiritBotScript
 import game.bot.scripts.quests.PriestInPerilBotScript
 import game.bot.scripts.quests.ShadesOfMorttonBotScript
@@ -92,6 +93,7 @@ internal object QuestCoordinator {
         MurderMysteryBotScript.eligible(bot) -> MurderMysteryBotScript(bot)
         PriestInPerilBotScript.eligible(bot) -> PriestInPerilBotScript(bot)
         MyrequeBotScript.eligible(bot) -> MyrequeBotScript(bot)
+        GardenOfTranquillityBotScript.eligible(bot) -> GardenOfTranquillityBotScript(bot)
         NatureSpiritBotScript.eligible(bot) -> NatureSpiritBotScript(bot)
         ShadesOfMorttonBotScript.eligible(bot) -> ShadesOfMorttonBotScript(bot)
         GertrudesCatBotScript.eligible(bot) -> GertrudesCatBotScript(bot)
