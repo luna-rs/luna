@@ -80,7 +80,6 @@ enum class Entrance(val id: Int,
     EVIL_CHICKEN_LAIR_EXIT(id = EvilChickenLair.PORTAL, landing = EvilChickenLair.exitLanding),
 
     // The Lost Tribe's tunnel into the Lumbridge Swamp Caves.
-    // TODO Once The Lost Tribe is added, the tunnel is blocked with rocks until the quest has been started.
     LOST_TRIBE_TUNNEL(id = 6912, landing = acrossNorth(9600, 9604), delay = 3),
 
     // Smoke Dungeon, under the well near Pollnivneach.

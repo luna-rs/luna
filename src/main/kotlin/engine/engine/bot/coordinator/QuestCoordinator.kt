@@ -21,6 +21,7 @@ import game.bot.scripts.GrandTreeBotScript
 import game.bot.scripts.ImpCatcherBotScript
 import game.bot.scripts.JunglePotionBotScript
 import game.bot.scripts.KnightsSwordBotScript
+import game.bot.scripts.LostTribeBotScript
 import game.bot.scripts.LegendsQuestBotScript
 import game.bot.scripts.MonksFriendBotScript
 import game.bot.scripts.MurderMysteryBotScript
@@ -110,6 +111,7 @@ internal object QuestCoordinator {
         FishingContestBotScript.eligible(bot) -> FishingContestBotScript(bot)
         TearsQuestBotScript.eligible(bot) -> TearsQuestBotScript(bot)
         PiratesTreasureBotScript.eligible(bot) -> PiratesTreasureBotScript(bot)
+        LostTribeBotScript.eligible(bot) -> LostTribeBotScript(bot)
         KnightsSwordBotScript.eligible(bot) -> KnightsSwordBotScript(bot)
         UndergroundPassBotScript.eligible(bot) -> UndergroundPassBotScript(bot)
         PlagueCityBotScript.eligible(bot) -> PlagueCityBotScript(bot)
