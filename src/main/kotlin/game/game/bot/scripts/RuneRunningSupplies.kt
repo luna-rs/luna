@@ -36,6 +36,7 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
                                    private val walkAttempts: Int = WEB_WALK_ATTEMPTS,
                                    private val onRouteRetry: (() -> Unit)? = null) {
     private val handler = bot.actionHandler
+    private val natureStore get() = bot.world.shops.lookup("Jiminua's Jungle Store.").orElse(null)
     private val notedId get() = itemDef(essenceId).notedId.orElse(-1)
 
     private enum class Phase { PREPARING, BANK, TO_STORE, AT_STORE, OUTBOUND, RETURNING, AT_ALTAR }
@@ -135,7 +136,7 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
         .also { if (it) phase = Phase.RETURNING }
 
     private suspend fun unnoteAtStore(): Boolean {
-        val shop = bot.world.shops.lookup("Karamja General Store").orElse(null) ?: return false
+        val shop = natureStore ?: return false
         if (handler.shop.travelToShopDuringCombat(shop) == null) return false
         phase = Phase.AT_STORE
         try {
@@ -176,7 +177,7 @@ internal class RuneRunningSupplies(private val bot: Bot, private val altar: Alta
         if (stock.items.isEmpty()) return
         val target = if (inside) altar.zone.inside else altar.exit
         val store = if (altar == Altar.NATURE) {
-            val shop = bot.world.shops.lookup("Karamja General Store").orElse(null) ?: return
+            val shop = natureStore ?: return
             handler.shop.sellers(shop).firstOrNull()?.position ?: return
         } else null
         val view = BankWithdrawal.view(bot, stock)

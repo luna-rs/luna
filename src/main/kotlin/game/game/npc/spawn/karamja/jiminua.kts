@@ -45,12 +45,15 @@ ShopHandler.create("Jiminua's Jungle Store.") {
         "Iron axe" x 5 every 700
         "Bronze bar" x 10 every 500
         "Anti-dragon shield" x 10
+        7936 x 0 every 100 // Pure essence
     }
 
     open {
         npc2 += 560
     }
 }
+
+world.shops.get("Jiminua's Jungle Store.").setUnnotesStock(setOf(7936))
 
 npc1(560) {
     plr.newDialogue()
