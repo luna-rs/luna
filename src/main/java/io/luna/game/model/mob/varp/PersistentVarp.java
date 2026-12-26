@@ -134,6 +134,8 @@ public enum PersistentVarp {
     THE_THING_SHEARED(690),
     FLOUR_BIN(695),
     BARROWS(452),
+    RAG_AND_BONE_MAN(714),
+    RAG_BOILER(716),
     BARROWS_KILLS(453);
 
     /**
