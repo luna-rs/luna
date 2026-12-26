@@ -53,6 +53,7 @@ import game.bot.scripts.quests.PriestInPerilBotScript
 import game.bot.scripts.quests.RovingElvesBotScript
 import game.bot.scripts.quests.ShadesOfMorttonBotScript
 import game.bot.scripts.quests.ShieldOfArravBotScript
+import game.bot.scripts.quests.DesertTreasureBotScript
 import game.bot.scripts.quests.TempleOfIkovBotScript
 import game.bot.scripts.quests.ThroneOfMiscellaniaBotScript
 import game.bot.scripts.quests.RagAndBoneManBotScript
@@ -80,6 +81,7 @@ internal object QuestCoordinator {
      * @return A new quest script, or `null` if none of these quests is eligible.
      */
     fun leading(bot: Bot): BotScript? = when {
+        DesertTreasureBotScript.eligible(bot) -> DesertTreasureBotScript(bot)
         MonkeyMadnessBotScript.eligible(bot) -> MonkeyMadnessBotScript(bot)
         LegendsQuestBotScript.eligible(bot) -> LegendsQuestBotScript(bot)
         else -> null

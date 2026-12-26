@@ -46,7 +46,9 @@ private fun buyStaff(plr: Player) {
 npc1(EBLIS) {
     val dialogue = plr.newDialogue()
     val refusal = refusal(plr)
-    if (refusal != null) {
+    if (!game.content.desertTreasure.DesertTreasure.completed(plr)) {
+        game.content.desertTreasure.Introduction.mirrors(plr)
+    } else if (refusal != null) {
         dialogue.npc(EBLIS, refusal).open()
     } else {
         dialogue.npc(EBLIS, "So have you spoken to my Lord Azzanadra yet?")

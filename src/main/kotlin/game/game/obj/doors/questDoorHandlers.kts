@@ -17,6 +17,10 @@ for (id in QuestDoors.doors.keys) {
         id == PlagueCity.REHNISON_DOOR || id == PlagueCity.CELL_DOOR || id == WitchsHouse.FRONT_DOOR ||
         id == WitchsHouse.EAST_GATE || id == WitchsHouse.WEST_GATE || id == WitchsHouse.SHED_DOOR) continue
     object1(id) {
+        if (id == 6451 || id == 6452) {
+            game.content.desertTreasure.Trials.gate(plr, gameObject)
+            return@object1
+        }
         if (id in QuestDoors.cauldronDoors) CauldronArmour.rattle(plr, gameObject)
         if (id in Biohazard.crateGateIds) BiohazardScenes.crossCrateGate(plr, gameObject)
         else if (id in Biohazard.varrockGateIds) BiohazardScenes.crossVarrockGate(plr, gameObject)

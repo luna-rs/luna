@@ -60,9 +60,6 @@ on(LoginEvent::class) {
     // Mourning's End Part II: the stairs back down into the Temple of Light.
     plr.sendVarbit(Varbit(1330, 1))
 
-    // Desert Treasure: the five ice trolls killed, which clears the ice from their cave.
-    plr.sendVarp(Varp(442, 5 shl 11))
-
     // The Golem: completed, which opens the door to Uzer's portal room and shows Uzer's rug merchant.
     plr.sendVarp(Varp(437, 10))
 
