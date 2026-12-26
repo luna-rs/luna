@@ -8,7 +8,7 @@ import api.bot.script.VoidBotScript
 import api.bot.script.ProfitGatheringGoal
 import api.bot.action.trading.ProfitGatheringDemand
 import api.bot.script.BotScript.ActionSafety
-import api.bot.zone.ProductionZones
+import engine.bot.coordinator.skill.FlaxProduction
 import api.bot.zone.SubZone
 import api.predef.rand
 import api.predef.world
@@ -18,7 +18,6 @@ import engine.bot.coordinator.skill.RunecraftingScriptFactory
 import engine.bot.coordinator.skill.SlayerScriptFactory
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.controllers.Controllers.inWilderness
-import game.bot.scripts.HarvestBotScript
 import game.bot.scripts.BucketSandProfitBotScript
 import game.bot.scripts.CollectGroundItemBotScript
 import game.bot.scripts.FillWaterBotScript
@@ -52,9 +51,7 @@ import kotlin.time.Duration
  * @author lare96
  */
 object GeneralProfitCoordinator : BotCoordinator {
-    private const val FLAX = 1779
     private const val EGG = 1944
-    private const val MAX_RAW_FLAX_STOCK = 112
     private const val MAX_EGG_STOCK = 32
 
     override fun accept(bot: Bot) {
@@ -117,13 +114,13 @@ object GeneralProfitCoordinator : BotCoordinator {
         if (!needsCoins && !bot.isEarlyGame()) {
             candidates += { RuneRunningCoordinator.profitScript(bot, prioritize = true) }
         }
+        candidates += { FlaxProduction.pickForSale(bot, forProfit = true) }
         if (bot.isEarlyGame()) {
             candidates += listOf(
                 { RuneRunningCoordinator.profitScript(bot) },
                 { if (starter == null) starterVials(bot) else null },
                 { if (BucketSandProfitBotScript.eligible(bot)) BucketSandProfitBotScript(bot) else null },
                 { fillOwnedContainers(bot) },
-                { rawFlax(bot) },
                 { collectEggs(bot) },
                 {
                     if (ScavengingCoordinator.canDispatch(bot) && ScavengingCoordinator.permits(bot))
@@ -189,18 +186,6 @@ object GeneralProfitCoordinator : BotCoordinator {
             }
 
             private fun accountExperience(): Double = bot.skills.sumOf { it.experience }
-        }
-    }
-
-    private fun rawFlax(bot: Bot): BotScript? {
-        val current = owned(bot, FLAX)
-        if (current >= MAX_RAW_FLAX_STOCK) return null
-        val quote = ProfitGatheringDemand.quote(bot, FLAX, ticks = 4.0) ?: return null
-        val target = minOf(MAX_RAW_FLAX_STOCK.toLong(), current + quote.quantity).toInt()
-        val duration = rand(20, 40).minutes
-        return HarvestBotScript(bot, HarvestBotScript.Companion.Harvestable.FLAX, duration,
-            ProductionZones.FLAX.toMutableList(), targetAmount = target, rawProfit = true).also {
-            it.profitGathering = ProfitGatheringGoal.create(bot, quote, duration)
         }
     }
 

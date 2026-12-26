@@ -3,6 +3,9 @@ package game.bot.scripts
 import io.luna.game.model.mob.bot.memory.BotPlacesMemory
 import io.luna.game.model.mob.bot.Bot
 import api.bot.script.BotScriptData
+import api.bot.script.ProductionPlan
+import api.bot.action.trading.NativeOutputDemand
+import engine.bot.coordinator.skill.FlaxProduction
 import api.bot.script.TargetingZonedBotScript
 import api.bot.action.BotCombatActionHandler
 import api.bot.action.trading.BotMarketCooldown
@@ -54,12 +57,15 @@ class HarvestBotScript(
     zones: MutableList<SubZone>,
     val targetAmount: Int = 0,
     private var supplyDeadline: Long = 0L,
-    val rawProfit: Boolean = false
+    val rawProfit: Boolean = false,
+    private val spinningPlan: ProductionPlan? = null
 ) : TargetingZonedBotScript<GameObject>(bot, duration, zones) {
     override val resource = BotPlacesMemory.Resource.CROPS
 
     init {
         require(targetAmount >= 0 && (targetAmount == 0 || harvestable == Harvestable.FLAX))
+        require(spinningPlan == null || harvestable == Harvestable.FLAX && !rawProfit && targetAmount > 0 &&
+            spinningPlan.recipe.key == "textile:BOWSTRING" && !spinningPlan.allowAcquisition)
         require(!rawProfit || (harvestable == Harvestable.FLAX && targetAmount > 0))
     }
 
@@ -116,12 +122,14 @@ class HarvestBotScript(
             var targetAmount = 0
             var supplyDeadline = 0L
             var rawProfit = false
+            var spinningPlan: ProductionPlan? = null
 
             override fun load(data: JsonObject) {
                 super.load(data)
                 harvestable = Harvestable.valueOf(data.get("resource").asString)
                 targetAmount = data.get("targetAmount")?.asInt ?: 0
                 supplyDeadline = data.get("supplyDeadline")?.asLong ?: 0L
+                spinningPlan = data.getAsJsonObject("spinning_plan")?.let(ProductionPlan::load)
                 rawProfit = data.get("rawProfit")?.asBoolean ?: false
             }
 
@@ -130,6 +138,7 @@ class HarvestBotScript(
                 data.addProperty("resource", harvestable!!.name)
                 data.addProperty("targetAmount", targetAmount)
                 data.addProperty("supplyDeadline", supplyDeadline)
+                spinningPlan?.let { data.add("spinning_plan", it.save()) }
                 data.addProperty("rawProfit", rawProfit)
             }
         }
@@ -142,7 +151,7 @@ class HarvestBotScript(
      * @param data The saved harvest script data.
      */
     constructor(bot: Bot, data: HarvestData) : this(bot, data.harvestable!!, data.duration, data.zones,
-        data.targetAmount, data.supplyDeadline, data.rawProfit)
+        data.targetAmount, data.supplyDeadline, data.rawProfit, data.spinningPlan)
 
     /**
      * Whether this bot spins each inventory of flax at the Seers' Village wheel before banking it.
@@ -153,16 +162,28 @@ class HarvestBotScript(
         bot.inventory.computeAmountForId(SpinTextileBotScript.FLAX).toLong() +
         bot.bank.computeAmountForId(SpinTextileBotScript.FLAX) >= targetAmount
 
-    private fun supplyAllowed(): Boolean = targetAmount == 0 || (rawProfit ||
+    private fun supplyAllowed(): Boolean = (harvestable != Harvestable.FLAX || bot.combatLevel < 30) &&
+        (targetAmount == 0 || (rawProfit || spinningPlan != null ||
         BotCombatActionHandler.mayGainExperience(bot, SKILL_CRAFTING) &&
             (bot.profitMode || BotCombatActionHandler.wantsToTrain(bot, SKILL_FLETCHING))) &&
-        (supplyDeadline == 0L || System.currentTimeMillis() < supplyDeadline)
+        (supplyDeadline == 0L || System.currentTimeMillis() < supplyDeadline))
+
+    override fun profitGatheringReady(): Boolean {
+        if (rawProfit && profitGathering != null) {
+            return supplyAllowed() && !quotaReached() && profitGathering!!.continueLot(bot)
+        }
+        return super.profitGatheringReady() && (spinningPlan == null || supplyAllowed() && !quotaReached())
+    }
 
     override suspend fun onInit(resumed: Boolean): Boolean {
+        spinningPlan?.saleGuard?.let { guard ->
+            if (!NativeOutputDemand.track(bot, guard.identity, mapOf(guard.itemId to spinningPlan.operations.toLong()),
+                    spinningPlan.deadline)) return false
+        }
         if (supplyDeadline > 0) duration = minOf(duration,
             (supplyDeadline - System.currentTimeMillis()).milliseconds)
         if (duration <= Duration.ZERO || !supplyAllowed() || quotaReached()) return false
-        if (harvestable == Harvestable.FLAX && !rawProfit) {
+        if (harvestable == Harvestable.FLAX && !rawProfit && spinningPlan == null) {
             SpinTextileBotScript.leaveSeersWheel(bot)
             if (!resumed && targetAmount == 0) {
                 spinFlax = bot.crafting.staticLevel >= Textile.BOWSTRING.level && rand(bot.personality.intelligence)
@@ -174,7 +195,7 @@ class HarvestBotScript(
     override suspend fun onPrepareTargeting(): Boolean {
         if (!supplyAllowed() || quotaReached()) {
             stopSupplyHarvest()
-            stop()
+            if (spinningPlan == null && profitGathering == null) stop()
             return false
         }
         return true
@@ -183,7 +204,7 @@ class HarvestBotScript(
     override suspend fun onBankRequestedTargeting(initial: Boolean): Boolean {
         if (!supplyAllowed() || quotaReached()) {
             stopSupplyHarvest()
-            stop()
+            if (spinningPlan == null && profitGathering == null) stop()
             return false
         }
         if (!initial && spinFlax && activeZone == SubZone.SOUTH_SEERS_VILLAGE_FLAX &&
@@ -204,6 +225,7 @@ class HarvestBotScript(
 
     override suspend fun finish() {
         stopSupplyHarvest()
+        spinningPlan?.saleGuard?.let { NativeOutputDemand.release(it.identity) }
     }
 
     override suspend fun find(searchBase: Position, searchRadius: Int): MutableCollection<GameObject> {
@@ -218,10 +240,15 @@ class HarvestBotScript(
         data.targetAmount = targetAmount
         data.supplyDeadline = supplyDeadline
         data.rawProfit = rawProfit
+        data.spinningPlan = spinningPlan
         return data
     }
 
     override suspend fun completed() {
+        if (spinningPlan != null) {
+            if (quotaReached()) FlaxProduction.startWheel(bot, spinningPlan)?.let(bot.scriptStack::softPushHead)
+            return
+        }
         if (rawProfit) {
             if (BotMarketCooldown.ready(bot, BotTradePurpose.SELL)) {
                 val quote = BotTradeManager.computeTargetedSaleItem(bot,
