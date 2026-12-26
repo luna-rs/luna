@@ -4,6 +4,8 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.bank.BankFetch
+import engine.bot.gear.BotGearPurpose
+import engine.bot.gear.BotGearSelector
 import api.bot.script.QuestBotScript
 import com.google.gson.JsonObject
 import api.predef.*
@@ -48,7 +50,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
                 bot.bank.computeAmountForId(995) + bot.inventory.computeAmountForId(995) >= 650 &&
                 Intro.materials.all { (id, material) ->
                     bot.bank.computeAmountForId(id) + bot.inventory.computeAmountForId(id) >= material.count
-                } && listOf(590, 4164, 1580, 1897, 1523, 2355, 233, 1550, 2007).all { QuestRewards.owns(bot, it) } &&
+                } && listOf(1854, 590, 4164, 1580, 1897, 1523, 2355, 233, 1550, 2007).all { QuestRewards.owns(bot, it) } &&
                 (QuestRewards.owns(bot, 3107) || QuestRewards.owns(bot, 3105) && QuestRewards.owns(bot, 2351))
         }
     }
@@ -103,7 +105,13 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
     }
 
     private suspend fun talk(id: Int, at: Position, option: String? = null, done: () -> Boolean): Boolean {
-        if (!actions.walk(at, 5)) return false
+        if (!bot.position.isWithinDistance(at, 8)) {
+            val route = handler.webWalk(at, 6, attempts = 2, fallback = false)
+            if (!route.success) {
+                objective = "reach NPC $id at $at: ${route.message}"
+                return false
+            }
+        }
         val responses = listOfNotNull(option).toTypedArray()
         return actions.talk(id, at, *responses, portrait = when (id) {
             1922 -> 1923
@@ -115,6 +123,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
 
     private suspend fun supplies(vararg supplies: Pair<Int, Int>, food: Int = 0): Boolean {
         val wanted = supplies.toMap()
+        if (food > 0 && !arm()) return false
         if (food == 0 && wanted.all { (id, amount) -> actions.has(id, amount) }) return true
         return BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 2), allowed = actions::live) {
             bankRest()
@@ -130,7 +139,6 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
     }
 
     private suspend fun use(id: Int, loc: Int, at: Position, done: () -> Boolean): Boolean {
-        if (!actions.walk(at, 3)) return false
         val obj = actions.objectAt(loc, at) ?: return false
         return handler.inventory.useItem(id).onObject(obj, actions::live) && actions.await(done = done)
     }
@@ -142,7 +150,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
     }
 
     private suspend fun click(id: Int, at: Position, done: () -> Boolean): Boolean =
-        actions.walk(at, 3) && actions.click(id, at) && actions.await(done = done)
+        actions.click(id, at) && actions.await(done = done)
 
     private suspend fun step(stage: Int): Boolean {
         objective = "follow the expedition, stage $stage"
@@ -151,8 +159,13 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
             1 -> (actions.has(4654) || if (QuestRewards.owns(bot, 4654)) supplies(4654 to 1)
                 else talk(1918, camp) { actions.has(4654) }) && talk(619, expert) { questStage() > 1 }
             2 -> talk(619, expert) { questStage() > 2 }
-            3 -> (actions.has(4655) || if (QuestRewards.owns(bot, 4655)) supplies(4655 to 1)
-                else talk(619, expert) { actions.has(4655) }) && talk(1918, camp) { questStage() > 3 }
+            3 -> {
+                if (!QuestRewards.owns(bot, 4655)) return talk(619, expert) { actions.has(4655) }
+                // The outward journey through Shantay Pass is free. The return trip needs a ticket.
+                val kit = mutableListOf(4655 to 1, 995 to 650)
+                if (bot.position.y >= 3117) kit += 1854 to 1
+                supplies(*kit.toTypedArray()) && talk(1918, camp) { questStage() > 3 }
+            }
             4 -> talk(1918, camp, Intro.SHARE) { questStage() > 4 }
             5 -> supplies(995 to 650) && talk(1921, Position(3159, 2981), Intro.BREW) { questStage() > 5 }
             6 -> talk(1922, village, Intro.HELP) { questStage() > 6 }
@@ -167,13 +180,30 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
 
     private suspend fun materials(): Boolean {
         val missing = Intro.materials.mapValues { (_, m) -> m.count - m.paid(bot) }.filterValues { it > 0 }
-        if (!supplies(*missing.toList().toTypedArray())) return false
+        // Twenty-eight unnoted supplies leave no room for another Shantay pass.
+        val ticket = bot.y >= 3117
+        if (!BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 2), allowed = actions::live) {
+                bankRest()
+                if (ticket) take(1854)
+                for ((id, quantity) in missing) {
+                    if (id == 565) take(id, quantity) else notes(id, quantity)
+                }
+            }.fetched) return false
         for ((id, amount) in missing) {
             val material = Intro.materials.getValue(id)
             objective = "deliver $amount ${material.name}"
-            if (!give(id, 1922, village) { material.paid(bot) == material.count }) return false
+            val carried = if (actions.has(id, amount)) id else id + 1
+            if (!give(carried, 1922, village) { material.paid(bot) == material.count }) return false
         }
         return questStage() > 7
+    }
+
+    private suspend fun arm(): Boolean {
+        if (bot.equipment[Equipment.WEAPON] != null) return true
+        if (data.weapon >= 0 && QuestRewards.owns(bot, data.weapon)) return wear(data.weapon)
+        val weapon = BotGearSelector.find(bot, setOf(BotGearPurpose.MELEE)).equipment[Equipment.WEAPON]
+            ?: return false
+        return wear(weapon)
     }
 
     private suspend fun hunt(): Boolean {
@@ -189,7 +219,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
                 Diamond.ICE -> Position(3244, 2885)
                 Diamond.SHADOW -> Position(3220, 2885)
             }
-            return supplies(gem.item to 1) && use(gem.item, gem.column, at) { gem.placed(bot) }
+            return desertSupplies(gem.item) && use(gem.item, gem.column, at) { gem.placed(bot) }
         }
         return when (gem) {
             Diamond.BLOOD -> blood()
@@ -201,7 +231,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
 
     private suspend fun fight(id: Int, at: Position, done: () -> Boolean): Boolean {
         if (done()) return true
-        if (!actions.walk(at, 5)) return false
+        if (!bot.position.isWithinDistance(at, 8) && !actions.walk(at, 5)) return false
         var target: Guardian? = null
         if (!actions.await {
                 target = bot.world.locator.findNpcs(at, 10) { it is Guardian && it.owner === bot && it.id == id && it.isAlive }
@@ -242,18 +272,22 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
     private suspend fun season(): Boolean {
         val pot = listOf(4661, 4663, 4665).first { actions.has(it) }
         val ingredients = mutableListOf(pot to 1)
-        if (data.weapon >= 0 && !bot.equipment.contains(data.weapon)) ingredients += data.weapon to 1
         if (pot != 4663) {
             if (QuestRewards.owns(bot, 4668)) ingredients += 4668 to 1
             else ingredients += listOf(233 to 1, 1550 to 1)
         }
         if (pot != 4665) ingredients += 2007 to 1
         if (!supplies(*ingredients.toTypedArray(), food = 14)) return false
-        if (data.weapon >= 0 && !wear(data.weapon)) return false
         if (pot != 4663 && !actions.has(4668) && (!handler.inventory.useItem(233).onItem(1550) ||
                 !actions.await { actions.has(4668) })) return false
         val ingredient = if (pot == 4663) 2007 else 4668
         return handler.inventory.useItem(ingredient).onItem(pot) && actions.await { !actions.has(pot) }
+    }
+
+    private suspend fun desertSupplies(item: Int, food: Int = 0): Boolean {
+        val kit = mutableListOf(item to 1)
+        if (bot.y >= 3117) kit += 1854 to 1
+        return supplies(*kit.toTypedArray(), food = food)
     }
 
     private suspend fun shadow(): Boolean {
@@ -262,7 +296,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
             1 -> {
                 val before = bot.locks
                 val count = minOf(8, bot.bank.computeAmountForId(1523) + bot.inventory.computeAmountForId(1523))
-                count > 0 && supplies(1523 to count) && use(1523, 6448, Position(3169, 2967)) {
+                count > 0 && (actions.has(1523) || supplies(1523 to count, 1854 to 1)) && use(1523, 6448, Position(3169, 2967)) {
                     bot.locks != before || bot.shadow == 2 || !actions.has(1523, count)
                 }
             }
@@ -320,7 +354,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
         if (!wear(4164) || !wear(1580)) return false
         if (bot.y !in 9344..9407) {
             val key = if (bot.gate == 0 && QuestRewards.owns(bot, 4656)) 4656 else 590
-            if (!supplies(key to 1, food = 12) ||
+            if (!desertSupplies(key, food = 12) ||
                 !click(6279, Position(3310, 2962)) { bot.y in 9344..9407 }) return false
         }
         if (bot.gate == 0 && !actions.has(4656)) {
@@ -332,12 +366,14 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
             }
             return click(6420, Position(3248, 9364)) { actions.has(4656) }
         }
-        if (bot.x <= 3305 && !click(6451, Position(3305, 9375)) { bot.x > 3305 }) return false
+        if (bot.gate == 0 && !use(4656, 6451, Position(3305, 9375)) { bot.gate == 1 }) return false
+        if (bot.x <= 3305 && !actions.walk(Guardians.fareed, 4)) return false
         return fight(1977, Guardians.fareed) { actions.has(4672) }
     }
 
     private suspend fun pyramid(): Boolean {
         objective = "reach Azzanadra in the pyramid"
+        if (bot.z == 0 && bot.y in 3117..3900 && !actions.has(1854) && !supplies(1854 to 1)) return false
         val at = bot.position
         return when {
             at.x in 2880..2943 && at.z == 3 -> click(6498, Position(2909, 4964, 3)) { bot.z != 3 }
