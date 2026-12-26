@@ -6,6 +6,7 @@ import api.attr.setValue
 import api.bot.bank.BankFetch
 import io.luna.game.model.mob.Skill
 import engine.combat.prayer.CombatPrayer
+import game.player.item.consume.potion.Potion
 import engine.bot.gear.BotGearPurpose
 import engine.bot.gear.BotGearSelector
 import api.bot.script.QuestBotScript
@@ -133,10 +134,13 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
                 gear += data.weapon.takeIf { it >= 0 && QuestRewards.owns(bot, it) }
                     ?: melee[Equipment.WEAPON] ?: return false
             }
-            for (slot in listOf(Equipment.CHEST, Equipment.LEGS)) {
+            for (slot in listOf(Equipment.HEAD, Equipment.CHEST, Equipment.LEGS, Equipment.SHIELD, Equipment.AMULET)) {
                 if (bot.equipment[slot] == null) melee[slot]?.let { gear += it }
             }
             for (item in gear) wanted[item] = 1
+            if (bot.skill(Skill.PRAYER).staticLevel >= CombatPrayer.PROTECT_FROM_MELEE.level) {
+                Potion.PRAYER_POTION.doses.firstOrNull { QuestRewards.owns(bot, it) }?.let { wanted[it] = 1 }
+            }
         }
         if (food == 0 && wanted.all { (id, amount) -> actions.has(id, amount) }) return true
         val result = BankFetch.fetch(bot, BankFetch.Route.Nearest(attempts = 2), allowed = actions::live) {
@@ -291,7 +295,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
             else ingredients += listOf(233 to 1, 1550 to 1)
         }
         if (pot != 4665) ingredients += 2007 to 1
-        if (!supplies(*ingredients.toTypedArray(), food = 20)) return false
+        if (!supplies(*ingredients.toTypedArray(), food = 22)) return false
         if (pot != 4663 && !actions.has(4668) && (!handler.inventory.useItem(233).onItem(1550) ||
                 !actions.await { actions.has(4668) })) return false
         val ingredient = if (pot == 4663) 2007 else 4668
@@ -321,7 +325,7 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
                 if (!QuestRewards.owns(bot, 4657) && !talk(1972, rasolo) { actions.has(4657) }) return false
                 if (!wear(4657)) return false
                 if (bot.y !in 5056..5119) {
-                    if (!supplies(food = 21)) return false
+                    if (!supplies(food = 25)) return false
                     if (!click(6560, Position(2547, 3421)) { bot.y in 5056..5119 }) return false
                 }
                 fun second() = bot.world.locator.findNpcs(Guardians.damis, 12) {
@@ -334,9 +338,17 @@ class DesertTreasureBotScript(bot: Bot, private val data: Data = Data()) : Quest
     }
 
     private suspend fun protectedFight(fight: suspend () -> Boolean): Boolean {
+        val prayer = bot.skill(Skill.PRAYER)
+        if (prayer.level < prayer.staticLevel / 2 && Potion.PRAYER_POTION.doses.any { actions.has(it) }) {
+            val before = prayer.level
+            if (handler.potions.drink(fighting = false, dragons = false, prayerBelow = prayer.staticLevel / 2,
+                    planned = setOf(Potion.PRAYER_POTION))) {
+                actions.await(3_000L) { prayer.level > before }
+            }
+        }
         val protect = CombatPrayer.PROTECT_FROM_MELEE
-        val useProtection = bot.skill(Skill.PRAYER).staticLevel >= protect.level &&
-            bot.skill(Skill.PRAYER).level > 0 && !bot.combat.prayers.isActive(protect) && bot.output.clickButton(protect.button)
+        val useProtection = prayer.staticLevel >= protect.level &&
+            prayer.level > 0 && !bot.combat.prayers.isActive(protect) && bot.output.clickButton(protect.button)
         return try {
             fight()
         } finally {

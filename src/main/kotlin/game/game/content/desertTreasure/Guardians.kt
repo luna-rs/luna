@@ -49,9 +49,16 @@ object Guardians {
         val npc = Guardian(p, id, at)
         if (!p.world.npcs.add(npc)) return false
         p.guardian = npc
-        p.world.scheduleOnce(500) { remove(p, npc) }
+        expireWhenIdle(p, npc)
         if (at.isWithinDistance(p.position, 10)) npc.combat.attack(p)
         return true
+    }
+
+    private fun expireWhenIdle(p: Player, npc: Guardian) {
+        p.world.scheduleOnce(500) {
+            if (p.guardian !== npc) return@scheduleOnce
+            if (npc.combat.inCombat()) expireWhenIdle(p, npc) else remove(p, npc)
+        }
     }
 
     private fun remove(p: Player, npc: Guardian) {
