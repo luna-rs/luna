@@ -7,7 +7,7 @@ import io.luna.game.model.def.NpcDefinition
  * The definition the player sees for an NPC spawned with [def]. NPCs that change with quest progress are spawned by
  * their parent id, and the client shows the first child while the quest varbit is 0.
  *
- * TODO Resolve the child from the player's varbit once quest progress is tracked (The Feud, Creature of Fenkenstrain,
+ * TODO Resolve the child from the player's varbit once quest progress is tracked (The Feud,
  *  The Lost Tribe and The Hand in the Sand).
  */
 fun shownDef(def: NpcDefinition): NpcDefinition? {
@@ -24,6 +24,7 @@ for (def in NpcDefinition.ALL) {
     if (def == null) {
         continue
     }
+    if (def.id() == 1668 || def.id() == 1669) continue
     val shown = shownDef(def)
     if (shown != null && shown.actions.contains("Pickpocket")) {
         val thievable = ThievingNpcType.forNpc(shown)
