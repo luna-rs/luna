@@ -17,6 +17,8 @@ import io.luna.game.model.mob.Player
  */
 object GenericDropTables {
 
+    private const val RING_OF_WEALTH = 2572
+
     /** Tier 1 general seed drops: basic allotment seeds. */
     val generalSeedDropList1 = DropTableHandler.createList {
         "Potato seed" x 1..4 chance (1 of 2)
@@ -84,8 +86,25 @@ object GenericDropTables {
     }
 
     /**
+     * Whether the killer of an NPC wears a Ring of Wealth. A kill passes the killer as the [source] of the roll, see
+     * [DropTable.roll].
+     */
+    private fun hasRingOfWealth(source: Entity?): Boolean =
+        source is Player && source.equipment.contains(RING_OF_WEALTH)
+
+    /**
+     * Removes the empty slots of [table]. The items take over their share of the rolls and keep their odds among each
+     * other, so that every roll gives one of them.
+     */
+    private fun withoutEmptySlots(table: DropTableItemList): DropTableItemList {
+        val items = table.filterNot { it.isNothing() }
+        val total = items.sumOf { it.chance }
+        return items.map { DropTableItem(it.id, it.amount, it.chance / total) }
+    }
+
+    /**
      * The gem drop table. May optionally roll on [megaRareDropTable].
-     * If [rowBonus] is enabled or the player wears a Ring of Wealth (ID 2572), empty slots are removed and
+     * If [rowBonus] is enabled or the killer wears a Ring of Wealth (ID 2572), empty slots are removed and
      * drop chances are improved.
      *
      * @param chance Chance to roll on this table.
@@ -107,10 +126,7 @@ object GenericDropTables {
             object : DropTable(chance) {
                 override fun computeTable(mob: Mob?, source: Entity?): DropTableItemList {
                     var table: DropTableItemList = table
-                    var wearingRow = false
-                    if ((mob is Player && mob.equipment.contains(2572)) || rowBonus) {
-                        wearingRow = true
-                    }
+                    val wearingRow = rowBonus || hasRingOfWealth(source)
 
                     // Increased drop rate for mega rare table if wearing RoW.
                     val megaRareChance = if (wearingRow) 1 of 65 else 1 of 128
@@ -119,7 +135,7 @@ object GenericDropTables {
                     }
 
                     // Filter empty slots if needed and build the table.
-                    return if (wearingRow) table.filterNot { it.isNothing() } else table
+                    return if (wearingRow) withoutEmptySlots(table) else table
                 }
 
                 override fun computePossibleItems(): DropTableItemList = table +
@@ -189,10 +205,7 @@ object GenericDropTables {
             object : DropTable(chance) {
                 override fun computeTable(mob: Mob?, source: Entity?): DropTableItemList {
                     // Filter empty slots if needed and build the table.
-                    if ((mob is Player && mob.equipment.contains(2572)) || rowBonus) {
-                        return table.filterNot { it.isNothing() }
-                    }
-                    return table
+                    return if (rowBonus || hasRingOfWealth(source)) withoutEmptySlots(table) else table
                 }
 
                 override fun computePossibleItems(): DropTableItemList = table
