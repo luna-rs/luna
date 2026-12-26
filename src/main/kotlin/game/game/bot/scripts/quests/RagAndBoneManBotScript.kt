@@ -39,7 +39,7 @@ class RagAndBoneManBotScript(bot: Bot, private val data: QuestAttemptData = Ques
             Bone.RAM to Position(3209, 3259),
             Bone.GOBLIN to Position(3197, 3250),
             Bone.RAT to Position(3195, 3207),
-            Bone.FROG to Position(3221, 9557),
+            Bone.FROG to Position(3159, 9554),
             Bone.MONKEY to Position(2879, 3161),
             Bone.BAT to Position(2752, 3396),
             Bone.UNICORN to Position(3286, 3349),
@@ -69,7 +69,7 @@ class RagAndBoneManBotScript(bot: Bot, private val data: QuestAttemptData = Ques
     // QuestBotActions.fight handles eating and combat. Keep control through the death and pickup.
     override val allowsCombatResponse = false
     override fun allowsLoot(item: GroundItem) =
-         item.id in questItems || item in bot.deathItems
+        item.id in questItems || item in bot.deathItems
 
     override fun snapshot() = data
     private val actions = QuestBotActions(bot)
