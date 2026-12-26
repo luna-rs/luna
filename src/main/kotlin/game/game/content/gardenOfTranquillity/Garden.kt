@@ -5,7 +5,6 @@ import api.predef.*
 import api.predef.ext.*
 import api.predef.numF
 import api.quest.QuestProgress
-import api.quest.awardQuestExperience
 import game.player.Jingles
 import game.player.QuestJournalInterface
 import io.luna.game.model.Position
@@ -186,7 +185,8 @@ object Garden {
         if (stage(p) != RETURN || !ready(p) || !p.isAlive) return
         if (!exchange(p, emptyList(), Item(6470), Item(5283), Item(5312), Item(5291, 5))) return
         check(progress.complete(p, RETURN))
-        val xp = p.farming.awardQuestExperience(5000.0)
+        val xp = 5000.0
+        p.farming.addExperience(xp)
         refresh(p)
         p.playJingle(Jingles.QUEST_COMPLETE_1)
         p.overlays.open(object : StandardInterface(12140) {

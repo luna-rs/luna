@@ -186,6 +186,8 @@ class GardenOfTranquillityBotScript(bot: Bot, private val data: GardenOfTranquil
 
     private suspend fun garden(): Boolean {
         if (bot.cart != null) return moveStatue()
+        // Raking three sites can fill the pack before the gardeners hand over their seeds.
+        if (actions.has(Farming.WEEDS)) return handler.inventory.dropAll(Farming.WEEDS)
         if (Quest.ready(bot)) return visit(Quest.QUEEN, queen) { stage() == Quest.INVITE }
         if (!actions.has(Quest.TROLLEY)) return supplies(Quest.TROLLEY)
         // Resume with banked quest seeds before asking a gardener for replacements.
