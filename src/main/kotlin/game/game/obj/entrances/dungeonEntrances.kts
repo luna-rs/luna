@@ -44,6 +44,8 @@ for (id in Entrance.BY_ID.keys) {
             } else {
                 plr.sendMessage("Nothing interesting happens.")
             }
+        } else if (!game.content.desertTreasure.DesertTreasure.allow(plr, entrance)) {
+            return@object1
         } else if (entrance == Entrance.UNDERGROUND_PASS_SKULL_DOOR_LEFT ||
                    entrance == Entrance.UNDERGROUND_PASS_SKULL_DOOR_RIGHT) {
             PassQuestScenes.useSkullDoor(plr, entrance)

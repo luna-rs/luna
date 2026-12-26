@@ -27,8 +27,7 @@ enum class Quest(private val completion: ((Player) -> Boolean)?) {
     // TODO Cabin Fever: read its completion once the quest exists.
     CABIN_FEVER(null),
 
-    // TODO Desert Treasure: read its completion once the quest exists. Keep its optional gate closed until then.
-    DESERT_TREASURE({ false }),
+    DESERT_TREASURE({ game.content.desertTreasure.DesertTreasure.completed(it) }),
 
     // TODO Horror from the Deep: read its completion once the quest exists.
     HORROR_FROM_THE_DEEP(null),
