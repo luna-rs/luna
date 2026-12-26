@@ -95,7 +95,7 @@ object ChompyHunting {
     /**
      * The patch of ground beside Rantz where he does his own hunting.
      */
-    private fun onRantzTurf(pos: Position) = pos.z == 0 && pos.x in 2631..2639 && pos.y in 2962..2971
+    fun onRantzTurf(pos: Position) = pos.z == 0 && pos.x in 2631..2639 && pos.y in 2962..2971
 
     /**
      * Fills the ogre bellows at [index] with swamp gas from swamp bubbles.
@@ -278,11 +278,9 @@ object ChompyHunting {
      * Places the bloated toad at [index] on the ground as chompy bird bait.
      */
     fun placeToad(plr: Player, index: Int) {
-        // TODO Big Chompy Bird Hunting: before Rantz has shown the player where to put the toad, it can't be placed
-        //  ("You're not sure where Rantz told you to place the bloated toad..."), and during the quest it only goes on
-        //  Rantz's turf. Until the quest exists every player has finished it.
         val pos = plr.position
-        if (onRantzTurf(pos)) {
+        val lesson = onRantzTurf(pos) && ChompyQuest.onHunt(plr)
+        if (onRantzTurf(pos) && !lesson) {
             plr.sendMessage("Rantz doesn't like it when you chompy hunt on his turf.")
             plr.sendMessage("But you can hunt for chompys in the rest of the ogre area.")
             return
@@ -298,6 +296,7 @@ object ChompyHunting {
         if (plr.inventory[index]?.id != BLOATED_TOAD) return
         val bait = BloatedToad(plr, pos)
         if (!plr.world.npcs.add(bait)) return
+        if (lesson) ChompyQuest.advance(plr, ChompyQuest.SHOWN, ChompyQuest.BAITED)
         plr.inventory[index] = null
         plr.animation(Animation(PICKUP_ANIMATION))
         plr.sendMessage("You carefully place the bloated toad bait.")
@@ -325,7 +324,7 @@ object ChompyHunting {
      * Notches the ogre bow for a chompy kill.
      */
     fun recordKill(plr: Player) {
-        // TODO Big Chompy Bird Hunting: kills only count once the quest is finished.
+        ChompyQuest.advance(plr, ChompyQuest.BOW, ChompyQuest.KILLED)
         if (plr.chompyKills >= 100_000) return
         plr.sendMessage("You scratch a notch on your bow for the chompy bird kill.")
         plr.chompyKills++
@@ -361,8 +360,6 @@ object ChompyHunting {
      * Tells the player how many chompy birds they have killed.
      */
     fun checkKills(plr: Player) {
-        // TODO Big Chompy Bird Hunting: before the quest is finished this says "You've scratched up no kills yet!"
-        //  and "You've got to complete the quest first!".
         val kills = plr.chompyKills
         val rank = if (kills == 0) "You've not even started." else "~ You're ${article(rank(kills))}! ~"
         plr.sendMessage("You've scratched up a total of $kills chompy bird kills so far!")

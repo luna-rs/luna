@@ -1,6 +1,7 @@
 package game.skill.fletching.ogre
 
 import api.predef.*
+import game.content.chompyHunting.ChompyQuest
 import game.player.Messages
 import game.player.Sound
 import io.luna.game.model.item.Item
@@ -85,7 +86,6 @@ object OgreFletching {
         if (!hasLevel(plr, OGRE_ARROW_LEVEL, "attach this")) {
             return false
         }
-        // TODO Ogre arrows need Big Chompy Bird Hunting completed. Check it here once quests exist.
         val inventory = plr.inventory
         val shafts = inventory.computeAmountForId(OGRE_ARROW_SHAFT)
         val feathers = inventory.computeAmountForId(FEATHER)
@@ -110,7 +110,6 @@ object OgreFletching {
         if (!hasLevel(plr, OGRE_ARROW_LEVEL, "attach this")) {
             return false
         }
-        // TODO Ogre arrows need Big Chompy Bird Hunting completed. Check it here once quests exist.
         val inventory = plr.inventory
         val flighted = inventory.computeAmountForId(FLIGHTED_OGRE_ARROW)
         val tips = inventory.computeAmountForId(WOLFBONE_ARROWTIPS)
@@ -120,6 +119,7 @@ object OgreFletching {
         }
         inventory.removeAll(listOf(Item(FLIGHTED_OGRE_ARROW, amount), Item(WOLFBONE_ARROWTIPS, amount)))
         inventory.add(Item(OGRE_ARROW, amount))
+        ChompyQuest.madeArrows(plr)
         plr.sendMessage("You make $amount ogre arrows.")
         plr.fletching.addExperience(OGRE_ARROW_EXP * amount)
         return true

@@ -4,6 +4,8 @@ import api.combat.death.DeathHookHandler
 import api.combat.npc.NpcCombatHandler.combat
 import api.combat.player.PlayerCombatHandler.playerStopAttack
 import api.predef.*
+import io.luna.game.event.impl.DefaultTabOpenedEvent
+import io.luna.game.model.mob.overlay.GameTabSet.TabIndex
 import api.predef.ext.*
 import game.content.chompyHunting.ChompyHunting.BLOATED_TOAD
 import game.content.chompyHunting.ChompyHunting.CHOMPY_BIRD
@@ -16,6 +18,11 @@ import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.combat.attack.PlayerRangedCombatAttack
 import io.luna.game.model.mob.interact.InteractionPolicy
+
+on(DefaultTabOpenedEvent::class).filter { tab == TabIndex.QUEST }.then { ChompyQuest.refresh(plr) }
+button(ChompyQuest.BUTTON) { ChompyQuest.journal(plr) }
+
+useItem(ChompyHunting.RAW_CHOMPY).onObject(ChompyMeal.SPIT) { ChompyMeal.roast(plr) }
 
 for (bubbles in ChompyHunting.SWAMP_BUBBLES) {
     for (bellows in ChompyHunting.ALL_BELLOWS) {

@@ -1,6 +1,7 @@
 package engine.bot.coordinator
 
 import api.bot.script.BotScript
+import game.bot.scripts.BigChompyBirdHuntingBotScript
 import game.bot.scripts.BiohazardBotScript
 import game.bot.scripts.BlackKnightsFortressBotScript
 import game.bot.scripts.ClockTowerBotScript
@@ -133,6 +134,7 @@ internal object QuestCoordinator {
         ClockTowerBotScript.eligible(bot) -> ClockTowerBotScript(bot)
         ElementalWorkshopBotScript.eligible(bot) -> ElementalWorkshopBotScript(bot)
         FamilyCrestBotScript.eligible(bot) -> FamilyCrestBotScript(bot)
+        BigChompyBirdHuntingBotScript.eligible(bot) -> BigChompyBirdHuntingBotScript(bot)
         WaterfallQuestBotScript.eligible(bot) -> WaterfallQuestBotScript(bot)
         RovingElvesBotScript.eligible(bot) -> RovingElvesBotScript(bot)
         FremennikTrialsBotScript.eligible(bot) -> FremennikTrialsBotScript(bot)
