@@ -52,7 +52,6 @@ private val HAM_MEMBER_DROPS = DropTableHandler.createSimple {
     4306 x 1 chance (1 of 100) // H.A.M. logo.
     4308 x 1 chance (1 of 100) // H.A.M. gloves.
     4310 x 1 chance (1 of 100) // H.A.M. boots.
-    // TODO@0.5.0 Easy clue scroll 2/100.
 }
 
 /**

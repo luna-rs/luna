@@ -105,9 +105,7 @@ object TreasureTrails {
         }
         val tier = TrailClues.tierForNpc(npc.id) ?: return
         if (hasTrail(player) || random(128) != 0) return
-        val choices = TrailClues.all.filter { it.tier == tier }
-        val clue = choices[random(choices.size)]
-        world.addItem(clue.id, position = npc.position, plr = player)
+        world.addItem(TrailClues.randomId(tier, random), position = npc.position, plr = player)
     }
 
     /**
@@ -118,8 +116,7 @@ object TreasureTrails {
         if (item.id !in EasyClues.trailItems) return item
         if (player == null || TrailClues.tierForNpc(npcId) != null || hasTrail(player)) return null
         val tier = TrailClues.byId[item.id]?.tier ?: return null
-        val choices = TrailClues.all.filter { it.tier == tier }
-        return Item(choices[random(choices.size)].id)
+        return Item(TrailClues.randomId(tier, random))
     }
 
     fun read(player: Player, id: Int) {
@@ -295,8 +292,7 @@ object TreasureTrails {
         bind(player, id)
         val steps = player.trailSteps + 1
         if (!complete(steps, random, clue.tier)) {
-            val choices = TrailClues.all.filter { it.tier == clue.tier }
-            val next = choices[random(choices.size)].id
+            val next = TrailClues.randomId(clue.tier, random)
             if (!player.inventory.replace(id, next)) return false
             player.trailItem = next
             player.trailSteps = steps

@@ -7,6 +7,9 @@ import game.player.Animations
 import game.player.Messages
 import game.player.Sound
 import game.content.randomEvents.RandomEvents
+import game.content.treasureTrails.TrailClues
+import game.content.treasureTrails.TrailTier
+import game.content.treasureTrails.TreasureTrails
 import game.skill.thieving.Thieving
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.Item
@@ -110,6 +113,7 @@ class PickpocketAction(val mob: Player,
                     mob.thieving.addExperience(thievable.xp)
                     mob.animation(Animations.PICKPOCKET)
                     mob.inventory.addAll(loot)
+                    rollHamClue()
 
                     if (loot.isNotEmpty()) {
                         mob.playSound(Sound.PICK)
@@ -136,6 +140,16 @@ class PickpocketAction(val mob: Player,
             else -> item.itemDef.name.lowercase()
         }
         return if (plural) "${full}s" else full
+    }
+
+    /**
+     * Rolls once per success, even with double loot.
+     */
+    private fun rollHamClue() {
+        if (thievable != ThievingNpcType.FEMALE_HAM_MEMBER && thievable != ThievingNpcType.MALE_HAM_MEMBER) return
+        if (!rand(1 of 50) || mob.inventory.isFull || TreasureTrails.hasTrail(mob)) return
+        val id = TrailClues.randomId(TrailTier.EASY)
+        if (mob.inventory.add(id)) TreasureTrails.acquired(mob, id)
     }
 
     /**

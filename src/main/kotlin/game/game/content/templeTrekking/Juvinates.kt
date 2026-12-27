@@ -216,9 +216,9 @@ object Juvinates {
         var reward = REWARDS.first { roll -= it.weight; roll < 0 }
         if (reward.id == -1 && TreasureTrails.hasTrail(plr)) reward = REWARDS[0]
         val item = if (reward.id == -1) {
-            val clue = TrailClues.all.filter { it.tier == TrailTier.MEDIUM }.random()
-            TreasureTrails.acquired(plr, clue.id)
-            Item(clue.id)
+            val id = TrailClues.randomId(TrailTier.MEDIUM)
+            TreasureTrails.acquired(plr, id)
+            Item(id)
         } else {
             val noted = itemDef(reward.id).notedId
             Item(if (noted.isPresent) noted.asInt else reward.id, reward.amount)

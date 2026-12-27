@@ -6,6 +6,7 @@ package game.content.treasureTrails
 import game.content.treasureTrails.EasyClues.Clue
 import game.content.treasureTrails.EasyClues.Kind
 import io.luna.game.model.Position
+import kotlin.random.Random
 
 /**
  * All released medium and hard clues, including their keys, challenges and puzzles.
@@ -80,6 +81,13 @@ object TrailClues {
         Clue(2799, tier = TrailTier.HARD, text = "Generally speaking,|his nose was very bent.", npcId = 296, auxiliary = 2800, puzzle = true),
     )
     val all = EasyClues.all + medium + hard + LaterClues.all
+    private val byTier = all.groupBy { it.tier }
+
+    fun randomId(tier: TrailTier, random: (Int) -> Int = { Random.nextInt(it) }): Int {
+        val choices = byTier.getValue(tier)
+        return choices[random(choices.size)].id
+    }
+
     val byId = all.associateBy { it.id }
     val byCasket = all.filter { it.casket != -1 }.associateBy { it.casket }
     val byAuxiliary = all.filter { it.auxiliary != -1 }.associateBy { it.auxiliary }
