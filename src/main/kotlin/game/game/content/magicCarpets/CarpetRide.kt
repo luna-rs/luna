@@ -241,7 +241,6 @@ class CarpetRide(plr: Player, private val route: CarpetRoute) : LockedAction(plr
         if (mob.equipment.get(Equipment.WEAPON)?.id == MAGIC_CARPET) {
             mob.equipment.set(Equipment.WEAPON, null)
         }
-        mob.walking.isRunning = mob.isRunning
         for ((tab, id) in tabs) {
             if (id.isPresent) mob.tabs.set(tab, id.asInt) else mob.tabs.clear(tab)
         }
@@ -250,6 +249,8 @@ class CarpetRide(plr: Player, private val route: CarpetRoute) : LockedAction(plr
     }
 
     override fun onUnlock() {
+        // Boarding and stepping off both force walking independently of the run toggle.
+        mob.walking.isRunning = mob.isRunning
         if (landed) {
             return
         }
