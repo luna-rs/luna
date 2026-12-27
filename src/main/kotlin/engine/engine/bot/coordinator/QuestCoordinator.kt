@@ -54,6 +54,7 @@ import game.bot.scripts.quests.RovingElvesBotScript
 import game.bot.scripts.quests.ShadesOfMorttonBotScript
 import game.bot.scripts.quests.ShieldOfArravBotScript
 import game.bot.scripts.quests.DesertTreasureBotScript
+import game.bot.scripts.quests.FightArenaBotScript
 import game.bot.scripts.quests.TempleOfIkovBotScript
 import game.bot.scripts.quests.ThroneOfMiscellaniaBotScript
 import game.bot.scripts.quests.RagAndBoneManBotScript
@@ -110,6 +111,7 @@ internal object QuestCoordinator {
         NatureSpiritBotScript.eligible(bot) -> NatureSpiritBotScript(bot)
         ShadesOfMorttonBotScript.eligible(bot) -> ShadesOfMorttonBotScript(bot)
         GertrudesCatBotScript.eligible(bot) -> GertrudesCatBotScript(bot)
+        FightArenaBotScript.eligible(bot) -> FightArenaBotScript(bot)
         TempleOfIkovBotScript.eligible(bot) ->
             TempleOfIkovBotScript(bot, TempleOfIkovBotScript.Data(TempleOfIkovBotScript.helpsArmadyl(bot)))
         RomeoJulietBotScript.eligible(bot) -> RomeoJulietBotScript(bot)

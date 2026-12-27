@@ -300,6 +300,17 @@ object SpecialCrossings {
     private val LEGENDS_GUILD_DOORS = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.legendsDoors.keys, cost = 4)
     private val MISCELLANIA_THRONE = CrossingSpec(ConditionalDoorCrossing.ID,
         setOf(QuestDoors.MISCELLANIA_THRONE_DOOR), cost = 4)
+    private val FIGHT_ARENA = CrossingSpec(ConditionalDoorCrossing.ID, setOf(79, 80, 81, 82), cost = 4,
+        placements = listOf(
+            CrossingPlacement(81, Position(2585, 3141), Position(2585, 3141), Position(2584, 3141)),
+            CrossingPlacement(81, Position(2617, 3171), Position(2617, 3171), Position(2617, 3172)),
+            CrossingPlacement(82, Position(2606, 3152), Position(2606, 3151), Position(2605, 3152)),
+            CrossingPlacement(80, Position(2617, 3167), Position(2617, 3167), Position(2616, 3167))
+        ) + listOf(2589, 2595, 2600).map { x ->
+            CrossingPlacement(79, Position(x, 3142), Position(x, 3142), Position(x, 3141))
+        } + listOf(3159, 3163).map { y ->
+            CrossingPlacement(79, Position(2617, y), Position(2617, y), Position(2616, y))
+        })
     private val IKOV_PASSAGES = CrossingSpec(ConditionalDoorCrossing.ID, QuestDoors.ikovPassages.keys, cost = 4,
         placements = QuestDoors.ikovPassages.map { (id, position) ->
             val offset = if (id in setOf(89, 90, 94, 95, 102)) -1 else 1
@@ -317,7 +328,7 @@ object SpecialCrossings {
      * Every spec.
      */
     val ALL = listOf(FORTRESS, HEMENSTER, CAULDRON, WORKSHOP, BRIMHAVEN_MANSION, SHIPYARD_GATES, LEGENDS_GUILD_DOORS,
-        IKOV_PASSAGES, GRAND_TREE_ROOT_DOOR, MISCELLANIA_THRONE,
+        FIGHT_ARENA, IKOV_PASSAGES, GRAND_TREE_ROOT_DOOR, MISCELLANIA_THRONE,
         BORDER_GATE, HARDWOOD_GROVE, HAM_TRAPDOOR, MINING_GUILD, YANILLE_DOOR, CHAOS_DRUID_TOWER_DOOR, CRAFTING_GUILD,
                      JEWELLERS_DOOR, BRASS_KEY_DOOR, WEBS, DUSTY_KEY_GATE, TAVERLEY_PIPE, TAVERLEY_STRANGE_FLOOR,
         GNOME_BALL_GATE, GNOME_STRONGHOLD_GATE, GRAND_TREE_DOORS, WILDERNESS_RIDGE_IN, WILDERNESS_RIDGE_OUT, FISHING_GUILD, BARBARIAN_PIPE,

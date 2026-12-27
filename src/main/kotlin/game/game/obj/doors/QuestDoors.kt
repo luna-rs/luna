@@ -106,8 +106,8 @@ object QuestDoors {
         22 to 1535, 24 to 1535,
         // Both Clock Tower rat gates are public passages.
         ClockTowerDungeon.EAST_GATE to 1540, ClockTowerDungeon.WEST_GATE to 1541,
-        // TODO Fight Arena: the Khazard armour and cell keys.
-        81 to 1532,
+        // Fight Arena passages stay open to everyone. The keyed rescue uses item-on-object.
+        79 to 1532, 80 to 1532, 81 to 1532,
         // Temple of Ikov's passages are public. Its levers and encounters record story progress separately.
         89 to 1562, 90 to 1563, 92 to 1532, 93 to 1532, 94 to 1562, 95 to 1563, 99 to 1532, 102 to 1538,
         // TODO Sheep Herder: the plague jacket and trousers.
