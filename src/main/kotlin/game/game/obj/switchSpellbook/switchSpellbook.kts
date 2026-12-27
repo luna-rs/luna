@@ -25,6 +25,10 @@ on(ServerLaunchEvent::class) {
 
 // Switch spell books when the altar is clicked, reset auto-cast state.
 object1(6552) {
+    if (!game.content.quests.QuestGates.passes(plr, game.content.quests.Quest.DESERT_TREASURE)) {
+        plr.sendMessage("You must free Azzanadra before using this altar.")
+        return@object1
+    }
     val bot = plr as? Bot
     if (bot.isRealBot() && bot.spellbook == Spellbook.REGULAR && !BotCombatActionHandler.canUseAncients(bot)) {
         return@object1

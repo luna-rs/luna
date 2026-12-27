@@ -44,14 +44,20 @@ for (id in Entrance.BY_ID.keys) {
             } else {
                 plr.sendMessage("Nothing interesting happens.")
             }
+        } else if (!game.content.desertTreasure.DesertTreasure.allow(plr, entrance)) {
+            return@object1
         } else if (entrance == Entrance.UNDERGROUND_PASS_SKULL_DOOR_LEFT ||
                    entrance == Entrance.UNDERGROUND_PASS_SKULL_DOOR_RIGHT) {
             PassQuestScenes.useSkullDoor(plr, entrance)
         } else if (entrance == Entrance.UNDERGROUND_PASS_TEMPLE_LEFT ||
                    entrance == Entrance.UNDERGROUND_PASS_TEMPLE_RIGHT) {
             PassQuestScenes.useTempleDoor(plr, gameObject, entrance)
+        } else if (entrance == Entrance.LOST_TRIBE_TUNNEL) {
+            game.content.lostTribe.TribeCaves.swamp(plr)
         } else if (entrance == Entrance.DWARF_CANNON_CAVE_IN) {
             Entrances.use(plr, entrance, DwarfCannon::enterCave)
+        } else if (entrance == Entrance.FENKENSTRAIN_CAVE_GATE) {
+            if (game.content.fenkenstrain.Fenkenstrain.unlock(plr, id)) Entrances.use(plr, entrance)
         } else if (entrance == Entrance.GROTTO_IN) {
             NatureSpiritScene.enter(plr)
         } else {

@@ -1,5 +1,6 @@
 package game.bot.scripts.trading
 
+import engine.bot.coordinator.skill.OwnedRestock
 import api.bot.isRealBot
 import engine.controllers.Controllers.inWilderness
 
@@ -603,6 +604,14 @@ class TradeBotScript(bot: Bot,
     override suspend fun onInit(resumed: Boolean): Boolean {
         marketOverflow = false
         if (duration <= Duration.ZERO) return false
+        if (buying) {
+            val target = purchaseTarget
+            if (target != null) {
+                val missing = target.amount - bot.totalItemAmount(target.id)
+                val sellerPrice = if (reactiveSeller != null) purchasePrice else Long.MAX_VALUE
+                if (OwnedRestock.beforeBuy(bot, target.id, missing, sellerPrice)) return false
+            } else if (reactivePlayer == null && OwnedRestock.personalNeeds(bot)) return false
+        }
         val customer = reactivePlayer
         if (customer != null) {
             if (reactivePrevious?.isPassive() == false &&

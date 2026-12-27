@@ -98,6 +98,10 @@ object GardenerProtection {
      * Offers the gardener's services for the current state of their patches.
      */
     fun talk(plr: Player, gardener: Npc) {
+        game.content.gardenOfTranquillity.Gardening.talk(plr, gardener) { services(plr, gardener) }
+    }
+
+    private fun services(plr: Player, gardener: Npc) {
         val locations = locationsByGardener[gardener.id] ?: return
         Farming.update(plr)
         val patches = locations.map { Farming.patches(plr).getValue(it) }

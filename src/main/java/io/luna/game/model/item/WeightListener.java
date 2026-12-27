@@ -40,12 +40,13 @@ public final class WeightListener implements ItemContainerListener {
 
     @Override
     public void onSingleUpdate(int index, ItemContainer items, Item oldItem, Item newItem) {
-        updateWeight(oldItem, newItem);
+        double change = computeWeightDifference(index, items, oldItem, newItem);
+        player.setWeight(player.getWeight() + change, true);
     }
 
     @Override
     public void onBulkUpdate(int index, ItemContainer items, Item oldItem, Item newItem) {
-        weightChange += computeWeightDifference(oldItem, newItem);
+        weightChange += computeWeightDifference(index, items, oldItem, newItem);
     }
 
     @Override
@@ -55,37 +56,40 @@ public final class WeightListener implements ItemContainerListener {
     }
 
     /**
-     * Applies the weight delta for a single change immediately.
-     *
-     * @param oldItem The previous item value.
-     * @param newItem The new item value.
+     * Rebuilds weight on login so older saves pick up changes to item weights.
      */
-    private void updateWeight(Item oldItem, Item newItem) {
-        player.setWeight(player.getWeight() + computeWeightDifference(oldItem, newItem), true);
+    public static double totalWeight(Player player) {
+        return containerWeight(player.getInventory()) + containerWeight(player.getEquipment());
+    }
+
+    private static double containerWeight(ItemContainer items) {
+        double total = 0.0;
+        for (int index = 0; index < items.capacity(); index++) {
+            total += computeWeight(items.get(index), items instanceof Equipment && index == Equipment.BOOTS);
+        }
+        return total;
+    }
+
+    private static double computeWeightDifference(int index, ItemContainer items, Item oldItem, Item newItem) {
+        boolean wornOnFeet = items instanceof Equipment && index == Equipment.BOOTS;
+        return computeWeight(newItem, wornOnFeet) - computeWeight(oldItem, wornOnFeet);
     }
 
     /**
-     * Computes the weight delta caused by changing from {@code oldItem} to {@code newItem}.
-     *
-     * @param oldItem The previous item value.
-     * @param newItem The new item value.
-     * @return The net weight change (new weight minus old weight).
+     * Returns an item's contribution in kilograms for inventory and pending trade saves.
      */
-    private double computeWeightDifference(Item oldItem, Item newItem) {
-        double subtract = computeWeight(oldItem);
-        double add = computeWeight(newItem);
-        return add - subtract;
+    public static double inventoryWeight(Item item) {
+        return computeWeight(item, false);
     }
 
-    /**
-     * Computes the weight contribution for the given optional item.
-     * <p>
-     * If the item is absent, {@code 0.0} is returned.
-     *
-     * @param item The item to compute for.
-     * @return The item's weight, or {@code 0.0} if absent.
-     */
-    private double computeWeight(Item item) {
-        return item != null ? item.getItemDef().getWeight() : 0.0;
+    private static double computeWeight(Item item, boolean wornOnFeet) {
+        if (item == null) {
+            return 0.0;
+        }
+        // Both Boots of lightness variants can occupy Luna's boots slot.
+        if (item.getId() == 88 || item.getId() == 89) {
+            return wornOnFeet ? -4.5 : 0.3;
+        }
+        return item.getItemDef().getWeight();
     }
 }

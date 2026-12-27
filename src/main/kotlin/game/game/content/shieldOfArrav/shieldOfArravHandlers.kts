@@ -24,7 +24,7 @@ npc1(Quest.KATRINE) {
 npc1(Quest.CURATOR) { Quest.curator(plr, targetNpc) }
 npc1(Quest.ROALD) {
     if (Quest.CERTIFICATE in plr.inventory) Quest.roald(plr, targetNpc)
-    else PriestInPerilDialogue.roald(plr)
+    else if (!game.content.gardenOfTranquillity.GardenStory.roald(plr)) PriestInPerilDialogue.roald(plr)
 }
 useItem(Quest.REPORT).onNpc(Quest.STRAVEN) { Quest.straven(plr, targetNpc) }
 useItem(Quest.CERTIFICATE).onNpc(Quest.ROALD) { Quest.roald(plr, targetNpc) }

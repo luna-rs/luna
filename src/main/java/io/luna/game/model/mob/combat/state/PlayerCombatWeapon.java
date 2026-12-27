@@ -12,7 +12,9 @@ import io.luna.game.model.mob.combat.SpecialAttackType;
 import io.luna.game.model.mob.combat.Weapon;
 import io.luna.game.model.mob.varp.Varp;
 
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 
 import static java.util.Objects.requireNonNull;
 
@@ -55,9 +57,19 @@ public final class PlayerCombatWeapon {
     private CombatStyleDefinition styleDef;
 
     /**
+     * Explicit choices by weapon type. An automatic fallback must not replace a player's choice.
+     */
+    private final EnumSet<CombatStyle> selectedStyles = EnumSet.noneOf(CombatStyle.class);
+
+    /**
+     * The last deliberate selection, used when trying a new weapon type.
+     */
+    private CombatStyleDefinition preferredStyle;
+
+    /**
      * The resolved special attack type for the currently equipped weapon.
      * <p>
-     * This is looked up from the equipped weapon's item identifier during {@link #refreshWeapon(CombatStance)} and
+     * This is looked up from the equipped weapon's item identifier during {@link #resolveWeapon()} and
      * will be {@code null} when the player is unarmed or when the weapon has no registered special attack type.
      */
     private SpecialAttackType specialAttackType;
@@ -74,21 +86,55 @@ public final class PlayerCombatWeapon {
         def = WeaponDefinition.getUnarmed();
         typeDef = WeaponTypeDefinition.getUnarmed();
         styleDef = requireNonNull(CombatStyleDefinition.ALL.get(CombatStyle.UNARMED_PUNCH));
+        preferredStyle = styleDef;
     }
 
     /**
-     * Re-resolves the equipped weapon state and attempts to preserve the previous combat stance.
-     * <p>
-     * The weapon item is read from the player's {@link Equipment#WEAPON} slot. If no item is equipped, or if the
-     * equipped item has no corresponding {@link WeaponDefinition}, this method falls back to the unarmed definitions.
-     * <p>
-     * After the new weapon type is resolved, this method selects a new {@link #styleDef} by searching the available
-     * styles for one whose {@link CombatStyleDefinition#getStance()} matches {@code lastStance}. If no matching stance
-     * is found, the first style in the weapon type's style list is selected as a fallback.
-     *
-     * @param lastStance The previously selected combat stance to preserve if possible.
+     * Captures the selected styles and the active button for the equipped weapon in a detached save snapshot.
+     */
+    public Set<CombatStyle> saveStyles() {
+        EnumSet<CombatStyle> styles = selectedStyles.clone();
+        // An inferred button only needs saving if the stance alone would restore a different one.
+        if (styleDef != findStyle(styleDef.getStance(), -1)) {
+            styles.add(styleDef.getType());
+        }
+        return styles;
+    }
+
+    /**
+     * Restores valid button choices before resolving the equipped weapon on login.
+     */
+    public void restoreStyles(Set<CombatStyle> styles) {
+        selectedStyles.clear();
+        if (styles != null) {
+            selectedStyles.addAll(styles);
+        }
+    }
+
+    /**
+     * Restores the equipped style on login, using the saved stance for older saves.
      */
     public void refreshWeapon(CombatStance lastStance) {
+        resolveWeapon();
+        preferredStyle = findStyle(lastStance, -1);
+        styleDef = preferredStyle;
+        if (lastStance != null) {
+            selectedStyles.add(styleDef.getType());
+        }
+    }
+
+    /**
+     * Restores the chosen style on a weapon switch, matching the preferred stance on first use.
+     */
+    public void refreshWeapon() {
+        resolveWeapon();
+        styleDef = findStyle(preferredStyle.getStance(), preferredStyle.getConfig());
+    }
+
+    /**
+     * Resolves the equipped weapon and its special attack, falling back to unarmed.
+     */
+    private void resolveWeapon() {
         Item weaponItem = player.getEquipment().get(Equipment.WEAPON);
         if (weaponItem == null) {
             def = WeaponDefinition.getUnarmed();
@@ -100,15 +146,23 @@ public final class PlayerCombatWeapon {
                     .orElse(WeaponTypeDefinition.getUnarmed());
         }
 
-        CombatStyleDefinition newStyle = typeDef.getStyles().get(0);
+        specialAttackType = weaponItem == null ? null : SpecialAttackType.IDS.get(weaponItem.getId());
+    }
+
+    /**
+     * Uses the saved choice first, then matches stance and button position for unfamiliar weapons.
+     */
+    private CombatStyleDefinition findStyle(CombatStance stance, int config) {
+        CombatStyleDefinition match = null;
         for (CombatStyleDefinition style : typeDef.getStyles()) {
-            if (style.getStance() == lastStance) {
-                newStyle = style;
-                break;
+            if (selectedStyles.contains(style.getType())) {
+                return style;
+            }
+            if (style.getStance() == stance && (match == null || style.getConfig() == config)) {
+                match = style;
             }
         }
-        styleDef = newStyle;
-        specialAttackType = weaponItem == null ? null : SpecialAttackType.IDS.get(weaponItem.getId());
+        return match != null ? match : typeDef.getStyles().get(0);
     }
 
     /**
@@ -124,6 +178,11 @@ public final class PlayerCombatWeapon {
         for (CombatStyleDefinition style : typeDef.getStyles()) {
             if (style.getButton() == buttonIdClicked) {
                 styleDef = style;
+                preferredStyle = style;
+                for (CombatStyleDefinition option : typeDef.getStyles()) {
+                    selectedStyles.remove(option.getType());
+                }
+                selectedStyles.add(style.getType());
                 break;
             }
         }

@@ -134,6 +134,12 @@ object ShieldOfArrav {
             if (options.isEmpty()) options += DialogueOption("That's all, thanks.") {}
             options.add(0, askAboutImcando)
         }
+        if (game.content.lostTribe.LostTribe.stage(player) == 5) {
+            if (options.isEmpty()) options += DialogueOption("That's all, thanks.") {}
+            options.add(0, DialogueOption(game.content.lostTribe.TribeDialogue.RELDO_TOPIC) {
+                game.content.lostTribe.TribeDialogue.reldo(it)
+            })
+        }
         if (options.isNotEmpty()) dialogue.options(options)
         dialogue.open()
     }

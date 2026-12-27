@@ -1,6 +1,7 @@
 package game.content.ectofuntus
 
 import engine.bot.economy.BotProductionMetrics
+import kotlin.math.roundToLong
 import api.bot.isRealBot
 import api.attr.Attr
 import api.attr.getValue
@@ -197,7 +198,10 @@ object Ectofuntus {
                     player.inventory[mealIndex] = Item(POT)
                     player.inventory[slimeIndex] = Item(BUCKET)
                     player.ectoTokens = pendingTokens(player) + TOKEN_REWARD
+                    val beforePrayer = player.prayer.experience
                     player.prayer.addExperience(recipe.baseXp * 4.0)
+                    if (player.isRealBot()) BotProductionMetrics.recordPrayer(BotProductionMetrics.PrayerStage.WORSHIP_XP_TENTHS,
+                        ((player.prayer.experience - beforePrayer) * 10.0).roundToLong())
                     if (player.isRealBot()) {
                         BotProductionMetrics.recordPrayer(BotProductionMetrics.PrayerStage.WORSHIPPED)
                         BotProductionMetrics.recordSink(recipe.boneId)

@@ -56,8 +56,6 @@ class CutAcheyLogAction(plr: Player,
                 mob.sendMessage("You need a Fletching level of ${product.level} to cut this.")
                 false
             }
-            // TODO Ogre arrow shafts need Big Chompy Bird Hunting completed; the comp bow is learned in Zogre Flesh
-            //  Eaters. Check both here once quests exist.
             start && !mob.inventory.containsAll(remove()) -> false
             !start && executions > 0 && !mob.inventory.contains(ACHEY_LOGS) -> {
                 mob.sendMessage("You have run out of logs.")

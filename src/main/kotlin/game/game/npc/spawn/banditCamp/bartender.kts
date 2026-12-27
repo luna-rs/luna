@@ -27,4 +27,6 @@ ShopHandler.create("The Big Heist Lodge") {
     }
 }
 
-npc1(1921) { GeneralStore.open(plr, "The Big Heist Lodge") }
+npc1(1921) {
+    if (!game.content.desertTreasure.Introduction.bartender(plr, targetNpc)) GeneralStore.open(plr, "The Big Heist Lodge")
+}

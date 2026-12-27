@@ -8,6 +8,8 @@ import engine.controllers.Controllers.inWilderness
 import io.luna.game.model.World
 import io.luna.game.model.mob.bot.Bot
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.PURE_ESSENCE
+import game.bot.scripts.skills.SpinTextileBotScript.Companion.FLAX
+import game.skill.fletching.stringBow.Bow.Companion.BOW_STRING
 import game.bot.scripts.skills.CraftRuneBotScript.Companion.RUNE_ESSENCE
 
 /**
@@ -18,6 +20,7 @@ import game.bot.scripts.skills.CraftRuneBotScript.Companion.RUNE_ESSENCE
  */
 internal object GatheringLiquidity {
     private const val MARKET_TURNOVER_TARGET = ProfitGatheringDemand.NORMAL_QUANTITY * 3
+    internal const val FLAX_LOT = 500
     private const val ESSENCE_ASK_BUFFER = 4_096
     const val ESSENCE_WORKING_STOCK = 56
     private const val QUOTE_MILLIS = 5_000L
@@ -40,14 +43,20 @@ internal object GatheringLiquidity {
     private val quotes = HashMap<Int, Supply>()
 
     private fun healthyDepth(id: Int): Int =
-        if (isEssence(id)) ESSENCE_ASK_BUFFER else MARKET_TURNOVER_TARGET
+        if (buffered(id)) ESSENCE_ASK_BUFFER else MARKET_TURNOVER_TARGET
 
     fun available(bot: Bot): Boolean = bot.isRealBot() && !bot.isTemporary
 
     fun isEssence(id: Int): Boolean = id == RUNE_ESSENCE || id == PURE_ESSENCE
 
+    private fun buffered(id: Int): Boolean = isEssence(id) || id == FLAX || id == BOW_STRING
+
+    internal fun availableRoom(bot: Bot, id: Int, excluding: String? = null): Int =
+        (listingRoom(bot, id) - NativeOutputDemand.promised(bot.world, id, System.currentTimeMillis(), excluding))
+            .coerceAtLeast(0L).toInt()
+
     fun workingStock(id: Int): Int = when {
-        isEssence(id) -> ESSENCE_WORKING_STOCK
+        buffered(id) -> ESSENCE_WORKING_STOCK
         BotTradeSelection.supplyPriority(id) == 2 -> 3 * ProductionEconomics.MAX_OPERATIONS
         else -> ProfitGatheringDemand.NORMAL_QUANTITY
     }
@@ -105,7 +114,7 @@ internal object GatheringLiquidity {
         val alreadyOwned = bot.totalItemAmount(id)
         val working = workingStock(id)
         val desired = surplusTarget(working, multiplier, id)
-        val saleLot = if (isEssence(id)) available.coerceIn(0L, desired.toLong()).toInt()
+        val saleLot = if (buffered(id)) available.coerceIn(0L, desired.toLong()).toInt()
             else if (available > 0L) desired else 0
         if ((!personal && (saleLot == 0 || alreadyOwned >= working.toLong() + desired)) ||
             personal && saleLot == 0 && alreadyOwned >= working) return null
@@ -120,7 +129,8 @@ internal object GatheringLiquidity {
     }
 
     internal fun surplusTarget(workingStock: Int, multiplier: Int, itemId: Int = -1): Int =
-        if (isEssence(itemId))
+        if (itemId == FLAX || itemId == BOW_STRING) FLAX_LOT
+        else if (isEssence(itemId))
             maxOf(600 * multiplier, workingStock - workingStock / 2)
         else maxOf(ProfitGatheringDemand.NORMAL_QUANTITY * multiplier, workingStock - workingStock / 2)
 }

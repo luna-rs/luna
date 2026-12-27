@@ -1,5 +1,6 @@
 package game.bot.scripts.food
 
+import engine.bot.coordinator.skill.OwnedRestock
 import api.bot.action.BotSupplyPurchase
 import api.bot.action.food.BotFood
 import api.bot.action.trading.BotFoodDemand
@@ -128,6 +129,7 @@ class BuyFoodAtMarketScript(bot: Bot, private val needed: Int, private val quick
         }
         val preferred = BotTradeIntentions.requestFood(bot, (needed - got).coerceIn(1, 28), BotFood.leastHeal(bot))
             ?: return done(got)
+        if (OwnedRestock.food(bot, needed - got)) return true
         val (market, walk) = (if (visited.isEmpty()) nearest() else onward()) ?: return done(got)
         visited += market
         val trade = trade(market, walk, needed - got, preferred) ?: return done(got)

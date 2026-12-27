@@ -159,7 +159,7 @@ object MakeoverMage {
      */
     private fun sure(plr: Player, mage: Npc) {
         val dialogue = plr.newDialogue().player(Expression.HAPPY, "Sure. Do it.")
-        if (plr.inventory.computeAmountForId(COINS) < FEE) {
+        if (!plr.inventory.contains(5606) && plr.inventory.computeAmountForId(COINS) < FEE) {
             dialogue.npc(mage.id, Expression.HAPPY, "Great. Come back with 3000 coins, and I'll get", "started.")
                 .open()
             return
@@ -209,7 +209,7 @@ object MakeoverMage {
             return
         }
         plr.overlays.closeWindows()
-        if (plr.inventory.computeAmountForId(COINS) < FEE || !plr.inventory.remove(Item(COINS, FEE))) {
+        if (!plr.inventory.remove(Item(5606)) && !plr.inventory.remove(Item(COINS, FEE))) {
             plr.sendMessage("You need $FEE coins to pay for the make-over.")
             return
         }

@@ -2,6 +2,7 @@ package game.item.degradable.jewellery
 
 import com.google.common.collect.ImmutableList
 import io.luna.game.model.Position
+import io.luna.game.model.item.Item
 
 /**
  * An enum representing jewellery that can be used to teleport.
@@ -107,6 +108,12 @@ enum class TeleportJewellery(val items: ImmutableList<Int>,
         val index = items.indexOf(id)
         return if (index == -1) 0 else items.size - index
     }
+
+    /**
+     * Finds a charged piece without leaving the current inventory or equipment.
+     */
+    fun chargedSlot(stock: Iterable<Item?>): Int =
+        stock.indexOfFirst { it != null && charges(it.id) > 0 }
 
     companion object {
 

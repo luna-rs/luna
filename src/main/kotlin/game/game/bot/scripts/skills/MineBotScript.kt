@@ -7,6 +7,8 @@ import api.bot.script.BotAim
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionMode
 import api.bot.script.ProfitGatheringGoal
+import engine.bot.economy.BotProductionMetrics
+import engine.bot.economy.BotProductionMetrics.RunecraftingStage
 import api.bot.action.trading.BotTradeIntentions
 import game.skill.runecrafting.craftRune.CraftableRune
 import api.bot.Suspendable.delay
@@ -671,8 +673,11 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
             super.completedProfitGathering(goal)
             return
         }
-        if (BotAim.ownsStep(bot, this) || runeResumeMillis <= 0 || runeEssence != goal.itemId ||
-            ProfitGatheringGoal.physical(bot, runeEssence) <= runeOpeningStock) return
+        if (BotAim.ownsStep(bot, this) || runeResumeMillis <= 0 || runeEssence != goal.itemId) return
+        if (ProfitGatheringGoal.physical(bot, runeEssence) <= runeOpeningStock) {
+            BotProductionMetrics.recordRunecrafting(RunecraftingStage.RESTOCK_EMPTY)
+            return
+        }
         BotTradeIntentions.recordStockTarget(bot, runeEssence, runeStockTarget)
         RunecraftingScriptFactory.resumeEssence(bot, rune, runeResumeMillis.milliseconds,
             runeTraining, runeMode)?.let(bot.scriptStack::softPushHead)

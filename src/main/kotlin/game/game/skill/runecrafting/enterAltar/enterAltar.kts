@@ -46,7 +46,7 @@ fun portalExit(plr: Player, altar: Altar) {
  * Intercept event for entering with talismans.
  */
 Altar.ALL.forEach {
-    useItem(it.talisman).onObject(it.outsideId) {
+    useItem(it.talisman).onObject(it.outsideId, InteractionPolicySupplier { _, _ -> it.entrancePolicy }) {
         talismanEnter(plr, it)
     }
 }
@@ -55,7 +55,7 @@ Altar.ALL.forEach {
  * Intercept event for entering with tiaras.
  */
 Altar.ALL.forEach {
-    object1(it.outsideId) {
+    object1(it.outsideId, InteractionPolicySupplier { _, _ -> it.entrancePolicy }) {
         val headId = plr.equipment.get(Equipment.HEAD)?.id
         if (headId == it.tiara) {
             tiaraEnter(plr, it)

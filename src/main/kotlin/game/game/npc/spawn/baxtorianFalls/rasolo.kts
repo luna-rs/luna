@@ -56,4 +56,6 @@ ShopHandler.create("Rasolo the Wandering Merchant.") {
     }
 }
 
-npc1(1972) { GeneralStore.open(plr, "Rasolo the Wandering Merchant.") }
+npc1(1972) {
+    if (!game.content.desertTreasure.Introduction.rasolo(plr, targetNpc)) GeneralStore.open(plr, "Rasolo the Wandering Merchant.")
+}

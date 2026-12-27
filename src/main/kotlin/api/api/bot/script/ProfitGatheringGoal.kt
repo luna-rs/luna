@@ -67,6 +67,20 @@ class ProfitGatheringGoal(val identity: String, val itemId: Int, val outputs: Se
     }
 
     /**
+     * Keeps the selected trip finite while refreshing its promised output independently of later bids.
+     */
+    internal fun continueLot(bot: Bot, now: Long = System.currentTimeMillis()): Boolean {
+        observe(bot)
+        if (rejected || now >= deadline || produced >= maximumProduced) return false
+        if (now >= nextReview) {
+            nextReview = now + 10_000L
+            if (restocking) trackSurplus(bot)
+            else NativeOutputDemand.track(bot, identity, mapOf(itemId to maximumProduced.toLong()), deadline)
+        }
+        return true
+    }
+
+    /**
      * Rechecks monotonic output before another interaction, and external demand at most once every ten seconds.
      * A failed review ends this purpose permanently rather than renewing it after a pause.
      */

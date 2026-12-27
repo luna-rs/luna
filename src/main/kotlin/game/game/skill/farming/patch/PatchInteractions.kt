@@ -37,6 +37,7 @@ fun plant(plr: Player, objectId: Int, crop: Crop) {
             plr.inventory.remove(Item(crop.seedId, seeds))
             patch.plantLeftover?.let { plr.inventory.add(Item(it, seeds)) }
             patch.plant(crop, System.currentTimeMillis())
+            game.content.gardenOfTranquillity.Gardening.planted(plr, objectId, crop)
             if (patch.plantXpOnPlanting) {
                 plr.farming.addExperience(crop.plantXp)
             }

@@ -45,13 +45,13 @@ internal class QuestBotActions(private val bot: Bot) {
 
     suspend fun talk(id: Int, at: Position, vararg options: String, portrait: Int = id,
                      playerSpeech: Set<String> = emptySet(), textPages: Set<String> = emptySet(),
-                     done: () -> Boolean): Boolean {
+                     additionalSpeakers: Set<Int> = emptySet(), done: () -> Boolean): Boolean {
         repeat(2) {
             if (done()) return true
             val speaker = npc(id, at) ?: return false
             if (approach(speaker) && (BotNpcDialogues.respond(bot, speaker, options.toList(), timeout = 15.seconds,
                     completed = done, allowed = ::live, advanceSpeech = true, speakerId = portrait,
-                    playerSpeech = playerSpeech, textPages = textPages) {
+                    playerSpeech = playerSpeech, textPages = textPages, additionalSpeakers = additionalSpeakers) {
                     bot.output.sendNpcInteraction(1, speaker)
                 } || await(4_000L, done))) return true
         }
@@ -72,10 +72,12 @@ internal class QuestBotActions(private val bot: Bot) {
         return fight(target, done)
     }
 
-    suspend fun fight(target: Npc, done: () -> Boolean): Boolean {
+    suspend fun fight(target: Npc, done: () -> Boolean): Boolean = fight(target, 90_000L, done)
+
+    suspend fun fight(target: Npc, timeoutMillis: Long, done: () -> Boolean): Boolean {
         if (done()) return true
         if (!approach(target) || !bot.output.sendNpcInteraction(3, target)) return false
-        return withTimeoutOrNull(90_000) {
+        return withTimeoutOrNull(timeoutMillis) {
             while (live()) {
                 if (done() || !target.isAlive || target.state != EntityState.ACTIVE) return@withTimeoutOrNull true
                 if (bot.healthPercent < 45 && !BossFood.eat(bot, food)) return@withTimeoutOrNull false

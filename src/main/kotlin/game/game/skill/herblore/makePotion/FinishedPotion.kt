@@ -24,6 +24,7 @@ enum class FinishedPotion(val id: Int,
                           val level: Int,
                           val exp: Double) {
 
+    RELICYMS_BALM(id = 4844, unf = 4840, secondary = 1526, level = 8, exp = 40.0),
     ATTACK_POTION(id = 121,
                   unf = 91,
                   secondary = 221,

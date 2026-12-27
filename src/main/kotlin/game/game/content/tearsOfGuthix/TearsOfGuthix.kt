@@ -79,12 +79,6 @@ object TearsOfGuthix {
     const val EXPERIENCE_BETWEEN_VISITS = 100_000
 
     /**
-     * The fewest quest points a player can hold after the Tears of Guthix quest: 43 to start it and 1 for finishing.
-     */
-    // TODO Tears of Guthix: drop this floor once the quest exists and every player in the cave has earned it.
-    const val FEWEST_QUEST_POINTS = 44
-
-    /**
      * The most tears the bowl's counter can show.
      */
     private const val MOST_TEARS = 511
@@ -227,7 +221,7 @@ object TearsOfGuthix {
             mayPlay(plr) && daysToWait(plr) == 0 && hasNewAdventures(plr)
     }
 
-    private fun questPoints(plr: Player): Int = plr.varpManager.getValue(PersistentVarp.QUEST_POINTS)
+    internal fun questPoints(plr: Player): Int = plr.varpManager.getValue(PersistentVarp.QUEST_POINTS)
 
     private fun totalExperience(plr: Player): Double = plr.skills.sumOf { it.experience }
 
@@ -239,7 +233,7 @@ object TearsOfGuthix {
     fun enter(plr: Player) {
         val pass = pass@{
             if (plr.isLocked || plr.position != OUTSIDE || !eligible(plr) || handsFull(plr)) return@pass
-            val session = TearsController(plr, max(questPoints(plr), FEWEST_QUEST_POINTS))
+            val session = TearsController(plr, questPoints(plr).coerceAtLeast(1))
             val walk = BowlWalk(plr, session, listOf(AgilityStep(INSIDE, 2, walkingAnimation = AgilityWalk.NORMAL)),
                 start = {
                     plr.controllers.register(session)

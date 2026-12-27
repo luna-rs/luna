@@ -4,6 +4,8 @@ import api.bot.action.BotCombatActionHandler
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotScript
 import api.bot.script.ProfitGatheringGoal
+import engine.bot.economy.BotProductionMetrics
+import engine.bot.economy.BotProductionMetrics.RunecraftingStage
 import api.bot.action.trading.BotTradeIntentions
 import api.bot.action.trading.BotTrainingSupplies
 import api.bot.script.BotScript.ActionSafety
@@ -233,6 +235,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
         BotTradeIntentions.recordStockTarget(bot, essence, target)
         if (training) BotTrainingSupplies.remember(bot, skillId, listOf(Item(essence, target / 4)))
         if (!aimErrand) script.resumeRunecrafting(rune, duration, training, mode, essence, target)
+        BotProductionMetrics.recordRunecrafting(RunecraftingStage.RESTOCK_STARTED)
         return script
     }
 
@@ -242,9 +245,18 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
     internal fun resumeEssence(bot: Bot, rune: CraftableRune, duration: Duration, training: Boolean,
                                mode: ProductionMode?): BotScript? {
         val deficits = if (mode == ProductionMode.PRODUCTION) ProductionCoordinator.outputDeficits(bot) else emptyMap()
-        return choose(bot, bot.runecrafting.staticLevel, training, duration, mode = mode, deficits = deficits,
-            aimStock = BotProductionPlanner.AimStock.OWNED, preferredRune = rune)
-            ?.also { it.trainingGoal = skillId.takeIf { training } }
+        if (duration <= Duration.ZERO || !ActionSafety.NON_COMBAT.allows(bot) || bot.inWilderness() ||
+            !BotCombatActionHandler.mayGainExperience(bot, skillId) ||
+            training && !BotCombatActionHandler.wantsToTrain(bot, skillId)) {
+            BotProductionMetrics.recordRunecrafting(RunecraftingStage.RESTOCK_UNSAFE)
+            return null
+        }
+        val trip = choose(bot, bot.runecrafting.staticLevel, training, duration, mode = mode, deficits = deficits,
+            aimStock = BotProductionPlanner.AimStock.OWNED, preferredRune = rune) ?: return null
+        BotProductionMetrics.recordRunecrafting(if (trip.altar == rune.altar) RunecraftingStage.ORIGINAL_ALTAR
+            else RunecraftingStage.FALLBACK_ALTAR)
+        trip.trainingGoal = skillId.takeIf { training }
+        return trip
     }
 
     private fun choose(bot: Bot, level: Int, training: Boolean, duration: Duration,
@@ -255,7 +267,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
         val production = mode == ProductionMode.PRODUCTION
         val currentLevel = minOf(level, bot.runecrafting.level)
         val supply = HashMap<Int, BotProductionPlanner.RuneSupply?>()
-        val canSell = !training && !production && previous == null
+        val canSell = aimStock != BotProductionPlanner.AimStock.OWNED && !training && !production && previous == null
         val funded = HashMap<Int, List<NativeOutputDemand.Depth>>()
         fun source(id: Int): BotProductionPlanner.RuneSupply? {
             if (!supply.containsKey(id)) supply[id] = BotProductionPlanner.runeSupply(bot, id)
@@ -266,7 +278,6 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
         val abyssAvailable by lazy { previous == null && canUseAbyss(bot) }
         val candidates = buildList {
             for (rune in CraftableRune.entries) {
-                if (preferredRune != null && rune != preferredRune) continue
                 if (production && rune.id !in deficits) continue
                 if (rune.level > currentLevel || bot.recentEscape?.avoids(rune.altar.zone) == true) continue
                 if (highRunesOnly && rune !in highProfitRunes) continue
@@ -325,10 +336,17 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
         }
 
         val ordinary = candidates.filter { it.score > 0.0 }
-        val preferred = (if (production) ordinary.firstOrNull() else selectRankedActivity(bot, ordinary.takeWhile {
+        // Try both owned essence tiers at the planned altar before spending any attempts on another route.
+        if (preferredRune != null && ordinary.isEmpty()) {
+            BotProductionMetrics.recordRunecrafting(RunecraftingStage.NO_OWNED_ROUTE)
+            return null
+        }
+        val preferred = (if (preferredRune != null || production) ordinary.firstOrNull() else selectRankedActivity(bot, ordinary.takeWhile {
             it.owned == ordinary.first().owned && it.access == ordinary.first().access
         }.distinctBy { it.rune })) ?: return null
-        for (candidate in (listOf(preferred) + ordinary.filter { it != preferred }).take(MAX_PLANS)) {
+        val ranked = if (preferredRune != null) ordinary.sortedByDescending { it.rune == preferredRune }
+                     else listOf(preferred) + ordinary.filter { it != preferred }
+        for (candidate in ranked.take(MAX_PLANS)) {
             val plan = BotProductionPlanner.select(bot, skillId, currentLevel, training, duration, candidate.key,
                 maximumCoinsLimit = previous?.remainingCoins ?: Long.MAX_VALUE,
                 deadlineLimit = previous?.deadline ?: Long.MAX_VALUE, mode = mode, outputDeficits = deficits,
@@ -336,6 +354,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
                 ?: continue
             return script(candidate, plan)
         }
+        if (preferredRune != null) BotProductionMetrics.recordRunecrafting(RunecraftingStage.OWNED_PLAN_FAILED)
         return null
     }
 }

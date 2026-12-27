@@ -1,5 +1,7 @@
 package game.bot.scripts.skills
 
+import engine.bot.economy.BotProductionMetrics
+import engine.bot.economy.BotProductionMetrics.PrayerStage
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -83,6 +85,11 @@ class EctofuntusBotScript(
             val budget = duration.inWholeMilliseconds.coerceIn(300_000L, 1_200_000L)
             return selectVisit(bot, System.currentTimeMillis() + budget, null, true, 1, recoveryOnly = true)
         }
+
+        internal fun canSupplyVisit(bot: Bot, recipe: EctofuntusBone, duration: Duration): Boolean =
+            permitted(bot) && bot.ectoRetryAt <= System.currentTimeMillis() &&
+                PrayerOuting.select(bot, duration.inWholeMilliseconds / 600, onlyRecipe = recipe,
+                    preferWorship = true, quoteTeleport = true) != null
 
         private fun selectVisit(bot: Bot, deadline: Long, recipe: EctofuntusBone?, preferWorship: Boolean,
                                 loads: Int, recoveryOnly: Boolean = false): EctofuntusBotScript? {
@@ -193,7 +200,10 @@ class EctofuntusBotScript(
         return withTimeoutOrNull(remaining) { super.awaitActionSafety(safety) } == true
     }
 
+    private var visitStarted = 0L
+
     override suspend fun init(resumed: Boolean): Boolean {
+        if (visitStarted == 0L) visitStarted = System.nanoTime()
         val stopped = withTimeoutOrNull(180_000) {
             if (!valid() || failures >= 4) return@withTimeoutOrNull true
             if (!prepared) {
@@ -212,7 +222,10 @@ class EctofuntusBotScript(
             }
             !valid()
         } ?: true
-        if (stopped) failures++
+        if (stopped) {
+            failures++
+            BotProductionMetrics.recordPrayer(PrayerStage.PREPARATION_FAILED)
+        } else BotProductionMetrics.recordPrayer(PrayerStage.VISIT_READY)
         return stopped
     }
 
@@ -329,6 +342,10 @@ class EctofuntusBotScript(
     }
 
     override suspend fun finish() {
+        if (visitStarted != 0L) {
+            BotProductionMetrics.recordPrayer(PrayerStage.WORSHIP_MILLIS, (System.nanoTime() - visitStarted) / 1_000_000L)
+            visitStarted = 0L
+        }
         output.sendCloseInterface()
         bot.navigator.cancel()
         bot.walking.clear()
@@ -336,6 +353,7 @@ class EctofuntusBotScript(
 
     override suspend fun completed() {
         val now = System.currentTimeMillis()
+        if (failures > 0) BotProductionMetrics.recordPrayer(PrayerStage.VISIT_FAILED)
         if (failures > 0 || now >= deadline) bot.ectoRetryAt = now + 300_000
         if (maxWorships == 0 || !valid() ||
             !BotCombatActionHandler.wantsToTrain(bot, SKILL_PRAYER)) return
@@ -345,6 +363,7 @@ class EctofuntusBotScript(
             BuryBoneBotScript(bot, bone.bone, (deadline - now).milliseconds, ownedOuting = true)
         } else null
         if (next != null) {
+            if (next is EctofuntusBotScript) BotProductionMetrics.recordPrayer(PrayerStage.REPEAT_LOAD)
             next.trainingGoal = trainingGoal
             bot.scriptStack.softPushHead(next)
         }

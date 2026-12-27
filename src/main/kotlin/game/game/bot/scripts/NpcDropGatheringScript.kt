@@ -5,9 +5,11 @@ import api.bot.action.trading.BotMarketplace
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotTradePrice
 import api.bot.action.trading.BotTradePurpose
+import api.bot.bank.Supply
 import api.bot.zone.SubZone
 import api.bot.script.EquipmentDropPlan
 import api.bot.script.BotAim
+import engine.bot.coordinator.CombatCoordinator
 import engine.bot.coordinator.skill.PrayerScriptFactory
 import game.skill.prayer.Bone
 import kotlin.time.Duration.Companion.milliseconds
@@ -16,6 +18,7 @@ import api.predef.ext.totalItemAmount
 import com.google.common.collect.ImmutableSetMultimap
 import com.google.common.collect.SetMultimap
 import com.google.gson.JsonObject
+import engine.bot.gear.BotGearLocator
 import engine.bot.gear.BotGearPurpose
 import engine.bot.coordinator.EquipmentDropJobs
 import engine.bot.coordinator.EquipmentDropSources
@@ -40,7 +43,7 @@ import java.util.IdentityHashMap
  * Kills named NPCs in supplied camps and banks one selected drop until the bot owns [stockTarget].
  * The inherited combat trip equips owned gear and brings food; this session never buries collected bones.
  * A profit outing advertises available stock through the normal player marketplace after banking or completion.
- * Feather gathering is restricted to bots below combat level 20, including restored and active sessions.
+ * Regular Prayer bone hunts end at combat level 30, including saved visits.
  *
  * @property itemId The unnoted item collected from NPC drops.
  * @property stockTarget Total banked and carried stock at which the trip ends.
@@ -105,6 +108,10 @@ open class NpcDropGatheringScript(
         prayerOpeningStock = data.prayerOpeningStock
     }
 
+    internal val isGreenDragonProfitTrip = sellOnCompletion && equipmentPlan == null &&
+        slayerTask == null && originalZones.singleOrNull() == SubZone.GREEN_DRAGONS
+    internal val greenDragonLog = if (isGreenDragonProfitTrip) GreenDragonTripLog(this) else null
+
     private var prayerResumeMillis = 0L
     private var prayerOpeningStock = 0
 
@@ -117,6 +124,8 @@ open class NpcDropGatheringScript(
     private val creditedLives = IdentityHashMap<Npc, Int>()
     private var finalLootPending = false
 
+    override val needsMonsterTrip: Boolean get() = prayerResumeMillis > 0L || super.needsMonsterTrip
+
     override val ownedCombatSuppliesOnly: Boolean get() = equipmentPlan != null
 
     override val exclusiveNpcIds: Set<Int>? get() = equipmentPlan?.takeIf { itemId == EquipmentDropSources.ICE_GLOVES }
@@ -125,7 +134,13 @@ open class NpcDropGatheringScript(
     override val targetSearchTimeout: Duration get() = if (equipmentPlan != null) 45.seconds else super.targetSearchTimeout
 
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean {
-        val plan = equipmentPlan ?: return super.travelToWorkZone(zone, bank)
+        val plan = equipmentPlan
+        if (plan == null) {
+            greenDragonLog?.stage("walking")
+            val reached = super.travelToWorkZone(zone, bank)
+            greenDragonLog?.walkingEnded(reached)
+            return reached
+        }
         val remaining = plan.deadline - System.currentTimeMillis()
         if (remaining <= 0L || !EquipmentDropJobs.valid(bot, plan)) return false
         return withTimeoutOrNull(remaining) {
@@ -206,7 +221,9 @@ open class NpcDropGatheringScript(
             if (!combatActivityAllowed() || !plan.engage()) return false
             engagedLives[target] = target.spawnCount
         }
-        return super.interactWithTarget(option, target)
+        val interacted = super.interactWithTarget(option, target)
+        if (interacted) greenDragonLog?.stage("engaged")
+        return interacted
     }
 
     private fun goalReached(): Boolean = bot.totalItemAmount(itemId) >= stockTarget
@@ -216,7 +233,29 @@ open class NpcDropGatheringScript(
     private fun carryingResource(): Boolean = itemId in bot.inventory ||
         notedItemId in bot.inventory
 
+    private fun huntAllowed(): Boolean =
+        prayerResumeMillis == 0L || CombatCoordinator.canHuntPrayerBone(bot.combatLevel, itemId)
+
+    /**
+     * Keeps the current trip and its progress when older saves contain repeated coverage orders.
+     */
+    internal fun discardDuplicateTrips() {
+        if (!isGreenDragonProfitTrip || bot.scriptStack.current() !== this) return
+        for (other in bot.scriptStack.scripts.drop(1)) {
+            if (other is NpcDropGatheringScript && other.isGreenDragonProfitTrip &&
+                other.isIdle() && other.profitGathering == null && other.trainingGoal == null) {
+                bot.scriptStack.discard(other)
+                greenDragonLog?.report("duplicate_removed")
+            }
+        }
+    }
+
     override suspend fun onInit(resumed: Boolean): Boolean {
+        greenDragonLog?.let { log ->
+            if (!resumed) discardDuplicateTrips()
+            log.stage(if (resumed) "resuming" else "preparing")
+        }
+        if (!huntAllowed()) return false
         val plan = equipmentPlan
         if (plan != null) {
             if (!boundedFoodOnly()) return false
@@ -237,6 +276,26 @@ open class NpcDropGatheringScript(
             originalZones.all { targetNames[it].isNotEmpty() } &&
             ((slayerTask == null) == (slayerMaster == null)) &&
             super.onInit(resumed)
+    }
+
+    override suspend fun onEquipmentFailed(equipmentLocator: BotGearLocator) {
+        greenDragonLog?.stage("gear_failed")
+        super.onEquipmentFailed(equipmentLocator)
+    }
+
+    override suspend fun onBankRequestedTargeting(initial: Boolean): Boolean {
+        greenDragonLog?.stage(if (initial) "initial_banking" else "returning_to_bank")
+        return super.onBankRequestedTargeting(initial)
+    }
+
+    override suspend fun onBankOpen(initial: Boolean) {
+        greenDragonLog?.stage("restocking")
+        super.onBankOpen(initial)
+    }
+
+    override suspend fun onBankCantHelp(supply: Supply) {
+        greenDragonLog?.report("missing_supply:${supply.what}")
+        super.onBankCantHelp(supply)
     }
 
     override fun wildernessNotingItems(): Set<Int> = setOf(itemId)
@@ -264,6 +323,11 @@ open class NpcDropGatheringScript(
     }
 
     override suspend fun beforeZoneWork(): Boolean {
+        if (!huntAllowed()) {
+            queuePrayerTraining()
+            stop()
+            return true
+        }
         val plan = equipmentPlan
         if (plan != null) {
             observeEquipmentSupplies()
@@ -294,6 +358,7 @@ open class NpcDropGatheringScript(
     }
 
     override suspend fun beforeKitTopUp(initial: Boolean): Boolean {
+        greenDragonLog?.stage("bank_open")
         if (goalReached()) {
             queueSale()
             queuePrayerTraining()
@@ -320,6 +385,12 @@ open class NpcDropGatheringScript(
     }
 
     override suspend fun finish() {
+        greenDragonLog?.stage(when {
+            isPaused() -> "paused"
+            goalReached() -> "stock_target_met"
+            isTerminated() -> "stopped"
+            else -> "ended"
+        })
         equipmentPlan?.let { plan ->
             stopEquipmentCombat()
             observeEquipmentSupplies()

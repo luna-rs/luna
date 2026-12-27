@@ -1,6 +1,10 @@
 package game.item.teleport
 
 import api.predef.*
+import game.content.quests.Quest
+import game.content.quests.QuestGates
+import game.content.rovingElves.ElvenDialogue
+import game.content.rovingElves.RovingElves
 import game.item.teleport.TeleportCrystal.COINS
 import game.item.teleport.TeleportCrystal.ELUNED_ISAFDAR
 import game.item.teleport.TeleportCrystal.ELUNED_LLETYA
@@ -62,14 +66,16 @@ fun rechargeCrystal(plr: Player, eluned: Int, price: Int) {
 
 for (eluned in listOf(ELUNED_ISAFDAR, ELUNED_LLETYA)) {
     npc1(eluned, false) {
-        // TODO Roving Elves and Mourning's End Part I: Eluned only re-enchants once Roving Elves is finished and
-        // Mourning's End Part I is started.
-        if (TINY_ELF_CRYSTAL !in plr.inventory) {
-            // Eluned's other dialogue isn't written yet.
-            plr.sendMessage("Nothing interesting happens.")
+        targetNpc.interact(plr)
+        if (eluned == ELUNED_ISAFDAR && RovingElves.stage(plr) in RovingElves.ACCEPTED..RovingElves.PLANTED) {
+            ElvenDialogue.eluned(plr, targetNpc)
             return@npc1
         }
-        targetNpc.interact(plr)
+        if (TINY_ELF_CRYSTAL !in plr.inventory || !QuestGates.passes(plr, Quest.ROVING_ELVES) ||
+            !QuestGates.passes(plr, Quest.MOURNINGS_END_PART_I)) {
+            ElvenDialogue.eluned(plr, targetNpc)
+            return@npc1
+        }
         offerCrystalRecharge(plr, if (eluned == ELUNED_LLETYA) ELUNED_LLETYA_VISIBLE else eluned)
     }
 }

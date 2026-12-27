@@ -9,5 +9,8 @@ button(CooksAssistant.JOURNAL_BUTTON) { CooksAssistant.journal(plr) }
 
 npc1(CooksAssistant.COOK) {
     // The Treasure Trails first-click handler owns the Cook's anagram conversation.
-    if (!plr.inventory.contains(CooksAssistant.COOK_ANAGRAM)) CooksAssistantDialogue.talk(plr)
+    if (!plr.inventory.contains(CooksAssistant.COOK_ANAGRAM)) {
+        if (game.content.lostTribe.LostTribe.stage(plr) == 1) game.content.lostTribe.TribeDialogue.witness(plr)
+        else CooksAssistantDialogue.talk(plr)
+    }
 }

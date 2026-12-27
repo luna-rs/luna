@@ -15031,18 +15031,6 @@
     ]
   },
   {
-    // Gold ring
-    "id": 1635,
-    "min": 40,
-    "target": 250,
-    "skill": -1,
-    "max_level": -1,
-    "priority": "STANDARD",
-    "tags": [
-      "COSMETIC_EQUIPMENT"
-    ]
-  },
-  {
     // Sapphire ring
     "id": 1637,
     "min": 40,

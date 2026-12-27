@@ -80,12 +80,9 @@ enum class Entrance(val id: Int,
     EVIL_CHICKEN_LAIR_EXIT(id = EvilChickenLair.PORTAL, landing = EvilChickenLair.exitLanding),
 
     // The Lost Tribe's tunnel into the Lumbridge Swamp Caves.
-    // TODO Once The Lost Tribe is added, the tunnel is blocked with rocks until the quest has been started.
     LOST_TRIBE_TUNNEL(id = 6912, landing = acrossNorth(9600, 9604), delay = 3),
 
     // Smoke Dungeon, under the well near Pollnivneach.
-    // TODO Once Desert Treasure is added, only players looking for the four diamonds may climb down. Others say "I
-    //  don't really fancy climbing down a well in the middle of the desert for no good reason...".
     SMOKE_DUNGEON_DOWN(id = 6279, landing = tile(3206, 9379), delay = 1, animation = 827),
     SMOKE_DUNGEON_UP(id = 6439, landing = tile(3310, 2961), delay = 1, animation = 828),
 
@@ -164,8 +161,6 @@ enum class Entrance(val id: Int,
     STRONGHOLD_OUT_3(id = 3774, landing = tile(2840, 3690), useFrom = listOf(Position(2837, 10090, 2))),
 
     // The ice troll cave on the Ice Path (Desert Treasure).
-    // TODO Once Desert Treasure is added, it stays blocked by ice ("The entrance to the cave is covered in too much
-    //  ice to get through.") until the five ice trolls are dead.
     ICE_PATH_CAVE_IN(id = 6440, landing = tile(2874, 3720)),
     ICE_PATH_CAVE_OUT(id = 6447, landing = tile(2867, 3719)),
 
@@ -214,18 +209,13 @@ enum class Entrance(val id: Int,
                         position = Position(3493, 9726)),
 
     // Fenkenstrain's experiment cave, the gate in the passage to the mausoleum (Creature of Fenkenstrain).
-    // TODO Once Creature of Fenkenstrain is added, the gate needs the cavern key from the chest by the ladder ("The
-    //  door is locked.") until the quest is done.
     FENKENSTRAIN_CAVE_GATE(id = 5170, landing = across(3510, 3511)),
 
     // Jaldraocht Pyramid's doors (Desert Treasure).
-    // TODO Once Desert Treasure is added, the doors stay sealed until a diamond is in each of the four obelisks.
     JALDRAOCHT_PYRAMID_DOOR(id = 6545, landing = acrossNorth(2898, 2900)),
     JALDRAOCHT_PYRAMID_DOOR_2(id = 6547, landing = acrossNorth(2898, 2900)),
 
     // Jaldraocht Pyramid, the tunnel down to the altar.
-    // TODO Once Desert Treasure is added, the passage only leads anywhere after the quest ("This passage doesn't seem
-    //  to lead anywhere...").
     JALDRAOCHT_PYRAMID_TUNNEL(id = 6481, landing = tile(3233, 9313)),
     JALDRAOCHT_PYRAMID_PORTAL(id = 6551, landing = tile(3233, 2887), position = Position(3233, 9312),
                              useFrom = listOf(Position(3233, 9313))),

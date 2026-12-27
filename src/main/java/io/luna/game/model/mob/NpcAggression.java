@@ -138,7 +138,7 @@ public class NpcAggression {
      *     <li>{@link NpcAggressionPolicy#WEARING_GUTHIX}: The player must not be wearing any Guthix-protective item.</li>
      *     <li>{@link NpcAggressionPolicy#WEARING_ZAMORAK}: The player must not be wearing any Zamorak-protective item.</li>
      *     <li>{@link NpcAggressionPolicy#WEARING_SARADOMIN}: The player must not be wearing any Saradomin-protective item.</li>
-     *     <li>{@link NpcAggressionPolicy#CARRYING_SARADOMIN_OR_ZAMORAK}: The player must carry or wear equipment aligned with either god.</li>
+     *     <li>{@link NpcAggressionPolicy#CARRYING_SARADOMIN_OR_ZAMORAK}: Bandits also defend nearby bandits under attack.</li>
      *     <li>All other policies default to allowing aggression.</li>
      * </ul>
      *
@@ -161,10 +161,22 @@ public class NpcAggression {
             case CARRYING_SARADOMIN_OR_ZAMORAK:
                 int carriedAlignments = player.getEquipment().getGodAlignmentMask() |
                         player.getInventory().getGodAlignmentMask();
-                return (carriedAlignments & BANDIT_GOD_ALIGNMENTS) != 0;
+                return (carriedAlignments & BANDIT_GOD_ALIGNMENTS) != 0 || isAttackingBandit(player);
             default:
                 return true;
         }
+    }
+
+    /**
+     * Nearby bandits join a fight after the player has struck one of them.
+     */
+    private boolean isAttackingBandit(Player player) {
+        if (!(player.getCombat().getLastCombatWith() instanceof Npc bandit) || bandit == attacker ||
+                (bandit.getId() != 1926 && bandit.getId() != 1931)) {
+            return false;
+        }
+        return bandit.isAlive() && bandit.getCombat().inCombat() &&
+                bandit.getCombat().getLastAttackingPlayer() == player && attacker.isWithinDistance(bandit, 3);
     }
 
     /**

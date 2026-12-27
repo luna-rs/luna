@@ -4,6 +4,7 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.predef.*
+import game.content.fenkenstrain.Fenkenstrain
 import api.predef.ext.*
 import game.content.myreque.MyrequeBoat
 import game.content.myreque.MyrequeQuest
@@ -240,7 +241,7 @@ var Player.starAmuletPlaced by Attr.boolean().persist("star_amulet_placed")
 // once the star amulet is in it, and the one in the mausoleum.
 object1(5167) {
     if (gameObject.position == GRAVEYARD_MEMORIAL) {
-        if (!plr.starAmuletPlaced) {
+        if (!plr.starAmuletPlaced && !Fenkenstrain.has(plr, Fenkenstrain.MEMORIAL)) {
             plr.sendMessage("The coffin is incredibly heavy, and does not budge.")
             return@object1
         }
@@ -250,16 +251,18 @@ object1(5167) {
     }
 }
 useItem(STAR_AMULET).onObject(5167) {
-    if (gameObject.position == GRAVEYARD_MEMORIAL && !plr.starAmuletPlaced &&
+    if (gameObject.position == GRAVEYARD_MEMORIAL && Fenkenstrain.stage(plr) >= Fenkenstrain.PARTS &&
+        !plr.starAmuletPlaced && !Fenkenstrain.has(plr, Fenkenstrain.MEMORIAL) &&
         plr.inventory.remove(usedItemIndex, Item(STAR_AMULET))) {
         plr.starAmuletPlaced = true
+        Fenkenstrain.mark(plr, Fenkenstrain.MEMORIAL)
         plr.sendMessage("The star amulet fits exactly into the depression on the coffin lid.")
     }
 }
 
 // Saved attributes are only kept if they're read during the session (luna-rs/luna#610).
 on(LoginEvent::class) {
-    plr.starAmuletPlaced
+    if (plr.starAmuletPlaced) Fenkenstrain.mark(plr, Fenkenstrain.MEMORIAL)
     if (plr.riftRoped) {
         plr.sendVarbit(Varbit(RIFT_ROPE_VARBIT, 1))
     }

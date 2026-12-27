@@ -108,6 +108,7 @@ abstract class SkillingScriptFactory(val skillId: Int) {
         }
         if (skillId in setOf(SKILL_CRAFTING, SKILL_FLETCHING, SKILL_HERBLORE, SKILL_COOKING)) {
             if (skillId == SKILL_CRAFTING && training) {
+                if (rand(0.35)) FlaxProduction.spin(bot, getDuration(bot, skillId), forProfit = false)?.let { return it }
                 CraftingScriptFactory.getOrbTrainingScript(bot, level, getDuration(bot, skillId))?.let { return it }
                 StarterLeatherBotScript.select(bot, level, getDuration(bot, skillId))?.let { return it }
             }

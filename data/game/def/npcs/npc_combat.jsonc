@@ -19874,7 +19874,6 @@
       "hunt_range": 5
     },
     "poisonous": true,
-    "poison_severity": 15,
     "immune_poison": false,
     "hitpoints": 2,
     "maximum_hit": 1,

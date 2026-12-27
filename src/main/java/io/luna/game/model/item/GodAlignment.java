@@ -28,6 +28,7 @@ public enum GodAlignment {
             4037, // Saradomin banner
             4041, // Hooded cloak
             4513, // Castlewars hood
+            4514, // Castlewars cloak
             6762  // Saradomin mjolnir
     ),
 
@@ -67,6 +68,7 @@ public enum GodAlignment {
             4039, // Zamorak banner
             4042, // Hooded cloak
             4515, // Castlewars hood
+            4516, // Castlewars cloak
             6764  // Zamorak mjolnir
     );
 

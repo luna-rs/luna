@@ -54,7 +54,7 @@ public final class NpcAggressionProfile {
         MAGE_ARENA,
 
         /**
-         * The NPC is aggressive toward players carrying Saradomin or Zamorak equipment.
+         * Bandits attack players carrying Saradomin or Zamorak equipment or fighting a nearby bandit.
          */
         CARRYING_SARADOMIN_OR_ZAMORAK
     }

@@ -2,6 +2,7 @@ package engine.bot.coordinator
 
 import api.bot.script.BotScript
 import api.predef.*
+import engine.bot.coordinator.skill.FlaxProduction
 import engine.bot.coordinator.skill.MiningScriptFactory
 import engine.bot.coordinator.skill.SlayerScriptFactory
 import game.bot.scripts.BuyCannonBotScript
@@ -127,6 +128,7 @@ object GeneralActivityCoordinator : BotCoordinator {
         GodBookBotScript.select(bot)?.let { return it }
         BuyCannonBotScript.select(bot)?.let { return it }
         BuyInitiateArmourBotScript.select(bot)?.let { return it }
+        if (rand(0.15)) FlaxProduction.pickForSale(bot, forProfit = false)?.let { return it }
         return WorldSpawnActivities.select(bot, duration) ?: HerbloreSecondaryActivities.general(bot, duration)
             ?: DecantPotionBotScript.select(bot, duration, forProfit = false)
             ?: starterScript(bot, duration)

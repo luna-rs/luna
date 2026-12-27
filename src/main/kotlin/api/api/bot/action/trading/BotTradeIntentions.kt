@@ -126,6 +126,8 @@ object BotTradeIntentions {
         if (id in plan.maximumUnitPrices) plan.recordSpending(coins)
     }
 
+    internal fun hasProductionPlan(bot: Bot): Boolean = activeProductionPlan(bot, System.currentTimeMillis()) != null
+
     private fun activeProductionPlan(bot: Bot, now: Long): ProductionPlan? {
         val plan = bot.productionPlan ?: return null
         if (plan.deadline <= now || plan.remainingOperations < 1 && !plan.hasNextStage()) {

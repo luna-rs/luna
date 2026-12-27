@@ -129,6 +129,15 @@ enum class Potion(val fourDose: Int,
             plr.onEnergyPotion(true)
         }
     },
+    RELICYMS_BALM(fourDose = 4842,
+                  threeDose = 4844,
+                  twoDose = 4846,
+                  oneDose = 4848) {
+        override fun effect(plr: Player) {
+            plr.status.remove(StatusEffectType.DISEASED)
+            plr.sendMessage("You feel the disease leave your body.")
+        }
+    },
     ANTIPOISON_POTION(fourDose = 2446,
                       threeDose = 175,
                       twoDose = 177,

@@ -23,6 +23,7 @@ fun pickFlower(plr: Player, objectId: Int) {
     }
     plr.animation(patch.harvestAnimation)
     plr.inventory.add(produce)
+    game.content.gardenOfTranquillity.Gardening.picked(plr, objectId, seed)
     plr.farming.addExperience(seed.harvestXp + seed.plantXp)
     val name = itemName(seed.produce.id).lowercase()
     plr.sendMessage(if (amount == 1) "You pick ${addArticle(name)}." else "You pick some $name.")

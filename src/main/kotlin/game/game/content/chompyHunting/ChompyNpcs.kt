@@ -105,9 +105,8 @@ class BloatedToad(baiter: Player, position: Position) : Npc(baiter.context, Chom
         world.npcs.remove(this)
     }
 
-    /**
-     * A chompy bird eats the toad: it croaks once and is gone.
-     */
+    fun isPlacedBy(plr: Player) = baiter.get() === plr
+
     fun beEaten() {
         if (eaten) return
         eaten = true
@@ -202,6 +201,12 @@ class ChompyBird(baiter: Player, position: Position) : Npc(baiter.context, Chomp
             gobbleAt = world.currentTick + 3
             eatingUntil = world.currentTick + 5
             toad.beEaten()
+            val owner = baiter.get()
+            if (owner != null && toad.isPlacedBy(owner) && ChompyHunting.onRantzTurf(toad.position)) {
+                world.scheduleOnce(5) {
+                    if (state == EntityState.ACTIVE && isAlive) ChompyQuest.birdAte(owner, this)
+                }
+            }
         } else if (walking.isEmpty) {
             navigator.navigate(toad, false)
         }

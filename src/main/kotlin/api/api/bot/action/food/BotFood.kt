@@ -1,5 +1,6 @@
 package api.bot.action.food
 
+import engine.bot.coordinator.skill.OwnedRestock
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -269,9 +270,14 @@ object BotFood {
         var ranOutAt = 0L
 
         /**
-         * Recreates the interrupted skilling script after its food errand.
+         * How many bites the interrupted script needs for a new trip.
          */
-        var resumeSkilling: BotCoordinator? = null
+        var restockTrip = SKILLING_TRIP
+
+        /**
+         * Recreates the interrupted script after its food errand.
+         */
+        var resumeScript: BotCoordinator? = null
 
         /**
          * Whether a hit has taught the hunger lesson in the open session.
@@ -369,6 +375,14 @@ object BotFood {
     }
 
     /**
+     * Edible bites ready to use after banking. Notes and stock left in the bank cannot heal the bot in combat.
+     */
+    internal fun carriedBites(bot: Bot): Int {
+        val ids = countedIds(bot)
+        return bot.inventory.sumOf { if (it != null && it.id in ids) bites(it.id) else 0 }
+    }
+
+    /**
      * Tells the open session, if it is a food session, how much food it ended with, and remembers a fight or a Fishing
      * session that is ending. Called by the brain just before the session closes.
      */
@@ -389,7 +403,7 @@ object BotFood {
      * Called when the open session ends because the bot ran out of food it needs and its bank has none. The brain gets
      * food next, the way the bot's kind does, and then starts the same kind of activity again ([afterSession]).
      */
-    internal fun ranOut(script: BotScript) {
+    internal fun ranOut(script: BotScript, trip: Int = SKILLING_TRIP) {
         val snapshot = script.snapshot() ?: return
         val bot = script.bot
         val diary = bot.memory.diary
@@ -398,8 +412,9 @@ object BotFood {
         val scriptName = script.javaClass.name
         val trainingGoal = script.trainingGoal
         val gathering = script.profitGathering
+        bot.food.restockTrip = trip
         bot.food.ranOutAt = System.currentTimeMillis()
-        bot.food.resumeSkilling = BotCoordinator { owner ->
+        bot.food.resumeScript = BotCoordinator { owner ->
             val continued = owner.world.botManager.scriptManager.loadScript(scriptName, owner, snapshot)
                 ?: return@BotCoordinator
             continued.trainingGoal = trainingGoal
@@ -438,9 +453,12 @@ object BotFood {
         if (food.ranOutAt > 0L) {
             val recent = System.currentTimeMillis() - food.ranOutAt <= RAN_OUT_MILLIS
             food.ranOutAt = 0L
-            if (!recent) food.resumeSkilling = null
-            if (recent && count(bot) < SKILLING_TRIP) {
-                errand(bot, kind(bot), SKILLING_TRIP, null)?.let { return it }
+            if (!recent) {
+                food.resumeScript = null
+                food.restockTrip = SKILLING_TRIP
+            }
+            if (recent && count(bot) < food.restockTrip) {
+                errand(bot, kind(bot), food.restockTrip, null)?.let { return it }
             }
         }
         if (food.wayEnded) {
@@ -450,11 +468,14 @@ object BotFood {
             food.trip = 0
             food.tried.clear()
         }
-        food.resumeSkilling?.let { resume ->
-            food.resumeSkilling = null
-            if (listOf(bot.inventory, bot.bank).any { container ->
+        food.resumeScript?.let { resume ->
+            food.resumeScript = null
+            val ready = if (food.restockTrip == MONSTER_TRIP) count(bot) >= MONSTER_TRIP
+                else listOf(bot.inventory, bot.bank).any { container ->
                     container.any { it != null && it.id in Food.ID_TO_FOOD }
-                }) return resume
+                }
+            food.restockTrip = SKILLING_TRIP
+            if (ready) return resume
         }
         val leftovers = food.catchEnded && food.planned == null
         if (leftovers) food.catchEnded = false
@@ -507,6 +528,7 @@ object BotFood {
         if (!allowed()) return PkFood.SKIP
         val had = count(bot)
         if (had >= PK_TRIP) return PkFood.STOCKED
+        if (OwnedRestock.food(bot, PK_TRIP - had)) return PkFood.SKIP
         if (!putOff(bot, Way.FOOD_SHOP)) BuyFoodNearbyScript.buy(bot, handler, PK_TRIP - had, allowed)
         if (!allowed()) return PkFood.SKIP
         if (count(bot) > 0) return PkFood.STOCKED
@@ -585,8 +607,8 @@ object BotFood {
 
     /**
      * Opens a food session of the errand by the first way open to a bot of [kind] that the errand hasn't tried:
-     * cooking what it owns first, then the way that last got it food, then the rest of the kind's ways in order. An
-     * impulsive bot with none open fishes and cooks one time in five. The session is meant to get the bot to the
+     * cooking what it owns first, then the way that last got it food, then the rest of the kind's ways in order. For
+     * a monster trip every kind can fish and cook as a last resort. The session is meant to get the bot to the
      * kind's [trips] of [trip].
      *
      * @param fight The fight to start after the errand, or `null`.
@@ -595,7 +617,9 @@ object BotFood {
         val food = bot.food
         fun usable(way: Way) = way !in food.tried && !putOff(bot, way) && open(bot, way, kind)
         val way = ways(bot, kind).firstOrNull(::usable)
-            ?: Way.FOOD_CATCH.takeIf { kind == Kind.IMPULSIVE && Random.nextDouble() < CATCH_INSTEAD && usable(it) }
+            ?: Way.FOOD_CATCH.takeIf {
+                (trip == MONSTER_TRIP || kind == Kind.IMPULSIVE && Random.nextDouble() < CATCH_INSTEAD) && usable(it)
+            }
             ?: return null
         val had = count(bot)
         val target = if (way == Way.FOOD_CATCH) catchTarget(trip) else trips(kind) * trip

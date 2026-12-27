@@ -77,8 +77,9 @@ internal object TreeGnomeDialogue {
             Quest.STARTED -> player.newDialogue().npc(Quest.MONTAI, "Excellent, we need all the help we can get.")
                 .npc(Quest.MONTAI, "The orb is in the stronghold to the north. We must weaken their defences.")
                 .npc(Quest.MONTAI, "First we need six normal logs for our battlements.")
-                .options(Quest.GATHER, { Quest.advance(it, Quest.STARTED, Quest.SPOKEN_MONTAI) },
-                    "Sorry, I no longer want to be involved.", {}).open()
+                .options(Quest.GATHER, {
+                    acceptOrder(it, Quest.STARTED, Quest.SPOKEN_MONTAI, "Bring me six normal logs as soon as you can.")
+                }, "Sorry, I no longer want to be involved.", {}).open()
             Quest.SPOKEN_MONTAI -> if (player.inventory.computeAmountForId(Quest.LOGS) < 6) {
                 player.newDialogue().npc(Quest.MONTAI, "We still need six loads of normal logs.").open()
             } else player.newDialogue().npc(Quest.MONTAI, "Have you brought the six loads of logs?")
@@ -86,13 +87,21 @@ internal object TreeGnomeDialogue {
             Quest.GIVEN_LOGS -> player.newDialogue().npc(Quest.MONTAI, "The ballista can breach the stronghold walls.")
                 .npc(Quest.MONTAI, "We need its firing coordinates. Three tracker gnomes are out on the battlefield.")
                 .npc(Quest.MONTAI, "Find them and set the ballista for a direct hit.")
-                .options("No, I've had enough of your battle.", {}, Quest.TRACK,
-                    { Quest.advance(it, Quest.GIVEN_LOGS, Quest.FIND_TRACKERS) }).open()
+                .options("No, I've had enough of your battle.", {}, Quest.TRACK, {
+                    acceptOrder(it, Quest.GIVEN_LOGS, Quest.FIND_TRACKERS,
+                        "Thank you. Get the coordinates from all three trackers, then fire the ballista.")
+                }).open()
             Quest.FIND_TRACKERS -> player.newDialogue().npc(Quest.MONTAI,
                 "Get the coordinates from the trackers and fire the ballista.").open()
             Quest.FIRED -> player.newDialogue().npc(Quest.MONTAI, "You've breached the stronghold! Go and recover the orb.").open()
             Quest.RECOVERED -> player.newDialogue().npc(Quest.MONTAI, "Return the orb to the village as quickly as you can.").open()
             else -> player.newDialogue().npc(Quest.MONTAI, "Khazard's troops still won't give up. We'll hold them back.").open()
+        }
+    }
+
+    private fun acceptOrder(player: Player, from: Int, to: Int, reply: String) {
+        if (Quest.advance(player, from, to)) {
+            player.newDialogue().npc(Quest.MONTAI, reply).openQueued()
         }
     }
 

@@ -25,7 +25,6 @@ object LockedDoors {
 
     /**
      * Every locked door, mapped to what the player is told. A second message follows the first after a moment.
-     * TODO Fight Arena: door 82 opens for a player in Khazard armour, and the cell keys open 79 and 80.
      */
     val messages: Map<Int, List<String>> = mapOf(
         52 to listOf("The gate is locked."),
@@ -34,9 +33,6 @@ object LockedDoors {
         72 to listOf("The door is securely locked."),
         73 to listOf("You can't open this door."),
         74 to listOf("You can't open this door."),
-        79 to listOf("The gate appears to be locked."),
-        80 to listOf("The cell gate is securely locked."),
-        82 to listOf("This door appears to be locked."),
         131 to listOf("The door is locked."),
         1589 to listOf("You try to open the gate...", "The gate is locked securely, it won't open!"),
         1590 to listOf("You try to open the gate...", "The gate is locked securely, it won't open!"),

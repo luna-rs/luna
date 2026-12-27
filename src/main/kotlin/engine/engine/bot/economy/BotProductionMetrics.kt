@@ -108,7 +108,8 @@ object BotProductionMetrics {
      * @author lare96
      */
     enum class RunecraftingStage {
-        SKILL_ROLL, SELECTED, PLAN, NO_PLAN, ACQUISITION, PURCHASE, ALTAR, CRAFTED, ALTERNATIVE, ALTAR_BATCH, ESSENCE_CONSUMED
+        SKILL_ROLL, SELECTED, PLAN, NO_PLAN, ACQUISITION, PURCHASE, ALTAR, CRAFTED, ALTERNATIVE, ALTAR_BATCH, ESSENCE_CONSUMED,
+        RESTOCK_STARTED, RESTOCK_EMPTY, RESTOCK_UNSAFE, ORIGINAL_ALTAR, FALLBACK_ALTAR, NO_OWNED_ROUTE, OWNED_PLAN_FAILED
     }
 
     /**
@@ -133,17 +134,32 @@ object BotProductionMetrics {
         if (quantity > 0L) runecrafting[stage.ordinal] += minOf(quantity, Long.MAX_VALUE - runecrafting[stage.ordinal])
     }
 
+    enum class SlayerStage {
+        NO_MASTER, NO_LOADOUT, TRAVEL_FAILED, MASTER_MISSING, DIALOGUE_FAILED, ASSIGNED, REPLACED,
+        PREPARATION, MISSING_KIT, NO_CAMP, DISPATCHED, NO_PROGRESS, PROGRESS
+    }
+
+    private val slayer = LongArray(SlayerStage.entries.size)
+
+    fun recordSlayer(stage: SlayerStage) {
+        if (slayer[stage.ordinal] < Long.MAX_VALUE) slayer[stage.ordinal]++
+    }
+
+    fun slayerCounts(): Map<SlayerStage, Long> = SlayerStage.entries.associateWith { slayer[it.ordinal] }
+
     /**
      * Native Prayer outcomes, counted after an actual bone or bonemeal is consumed.
      *
      * @author lare96
      */
-    enum class PrayerStage { BURIED, WORSHIPPED }
+    enum class PrayerStage {
+        BURIED, WORSHIPPED, REFILL, VISIT_READY, PREPARATION_FAILED, VISIT_FAILED, REPEAT_LOAD, BURIAL_MILLIS, WORSHIP_MILLIS, BURIAL_XP_TENTHS, WORSHIP_XP_TENTHS
+    }
 
     private val prayer = LongArray(PrayerStage.entries.size)
 
-    fun recordPrayer(stage: PrayerStage) {
-        if (prayer[stage.ordinal] < Long.MAX_VALUE) prayer[stage.ordinal]++
+    fun recordPrayer(stage: PrayerStage, amount: Long = 1L) {
+        if (amount > 0L) prayer[stage.ordinal] += minOf(amount, Long.MAX_VALUE - prayer[stage.ordinal])
     }
 
     fun prayerCounts(): Map<PrayerStage, Long> = PrayerStage.entries.associateWith { prayer[it.ordinal] }

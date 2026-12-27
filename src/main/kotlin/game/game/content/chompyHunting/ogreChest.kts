@@ -28,8 +28,6 @@ val OPEN_TICKS = 50
 val PICKUP_TABLE_ANIMATION = 832
 
 object1(LOCKED_CHEST) {
-    // TODO Big Chompy Bird Hunting: before Rantz's children have played with the toad this says "Perhaps you'd
-    //  better ask permission before opening this." Until the quest exists every player has finished it.
     val chest = gameObject
     plr.speak("Humph!")
     plr.animation(Animation(PICKUP_TABLE_ANIMATION))
@@ -47,11 +45,13 @@ object1(LOCKED_CHEST) {
         }
         plr.sendMessage("You manage to lift the huge rock off the chest.")
         plr.speak("I guess this is what an ogre would call a locked chest.")
+        ChompyQuest.openedChest(plr)
         openChest(chest)
     }
 }
 
 object1(UNLOCKED_CHEST) {
+    ChompyQuest.openedChest(plr)
     plr.animation(Animation(PICKUP_TABLE_ANIMATION))
     when {
         ALL_BELLOWS.any { plr.inventory.contains(it) || plr.bank.contains(it) } ->

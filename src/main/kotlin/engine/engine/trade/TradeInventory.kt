@@ -3,6 +3,7 @@ package engine.trade
 import api.attr.Attr
 import io.luna.game.model.item.Item
 import io.luna.game.model.item.ItemContainer
+import io.luna.game.model.item.WeightListener.inventoryWeight
 import io.luna.game.model.mob.Player
 import io.luna.game.persistence.PlayerData
 
@@ -73,7 +74,7 @@ internal fun PlayerData.saveInventory(current: ItemContainer, result: ItemContai
     inventory = result.save()
     var weightChange = 0.0
     for (slot in 0 until current.capacity()) {
-        weightChange += (result.get(slot)?.itemDef?.weight ?: 0.0) - (current.get(slot)?.itemDef?.weight ?: 0.0)
+        weightChange += inventoryWeight(result.get(slot)) - inventoryWeight(current.get(slot))
     }
     weight += weightChange
 }

@@ -40,7 +40,6 @@ import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.combat.CombatSpell
-import io.luna.game.model.mob.combat.CombatStance
 import io.luna.game.model.mob.combat.Weapon
 import io.luna.game.model.mob.combat.attack.CombatAttack
 import kotlin.time.Duration
@@ -233,11 +232,6 @@ class SplashBotScript(bot: Bot, duration: Duration = rand(60, 360).minutes,
             val missing = (amount * runeBatchCasts - bot.inventory.computeAmountForId(id))
                 .coerceIn(0, bot.bank.computeAmountForId(id))
             if (missing > 0) handler.banking.withdraw(Item(id, missing))
-        }
-        if (bot.combat.stance == CombatStance.DEFENSIVE) {
-            val style = bot.combat.weapon.typeDef.styles.firstOrNull { it.stance != CombatStance.DEFENSIVE }
-                ?: run { stop(); return }
-            bot.combat.weapon.changeStyle(style.button)
         }
         if (!hasRunes(selected, inventoryOnly = true) || usingStaff != null && !handler.combat.setAutocastSpell(selected)) {
             stop()

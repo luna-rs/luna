@@ -8,6 +8,7 @@ import game.player.Sound
 import game.content.randomEvents.RandomEvents
 import game.skill.prayer.Bone
 import engine.bot.economy.BotProductionMetrics
+import kotlin.math.roundToLong
 import io.luna.game.action.impl.ThrottledAction
 import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Player
@@ -52,7 +53,10 @@ class BuryBoneAction(plr: Player, val bone: Bone) : ThrottledAction<Player>(plr,
             BotProductionMetrics.recordPrayer(BotProductionMetrics.PrayerStage.BURIED)
         }
         mob.animation(ANIMATION)
+        val beforePrayer = mob.prayer.experience
         mob.prayer.addExperience(bone.exp)
+        if (mob.isRealBot()) BotProductionMetrics.recordPrayer(BotProductionMetrics.PrayerStage.BURIAL_XP_TENTHS,
+            ((mob.prayer.experience - beforePrayer) * 10.0).roundToLong())
         mob.playSound(Sound.BONES_DOWN)
         mob.sendMessage("You dig a hole in the ground...")
         mob.sendMessage("You bury the bones.")

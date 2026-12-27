@@ -7,10 +7,12 @@ package game.npc.spawn.mosLeHarmless
 
 import api.predef.*
 import api.shop.dsl.ShopHandler
+import game.npc.spawn.Bartender
 import game.npc.spawn.GeneralStore
 import io.luna.game.model.item.shop.BuyPolicy
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.item.shop.RestockPolicy
+import io.luna.game.model.mob.dialogue.DialogueQueueBuilder.DialogueOption
 
 // Lost City inventory: smithsshop.
 ShopHandler.create("Smithing Smith's Shop") {
@@ -31,4 +33,23 @@ ShopHandler.create("Smithing Smith's Shop") {
     }
 }
 
-npc1(3162) { GeneralStore.open(plr, "Smithing Smith's Shop") }
+// Fixed prices from Lost City 377, scripts/_unpack/377/all.obj.
+fun blade(id: Int, price: Int): DialogueOption {
+    val name = itemName(id)
+    return DialogueOption("$name (${"%,d".format(price)} coins)") {
+        Bartender.serve(it, id, price, "I don't have enough coins.", "You buy the $name from Smith.")
+    }
+}
+
+npc1(3162) {
+    plr.newDialogue()
+        .npc(targetNpc.id, "I've got a few blades set aside for the crew.", "Which one takes yer fancy?")
+        .options(listOf(
+            blade(7140, 2_560), // Lucky cutlass
+            blade(7141, 1_040), // Harry's cutlass
+            blade(7142, 25_600), // Rapier
+            DialogueOption("Show me your shop.") { GeneralStore.open(it, "Smithing Smith's Shop") },
+            DialogueOption("No thanks.") {}
+        ))
+        .open()
+}

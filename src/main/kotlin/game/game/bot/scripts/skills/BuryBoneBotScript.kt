@@ -1,5 +1,7 @@
 package game.bot.scripts.skills
 
+import engine.bot.economy.BotProductionMetrics
+import engine.bot.economy.BotProductionMetrics.PrayerStage
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.StationaryInventoryBotScript
@@ -102,6 +104,13 @@ class BuryBoneBotScript(
     private fun availableForBurial() = !ownedOuting ||
         PrayerBoneStock.owned(bot, bone.id) > 0
 
+    private var visitStarted = 0L
+
+    override suspend fun beforeInventoryInit(): Boolean {
+        if (visitStarted == 0L) visitStarted = System.nanoTime()
+        return true
+    }
+
     override fun withdraw(): List<Item> {
         if (!availableForBurial() || bankRelief && !BankResourceCoordinator.canProcess(bot, SKILL_PRAYER, materials)) {
             stop()
@@ -127,6 +136,10 @@ class BuryBoneBotScript(
         return true
     }
     override suspend fun finish() {
+        if (visitStarted != 0L) {
+            BotProductionMetrics.recordPrayer(PrayerStage.BURIAL_MILLIS, (System.nanoTime() - visitStarted) / 1_000_000L)
+            visitStarted = 0L
+        }
         bot.actions.first(BuryBoneAction::class.java)?.interrupt()
     }
     override fun snapshot(): BoneData = BoneData().also {

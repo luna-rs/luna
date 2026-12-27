@@ -178,8 +178,7 @@ object Skullball {
      * 6465) did that.
      */
     fun passesAsWerewolf(plr: Player): Boolean {
-        // TODO Once Creature of Fenkenstrain is added, only players wearing a Ring of Charos pass.
-        return true
+        return game.content.fenkenstrain.Fenkenstrain.wearsRing(plr)
     }
 
     /**

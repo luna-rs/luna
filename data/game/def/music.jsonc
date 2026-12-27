@@ -330,7 +330,7 @@
   {"id": 355, "name": "The Other Side", "button": 12288, "regions": [[14646, -1], [14647, -1]], "unlock": [9, 22]},
   {"id": 398, "name": "The Power of Tears", "button": 3277, "regions": [], "unlock": [10, 31]},
   {"id": 413, "name": "The Quizmaster", "button": 14190, "regions": [], "unlock": [10, 30]},
-  {"id": 402, "name": "The Rogues Den", "button": 13779, "regions": [], "unlock": [10, 25]},
+  {"id": 402, "name": "The Rogues Den", "button": 13779, "regions": [[11853, 1], [11854, 1], [11855, 1], [12109, 1], [12110, 1], [12111, 1]], "unlock": [10, 25]},
   {"id": 170, "name": "The Shadow", "button": 4405, "regions": [[11314, -1], [11315, -1]], "unlock": [4, 25]},
   {"id": 341, "name": "The Slayer", "button": 12049, "regions": [], "unlock": [9, 13]},
   {"id": 339, "name": "The Terrible Tower", "button": 12048, "regions": [[13623, -1]], "unlock": [9, 11]},

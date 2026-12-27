@@ -38,4 +38,9 @@ public enum InteractionType {
      * Approach-range handlers such as bank tellers opt into this rule; walking collision remains unchanged.
      */
     DISTANCE,
+
+    /**
+     * Measures distance to the nearest tile of an object's footprint, including diagonal approaches.
+     */
+    OBJECT_FOOTPRINT,
 }

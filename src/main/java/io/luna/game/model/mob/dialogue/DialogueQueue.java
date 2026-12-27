@@ -44,6 +44,9 @@ public final class DialogueQueue {
      */
     public void advance() {
         DialogueInterface nextDialogue = dialogues.poll();
+        if (nextDialogue instanceof OptionDialogue menu) {
+            menu.setNpcPrompt(current instanceof NpcDialogue);
+        }
         current = nextDialogue;
         if (nextDialogue != null) {
             player.getOverlays().open(nextDialogue);

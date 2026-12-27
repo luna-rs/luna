@@ -67,7 +67,7 @@ internal object PrayerOuting {
 
     fun select(bot: Bot, maximumTicks: Long, maxWorships: Int = MAX_WORSHIPS, shop: Boolean = true,
                onlyRecipe: EctofuntusBone? = null, recover: Boolean = true,
-               preferWorship: Boolean = false, recoveryOnly: Boolean = false): Batch? {
+               preferWorship: Boolean = false, recoveryOnly: Boolean = false, quoteTeleport: Boolean = false): Batch? {
         val position = bot.position
         val loaded = Ectofuntus.loadedBone(bot)
         val ground = loaded != null && Ectofuntus.isGround(bot)
@@ -121,7 +121,8 @@ internal object PrayerOuting {
                 if (amulet != null) add(Item(amulet))
                 if (teleport != null) add(Item(teleport))
             }
-            if (supplies.sumOf { it.amount } + 1 > bot.inventory.capacity()) return null
+            val travelSlot = if (quoteTeleport && teleport == null) 1 else 0
+            if (supplies.sumOf { it.amount } + travelSlot + 1 > bot.inventory.capacity()) return null
             val purchases = buildMap {
                 if (raw + load > pot) put(Ectofuntus.POT, raw + load - pot)
                 if (empty > bucket) put(Ectofuntus.BUCKET, empty - bucket)
@@ -139,7 +140,7 @@ internal object PrayerOuting {
             val bankNeeded = needsBank(bot, recipe, supplies, raw, meals, worships > 0)
             val departure = if (bankNeeded) bank ?: position else position
             val toBank = if (bankNeeded) position.computeLongestDistance(departure) + BANK_TICKS else 0
-            val travel = if ((teleport != null) && !atTemple(departure)) 8
+            val travel = if ((quoteTeleport || teleport != null) && !atTemple(departure)) 8
                          else surfaceTicks(departure, recoverLoad || worships == 0) ?: return null
             if (!preferWorship && travel > 190 && !recoverLoad && worships > 0) return null
             val atGrinder = !bankNeeded && position.z == 1 && atTemple(position)

@@ -23,14 +23,7 @@ fun clickOption(msg: ButtonClickEvent, option: Int) {
             else -> return
         }
         if (msg.id != firstButton + option - 1) return
-        when (option) {
-            1 -> options.first(plr)
-            2 -> options.second(plr)
-            3 -> options.third(plr)
-            4 -> options.fourth(plr)
-            5 -> options.fifth(plr)
-            else -> throw IllegalArgumentException("'option' must be between 1-5 inclusive.")
-        }
+        options.select(plr, option)
         options.recordReply(plr)
 
         // Only close if we still have the same interface open.

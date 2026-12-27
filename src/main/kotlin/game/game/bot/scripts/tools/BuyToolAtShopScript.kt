@@ -1,5 +1,7 @@
 package game.bot.scripts.tools
 
+import engine.bot.coordinator.skill.OwnedRestock
+import api.predef.ext.totalItemAmount
 import api.bot.action.BotSupplyPurchase
 import api.bot.action.BotSupplySources
 import api.bot.action.tools.BotTools
@@ -124,6 +126,8 @@ class BuyToolAtShopScript(bot: Bot, private val tool: Int, private val walk: Dou
         val purchase = BotSupplyPurchase(bot, handler)
         fun safe() = !isPaused() && !isTerminated() && bot.scriptStack.current() === this && purchase.safe()
         if (!safe()) return false
+        if (bot.totalItemAmount(tool) > 0) return true
+        if (OwnedRestock.beforeBuy(bot, tool, 1)) return false
         var stall = chosen ?: choose() ?: return false
         chosen = stall
         val carried = bot.inventory.computeAmountForId(Currency.COINS.id).toLong()

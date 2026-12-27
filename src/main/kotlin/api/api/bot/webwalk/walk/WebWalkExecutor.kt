@@ -344,7 +344,8 @@ class WebWalkExecutor(private val bot: Bot,
                 return "could not choose a direction"
             }
         }
-        return if (awaitArrival(leg)) null else
+        val arrived = awaitArrival(leg)
+        return if (arrived) null else
             "the bot did not arrive near ${leg.to}, it is at ${bot.position}"
     }
 
@@ -373,7 +374,8 @@ class WebWalkExecutor(private val bot: Bot,
         if (!handler.interactions.interactOnLeg(1, obj)) {
             return "could not reach the open trapdoor at $position"
         }
-        return if (awaitArrival(leg)) null else
+        val arrived = awaitArrival(leg)
+        return if (arrived) null else
             "the bot did not arrive near ${leg.to}, it is at ${bot.position}"
     }
 
@@ -382,8 +384,6 @@ class WebWalkExecutor(private val bot: Bot,
      *
      * The teleport spells and jewellery are taken from the game, and so are the ways that they are used: a spell is cast by
      * clicking its button, jewellery is rubbed and a destination is chosen from the dialogue that it opens.
-     * The jewellery is taken out of the equipment into the inventory if it is worn, as it is only
-     * rubbed from there.
      *
      * @return `null` if the bot arrived, or why it didn't.
      */
@@ -414,33 +414,37 @@ class WebWalkExecutor(private val bot: Bot,
                     return "the native teleport item could not be activated"
             }
             TeleportKind.JEWELLERY -> {
-                val failure = useJewellery(teleport.key, teleport.option)
+                val jewellery = TeleportJewellery.named(teleport.key) ?: return "unknown teleport jewellery"
+                val failure = useJewellery(jewellery, teleport.option)
                 if (failure != null) {
                     return failure
                 }
             }
         }
-        return if (awaitArrival(leg)) null else
+        val arrived = awaitArrival(leg)
+        return if (arrived) null else
             "the teleport ${teleport.id} did not take the bot near ${leg.to}, it is at ${bot.position}"
     }
 
     /**
      * Rubs a piece of teleport jewellery and chooses a destination.
      *
-     * @param key The name of the jewellery.
+     * @param jewellery The piece to rub.
      * @param option The number of the destination, from 1.
      * @return `null` if the destination was chosen, or why it wasn't.
      */
-    private suspend fun useJewellery(key: String?, option: Int?): String? {
-        val jewellery = TeleportJewellery.named(key) ?: return "there is no jewellery '$key'"
+    private suspend fun useJewellery(jewellery: TeleportJewellery, option: Int?): String? {
         val choice = option ?: return "the teleport has no destination option"
-        val item = handler.retrieveAny(jewellery.items.map { Item(it) })
-            ?: return "the bot has no ${jewellery.name.lowercase()} with a charge"
-        if (!handler.inventory.clickItem(4, item.id)) {
-            return "could not rub ${item.name}"
+        val name = jewellery.name.lowercase()
+        if (!handler.equipment.rub(jewellery)) {
+            val slot = jewellery.chargedSlot(bot.inventory)
+            val item = if (slot >= 0) bot.inventory[slot] else null
+            if (item == null || !handler.inventory.clickItem(4, item.id, slot)) {
+                return "could not rub $name"
+            }
         }
         if (!waitFor(ACTION_TIMEOUT) { OptionDialogue::class in bot.overlays }) {
-            return "the destinations of ${item.name} were not shown"
+            return "the destinations of $name were not shown"
         }
         return if (handler.widgets.clickDialogueOption(choice)) null else "could not choose destination $choice"
     }

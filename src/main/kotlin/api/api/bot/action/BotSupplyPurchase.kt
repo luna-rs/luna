@@ -3,6 +3,7 @@ package api.bot.action
 import api.attr.Attr
 import api.bot.action.trading.BotFoodDemand
 import game.bot.scripts.trading.TradeBotScript
+import engine.bot.coordinator.skill.OwnedRestock
 import api.bot.script.BotScript.ActionSafety
 import api.predef.ext.totalItemAmount
 import engine.controllers.Controllers.inWilderness
@@ -49,6 +50,7 @@ internal class BotSupplyPurchase(private val bot: Bot, private val handler: BotA
         val item = quote.item
         if (!allowed() || !safe() || quote.coins !in 1L..minOf(coins(), Int.MAX_VALUE.toLong())) return
         val target = (bot.totalItemAmount(item.id).toLong() + item.amount).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        if (OwnedRestock.beforeBuy(bot, item.id, item.amount, quote.unitPrice)) return
         if (quote.direct) {
             val owner = bot.scriptStack.current() ?: return
             val visit = 90.seconds

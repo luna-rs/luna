@@ -39,7 +39,7 @@ object RuneRunningCoordinator : BotCoordinator {
     const val BATCH = 25
     const val COINS = 995
     const val NATURE_FARE = 60
-    internal const val MAX_RUNNERS = 3
+    internal const val MAX_RUNNERS = 5
     private const val PURE_ESSENCE = 7936
     private const val MAX_HOSTS = 4
     private const val MAX_REQUESTS = 8

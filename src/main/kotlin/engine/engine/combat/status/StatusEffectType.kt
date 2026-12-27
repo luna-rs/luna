@@ -2,6 +2,7 @@ package engine.combat.status
 
 import com.google.common.collect.ImmutableList
 import engine.combat.status.hooks.PoisonStatusEffect
+import engine.combat.status.hooks.DiseaseStatusEffect
 import engine.combat.status.hooks.SkullStatusEffect
 import engine.combat.status.hooks.TeleBlockStatusEffect
 import game.combat.specialAttacks.DragonScimitar
@@ -24,6 +25,11 @@ import api.predef.ext.ticks
  */
 enum class StatusEffectType(val loadFunction: (Player) -> StatusEffect<out Mob>? = { null },
                             val absoluteExpiry: Boolean = false) {
+
+    /**
+     * Periodic stat loss from the undead ogres of Jiggig.
+     */
+    DISEASED({ DiseaseStatusEffect(it) }),
 
     /**
      * Poison damage over time.

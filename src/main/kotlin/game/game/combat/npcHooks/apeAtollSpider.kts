@@ -18,7 +18,7 @@ combat(1473) {
     attack {
         melee {
             if (other is Player && rand(POISON_CHANCE)) {
-                other.status.add(PoisonStatusEffect(other, npc.combatDef().poisonSeverity))
+                other.status.add(PoisonStatusEffect(other, 15))
             }
             it // Damage is unchanged.
         }

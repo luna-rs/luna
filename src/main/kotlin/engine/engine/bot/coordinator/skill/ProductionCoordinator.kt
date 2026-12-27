@@ -73,6 +73,10 @@ object ProductionCoordinator : BotCoordinator {
 
     internal fun selectSkill(bot: Bot, skill: Int, mode: ProductionMode, duration: Duration,
                              deficits: Map<Int, Int>): BotScript? {
+        if (skill == SKILL_CRAFTING) {
+            FlaxProduction.spin(bot, duration, forProfit = mode == ProductionMode.PROFIT,
+                personal = deficits[Textile.BOWSTRING.processedItem.id] ?: 0)?.let { return it }
+        }
         if (skill == SKILL_CRAFTING && mode == ProductionMode.PRODUCTION &&
             (deficits[CleaningCloth.CLOTH] ?: 0) > 0) {
             CleaningClothSupplyScript.forPersonalUse(bot, duration)?.let { return it }

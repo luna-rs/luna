@@ -4,6 +4,7 @@ import api.bot.Suspendable.waitFor
 import api.bot.action.trading.BotMarketplace
 import api.bot.action.trading.BotTradeManager
 import api.bot.action.trading.BotTradePurpose
+import api.bot.action.trading.GatheringLiquidity
 import api.bot.action.trading.NativeOutputDemand
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
@@ -99,6 +100,11 @@ class NativeProductionSaleScript(bot: Bot, private val data: SaleData) : BotScri
         internal fun create(bot: Bot, plan: ProductionPlan, deadline: Long): BotScript? {
             if (plan.hasNextStage()) return null
             val guard = plan.saleGuard ?: return null
+            if (plan.recipe.key == "textile:BOWSTRING" && !plan.allowAcquisition) {
+                val amount = minOf(plan.guardedOutputProduced, GatheringLiquidity.listingRoom(bot, guard.itemId, fresh = true))
+                val cost = guard.costFor(amount, plan.operations)
+                return create(bot, guard.copy(batchCost = cost), amount, deadline, advertiseStock = true)
+            }
             val prepared = if (ProductionEconomics.isTiaraBinding(plan.recipe)) {
                 guard.copy(batchCost = guard.costFor(plan.completedOperations, plan.currentStageOperations))
             } else if (plan.recipe.skill == SKILL_RUNECRAFTING) {

@@ -9,6 +9,7 @@ import io.luna.game.model.item.Item
  * @author lare96
  */
 enum class UnfPotion(val id: Int, val herb: Int, val level: Int) {
+    ROGUES_PURSE(id = 4840, herb = 1534, level = 8),
     GUAM(id = 91,
          herb = 249,
          level = 1),
