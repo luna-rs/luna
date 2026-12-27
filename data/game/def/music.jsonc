@@ -151,7 +151,7 @@
   {"id": 76, "name": "Harmony", "button": 4344, "regions": [[12850, -1]], "unlock": [2, 26]},
   {"id": 46, "name": "Harmony 2", "button": 6843, "regions": [], "unlock": [6, 7]},
   {"id": 277, "name": "Haunted Mine", "button": 11481, "regions": [], "unlock": [7, 30]},
-  {"id": 434, "name": "Have A Blast", "button": 14602, "regions": [], "unlock": [11, 5]},
+  {"id": 434, "name": "Have A Blast", "button": 14602, "regions": [[7757, 0]], "unlock": [11, 5]},
   {"id": 190, "name": "Heart and Mind", "button": 6945, "regions": [], "unlock": [6, 14]},
   {"id": 4, "name": "Hells Bells", "button": 11881, "regions": [[11066, -1], [11067, -1]], "unlock": [8, 30]},
   {"id": 97, "name": "Hermit", "button": 8434, "regions": [], "unlock": [6, 31]},
