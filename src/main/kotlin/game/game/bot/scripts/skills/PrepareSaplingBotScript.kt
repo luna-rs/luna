@@ -4,7 +4,6 @@ import api.bot.script.InventoryBotScript
 import api.bot.action.BotFarmingActionHandler
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.StationaryInventoryBotScript
-import api.bot.zone.SubZone
 import api.predef.*
 import api.predef.ext.*
 import com.google.gson.JsonObject

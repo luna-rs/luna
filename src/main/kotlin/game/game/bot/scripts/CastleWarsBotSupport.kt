@@ -11,7 +11,6 @@ import game.content.castleWars.CatapultInterface
 import game.skill.mining.Pickaxe
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.MakeItemDialogue

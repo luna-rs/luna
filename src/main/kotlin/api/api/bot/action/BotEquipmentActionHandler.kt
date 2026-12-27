@@ -132,26 +132,4 @@ class BotEquipmentActionHandler(private val bot: Bot, private val handler: BotAc
         }
         return true
     }
-
-    /**
-     * Attempts to equip every item id supplied.
-     *
-     * Each item is equipped in the order provided. Failed items are logged, but the method continues attempting the
-     * remaining items so a partial equipment setup can still be applied.
-     *
-     * @param ids The item ids to equip.
-     * @return `true` if every item was equipped successfully, otherwise `false`.
-     */
-    suspend fun equipAll(ids: List<Int>): Boolean {
-        bot.log("Trying to equip ${ids.size} items.")
-        // todo check level req on fly fishing for script
-        var success = true
-        for (next in ids) {
-            if (!equip(next)) {
-                bot.log("Could not equip ${itemName(next)}.")
-                success = false
-            }
-        }
-        return success
-    }
 }

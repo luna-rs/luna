@@ -13,7 +13,6 @@ import game.player.Sound
 import game.skill.agility.Agility
 import io.luna.game.event.impl.DefaultTabOpenedEvent
 import io.luna.game.event.impl.LoginEvent
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.overlay.GameTabSet.TabIndex

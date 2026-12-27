@@ -15,7 +15,6 @@ import api.predef.ext.*
 import api.predef.ext.get
 import com.google.gson.JsonObject
 import engine.bot.coordinator.skill.CookingScriptFactory
-import engine.bot.coordinator.skill.SkillingScriptFactory
 import engine.bot.coordinator.skill.BotProductionPlanner
 import engine.bot.coordinator.skill.ProductionVisitEconomics
 import api.bot.action.BotCombatActionHandler

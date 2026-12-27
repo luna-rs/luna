@@ -17,7 +17,6 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.item.ItemContainer
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.`object`.GameObject
 
 /**
  * What a bot has in its inventory and bank, copied on the game thread so that [BankWithdrawal.choose] can run on any thread.
@@ -243,15 +242,6 @@ object BankWithdrawal {
     internal fun isBanker(npc: Npc, bankerIds: Set<Int> = Banking.bankingNpcs): Boolean =
         npc.state == EntityState.ACTIVE && npc.isAlive && npc.id in bankerIds &&
             npc.def().actions.any { it.equals("Bank", ignoreCase = true) }
-
-    /**
-     * Finds the booth of a bank of the web.
-     *
-     * @param bank The bank.
-     * @return The booth, or `null` if there is no bank object on its tile.
-     */
-    fun booth(bank: BankDefinition): GameObject? =
-        if (bank.npcId == null) resolve(bank) as? GameObject else null
 
     /**
      * Counts the amount of each item in a container.

@@ -13,7 +13,6 @@ import game.content.mageTrainingArena.MageTrainingArena.bonesToPeachesUnlocked
 import game.skill.magic.Magic
 import game.skill.magic.Magic.castDelay
 import game.skill.magic.SpellCost
-import game.skill.magic.bonesToItems.BonesToItemsAction
 import game.skill.magic.bonesToItems.BonesToItemsAction.Companion.BONES
 import game.skill.magic.bonesToItems.BonesToItemsType
 import io.luna.game.model.item.Item

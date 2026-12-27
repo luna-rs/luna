@@ -294,19 +294,6 @@ object BotMerchantCapital {
         return snapshot(bot, offered).allows(own.filterValues { it > 0L }, other.filterValues { it > 0L })
     }
 
-    /**
-     * Revalidates a fixed-price standing purchase before native escrow begins. One order has one purpose.
-     */
-    fun allowsPurchase(bot: Bot, id: Int, quantity: Int, unitPrice: Int): Boolean {
-        if (!active(bot)) return true
-        if (quantity < 1 || unitPrice < 1) return false
-        val current = snapshot(bot)
-        val personal = current.personalDeficit(id)
-        if (personal > 0L && quantity > personal) return false
-        if (personal == 0L && BotMerchantProceeds.ceiling(bot, id, quantity, unitPrice.toLong()) < unitPrice) return false
-        return current.permits(id, quantity, quantity.toLong() * unitPrice)
-    }
-
     private fun quantities(items: Collection<Item>): Map<Int, Long> {
         val result = HashMap<Int, Long>()
         for (item in items) {

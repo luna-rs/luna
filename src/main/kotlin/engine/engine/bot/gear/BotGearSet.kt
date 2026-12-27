@@ -1,8 +1,6 @@
 package engine.bot.gear
 
 import api.predef.*
-import com.google.common.collect.ImmutableList
-import io.luna.game.model.def.ItemDefinition
 
 /**
  * Defines archetypal armor and gear sets that bots can reference.
@@ -1420,10 +1418,6 @@ enum class BotGearSet(
         BotGearPurpose.SKILLING
     );
 
-    companion object {
-        val VALUES = ImmutableList.copyOf(values())
-    }
-
     /**
      * The high-level reasons a bot may choose this gear set.
      */
@@ -1439,21 +1433,5 @@ enum class BotGearSet(
 
     override fun purposes(): Set<BotGearPurpose> {
         return purposes
-    }
-
-    /**
-     * Returns the combined item weight for this gear set.
-     *
-     * Item ids missing from the local cache weight table count as `0.0`. This keeps post-377 or custom ids safe
-     * until their cache definitions are available.
-     *
-     * @return The total known weight of every item in this gear set.
-     */
-    val totalWeight = lazyVal {
-        var total = 0.0
-        for (id in equipment) {
-            total += ItemDefinition.ALL.get(id).map(ItemDefinition::getWeight).orElse(0.0)
-        }
-        total
     }
 }

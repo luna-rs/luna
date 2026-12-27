@@ -60,13 +60,5 @@ data class PetCat(val stage: Stage, val coat: Int) {
             val coat = id - it.firstItem
             if (coat in 0 until COATS) PetCat(it, coat) else null
         }
-
-        /**
-         * The pet cat for a following NPC, or `null` if [id] isn't one.
-         */
-        fun forNpc(id: Int): PetCat? = Stage.entries.firstNotNullOfOrNull {
-            val coat = id - it.firstNpc
-            if (coat in 0 until COATS) PetCat(it, coat) else null
-        }
     }
 }

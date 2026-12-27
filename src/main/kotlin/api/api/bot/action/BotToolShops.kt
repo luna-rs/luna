@@ -17,7 +17,7 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * @author lare96
  */
-internal class BotToolShops(private val bot: Bot, private val handler: BotActionHandler, private val visits: BotShopVisits) {
+internal class BotToolShops(private val bot: Bot, private val visits: BotShopVisits) {
     companion object {
         private const val MAX_WALK_COST = 180.0
         private const val MILLIS_PER_WALK_COST = 1_200.0

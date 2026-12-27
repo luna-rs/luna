@@ -16,7 +16,6 @@ import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.PlayerRights
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.SkillSet
-import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.overlay.NumberInput
 
 /**

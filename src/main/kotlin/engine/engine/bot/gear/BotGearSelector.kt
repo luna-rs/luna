@@ -7,7 +7,6 @@ import api.predef.ext.totalItemAmount
 import com.google.common.collect.ArrayListMultimap
 import com.google.common.collect.HashMultimap
 import engine.bot.gear.BotGearSelector.ALL_GEAR
-import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.EquipmentDefinition
 import io.luna.game.model.def.WeaponDefinition
@@ -169,23 +168,6 @@ object BotGearSelector {
                 }
 
                 equipment[index] = BotEquipmentPreferences.select(bot, selected, purposes)?.id
-            }
-            return this
-        }
-
-        /**
-         * Fills one equipment slot with a specific item if the slot is currently empty.
-         *
-         * The item is accepted only if the bot owns it, meets its equipment requirements, and the item belongs to the
-         * requested equipment slot.
-         *
-         * @param index The equipment slot to fill.
-         * @param id The item id to place in the slot.
-         * @return This builder.
-         */
-        fun fill(index: Int, id: Int): BotGearSelectorFill {
-            if (equipment[index] == null && valid(bot, index, id)) {
-                equipment[index] = id
             }
             return this
         }

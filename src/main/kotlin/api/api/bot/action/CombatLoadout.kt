@@ -2,7 +2,6 @@ package api.bot.action
 
 import api.predef.*
 import api.predef.ext.canUseWantedItem
-import api.predef.ext.totalItemAmount
 
 import engine.bot.gear.BotCombatGearScore
 import engine.bot.gear.BotEquipmentPreferences

@@ -1,6 +1,5 @@
 package io.luna.game.model.path;
 
-import io.luna.game.model.Position;
 import io.luna.game.model.collision.CollisionFlag;
 import io.luna.game.model.mob.Mob;
 import io.luna.game.model.path.route.RoutePathfinder;

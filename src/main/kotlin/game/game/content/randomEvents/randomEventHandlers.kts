@@ -9,8 +9,6 @@ import api.combat.player.PlayerCombatHandler.playerStopAttack
 import api.combat.death.DeathHookHandler
 import engine.bot.speech.BotReactions
 import io.luna.game.model.Position
-import io.luna.game.model.EntityState
-import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.Player
 import io.luna.game.model.item.Item

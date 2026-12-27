@@ -73,8 +73,6 @@ object EasyClues {
         Clue(2711, text = "A crate found in the|tower of a church is|your next location.", position = Position(2612, 3304, 1), kind = Kind.EMPTY_CRATE), // vague004
         Clue(2712, text = "Look in the ground floor|crates of houses in Falador.", position = Position(3029, 3355, 0), kind = Kind.FALADOR_CRATES), // vague005
     )
-    val byId = all.associateBy { it.id }
-    val byCasket = all.filter { it.casket != -1 }.associateBy { it.casket }
 
     val closedChests = setOf(375, 376)
     val openChests = setOf(378, 379)

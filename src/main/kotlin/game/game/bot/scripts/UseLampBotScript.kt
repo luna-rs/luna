@@ -5,7 +5,6 @@ import api.bot.Suspendable.waitFor
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.StationaryInventoryBotScript
-import api.bot.script.ownsProductionSupplies
 import api.bot.script.productionBatch
 import api.bot.zone.SubZone
 import api.predef.ext.*
@@ -90,9 +89,6 @@ class UseLampBotScript(
         this(bot, InterfaceSkill.valueOf(data.selectedSkill), data.duration, data.zones) {
         restoreInventoryState(data)
     }
-
-    /** Checks unnoted lamp ownership across inventory and bank. */
-    fun isEligible() = bot.ownsProductionSupplies(materials)
 
     /** Withdraws at most one inventory of banked lamps, allowing a smaller final batch. */
     fun bankBatch(): List<Item> = bot.productionBatch(materials)

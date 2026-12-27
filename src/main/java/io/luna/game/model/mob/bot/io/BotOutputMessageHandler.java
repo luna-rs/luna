@@ -40,7 +40,6 @@ import io.luna.net.msg.in.MagicOnItemMessageReader;
 import io.luna.net.msg.in.MagicOnObjectMessageReader;
 import io.luna.net.msg.in.MagicOnGroundItemMessageReader;
 import io.luna.net.msg.in.MagicOnNpcMessageReader;
-import io.luna.net.msg.in.MagicOnPlayerMessageReader;
 import io.luna.net.msg.in.NpcClickMessageReader;
 import io.luna.net.msg.in.NumberInputMessageReader;
 import io.luna.net.msg.in.ObjectClickMessageReader;
@@ -828,15 +827,6 @@ public final class BotOutputMessageHandler {
         msg.putShort(fromIndex, ByteOrder.LITTLE);
         client.queueSimulated(new GameMessage(123, MessageType.FIXED, msg));
         return true;
-    }
-
-    /**
-     * Sends the {@link ButtonClickMessageReader} packet for the logout button.
-     *
-     * @return {@code true} if successfully queued.
-     */
-    public boolean clickLogout() {
-        return clickButton(2458);
     }
 
     /**

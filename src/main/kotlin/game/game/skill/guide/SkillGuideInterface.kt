@@ -89,13 +89,6 @@ class SkillGuideInterface(val guide: SkillGuide) : StandardInterface(INTERFACE) 
          * The colour of the other tabs.
          */
         const val TAB_COLOUR = 0xFFFFFF
-
-        /**
-         * Every text component the guide sets.
-         */
-        val TEXT_COMPONENTS = listOf(TITLE, MEMBERS_TEXT) + TAB_BUTTONS +
-                (FIRST_LEVEL_TEXT until FIRST_LEVEL_TEXT + SkillGuideCategory.MAX_ENTRIES) +
-                (FIRST_DESCRIPTION_TEXT until FIRST_DESCRIPTION_TEXT + SkillGuideCategory.MAX_ENTRIES)
     }
 
     /**

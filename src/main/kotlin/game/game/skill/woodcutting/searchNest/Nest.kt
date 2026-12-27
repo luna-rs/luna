@@ -40,11 +40,6 @@ enum class Nest(val id: Int, val weight: Double, private val weightedItems: Map<
                      amounts = mapOf(5318 to 14, 5320 to 3, 5322 to 6, 5324 to 9, 5319 to 11, 5100 to 2, 5323 to 3,
                                      5321 to 2));
 
-    /**
-     * The items this nest can hold.
-     */
-    val items: List<Int> = weightedItems.keys.toList()
-
     companion object {
 
         /**

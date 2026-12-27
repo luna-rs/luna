@@ -22,12 +22,6 @@ internal class BotTradeVisitBudget(private val idleMillis: Long, private val max
     private var observedAt: Long? = null
 
     /**
-     * Whether at least one useful exchange has actually settled during this visit.
-     */
-    var hadProgress = false
-        private set
-
-    /**
      * Starts the total visit limit once; repeated initialization retains the original start.
      */
     fun start(now: Long) {
@@ -52,7 +46,6 @@ internal class BotTradeVisitBudget(private val idleMillis: Long, private val max
         if (!useful) return
         ready(current)
         progressAt = current
-        hadProgress = true
     }
 
     /**

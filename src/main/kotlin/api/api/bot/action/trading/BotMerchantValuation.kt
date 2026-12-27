@@ -144,11 +144,6 @@ object BotMerchantValuation {
             BotEquipmentPreferences.prefers(bot, id), rand().nextDouble(), bot.personality.social)
 
     /**
-     * Keeps resale asking prices above the liquidation estimate instead of discounting wanted stock into a loss.
-     */
-    fun sell(bot: Bot, id: Int, guide: Long, strategy: BotTradePrice): Long = snapshot(bot).sell(id, guide, strategy)
-
-    /**
      * Quotes every resale category at seventy-five to ninety percent of reference. Personality and one captured
      * sample vary the margin, while integer arithmetic preserves bounds for large prices without floating overflow.
      * For reference values below four coins, the nearest positive whole-coin quote may exceed ninety percent.

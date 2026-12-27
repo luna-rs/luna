@@ -8,7 +8,6 @@ import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.util.GsonUtils
 import io.luna.util.parser.JsonFileParser
-import org.apache.logging.log4j.LogManager
 import java.nio.file.Paths
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -59,12 +58,5 @@ internal class ItemSpawnFileParser : JsonFileParser<PersistentGroundItem>(PATH) 
                 while(true) { world.addItem(items.poll() ?: break) }
             }
         }
-    }
-
-    /**
-     * Manually adds a persistent item to be spawned.
-     */
-    fun add(item: PersistentGroundItem) {
-        items.add(item)
     }
 }

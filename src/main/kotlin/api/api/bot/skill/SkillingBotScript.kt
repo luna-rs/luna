@@ -21,7 +21,6 @@ import io.luna.game.model.mob.Skill
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.*
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * A base [BotScript] for bot-controlled skilling activities.
@@ -363,8 +362,7 @@ abstract class SkillingBotScript<E : Entity>(
         if (!bot.personality.isDumb) tool = owned
         val activeFor = duration.inWholeMilliseconds.coerceIn(0L, 8 * 60 * 60_000L) + 2 * 60 * 60_000L
         fun record(id: Int) {
-            val satisfying = candidates().filter { quality.getValue(it.id) >= quality.getValue(id) }.map { it.id }
-            BotTradeIntentions.recordToolUpgrade(bot, quality.keys, id, satisfying, retained = owned.id,
+            BotTradeIntentions.recordToolUpgrade(bot, quality.keys, id, retained = owned.id,
                 activeForMillis = activeFor)
         }
         val better = candidates().filter { quality.getValue(it.id) > quality.getValue(owned.id) }

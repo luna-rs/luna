@@ -8,7 +8,6 @@ import io.luna.game.model.def.ItemDefinition;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.util.Comparator;
 import java.util.Objects;
 
 import static com.google.common.base.Preconditions.checkArgument;

@@ -1,7 +1,6 @@
 package io.luna.game.model.item;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import engine.bot.gear.BotItemTracker;
 import game.content.quests.QuestGates;
 import game.player.Sound;
@@ -107,11 +106,6 @@ public final class Equipment extends PlayerItemContainer {
          */
         PRAYER(11);
 
-        /**
-         * A map of equipment bonuses to their identifiers.
-         */
-        public static final ImmutableMap<Integer, EquipmentBonus> ALL;
-
         static {
             STAB_ATTACK.opposite = STAB_DEFENCE;
             SLASH_ATTACK.opposite = SLASH_DEFENCE;
@@ -127,22 +121,6 @@ public final class Equipment extends PlayerItemContainer {
 
             STRENGTH.opposite = STRENGTH;
             PRAYER.opposite = PRAYER;
-
-            ImmutableMap.Builder<Integer, EquipmentBonus> all = ImmutableMap.builder();
-            for (EquipmentBonus bonus : values()) {
-                all.put(bonus.index, bonus);
-            }
-            ALL = all.build();
-        }
-
-        /**
-         * Retrieves the equipment bonus linked to {@code index}.
-         *
-         * @param index The equipment index slot.
-         * @return The linked {@link EquipmentBonus}.
-         */
-        public static EquipmentBonus forIndex(int index) {
-            return ALL.get(index);
         }
 
         /**

@@ -17,7 +17,6 @@ import io.luna.game.model.def.ItemDefinition
 import io.luna.game.model.def.WeaponDefinition
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Equipment.EquipmentBonus
-import io.luna.game.model.item.Item
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.Spellbook
@@ -48,11 +47,6 @@ internal class PkLoadoutSelection(private val bot: Bot) {
      */
     fun owned(id: Int): Int = (bot.inventory.filterNotNull() + bot.equipment.filterNotNull() + bot.bank.filterNotNull())
         .filter { it.unnotedItemDef.id() == id }.sumOf { it.amount.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-
-    /**
-     * A desired item can already be owned or currently stocked by an accessible GP shop.
-     */
-    fun available(id: Int): Boolean = owned(id) > 0 || stocked(id)
 
     private fun stocked(id: Int): Boolean = bot.world.shops.sourcesForStock(id).any { shop ->
         if (shop.currency != Currency.COINS || shop.npcSellers.isEmpty()) return@any false

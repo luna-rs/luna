@@ -3,7 +3,6 @@ package game.bot.scripts
 import api.bot.script.InventoryBotScript
 import api.bot.script.StationaryInventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
-import api.bot.script.ownsProductionSupplies
 import api.bot.zone.SubZone
 import api.predef.*
 import api.predef.ext.*
@@ -76,9 +75,6 @@ class SearchNestBotScript(
     constructor(bot: Bot, data: NestData) : this(bot, Nest.valueOf(data.recipe), data.duration, data.zones) {
         restoreInventoryState(data)
     }
-
-    /** Checks at least one unsearched nest across inventory and bank. */
-    fun isEligible(): Boolean = bot.ownsProductionSupplies(materials)
 
     /** Returns up to fourteen banked unsearched nests, or an empty batch when stock is exhausted. */
     fun bankBatch(): List<Item> {

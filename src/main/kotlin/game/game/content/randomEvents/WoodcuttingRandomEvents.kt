@@ -17,7 +17,6 @@ import io.luna.game.event.impl.NpcClickEvent.NpcFirstClickEvent
 import io.luna.game.model.EntityState
 import io.luna.game.model.LocalProjectile
 import io.luna.game.model.Position
-import io.luna.game.model.chunk.ChunkUpdatableView
 import io.luna.game.model.item.Equipment
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Npc

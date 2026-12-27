@@ -6,7 +6,6 @@ import api.bot.action.trading.BotTradePurpose
 import api.bot.script.BotScript
 import api.bot.script.BotScriptData
 import api.bot.script.ProductionPlan
-import api.predef.SKILL_CRAFTING
 import com.google.gson.JsonObject
 import engine.bot.coordinator.isEarlyGame
 import engine.bot.coordinator.skill.BotProductionPlanner

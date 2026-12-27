@@ -35,7 +35,6 @@ import game.skill.fishing.catchFish.Fish
 import game.skill.fishing.catchFish.CatchFishAction
 import game.skill.fishing.catchFish.FishingSpot
 import game.skill.fishing.catchFish.Tool
-import game.skill.cooking.cookFood.Food as RawFood
 import game.skill.fishing.fishingSpot.FishingSpotHandler
 import game.content.sailing.Entrana
 import game.obj.entrances.SwampCaveEntrance.swampCavesRoped

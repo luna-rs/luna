@@ -114,11 +114,6 @@ object BotProductionPlanner {
     }
 
     /**
-     * Tests a static skill index without allocating candidate scripts.
-     */
-    fun supports(skill: Int): Boolean = skill in ProductionCatalogue.bySkill
-
-    /**
      * Whether an aim step works with owned stock or has permission to fetch its missing inputs.
      *
      * @author lare96

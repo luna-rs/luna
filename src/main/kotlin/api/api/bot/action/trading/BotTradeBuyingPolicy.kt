@@ -227,14 +227,6 @@ object BotTradeBuyingPolicy {
             }
     }
 
-    /**
-     * Clears equipment decisions when a caller deliberately changes the bot's shopping policy.
-     * Container changes independently invalidate the owned-slot index through [itemOwnershipRevision].
-     */
-    fun invalidate(bot: Bot) {
-        bot.attributes()[equipment.attr] = EquipmentCache()
-    }
-
     private fun eligible(bot: Bot, wanted: WantedItemDefinition): Boolean {
         val level = if (wanted.skill == -1) bot.combatLevel else bot.skill(wanted.skill).staticLevel
         if (wanted.maxLevel != -1 && level > wanted.maxLevel) return false
