@@ -1,5 +1,6 @@
 package game.bot.scripts.food
 
+import engine.bot.coordinator.skill.OwnedRestock
 import api.bot.action.BotActionHandler
 import api.bot.action.BotSupplyPurchase
 import api.bot.action.food.BotFood
@@ -254,8 +255,12 @@ class BuyFoodNearbyScript(bot: Bot, private val needed: Int, private val bulk: B
         }
     }
 
+    private val target = BotFood.count(bot) + needed
+
     override suspend fun run(): Boolean {
-        buy(bot, handler, needed, { !isPaused() && !isTerminated() && bot.scriptStack.current() === this }, bulk)
+        val missing = target - BotFood.count(bot)
+        if (missing < 1 || OwnedRestock.food(bot, missing)) return true
+        buy(bot, handler, missing, { !isPaused() && !isTerminated() && bot.scriptStack.current() === this }, bulk)
         return true
     }
 }

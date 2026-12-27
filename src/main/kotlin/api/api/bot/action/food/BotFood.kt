@@ -1,5 +1,6 @@
 package api.bot.action.food
 
+import engine.bot.coordinator.skill.OwnedRestock
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -527,6 +528,7 @@ object BotFood {
         if (!allowed()) return PkFood.SKIP
         val had = count(bot)
         if (had >= PK_TRIP) return PkFood.STOCKED
+        if (OwnedRestock.food(bot, PK_TRIP - had)) return PkFood.SKIP
         if (!putOff(bot, Way.FOOD_SHOP)) BuyFoodNearbyScript.buy(bot, handler, PK_TRIP - had, allowed)
         if (!allowed()) return PkFood.SKIP
         if (count(bot) > 0) return PkFood.STOCKED

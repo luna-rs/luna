@@ -1,5 +1,6 @@
 package game.bot.scripts.trading
 
+import engine.bot.coordinator.skill.OwnedRestock
 import api.bot.action.stockIdFor
 import api.bot.action.trading.BotShopResale
 import api.bot.action.trading.BotTradeIntentions
@@ -138,6 +139,7 @@ class BuyFromStoreBotScript(bot: Bot, private val shoppingBudget: Int? = null) :
         while (remainingBudget > 0) {
             val purchase = nextWantedItem(shops, blockedWantedItems, remainingBudget) ?: break
             val wanted = purchase.wanted
+            if (OwnedRestock.beforeBuy(bot, wanted.id, wanted.target - bot.totalItemAmount(wanted.id))) return true
             val spent = buyWantedItem(shops, wanted, remainingBudget, purchase.foodIdentity, purchase.foodCoins, shopPurchases)
 
             if (spent < 1) {

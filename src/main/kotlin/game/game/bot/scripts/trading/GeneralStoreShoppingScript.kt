@@ -1,5 +1,6 @@
 package game.bot.scripts.trading
 
+import engine.bot.coordinator.skill.OwnedRestock
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
@@ -71,6 +72,7 @@ class GeneralStoreShoppingScript private constructor(
         if (budget < 1 || handler.shop.shopDistance(shop) == null) return
         bot.preferences.rebalanceWantedItems()
         if (wantedHere().none() && surplusQuote(budget) == null) return
+        if (wantedHere().any { OwnedRestock.beforeBuy(bot, it.id, it.target - bot.totalItemAmount(it.id)) }) return
         val carried = bot.inventory.computeAmountForId(coins)
         val needed = minOf(budget - carried, bot.bank.computeAmountForId(coins)).coerceAtLeast(0)
         if (!BankFetch.fetch(bot, BankFetch.Route.OrHome) { more(coins, needed); bankRest() }.fetched) return
