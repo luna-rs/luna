@@ -9,7 +9,6 @@ import api.bot.zone.SubZone
 import api.bot.zone.ProductionZones
 import api.predef.*
 import api.predef.ext.*
-import com.google.gson.JsonObject
 import game.skill.crafting.glassMaking.MakeMoltenGlassActionItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
@@ -56,10 +55,6 @@ class MakeMoltenGlassBotScript(
          * Bucket of sand consumed by the player action.
          */
         const val BUCKET_OF_SAND = 1783
-        /**
-         * Reusable bucket returned by glassmaking and accepted by the native sand resource.
-         */
-        const val EMPTY_BUCKET = 1925
 
         /**
          * Saved furnace zones and retry counters alongside the inherited duration and candidate zones.
@@ -67,16 +62,7 @@ class MakeMoltenGlassBotScript(
          *
          * @author lare96
          */
-        class MoltenGlassData : InventoryScriptData() {
-
-            override fun load(data: JsonObject) {
-                super.load(data)
-            }
-
-            override fun save(data: JsonObject) {
-                super.save(data)
-            }
-        }
+        class MoltenGlassData : InventoryScriptData()
     }
 
     /**

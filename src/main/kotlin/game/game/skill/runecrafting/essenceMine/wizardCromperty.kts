@@ -24,7 +24,7 @@ fun teleportToBlock(cromperty: Npc, plr: Player) {
     // TODO Tribal Totem: once the crate is delivered, the block is in Lord Handelmort's mansion (2638, 3321). After
     //  the quest, Cromperty says "Hmm.... that's odd... I can't seem to get a signal..." instead of teleporting.
     EssenceMine.teleOther(cromperty, plr, RPDT_DEPOT) {
-        NpcTeleOtherAction(cromperty, plr, RPDT_DEPOT, incantation = "Dipsolum sententa sententi!", message = null)
+        NpcTeleOtherAction(cromperty, plr, RPDT_DEPOT, incantation = "Dipsolum sententa sententi!")
     }
 }
 

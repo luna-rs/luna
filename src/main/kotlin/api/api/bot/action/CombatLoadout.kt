@@ -155,14 +155,14 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
         /**
          * Selects usable owned gear without creating supplies or silently changing combat purpose.
          * Carried selection bypasses the locator's bank-oriented fill and free-ammunition fallback.
-         * PK planning may exclude expensive preferred weapons or lower the damage-spell tier when a kit exceeds risk.
+         * Callers may bound the damage-spell tier.
          * Task constraints restrict selection before scoring, so required shields never replace a two-handed weapon
          * after it was chosen. Magic Dart is considered only when explicitly requested and with its native staff.
          * An explicit spellbook projects the available gear without changing the bot's live spellbook.
          * Disabling requireRunes is for shortage planning only; normal admission always checks real rune ownership.
          */
         fun find(bot: Bot, purpose: BotGearPurpose, requested: CombatSpell? = null,
-                 carriedOnly: Boolean = false, excludingWeapons: Set<Int> = emptySet(),
+                 carriedOnly: Boolean = false,
                  maximumSpellHit: Int = Int.MAX_VALUE, requiredEquipment: Map<Int, Int> = emptyMap(),
                  requiredAmmo: Int? = null, allowedWeapons: Set<Int> = emptySet(),
                  spellbook: Spellbook = bot.spellbook, minimumCasts: Int = 1,
@@ -190,7 +190,7 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                 val stock = bot.inventory.filterNotNull() + bot.equipment.filterNotNull() +
                     if (carriedOnly) emptyList() else bot.bank.filterNotNull()
                 stock.map { it.id }.distinct().filter { id ->
-                    id !in excludingWeapons && (allowedWeapons.isEmpty() || id in allowedWeapons) &&
+                    (allowedWeapons.isEmpty() || id in allowedWeapons) &&
                         requiredEquipment[Equipment.WEAPON]?.let { it == id } != false &&
                         WeaponDefinition.ALL.get(id).orElse(null)?.type == Weapon.STAFF &&
                         EquipmentDefinition.ALL.get(id).orElse(null)?.let { definition ->
@@ -210,7 +210,6 @@ internal data class CombatLoadout(val gear: Array<Int?>, val spell: CombatSpellD
                 if (carriedOnly && carried(bot, item.id) == 0) true
                 else if (requiredEquipment[item.index]?.let { it != item.id } == true) true
                 else if (item.index != Equipment.WEAPON) false else {
-                    if (item.id in excludingWeapons) return@reject true
                     if (allowedWeapons.isNotEmpty() && item.id !in allowedWeapons) return@reject true
                     if (Equipment.SHIELD in requiredEquipment && equipDef(item.id).isTwoHanded) return@reject true
                     val definition = WeaponDefinition.ALL.get(item.id).orElse(null) ?: return@reject true

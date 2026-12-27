@@ -112,16 +112,6 @@ public final class NavigationRequest {
         }
 
         /**
-         * Sets the pathfinder type used to create the pathfinder for this request.
-         *
-         * @param pathfinder The pathfinder type.
-         * @return This builder.
-         */
-        public Builder pathfinder(PathfinderType pathfinder) {
-            return pathfinder(pathfinder.getPfFunction().apply(mob));
-        }
-
-        /**
          * Uses a pathfinder with the traversal rules for this request.
          *
          * @param pathfinder The pathfinder for the requested movement.

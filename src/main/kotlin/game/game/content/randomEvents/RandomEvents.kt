@@ -275,11 +275,6 @@ object RandomEvents {
     /**
      * Resolves one fishing outcome after shared eligibility, preserving both source random rolls.
      * Unavailable and unimplemented outcomes consume readiness without a replacement roll.
-     */
-    internal fun offerFishing(player: Player, npc: Npc, spot: FishingSpot, random: (Int) -> Int): Boolean =
-        offerFishing(player, npc, spot, spot.firstOption, random)
-
-    /**
      * Resolves the contextual tool through the source's three fishing hazard slots.
      */
     internal fun offerFishing(player: Player, npc: Npc, spot: FishingSpot, tool: Tool?, random: (Int) -> Int): Boolean {

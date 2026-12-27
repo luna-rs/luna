@@ -35,20 +35,11 @@ class BotTradeOfferStage(
 ) : BotTradeStage(bot, other) {
 
     /**
-     * Whether the bot has clicked the accept button during this stage.
-     *
-     * This flag is set after sending the click and does not confirm that both participants accepted.
-     * Observing a changed offer clears this flag so negotiation may accept the revised basket again.
-     */
-    var offered = false
-        private set
-
-    /**
      * Clicks accept on the current offer and waits for the confirmation screen.
      *
      * Performs one of three natural delays before checking whether [OfferTradeInterface] is open.
-     * When the interface exists, sends the accept click and sets [offered] to `true`, then waits up
-     * to [OFFER_WAIT_SECONDS] seconds for [ConfirmTradeInterface] to appear in the bot's overlays.
+     * When the interface exists, sends the accept click, then waits up to [OFFER_WAIT_SECONDS] seconds for
+     * [ConfirmTradeInterface] to appear in the bot's overlays.
      *
      * Revalidates after the reaction delay and stops waiting when the accepted basket changes. A changed offer
      * returns control to negotiation without declining. Missing interfaces and timeouts decline the attempt.
@@ -80,15 +71,12 @@ class BotTradeOfferStage(
             }
             val acceptedConfirmation = bot.overlays[ConfirmTradeInterface::class]
             if (acceptedConfirmation?.offer === offerInterface) {
-                offered = true
                 return BotTradeConfirmStage(bot, other, this)
             }
             if (!acknowledged || bot.overlays[OfferTradeInterface::class] !== offerInterface || !validate() ||
                 !offerInterface.accepted) {
-                offered = false
                 return null
             }
-            offered = true
 
             val changed = waitFor(responseWindow) {
                 ConfirmTradeInterface::class in bot.overlays ||
@@ -100,7 +88,6 @@ class BotTradeOfferStage(
                 BotTradeConfirmStage(bot, other, this)
             } else if (changed) {
                 // A mutation resets first-screen acceptance. Let the script prepare a new target and accept again.
-                offered = false
                 null
             } else {
                 bot.log("${other.username} took too long to accept.")

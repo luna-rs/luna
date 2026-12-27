@@ -102,7 +102,7 @@ object TrollheimMountainRocks {
 
     // Agility legs face the way they move; these moves face up the rocks instead.
     private fun slide(player: Player, from: Position, to: Position, end: Int, facing: Direction) =
-        player.exactMove(ExactMovement(player.lastRegion, from, to, 0, end, facing))
+        player.exactMove(ExactMovement(from, to, 0, end, facing))
 
     private fun ready(player: Player) = player.state == EntityState.ACTIVE && player.isAlive && !player.isLocked &&
         !player.walking.isLocked && !player.status.isImmobilized()

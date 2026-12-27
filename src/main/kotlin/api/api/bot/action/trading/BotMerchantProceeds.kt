@@ -52,7 +52,7 @@ object BotMerchantProceeds {
     /**
      * Retains discounted speculation while checking the actual batch's net expected margin after price adjustment.
      */
-    fun ceiling(bot: Bot, id: Int, quantity: Int, ordinary: Long, recovery: Long? = null): Long {
+    fun ceiling(bot: Bot, id: Int, quantity: Int, ordinary: Long): Long {
         if (!BotMerchantCapital.active(bot)) return ordinary
         if (quantity < 1 || ordinary < 1L) return 0L
         val guide = BotMerchantValuation.peekGuide(id).coerceAtLeast(1L).let { current ->
@@ -62,7 +62,7 @@ object BotMerchantProceeds {
         val forecastCost = floor(forecast.toDouble() / (1.0 + margin(bot))).toLong() / quantity
         val guideDiscount = BotMerchantValuation.resaleBid(guide, 0.0, false, 1.0)
         if (ordinary <= minOf(forecastCost, guideDiscount)) return ordinary
-        val exit = recovery ?: recoverable(bot, id, quantity)
+        val exit = recoverable(bot, id, quantity)
         val reference = maxOf(guide, exit)
         val discount = BotMerchantValuation.resaleBid(reference, 0.0, false, 1.0)
         val proceeds = maxOf(forecast, LongMath.saturatedMultiply(exit, quantity.toLong()))

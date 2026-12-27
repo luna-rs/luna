@@ -83,15 +83,6 @@ public final class BotSpeech {
     }
 
     /**
-     * Creates a new {@link BotSpeech} with regular text and a {@code delay} of -1.
-     *
-     * @param text The text.
-     */
-    public BotSpeech(String text) {
-        this(text, -1);
-    }
-
-    /**
      * @return The text.
      */
     public String getText() {

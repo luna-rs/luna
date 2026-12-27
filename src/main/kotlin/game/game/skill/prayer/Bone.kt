@@ -1,6 +1,5 @@
 package game.skill.prayer
 
-import com.google.common.collect.ImmutableList
 import io.luna.game.model.item.Item
 
 /**
@@ -47,11 +46,6 @@ enum class Bone(val id: Int, val exp: Double) {
          * A mapping of bones identifiers to instances.
          */
         val ID_TO_BONE = entries.associateBy { it.id }
-
-        /**
-         * An immutable list of [Bone.values].
-         */
-        val ALL = ImmutableList.copyOf(entries)
     }
 
     /**

@@ -39,7 +39,7 @@ object BotTradeBuyingPolicy {
      *
      * @author lare96
      */
-    private data class Goal(val id: Int, val slot: Int, val family: String?, val alternatives: Set<Int>,
+    private data class Goal(val slot: Int, val family: String?, val alternatives: Set<Int>,
                             val cosmetic: Boolean)
 
     /**
@@ -257,7 +257,7 @@ object BotTradeBuyingPolicy {
                         ItemDefinition.ALL.get(alternative).map { it.isTradeable }.orElse(false) &&
                         candidate.def.value.meetsAllRequirements(bot)
                 }
-            Goal(gear.id, gear.index, family, choices + gear.id, cosmetic)
+            Goal(gear.index, family, choices + gear.id, cosmetic)
         }
         return cache.goals
     }

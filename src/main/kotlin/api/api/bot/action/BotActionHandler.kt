@@ -47,7 +47,7 @@ class BotActionHandler(val bot: Bot) {
     /**
      * Handles equipment actions such as equipping and unequipping items.
      */
-    val equipment = BotEquipmentActionHandler(bot, this)
+    val equipment = BotEquipmentActionHandler(bot)
 
     /**
      * Handles inventory actions such as using, dropping, or otherwise manipulating carried items.

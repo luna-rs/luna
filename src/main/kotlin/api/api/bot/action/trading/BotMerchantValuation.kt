@@ -104,16 +104,6 @@ object BotMerchantValuation {
     }
 
     /**
-     * Estimates the best available unit value after alchemy's rune costs and accessible GP shop restrictions.
-     */
-    fun reference(bot: Bot, id: Int, guide: Long): Long = snapshot(bot).reference(id, guide)
-
-    /**
-     * Quotes tradeable resale stock or a separately identified personal requirement.
-     */
-    fun buy(bot: Bot, id: Int, guide: Long, useful: Boolean = false): Long = snapshot(bot).buy(id, guide, useful)
-
-    /**
      * Recognizes common supplies and established markets from actual samples, independently of popularity seeds.
      * Notes use their unnoted commodity's history. Sparse non-supply markets gain protection gradually.
      */

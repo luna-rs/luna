@@ -115,7 +115,7 @@ object PortPhasmatysBarrier {
             valid = { alive(player) && player.position == from && validObject(player, obj) }), DeathInterruptible {
         init {
             onCancel = {
-                player.exactMove(ExactMovement(player.lastRegion, player.position, player.position, 0, 1,
+                player.exactMove(ExactMovement(player.position, player.position, 0, 1,
                     Direction.between(from, to)))
             }
         }

@@ -284,13 +284,6 @@ public final class CollisionFlag {
     };
 
     /**
-     * Every flag that stops projectiles.
-     */
-    static final int PROJECTILE_BLOCKERS = WALL_NORTH_WEST_PROJ_BLOCKER | WALL_NORTH_PROJ_BLOCKER |
-            WALL_NORTH_EAST_PROJ_BLOCKER | WALL_EAST_PROJ_BLOCKER | WALL_SOUTH_EAST_PROJ_BLOCKER |
-            WALL_SOUTH_PROJ_BLOCKER | WALL_SOUTH_WEST_PROJ_BLOCKER | WALL_WEST_PROJ_BLOCKER | LOC_PROJ_BLOCKER;
-
-    /**
      * The flags that stop a mob from entering a tile, indexed by the {@link io.luna.game.model.Direction#getId()} it
      * is moving in. Must not be modified.
      */

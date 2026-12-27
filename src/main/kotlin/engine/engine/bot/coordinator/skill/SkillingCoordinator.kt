@@ -227,14 +227,11 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
             if (selectedSkill == SKILL_RUNECRAFTING) {
                 BotProductionMetrics.recordRunecrafting(
                     if (script is VoidBotScript) RunecraftingStage.NO_PLAN else RunecraftingStage.PLAN)
-                if (script is VoidBotScript) continue
             }
             if (script is VoidBotScript) continue
-            if (training || script !is VoidBotScript) {
-                if (training) bot.memory.diary.training(selectedSkill)
-                else bot.memory.diary.profitSkill(selectedSkill)
-                return script
-            }
+            if (training) bot.memory.diary.training(selectedSkill)
+            else bot.memory.diary.profitSkill(selectedSkill)
+            return script
         }
         return null
     }

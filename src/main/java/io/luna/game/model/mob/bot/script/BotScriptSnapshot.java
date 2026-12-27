@@ -51,18 +51,6 @@ public final class BotScriptSnapshot {
     private final Integer trainingGoal;
 
     /**
-     * Creates a new {@link BotScriptSnapshot}.
-     *
-     * @param index The script's position in the stack.
-     * @param scriptClass The fully qualified class name of the script.
-     * @param scriptDataClass The fully qualified class name of the script data.
-     * @param data The serialized state payload for the script.
-     */
-    public BotScriptSnapshot(int index, String scriptClass, String scriptDataClass, JsonElement data) {
-        this(index, scriptClass, scriptDataClass, data, null);
-    }
-
-    /**
      * Creates a snapshot including the activity's training intent independently of its script-specific payload.
      *
      * @param index The script's position in the stack.

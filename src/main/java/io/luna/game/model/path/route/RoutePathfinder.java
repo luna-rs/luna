@@ -87,7 +87,15 @@ public final class RoutePathfinder extends GamePathfinder<Position> {
         this.strategy = strategy;
     }
 
-    @Override
+    /**
+     * Determines whether two positions are close enough for an ordinary local search. Farther destinations require a
+     * journey.
+     *
+     * @param origin The starting position.
+     * @param target The target position.
+     * @return {@code true} if {@link #find(Position, Position)} can search for this path directly, otherwise
+     * {@code false}.
+     */
     public boolean supports(Position origin, Position target) {
         // Searches between planes are left to fail in find, as no pathfinder could do them.
         return origin.getZ() != target.getZ() ||

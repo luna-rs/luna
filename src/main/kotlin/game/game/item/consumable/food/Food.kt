@@ -1239,17 +1239,6 @@ enum class Food(val heal: Int,
     companion object {
 
         /**
-         * The highest-healing food currently defined.
-         *
-         * This is used as the fallback upper bound when a bot needs to know the best available food type without
-         * caring about cost, availability, or combat level.
-         */
-        val BEST_FOOD = Food.values()
-            .maxByOrNull { it.heal }
-            ?.let { it to it.heal }
-            ?: (MEAT to MEAT.heal)
-
-        /**
          * Mappings of [Food.ids] to [Food].
          */
         val ID_TO_FOOD = HashMap<Int, Food>().apply {

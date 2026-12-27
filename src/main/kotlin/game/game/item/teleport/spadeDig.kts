@@ -4,7 +4,6 @@ import api.predef.*
 import api.predef.ext.*
 import game.content.piratesTreasure.PiratesTreasure
 import game.content.treasureTrails.TreasureTrails
-import game.skill.firemaking.lightSource.LightSource
 import game.content.barrows.BarrowsBrother
 import game.content.barrows.BarrowsRun
 import io.luna.game.model.mob.Player
@@ -43,10 +42,6 @@ fun Player.digWithSpade(spot: SpadeDigSpot?) {
         MoleEntrance.enter(this)
         return
     }
-    if (spot.dark && LightSource.brightness(this) == 0) {
-        sendMessage("It's going to be dark down there, I should bring a light source.")
-        return
-    }
     lock()
     world.scheduleOnce(SPADE_FALL_DELAY) {
         unlock()
@@ -56,7 +51,6 @@ fun Player.digWithSpade(spot: SpadeDigSpot?) {
                 sendMessage("You've broken into a crypt!")
             }
             move(spot.landing)
-            spot.arrival?.let { sendMessage(it) }
         }
     }
 }

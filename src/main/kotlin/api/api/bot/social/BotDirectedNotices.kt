@@ -30,16 +30,11 @@ internal object BotDirectedNotices {
     private fun live(player: Player): Boolean = player.state == EntityState.ACTIVE &&
             player.world.getPlayer(player.usernameHash).orElse(null) === player
 
-    fun privateMessage(bot: Bot, player: Player, text: String, compactText: String? = null,
-                       allowBotRecipient: Boolean = false): Boolean {
+    fun privateMessage(bot: Bot, player: Player, text: String, allowBotRecipient: Boolean = false): Boolean {
         if (!canContact(bot, player, allowBotRecipient)) return false
         // The native client adds a sender label, and the PM codec accepts at most 80 characters.
         val prefix = "From ${bot.username}:  "
-        fun wrap(message: String) =
-            BotNoticeLines.wrap(message, firstPrefix = prefix, nextPrefix = prefix, maxCharacters = 80)
-
-        val fullLines = wrap(text)
-        val lines = if (compactText != null && fullLines.size > 1) wrap(compactText) else fullLines
+        val lines = BotNoticeLines.wrap(text, firstPrefix = prefix, nextPrefix = prefix, maxCharacters = 80)
         return lines.isNotEmpty() && lines.all { line ->
             val buffer = ByteMessage.raw()
             try {

@@ -44,7 +44,7 @@ object PlayerTradeScams {
      *
      * @author lare96
      */
-    internal data class Offer(val actualId: Int, val claimedId: Int, val quantity: Int,
+    internal data class Offer(val actualId: Int, val quantity: Int,
                               val coins: Int, val description: String)
 
     /**
@@ -61,7 +61,7 @@ object PlayerTradeScams {
             if (value < 1L) return
             val unit = (value / 5 * 4 + value % 5 * 4 / 5).coerceAtLeast(1L)
             val quantity = minOf(available.toLong(), maximum.toLong(), MAXIMUM_COINS / unit).toInt()
-            if (quantity > 0) result += Offer(actual, claimed, quantity, (unit * quantity).toInt(), description)
+            if (quantity > 0) result += Offer(actual, quantity, (unit * quantity).toInt(), description)
         }
         fun herb(actual: Int, claimed: Int, description: String) {
             add(actual, claimed, description, 14, 269)

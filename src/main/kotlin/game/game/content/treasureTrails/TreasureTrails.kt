@@ -289,8 +289,6 @@ object TreasureTrails {
     internal fun complete(steps: Int, random: (Int) -> Int, tier: TrailTier): Boolean =
         steps >= tier.maximumSteps || steps >= tier.maximumSteps - 2 && random(2) == 0
 
-    internal fun complete(steps: Int, random: (Int) -> Int): Boolean = complete(steps, random, TrailTier.EASY)
-
     private fun advance(player: Player, id: Int, random: (Int) -> Int): Boolean {
         if (!available(player) || !player.inventory.contains(id)) return false
         val clue = TrailClues.byId[id] ?: TrailClues.byCasket[id] ?: return false

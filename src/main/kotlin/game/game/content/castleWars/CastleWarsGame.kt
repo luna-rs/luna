@@ -223,7 +223,7 @@ class CastleWarsGame(val match: CastleWarsMatch<Player> = CastleWarsMatch()) {
         if (!match.isPlaying(player) || match.carried(player) != null ||
             !player.position.isWithinDistance(position, 1) || position == team.home && match.team(player) == team) return false
         if (!equipFlag(player, team)) return false
-        check(match.pickup(player, team, false))
+        check(match.pickup(player, team))
         return true
     }
 

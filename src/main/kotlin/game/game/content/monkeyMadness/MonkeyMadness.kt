@@ -164,7 +164,6 @@ object MonkeyMadness {
     val childWantsToy = Field(flags, 14)
     val awaitingBattle = Field(flags, 15)
     val seenBattle = Field(flags, 16)
-    val monkeyClue = Field(flags, 17)
 
     val kruk = Field(monkeys, 0, 1)
     val awowogei = Field(monkeys, 2, 4)

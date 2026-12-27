@@ -107,11 +107,4 @@ public final class MusicLibrary {
         MusicDefinition track = planeRegions.get((position.getZ() << 16) | region);
         return Optional.ofNullable(track != null ? track : regions.get(region));
     }
-
-    /**
-     * @return Mappings that apply to every plane of a map square.
-     */
-    public ImmutableMap<Integer, MusicDefinition> getRegions() {
-        return regions;
-    }
 }

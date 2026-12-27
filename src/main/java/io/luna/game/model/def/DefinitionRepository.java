@@ -4,10 +4,8 @@ import com.google.common.collect.Iterables;
 import com.google.common.collect.Iterators;
 import com.google.common.collect.UnmodifiableIterator;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
-import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -105,24 +103,6 @@ public abstract class DefinitionRepository<T extends Definition> implements Iter
             }
         }
         return Optional.empty();
-    }
-
-    /**
-     * Finds all definitions that match {@code predicate}.
-     *
-     * @param predicate The predicate.
-     * @return The matching definitions.
-     */
-    public List<T> lookupAll(Predicate<T> predicate) {
-        List<T> list = new ArrayList<>();
-        Iterator<T> it = newIterator();
-        while (it.hasNext()) {
-            T next = it.next();
-            if (next != null && predicate.test(next)) {
-                list.add(next);
-            }
-        }
-        return list;
     }
 
     /**

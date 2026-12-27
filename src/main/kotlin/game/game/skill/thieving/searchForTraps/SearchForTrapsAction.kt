@@ -108,7 +108,7 @@ class SearchForTrapsAction(plr: Player, val obj: GameObject, val thievable: Thie
      * Replaces the chest object once it's been looted.
      */
     private fun replaceChest() {
-        val view = if (thievable.globalRefresh) ChunkUpdatableView.globalView() else ChunkUpdatableView.localView(mob)
+        val view = ChunkUpdatableView.globalView()
         val emptyObj = GameObject.createDynamic(ctx, UNLOCKED_CHEST, obj.position, obj.objectType, obj.direction, view)
         if (world.objects.register(emptyObj)) {
             world.scheduleOnce(thievable.respawnTicks) {

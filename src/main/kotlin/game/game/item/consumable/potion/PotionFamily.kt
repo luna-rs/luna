@@ -10,12 +10,10 @@ import io.luna.game.model.def.ItemDefinition
  * Notes count as their underlying bottles for ownership; native combining still requires unnoted inputs.
  * Oils, quest liquids and other vessels are not inferred from names or finished-potion recipes.
  *
- * @property name The stable native family name.
  * @property potion The native drinking effect, when that family has one registered.
  * @author lare96
  */
 class PotionFamily private constructor(
-    val name: String,
     val potion: Potion?,
     val oneDose: Int,
     val twoDose: Int,
@@ -30,10 +28,10 @@ class PotionFamily private constructor(
          */
         val ALL: List<PotionFamily> by lazy {
             val native = Potion.entries.map {
-                PotionFamily(it.name, it, it.oneDose, it.twoDose, it.threeDose, it.fourDose)
+                PotionFamily(it, it.oneDose, it.twoDose, it.threeDose, it.fourDose)
             }
             ImmutableList.copyOf(native + if (native.any { it.fourDose == 2430 }) emptyList() else
-                listOf(PotionFamily("RESTORE_POTION", null, 131, 129, 127, 2430)))
+                listOf(PotionFamily(null, 131, 129, 127, 2430)))
         }
 
         private val byId: Map<Int, PotionFamily> by lazy {

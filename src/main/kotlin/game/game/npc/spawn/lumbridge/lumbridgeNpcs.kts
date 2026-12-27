@@ -12,15 +12,6 @@ npc1(0) {
     val daysPlayed = plr.timePlayed.toHours() / 24
     val hoursPlayed = plr.timePlayed.toHours() % 24
     val minutesPlayed = plr.timePlayed.toMinutes() % 60
-    /*
-    Caused by: java.lang.NullPointerException
-	at java.base/java.time.temporal.ChronoUnit.between(ChronoUnit.java:272) ~[?:?]
-	at game.npc.spawn.lumbridge.LumbridgeNpcs$2.invoke(lumbridgeNpcs.kts:25) ~[main/:?]
-	at game.npc.spawn.lumbridge.LumbridgeNpcs$2.invoke(lumbridgeNpcs.kts:21) ~[main/:?]
-	at api.event.Matcher.set$lambda-0(Matcher.kt:137) ~[main/:?]
-	at io.luna.game.event.EventMatcherListener.apply(EventMatcherListener.java:63) ~[main/:?]
-	... 18 more
-     */
     val daysSinceCreation = ChronoUnit.DAYS.between(plr.createdAt, Instant.now())
     plr.newDialogue()
         .npc(targetNpc.id, "Hello. What are you doing here?")

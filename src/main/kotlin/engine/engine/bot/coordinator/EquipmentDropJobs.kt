@@ -52,7 +52,7 @@ internal object EquipmentDropJobs {
      *
      * @author lare96
      */
-    private data class Lease(val owner: String, val plan: String, val until: Long, val itemId: Int)
+    private data class Lease(val owner: String, val plan: String, val until: Long)
 
     private val leases = HashMap<SubZone, Lease>()
     private val active = IdentityHashMap<Bot, NpcDropGatheringScript>()
@@ -200,7 +200,7 @@ internal object EquipmentDropJobs {
         if (current != null && (current.owner != owner || current.plan != plan.identity)) return false
         if (!plan.personal && !NativeOutputDemand.reserve(bot, plan.identity,
                 mapOf(plan.itemId to 1L), plan.deadline, mapOf(plan.itemId to plan.minimumBid.toLong()))) return false
-        leases[source.zone] = Lease(owner, plan.identity, plan.deadline, plan.itemId)
+        leases[source.zone] = Lease(owner, plan.identity, plan.deadline)
         return true
     }
 

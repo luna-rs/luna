@@ -60,7 +60,6 @@ object BossOutings {
             internal set
         var phase = Phase.RECRUITING
             internal set
-        val members: List<Member> get() = roster.toList()
 
         /**
          * The roster must cover each member's fight quorum, including the most cautious recruit.
@@ -239,9 +238,5 @@ object BossOutings {
         session.closed = true
         session.roster.toList().forEach(::remove)
         removeAdvertisement(session)
-    }
-
-    internal fun clear() {
-        memberships.values.map { it.session }.distinct().forEach(::close)
     }
 }

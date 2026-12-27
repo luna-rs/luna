@@ -1,7 +1,6 @@
 package game.content.recruitmentDrive
 
 import io.luna.game.model.Position
-import io.luna.game.model.mob.overlay.StandardInterface
 import io.luna.game.model.mob.varp.PersistentVarp
 
 /**

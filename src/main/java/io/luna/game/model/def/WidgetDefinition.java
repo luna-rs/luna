@@ -200,14 +200,9 @@ public final class WidgetDefinition implements Definition {
      * @param enabledText The enabled text on the widget.
      * @param disabledAnimation The disabled animation on the widget.
      * @param enabledAnimation The enabled animation on the widget.
+     * @param actionType The client action type from the cache definition.
+     * @param slotCapacity The number of item slots in an item grid or list, or {@code 0} for other types.
      */
-    public WidgetDefinition(int id, int parentId, WidgetType type, int[][] cs1opcodes,
-                            Integer[] children, boolean inventory, String[] options, String disabledText,
-                            String enabledText, int disabledAnimation, int enabledAnimation) {
-        this(id, parentId, type, cs1opcodes, children, inventory, options, disabledText, enabledText,
-                disabledAnimation, enabledAnimation, 0, 0);
-    }
-
     public WidgetDefinition(int id, int parentId, WidgetType type, int[][] cs1opcodes,
                             Integer[] children, boolean inventory, String[] options, String disabledText,
                             String enabledText, int disabledAnimation, int enabledAnimation,

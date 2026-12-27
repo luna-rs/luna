@@ -148,10 +148,6 @@ class CollectHidesBotScript(bot: Bot, duration: Duration, zones: MutableList<Sub
         return super.beforeKitTopUp(initial)
     }
 
-    override suspend fun onBankRequestedTargeting(initial: Boolean): Boolean {
-        return super.onBankRequestedTargeting(initial)
-    }
-
     override fun snapshot(): CollectHidesData {
         val data = CollectHidesData()
         data.duration = duration

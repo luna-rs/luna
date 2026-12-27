@@ -37,11 +37,10 @@ object BankFood {
     private val IDS = ConcurrentHashMap<Int, Set<Int>>()
 
     /**
-     * @return The foods that heal from [minimumHeal] to [maximumHeal].
+     * @return The foods that heal at least [minimumHeal].
      */
-    fun ids(minimumHeal: Int = 0, maximumHeal: Int = Int.MAX_VALUE): Set<Int> =
-        if (maximumHeal != Int.MAX_VALUE) Food.ID_TO_FOOD.filterValues { it.heal in minimumHeal..maximumHeal }.keys
-        else IDS.computeIfAbsent(minimumHeal) { heal -> Food.ID_TO_FOOD.filterValues { it.heal >= heal }.keys }
+    fun ids(minimumHeal: Int = 0): Set<Int> =
+        IDS.computeIfAbsent(minimumHeal) { heal -> Food.ID_TO_FOOD.filterValues { it.heal >= heal }.keys }
 
     /**
      * @return How many pieces of the foods [ids] the bot carries.
@@ -71,17 +70,16 @@ object BankFood {
     }
 
     /**
-     * Takes food from the open bank for a script that banks by hand: up to [pieces] pieces that heal from
-     * [minimumHeal] to [maximumHeal].
+     * Takes food from the open bank for a script that banks by hand: up to [pieces] pieces that heal at least
+     * [minimumHeal].
      *
      * @param orAny Whether any food will do when the bank holds none that heals that much.
      * @return How many pieces arrived.
      */
-    suspend fun take(bot: Bot, pieces: Int, minimumHeal: Int = 0, maximumHeal: Int = Int.MAX_VALUE,
-                     orAny: Boolean = true, allowed: () -> Boolean = { true }): Int {
-        var ids = ids(minimumHeal, maximumHeal)
-        val narrowed = minimumHeal != 0 || maximumHeal != Int.MAX_VALUE
-        if (orAny && narrowed && bot.bank.none { it != null && it.id in ids }) ids = ids()
+    suspend fun take(bot: Bot, pieces: Int, minimumHeal: Int = 0, orAny: Boolean = true,
+                     allowed: () -> Boolean = { true }): Int {
+        var ids = ids(minimumHeal)
+        if (orAny && minimumHeal != 0 && bot.bank.none { it != null && it.id in ids }) ids = ids()
         return take(bot, ids, pieces.coerceAtLeast(1), allowed)
     }
 
