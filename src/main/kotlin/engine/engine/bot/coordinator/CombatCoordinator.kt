@@ -171,8 +171,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
          * Checks ordinary training access for the selected style before planning supplies.
          */
         internal fun hasAimCamp(bot: Bot, purpose: BotGearPurpose): Boolean =
-            eligibleCamps(combatReadiness(bot, purpose), true, purpose, false,
-                combatLevel = bot.combatLevel).any {
+            eligibleCamps(combatReadiness(bot, purpose), true, purpose, false).any {
                 it.zone.entryBlocker(bot) == null && bot.recentEscape?.avoids(it.zone) != true &&
                     !bot.findsDangerous(it.zone) && CampRules.suppliesOwned(bot, it.zone)
             }
