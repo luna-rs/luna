@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -20,6 +21,9 @@ public final class BotMarketMemory implements BotMemoryPart {
     private static final long DAY = 86_400_000L;
     private static final long FAILURE_LIFETIME = 7 * DAY;
     private static final long TRADE_LIFETIME = 30 * DAY;
+    // Enough to remember every simultaneous offer, without unbounded growth from cancelled listings.
+    private static final int MAX_EXPOSURES = 32;
+    private static final int MAX_EXPOSURE_LENGTH = 96;
     private static final Gson JSON = new Gson();
     private final BotMemory memory;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
@@ -29,11 +33,23 @@ public final class BotMarketMemory implements BotMemoryPart {
     private static final class Entry {
         double failures;
         long failureAt;
-        String exposure;
+        LinkedHashSet<String> exposures;
         double trades;
         double units;
         double coins;
         long tradeAt;
+
+        /**
+         * Records each listing once per fill. Direct trade visits have no listing ID and use only the cooldown.
+         */
+        boolean rememberExposure(String exposure) {
+            if (exposure == null) return true;
+            if (exposure.length() > MAX_EXPOSURE_LENGTH) return false;
+            if (exposures == null) exposures = new LinkedHashSet<>();
+            if (!exposures.add(exposure)) return false;
+            if (exposures.size() > MAX_EXPOSURES) exposures.removeFirst();
+            return true;
+        }
     }
 
     BotMarketMemory(BotMemory memory) {
@@ -66,11 +82,10 @@ public final class BotMarketMemory implements BotMemoryPart {
         if (id <= 0 || id > 65535) return;
         long now = memory.realTime();
         var value = entry(id, buying);
-        if ((exposure != null && exposure.equals(value.exposure)) ||
-                value.failureAt > 0 && now - value.failureAt < 600_000L) return;
+        if (value.failureAt > 0 && now - value.failureAt < 600_000L) return;
+        if (!value.rememberExposure(exposure)) return;
         value.failures = Math.min(4.0, decay(value.failures, value.failureAt, now, DAY, FAILURE_LIFETIME) + 1.0);
         value.failureAt = now;
-        value.exposure = exposure;
     }
 
     public void completed(int id, boolean buying) {
@@ -78,7 +93,7 @@ public final class BotMarketMemory implements BotMemoryPart {
         if (value != null) {
             value.failures = 0;
             value.failureAt = 0;
-            value.exposure = null;
+            value.exposures = null;
         }
     }
 
@@ -172,7 +187,12 @@ public final class BotMarketMemory implements BotMemoryPart {
                 if (value == null || !Double.isFinite(value.failures) || !Double.isFinite(value.trades) ||
                         !Double.isFinite(value.units) || !Double.isFinite(value.coins) || value.failures < 0 ||
                         value.failures > 4 || value.trades < 0 || value.units < 0 || value.coins < 0 ||
-                        value.exposure != null && value.exposure.length() > 96) continue;
+                        value.exposures != null && (value.exposures.size() > MAX_EXPOSURES ||
+                                value.exposures.stream().anyMatch(id -> id == null || id.length() > MAX_EXPOSURE_LENGTH))) continue;
+                // Older saves stored only the last counted listing.
+                var last = row.getValue().getAsJsonObject().get("exposure");
+                if (value.exposures == null && last != null && !last.isJsonNull() &&
+                        !value.rememberExposure(last.getAsString())) continue;
                 entries.put(row.getKey(), value);
                 if (entries.size() >= capacity()) break;
             } catch (RuntimeException ignored) {
