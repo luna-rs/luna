@@ -145564,11 +145564,11 @@
     "id": 3161,
     "position": {
       "x": 3673,
-      "y": 2970,
+      "y": 2968,
       "z": 0
     },
     "wander": {
-      "radius": 5,
+      "radius": 1,
       "frequency": "NORMAL"
     }
   },
@@ -145862,12 +145862,12 @@
   {
     "id": 3166,
     "position": {
-      "x": 3695,
+      "x": 3693,
       "y": 2978,
       "z": 0
     },
     "wander": {
-      "radius": 5,
+      "radius": 1,
       "frequency": "NORMAL"
     }
   },
