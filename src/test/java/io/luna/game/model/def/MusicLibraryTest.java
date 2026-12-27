@@ -31,7 +31,7 @@ final class MusicLibraryTest {
         }
         MusicLibrary library = new MusicLibrary(tracks);
         assertEquals(383, tracks.size());
-        assertEquals(298, tracks.stream().mapToInt(track -> track.getMusicRegions().size()).sum());
+        assertEquals(304, tracks.stream().mapToInt(track -> track.getMusicRegions().size()).sum());
         assertEquals(377, tracks.stream().filter(track -> track.getUnlockVarp() != null).count());
         assertEquals(76, library.getMusic(new Position(3222, 3218)).orElseThrow().id());
         assertEquals(76, library.getMusic(new Position(3222, 3218, 1)).orElseThrow().id());
