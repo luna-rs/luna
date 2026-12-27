@@ -20,8 +20,10 @@ import io.luna.game.model.mob.Mob
 abstract class DropTable(internal val chance: Double = ALWAYS) : Iterable<DropTableItem> {
 
     /**
-     * Rolls on the drop table based on the provided context [mob] (killer) and [source] (victim).
+     * Rolls on the drop table based on the provided context, which is `null` if nobody is known to get the items.
      *
+     * @param mob The NPC that died for a kill, and otherwise the player who gets the items.
+     * @param source The killer for a kill, and otherwise what the items come from, such as a chest.
      * @return A mutable list of all items successfully rolled from the drop table.
      */
    open fun roll(mob: Mob?, source: Entity?): MutableList<Item> {
