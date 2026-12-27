@@ -9,6 +9,8 @@ import api.predef.*
 import api.predef.ext.*
 import com.google.gson.JsonObject
 import engine.bot.coordinator.skill.SlayerScriptFactory
+import engine.bot.economy.BotProductionMetrics
+import engine.bot.economy.BotProductionMetrics.SlayerStage
 import game.bot.scripts.DruidPouchBotScript
 import game.bot.scripts.ElementalWorkshopBotScript
 import game.bot.scripts.combat.npc.SlayerKit
@@ -93,40 +95,72 @@ class SlayerBotScript private constructor(
         return null
     }
 
+    private var visitFailure = SlayerStage.TRAVEL_FAILED
+
+    private fun retry(reason: SlayerStage): Boolean {
+        SlayerScriptFactory.delayRetry(bot, reason)
+        return true
+    }
+
+    private suspend fun visit(master: SlayerMaster, task: ActiveSlayerTask? = null): Boolean {
+        if (!SlayerScriptFactory.hasLoadout(bot, readyOnly || task != null)) {
+            retry(SlayerStage.NO_LOADOUT)
+            return false
+        }
+        if (!requestAssignment(master, task)) {
+            if (bot.activeSlayerTask === task && isActionSafe()) retry(visitFailure)
+            return false
+        }
+        BotProductionMetrics.recordSlayer(if (task == null) SlayerStage.ASSIGNED else SlayerStage.REPLACED)
+        return true
+    }
+
     override suspend fun run(): Boolean {
         if (dispatched || System.currentTimeMillis() >= deadline || !SlayerScriptFactory.canTrain(bot)) return true
         if (readyOnly && !SlayerScriptFactory.canStartGeneral(bot)) return true
+        if (!isActionSafe() || SlayerScriptFactory.coolingDown(bot)) return true
         if (bot.activeSlayerTask == null) {
             previousTask = null
-            val master = SlayerScriptFactory.selectMaster(bot) ?: return true
-            if (!SlayerScriptFactory.hasLoadout(bot, readyOnly) || !requestAssignment(master)) return true
+            val master = SlayerScriptFactory.selectMaster(bot) ?: return retry(SlayerStage.NO_MASTER)
+            if (!visit(master)) return true
         }
         var task = bot.activeSlayerTask ?: return true
         if (SlayerScriptFactory.shouldReplaceAtTurael(bot, task)) {
-            if (!SlayerScriptFactory.hasLoadout(bot, readyOnly = true) ||
-                !requestAssignment(SlayerMaster.TURAEL, task)) return true
+            if (!visit(SlayerMaster.TURAEL, task)) return true
             task = bot.activeSlayerTask ?: return true
             previousTask = null
         }
         // A bot that kept its task from an earlier session has not been to a master's shop to buy a gem.
         BotEnchantedGem.want(bot)
+        if (previousTask == key(task) && task.remaining < previousRemaining)
+            BotProductionMetrics.recordSlayer(SlayerStage.PROGRESS)
         if (noProgress(task)) {
+            SlayerScriptFactory.delayRetry(bot, SlayerStage.NO_PROGRESS)
             task.recordFailedAttempt()
             bot.log("Slayer combat made no progress; preserving ${task.task} and its streak.")
             return true
         }
         val remaining = (deadline - System.currentTimeMillis()).milliseconds
         if (remaining <= Duration.ZERO) return true
+        // General combat may recover an unready assignment once, after this outing owns the decision.
+        val training = trainingGoal == -1
+        val recover = readyOnly && !SlayerScriptFactory.hasReadyCamp(bot, task.task, training)
+        if (recover) BotProductionMetrics.recordSlayer(SlayerStage.PREPARATION)
+        val openingKills = task.remaining
         val preparation = when {
-            readyOnly -> null
+            readyOnly && !recover -> null
             task.task == SlayerTaskType.SHADE && SlayerScriptFactory.hasLoadout(bot) -> {
                 DruidPouchBotScript.select(bot, remaining)
             }
             task.task == SlayerTaskType.SKELETAL_WYVERN -> ElementalWorkshopBotScript.forShield(bot)
             else -> null
         }
-        val next = preparation ?: SlayerScriptFactory.combatScript(bot, remaining, readyOnly, trainingGoal == -1)
+        val next = preparation ?: SlayerScriptFactory.combatScript(bot, remaining, readyOnly && !recover, training)
+        if (!isActionSafe() || !SlayerScriptFactory.canStartGeneral(bot) || System.currentTimeMillis() >= deadline ||
+            bot.activeSlayerTask !== task || task.remaining != openingKills) return true
         if (next == null) {
+            val reason = if (SlayerKit.missing(bot, task.task).isEmpty()) SlayerStage.NO_CAMP else SlayerStage.MISSING_KIT
+            SlayerScriptFactory.delayRetry(bot, reason)
             if (!SlayerScriptFactory.hasReadyCamp(bot, task.task))
                 bot.memory.diary.supplyFailure(SKILL_SLAYER)
             task.recordFailedAttempt()
@@ -137,6 +171,7 @@ class SlayerBotScript private constructor(
         val continuation = if (preparation == null) SlayerBotScript(bot, deadline, key(task), task.remaining, readyOnly)
                            else SlayerBotScript(bot, deadline, previousTask, previousRemaining, readyOnly)
         dispatched = true
+        if (preparation == null) BotProductionMetrics.recordSlayer(SlayerStage.DISPATCHED)
         bot.scriptStack.softPushHead(continuation.also { it.trainingGoal = trainingGoal })
         bot.scriptStack.softPushHead(next.also { it.trainingGoal = trainingGoal })
         return true
@@ -158,10 +193,13 @@ class SlayerBotScript private constructor(
         if (!handler.webWalkTo(zone) || !awaitActionSafety()) return false
         if (!needsAssignment()) return receivedAssignment()
         if (selected !in SlayerScriptFactory.eligibleMasters(bot.combatLevel, bot.slayer.level)) return false
+        visitFailure = SlayerStage.MASTER_MISSING
         val master = findMaster(selected, zone) ?: return false
+        visitFailure = SlayerStage.TRAVEL_FAILED
         if (!bot.position.isViewable(master.position) && !handler.webWalkTo(master.position, radius = 2)) return false
         if (!awaitActionSafety()) return false
         if (!needsAssignment()) return receivedAssignment()
+        visitFailure = SlayerStage.DIALOGUE_FAILED
         ownsDialogue = true
         if (!handler.interactions.interact(1, master) {
                 isActionSafe() && needsAssignment() && System.currentTimeMillis() < deadline

@@ -1,6 +1,16 @@
 package engine.bot.coordinator.skill
 
+import api.attr.Attr
+import api.attr.getValue
+import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
+import api.bot.webwalk.model.SpecialTeleport
+import engine.bot.economy.BotProductionMetrics
+import engine.bot.economy.BotProductionMetrics.PrayerStage
+import game.bot.scripts.RechargeTeleportSuppliesBotScript
+import game.bot.scripts.skills.PrayerOuting
+import game.item.teleport.EctophialTeleport
+import kotlin.time.Duration.Companion.minutes
 import api.bot.action.trading.BotMarketPreference
 import api.bot.script.BotScript
 import api.bot.script.DynamicBotScript
@@ -24,6 +34,8 @@ import kotlin.time.Duration
  * @author lare96
  */
 object PrayerScriptFactory : SkillingScriptFactory(SKILL_PRAYER) {
+    private var Bot.prayerTravelRetryAt by Attr.long()
+
     override fun getTrainingScript(bot: Bot, level: Int, zones: MutableList<SubZone>): BotScript =
         getProductionScript(bot) ?: VoidBotScript(bot)
 
@@ -56,10 +68,29 @@ object PrayerScriptFactory : SkillingScriptFactory(SKILL_PRAYER) {
                 if (merchant) guide.toDouble() else guide / it.exp
             }
         }
-        val reliable = game.bot.scripts.skills.PrayerOuting.reliableAccess(bot)
+        val reliable = PrayerOuting.reliableAccess(bot)
         if (bone == null) return EctofuntusBotScript.select(bot, duration, preferWorship = reliable)
         val recipe = EctofuntusBone.forBone(bone.id)
+        if (recipe != null && !reliable && owned.getValue(bone) >= 28 && duration >= 10.minutes &&
+            bot.prayerTravelRetryAt <= System.currentTimeMillis() &&
+            EctofuntusBotScript.canSupplyVisit(bot, recipe, duration - 3.minutes)) {
+            val travelTime = minOf(3.minutes, duration / 4)
+            val travel = prepareTravel(bot, travelTime)
+            bot.prayerTravelRetryAt = System.currentTimeMillis() + 30 * 60_000L
+            if (travel != null) return travel
+        }
         return recipe?.let { EctofuntusBotScript.select(bot, duration, it, preferWorship = reliable) }
             ?: BuryBoneBotScript(bot, bone, duration, ownedOuting = true)
+    }
+
+    private fun prepareTravel(bot: Bot, duration: Duration): BotScript? {
+        if (bot.inventory.contains(EctophialTeleport.EMPTY) || bot.bank.contains(EctophialTeleport.EMPTY)) {
+            val refill = RechargeTeleportSuppliesBotScript(bot, SpecialTeleport.ECTOPHIAL, duration)
+            if (refill.isEligible()) {
+                BotProductionMetrics.recordPrayer(PrayerStage.REFILL)
+                return refill
+            }
+        }
+        return null
     }
 }

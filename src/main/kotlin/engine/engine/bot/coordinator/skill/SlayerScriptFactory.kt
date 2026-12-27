@@ -1,6 +1,11 @@
 package engine.bot.coordinator.skill
 
+import api.attr.Attr
+import api.attr.getValue
+import api.attr.setValue
 import api.bot.action.BotCombatActionHandler
+import engine.bot.economy.BotProductionMetrics
+import engine.bot.economy.BotProductionMetrics.SlayerStage
 import api.bot.action.CombatLoadout
 import api.bot.action.BotSupplySources
 import api.bot.action.trading.BotCashBudget
@@ -48,6 +53,15 @@ import kotlin.time.Duration
  * @author lare96
  */
 object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
+    private var Bot.slayerRetryAt by Attr.long()
+
+    internal fun coolingDown(bot: Bot): Boolean = bot.slayerRetryAt > System.currentTimeMillis()
+
+    internal fun delayRetry(bot: Bot, reason: SlayerStage) {
+        bot.slayerRetryAt = System.currentTimeMillis() + 5 * 60_000L
+        BotProductionMetrics.recordSlayer(reason)
+    }
+
     /**
      * Verified master destinations. Unmapped masters stay unavailable until their subzones are supplied.
      * Assignment dialogue and level eligibility are shared by all five native masters.
@@ -209,12 +223,12 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
      * Preflights an outing without requesting supplies or changing the active assignment.
      */
     internal fun generalOuting(bot: Bot, duration: Duration): SlayerBotScript? {
-        if (duration <= Duration.ZERO || !canStartGeneral(bot)) return null
+        if (duration <= Duration.ZERO || !canStartGeneral(bot) || coolingDown(bot)) return null
         val task = bot.activeSlayerTask
         val ready = if (task == null) {
             eligibleMasters(bot.combatLevel, bot.slayer.level).any { it in masterZones } && hasLoadout(bot, readyOnly = true)
         } else {
-            activeOutingReady(bot, task)
+            canAttemptOuting(bot, task)
         }
         return if (ready) SlayerBotScript(bot, duration, readyOnly = true) else null
     }
@@ -227,13 +241,18 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
      */
     internal fun combatOuting(bot: Bot, duration: Duration, training: Boolean): SlayerBotScript? {
         val task = bot.activeSlayerTask ?: return null
-        if (duration <= Duration.ZERO || !canStartGeneral(bot) || !activeOutingReady(bot, task, training)) return null
+        if (duration <= Duration.ZERO || !canStartGeneral(bot) || coolingDown(bot) ||
+            !canAttemptOuting(bot, task, training)) return null
         return SlayerBotScript(bot, duration, readyOnly = true).also { if (training) it.trainingGoal = -1 }
     }
 
-    private fun activeOutingReady(bot: Bot, task: ActiveSlayerTask, training: Boolean = false): Boolean =
-        task.remaining > 0 && if (shouldReplaceAtTurael(bot, task)) hasLoadout(bot, readyOnly = true)
-                             else hasReadyCamp(bot, task.task, training)
+    private fun canAttemptOuting(bot: Bot, task: ActiveSlayerTask, training: Boolean = false): Boolean {
+        if (task.remaining <= 0 || bot.slayer.level < task.task.level && bot.slayer.staticLevel >= task.task.level)
+            return false
+        if (training && disciplines.none { BotCombatActionHandler.trainingPurposeEligible(bot, it) }) return false
+        if (shouldReplaceAtTurael(bot, task)) return hasLoadout(bot, readyOnly = true)
+        return hasReadyCamp(bot, task.task, training) || hasLoadout(bot, readyOnly = true)
+    }
 
     internal fun hasReadyCamp(bot: Bot, task: SlayerTaskType, training: Boolean = false): Boolean =
         bot.slayer.level >= task.level && disciplines.any { purpose ->
@@ -364,7 +383,9 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         if (!canTrain(bot) || readyOnly && !canStartGeneral(bot)) return null
         val task = bot.activeSlayerTask ?: return null
         if (task.remaining <= 0 || bot.slayer.level < task.task.level) return null
+        val remaining = task.remaining
         if (!readyOnly && !SlayerKit.prepare(bot, task.task)) return null
+        if (bot.activeSlayerTask !== task || task.remaining != remaining || !canStartGeneral(bot)) return null
         for (purpose in disciplines.shuffled().sortedByDescending { CombatCoordinator.combatReadiness(bot, it) }) {
             if (training && !BotCombatActionHandler.trainingPurposeEligible(bot, purpose)) continue
             val (loadout, camps, exact) = campOptions(bot, task.task, purpose, readyOnly, wantTools = !readyOnly)
@@ -398,6 +419,12 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
             selected.forEach { (zone, targets) -> names.putAll(zone, targets) }
             return NpcCombatScript(bot, duration, selected.keys.toMutableList(), names, purpose,
                 loadout?.spell?.spell, task.task, task.assignee)
+        }
+        if (!readyOnly) {
+            ordinaryCamps(task.task).map { it.first }.filter { it.minimum <= bot.combatLevel &&
+                it.zone.entryBlocker(bot) == null && !bot.findsDangerous(it.zone) }
+                .firstOrNull { CampRules.missingTravelTools(bot, it.zone).isNotEmpty() }
+                ?.let { CampRules.missingTravelTools(bot, it.zone, want = true) }
         }
         if (!readyOnly && task.task == SlayerTaskType.SHADE && !MorttonSlayerSupplies.ownedReady(bot)) {
             MorttonSlayerSupplies.requestFood(bot)

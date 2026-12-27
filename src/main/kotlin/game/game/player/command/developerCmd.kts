@@ -128,9 +128,21 @@ cmd("botblastfurnace", RIGHTS_DEV) {
     }
 }
 
+cmd("botslayer", RIGHTS_DEV) {
+    for ((stage, count) in BotProductionMetrics.slayerCounts()) {
+        plr.sendMessage("Slayer ${stage.name.lowercase()} = $count")
+    }
+}
+
 cmd("botprayer", RIGHTS_DEV) {
-    for ((stage, count) in BotProductionMetrics.prayerCounts()) {
+    val totals = BotProductionMetrics.prayerCounts()
+    for ((stage, count) in totals) {
         plr.sendMessage("Prayer ${stage.name.lowercase()} = $count")
+    }
+    for (route in listOf("BURIAL", "WORSHIP")) {
+        val elapsed = totals.getValue(BotProductionMetrics.PrayerStage.valueOf("${route}_MILLIS"))
+        val xp = totals.getValue(BotProductionMetrics.PrayerStage.valueOf("${route}_XP_TENTHS"))
+        if (elapsed > 0) plr.sendMessage("${route.lowercase()} XP per script hour = ${(xp * 360_000.0 / elapsed).toLong()}")
     }
 }
 
