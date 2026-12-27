@@ -14,6 +14,7 @@ import io.luna.game.GameSettings.PasswordStrength;
 import io.luna.game.LogoutService;
 import io.luna.game.model.Position;
 import io.luna.game.model.item.IndexedItem;
+import io.luna.game.model.item.WeightListener;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.PlayerAggressionTolerance;
 import io.luna.game.model.mob.PlayerPrivacy;
@@ -180,7 +181,7 @@ public class PlayerData {
         player.setUnbanInstant(unbanInstant);
         player.setUnmuteInstant(unmuteInstant);
         player.setRunEnergy(runEnergy, true);
-        player.setWeight(weight, true);
+        player.setWeight(WeightListener.totalWeight(player), true);
         player.getVarpManager().fromMap(varps);
         player.updateSpellbook(spellbook, false);
         player.setTimePlayed(timePlayed);
