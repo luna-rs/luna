@@ -48,6 +48,7 @@ import api.bot.script.BotGoals
 import api.bot.script.TargetingZonedBotScript
 import api.bot.bank.TripKit
 import api.bot.bank.Supply
+import api.bot.action.food.BotFood
 import api.bot.social.CombatCampBehavior
 import api.bot.social.SocialBotScript
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
@@ -263,6 +264,13 @@ open class NpcCombatScript(bot: Bot,
      * Finite owned-supply outings cannot request shopping, optional cannon stock or unrelated potion refills.
      */
     protected open val ownedCombatSuppliesOnly: Boolean = false
+
+    /**
+     * Ordinary training trips and Prayer hunts pack a full monster trip before leaving the bank.
+     */
+    protected open val needsMonsterTrip: Boolean
+        get() = trainingGoal != null && slayerTask == null && bossTarget == null &&
+            !ownedCombatSuppliesOnly && this !is SalarinBotScript
 
     /**
      * An activity may withdraw its exact finite owned food basket instead of ordinary replenishment.
@@ -593,6 +601,10 @@ open class NpcCombatScript(bot: Bot,
 
     override suspend fun onInit(resumed: Boolean): Boolean {
         if (!trainingPurposeNeeded()) return false
+        if (needsMonsterTrip && BotFood.count(bot) < BotFood.MONSTER_TRIP) {
+            BotFood.ranOut(this, BotFood.MONSTER_TRIP)
+            return false
+        }
         // Gear selection and banking can suspend waiting for combat to end. Keep the normal
         // combat response available until this script is ready to handle an actual engagement.
         bot.reflex.isDisableCombatReflex = false
@@ -927,6 +939,11 @@ open class NpcCombatScript(bot: Bot,
                 stop()
                 return
             }
+            if (needsMonsterTrip && BotFood.carriedBites(bot) < BotFood.MONSTER_TRIP) {
+                if (BotFood.count(bot) < BotFood.MONSTER_TRIP) BotFood.ranOut(this, BotFood.MONSTER_TRIP)
+                stop()
+                return
+            }
             if (!handler.inventory.hasAnyFood() && tactics.needsFood()) {
                 // Without food it would turn back for the bank as soon as it arrived.
                 bot.log("No food in the bank and too hurt to fight without it. Ending this session.")
@@ -1084,8 +1101,12 @@ open class NpcCombatScript(bot: Bot,
      * be all reserve, which sends the bot back to the bank as soon as it arrives.
      */
     private fun restockFood(): Int {
-        val heal = bot.bank.firstNotNullOfOrNull { it?.let { item -> Food.ID_TO_FOOD[item.id]?.heal } } ?: 0
-        return tactics.foodToCarry(heal, fighting = 8)
+        val minimum = if (needsMonsterTrip) BotFood.leastHeal(bot) else 0
+        val heal = bot.bank.firstNotNullOfOrNull { item ->
+            item?.let { Food.ID_TO_FOOD[it.id]?.heal }?.takeIf { it >= minimum }
+        } ?: 0
+        val pieces = tactics.foodToCarry(heal, fighting = 8)
+        return if (needsMonsterTrip) maxOf(pieces, BotFood.MONSTER_TRIP) else pieces
     }
 
     private fun canTreatWeapon(): Boolean {
@@ -2040,7 +2061,8 @@ open class NpcCombatScript(bot: Bot,
      */
     protected open fun tripFood(): Supply? =
         if (ownedCombatSuppliesOnly || bossTarget != null || SubZone.MORTTON_SURFACE in zones) null
-        else BotCombatKit.food(strong = toolReadyZones.any(CampRules::needsStrongFood), pieces = restockFood())
+        else BotCombatKit.food(strong = toolReadyZones.any(CampRules::needsStrongFood), pieces = restockFood(),
+            minimumHeal = if (needsMonsterTrip) BotFood.leastHeal(bot) else 0)
 
     private fun ammoSupply(): Supply? {
         val selected = loadout ?: return null

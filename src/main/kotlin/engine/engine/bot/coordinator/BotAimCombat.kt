@@ -45,12 +45,12 @@ object BotAimCombat {
         if (purpose == null && skill != SKILL_PRAYER || !BotCombatActionHandler.wantsToTrain(bot, skill)) return 0.0
         if (skill == SKILL_PRAYER) {
             if (Bone.entries.any { PrayerBoneStock.owned(bot, it.id) > 0 }) return 1.0
-            val canFight = CombatLoadout.find(bot, BotGearPurpose.MELEE) != null
-            return if (canFight && CombatCoordinator.hasStarterAimCamp(bot) || PrayerBonePurchases.select(bot) != null)
+            return if (CombatCoordinator.prayerHunt(bot) != null || PrayerBonePurchases.select(bot) != null)
                 0.4 else 0.0
         }
-        if (!CombatCoordinator.hasStarterAimCamp(bot)) return 0.0
-        return when (discipline(bot, skill, purpose)) {
+        val selected = discipline(bot, skill, purpose) ?: return 0.0
+        if (!CombatCoordinator.hasAimCamp(bot, selected)) return 0.0
+        return when (selected) {
             BotGearPurpose.MELEE -> if (CombatLoadout.hasAllowedStyle(bot, WeaponDefinition.getUnarmed(), skill)) 1.0 else 0.0
             BotGearPurpose.RANGED -> when {
                 skill == SKILL_DEFENCE || hasRangedKit(bot, skill) -> 1.0

@@ -9,6 +9,7 @@ import api.bot.bank.Supply
 import api.bot.zone.SubZone
 import api.bot.script.EquipmentDropPlan
 import api.bot.script.BotAim
+import engine.bot.coordinator.CombatCoordinator
 import engine.bot.coordinator.skill.PrayerScriptFactory
 import game.skill.prayer.Bone
 import kotlin.time.Duration.Companion.milliseconds
@@ -42,7 +43,7 @@ import java.util.IdentityHashMap
  * Kills named NPCs in supplied camps and banks one selected drop until the bot owns [stockTarget].
  * The inherited combat trip equips owned gear and brings food; this session never buries collected bones.
  * A profit outing advertises available stock through the normal player marketplace after banking or completion.
- * Feather gathering is restricted to bots below combat level 20, including restored and active sessions.
+ * Regular Prayer bone hunts end at combat level 30, including saved visits.
  *
  * @property itemId The unnoted item collected from NPC drops.
  * @property stockTarget Total banked and carried stock at which the trip ends.
@@ -122,6 +123,8 @@ open class NpcDropGatheringScript(
     private val engagedLives = IdentityHashMap<Npc, Int>()
     private val creditedLives = IdentityHashMap<Npc, Int>()
     private var finalLootPending = false
+
+    override val needsMonsterTrip: Boolean get() = prayerResumeMillis > 0L || super.needsMonsterTrip
 
     override val ownedCombatSuppliesOnly: Boolean get() = equipmentPlan != null
 
@@ -230,6 +233,9 @@ open class NpcDropGatheringScript(
     private fun carryingResource(): Boolean = itemId in bot.inventory ||
         notedItemId in bot.inventory
 
+    private fun huntAllowed(): Boolean =
+        prayerResumeMillis == 0L || CombatCoordinator.canHuntPrayerBone(bot.combatLevel, itemId)
+
     /**
      * Keeps the current trip and its progress when older saves contain repeated coverage orders.
      */
@@ -249,6 +255,7 @@ open class NpcDropGatheringScript(
             if (!resumed) discardDuplicateTrips()
             log.stage(if (resumed) "resuming" else "preparing")
         }
+        if (!huntAllowed()) return false
         val plan = equipmentPlan
         if (plan != null) {
             if (!boundedFoodOnly()) return false
@@ -316,6 +323,11 @@ open class NpcDropGatheringScript(
     }
 
     override suspend fun beforeZoneWork(): Boolean {
+        if (!huntAllowed()) {
+            queuePrayerTraining()
+            stop()
+            return true
+        }
         val plan = equipmentPlan
         if (plan != null) {
             observeEquipmentSupplies()

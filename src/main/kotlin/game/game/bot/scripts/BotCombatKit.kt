@@ -127,12 +127,13 @@ internal object BotCombatKit {
      *
      * @param strong Whether a camp of the trip needs strong food: [STRONG_FOOD] pieces that heal [STRONG_FOOD_HEAL] or
      * more each, without which the bot doesn't go.
-     * @param pieces How many pieces of any food the bot takes otherwise.
+     * @param pieces How many pieces the bot takes otherwise.
+     * @param minimumHeal The weakest food the bot counts toward its planned trip.
      */
-    fun food(strong: Boolean, pieces: Int): Supply =
+    fun food(strong: Boolean, pieces: Int, minimumHeal: Int = 0): Supply =
         if (strong) Supply.Food(fill = STRONG_FOOD, minimumHeal = STRONG_FOOD_HEAL, least = STRONG_FOOD,
             required = false, whenNone = WhenNone.Stop, mode = Supply.Mode.CARRIED)
-        else Supply.Food(fill = pieces, required = false, whenNone = WhenNone.Stop, mode = Supply.Mode.CARRIED)
+        else Supply.Food(fill = pieces, minimumHeal = minimumHeal, required = false, whenNone = WhenNone.Stop, mode = Supply.Mode.CARRIED)
 
     /**
      * The runes of the selected spell, in the inventory: one cast at least, topped up to [RUNE_CASTS] casts. With less
