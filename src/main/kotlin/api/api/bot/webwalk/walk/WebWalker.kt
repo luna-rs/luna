@@ -25,7 +25,6 @@ import api.bot.webwalk.plan.WebWalkPlan
 import api.bot.webwalk.plan.WebWalkPlanner
 import api.bot.webwalk.plan.Withdrawal
 import api.bot.webwalk.walk.WebWalker.planAsync
-import api.bot.webwalk.walk.WebWalker.planToNearestBankAsync
 import api.bot.webwalk.walk.WebWalker.planTrip
 import api.bot.webwalk.walk.WebWalker.planner
 import api.bot.webwalk.walk.WebWalker.webWalk
@@ -263,7 +262,7 @@ object WebWalker {
 
     /**
      * Plans a trip for a bot to the nearest bank, without taking it, on the thread that calls it. Must be called on the game
-     * thread, because it reads the bot as it is. Prefer [planToNearestBankAsync], which doesn't hold up the game thread.
+     * thread, because it reads the bot as it is.
      *
      * @param bot The bot.
      * @param random Where the variation of the route comes from.
@@ -436,32 +435,19 @@ object WebWalker {
     }
 
     /**
-     * Plans a trip for a bot to the nearest bank, without taking it, on the pool of the planner. Must be called on the game
-     * thread, because the bot is read as it is now, and the search is done on the position and the capabilities that it has now.
-     *
-     * @param bot The bot.
-     * @param random Where the variation of the route comes from, or `null` to share matching requests.
-     * @return A future of the trip, or of `null` if the bot can't get to a bank. It is completed on a thread of the pool, so
-     * code that has to run on the game thread should continue on [io.luna.game.GameService.gameExecutor].
-     */
-    fun planToNearestBankAsync(bot: Bot, random: Random? = null): CompletableFuture<WebWalkPlan?> =
-        planToBankAsync(bot, BankChoice.candidates(bot, BankScope.Anywhere), random, forWalk = false)
-
-    /**
      * Plans a trip to the bank that a bot would choose among some banks (see [BankChoice]), on the pool of the planner.
      * Must be called on the game thread, because what the bot likes is read from it and the banks around it as they are now.
      */
-    private fun planToBankAsync(bot: Bot, banks: List<BankDefinition>, random: Random?, forWalk: Boolean,
-                                preferences: Map<Position, Double> = BankChoice.preferences(bot, banks)):
-        CompletableFuture<WebWalkPlan?> {
+    private fun planToBankAsync(bot: Bot, banks: List<BankDefinition>,
+                                preferences: Map<Position, Double>): CompletableFuture<WebWalkPlan?> {
         val planner = planner
         val start = bot.position
         val snapshot = BotCapabilities.snapshot(bot, graph.teleports)
         val intelligence = bot.personality.intelligence
         val habits = habitsOf(bot)
         val inputs = listOf(start, snapshot, intelligence, habits, banks.map { it.id }, preferences)
-        return enqueuePlan(bot, nearestBankPlan, inputs, forWalk, random) {
-            planner.planToNearestBank(start, snapshot, intelligence, random ?: Random(), habits = habits, banks = banks,
+        return enqueuePlan(bot, nearestBankPlan, inputs) {
+            planner.planToNearestBank(start, snapshot, intelligence, Random(), habits = habits, banks = banks,
                                       preferences = preferences)
         }
     }
@@ -884,7 +870,7 @@ object WebWalker {
         val preferences = BankChoice.preferences(bot, banks)
         BankChoice.intend(bot, banks, preferences, intent)
         val plan = try {
-            planToBankAsync(bot, banks, random = null, forWalk = true, preferences).await().also { intent.ensureCurrent() }
+            planToBankAsync(bot, banks, preferences).await().also { intent.ensureCurrent() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

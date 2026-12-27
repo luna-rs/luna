@@ -52,12 +52,8 @@ internal object CrystalChestProfit {
     fun allowance(bot: Bot): Long = minOf(BotCashBudget.optionalCoins(bot),
         BotTradeManager.computeBudgetedCoinOffer(bot, BotTradePurpose.BUY)?.item?.amount?.toLong() ?: 0L)
 
-    private fun listingRoom(bot: Bot): Int {
-        
-        val listed = 0L
-        return (MAX_UNSOLD_DRAGONSTONES - owned(bot, UNCUT_DRAGONSTONE) - listed)
-            .coerceIn(0L, MAX_UNFUNDED_OPENINGS.toLong()).toInt()
-    }
+    private fun listingRoom(bot: Bot): Int = (MAX_UNSOLD_DRAGONSTONES - owned(bot, UNCUT_DRAGONSTONE))
+        .coerceIn(0L, MAX_UNFUNDED_OPENINGS.toLong()).toInt()
 
     /**
      * Includes guaranteed coin proceeds and current sale exits. Existing competing stock and commitments
@@ -135,7 +131,6 @@ internal object CrystalChestProfit {
             if (id in failed || amount < 1 || (pending[id] ?: 0L) > 0L) return null
             val store = shop[id]?.takeIf { it.quantity >= amount && it.maximumUnitPrice <= Int.MAX_VALUE }
                 ?.let { Purchase(id, amount, it.maximumUnitPrice, shop = true) }
-            var missing = amount.toLong()
             val listed = market[id].orEmpty().filter { it.quantity >= amount }.minByOrNull { it.unitPrice }?.let { Purchase(id, amount, it.unitPrice, shop = false) }
             return listOfNotNull(store, listed).minByOrNull { it.coins }
         }

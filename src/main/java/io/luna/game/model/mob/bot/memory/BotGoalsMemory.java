@@ -470,16 +470,6 @@ public final class BotGoalsMemory implements BotMemoryPart {
     }
 
     /**
-     * Notes the end of a session that was about one skill.
-     *
-     * @param skill The skill.
-     * @param started Whether the work started at all.
-     */
-    public void sessionEnded(int skill, boolean started) {
-        sessionEnded(skill, started, 0L);
-    }
-
-    /**
      * Accounts for a completed ordinary session that worked on the bot's aim.
      *
      * @param skill The skill trained.

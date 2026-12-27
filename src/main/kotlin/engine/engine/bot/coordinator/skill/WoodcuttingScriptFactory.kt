@@ -17,7 +17,6 @@ import game.bot.scripts.skills.CutTreeBotScript
 import game.skill.woodcutting.cutTree.Tree
 import game.skill.woodcutting.cutTree.Tree.*
 import io.luna.game.model.mob.bot.Bot
-import kotlin.time.Duration
 
 /**
  * Selects tree-specific methods, preserving willow training and level-based profit progression.

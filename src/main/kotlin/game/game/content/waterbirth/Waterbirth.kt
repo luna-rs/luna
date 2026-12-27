@@ -43,7 +43,6 @@ object Waterbirth {
         val pads = listOf(position.translate(-1, 0), position.translate(-1, 2))
         val west = position.translate(-1, 1)
         val east = position.translate(1, 1)
-        fun occupies(tile: Position): Boolean = tile.z == position.z && tile.x == position.x && tile.y in position.y..position.y + 2
     }
 
     /**

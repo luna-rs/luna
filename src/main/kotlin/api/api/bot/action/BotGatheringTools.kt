@@ -45,7 +45,7 @@ object BotGatheringTools {
             if (!bot.actionHandler.loot.pickup(item) { safe() && bot.inventory.contains(handle) }) return false
             head = item.id
         }
-        val headId = head ?: return false
+        val headId: Int = head
         val tool = heads[headId] ?: return false
         if (!safe() || !bot.inventory.contains(headId)) return false
         val beforeHead = bot.inventory.computeAmountForId(headId)

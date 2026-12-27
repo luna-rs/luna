@@ -1,6 +1,5 @@
 package io.luna.util.markov;
 
-import com.google.common.collect.ImmutableSet;
 import com.google.common.math.LongMath;
 import com.google.gson.reflect.TypeToken;
 import io.luna.game.model.mob.attr.Attribute;
@@ -248,16 +247,6 @@ public final class MarkovChain<T> {
         } catch (Exception e) {
             logger.catching(e);
         }
-    }
-
-    /**
-     * Generates a sequence using any trained state.
-     *
-     * @param maxLength The maximum number of states to generate.
-     * @return A generated sequence, or an empty list if generation cannot start.
-     */
-    public List<T> generate(int maxLength) {
-        return generate(maxLength, ImmutableSet.of());
     }
 
     /**

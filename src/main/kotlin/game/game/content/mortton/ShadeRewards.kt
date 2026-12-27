@@ -41,7 +41,6 @@ object ShadeRewards {
     }
     val bronzeKeys = 3450..3454
     val steelKeys = 3455..3459
-    val blackKeys = 3460..3464
     val silverKeys = 3465..3469
     val keys = bronzeKeys.first..silverKeys.last
     private const val FIRST_CHEST = 4111

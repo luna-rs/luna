@@ -222,32 +222,6 @@ object DoorObstacles {
     }
 
     /**
-     * Makes an obstacle of every wall that has a tile that can be stood on at each side of it. Walls where it can't be
-     * done are left out and reported.
-     *
-     * @param walls The closed doors, gates and curtains.
-     * @param walkable Determines if a tile can be stood on.
-     * @param report Where the left out walls are reported.
-     * @return The obstacles, which are not sorted.
-     */
-    fun generate(walls: Iterable<PlacedWall>, walkable: (Position) -> Boolean, report: GenerationReport):
-            List<GeneratedObstacle> {
-        val obstacles = ArrayList<GeneratedObstacle>()
-        for (wall in walls) {
-            val from = wall.position
-            val to = otherSide(from, wall.direction)
-            if (!walkable(from) || !walkable(to)) {
-                report.skipped += "${wall.type} ${wall.objectId} at ${describe(from)}: " +
-                        "nothing to stand on at ${if (!walkable(from)) describe(from) else describe(to)}"
-                continue
-            }
-            obstacles += GeneratedObstacle(wall.type, wall.objectId, wall.position, from, to)
-            report.count(wall.type.name.lowercase() + "s")
-        }
-        return obstacles
-    }
-
-    /**
      * Describes a position for the report.
      */
     fun describe(position: Position) = "[${position.x}, ${position.y}, ${position.z}]"

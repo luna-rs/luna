@@ -6,7 +6,6 @@ import game.content.sailing.Sailing
 import game.player.Jingles
 import game.player.Sound
 import io.luna.game.action.impl.LockedAction
-import io.luna.game.model.Direction
 import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.Equipment

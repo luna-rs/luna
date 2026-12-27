@@ -43,7 +43,6 @@ object DwarfCannon {
 
     const val PLAIN_RAILING = 14
     const val FIRST_BROKEN_RAILING = 15
-    const val LAST_BROKEN_RAILING = 20
     const val SHED_DOOR = 4
     const val BROKEN_CANNON = 5
     const val CHILD_CRATE = 1

@@ -23,8 +23,6 @@ import io.luna.game.model.mob.movement.wandering.PatrolAction;
 import io.luna.game.model.mob.movement.wandering.SmartWanderingAction;
 import io.luna.game.model.mob.movement.wandering.WanderingAction;
 import io.luna.game.model.mob.movement.wandering.WanderingFrequency;
-import io.luna.game.model.path.GamePathfinder;
-import io.luna.game.model.path.Pathfinders;
 import io.luna.game.model.path.route.RouteStrategy;
 
 import java.util.Objects;
@@ -248,11 +246,6 @@ public class Npc extends Mob {
     @Override
     public NpcCombatContext getCombat() {
         return combat;
-    }
-
-    @Override
-    public GamePathfinder<Position> getInteractionPf() {
-        return Pathfinders.forNpc(this);
     }
 
     @Override

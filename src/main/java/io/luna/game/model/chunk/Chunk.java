@@ -5,7 +5,6 @@ import io.luna.game.model.Locatable;
 import io.luna.game.model.Position;
 import io.luna.util.HashUtils;
 
-import java.util.Objects;
 
 import static com.google.common.base.Preconditions.checkState;
 

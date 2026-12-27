@@ -15,7 +15,6 @@ import game.skill.crafting.glassMaking.GlassMaterial
 import game.skill.crafting.glassMaking.GlassBlowingInterface
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
-import io.luna.game.model.mob.dialogue.MakeItemDialogue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

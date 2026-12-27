@@ -7,7 +7,6 @@ import api.predef.ext.totalItemAmount
 import com.google.common.collect.ArrayListMultimap
 import com.google.common.collect.HashMultimap
 import engine.bot.gear.BotGearSelector.ALL_GEAR
-import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import io.luna.game.model.def.AmmoDefinition
 import io.luna.game.model.def.EquipmentDefinition
 import io.luna.game.model.def.WeaponDefinition
@@ -169,23 +168,6 @@ object BotGearSelector {
                 }
 
                 equipment[index] = BotEquipmentPreferences.select(bot, selected, purposes)?.id
-            }
-            return this
-        }
-
-        /**
-         * Fills one equipment slot with a specific item if the slot is currently empty.
-         *
-         * The item is accepted only if the bot owns it, meets its equipment requirements, and the item belongs to the
-         * requested equipment slot.
-         *
-         * @param index The equipment slot to fill.
-         * @param id The item id to place in the slot.
-         * @return This builder.
-         */
-        fun fill(index: Int, id: Int): BotGearSelectorFill {
-            if (equipment[index] == null && valid(bot, index, id)) {
-                equipment[index] = id
             }
             return this
         }
@@ -401,34 +383,6 @@ object BotGearSelector {
 
         return BotGearSelectorFill(bot, equipment, set.purposes)
     }
-
-    /**
-     * Finds the valid owned items from a requested equipment layout.
-     *
-     * This is used when a script wants to request exact item ids for one or more slots. Each non-null requested item is
-     * accepted only if the bot owns it, meets its requirements, and the item belongs to the requested slot.
-     *
-     * @param bot The bot selecting gear.
-     * @param requested The requested item ids, indexed by equipment slot.
-     *
-     * @return A mutable fill builder containing the valid owned items from [requested].
-     */
-    fun find(bot: Bot, requested: Array<Int?>): BotGearSelectorFill {
-        val equipment = arrayOfNulls<Int>(14)
-
-        requested.forEachIndexed { index, value ->
-            if (value != null && valid(bot, index, value)) {
-                equipment[index] = value
-            }
-        }
-
-        return BotGearSelectorFill(bot, equipment)
-    }
-
-    /**
-     * Returns usable outfit upgrades and missing pieces of the bot's favourite cosmetic families.
-     */
-    fun computeWantedEquipment(bot: Bot): Set<Int> = BotEquipmentPreferences.purchaseCandidates(bot).toSet()
 
     /**
      * Returns whether the bot can select an item for the requested equipment slot.

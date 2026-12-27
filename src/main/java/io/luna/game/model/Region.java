@@ -3,9 +3,7 @@ package io.luna.game.model;
 import com.google.common.base.MoreObjects;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Represents a 64x64 tile segment of the RuneScape world map.
@@ -145,80 +143,6 @@ public final class Region implements Locatable {
         int deltaX = Math.abs(region.x - x);
         int deltaY = Math.abs(region.y - y);
         return deltaX <= distance && deltaY <= distance;
-    }
-
-    /**
-     * @return The region directly north of this region.
-     */
-    public Region getNorthRegion() {
-        return new Region(id + 1);
-    }
-
-    /**
-     * @return The region directly south of this region.
-     */
-    public Region getSouthRegion() {
-        return new Region(id - 1);
-    }
-
-    /**
-     * @return The region directly west of this region.
-     */
-    public Region getWestRegion() {
-        return new Region(id - 256);
-    }
-
-    /**
-     * @return The region directly east of this region.
-     */
-    public Region getEastRegion() {
-        return new Region(id + 256);
-    }
-
-    /**
-     * @return The north-east adjacent region.
-     */
-    public Region getNERegion() {
-        return new Region(id + 257);
-    }
-
-    /**
-     * @return The north-west adjacent region.
-     */
-    public Region getNWRegion() {
-        return new Region(id - 255);
-    }
-
-    /**
-     * @return The south-east adjacent region.
-     */
-    public Region getSERegion() {
-        return new Region(id + 255);
-    }
-
-    /**
-     * @return The south-west adjacent region.
-     */
-    public Region getSWRegion() {
-        return new Region(id - 257);
-    }
-
-    /**
-     * Returns the eight surrounding regions adjacent to this region.
-     *
-     * @return A set of neighboring regions.
-     */
-    public Set<Region> getSurroundingRegions() {
-        Set<Region> regions = new HashSet<>(8);
-        regions.add(getNorthRegion());
-        regions.add(getSouthRegion());
-        regions.add(getWestRegion());
-        regions.add(getEastRegion());
-        regions.add(getNERegion());
-        regions.add(getNWRegion());
-        regions.add(getSERegion());
-        regions.add(getSWRegion());
-        return regions;
     }
 
     /**

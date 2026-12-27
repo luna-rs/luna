@@ -82,7 +82,7 @@ object RangingGuildGate {
         override fun onLock() {
             mob.walking.clear()
             mob.playSound(Sound.DOOR_OPEN)
-            mob.exactMove(ExactMovement(mob.lastRegion, origin, destination, 0, 40, Direction.between(origin, destination)))
+            mob.exactMove(ExactMovement(origin, destination, 0, 40, Direction.between(origin, destination)))
         }
 
         override fun run(): Boolean {

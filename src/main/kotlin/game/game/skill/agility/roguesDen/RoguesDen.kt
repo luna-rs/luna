@@ -54,9 +54,8 @@ object RoguesDen {
     private val MAZE_ITEMS = TILES + listOf(JEWEL, FLASH_POWDER)
 
     /**
-     * Where a run starts and ends: the doorway's maze side, and the lobby tile south of the doorway.
+     * Where a run starts and ends: the lobby tile south of the doorway.
      */
-    val INSIDE = Position(3056, 4992, 1)
     val START = Position(3056, 4990, 1)
 
     /**

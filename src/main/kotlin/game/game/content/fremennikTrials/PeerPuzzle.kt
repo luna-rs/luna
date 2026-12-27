@@ -62,7 +62,6 @@ object PeerPuzzle {
     private const val BOTH_DISKS = FIRST_DISK_PLACED or SECOND_DISK_PLACED
     private var Player.puzzleEntered by Attr.boolean().persist("fremennik_peer_entered")
     private val props = 3718..3746
-    val inside = Position(2633, 3664)
     val front = Position(2631, 3667)
     val back = Position(2636, 3667)
 

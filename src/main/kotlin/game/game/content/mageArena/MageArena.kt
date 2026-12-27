@@ -18,7 +18,6 @@ import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Mob
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
-import io.luna.game.model.mob.Spellbook
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.combat.CombatSpell
 import io.luna.game.model.mob.varp.PersistentVarp
@@ -37,7 +36,6 @@ object MageArena {
     val START = Position(3105, 3934)
     val BANK = Position(2539, 4712)
     val FINISH = Position(2540, 4716)
-    val CHAMBER = Position(2509, 4689)
     val capes = setOf(2412, 2413, 2414)
     private var Player.activeBoss by Attr.nullableObj(MageArenaNpc::class)
     private var Player.pendingCape by Attr.nullableObj(GroundItem::class)

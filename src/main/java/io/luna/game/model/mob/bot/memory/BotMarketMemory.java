@@ -123,15 +123,6 @@ public final class BotMarketMemory implements BotMemoryPart {
                 memory.realTime(), 7 * DAY, TRADE_LIFETIME));
     }
 
-    public double desirability(int id) {
-        var value = entries.get(key(id, false));
-        if (value == null) return 1.0;
-        long now = memory.realTime();
-        double sold = decay(value.trades, value.tradeAt, now, 7 * DAY, TRADE_LIFETIME);
-        double failed = decay(value.failures, value.failureAt, now, DAY, FAILURE_LIFETIME);
-        return Math.clamp((1.0 + Math.log1p(sold)) / (1.0 + failed), 0.15, 3.0);
-    }
-
     public String stream() { return stream; }
     public long sequence() { return sequence; }
 

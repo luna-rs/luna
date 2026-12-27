@@ -4,7 +4,6 @@ import com.google.common.base.CharMatcher;
 import com.google.gson.*;
 import io.luna.game.model.Entity;
 
-import java.lang.reflect.Type;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.function.Supplier;

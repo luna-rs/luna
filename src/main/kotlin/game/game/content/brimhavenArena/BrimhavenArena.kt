@@ -34,7 +34,6 @@ object BrimhavenArena {
     const val TICKET = 2996
     const val VARP = 309
     val ENTRANCE = Position(2808, 3193)
-    val LANDING = tile(53, 53)
     val pillars = (0..23).map { tile(9 + it % 5 * 11, 10 + it / 5 * 11) }
     internal var Player.paid by Attr.boolean().persist("brimhaven_arena_paid")
     private val sessions = mutableMapOf<Player, Session>()

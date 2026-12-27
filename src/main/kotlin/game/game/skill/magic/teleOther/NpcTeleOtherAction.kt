@@ -27,8 +27,6 @@ import io.luna.game.model.mob.block.Graphic
  * @param target The first mob that requested the teleport.
  * @param destination The position all queued mobs are moved to when the action completes.
  * @param incantation What the npc says when it starts casting.
- * @param message The message queued players receive when they land, or `null` for none.
- * @param animate Whether the npc plays the casting animation. Npcs that aren't human-shaped skip it.
  * @param essenceMine Whether to use the essence mine Curse effects and randomized landing.
  * @author lare96
  */
@@ -36,8 +34,6 @@ class NpcTeleOtherAction(npc: Npc,
                          val target: Mob,
                          val destination: Position,
                          private val incantation: String = "Senventior Disthine Molenko!",
-                         private val message: String? = "You are teleported to the Rune Essence Mine.",
-                         private val animate: Boolean = true,
                          private val essenceMine: Boolean = false) : Action<Npc>(npc, ActionType.STRONG) {
 
     /**
@@ -76,9 +72,7 @@ class NpcTeleOtherAction(npc: Npc,
         }
         return when (executions) {
             0 -> {
-                if (animate) {
-                    mob.animation(Animations.CAST_TELEOTHER)
-                }
+                mob.animation(Animations.CAST_TELEOTHER)
                 mob.graphic(Graphic(343, 50))
                 false
             }
@@ -107,11 +101,6 @@ class NpcTeleOtherAction(npc: Npc,
             6 -> {
                 requests.forEach {
                     it.move(destination)
-
-                    if (it is Player && message != null) {
-                        it.sendMessage(message)
-                    }
-
                     it.animation(Animation.CANCEL)
                 }
 

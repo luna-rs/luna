@@ -79,8 +79,6 @@ public final class BotPreference {
             return this;
         }
 
-        private final double intelligence;
-        private final double kindness;
         private final double confidence;
         private final double social;
         private final double dexterity;
@@ -95,8 +93,6 @@ public final class BotPreference {
             this.personalityManager = personalityManager;
             this.personality = personality;
 
-            intelligence = personality.getIntelligence();
-            kindness = personality.getKindness();
             confidence = personality.getConfidence();
             social = personality.getSocial();
             dexterity = personality.getDexterity();
@@ -442,14 +438,6 @@ public final class BotPreference {
     }
 
     /**
-     * Rolls only after persistence confirms a genuinely new, permanent level-three account.
-     * Builder construction and ordinary saved-account login must never call this method.
-     */
-    public void initializeNewScavenger(double chance) {
-        initializeNewActivities(chance, 0);
-    }
-
-    /**
      * Assigns introductory rune running after persistence confirms a genuinely new permanent account.
      * Legacy scavenging odds contribute to this safe starting job instead of sending new accounts to the Wilderness.
      */
@@ -787,18 +775,6 @@ public final class BotPreference {
      */
     public Map<Integer, Integer> getExplicitWantedItemTargets() {
         return Collections.unmodifiableMap(explicitWantedItemTargets);
-    }
-
-    /**
-     * Clears the dynamic requests for an item so callers see the current catalogue definition again.
-     *
-     * @param id The item ID.
-     * @return Whether a dynamic request was removed.
-     */
-    public boolean removeWantedItem(int id) {
-        int unnotedId = toUnnotedId(id);
-        boolean removedExplicit = explicitWantedItemTargets.remove(unnotedId) != null;
-        return temporaryWantedItems.remove(unnotedId) != null || removedExplicit;
     }
 
     /**

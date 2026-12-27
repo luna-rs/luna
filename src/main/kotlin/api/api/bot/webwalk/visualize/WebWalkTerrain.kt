@@ -26,13 +26,12 @@ object WebWalkTerrain {
      *
      * @property rgb The colour, as `0xRRGGBB`.
      * @property texture The id of the texture, or `-1` if there is none.
-     * @property hue The hue, from 0 to 255.
      * @property saturation The saturation, from 0 to 255.
      * @property lightness The lightness, from 0 to 255.
      * @property luminance The weight that the floor has when colours are averaged.
      * @property chroma The hue, weighted by [luminance].
      */
-    class Floor(val rgb: Int, val texture: Int, val hue: Int, val saturation: Int, val lightness: Int, val luminance: Int,
+    class Floor(val rgb: Int, val texture: Int, val saturation: Int, val lightness: Int, val luminance: Int,
                 val chroma: Int) {
 
         /**
@@ -175,7 +174,7 @@ object WebWalkTerrain {
         if (luminance < 1) {
             luminance = 1
         }
-        return Floor(rgb, texture, (h * 256.0).toInt(), saturation, lightness, luminance, (luminance * h).toInt())
+        return Floor(rgb, texture, saturation, lightness, luminance, (luminance * h).toInt())
     }
 
     /**
@@ -388,14 +387,13 @@ object WebWalkTerrain {
                 val left = (tx - BLEND) * scale
                 val top = (height - BLEND - 1 - ty) * scale
 
-                var underlayColour = -1
                 if (underlay > 0) {
                     val luminance = areaSum(3, tx, ty)
                     val count = areaSum(4, tx, ty)
                     if (luminance > 0 && count > 0) {
                         val hue = (areaSum(0, tx, ty) * 256 / luminance).toInt()
-                        underlayColour = dim(hslToRgb(hue, (areaSum(1, tx, ty) / count).toInt(),
-                                                      (areaSum(2, tx, ty) / count).toInt()))
+                        val underlayColour = dim(hslToRgb(hue, (areaSum(1, tx, ty) / count).toInt(),
+                                                          (areaSum(2, tx, ty) / count).toInt()))
                         for (row in top until top + scale) {
                             java.util.Arrays.fill(pixels, row * imageWidth + left, row * imageWidth + left + scale,
                                                   underlayColour)

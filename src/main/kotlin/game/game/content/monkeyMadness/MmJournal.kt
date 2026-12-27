@@ -76,7 +76,7 @@ internal object MmJournal {
             chapterOne(page, player, stage)
             if (stage > Mm.SHOWN_SEAL) chapterTwo(page, player, stage)
             if (stage >= Mm.CHAPTER_2_DONE) chapterThree(page, player, stage)
-            ending(page, player, stage)
+            ending(page, stage)
         }
         val journal = QuestJournalInterface("Monkey Madness")
         page.lines.dropLastWhile { it.isEmpty() }.take(100).forEach(journal::addLine)
@@ -263,7 +263,7 @@ internal object MmJournal {
         }
     }
 
-    private fun ending(page: Page, player: Player, stage: Int) {
+    private fun ending(page: Page, stage: Int) {
         if (stage >= Mm.DEMON_DEFEATED) {
             page.heading("Chapter 4:")
             page.add("With the 10th squad's help I slew Glough's 'pet', which proved to be a Jungle Demon. I " +

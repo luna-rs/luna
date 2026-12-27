@@ -13,8 +13,7 @@ enum class ThievingChest(val id: Int,
                          val level: Int,
                          val xp: Double,
                          val respawnTicks: Int,
-                         val drops: DropTable,
-                         val globalRefresh: Boolean = true) {
+                         val drops: DropTable) {
 
     TEN_COIN(id = 2566,
              level = 13,

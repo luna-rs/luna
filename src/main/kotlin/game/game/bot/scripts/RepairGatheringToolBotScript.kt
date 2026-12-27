@@ -67,23 +67,22 @@ class RepairGatheringToolBotScript(
          *
          * @property kind Chooses the native repairer and existing staging area.
          * @property tier Stable source enum name retained in saved sessions.
-         * @property restored Original usable tool returned by the native conversion.
          * @property head Detached head used only with this family's matching handle.
          * @property broken Damaged tool passed to its native repairer.
          * @property handle Matching source handle consumed by head assembly.
          * @property repairCost Native fee paid once for each still-owned broken tool.
          * @author lare96
          */
-        class Tool internal constructor(val kind: Kind, val tier: String, val restored: Int, val head: Int,
+        class Tool internal constructor(val kind: Kind, val tier: String, val head: Int,
                                         val broken: Int, val handle: Int, val repairCost: Int)
 
         /**
          * Every source-backed axe and pickaxe tier shares the same bounded maintenance runner.
          */
         val TOOLS = WoodcuttingRandomEvents.Parts.entries.map {
-            Tool(Kind.AXE, it.name, it.axe.id, it.head, it.broken, WoodcuttingRandomEvents.HANDLE, it.repairCost)
+            Tool(Kind.AXE, it.name, it.head, it.broken, WoodcuttingRandomEvents.HANDLE, it.repairCost)
         } + MiningRandomEvents.Parts.entries.map {
-            Tool(Kind.PICKAXE, it.name, it.pickaxe.id, it.head, it.broken, MiningRandomEvents.HANDLE, it.repairCost)
+            Tool(Kind.PICKAXE, it.name, it.head, it.broken, MiningRandomEvents.HANDLE, it.repairCost)
         }
 
         /**

@@ -401,7 +401,7 @@ public final class PlayerCombatContext extends CombatContext<Player> {
             // Prepare a magic attack if we're auto-casting or have a spell selected.
             boolean selected = magic.getSelectedSpell() != NONE;
             CombatSpellDefinition castSpell = selected ? magic.getSelectedSpell() : magic.getAutocastSpell();
-            return new PlayerMagicCombatAttack(player, victim, castSpell, selected);
+            return new PlayerMagicCombatAttack(player, victim, castSpell);
         } else if (weapon.isRanged()) {
             return new PlayerRangedCombatAttack(player, victim);
         } else {

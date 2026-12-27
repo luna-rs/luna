@@ -87,7 +87,7 @@ object ArdougneWallDoors {
         init {
             onSuccess = { restore(player, leaves) }
             onCancel = {
-                player.exactMove(ExactMovement(player.lastRegion, player.position, player.position, 0, 1,
+                player.exactMove(ExactMovement(player.position, player.position, 0, 1,
                     Direction.between(passage.from, passage.to)))
                 restore(player, leaves)
             }

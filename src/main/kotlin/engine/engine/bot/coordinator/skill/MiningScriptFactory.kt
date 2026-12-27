@@ -74,7 +74,7 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
     )
 
     override fun getTrainingScript(bot: Bot, level: Int, zones: MutableList<SubZone>): BotScript =
-        createScript(bot, level, zones, true)
+        createScript(bot, level, zones)
 
     /**
      * Mines and banks essence as a starter activity without a profit gathering goal.
@@ -141,13 +141,13 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
     /**
      * Selects a complete mining activity with the existing personality rule.
      */
-    private fun createScript(bot: Bot, level: Int, zones: MutableList<SubZone>, training: Boolean): MineBotScript {
-        val powerMining = training && level >= IRON.level && MiningBehavior.styleOf(bot.personality) == Style.POWER_MINER
+    private fun createScript(bot: Bot, level: Int, zones: MutableList<SubZone>): MineBotScript {
+        val powerMining = level >= IRON.level && MiningBehavior.styleOf(bot.personality) == Style.POWER_MINER
         // A mine the bot recently left for lack of free rocks is skipped while another option remains.
-        val options = activities(bot, level, training).let { all ->
+        val options = activities(bot, level, true).let { all ->
             all.filterNot { method -> method.zones.all { bot.findsPacked(it, Resource.ROCKS) } }.ifEmpty { all }
         }
-        val guild = options.firstOrNull { SubZone.MINING_GUILD in it.zones && prefersGuild(bot, training) }
+        val guild = options.firstOrNull { SubZone.MINING_GUILD in it.zones && prefersGuild(bot) }
         val powerMethod = if (powerMining) options
             .filter { method -> method.zones.none { bot.recentEscape?.avoids(it) == true } }.ifEmpty { options }
             .sortedBy { method -> method.zones.minOf { bot.position.computeLongestDistance(it.inside) } }
@@ -155,7 +155,7 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
         val activity = powerMethod ?: guild ?: getBestSkillingActivity(bot, level, { it.level }, options)
             ?: error("No mining activity is available at level $level.")
         val preferred = when {
-            training && (bot.personality.isDextrous || bot.personality.isIntelligent) ->
+            bot.personality.isDextrous || bot.personality.isIntelligent ->
                 if (IRON in activity.tokens) setOf(IRON) else setOf(COAL).intersect(activity.tokens)
             else -> activity.tokens.filterTo(linkedSetOf()) { ore -> ore.level == activity.tokens.maxOf { it.level } }
         }.ifEmpty { activity.tokens }
@@ -165,8 +165,7 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
         zones.addAll(if (bot.personality.isDextrous)
             alternatives.sortedBy { bot.position.computeLongestDistance(it.inside) }
         else alternatives.shuffled())
-        return MineBotScript(bot, activity.tokens, getDuration(bot, skillId), zones, preferred, powerMining,
-            profitMining = !training)
+        return MineBotScript(bot, activity.tokens, getDuration(bot, skillId), zones, preferred, powerMining)
     }
 
     /**
@@ -233,9 +232,9 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
     }
 
     /** A recent escape prevents a guild preference from sending the bot straight back to an attacker. */
-    private fun prefersGuild(bot: Bot, training: Boolean): Boolean =
-        !(training && MiningBehavior.styleOf(bot.personality) == Style.POWER_MINER) &&
-        (if (training) bot.personality.isDextrous || bot.personality.isIntelligent else bot.personality.isIntelligent) &&
+    private fun prefersGuild(bot: Bot): Boolean =
+        MiningBehavior.styleOf(bot.personality) != Style.POWER_MINER &&
+        (bot.personality.isDextrous || bot.personality.isIntelligent) &&
                 bot.recentEscape?.avoids(SubZone.MINING_GUILD) != true
 
     /**

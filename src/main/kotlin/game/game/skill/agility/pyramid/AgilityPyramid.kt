@@ -20,7 +20,7 @@ import io.luna.game.model.mob.varp.Varp
  * blocks that knock players a level down, and the gold top Simon Templeton buys.
  *
  * Levels 1 to 3 are floors 1 to 3 of the pyramid. Levels 4 and 5 are floors 2 and 3 of a copy of it further north,
- * which [COPY_DX] and [COPY_DY] move to, since the map has no fifth floor.
+ * since the map has no fifth floor.
  *
  * @author TheLining
  */
@@ -74,12 +74,6 @@ object AgilityPyramid {
     const val BALANCE_WALK = 762
     const val GAP_HANG_WALK = 756
     const val CLIMB_WALK = 737
-
-    /**
-     * Where the copy that holds levels 4 and 5 sits, from the pyramid.
-     */
-    const val COPY_DX = -320
-    const val COPY_DY = 1856
 
     /**
      * Where the doorway in the top block lets out: the sand in front of the doorway at the base.

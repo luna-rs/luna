@@ -26,7 +26,6 @@ import io.luna.net.msg.in.ButtonClickMessageReader;
 import io.luna.net.msg.in.ArrangeItemMessageReader;
 import io.luna.net.msg.in.ChatMessageReader;
 import io.luna.net.msg.in.CloseInterfaceMessageReader;
-import io.luna.net.msg.in.CommandMessageReader;
 import io.luna.net.msg.in.ContinueDialogueMessageReader;
 import io.luna.net.msg.in.DesignPlayerMessageReader;
 import io.luna.net.msg.in.GroundItemClickMessageReader;
@@ -40,7 +39,6 @@ import io.luna.net.msg.in.MagicOnItemMessageReader;
 import io.luna.net.msg.in.MagicOnObjectMessageReader;
 import io.luna.net.msg.in.MagicOnGroundItemMessageReader;
 import io.luna.net.msg.in.MagicOnNpcMessageReader;
-import io.luna.net.msg.in.MagicOnPlayerMessageReader;
 import io.luna.net.msg.in.NpcClickMessageReader;
 import io.luna.net.msg.in.NumberInputMessageReader;
 import io.luna.net.msg.in.ObjectClickMessageReader;
@@ -623,23 +621,6 @@ public final class BotOutputMessageHandler {
     }
 
     /**
-     * Sends the {@link CommandMessageReader} packet. No colons are required.
-     *
-     * @param commandWithArgs The command to send, as you would type it.
-     * @return {@code true} if successfully queued, otherwise {@code false}.
-     */
-    public boolean sendCommand(String commandWithArgs) {
-        if (commandWithArgs == null || commandWithArgs.isBlank()) {
-            bot.log("Cannot send empty command.");
-            return false;
-        }
-        ByteMessage msg = ByteMessage.raw();
-        msg.putString(commandWithArgs.replace("::", ""));
-        client.queueSimulated(new GameMessage(56, MessageType.VAR, msg));
-        return true;
-    }
-
-    /**
      * Sends one of the {@link NpcClickMessageReader} packets.
      *
      * @param option The interaction option, between 1-5.
@@ -828,15 +809,6 @@ public final class BotOutputMessageHandler {
         msg.putShort(fromIndex, ByteOrder.LITTLE);
         client.queueSimulated(new GameMessage(123, MessageType.FIXED, msg));
         return true;
-    }
-
-    /**
-     * Sends the {@link ButtonClickMessageReader} packet for the logout button.
-     *
-     * @return {@code true} if successfully queued.
-     */
-    public boolean clickLogout() {
-        return clickButton(2458);
     }
 
     /**

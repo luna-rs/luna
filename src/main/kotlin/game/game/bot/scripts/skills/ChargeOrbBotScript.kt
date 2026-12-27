@@ -2,9 +2,7 @@ package game.bot.scripts.skills
 
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
-import api.bot.script.ownsProductionSupplies
 import api.bot.script.productionRuneCosts
-import api.bot.script.bypassesSpellCosts
 import api.bot.zone.SubZone
 import api.predef.*
 import api.predef.ext.*
@@ -81,14 +79,10 @@ class ChargeOrbBotScript(bot: Bot, val type: ChargeOrbType, duration: Duration, 
     /** Minimum owned inputs required by the normal production startup and wanted-item handling. */
     private fun materials() = listOf(Item(UNPOWERED_ORB)) + bot.productionRuneCosts(type.requirements)
 
-    /** Checks permanent level, regular spellbook, and owned inputs across bank/inventory. */
-    fun isEligible(): Boolean = bot.spellbook == Spellbook.REGULAR &&
-        bot.skill(SKILL_MAGIC).staticLevel >= requiredLevel && bot.ownsProductionSupplies(materials())
-
     /** Returns a balanced orb/rune batch, reserving one slot per stack and limiting casts to banked costs. */
     fun bankBatch(): List<Item> {
         val costs = bot.productionRuneCosts(type.requirements, bankedOnly = true)
-        val capacity = if (bot.bypassesSpellCosts()) bot.inventory.capacity() / 2 else bot.inventory.capacity() - costs.size
+        val capacity = bot.inventory.capacity() - costs.size
         val amount = minOf(capacity, bot.bank.computeAmountForId(UNPOWERED_ORB),
             costs.minOfOrNull { bot.bank.computeAmountForId(it.id) / it.amount } ?: Int.MAX_VALUE)
         if (amount < 1) return emptyList()
@@ -100,9 +94,8 @@ class ChargeOrbBotScript(bot: Bot, val type: ChargeOrbType, duration: Duration, 
 
     override fun bankWithdraw(): List<Item> = bankBatch().also { if (it.isEmpty()) stop() }
 
-    /** Checks carried inputs/costs, including output space for spells whose costs are bypassed. */
+    /** Checks carried inputs and costs. */
     private fun canContinue(): Boolean = bot.inventory.contains(UNPOWERED_ORB) &&
-        (!bot.bypassesSpellCosts() || bot.inventory.hasSpaceFor(Item(type.chargedOrb))) &&
         Magic.checkRequirements(bot, type.level, type.requirements, spellbook = Spellbook.REGULAR) != null
 
     override suspend fun onInventoryBankRequested(): Boolean = requestProductionBank(canContinue())

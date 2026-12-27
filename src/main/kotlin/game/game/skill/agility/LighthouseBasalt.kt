@@ -96,7 +96,7 @@ object LighthouseBasalt {
             AgilityStep(slip.water, 2, jump = true, begin = {
                 player.animation(Animation(770, 10, Animation.AnimationPriority.NORMAL))
                 // The fall is sideways while the player faces the gap.
-                player.exactMove(ExactMovement(player.lastRegion, jump.start, slip.water, 33, 53,
+                player.exactMove(ExactMovement(jump.start, slip.water, 33, 53,
                     Direction.between(jump.start, jump.landing)))
             }, sounds = listOf(AgilitySound(Sound.JUMP_NO_LAND))),
             AgilityStep(slip.water, 1, jump = true, walkingAnimation = AgilityWalk.SWIM.walk,

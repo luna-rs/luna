@@ -172,7 +172,7 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
                 decodeHandshake(ctx, in);
                 break;
             case LOGIN_TYPE:
-                decodeLoginType(ctx, in);
+                decodeLoginType(in);
                 break;
             case RSA_BLOCK:
                 return decodeRsaBlock(ctx, in);
@@ -237,10 +237,9 @@ public final class LoginDecoder extends ProgressiveMessageDecoder<LoginDecoder.D
     /**
      * Decodes the login type and RSA block size.
      *
-     * @param ctx The channel handler context.
      * @param in The buffer to read data from.
      */
-    private void decodeLoginType(ChannelHandlerContext ctx, ByteBuf in) {
+    private void decodeLoginType(ByteBuf in) {
         if (in.readableBytes() >= 2) {
             int loginType = in.readUnsignedByte();
             checkState(loginType == 16 || loginType == 18, "loginType != 16 or 18");

@@ -406,24 +406,10 @@ public final class MobList<E extends Mob> implements Iterable<E> {
     }
 
     /**
-     * Same as {@link #get(int)} but returns an {@link Optional}.
-     */
-    public Optional<E> retrieve(int index) {
-        return Optional.ofNullable(get(index));
-    }
-
-    /**
      * @return {@code true} if this mob exists at its recorded index.
      */
     public boolean contains(E mob) {
         return get(mob.getIndex()) != null;
-    }
-
-    /**
-     * @return {@code true} if no more mobs can be inserted.
-     */
-    public boolean isFull() {
-        return size == capacity() - 1;
     }
 
     /**

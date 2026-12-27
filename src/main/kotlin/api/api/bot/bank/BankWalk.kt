@@ -118,7 +118,7 @@ class BankWalk(private val bot: Bot, private val allowed: () -> Boolean, private
         if (cachedBank == null) {
             bot.log("Choosing a bank of the parent zone. parent=$parent")
             // Travel may leave an attacker; the bank click below waits for peace.
-            cachedBank = handler.banking.visit(BankScope.InZone(parent), open = false)
+            cachedBank = handler.banking.visit(BankScope.InZone(parent))
             if (!safe()) return Reached.Interrupted
             chosenBank = cachedBank
         }

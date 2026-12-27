@@ -165,11 +165,6 @@ enum class Altar(
         val OBJECT_TO_ALTAR = entries.associateBy { it.outsideId }
 
         /**
-         * Maps talisman item ids to their corresponding [Altar].
-         */
-        val TALISMAN_TO_ALTAR = entries.associateBy { it.talisman }
-
-        /**
          * Maps tiara item ids to their corresponding [Altar].
          */
         val TIARA_TO_ALTAR = entries.associateBy { it.tiara }

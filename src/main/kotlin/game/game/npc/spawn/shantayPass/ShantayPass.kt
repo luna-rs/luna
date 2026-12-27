@@ -54,16 +54,6 @@ object ShantayPass {
     }
 
     /**
-     * Displays the owned ticket and consumes it only when the nearby passenger completes the conversation.
-     */
-    fun passGate(plr: Player, npc: Npc) {
-        if (!canEnter(plr, npc)) return
-        val attempt = Any()
-        plr.admission = attempt
-        passGate(plr, npc, attempt)
-    }
-
-    /**
      * Retains the warning's permission while the ticket display and final player line are continued.
      */
     private fun passGate(plr: Player, npc: Npc, attempt: Any) {

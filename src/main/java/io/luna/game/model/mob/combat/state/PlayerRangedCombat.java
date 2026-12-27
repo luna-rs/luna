@@ -8,7 +8,6 @@ import io.luna.game.model.item.Item;
 import io.luna.game.model.mob.Player;
 
 import static io.luna.game.model.def.AmmoDefinition.UNEQUIPPED;
-import static java.util.Objects.requireNonNullElse;
 
 /**
  * Tracks and manages the ranged-ammunition state for a {@link Player}.
@@ -151,18 +150,6 @@ public class PlayerRangedCombat {
             // New weapon is not ammoless, fallback to ammunition slot.
             ammo = AmmoDefinition.AMMO_REQUIRING_WEAPONS.getOrDefault(ammoId, UNEQUIPPED);
         }
-    }
-
-    /**
-     * Sets the cached ammo definition for this player.
-     * <p>
-     * This should usually only be used by combat or equipment systems that are synchronizing the cached ranged state
-     * with the player's current equipment.
-     *
-     * @param ammo The ammo definition to cache.
-     */
-    public void setAmmo(AmmoDefinition ammo) {
-        this.ammo = requireNonNullElse(ammo, UNEQUIPPED);
     }
 
     /**

@@ -71,7 +71,7 @@ class PartyPeteAction(private val npc: Npc) : Action<Npc>(npc, ActionType.STRONG
 /**
  * Manages the party pete dialogues.
  */
-fun talk(plr: Player, npc: Npc) {
+fun talk(plr: Player) {
     plr.newDialogue().npc(659, Expression.LAUGHING, "Weeeee! Wooooo! It's a paaaaarttyyy!!").open()
 }
 
@@ -79,7 +79,7 @@ fun talk(plr: Player, npc: Npc) {
 object1(2416) { PartyRoom.pullLever(plr, gameObject) }
 
 // Talk to party pete.
-npc1(659) { talk(plr, targetNpc) }
+npc1(659) { talk(plr) }
 
 // Start action for party pete.
 on(ServerReadyEvent::class) {

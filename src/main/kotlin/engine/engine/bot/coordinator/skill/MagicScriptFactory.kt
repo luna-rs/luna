@@ -10,10 +10,7 @@ import engine.bot.coordinator.TelegrabProfit
 import game.bot.scripts.skills.AlchemyBotScript
 import game.bot.scripts.RechargeIbanBotScript
 import game.combat.spells.IbanStaff
-import game.bot.scripts.skills.ChargeOrbBotScript
-import game.bot.scripts.skills.EnchantJewelleryBotScript
 import game.bot.scripts.skills.SplashBotScript
-import game.bot.scripts.skills.SuperheatItemBotScript
 import game.bot.scripts.skills.BonesToFoodBotScript
 import game.bot.scripts.skills.TeleportTrainingBotScript
 import game.bot.scripts.skills.TeleOtherBotScript
@@ -21,10 +18,8 @@ import game.skill.magic.teleOther.TeleOtherType
 import game.skill.magic.telekineticGrab.TelekineticGrabAction
 import game.bot.scripts.skills.TelegrabBotScript
 import game.skill.magic.bonesToItems.BonesToItemsType
-import game.skill.magic.chargeOrb.ChargeOrbType
 import game.skill.magic.lowHighAlch.AlchemyType
 import game.skill.magic.superheatItem.SuperheatItemAction
-import game.skill.smithing.BarType
 import io.luna.game.model.mob.bot.Bot
 import io.luna.util.RandomUtils
 import kotlin.time.Duration
@@ -166,58 +161,6 @@ object MagicScriptFactory : SkillingScriptFactory(SKILL_MAGIC) {
         val options = BonesToItemsType.entries.map { BonesToFoodBotScript(bot, it, duration) }
             .filter { it.isEligible() }
         return getBestActivity(bot, level, { it.type.level }, options)
-    }
-
-    /**
-     * Selects an owned orb-charging activity using the inherited level and personality rules.
-     * Each configured spell uses its own obelisk; missing supplies or a different spellbook exclude it.
-     *
-     * @param bot The bot whose stock, permanent level, and spellbook determine eligibility.
-     * @param level Current Magic level used by the factory's normal selection policy.
-     * @return An eligible charging script, or `null` so alchemy and splashing can be considered.
-     */
-    internal fun getOrbScript(bot: Bot, level: Int): ChargeOrbBotScript? {
-        val duration = getDuration(bot, skillId)
-        val options = mapOf(
-            ChargeOrbType.WATER to SubZone.WATER_OBELISK,
-            ChargeOrbType.EARTH to SubZone.EARTH_OBELISK,
-            ChargeOrbType.FIRE to SubZone.FIRE_OBELISK,
-            ChargeOrbType.AIR to SubZone.AIR_OBELISK
-        ).map { (type, zone) -> ChargeOrbBotScript(bot, type, duration, mutableListOf(zone)) }
-            .filter { it.isEligible() }
-        return getBestActivity(bot, level, { it.requiredLevel }, options)
-    }
-
-    /**
-     * Selects owned jewellery enchanting with the inherited level/personality policy.
-     * Candidates come only from the player spell maps and require the regular spellbook and one cast's inputs.
-     *
-     * @param bot The bot whose jewellery, rune stock, equipment, and permanent level determine eligibility.
-     * @param level Current Magic level used by the normal factory selection policy.
-     * @return An eligible enchantment, or `null` to continue to alchemy/splashing.
-     */
-    internal fun getEnchantScript(bot: Bot, level: Int): EnchantJewelleryBotScript? {
-        val duration = getDuration(bot, skillId)
-        val options = EnchantJewelleryBotScript.RECIPES.map { (type, inputId) ->
-            EnchantJewelleryBotScript(bot, type, inputId, duration)
-        }.filter { it.isEligible() }
-        return getBestActivity(bot, level, { it.requiredLevel }, options)
-    }
-
-    /**
-     * Selects an owned superheating recipe using the inherited Smithing level and personality policy.
-     * Magic must meet the spell's requirement; both permanent levels, spellbook, and supplies are validated.
-     *
-     * @param bot The bot whose ore stock, rune costs, and skill levels determine eligibility.
-     * @param level Current Magic level supplied by the normal factory selection path.
-     * @return An eligible bar conversion, or `null` to continue to alchemy and splashing.
-     */
-    internal fun getSuperheatScript(bot: Bot, level: Int): SuperheatItemBotScript? {
-        if (level < SuperheatItemAction.LEVEL) return null
-        val duration = getDuration(bot, skillId)
-        val options = BarType.entries.map { SuperheatItemBotScript(bot, it, duration) }
-            .filter { it.isEligible() }
-        return getBestActivity(bot, bot.smithing.level, { it.barType.level }, options)
     }
 
     /**

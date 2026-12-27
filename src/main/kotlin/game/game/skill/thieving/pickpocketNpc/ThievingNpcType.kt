@@ -288,11 +288,6 @@ enum class ThievingNpcType(val level: Int,
     val names: List<String> = pockets.keys.toList()
 
     /**
-     * The word for [npc] in pickpocketing messages, such as "man" in "You pick the man's pocket.".
-     */
-    fun pocket(npc: Npc): String = pocket(npc.def())
-
-    /**
      * The word for an NPC with definition [def] in pickpocketing messages.
      */
     fun pocket(def: NpcDefinition): String = ids[def.id()] ?: pockets[def.name] ?: def.name.lowercase()

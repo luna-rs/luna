@@ -190,22 +190,6 @@ public final class EquipmentDefinition implements Definition {
     private int highestRequirement = -1;
 
     /**
-     * Creates a new {@link EquipmentDefinition}.
-     *
-     * @param id The item id.
-     * @param index The equipment slot index.
-     * @param twoHanded Whether the item is two-handed.
-     * @param fullBody Whether the item covers the arms/torso.
-     * @param fullHelmet Whether the item covers the head/face.
-     * @param requirements Equipment requirements (copied into an immutable list).
-     * @param bonuses Equipment bonuses (defensively copied).
-     */
-    public EquipmentDefinition(int id, int index, boolean twoHanded, boolean fullBody, boolean fullHelmet,
-                               Requirement[] requirements, int[] bonuses) {
-        this(id, index, twoHanded, fullBody, fullHelmet, fullHelmet, requirements, bonuses);
-    }
-
-    /**
      * Creates equipment metadata with separate head and beard model coverage.
      *
      * @param id The item id.

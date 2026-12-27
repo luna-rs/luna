@@ -55,15 +55,6 @@ public final class NpcRetreatAction extends Action<Npc> {
     private int stuckTicks;
 
     /**
-     * Creates an escape from the NPC's current combat target.
-     *
-     * @param mob The fleeing NPC.
-     */
-    public NpcRetreatAction(Npc mob) {
-        this(mob, mob.getCombat().getTarget());
-    }
-
-    /**
      * Creates an escape from the supplied attacker.
      *
      * @param mob The fleeing NPC.

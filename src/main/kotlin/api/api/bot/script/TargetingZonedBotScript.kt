@@ -2,7 +2,6 @@ package api.bot.script
 
 import api.bot.Suspendable.naturalDecisionDelay
 import api.bot.Suspendable.naturalDelay
-import api.bot.Suspendable.waitFor
 import io.luna.game.model.mob.bot.Bot
 import api.bot.zone.SubZone
 import api.predef.*
@@ -13,7 +12,6 @@ import io.luna.game.model.LocatableDistanceComparator
 import io.luna.game.model.Position
 import io.luna.game.model.Region
 import io.luna.game.model.mob.Mob
-import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.interact.InteractionPolicy
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds

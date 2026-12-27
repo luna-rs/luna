@@ -39,7 +39,7 @@ object BotTradeBuyingPolicy {
      *
      * @author lare96
      */
-    private data class Goal(val id: Int, val slot: Int, val family: String?, val alternatives: Set<Int>,
+    private data class Goal(val slot: Int, val family: String?, val alternatives: Set<Int>,
                             val cosmetic: Boolean)
 
     /**
@@ -227,14 +227,6 @@ object BotTradeBuyingPolicy {
             }
     }
 
-    /**
-     * Clears equipment decisions when a caller deliberately changes the bot's shopping policy.
-     * Container changes independently invalidate the owned-slot index through [itemOwnershipRevision].
-     */
-    fun invalidate(bot: Bot) {
-        bot.attributes()[equipment.attr] = EquipmentCache()
-    }
-
     private fun eligible(bot: Bot, wanted: WantedItemDefinition): Boolean {
         val level = if (wanted.skill == -1) bot.combatLevel else bot.skill(wanted.skill).staticLevel
         if (wanted.maxLevel != -1 && level > wanted.maxLevel) return false
@@ -265,7 +257,7 @@ object BotTradeBuyingPolicy {
                         ItemDefinition.ALL.get(alternative).map { it.isTradeable }.orElse(false) &&
                         candidate.def.value.meetsAllRequirements(bot)
                 }
-            Goal(gear.id, gear.index, family, choices + gear.id, cosmetic)
+            Goal(gear.index, family, choices + gear.id, cosmetic)
         }
         return cache.goals
     }

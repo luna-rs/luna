@@ -9,7 +9,6 @@ import game.content.undergroundPass.UndergroundPassQuest as Quest
 import game.obj.entrances.Entrance
 import game.obj.entrances.Entrances
 import game.player.Sound
-import game.skill.agility.AgilityStep
 import io.luna.game.model.LocalGraphic
 import io.luna.game.model.Position
 import io.luna.game.model.chunk.ChunkUpdatableView

@@ -5,7 +5,6 @@ import api.predef.ext.*
 import engine.bot.event.BotEventLobby
 import game.content.castleWars.CastleWarsMatch.Team
 import io.luna.game.model.EntityState
-import io.luna.game.model.Position
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.overlay.WalkableInterface
 import io.luna.game.model.mob.varp.Varp

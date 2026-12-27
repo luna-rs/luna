@@ -18,12 +18,6 @@ internal object CookingProductionPaths {
     fun isFood(id: Int): Boolean = id in Food.ID_TO_FOOD
 
     /**
-     * Keeps prepared ingredients within their captured complete basket's conservative value.
-     */
-    fun pricePreparations(path: List<ProductionRecipe>, prices: MutableMap<Int, Long>) =
-        ProductionRecipePaths.pricePreparations(path, prices)
-
-    /**
      * Returns native Cooking suffixes and zero-experience preparation for one actual edible output.
      */
     fun forOutput(output: Int,

@@ -2,7 +2,6 @@ package api.bot.zone
 
 import api.predef.*
 import com.google.common.base.Preconditions.checkState
-import com.google.common.collect.ImmutableList
 import com.google.common.collect.ImmutableMap
 import engine.bank.Banking
 import io.luna.game.model.Entity
@@ -373,14 +372,6 @@ enum class Zone(val price: Int,
     companion object {
 
         /**
-         * All zones marked as safe.
-         *
-         * Unsafe zones, such as [WILDERNESS], are excluded from this list so callers can choose normal bot destinations
-         * without manually filtering dangerous areas.
-         */
-        val SAFE_ZONES = ImmutableList.copyOf(entries.filter { it.safe })
-
-        /**
          * Default owners of complete map regions. Each region has at most one default owner.
          * Position lookups use [of] so exact ownership parts are applied before this coarse index.
          */
@@ -434,14 +425,6 @@ enum class Zone(val price: Int,
         fun updateZone(bot: Bot) {
             bot.zone = of(bot)
         }
-
-        /**
-         * Retains the region-change API while resolving the bot's actual position rather than a coarse region hint.
-         *
-         * @param newRegion The legacy region hint; exact ownership uses the bot's current position.
-         */
-        @Suppress("UNUSED_PARAMETER")
-        fun updateZone(bot: Bot, newRegion: Int) = updateZone(bot)
 
         /**
          * Enumerates the complete region grid, including intermediate regions of large rectangles.

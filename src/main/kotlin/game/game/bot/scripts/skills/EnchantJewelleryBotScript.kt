@@ -3,7 +3,6 @@ package game.bot.scripts.skills
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.StationaryInventoryBotScript
-import api.bot.script.ownsProductionSupplies
 import api.bot.script.productionRuneCosts
 import api.bot.zone.SubZone
 import api.predef.*
@@ -49,9 +48,6 @@ class EnchantJewelleryBotScript(
     override val verifiedProductionWithdrawals = true
 
     companion object {
-        /** Spell/input pairs accepted by the existing player enchanting plugin. */
-        val RECIPES = EnchantJewelleryType.entries.flatMap { type -> type.enchantMap.keys.map { type to it } }
-
         /**
          * Existing spell and jewellery selection stored alongside inherited session and retry data.
          *
@@ -88,10 +84,6 @@ class EnchantJewelleryBotScript(
 
     /** Minimum owned input and one cast's rune costs used by startup and wanted-item handling. */
     private fun materials() = listOf(Item(inputId)) + bot.productionRuneCosts(type.requirements)
-
-    /** Checks regular spellbook, permanent level, and supplies across inventory and bank. */
-    fun isEligible(): Boolean = bot.spellbook == Spellbook.REGULAR &&
-        bot.skill(SKILL_MAGIC).staticLevel >= requiredLevel && bot.ownsProductionSupplies(materials())
 
     /** Balances banked jewellery with rune costs, reserving one inventory slot per distinct stack. */
     fun bankBatch(): List<Item> {

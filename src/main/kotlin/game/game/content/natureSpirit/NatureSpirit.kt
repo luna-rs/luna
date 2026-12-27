@@ -9,7 +9,6 @@ import game.content.restlessGhost.RestlessGhost
 import game.obj.entrances.Entrances
 import game.player.Jingles
 import game.player.QuestJournalInterface
-import io.luna.game.model.EntityState
 import io.luna.game.model.Position
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item

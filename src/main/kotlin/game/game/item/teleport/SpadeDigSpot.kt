@@ -10,11 +10,9 @@ import io.luna.game.model.area.Area
  * @property landing Where the player lands after falling through.
  * @property areas Where the player has to stand, on the ground floor, to dig through.
  * @property arrival The message sent once the player lands, if any.
- * @property dark Whether it's too dark below to go down without a lit light.
  * @author TheLining
  */
-enum class SpadeDigSpot(val landing: Position, private vararg val areas: Area, val arrival: String? = null,
-                        val dark: Boolean = false) {
+enum class SpadeDigSpot(val landing: Position, private vararg val areas: Area, val arrival: String? = null) {
     AHRIM_MOUND(Position(3557, 9703, 3), Area.of(3562, 3286, 3567, 3292)),
     DHAROK_MOUND(Position(3556, 9718, 3), Area.of(3572, 3295, 3577, 3300)),
     GUTHAN_MOUND(Position(3534, 9704, 3), Area.of(3574, 3280, 3580, 3284)),

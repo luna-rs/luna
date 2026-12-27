@@ -267,11 +267,6 @@ object RandomEvents {
      * rather than owning a personal visitor slot. River trolls use their owner-bound combat lifecycle;
      * Big Fish transforms that spot and knocks the actual selected tool onto nearby ground.
      * Existing whirlpools do not consume another readiness flag when a player clicks them again.
-     */
-    fun offerFishing(player: Player, npc: Npc, spot: FishingSpot): Boolean =
-        offerFishing(player, npc, spot) { Random.nextInt(it) }
-
-    /**
      * Retains the chosen option's actual tool, including two different tools on the same fishing spot.
      */
     fun offerFishing(player: Player, npc: Npc, spot: FishingSpot, tool: Tool): Boolean =
@@ -280,11 +275,6 @@ object RandomEvents {
     /**
      * Resolves one fishing outcome after shared eligibility, preserving both source random rolls.
      * Unavailable and unimplemented outcomes consume readiness without a replacement roll.
-     */
-    internal fun offerFishing(player: Player, npc: Npc, spot: FishingSpot, random: (Int) -> Int): Boolean =
-        offerFishing(player, npc, spot, spot.firstOption, random)
-
-    /**
      * Resolves the contextual tool through the source's three fishing hazard slots.
      */
     internal fun offerFishing(player: Player, npc: Npc, spot: FishingSpot, tool: Tool?, random: (Int) -> Int): Boolean {
@@ -323,12 +313,6 @@ object RandomEvents {
         if (!Luna.settings().game().betaMode() && player.rights >= RIGHTS_ADMIN) return false
         return select()
     }
-
-    /**
-     * Starts the implemented encounter through the same eligibility and ownership path as natural rolls.
-     * Administrators may use the command to inspect behavior without altering event probabilities.
-     */
-    fun startGenie(player: Player): Boolean = startEncounter(player, Kind.GENIE)
 
     /**
      * Creates an encounter with source NPC metadata and saves source-approved following types for login recovery.

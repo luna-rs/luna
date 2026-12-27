@@ -27,7 +27,7 @@ object BotPotionDemand {
      *
      * @author lare96
      */
-    private data class Request(val expires: Long, val buying: Boolean, val minimum: Int = 4, val target: Int = 12,
+    private data class Request(val expires: Long, val minimum: Int, val target: Int,
                                val originalPrices: MutableMap<Int, Long> = HashMap())
 
     /**
@@ -71,26 +71,8 @@ object BotPotionDemand {
     fun requestEnergy(bot: Bot, now: Long = System.currentTimeMillis()) {
         val requests = live(bot, now)
         val key = superEnergy.fourDose
-        requests[key] = Request(now + 7_200_000L, buying = true, minimum = ENERGY_MINIMUM,
+        requests[key] = Request(now + 7_200_000L, minimum = ENERGY_MINIMUM,
             target = ENERGY_TARGET, originalPrices = requests[key]?.originalPrices ?: HashMap())
-    }
-
-    /**
-     * Preserves the existing zero-stock trigger; an existing request follows remaining doses after drinking.
-     */
-    fun request(bot: Bot, potion: Potion, now: Long = System.currentTimeMillis()) {
-        val family = PotionFamily.forPotion(potion)
-        if (isEnergy(family)) {
-            requestEnergy(bot, now)
-            return
-        }
-        val current = live(bot, now)
-        if (family.ids.none { ItemDefinition.ALL.get(it).map { definition -> definition.isTradeable }.orElse(false) && bot.canUseWantedItem(it) }) return
-        val horizon = if (bot.personality.isDextrous || bot.personality.isIntelligent) 7_200_000L else 1_800_000L
-        val previous = current[family.fourDose]
-        val buying = previous?.buying == true || physicalDoses(bot, family) == 0L
-        current[family.fourDose] = Request(now + horizon, buying,
-            originalPrices = previous?.originalPrices ?: HashMap())
     }
 
     /**
@@ -103,9 +85,7 @@ object BotPotionDemand {
      * Reads the personal reserve without including the active finite production job itself.
      */
     fun reserveDoses(bot: Bot, family: PotionFamily, now: Long = System.currentTimeMillis()): Int =
-        if (!energyEligible(bot, family)) 0 else live(bot, now)[reserveKey(family).fourDose]?.let {
-            if (it.buying) it.target else minOf(it.target.toLong(), physicalDoses(bot, family)).toInt()
-        } ?: 0
+        if (!energyEligible(bot, family)) 0 else live(bot, now)[reserveKey(family).fourDose]?.target ?: 0
 
     fun physicalDoses(bot: Bot, family: PotionFamily): Long =
         family.ids.sumOf { bot.totalItemAmount(it).toLong() * family.doses(it) }
@@ -129,7 +109,6 @@ object BotPotionDemand {
                now: Long = System.currentTimeMillis()): WantedItemDefinition? {
         val family = PotionFamily.forId(id) ?: return null
         val request = live(bot, now)[reserveKey(family).fourDose] ?: return null
-        if (!request.buying) return null
         if (!energyEligible(bot, family) || !bot.canUseWantedItem(id)) return null
         val physical = stockDoses(bot, family)
         val missing = (request.target - physical - if (subtractPending) pendingDoses(bot, family) else 0L)

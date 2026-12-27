@@ -485,8 +485,8 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
      * Every suspension is followed by safety checks. Partial withdrawals and changed prices cannot authorize
      * Wilderness entry; a failed preparation finishes at the bank rather than retrying an impossible kit forever.
      */
-    suspend fun prepare(optionalPotions: Boolean = false, escapeDepth: Int? = null,
-                        potionShopUntil: Long = Long.MAX_VALUE, allowed: () -> Boolean = { true }): Boolean {
+    suspend fun prepare(escapeDepth: Int? = null, potionShopUntil: Long = Long.MAX_VALUE,
+                        allowed: () -> Boolean = { true }): Boolean {
         fun safe() = allowed() && bot.state == EntityState.ACTIVE && !bot.client.isPendingLogout &&
             ActionSafety.NON_COMBAT.allows(bot) && !bot.inWilderness()
         foodlessPatrol = false
@@ -497,7 +497,7 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
         for (spellbook in preparationSpellbooks()) {
             if (!safe()) return false
             if (!handler.combat.switchSpellbook(spellbook)) continue
-            if (prepareCurrentSpellbook(optionalPotions, escapeDepth, potionShopUntil, allowFoodless, ::safe)) {
+            if (prepareCurrentSpellbook(escapeDepth, potionShopUntil, allowFoodless, ::safe)) {
                 foodlessPatrol = allowFoodless
                 return true
             }
@@ -508,8 +508,7 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
     /**
      * Rechecks stock and risk after selecting the spellbook, including after an unsuccessful preferred-book attempt.
      */
-    private suspend fun prepareCurrentSpellbook(optionalPotions: Boolean, escapeDepth: Int?,
-                                                potionShopUntil: Long, allowFoodless: Boolean,
+    private suspend fun prepareCurrentSpellbook(escapeDepth: Int?, potionShopUntil: Long, allowFoodless: Boolean,
                                                 safe: () -> Boolean): Boolean {
         if (!safe()) return false
         try {
@@ -539,12 +538,10 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
                 return false
             }
             recordEquipmentNeeds(plan)
-            if (optionalPotions) {
-                // Reserve the planned essentials, then shop before withdrawing anything travel could consume.
-                if (!preparePotions(plan, potionShopUntil, safe) || !safe() ||
-                    !handler.banking.travelToBankOpen() || !safe() ||
-                    !handler.banking.depositInventory(optionalPotionIds) || !safe()) return false
-            }
+            // Reserve the planned essentials, then shop before withdrawing anything travel could consume.
+            if (!preparePotions(plan, potionShopUntil, safe) || !safe() ||
+                !handler.banking.travelToBankOpen() || !safe() ||
+                !handler.banking.depositInventory(optionalPotionIds) || !safe()) return false
             for ((id, items) in (plan.inventory + plan.equipment).groupBy { it.id }) {
                 val amount = items.sumOf { it.amount }
                 when {
@@ -586,10 +583,10 @@ internal class PkLoadoutPreparation(private val bot: Bot, private val handler: B
                     return false
                 }
             }
-            if (optionalPotions && !fitPotionRisk(plan, safe)) return false
+            if (!fitPotionRisk(plan, safe)) return false
             fun counts(items: List<Item>) = items.groupBy { it.id }.mapValues { (_, stacks) -> stacks.sumOf { it.amount.toLong() } }
             val carried = bot.inventory.filterNotNull()
-            val supplies = if (optionalPotions) carried.filterNot { it.id in optionalPotionIds } else carried
+            val supplies = carried.filterNot { it.id in optionalPotionIds }
             return safe() && ready(allowMagic = true, allowFoodless = allowFoodless) && bot.equipment.filterNotNull() == plan.equipment &&
                 counts(supplies) == counts(plan.inventory) && handler.combat.pkRiskBudget().withinBudget
         } finally {

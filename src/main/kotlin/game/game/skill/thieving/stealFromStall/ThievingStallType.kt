@@ -6,8 +6,7 @@ import api.predef.ext.*
 import com.google.common.collect.ImmutableMap
 
 /**
- * Represents a stall that can be stolen from. The [globalRefresh] property determines if stalls become empty for all
- * players, or just the player stealing.
+ * Represents a stall that can be stolen from. A stolen stall becomes empty for all players.
  *
  * @param owners The names of the NPCs who stop a theft they can see.
  * @param attempt The message sent when a theft starts, if the stall has one.
@@ -21,8 +20,7 @@ enum class ThievingStallType(val stalls: Set<Pair<Int, Int>>,
                              val drops: DropTable,
                              val owners: Set<String> = emptySet(),
                              val attempt: String? = null,
-                             val stolen: Map<String, String> = emptyMap(),
-                             val globalRefresh: Boolean = true) {
+                             val stolen: Map<String, String> = emptyMap()) {
     VEGETABLE(stalls = setOf(4706 to 4276,
                              4708 to 4276),
               level = 2,

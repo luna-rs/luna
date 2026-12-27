@@ -3,7 +3,6 @@ package game.bot.scripts.skills
 import api.bot.script.InventoryBotScript
 import api.bot.script.InventoryBotScript.Companion.InventoryScriptData
 import api.bot.script.StationaryInventoryBotScript
-import api.bot.script.ownsProductionSupplies
 import api.bot.script.productionRuneCosts
 import api.bot.zone.SubZone
 import api.predef.*
@@ -78,11 +77,6 @@ class SuperheatItemBotScript(
 
     /** One bar's ores and planned rune costs used by startup and wanted-item handling. */
     private fun materials() = barType.oreList + bot.productionRuneCosts(SuperheatItemAction.RUNES)
-
-    /** Checks regular spellbook, both permanent skill levels, and supplies across inventory and bank. */
-    fun isEligible(): Boolean = bot.spellbook == Spellbook.REGULAR &&
-        bot.magic.staticLevel >= requiredLevel && bot.smithing.staticLevel >= barType.level &&
-        bot.ownsProductionSupplies(materials())
 
     /** Balances ore quantities with banked rune costs and the slots occupied by their distinct stacks. */
     fun bankBatch(): List<Item> {

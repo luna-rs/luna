@@ -1,6 +1,5 @@
 package io.luna.game.model.mob.bot.speech;
 
-import com.google.common.collect.ImmutableList;
 import io.luna.game.model.mob.bot.Bot;
 import io.luna.game.model.mob.bot.brain.BotEmotion;
 import io.luna.game.model.mob.bot.speech.BotGeneralSpeechPool.GeneralSpeech;
@@ -28,11 +27,6 @@ public final class BotGeneralSpeechPool extends BotSpeechPool<GeneralSpeech> {
         FILLER,
         NOOB,
         VETERAN;
-
-        /**
-         * The immutable list representing all general speech types.
-         */
-        private static final ImmutableList<GeneralSpeech> ALL = ImmutableList.copyOf(values());
 
         /**
          * Selects the most contextually appropriate {@link GeneralSpeech} type for a given bot.

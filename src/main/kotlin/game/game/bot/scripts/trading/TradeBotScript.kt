@@ -2051,7 +2051,6 @@ class TradeBotScript(bot: Bot,
         if (!PlayerTradeAdvertisementMessages.notice(bot, context.entry.player,
                 "$ADVERTISEMENT_NOTICE_COLOR${bot.username} wants up to ${numF(plan.quantity)} " +
                         "${itemDef(id).name}.@bla@")) return
-        context.quantityNotified = true
         context.lastNotifiedQuantity = plan.quantity
         if (previous != null) context.quantityShrinkNotified = true
     }

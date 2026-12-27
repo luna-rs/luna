@@ -8,14 +8,6 @@ import game.skill.magic.Staff
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.bot.Bot
 
-/**
- * Bots always pay normal spell costs, including in beta mode and with administrator rights.
- * Keep production selection and withdrawal planning consistent with Magic.checkRequirements.
- * Activity scripts still validate their own input items, spellbook, and levels.
- *
- * @author lare96
- */
-fun Bot.bypassesSpellCosts(): Boolean = false
 
 /**
  * Plans one cast's rune stacks from owned stock, without changing inventory or equipment.
@@ -33,7 +25,6 @@ fun Bot.bypassesSpellCosts(): Boolean = false
  * @author lare96
  */
 fun Bot.productionRuneCosts(requirements: List<SpellRequirement>, bankedOnly: Boolean = false): List<Item> {
-    if (bypassesSpellCosts()) return emptyList()
     fun owned(id: Int): Long = bank.computeAmountForId(id).toLong() +
         if (bankedOnly) 0 else inventory.computeAmountForId(id)
     val staff = equipment.weapon?.id?.let { Staff.ID_TO_STAFF[it] }

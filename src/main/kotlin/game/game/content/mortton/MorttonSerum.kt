@@ -17,7 +17,6 @@ import io.luna.game.model.mob.Player
 object MorttonSerum {
     const val ASHES = 592
     const val WATER = 227
-    const val ASHES_VIAL = 3406
     const val VIAL = 229
     const val LEVEL = 15
     const val OLIVE_OIL = 3424

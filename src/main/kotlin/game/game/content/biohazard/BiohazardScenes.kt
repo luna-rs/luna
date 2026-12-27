@@ -11,7 +11,6 @@ import game.obj.doors.QuestDoors
 import game.skill.agility.AgilityAction
 import game.skill.agility.AgilityApproach
 import game.skill.agility.AgilityStep
-import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.`object`.GameObject

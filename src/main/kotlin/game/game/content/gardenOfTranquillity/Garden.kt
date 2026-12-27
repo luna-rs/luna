@@ -7,7 +7,6 @@ import api.predef.numF
 import api.quest.QuestProgress
 import game.player.Jingles
 import game.player.QuestJournalInterface
-import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.overlay.StandardInterface

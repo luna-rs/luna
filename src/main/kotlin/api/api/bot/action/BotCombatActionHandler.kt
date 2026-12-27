@@ -372,21 +372,11 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
     }
 
     /**
-     * Returns this bot's desired combat training skills for coordinators and content scripts.
-     */
-    fun wantedCombatSkills(): Set<Int> = wantedCombatSkills(bot)
-
-    /**
      * Values current death loss against this bot's personality-based share of its owned wealth.
      * Bank preparation and patrol entry must recheck after changes to stock, skulls or active Protect Item.
      */
     fun pkRiskBudget(): PkRiskBudget = PkRiskBudget.assess(bot,
         PlayerDeathItems.losesItems(bot, Luna.settings().game().betaMode()))
-
-    /**
-     * Checks a training choice against the saved account build and skiller restriction.
-     */
-    fun wantsToTrain(skill: Int): Boolean = wantsToTrain(bot, skill)
 
     /**
      * Revalidates the equipped weapon after swaps or level changes, keeping a safe current style when possible.
@@ -420,13 +410,6 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
      * @author lare96
      */
     internal data class PkStyleDecision(val purpose: BotGearPurpose, val armourDriven: Boolean)
-
-    /**
-     * Chooses a discipline from supply-ready options allowed by the saved PK profile.
-     */
-    fun selectPkStyle(target: Player, available: Set<BotGearPurpose>,
-                      mistakeRoll: Double = RandomUtils.nextDouble()): BotGearPurpose? =
-        selectPkStyleDecision(target, available, mistakeRoll)?.purpose
 
     /**
      * Chooses a discipline and classifies the decision for the fight's equipment switcher.

@@ -42,8 +42,7 @@ internal object PrayerBonePurchases {
      *
      * @author lare96
      */
-    data class Order(val bone: Bone, val quantity: Int, val coins: Long, val ceiling: Long,
-                     val listed: Boolean) {
+    data class Order(val bone: Bone, val quantity: Int, val coins: Long, val ceiling: Long) {
         val gpPerBone get() = coins.toDouble() / quantity
     }
 
@@ -68,34 +67,31 @@ internal object PrayerBonePurchases {
                 if (failed == sourceKey(bone.id, listed = false)) continue
                 val offers = traders.mapNotNull { it.profitGatheringSupply(bone.id) }
                     .map { Stock(it.item.amount, it.price) }
-                order(bone, offers, target, budget, listed = false)?.let(::add)
+                order(bone, offers, target, budget)?.let(::add)
             }
         }
         return choose(orders, dextrous, merchant)
     }
 
-    fun order(bone: Bone, stock: List<Stock>, target: Int, budget: Long, listed: Boolean): Order? {
+    fun order(bone: Bone, stock: List<Stock>, target: Int, budget: Long): Order? {
         var quantity = 0
-        var coins = 0L
         var ceiling = 0L
         for (row in stock.filter { it.price > 0 && it.quantity > 0 }.sortedBy { it.price }) {
-            val affordable = if (listed) (budget - coins) / row.price else budget / row.price - quantity
+            val affordable = budget / row.price - quantity
             val amount = minOf((target - quantity).toLong(), row.quantity.toLong(), affordable).toInt()
             if (amount <= 0) break
-            val cost = amount * row.price
-            if (!listed && cost < BotTradeManager.MINIMUM_OFFER_VALUE) continue
+            if (amount * row.price < BotTradeManager.MINIMUM_OFFER_VALUE) continue
             quantity += amount
-            coins += cost
             ceiling = row.price
             if (quantity == target) break
         }
         if (quantity == 0) return null
-        return Order(bone, quantity, if (listed) coins else quantity * ceiling, ceiling, listed)
+        return Order(bone, quantity, quantity * ceiling, ceiling)
     }
 
     fun choose(orders: List<Order>, dextrous: Boolean, merchant: Boolean): Order? {
         val tieBreak = compareByDescending<Order> { it.quantity }.thenBy { it.gpPerBone }
-            .thenByDescending { it.listed }.thenBy { it.bone.id }
+            .thenBy { it.bone.id }
         val plentiful = orders.filter { it.quantity >= BULK }
             .ifEmpty { orders.filter { it.quantity >= 28 } }.ifEmpty { orders.filter { it.quantity >= 8 } }
             .ifEmpty { orders }

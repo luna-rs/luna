@@ -1,8 +1,6 @@
 package game.bot.scripts.skills
 
 import api.bot.action.trading.BotTradeIntentions
-import api.bot.action.sourcesForStock
-import api.bot.action.stockIdFor
 import api.bot.Suspendable.naturalDecisionDelay
 import api.bot.Suspendable.waitFor
 import api.bot.Suspendable.delay

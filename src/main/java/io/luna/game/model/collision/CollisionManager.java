@@ -25,7 +25,6 @@ import io.luna.game.model.mob.interact.InteractionPolicy;
 import io.luna.game.model.mob.interact.InteractionType;
 import io.luna.game.model.object.GameObject;
 import io.luna.game.model.object.ObjectDirection;
-import io.luna.game.model.object.ObjectType;
 import io.luna.game.model.path.route.LineOfSight;
 import io.luna.game.model.path.route.RouteStrategy;
 import io.luna.game.model.path.route.StepValidator;

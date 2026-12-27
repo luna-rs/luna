@@ -6,7 +6,6 @@ import api.attr.setValue
 import api.predef.*
 import api.predef.ext.*
 import game.content.questRewards.QuestRewards
-import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 import io.luna.game.model.mob.Skill
 import api.quest.QuestProgress
