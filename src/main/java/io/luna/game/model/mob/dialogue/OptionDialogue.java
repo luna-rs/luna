@@ -1,6 +1,7 @@
 package io.luna.game.model.mob.dialogue;
 
 import io.luna.game.model.mob.Player;
+import io.luna.game.model.mob.overlay.OverlayType;
 import io.luna.net.msg.out.WidgetTextMessageWriter;
 import io.luna.net.msg.out.WidgetVisibilityMessageWriter;
 
@@ -28,6 +29,9 @@ public class OptionDialogue extends DialogueInterface {
      */
     private String title;
 
+    private boolean npcPrompt;
+    private String selectedReply;
+
     /**
      * Creates a new {@link OptionDialogue}.
      *
@@ -36,6 +40,40 @@ public class OptionDialogue extends DialogueInterface {
     public OptionDialogue(String... options) {
         super(DialogueUtils.optionDialogue(options.length));
         this.options = options;
+    }
+
+    void setNpcPrompt(boolean npcPrompt) {
+        this.npcPrompt = npcPrompt;
+    }
+
+    String getSelectedReply() {
+        return selectedReply;
+    }
+
+    /**
+     * Runs the chosen branch once, making its label available only while the branch opens its reply.
+     * A farewell with no follow-up page can still answer the NPC who asked the question.
+     */
+    public final void select(Player player, int option) {
+        if (option < 1 || option > options.length || selectedReply != null) {
+            return;
+        }
+        selectedReply = options[option - 1];
+        try {
+            switch (option) {
+                case 1 -> first(player);
+                case 2 -> second(player);
+                case 3 -> third(player);
+                case 4 -> fourth(player);
+                case 5 -> fifth(player);
+            }
+            if (npcPrompt && !player.isBot() && player.getOverlays().getOverlay(OptionDialogue.class) == this &&
+                    !player.getOverlays().containsType(OverlayType.INPUT)) {
+                player.newDialogue().player(selectedReply).open();
+            }
+        } finally {
+            selectedReply = null;
+        }
     }
 
     /**

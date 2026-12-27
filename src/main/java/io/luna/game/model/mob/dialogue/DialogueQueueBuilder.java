@@ -417,6 +417,17 @@ public final class DialogueQueueBuilder {
     }
 
     private void open(boolean queueSinglePage) {
+        // An authored player opening already voices the response, including any custom expression or wording.
+        if (dialogues.peekFirst() instanceof NpcDialogue && !player.isBot()) {
+            OptionDialogue menu = player.getOverlays().getOverlay(OptionDialogue.class);
+            if (menu != null && menu.getSelectedReply() != null) {
+                List<String[]> boxes = DialogueUtils.chatBoxes(menu.getSelectedReply());
+                for (String[] lines : boxes.reversed()) {
+                    dialogues.addFirst(new PlayerDialogue(Expression.DEFAULT, lines));
+                }
+            }
+        }
+
         if (!queueSinglePage && dialogues.size() == 1) {
             // Optimization for single-entry dialogues.
             DialogueInterface dialogue = dialogues.peekFirst();

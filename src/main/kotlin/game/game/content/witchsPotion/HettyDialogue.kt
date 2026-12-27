@@ -40,31 +40,31 @@ object HettyDialogue {
     }
 
     private fun rumour(player: Player) {
-        player.newDialogue().player(WITCH)
+        player.newDialogue()
             .npc(Quest.HETTY, SAD, "Yes, word seems to be getting round.",
                 "I fear the witch hunters of Falador may pay me a visit.").open()
     }
 
     private fun offer(player: Player) {
-        player.newDialogue().player(ASK)
+        player.newDialogue()
             .npc(Quest.HETTY, "Hmm, I might have something for you.")
             .npc(Quest.HETTY, HAPPY, "Would you like to become more proficient in the dark arts?")
-            .options(ACCEPT, { explain(it, ACCEPT) }, DECLINE, {
-                it.newDialogue().player(DECLINE).npc(Quest.HETTY, SAD, "Suit yourself.").open()
+            .options(ACCEPT, ::explain, DECLINE, {
+                it.newDialogue().npc(Quest.HETTY, SAD, "Suit yourself.").open()
             }, CLARIFY, ::clarify).open()
     }
 
     private fun clarify(player: Player) {
         player.newDialogue().player(CLARIFY).text("Hetty sighs.")
             .npc(Quest.HETTY, "Yes, improve your magic.", "Do you have no sense of drama?")
-            .options(IMPROVE, { explain(it, IMPROVE) }, NOT_INTERESTED, {
-                it.newDialogue().player(NOT_INTERESTED)
+            .options(IMPROVE, ::explain, NOT_INTERESTED, {
+                it.newDialogue()
                     .npc(Quest.HETTY, "Very few are at first. You'll be drawn back here, I think.").open()
-            }, MYSTERIES, { explain(it, MYSTERIES) }).open()
+            }, MYSTERIES, ::explain).open()
     }
 
-    private fun explain(player: Player, reply: String) {
-        player.newDialogue().player(reply)
+    private fun explain(player: Player) {
+        player.newDialogue()
             .npc(Quest.HETTY, HAPPY, "I'll brew a potion to bring out your darker side.")
             .npc(Quest.HETTY, "I'll need a few ingredients first.")
             .player(WHAT_DO_I_NEED)
