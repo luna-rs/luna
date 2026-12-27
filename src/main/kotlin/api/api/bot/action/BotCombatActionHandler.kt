@@ -422,13 +422,6 @@ class BotCombatActionHandler(private val bot: Bot, private val handler: BotActio
     internal data class PkStyleDecision(val purpose: BotGearPurpose, val armourDriven: Boolean)
 
     /**
-     * Chooses a discipline from supply-ready options allowed by the saved PK profile.
-     */
-    fun selectPkStyle(target: Player, available: Set<BotGearPurpose>,
-                      mistakeRoll: Double = RandomUtils.nextDouble()): BotGearPurpose? =
-        selectPkStyleDecision(target, available, mistakeRoll)?.purpose
-
-    /**
      * Chooses a discipline and classifies the decision for the fight's equipment switcher.
      * Callers supply only disciplines whose owned equipment, ammunition and damage spells are usable.
      * This policy does not equip items, initiate fights, select targets, or authorize risk from bank stock.
