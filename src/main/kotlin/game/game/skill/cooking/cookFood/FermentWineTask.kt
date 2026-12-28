@@ -5,19 +5,17 @@ import api.attr.getValue
 import api.attr.setValue
 import api.bot.isRealBot
 import api.predef.cooking
+import api.predef.rand
 import engine.bot.economy.BotProductionMetrics
 import game.skill.cooking.prepareFood.IncompleteFood
 import io.luna.game.model.EntityState
-import io.luna.game.model.item.DynamicItem
 import io.luna.game.model.item.Item
-import io.luna.game.model.item.ItemContainer
 import io.luna.game.model.mob.Player
 import io.luna.game.task.Task
 
 /**
- * Ferments wines in the inventory and bank of a [Player], awarding Cooking experience for each jug.
- * Newly mixed wines use their own persisted twenty-tick timer. Jugs whose timers were lost to older
- * deposits are ready to finish on the first tick.
+ * Ferments wines in the inventory and bank of a [Player], awarding Cooking experience for successful jugs.
+ * Mixing another jug resets the shared inventory and bank timer for this player.
  *
  * @author lare96
  */
@@ -27,41 +25,76 @@ class FermentWineTask(val plr: Player) : Task(false, 1) {
 
         private const val FERMENT_TICKS = 20
         private const val FINISHED_WINE_ID = 1993
+        private const val BAD_WINE_ID = 1991
 
         /**
-         * How many ticks this wine has been fermenting for.
+         * Lost City 377 stat_random(cooking, 48, 352) rounds each term down separately.
          */
-        var DynamicItem.wineFermentCounter by Attr.int().persist("wine_ferment_counter")
+        internal fun wineSuccessThreshold(cooking: Int): Int {
+            val level = cooking.coerceIn(1, 99)
+            return 48 * (99 - level) / 98 + 352 * (level - 1) / 98 + 1
+        }
+
+        /**
+         * Remaining online ticks for the whole batch, including banked jugs.
+         */
+        var Player.wineTicksRemaining by Attr.int().persist("wine_ticks_remaining")
+
+        /**
+         * Lost City splits the bank into fifteen equal groups and rolls leftover jugs separately.
+         */
+        internal inline fun successfulJugs(amount: Int, succeeds: () -> Boolean): Int {
+            val batchSize = amount / 15
+            var good = 0
+            if (batchSize > 0) {
+                repeat(15) { if (succeeds()) good += batchSize }
+            }
+            repeat(amount % 15) { if (succeeds()) good++ }
+            return good
+        }
     }
 
     /**
-     * Advances the wine in [container] at [index], returning whether fermentation is still pending.
+     * Restarts fermentation after a successful mix.
      */
-    private fun advanceWine(item: Item?, container: ItemContainer, index: Int): Boolean {
-        val recipe = IncompleteFood.UNFERMENTED_WINE
-        if (item?.id != recipe.id) return false
+    fun resetTimer() {
+        plr.wineTicksRemaining = FERMENT_TICKS
+    }
 
-        if (item is DynamicItem && item.wineFermentCounter < FERMENT_TICKS) {
-            item.wineFermentCounter++
-            if (item.wineFermentCounter < FERMENT_TICKS) return true
-        }
-
-        val wine = Item(FINISHED_WINE_ID, item.amount)
-        when (container.computeSpaceFor(wine)) {
-            Int.MAX_VALUE -> return true
-            0 -> {
-                if (!container.add(wine)) return true
-                container[index] = null
+    /**
+     * Returns the number of successful jugs, or null when the bank needs room for the results.
+     */
+    private fun fermentBank(threshold: Int): Int? {
+        val bank = plr.bank
+        val slots = mutableListOf<Int>()
+        var total = 0
+        // Older deposits may occupy separate dynamic slots alongside a regular stack.
+        bank.forIndexedItems { index, item ->
+            if (item?.id == IncompleteFood.UNFERMENTED_WINE.id) {
+                slots.add(index)
+                total += item.amount
             }
-            // Reuse the original slot for a new bank stack or a loose inventory jug.
-            else -> container[index] = wine
         }
+        if (total == 0) return 0
 
-        if (plr.isRealBot()) {
-            BotProductionMetrics.recordConversion(recipe.id, item.amount.toLong(), wine.id, wine.amount.toLong())
-        }
-        plr.cooking.addExperience(recipe.exp * item.amount)
-        return false
+        val goodSpace = bank.computeSpaceFor(Item(FINISHED_WINE_ID, total))
+        val badSpace = if (threshold < 256) bank.computeSpaceFor(Item(BAD_WINE_ID, total)) else 0
+        if (goodSpace == Int.MAX_VALUE || badSpace == Int.MAX_VALUE) return null
+        if (total > 1 && goodSpace + badSpace > bank.computeRemainingSize() + slots.size) return null
+
+        val good = if (threshold >= 256) total else successfulJugs(total) { rand(255) < threshold }
+        slots.forEach { bank[it] = null }
+        if (good > 0) check(bank.add(Item(FINISHED_WINE_ID, good)))
+        if (good < total) check(bank.add(Item(BAD_WINE_ID, total - good)))
+        recordResults(good, total - good)
+        return good
+    }
+
+    private fun recordResults(good: Int, bad: Int) {
+        if (!plr.isRealBot()) return
+        val input = IncompleteFood.UNFERMENTED_WINE.id
+        if (good > 0) BotProductionMetrics.recordConversion(input, good.toLong(), FINISHED_WINE_ID, good.toLong())
+        if (bad > 0) BotProductionMetrics.recordConversion(input, bad.toLong(), BAD_WINE_ID, bad.toLong())
     }
 
     override fun execute() {
@@ -69,20 +102,27 @@ class FermentWineTask(val plr: Player) : Task(false, 1) {
             cancel()
             return
         }
-        var cancel = true
+        if (plr.wineTicksRemaining > 0 && --plr.wineTicksRemaining > 0) return
+
+        val recipe = IncompleteFood.UNFERMENTED_WINE
+        val threshold = wineSuccessThreshold(plr.cooking.level)
+        val bankGood = fermentBank(threshold)
+        var good = 0
+        var bad = 0
         plr.inventory.forIndexedItems { index, item ->
-            if (advanceWine(item, plr.inventory, index)) {
-                cancel = false
+            if (item?.id == recipe.id) {
+                if (threshold >= 256 || rand(255) < threshold) {
+                    plr.inventory[index] = Item(FINISHED_WINE_ID)
+                    good++
+                } else {
+                    plr.inventory[index] = Item(BAD_WINE_ID)
+                    bad++
+                }
             }
         }
-        plr.bank.forIndexedItems { index, item ->
-            if (advanceWine(item, plr.bank, index)) {
-                cancel = false
-            }
-        }
-        if (cancel) {
-            // Wine is done fermenting.
-            cancel()
-        }
+        recordResults(good, bad)
+        val successes = good + (bankGood ?: 0)
+        if (successes > 0) plr.cooking.addExperience(recipe.exp * successes)
+        if (bankGood != null) cancel()
     }
 }
