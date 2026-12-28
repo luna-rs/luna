@@ -104,7 +104,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
          */
         fun canTrain(bot: Bot, course: AgilityBotCourse): Boolean = when (course) {
             AgilityBotCourse.APE_ATOLL -> NINJA_GREEGREES.any { bot.itemTracker.count(it) > 0 }
-            AgilityBotCourse.WEREWOLF -> bot.hitpoints.staticLevel > 45
+            AgilityBotCourse.WEREWOLF -> bot.hitpoints.staticLevel > 45 && Skullball.passesAsWerewolf(bot)
             AgilityBotCourse.AGILITY_PYRAMID -> bot.hitpoints.staticLevel > 10
             else -> !course.isYanille || YANILLE_ANTIPOISONS.any { bot.itemTracker.count(it) > 0 }
         }

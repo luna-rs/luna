@@ -4,6 +4,8 @@ import game.content.fenkenstrain.Fenkenstrain as Q
 import api.predef.ext.*
 import game.content.natureSpirit.NatureSpirit
 import game.content.priestInPeril.PriestInPeril
+import game.content.questRewards.QuestRewards
+import game.content.quests.QuestGates
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
 
@@ -39,6 +41,11 @@ object CastleDialogue {
     fun doctor(p: Player, id: Int) {
         val stage = Q.stage(p)
         if ((id == Q.PRISONER) != (stage == Q.COMPLETE)) return
+        if (!QuestGates.enabled() && p.isAlive && !Q.ownsRing(p) && QuestRewards.give(p, Q.RING)) {
+            p.newDialogue().npc(1670, "Take this Ring of Charos. Wear it and the werewolves",
+                "will think you're one of them.").open()
+            return
+        }
         if (stage == Q.NOTICE) {
             p.newDialogue().npc(1670, "An applicant? Let me see your qualifications.")
                 .options(APPLY, { interview(it, false) }, "I've changed my mind.", {}).open()

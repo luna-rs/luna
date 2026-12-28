@@ -235,10 +235,17 @@ fun Player.deathslide(fall: ZipFall?): AgilityAction {
     }
 }
 
+fun Player.canUseCourse(): Boolean {
+    if (passesAsWerewolf()) return true
+    sendMessage("You need to wear a Ring of Charos to use this course.")
+    return false
+}
+
 course(WEREWOLF) {
     obstacle(5138, WEREWOLF_STEPPING_STONE,
         interaction = { _, _ -> STONE_REACH },
         allow = { stone ->
+            if (!canUseCourse()) return@obstacle false
             val here = STONES.indexOf(position)
             val target = STONES.indexOf(stone.position)
             when {
@@ -258,7 +265,7 @@ course(WEREWOLF) {
 
     for (id in listOf(5133, 5134, 5135)) {
         obstacle(id, WEREWOLF_HURDLE,
-            allow = { hurdle -> y < hurdle.y || backwards() },
+            allow = { hurdle -> canUseCourse() && (y < hurdle.y || backwards()) },
             startTile = { hurdle -> Position(x.coerceIn(3537, 3543), hurdle.y - 1) }) { hurdle ->
             AgilityAction(this, listOf(AgilityStep(Position(x, hurdle.y + 1), 2, animation = JUMP_HURDLE,
                 moveStart = 19, moveEnd = 50, sounds = listOf(AgilitySound(Sound.HURDLE)))), null,
@@ -267,7 +274,7 @@ course(WEREWOLF) {
     }
 
     obstacle(5152, WEREWOLF_PIPE,
-        allow = { pipe -> y < pipe.y || backwards() },
+        allow = { pipe -> canUseCourse() && (y < pipe.y || backwards()) },
         startTile = { pipe -> Position(pipe.x, 9904) }) { pipe ->
         // The pipe runs under a rock: the player crawls into its south half and out of its north half, crouched in
         // between.
@@ -281,7 +288,7 @@ course(WEREWOLF) {
     }
 
     obstacle(5136, WEREWOLF_SKULL_SLOPE,
-        allow = { slope -> x > slope.x || backwards() },
+        allow = { slope -> canUseCourse() && (x > slope.x || backwards()) },
         startTile = { slope -> Position(3533, slope.y) }) { slope ->
         AgilityAction(this, listOf(AgilityStep(position, 1, jump = true),
             AgilityStep(Position(3530, slope.y), 3, walkingAnimation = AgilityWalk.CLIMB.walk, begin = {
@@ -293,7 +300,7 @@ course(WEREWOLF) {
     for (id in listOf(5139, 5140, 5141)) {
         obstacle(id, WEREWOLF_ZIP_LINE,
             allow = {
-                if (equipment[Equipment.HEAD] == null) true else {
+                if (equipment[Equipment.HEAD] == null) canUseCourse() else {
                     if (passesAsWerewolf()) {
                         newDialogue().npc(AGILITY_TRAINER, "You need to take your headgear off before you try",
                             "the Deathslide, otherwise you won't be able to get a", "good enough grip with your teeth.")

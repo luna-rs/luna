@@ -6,6 +6,7 @@ import api.predef.ext.playJingle
 import api.quest.QuestProgress
 import game.content.natureSpirit.NatureSpirit
 import game.content.priestInPeril.PriestInPeril
+import game.content.quests.QuestGates
 import game.player.Jingles
 import game.player.QuestJournalInterface
 import io.luna.game.model.Position
@@ -74,6 +75,8 @@ object Fenkenstrain {
     val brainJar = Position(3492, 3474)
     val parts = listOf(4195, 4196, 4194, HEAD)
     private val names = listOf("arms", "legs", "torso", "head with a brain")
+
+    fun ownsRing(p: Player) = PriestInPeril.owns(p, RING) || PriestInPeril.owns(p, 6465)
 
     fun wearsRing(p: Player) = RING in p.equipment || 6465 in p.equipment
     fun stage(p: Player) = progress.stage(p)
@@ -163,18 +166,23 @@ object Fenkenstrain {
             p.sendMessage("The doctor slaps your hand away.")
             return
         }
-        if (PriestInPeril.owns(p, RING) || PriestInPeril.owns(p, 6465)) {
+        val alreadyOwned = ownsRing(p)
+        if (alreadyOwned && (current == COMPLETE || QuestGates.enabled())) {
             p.sendMessage("You already have the Ring of Charos.")
             return
         }
-        if (!p.inventory.hasSpaceFor(Item(RING))) {
+        if (!alreadyOwned && !p.inventory.hasSpaceFor(Item(RING))) {
             p.sendMessage("You need a free space for the ring.")
             return
         }
         if (p.thieving.level < 25) return p.sendMessage("You need level 25 Thieving to steal the ring.")
         if (current == STEAL && !progress.complete(p, STEAL)) return
-        p.inventory.add(Item(RING))
-        p.sendMessage("You slip the Ring of Charos off the doctor's finger.")
+        if (alreadyOwned) {
+            p.sendMessage("You check the doctor's pockets. The Ring of Charos is already yours.")
+        } else {
+            p.inventory.add(Item(RING))
+            p.sendMessage("You slip the Ring of Charos off the doctor's finger.")
+        }
         if (current == COMPLETE) return
         p.thieving.addExperience(1000.0)
         refresh(p)

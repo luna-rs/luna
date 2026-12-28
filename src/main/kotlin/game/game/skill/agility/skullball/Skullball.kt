@@ -202,6 +202,10 @@ object Skullball {
      * moment later.
      */
     fun start(plr: Player) {
+        if (!passesAsWerewolf(plr)) {
+            plr.sendMessage("You need to wear a Ring of Charos to play Skullball.")
+            return
+        }
         games.remove(plr)?.let { remove(it) }
         val ball = Npc(ctx, BALL, HOLES[nextHole])
         nextHole = (nextHole + 1) % HOLES.size
@@ -265,7 +269,7 @@ object Skullball {
         for (game in games.values.toList()) {
             val plr = game.player
             val finishing = game.finishIn > 0 || game.resultIn > 0
-            if (plr.state != EntityState.ACTIVE || (!finishing && (!inside(plr.position) ||
+            if (plr.state != EntityState.ACTIVE || (!finishing && (!inside(plr.position) || !passesAsWerewolf(plr) ||
                         game.ball.state != EntityState.ACTIVE))) {
                 games.remove(plr)
                 remove(game)
