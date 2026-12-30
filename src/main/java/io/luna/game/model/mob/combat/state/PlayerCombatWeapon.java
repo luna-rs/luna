@@ -127,6 +127,8 @@ public final class PlayerCombatWeapon {
      * Restores the chosen style on a weapon switch, matching the preferred stance on first use.
      */
     public void refreshWeapon() {
+        // A weapon change cancels pending specials even when the player switches back within one tick.
+        player.getCombat().getSpecialBar().forceOff();
         resolveWeapon();
         styleDef = findStyle(preferredStyle.getStance(), preferredStyle.getConfig());
     }

@@ -1,6 +1,5 @@
 package api.combat.specialAttack.dsl
 
-import api.combat.specialAttack.SpecialAttackHandler.specialBarClicks
 import game.player.Sound
 import io.luna.game.model.LocalProjectile
 import io.luna.game.model.def.CombatSpellDefinition
@@ -229,22 +228,17 @@ class SpecialAttackBuilderReceiver(val attacker: Player, val victim: Mob, val re
                          damage: CombatDamage?,
                          action: (CombatDamage?) -> CombatDamage?): CombatDamage? {
 
-        val unpaid = receiver.instant && !attacker.combat.specialBar.isForced
-        if ((!receiver.instant || unpaid) && !attacker.combat.specialBar.checkEnergy(receiver.drain)) {
+        val bar = atkCombat.specialBar
+        if (bar.combatSpecial !== receiver) return null
+        if ((!receiver.instant || !bar.isForced) && !bar.checkEnergy(receiver.drain)) {
             return null
         }
         var newDamage = action(damage)
         if (newDamage != null) {
-            // Attack can go through, drain special attack energy, run launch listener.
-            if(!receiver.instant) {
-                attacker.combat.specialBar.drain(receiver.drain, true)
+            if (receiver.instant) {
+                bar.launchInstant(receiver.drain)
             } else {
-                if (unpaid) {
-                    attacker.combat.specialBar.drain(receiver.drain, false)
-                }
-                attacker.specialBarClicks = 0
-                attacker.combat.specialBar.forceOff()
-                attacker.combat.specialBar.isForced = false
+                bar.drain(receiver.drain, true)
             }
             newDamage = receiver.launchedTransformer(SpecialAttackLaunchedReceiver(attacker, victim, attack, newDamage))
             return newDamage

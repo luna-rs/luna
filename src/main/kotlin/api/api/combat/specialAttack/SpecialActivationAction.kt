@@ -4,6 +4,7 @@ import api.combat.specialAttack.dsl.SpecialAttackDataReceiver
 import api.combat.specialAttack.dsl.SpecialAttackLaunchedReceiver
 import io.luna.game.action.Action
 import io.luna.game.action.ActionType
+import io.luna.game.model.EntityState
 import io.luna.game.model.mob.Player
 
 /**
@@ -24,13 +25,15 @@ class SpecialActivationAction(plr: Player, private val receiver: SpecialAttackDa
 
     override fun run(): Boolean {
         val specialBar = mob.combat.specialBar
-        specialBar.isLocked = false
-        // The weapon or the energy can change during the delay.
-        if (mob.combat.weapon.specialAttackType == type && specialBar.drain(receiver.drain, true)) {
+        if (!specialBar.finishActivation(this)) return true
+        if (mob.state == EntityState.ACTIVE && mob.combat.weapon.specialAttackType == type &&
+            specialBar.drain(receiver.drain, false)) {
             receiver.launchedTransformer(SpecialAttackLaunchedReceiver(mob, mob, null, null))
-        } else {
-            specialBar.forceOff()
         }
         return true
+    }
+
+    override fun onFinished() {
+        mob.combat.specialBar.finishActivation(this)
     }
 }

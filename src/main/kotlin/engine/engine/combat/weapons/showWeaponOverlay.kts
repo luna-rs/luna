@@ -33,7 +33,6 @@ on(EquipmentChangeEvent::class, EventPriority.HIGH) {
         } else if (weapon.type == Weapon.STAFF) {
             plr.combat.magic.refreshAutocast()
         }
-        plr.combat.specialBar.toggleOff()
     }
 
     // Resolve new ammo, if applicable.

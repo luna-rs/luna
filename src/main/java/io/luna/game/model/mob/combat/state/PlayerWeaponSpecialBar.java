@@ -1,12 +1,16 @@
 package io.luna.game.model.mob.combat.state;
 
+import api.combat.specialAttack.SpecialActivationAction;
 import api.combat.specialAttack.SpecialAttackHandler;
+import api.combat.specialAttack.dsl.SpecialAttackDataReceiver;
 import io.luna.Luna;
 import io.luna.game.action.Action;
 import io.luna.game.action.ActionType;
+import io.luna.game.model.EntityState;
 import io.luna.game.model.def.WeaponSpecialBarDefinition;
 import io.luna.game.model.mob.Player;
 import io.luna.game.model.mob.varp.Varp;
+import io.luna.game.task.Task;
 import io.luna.net.msg.out.WidgetPositionMessageWriter;
 
 /**
@@ -73,15 +77,15 @@ public final class PlayerWeaponSpecialBar {
      */
     private boolean activated;
 
-    /**
-     * {@code true} if special attack mode is currently forced.
-     */
-    private boolean forced;
+    private SpecialAttackDataReceiver selection;
+    private SpecialActivationAction activation;
+    private int prepaidHits;
+    private Task queuedHit;
 
     /**
-     * If this special bar is locked and can't be toggled.
+     * Held by the rune thrown axe while rebounds are in flight.
      */
-    private boolean locked;
+    private boolean reboundLocked;
 
     /**
      * Creates a new {@link PlayerWeaponSpecialBar}.
@@ -111,21 +115,63 @@ public final class PlayerWeaponSpecialBar {
      * @return {@code true} if the special attack mode changed state.
      */
     public boolean toggleOn() {
-        if (locked) {
+        if (activated || isLocked()) {
             return false;
         }
-        if (!checkEnergy(1)) {
+        SpecialAttackDataReceiver receiver = SpecialAttackHandler.INSTANCE.find(combat.getWeapon().getSpecialAttackType());
+        if (receiver == null || !checkEnergy(receiver.getDrain())) {
             return false;
         }
-        if (!activated) {
-            if (SpecialAttackHandler.INSTANCE.handleActivated(player)) {
-                player.sendVarp(new Varp(301, 1));
-                activated = true;
-                return true;
+        if (receiver.getActivationOnly()) {
+            SpecialActivationAction action = new SpecialActivationAction(player, receiver);
+            if (!player.getActions().submitIfAbsent(action)) {
+                return false;
             }
+            activation = action;
+        } else if (receiver.getInstant() && combat.getTarget() != null && !prepayHit(receiver.getDrain())) {
             return false;
         }
-        return false;
+        selection = receiver;
+        activated = true;
+        player.sendVarp(new Varp(301, 1));
+        return true;
+    }
+
+    /**
+     * The first targeted maul hit is ready immediately. The second becomes ready before the next
+     * combat loop, even when the first is still waiting for reach.
+     */
+    private boolean prepayHit(int cost) {
+        if (prepaidHits >= 2 || !drain(cost, false)) {
+            return false;
+        }
+        if (prepaidHits == 0) {
+            prepaidHits++;
+            return true;
+        }
+        queuedHit = new Task(1) {
+            @Override
+            protected void execute() {
+                if (queuedHit != this) {
+                    return;
+                }
+                if (player.getState() == EntityState.ACTIVE && matchesWeapon()) {
+                    prepaidHits++;
+                    cancel();
+                } else {
+                    forceOff();
+                }
+            }
+
+            @Override
+            protected void onCancel() {
+                if (queuedHit == this) {
+                    queuedHit = null;
+                }
+            }
+        };
+        player.getWorld().schedule(queuedHit);
+        return true;
     }
 
     /**
@@ -134,8 +180,9 @@ public final class PlayerWeaponSpecialBar {
      * @return {@code true} if the special attack mode changed state.
      */
     public boolean toggleOff() {
-        if (activated && !locked) {
-            forceOff();
+        if (activated && !isLocked()) {
+            // Switching off between maul clicks keeps the paid hit.
+            deselect();
             return true;
         }
         return false;
@@ -154,7 +201,7 @@ public final class PlayerWeaponSpecialBar {
         if (energy < amount) {
             // We don't have enough energy.
             player.sendMessage("You do not have enough special energy left.");
-            forceOff();
+            deselect();
             return false;
         }
         return true;
@@ -262,39 +309,85 @@ public final class PlayerWeaponSpecialBar {
      * Forcibly toggles special attack button off for the player.
      */
     public void forceOff() {
-        player.sendVarp(new Varp(301, 0));
-        activated = false;
+        if (selection != null) {
+            combat.setFirstAttack(null);
+        }
+        if (activation != null) {
+            activation.interrupt();
+            return;
+        }
+        if (queuedHit != null) {
+            queuedHit.cancel();
+        }
+        prepaidHits = 0;
+        deselect();
     }
 
+    private void deselect() {
+        if (activated) {
+            player.sendVarp(new Varp(301, 0));
+            activated = false;
+        }
+        if (!isForced() && queuedHit == null) {
+            selection = null;
+        }
+    }
 
     /**
-     * @return {@code true} if special attack mode is currently enabled.
+     * Releases only the action that owns the delayed activation.
      */
+    public boolean finishActivation(SpecialActivationAction action) {
+        if (activation != action) {
+            return false;
+        }
+        activation = null;
+        deselect();
+        return true;
+    }
+
+    /**
+     * Consumes one instant hit on launch, charging only a selection armed without a target.
+     */
+    public void launchInstant(int cost) {
+        if (isForced()) {
+            prepaidHits--;
+        } else {
+            drain(cost, false);
+        }
+        deselect();
+    }
+
+    /**
+     * Validates the selection before reusing or preparing an attack.
+     */
+    public SpecialAttackDataReceiver getCombatSpecial() {
+        if (selection == null) {
+            return null;
+        }
+        if (!matchesWeapon()) {
+            forceOff();
+            return null;
+        }
+        return selection.getActivationOnly() || (!activated && !isForced()) ? null : selection;
+    }
+
+    private boolean matchesWeapon() {
+        return selection != null && selection == SpecialAttackHandler.INSTANCE.find(combat.getWeapon().getSpecialAttackType());
+    }
+
     public boolean isActivated() {
         return activated;
     }
 
-    /**
-     * @return {@code true} if special attack mode is currently forced.
-     */
     public boolean isForced() {
-        return forced;
-    }
-
-    /**
-     * Sets if the next special attack is currently forced.
-     *
-     * @param forced If the next special attack is forced.
-     */
-    public void setForced(boolean forced) {
-        this.forced = forced;
+        return prepaidHits > 0;
     }
 
     /**
      * @return If this special bar is locked and can't be toggled.
      */
     public boolean isLocked() {
-        return locked;
+        return reboundLocked || activation != null || queuedHit != null;
     }
 
     /**
@@ -303,7 +396,7 @@ public final class PlayerWeaponSpecialBar {
      * @param locked If this special bar is locked and can't be toggled.
      */
     public void setLocked(boolean locked) {
-        this.locked = locked;
+        reboundLocked = locked;
     }
 
     /**

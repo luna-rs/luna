@@ -3,7 +3,6 @@ package game.content.championsChallenge
 import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
-import api.combat.specialAttack.SpecialAttackHandler.specialBarClicks
 import api.predef.*
 import api.predef.ext.*
 import engine.combat.prayer.CombatPrayer
@@ -256,8 +255,6 @@ object ChampionsChallenge {
             if (rule == ChampionRule.NO_PRAYER) player.combat.prayers.deactivateAll()
             if (rule == ChampionRule.NO_SPECIAL) {
                 player.combat.specialBar.forceOff()
-                player.combat.specialBar.isForced = false
-                player.specialBarClicks = 0
             }
         }
 

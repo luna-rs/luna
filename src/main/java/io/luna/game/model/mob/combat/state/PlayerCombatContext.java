@@ -3,7 +3,6 @@ package io.luna.game.model.mob.combat.state;
 import io.luna.game.model.mob.interact.InteractionPolicy;
 
 import api.combat.player.PlayerCombatHandler;
-import api.combat.specialAttack.SpecialAttackHandler;
 import api.combat.specialAttack.dsl.SpecialAttackBuilderReceiver;
 import api.combat.specialAttack.dsl.SpecialAttackDataReceiver;
 import engine.combat.prayer.CombatPrayerSet;
@@ -241,8 +240,7 @@ public final class PlayerCombatContext extends CombatContext<Player> {
      */
     private record AttackSelection(int weaponId, int ammunitionId, CombatStyleDefinition style,
                                    CombatSpellDefinition selectedSpell, CombatSpellDefinition autocastSpell,
-                                   Spellbook spellbook, boolean autocasting, boolean specialActivated,
-                                   boolean specialForced) {
+                                   Spellbook spellbook, boolean autocasting, SpecialAttackDataReceiver special) {
     }
 
     /**
@@ -254,7 +252,7 @@ public final class PlayerCombatContext extends CombatContext<Player> {
         return new AttackSelection(player.getEquipment().computeIdForIndex(Equipment.WEAPON),
                 player.getEquipment().computeIdForIndex(Equipment.AMMUNITION), weapon.getStyleDef(),
                 magic.getSelectedSpell(), magic.getAutocastSpell(), player.getSpellbook(), magic.isAutocasting(),
-                specialBar.isActivated(), specialBar.isForced());
+                specialBar.getCombatSpecial());
     }
 
     /**
@@ -329,12 +327,12 @@ public final class PlayerCombatContext extends CombatContext<Player> {
         }
 
         // Handle a special attack if applicable.
-        if ((specialBar.isActivated() || specialBar.isForced()) && !magic.isCasting()) {
-            SpecialAttackDataReceiver receiver = SpecialAttackHandler.INSTANCE.specialAttackData(this);
+        SpecialAttackDataReceiver receiver = specialBar.getCombatSpecial();
+        if (receiver != null && !magic.isCasting()) {
             CombatAttack<Player> attack =
                     receiver.getAttackTransformer().invoke(new SpecialAttackBuilderReceiver(mob, victim, receiver));
             if (attack != null) {
-                if(receiver.getInstant()) {
+                if (receiver.getInstant()) {
                     attack.setIgnoreAttackDelay(true);
                 }
                 return attack;
