@@ -672,8 +672,14 @@ abstract class InventoryBotScript(
         return false
     }
 
+    /**
+     * Lets a skill retire an unused, stale job before the ordinary cancellation path ends this script.
+     */
+    protected open fun expiredProduction(plan: ProductionPlan) {}
+
     private fun stopPlannedProduction(reason: Reason = Reason.NO_LONGER_USEFUL) {
         productionPlan?.let { recordProductionOutcome(reason); BotTradeIntentions.clearProductionPlan(bot, it, this) }
+        if (reason == Reason.EXPIRED) productionPlan?.let(::expiredProduction)
         stop()
     }
 

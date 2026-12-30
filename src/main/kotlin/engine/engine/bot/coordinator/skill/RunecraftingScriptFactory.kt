@@ -243,7 +243,7 @@ object RunecraftingScriptFactory : SkillingScriptFactory(SKILL_RUNECRAFTING) {
      * Resumes only native crafting after a personal essence outing, never recursively opening another mining trip.
      */
     internal fun resumeEssence(bot: Bot, rune: CraftableRune, duration: Duration, training: Boolean,
-                               mode: ProductionMode?): BotScript? {
+                               mode: ProductionMode?): CraftRuneBotScript? {
         val deficits = if (mode == ProductionMode.PRODUCTION) ProductionCoordinator.outputDeficits(bot) else emptyMap()
         if (duration <= Duration.ZERO || !ActionSafety.NON_COMBAT.allows(bot) || bot.inWilderness() ||
             !BotCombatActionHandler.mayGainExperience(bot, skillId) ||

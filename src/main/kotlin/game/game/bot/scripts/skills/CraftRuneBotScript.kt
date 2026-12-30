@@ -152,12 +152,14 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
              * Carries the one-alternative limit across logout and restoration.
              */
             var usedAlternative = false
+            var renewed = false
 
             override fun load(data: JsonObject) {
                 super.load(data)
                 altar = Altar.valueOf(data.get("altar").asString)
                 viaAbyss = data.get("viaAbyss")?.asBoolean ?: false
                 profit = data.get("profit")?.asBoolean ?: false
+                renewed = data.get("renewed")?.asBoolean ?: false
                 usedAlternative = data.get("usedAlternative")?.asBoolean ?: false
             }
 
@@ -166,6 +168,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
                 data.addProperty("altar", altar.name)
                 data.addProperty("viaAbyss", viaAbyss)
                 data.addProperty("profit", profit)
+                if (renewed) data.addProperty("renewed", true)
                 data.addProperty("usedAlternative", usedAlternative)
             }
         }
@@ -179,6 +182,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
      */
     constructor(bot: Bot, data: CraftRuneData) : this(bot, data.altar, data.duration, data.viaAbyss, data.profit) {
         restoreInventoryState(data)
+        renewed = data.renewed
         usedAlternative = data.usedAlternative
     }
 
@@ -233,6 +237,32 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
     private var altarRecorded = false
     private var craftRecorded = false
     private var usedAlternative = false
+    private var renewed = false
+    private var withdrawalRecorded = false
+
+    override fun inventorySupplyInitAllowed(resumed: Boolean): Boolean {
+        if (productionPlan != null && !resumed) BotProductionMetrics.recordRunecrafting(RunecraftingStage.STARTED)
+        return true
+    }
+
+    override fun expiredProduction(plan: ProductionPlan) {
+        if (plan.completedOperations > 0 || plan.remainingOperations <= 0) return
+        BotProductionMetrics.recordRunecrafting(RunecraftingStage.EXPIRED_UNUSED)
+        if (renewed || !plan.training || plan.mode != null || plan.saleGuard != null ||
+            plan.stockGoal != null || plan.spentCoins > 0L ||
+            BotAim.ownsStep(bot, this) || bot.scriptStack.current() !== this || isPaused() || !isActionSafe() ||
+            bot.inWilderness() || inAbyss()) return
+        val rune = CraftableRune.ALTAR_TO_RUNE[altar] ?: return
+        if (rune.id !in plan.recipe.products) return
+        val remaining = remainingDuration().coerceAtMost(1_200.seconds)
+        if (remaining < 180.seconds) return
+        // This is a fresh owned-only trip. Never renew an order, a purchase allowance or the expired deadline.
+        renewed = true
+        val trip = RunecraftingScriptFactory.resumeEssence(bot, rune, remaining, true, null) ?: return
+        trip.renewed = true
+        bot.scriptStack.softPushHead(trip)
+        BotProductionMetrics.recordRunecrafting(RunecraftingStage.OWNED_RETRY)
+    }
 
     private fun carriedAndBankedEssence(id: Int): Long =
         bot.inventory.computeAmountForId(id).toLong() + bot.bank.computeAmountForId(id)
@@ -278,6 +308,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
             plan.deadline <= System.currentTimeMillis()) return false
         val alternative = RunecraftingScriptFactory.alternative(bot, plan, remainingDuration(), altarUnavailable) ?: return false
         usedAlternative = true
+        alternative.renewed = renewed
         alternative.usedAlternative = true
         BotProductionMetrics.recordRunecrafting(RunecraftingStage.ALTERNATIVE)
         bot.scriptStack.softPushHead(alternative)
@@ -448,7 +479,14 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
     override suspend fun withdrawBankItems(items: List<Item>): Boolean = withTimeoutOrNull(90.seconds) {
         if (!super.withdrawBankItems(items)) return@withTimeoutOrNull false
         if (!viaAbyss && !AltarCrossing.canEnter(bot, altar)) return@withTimeoutOrNull false
-        if (productionPlan != null) return@withTimeoutOrNull hasEssence()
+        if (productionPlan != null) {
+            val loaded = hasEssence()
+            if (loaded && !withdrawalRecorded) {
+                withdrawalRecorded = true
+                BotProductionMetrics.recordRunecrafting(RunecraftingStage.FIRST_LOAD)
+            }
+            return@withTimeoutOrNull loaded
+        }
         val id = essence ?: return@withTimeoutOrNull false
         for (pouch in pouches) {
             if (!isActionSafe(ActionSafety.NON_COMBAT)) return@withTimeoutOrNull false
@@ -603,6 +641,7 @@ class CraftRuneBotScript(bot: Bot, val altar: Altar, duration: Duration, val via
         data.altar = altar
         data.viaAbyss = viaAbyss
         data.profit = profit
+        data.renewed = renewed
         data.usedAlternative = usedAlternative
         return data
     }

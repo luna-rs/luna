@@ -106,6 +106,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
     private var runeEssence = -1
     private var runeStockTarget = 0
     private var runeOpeningStock = 0L
+    private var pureOpeningStock = Long.MAX_VALUE
 
     internal fun resumeRunecrafting(rune: CraftableRune, duration: Duration, training: Boolean,
                                     mode: ProductionMode?, essence: Int, stockTarget: Int) {
@@ -116,6 +117,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
         runeEssence = essence
         runeStockTarget = stockTarget
         runeOpeningStock = ProfitGatheringGoal.physical(bot, essence)
+        pureOpeningStock = ProfitGatheringGoal.physical(bot, Ore.PURE_ESSENCE.item)
     }
 
     private var cluster: Position? = null
@@ -204,6 +206,10 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
             val actual = if (bot.mining.level >= Ore.PURE_ESSENCE.level) Ore.PURE_ESSENCE.item
                 else Ore.RUNE_ESSENCE.item
             if (actual != goal.itemId) return false
+            // End a personal resupply after at least one load only when the remaining clock cannot fund the surplus.
+            // A goal errand or a merchant lot has its own quantity and continuation owner.
+            if (runeResume != null && runeStockTarget > 0 && goal.deadline - System.currentTimeMillis() <= 600_000L &&
+                ProfitGatheringGoal.physical(bot, actual) >= runeOpeningStock + 27L) return false
         }
         return super.profitGatheringReady()
     }
@@ -248,6 +254,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
             var runeEssence = -1
             var runeStockTarget = 0
             var runeOpeningStock = 0L
+            var pureOpeningStock = Long.MAX_VALUE
 
             override fun load(data: JsonObject) {
                 super.load(data)
@@ -266,6 +273,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
                 runeMode = data.get("rune_mode")?.asString?.let(ProductionMode::valueOf)
                 runeEssence = data.get("rune_essence")?.asInt ?: -1
                 runeStockTarget = data.get("rune_stock_target")?.asInt ?: 0
+                pureOpeningStock = data.get("pure_opening_stock")?.asLong ?: Long.MAX_VALUE
                 runeOpeningStock = data.get("rune_opening_stock")?.asLong ?: 0L
             }
 
@@ -284,6 +292,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
                     runeMode?.let { mode -> data.addProperty("rune_mode", mode.name) }
                     data.addProperty("rune_essence", runeEssence)
                     data.addProperty("rune_stock_target", runeStockTarget)
+                    data.addProperty("pure_opening_stock", pureOpeningStock)
                     data.addProperty("rune_opening_stock", runeOpeningStock)
                 }
             }
@@ -306,6 +315,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
         runeMode = data.runeMode
         runeEssence = data.runeEssence
         runeStockTarget = data.runeStockTarget
+        pureOpeningStock = data.pureOpeningStock
         runeOpeningStock = data.runeOpeningStock
     }
 
@@ -661,6 +671,7 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
         data.runeMode = runeMode
         data.runeEssence = runeEssence
         data.runeStockTarget = runeStockTarget
+        data.pureOpeningStock = pureOpeningStock
         data.runeOpeningStock = runeOpeningStock
         data.duration = duration
         data.zones = originalZones.toMutableList()
@@ -674,13 +685,22 @@ class MineBotScript(bot: Bot, val ores: Set<Ore>, duration: Duration, zones: Mut
             return
         }
         if (BotAim.ownsStep(bot, this) || runeResumeMillis <= 0 || runeEssence != goal.itemId) return
-        if (ProfitGatheringGoal.physical(bot, runeEssence) <= runeOpeningStock) {
+        val stock = ProfitGatheringGoal.physical(bot, runeEssence)
+        // A level gained during the outing changes the ore produced by the mine.
+        val switchedTier = runeEssence == Ore.RUNE_ESSENCE.item && bot.mining.level >= Ore.PURE_ESSENCE.level &&
+            ProfitGatheringGoal.physical(bot, Ore.PURE_ESSENCE.item) > pureOpeningStock
+        if (stock <= runeOpeningStock && !switchedTier) {
             BotProductionMetrics.recordRunecrafting(RunecraftingStage.RESTOCK_EMPTY)
             return
         }
-        BotTradeIntentions.recordStockTarget(bot, runeEssence, runeStockTarget)
+        if (stock < runeStockTarget) BotProductionMetrics.recordRunecrafting(RunecraftingStage.PARTIAL_STOCK)
+        BotTradeIntentions.recordStockTarget(bot, if (switchedTier) Ore.PURE_ESSENCE.item else runeEssence, runeStockTarget)
+        runeResume = null
         RunecraftingScriptFactory.resumeEssence(bot, rune, runeResumeMillis.milliseconds,
-            runeTraining, runeMode)?.let(bot.scriptStack::softPushHead)
+            runeTraining, runeMode)?.let {
+            bot.scriptStack.softPushHead(it)
+            BotProductionMetrics.recordRunecrafting(RunecraftingStage.RETURN_QUEUED)
+        }
     }
 
     override suspend fun completed() {
