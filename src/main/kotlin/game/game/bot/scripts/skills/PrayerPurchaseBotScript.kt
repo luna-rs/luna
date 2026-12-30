@@ -85,6 +85,7 @@ internal class PrayerPurchaseBotScript private constructor(
         val id = plan?.recipe?.materials?.keys?.single()
         if (plan != null && id != null) {
             if (!attempted && System.currentTimeMillis() < plan.supplyDeadline) {
+                PrayerBoneStock.earmark(bot, id, plan.target(id))
                 attempted = true
                 BotTrainingSupplies.remember(bot, SKILL_PRAYER, listOf(Item(id, plan.target(id) - initialStock)))
                 BotTradeIntentions.recordProductionPlan(bot, plan, this)

@@ -132,6 +132,7 @@ class BuryBoneBotScript(
         return true
     }
     override suspend fun finish() {
+        if (ownedOuting && !isPaused()) PrayerBoneStock.releaseEmpty(bot, bone.id)
         if (visitStarted != 0L) {
             BotProductionMetrics.recordPrayer(PrayerStage.BURIAL_MILLIS, (System.nanoTime() - visitStarted) / 1_000_000L)
             visitStarted = 0L

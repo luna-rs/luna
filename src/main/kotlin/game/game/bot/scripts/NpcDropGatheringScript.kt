@@ -11,6 +11,9 @@ import api.bot.script.EquipmentDropPlan
 import api.bot.script.BotAim
 import engine.bot.coordinator.CombatCoordinator
 import engine.bot.coordinator.skill.PrayerScriptFactory
+import engine.bot.economy.BotProductionMetrics
+import engine.bot.economy.BotProductionMetrics.PrayerStage
+import game.bot.scripts.skills.PrayerBoneStock
 import game.skill.prayer.Bone
 import kotlin.time.Duration.Companion.milliseconds
 import api.bot.webwalk.plan.BankAccess
@@ -256,6 +259,9 @@ open class NpcDropGatheringScript(
             log.stage(if (resumed) "resuming" else "preparing")
         }
         if (!huntAllowed()) return false
+        if (prayerResumeMillis > 0 && itemId in Bone.ID_TO_BONE) {
+            PrayerBoneStock.earmark(bot, itemId, stockTarget.coerceAtMost(500))
+        }
         val plan = equipmentPlan
         if (plan != null) {
             if (!boundedFoodOnly()) return false
@@ -374,10 +380,15 @@ open class NpcDropGatheringScript(
     }
 
     private fun queuePrayerTraining() {
-        if (prayerResumeMillis > 0 && !BotAim.ownsStep(bot, this) &&
-            bot.totalItemAmount(itemId) > prayerOpeningStock) {
+        if (prayerResumeMillis > 0 && !BotAim.ownsStep(bot, this)) {
             val bone = Bone.ID_TO_BONE[itemId] ?: return
-            PrayerScriptFactory.ownedTraining(bot, prayerResumeMillis.milliseconds, bone)?.let {
+            val gained = bot.totalItemAmount(itemId) - prayerOpeningStock
+            val budget = prayerResumeMillis.milliseconds
+            prayerResumeMillis = 0
+            if (gained > 0) BotProductionMetrics.recordPrayer(PrayerStage.BONES_GATHERED, gained.toLong())
+            else PrayerBoneStock.release(bot, itemId)
+            if (PrayerBoneStock.owned(bot, itemId) == 0) return
+            PrayerScriptFactory.ownedTraining(bot, budget, bone)?.let {
                 it.trainingGoal = api.predef.SKILL_PRAYER
                 bot.scriptStack.softPushHead(it)
             }

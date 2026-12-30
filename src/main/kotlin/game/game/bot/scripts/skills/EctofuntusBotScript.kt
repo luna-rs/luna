@@ -342,6 +342,7 @@ class EctofuntusBotScript(
     }
 
     override suspend fun finish() {
+        if (!isPaused()) PrayerBoneStock.releaseEmpty(bot, bone.boneId)
         if (visitStarted != 0L) {
             BotProductionMetrics.recordPrayer(PrayerStage.WORSHIP_MILLIS, (System.nanoTime() - visitStarted) / 1_000_000L)
             visitStarted = 0L
@@ -357,9 +358,11 @@ class EctofuntusBotScript(
         if (failures > 0 || now >= deadline) bot.ectoRetryAt = now + 300_000
         if (maxWorships == 0 || !valid() ||
             !BotCombatActionHandler.wantsToTrain(bot, SKILL_PRAYER)) return
-        val next = if (preferWorship && failures == 0 && remainingLoads > 1) {
-            selectVisit(bot, deadline, bone, true, remainingLoads - 1)
-        } else if (failures > 0 && PrayerBoneStock.owned(bot, bone.boneId) > 0) {
+        val repeat = preferWorship && failures == 0 && remainingLoads > 1
+        val visit = if (repeat) selectVisit(bot, deadline, bone, true, remainingLoads - 1) else null
+        val next = visit ?: if ((failures > 0 || repeat) && deadline - now >= 60_000L &&
+            PrayerBoneStock.owned(bot, bone.boneId) > 0 && Ectofuntus.loadedBone(bot) == null) {
+            BotProductionMetrics.recordPrayer(PrayerStage.BURIAL_FALLBACK)
             BuryBoneBotScript(bot, bone.bone, (deadline - now).milliseconds, ownedOuting = true)
         } else null
         if (next != null) {

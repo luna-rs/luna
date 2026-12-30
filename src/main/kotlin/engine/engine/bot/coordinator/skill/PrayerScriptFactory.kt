@@ -49,18 +49,31 @@ object PrayerScriptFactory : SkillingScriptFactory(SKILL_PRAYER) {
         if (!BotCombatActionHandler.wantsToTrain(bot, skillId)) return null
         EctofuntusBotScript.recover(bot, duration)?.let { return it }
         MorttonPrayerBotScript.select(bot, duration)?.let { return it }
-        PrayerBonePurchases.select(bot)?.let { return PrayerPurchaseBotScript(bot, duration, it) }
         if (PrayerBoneStock.hasNotes(bot)) return PrayerPurchaseBotScript(bot, duration)
-        ownedTraining(bot, duration)?.let { return it }
-        return CombatCoordinator.prayerBoneGatheringScript(bot, duration, gatheringBudget)
+        val preferred = PrayerBoneStock.batch(bot)?.first?.let { Bone.ID_TO_BONE[it] }
+        val ready = Bone.entries.filter { PrayerBoneStock.owned(bot, it.id) >= 28 }
+        if (ready.isNotEmpty()) return ownedTraining(bot, duration, preferred?.takeIf { it in ready })
+
+        PrayerBonePurchases.select(bot)?.let { order ->
+            BotProductionMetrics.recordPrayer(PrayerStage.BATCH_ORDER)
+            return PrayerPurchaseBotScript(bot, duration, order)
+        }
+        // A few leftovers should not consume the only long Prayer selection of a session.
+        val canGather = (gatheringBudget ?: duration) >= 10.minutes
+        if (canGather) CombatCoordinator.prayerBoneGatheringScript(bot, duration, gatheringBudget)?.let {
+            BotProductionMetrics.recordPrayer(PrayerStage.BATCH_HUNT)
+            return it
+        }
+        return ownedTraining(bot, duration, preferred)
     }
 
-    internal fun ownedTraining(bot: Bot, duration: Duration, preferred: Bone? = null): BotScript? {
+    internal fun ownedTraining(bot: Bot, duration: Duration, preferred: Bone? = null,
+                               allowPreparation: Boolean = true): BotScript? {
         if (!BotCombatActionHandler.wantsToTrain(bot, skillId)) return null
         val owned = Bone.entries.associateWith { PrayerBoneStock.owned(bot, it.id) }.filterValues { it > 0 }
         val options = owned.filterValues { it >= 28 }.keys.ifEmpty { owned.keys }
         val merchant = BotMarketPreference.profitSeeking(bot)
-        val bone = preferred?.takeIf { it in owned } ?: if (bot.personality.isDextrous) {
+        val bone = preferred?.takeIf { it in options } ?: if (bot.personality.isDextrous) {
             options.maxByOrNull { it.exp }
         } else {
             options.minByOrNull {
@@ -69,15 +82,24 @@ object PrayerScriptFactory : SkillingScriptFactory(SKILL_PRAYER) {
             }
         }
         val reliable = PrayerOuting.reliableAccess(bot)
+        if (bone != null) {
+            val count = owned.getValue(bone)
+            PrayerBoneStock.earmark(bot, bone.id, count.coerceAtMost(500))
+            BotProductionMetrics.recordPrayer(if (count >= 28) PrayerStage.BATCH_READY else PrayerStage.PARTIAL_BATCH)
+        }
         if (bone == null) return EctofuntusBotScript.select(bot, duration, preferWorship = reliable)
         val recipe = EctofuntusBone.forBone(bone.id)
-        if (recipe != null && !reliable && owned.getValue(bone) >= 28 && duration >= 10.minutes &&
+        if (allowPreparation && recipe != null && !reliable && owned.getValue(bone) >= 28 && duration >= 10.minutes &&
             bot.prayerTravelRetryAt <= System.currentTimeMillis() &&
             EctofuntusBotScript.canSupplyVisit(bot, recipe, duration - 3.minutes)) {
             val travelTime = minOf(3.minutes, duration / 4)
             val travel = prepareTravel(bot, travelTime)
-            bot.prayerTravelRetryAt = System.currentTimeMillis() + 30 * 60_000L
-            if (travel != null) return travel
+            bot.prayerTravelRetryAt = System.currentTimeMillis() + (if (travel == null) 5L else 30L) * 60_000L
+            if (travel != null) {
+                BotProductionMetrics.recordPrayer(PrayerStage.TRAVEL_PREP)
+                if (travel is RechargeTeleportSuppliesBotScript) travel.resumePrayer(duration - travelTime)
+                return travel
+            }
         }
         return recipe?.let { EctofuntusBotScript.select(bot, duration, it, preferWorship = reliable) }
             ?: BuryBoneBotScript(bot, bone, duration, ownedOuting = true)

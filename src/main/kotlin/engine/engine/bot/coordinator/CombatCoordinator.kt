@@ -41,6 +41,7 @@ import game.bot.scripts.combat.RockCrabBotScript
 import game.bot.scripts.combat.npc.CampRules
 import game.bot.scripts.skills.HerbGatheringScript
 import game.skill.prayer.Bone
+import game.bot.scripts.skills.PrayerBoneStock
 import game.skill.slayer.SlayerTaskType
 import io.luna.game.model.mob.bot.Bot
 import io.luna.util.RandomUtils
@@ -396,13 +397,20 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             val time = (gatheringBudget ?: maxOf(duration, 90.minutes)).coerceAtMost(240.minutes)
             val amount = prayerBoneTarget(bone, time)
             val current = bot.totalItemAmount(bone.id)
-            val target = minOf(Int.MAX_VALUE.toLong(), current.toLong() + amount).toInt()
+            val owned = PrayerBoneStock.owned(bot, bone.id)
+            val missing = prayerShortfall(amount, owned, 0L)
+            if (missing == 0) return null
+            val target = minOf(Int.MAX_VALUE.toLong(), current.toLong() + missing).toInt()
+
             val names = HashMultimap.create<SubZone, String>()
             options.forEach { names.putAll(it.zone, it.names) }
             return NpcDropGatheringScript(bot, bone.id, target, time,
                 options.map { it.zone }.toMutableList(), names, sellOnCompletion = false)
                 .also { it.resumePrayer(duration, current) }
         }
+
+        internal fun prayerShortfall(target: Int, owned: Int, pending: Long): Int =
+            (target.toLong() - owned - pending.coerceIn(0L, target.toLong())).coerceAtLeast(0L).toInt()
 
         internal fun prayerBoneTarget(bone: Bone, duration: Duration): Int {
             val perMinute = when (bone) {

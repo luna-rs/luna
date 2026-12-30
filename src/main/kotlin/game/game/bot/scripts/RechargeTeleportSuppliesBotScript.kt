@@ -25,6 +25,11 @@ import io.luna.game.model.item.Equipment
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.dialogue.OptionDialogue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import engine.bot.coordinator.skill.PrayerScriptFactory
+import game.bot.scripts.skills.PrayerBoneStock
+import game.skill.prayer.Bone
+import api.bot.script.BotAim
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -60,13 +65,17 @@ class RechargeTeleportSuppliesBotScript(bot: Bot, val type: SpecialTeleport, dur
              * A finished recharge is not repeated by a resumed visit.
              */
             var completed = false
+            var prayerBudget = 0L
+
             override fun load(data: JsonObject) {
+                prayerBudget = data.get("prayer_budget")?.asLong ?: 0L
                 super.load(data)
                 type = data.get("type")?.asString ?: SpecialTeleport.ECTOPHIAL.name
                 completed = data.get("completed")?.asBoolean ?: false
             }
             override fun save(data: JsonObject) {
                 super.save(data)
+                if (prayerBudget > 0) data.addProperty("prayer_budget", prayerBudget)
                 data.addProperty("type", type)
                 data.addProperty("completed", completed)
             }
@@ -74,9 +83,28 @@ class RechargeTeleportSuppliesBotScript(bot: Bot, val type: SpecialTeleport, dur
     }
 
     private var completedRecharge = false
+    private var prayerBudget = 0L
+
+    internal fun resumePrayer(time: Duration) {
+        prayerBudget = time.inWholeMilliseconds
+    }
+
+    private fun returnToPrayer() {
+        if (type != SpecialTeleport.ECTOPHIAL || prayerBudget <= 0 || isPaused() || !isActionSafe() ||
+            bot.scriptStack.current() !== this || BotAim.ownsStep(bot, this)) return
+        val time = prayerBudget.milliseconds
+        prayerBudget = 0
+        val bone = PrayerBoneStock.batch(bot)?.first?.let { Bone.ID_TO_BONE[it] } ?: return
+        if (PrayerBoneStock.owned(bot, bone.id) <= 0) return
+        PrayerScriptFactory.ownedTraining(bot, time, bone, allowPreparation = false)?.let {
+            it.trainingGoal = trainingGoal
+            bot.scriptStack.softPushHead(it)
+        }
+    }
     private var chant: TeleportCrystalChantDialogue? = null
 
     constructor(bot: Bot, data: RechargeData) : this(bot, SpecialTeleport.valueOf(data.type), data.duration) {
+        prayerBudget = data.prayerBudget
         completedRecharge = data.completed
         restoreInventoryState(data)
     }
@@ -184,9 +212,13 @@ class RechargeTeleportSuppliesBotScript(bot: Bot, val type: SpecialTeleport, dur
     }
 
     override fun onPaused() { closeChant() }
-    override suspend fun finish() { closeChant() }
+    override suspend fun finish() {
+        closeChant()
+        returnToPrayer()
+    }
     override fun snapshot() = RechargeData().also {
         it.type = type.name
+        it.prayerBudget = prayerBudget
         it.completed = completedRecharge
         saveInventoryState(it)
     }

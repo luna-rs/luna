@@ -90,6 +90,7 @@ import game.bot.scripts.combat.npc.SlayerTargetCamp
 import game.bot.scripts.combat.npc.WallBeastHunt
 import game.bot.scripts.combat.npc.ZygomiteHunt
 import game.bot.scripts.skills.EctofuntusBotScript
+import game.bot.scripts.skills.PrayerBoneStock
 import game.combat.spells.IbanStaff
 import game.combat.npcHooks.zygomite.Zygomites
 import game.content.mortton.ShadeRewards
@@ -1728,6 +1729,7 @@ open class NpcCombatScript(bot: Bot,
         val reserve = EctofuntusBotScript.reservedBones(bot)
         for ((index, item) in bot.inventory.withIndex()) {
             if (item == null || item.id !in Bone.ID_TO_BONE) continue
+            if (PrayerBoneStock.protectsCarried(bot, item.id)) continue
             if (reserve != null && item.id == reserve.id &&
                 bot.inventory.computeAmountForId(item.id) <= reserve.amount) continue
             handler.inventory.clickItem(1, item.id, index)
