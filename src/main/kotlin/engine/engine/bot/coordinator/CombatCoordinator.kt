@@ -301,7 +301,8 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
          */
         internal fun aimTrainingScript(bot: Bot, skill: Int, purpose: BotGearPurpose,
                                        loadout: CombatLoadout, duration: Duration): BotScript? =
-            createScript(bot, true, purpose, loadout, duration, magicOnly = purpose == BotGearPurpose.MAGIC,
+            SlayerScriptFactory.combatOuting(bot, duration, training = true, goal = skill)
+                ?: createScript(bot, true, purpose, loadout, duration, magicOnly = purpose == BotGearPurpose.MAGIC,
                 aimSkill = skill)
 
         /**
@@ -523,6 +524,11 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 return
             }
         }
+        val duration = sessionDuration(bot)
+        SlayerScriptFactory.combatOuting(bot, duration, training)?.let {
+            bot.scriptStack.push(it)
+            return
+        }
         if (rand(0.25)) EquipmentDropJobs.ancientStaffCandidate(bot)?.let {
             bot.scriptStack.push(it)
             return
@@ -532,11 +538,6 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
             return
         }
         if (training) trainingMinigameScript(bot)?.let {
-            bot.scriptStack.push(it)
-            return
-        }
-        val duration = sessionDuration(bot)
-        SlayerScriptFactory.combatOuting(bot, duration, training)?.let {
             bot.scriptStack.push(it)
             return
         }

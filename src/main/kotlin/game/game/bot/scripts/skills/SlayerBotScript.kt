@@ -62,12 +62,35 @@ class SlayerBotScript private constructor(
      */
     constructor(bot: Bot, data: SlayerData) : this(bot, data.deadline, data.previousTask, data.previousRemaining, data.readyOnly) {
         dispatched = data.dispatched
+        dispatchedAt = data.dispatchedAt
+        openingProgress = data.openingProgress
+        openingFailures = data.openingFailures
     }
 
     /**
      * A saved dispatcher that already queued combat must not enqueue the same pair again on restoration.
      */
     private var dispatched = false
+    private var dispatchedAt = -1L
+    private var openingProgress = -1L
+    private var openingFailures = -1
+
+    /**
+      * Consume the checkpoint before any suspension. Time offline cannot turn a short trip into a failure.
+      * Native progress and the failure count also prevent an older checkpoint charging a later assignment.
+      */
+    internal fun reconcile(task: ActiveSlayerTask?, onlineNow: Long, safe: Boolean): SlayerStage? {
+        val prior = previousTask ?: return null
+        previousTask = null
+        if (task == null) return SlayerStage.COMPLETED
+        if (prior != key(task)) return null
+        if (task.remaining < previousRemaining) return SlayerStage.PROGRESS
+        if (!safe || task.remaining != previousRemaining || task.lastProgressAt != openingProgress ||
+            task.failedAttempts != openingFailures || dispatchedAt < 0L || onlineNow - dispatchedAt < 60_000L)
+            return SlayerStage.INTERRUPTED
+        task.recordFailedAttempt()
+        return SlayerStage.NO_PROGRESS
+    }
 
     /**
      * Whether this invocation opened the master's dialogue and therefore owns its cleanup.
@@ -116,11 +139,21 @@ class SlayerBotScript private constructor(
     }
 
     override suspend fun run(): Boolean {
-        if (dispatched || System.currentTimeMillis() >= deadline || !SlayerScriptFactory.canTrain(bot)) return true
+        if (dispatched) return true
+        if (previousTask != null) {
+            val result = reconcile(bot.activeSlayerTask, bot.memory.now(), isActionSafe() && bot.isAlive)
+            if (result == SlayerStage.NO_PROGRESS) return retry(result)
+            if (result != null) BotProductionMetrics.recordSlayer(result)
+        }
+        if (System.currentTimeMillis() >= deadline || !SlayerScriptFactory.canTrain(bot)) return true
         if (readyOnly && !SlayerScriptFactory.canStartGeneral(bot)) return true
         if (!isActionSafe() || SlayerScriptFactory.coolingDown(bot)) return true
         if (bot.activeSlayerTask == null) {
-            previousTask = null
+            // Empty native state is the durable master request. Ordinary combat will check it on the next roll.
+            if (!SlayerScriptFactory.hasTime((deadline - System.currentTimeMillis()).milliseconds, true)) {
+                BotProductionMetrics.recordSlayer(SlayerStage.SHORT_SESSION)
+                return true
+            }
             val master = SlayerScriptFactory.selectMaster(bot) ?: return retry(SlayerStage.NO_MASTER)
             if (!visit(master)) return true
         }
@@ -132,19 +165,12 @@ class SlayerBotScript private constructor(
         }
         // A bot that kept its task from an earlier session has not been to a master's shop to buy a gem.
         BotEnchantedGem.want(bot)
-        if (previousTask == key(task) && task.remaining < previousRemaining)
-            BotProductionMetrics.recordSlayer(SlayerStage.PROGRESS)
-        if (noProgress(task)) {
-            SlayerScriptFactory.delayRetry(bot, SlayerStage.NO_PROGRESS)
-            task.recordFailedAttempt()
-            bot.log("Slayer combat made no progress; preserving ${task.task} and its streak.")
-            return true
-        }
         val remaining = (deadline - System.currentTimeMillis()).milliseconds
-        if (remaining <= Duration.ZERO) return true
+        if (!SlayerScriptFactory.hasTime(remaining, false)) return true
         // General combat may recover an unready assignment once, after this outing owns the decision.
-        val training = trainingGoal == -1
-        val recover = readyOnly && !SlayerScriptFactory.hasReadyCamp(bot, task.task, training)
+        val training = trainingGoal != null && readyOnly
+        val goal = trainingGoal?.takeIf { training && it >= 0 }
+        val recover = readyOnly && !SlayerScriptFactory.hasReadyCamp(bot, task.task, training, goal)
         if (recover) BotProductionMetrics.recordSlayer(SlayerStage.PREPARATION)
         val openingKills = task.remaining
         val preparation = when {
@@ -155,10 +181,14 @@ class SlayerBotScript private constructor(
             task.task == SlayerTaskType.SKELETAL_WYVERN -> ElementalWorkshopBotScript.forShield(bot)
             else -> null
         }
-        val next = preparation ?: SlayerScriptFactory.combatScript(bot, remaining, readyOnly && !recover, training)
+        val next = preparation ?: SlayerScriptFactory.combatScript(bot, remaining, readyOnly && !recover, training, goal)
         if (!isActionSafe() || !SlayerScriptFactory.canStartGeneral(bot) || System.currentTimeMillis() >= deadline ||
             bot.activeSlayerTask !== task || task.remaining != openingKills) return true
         if (next == null) {
+            if (goal != null && SlayerScriptFactory.hasReadyCamp(bot, task.task)) {
+                BotProductionMetrics.recordSlayer(SlayerStage.STYLE_CONFLICT)
+                return true
+            }
             val reason = if (SlayerKit.missing(bot, task.task).isEmpty()) SlayerStage.NO_CAMP else SlayerStage.MISSING_KIT
             SlayerScriptFactory.delayRetry(bot, reason)
             if (!SlayerScriptFactory.hasReadyCamp(bot, task.task))
@@ -168,8 +198,13 @@ class SlayerBotScript private constructor(
             return true
         }
         // A supply errand does not count as a combat attempt.
-        val continuation = if (preparation == null) SlayerBotScript(bot, deadline, key(task), task.remaining, readyOnly)
-                           else SlayerBotScript(bot, deadline, previousTask, previousRemaining, readyOnly)
+        val continuation = SlayerBotScript(bot, deadline, null, openingKills, readyOnly)
+        if (preparation == null) {
+            continuation.previousTask = key(task)
+            continuation.dispatchedAt = bot.memory.now()
+            continuation.openingProgress = task.lastProgressAt
+            continuation.openingFailures = task.failedAttempts
+        }
         dispatched = true
         if (preparation == null) BotProductionMetrics.recordSlayer(SlayerStage.DISPATCHED)
         bot.scriptStack.softPushHead(continuation.also { it.trainingGoal = trainingGoal })
@@ -240,6 +275,9 @@ class SlayerBotScript private constructor(
         it.deadline = deadline
         it.previousTask = previousTask
         it.previousRemaining = previousRemaining
+        it.dispatchedAt = dispatchedAt
+        it.openingProgress = openingProgress
+        it.openingFailures = openingFailures
         it.dispatched = dispatched
         it.readyOnly = readyOnly
     }
@@ -262,6 +300,10 @@ class SlayerBotScript private constructor(
          * Kill count at the preceding dispatch, used to bound repeated failed combat preparation.
          */
         var previousRemaining: Int = -1
+        var dispatchedAt: Long = -1L
+        var openingProgress: Long = -1L
+        var openingFailures: Int = -1
+
         /**
          * Whether combat and its continuation were already queued before this snapshot.
          */
@@ -276,6 +318,9 @@ class SlayerBotScript private constructor(
             deadline = data.get("deadline").asLong
             previousTask = data.get("previousTask")?.takeUnless { it.isJsonNull }?.asString
             previousRemaining = data.get("previousRemaining")?.asInt ?: -1
+            dispatchedAt = data.get("dispatchedAt")?.asLong ?: -1L
+            openingProgress = data.get("openingProgress")?.asLong ?: -1L
+            openingFailures = data.get("openingFailures")?.asInt ?: -1
             dispatched = data.get("dispatched")?.asBoolean ?: false
             readyOnly = data.get("readyOnly")?.asBoolean ?: false
         }
@@ -284,6 +329,11 @@ class SlayerBotScript private constructor(
             data.addProperty("deadline", deadline)
             previousTask?.let { data.addProperty("previousTask", it) }
             data.addProperty("previousRemaining", previousRemaining)
+            if (dispatchedAt >= 0L && previousTask != null) {
+                data.addProperty("dispatchedAt", dispatchedAt)
+                data.addProperty("openingProgress", openingProgress)
+                data.addProperty("openingFailures", openingFailures)
+            }
             data.addProperty("dispatched", dispatched)
             if (readyOnly) data.addProperty("readyOnly", true)
         }

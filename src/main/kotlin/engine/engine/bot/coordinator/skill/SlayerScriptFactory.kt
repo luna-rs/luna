@@ -15,6 +15,7 @@ import api.bot.script.findsDangerous
 import api.bot.zone.SubZone
 import api.predef.*
 import com.google.common.collect.HashMultimap
+import engine.bot.coordinator.BotAimCombat
 import engine.bot.coordinator.CombatCoordinator
 import engine.bot.coordinator.CombatCoordinator.Companion.Camp
 import engine.bot.gear.BotGearPurpose
@@ -38,6 +39,7 @@ import io.luna.game.model.item.Equipment
 import io.luna.game.model.mob.bot.Bot
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Dispatches native Slayer assignments through skilling and general outings.
@@ -237,13 +239,39 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         !bot.inWilderness() && !CannonBotSupport.hasCannonOut(bot)
 
     /**
-     * Lets ordinary combat work or recover an existing assignment before selecting an unrelated camp.
+      * The first visit after a completion also handles a fresh account. The native empty assignment survives
+      * logout, so there is no second saved task or dialogue to reconcile. A short visit can still finish a hunt.
      */
-    internal fun combatOuting(bot: Bot, duration: Duration, training: Boolean): SlayerBotScript? {
-        val task = bot.activeSlayerTask ?: return null
-        if (duration <= Duration.ZERO || !canStartGeneral(bot) || coolingDown(bot) ||
-            !canAttemptOuting(bot, task, training)) return null
-        return SlayerBotScript(bot, duration, readyOnly = true).also { if (training) it.trainingGoal = -1 }
+    internal fun hasTime(duration: Duration, needsMaster: Boolean): Boolean =
+        duration >= (if (needsMaster) 3.minutes else 1.minutes)
+
+    internal fun combatOuting(bot: Bot, duration: Duration, training: Boolean, goal: Int? = null): SlayerBotScript? {
+        if (duration <= Duration.ZERO || !canStartGeneral(bot)) return null
+        if (coolingDown(bot)) return skip(SlayerStage.BACKOFF)
+        val task = bot.activeSlayerTask
+        if (!hasTime(duration, task == null || shouldReplaceAtTurael(bot, task))) return skip(SlayerStage.SHORT_SESSION)
+        if (task == null) {
+            if (eligibleMasters(bot.combatLevel, bot.slayer.level).none { it in masterZones })
+                return skip(SlayerStage.NO_MASTER)
+            if (!hasLoadout(bot, readyOnly = true)) return skip(SlayerStage.NO_LOADOUT)
+        } else {
+            if (!canAttemptOuting(bot, task, training)) return skip(SlayerStage.NOT_READY)
+            // Keep an assignment for another build-compatible discipline rather than replacing it for a style goal.
+            if (goal != null && !shouldReplaceAtTurael(bot, task) &&
+                !hasReadyCamp(bot, task.task, training = true, goal = goal) && hasReadyCamp(bot, task.task))
+                return skip(SlayerStage.STYLE_CONFLICT)
+        }
+        BotProductionMetrics.recordSlayer(when {
+            goal != null -> SlayerStage.NAMED_COMBAT
+            training -> SlayerStage.TRAINING_COMBAT
+            else -> SlayerStage.PROFIT_COMBAT
+        })
+        return SlayerBotScript(bot, duration, readyOnly = true).also { if (training) it.trainingGoal = goal ?: -1 }
+    }
+
+    private fun skip(reason: SlayerStage): SlayerBotScript? {
+        BotProductionMetrics.recordSlayer(reason)
+        return null
     }
 
     private fun canAttemptOuting(bot: Bot, task: ActiveSlayerTask, training: Boolean = false): Boolean {
@@ -254,10 +282,11 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
         return hasReadyCamp(bot, task.task, training) || hasLoadout(bot, readyOnly = true)
     }
 
-    internal fun hasReadyCamp(bot: Bot, task: SlayerTaskType, training: Boolean = false): Boolean =
+    internal fun hasReadyCamp(bot: Bot, task: SlayerTaskType, training: Boolean = false, goal: Int? = null): Boolean =
         bot.slayer.level >= task.level && disciplines.any { purpose ->
+            (goal == null || BotAimCombat.aimDiscipline(bot, goal) == purpose) &&
             (!training || BotCombatActionHandler.trainingPurposeEligible(bot, purpose)) &&
-                campOptions(bot, task, purpose, readyOnly = true).available
+                campOptions(bot, task, purpose, readyOnly = true, goal = goal).available
         }
 
     /**
@@ -321,7 +350,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
      * dispatch asks for this, never the preflight.
      */
     private fun exactCamps(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose, loadout: CombatLoadout?, readyOnly: Boolean,
-                           wantTools: Boolean = false)
+                           wantTools: Boolean = false, goal: Int? = null)
         : List<Pair<SlayerTargetCamp, CombatLoadout>> {
         val readiness = CombatCoordinator.combatReadiness(bot, purpose)
         return SlayerTargetCamp.byTask[task].orEmpty().mapNotNull { camp ->
@@ -332,7 +361,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
             }
             val kit = if (camp.encounter == null) loadout else {
                 if (bot.slayer.level < camp.encounter.level) return@mapNotNull null
-                campLoadout(bot, purpose, camp.encounter, readyOnly)
+                campLoadout(bot, purpose, camp.encounter, readyOnly, goal)
             } ?: return@mapNotNull null
             (camp to kit).takeIf {
                 CombatCoordinator.canUseCamp(camp.zone, purpose, CampRules.ownsDragonShield(bot, kit))
@@ -354,20 +383,21 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
     }
 
     private fun campOptions(bot: Bot, task: SlayerTaskType, purpose: BotGearPurpose, readyOnly: Boolean,
-                            wantTools: Boolean = false): CampOptions {
-        val loadout = campLoadout(bot, purpose, task, readyOnly)
+                            wantTools: Boolean = false, goal: Int? = null): CampOptions {
+        val loadout = campLoadout(bot, purpose, task, readyOnly, goal)
         val ordinary = loadout?.let { camps(bot, task, purpose, it) }.orEmpty()
             .let { choices -> if (readyOnly) choices.filterKeys { travelReady(bot, it) } else choices }
         val exact = if (SubZone.KALPHITE_QUEEN in ordinary) emptyList()
-                    else exactCamps(bot, task, purpose, loadout, readyOnly, wantTools)
+                    else exactCamps(bot, task, purpose, loadout, readyOnly, wantTools, goal)
         return CampOptions(loadout, ordinary,
             if (readyOnly) exact.filter { (camp, _) -> travelReady(bot, camp.zone) } else exact)
     }
 
-    private fun campLoadout(bot: Bot, purpose: BotGearPurpose, task: SlayerTaskType, readyOnly: Boolean): CombatLoadout? =
-        if (readyOnly) SlayerKit.ownedLoadout(bot, purpose, task)
+    private fun campLoadout(bot: Bot, purpose: BotGearPurpose, task: SlayerTaskType, readyOnly: Boolean,
+                            goal: Int?): CombatLoadout? =
+        if (readyOnly) SlayerKit.ownedLoadout(bot, purpose, task, trainingSkill = goal)
             ?.takeIf { it.gear[Equipment.WEAPON] != null }
-        else SlayerKit.loadout(bot, purpose, task)
+        else SlayerKit.loadout(bot, purpose, task, trainingSkill = goal)
 
     private fun travelReady(bot: Bot, zone: SubZone): Boolean =
         !bot.findsDangerous(zone) &&
@@ -379,23 +409,26 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
      * Recovering a blocked assignment is handled separately at the Slayer master.
      */
     internal suspend fun combatScript(bot: Bot, duration: Duration, readyOnly: Boolean = false,
-                                      training: Boolean = false): NpcCombatScript? {
+                                      training: Boolean = false, goal: Int? = null): NpcCombatScript? {
         if (!canTrain(bot) || readyOnly && !canStartGeneral(bot)) return null
         val task = bot.activeSlayerTask ?: return null
         if (task.remaining <= 0 || bot.slayer.level < task.task.level) return null
         val remaining = task.remaining
         if (!readyOnly && !SlayerKit.prepare(bot, task.task)) return null
         if (bot.activeSlayerTask !== task || task.remaining != remaining || !canStartGeneral(bot)) return null
+        val focus = goal?.let { BotAimCombat.aimDiscipline(bot, it) }
+        if (goal != null && focus == null) return null
         for (purpose in disciplines.shuffled().sortedByDescending { CombatCoordinator.combatReadiness(bot, it) }) {
+            if (focus != null && purpose != focus) continue
             if (training && !BotCombatActionHandler.trainingPurposeEligible(bot, purpose)) continue
-            val (loadout, camps, exact) = campOptions(bot, task.task, purpose, readyOnly, wantTools = !readyOnly)
+            val (loadout, camps, exact) = campOptions(bot, task.task, purpose, readyOnly, wantTools = !readyOnly, goal = goal)
             if (exact.isNotEmpty()) {
                 val choice = rand(exact.size + camps.size - 1)
                 if (choice < exact.size) {
                     val (camp, kit) = exact.minBy { bot.position.computeLongestDistance(it.first.zone.inside) }
                     return NpcCombatScript(bot, duration, mutableListOf(camp.zone), purpose = purpose,
                         spell = kit.spell?.spell, slayerTask = task.task, slayerMaster = task.assignee,
-                        monsterRequirement = camp.encounter, exactSlayerCamp = true)
+                        monsterRequirement = camp.encounter, exactSlayerCamp = true, magicOnly = goal == SKILL_MAGIC)
                 }
             }
             if (camps.isEmpty()) continue
@@ -411,14 +444,14 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
             if (crabCamps.isNotEmpty()) {
                 if (rand(selected.size - 1) < crabCamps.size) {
                     return RockCrabBotScript(bot, duration, purpose, loadout?.spell?.spell, task.task, task.assignee,
-                        crabCamps.keys.toMutableList())
+                        crabCamps.keys.toMutableList(), magicOnly = goal == SKILL_MAGIC)
                 }
                 selected = selected - crabCamps.keys
             }
             val names = HashMultimap.create<SubZone, String>()
             selected.forEach { (zone, targets) -> names.putAll(zone, targets) }
             return NpcCombatScript(bot, duration, selected.keys.toMutableList(), names, purpose,
-                loadout?.spell?.spell, task.task, task.assignee)
+                loadout?.spell?.spell, task.task, task.assignee, magicOnly = goal == SKILL_MAGIC)
         }
         if (!readyOnly) {
             ordinaryCamps(task.task).map { it.first }.filter { it.minimum <= bot.combatLevel &&

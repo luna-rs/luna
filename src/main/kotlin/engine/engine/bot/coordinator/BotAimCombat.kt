@@ -120,6 +120,9 @@ object BotAimCombat {
         }
     }
 
+    internal fun aimDiscipline(bot: Bot, skill: Int): BotGearPurpose? =
+        discipline(bot, skill, combatPurpose(skill))
+
     private fun combatPurpose(skill: Int): BotGearPurpose? = when (skill) {
         SKILL_ATTACK, SKILL_STRENGTH, SKILL_DEFENCE -> BotGearPurpose.MELEE
         SKILL_RANGED -> BotGearPurpose.RANGED
