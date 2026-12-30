@@ -1,11 +1,12 @@
 package engine.bot.coordinator.skill
 
 import api.bot.script.BotScript
-import api.bot.script.DynamicBotScript
 import api.bot.script.VoidBotScript
 import api.bot.script.findsDangerous
 import api.bot.script.recentEscape
 import api.bot.zone.SubZone
+import engine.bot.economy.BotProductionMetrics.recordAgility
+import engine.bot.economy.BotProductionMetrics.AgilityStage
 import api.predef.*
 import game.bot.scripts.skills.AgilityBotCourse
 import game.bot.scripts.skills.AgilityBotScript
@@ -13,6 +14,7 @@ import game.bot.scripts.skills.AgilityCoursePerformance
 import game.bot.scripts.skills.SkullballBotScript
 import game.bot.scripts.skills.RoguesDenBotScript
 import io.luna.game.model.mob.bot.Bot
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -26,14 +28,20 @@ import kotlin.time.Duration.Companion.minutes
  */
 object AgilityScriptFactory : SkillingScriptFactory(SKILL_AGILITY) {
     override fun getTrainingScript(bot: Bot, level: Int, zones: MutableList<SubZone>): BotScript {
-        val duration = getDuration(bot, skillId)
+        val sampled = getDuration(bot, skillId)
+        val duration = if (AgilityCoursePerformance.overdue(bot)) maxOf(sampled, 20.minutes) else sampled
+        return chooseCourse(bot, level, zones, duration)
+    }
+
+    internal fun chooseCourse(bot: Bot, level: Int, zones: MutableList<SubZone>, duration: Duration,
+                              allowSkullball: Boolean = true): BotScript {
         val options = ArrayList<BotSkillingActivity<Pair<Double, BotScript>>>()
         AgilityBotCourse.entries.filter { it.minimumLevel <= level && AgilityBotScript.canTrain(bot, it) &&
             it.zone.entryBlocker(bot) == null }.forEach {
             options += BotSkillingActivity(setOf(AgilityCoursePerformance.estimate(bot, it) to
                 AgilityBotScript(bot, it, duration)), setOf(it.zone))
         }
-        if (SkullballBotScript.eligible(bot)) options += BotSkillingActivity(
+        if (allowSkullball && SkullballBotScript.eligible(bot)) options += BotSkillingActivity(
             setOf(AgilityCoursePerformance.skullball(bot) to SkullballBotScript(bot, duration)),
             setOf(SubZone.WEREWOLF_SKULLBALL))
         if (RoguesDenBotScript.eligible(bot)) {
@@ -48,10 +56,15 @@ object AgilityScriptFactory : SkillingScriptFactory(SKILL_AGILITY) {
         val ranked = options.filter { activity -> activity.zones.none {
             bot.findsDangerous(it) || escape?.avoids(it) == true
         } }.sortedByDescending { it.tokens.single().first }
-        val activity = selectRankedActivity(bot, ranked)
-            ?: return object : DynamicBotScript(bot) {
-                override suspend fun run() = true
-            }
+        val available = ranked.filter { option -> option.zones.none { AgilityCoursePerformance.coolingDown(bot, it) } }
+        val activity = selectRankedActivity(bot, available)
+        if (activity == null) {
+            recordAgility(AgilityStage.NO_SAFE_COURSE)
+            AgilityCoursePerformance.defer(bot)
+            return VoidBotScript(bot)
+        }
+        if (ranked.firstOrNull() !in available) recordAgility(AgilityStage.FALLBACK)
+        recordAgility(AgilityStage.SELECTED)
         zones.addAll(activity.zones)
         return activity.tokens.single().second
     }

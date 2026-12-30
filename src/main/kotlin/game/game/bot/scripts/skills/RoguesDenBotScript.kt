@@ -403,13 +403,13 @@ class RoguesDenBotScript(bot: Bot, private val data: MazeData) : BotScript(bot) 
     }
 
     override fun paused() {
-        coursePerformance.finish()
+        coursePerformance.finish(interrupted = true)
         data.leaving = true
         cancelNavigation()
     }
 
     override suspend fun finish() {
-        coursePerformance.finish()
+        coursePerformance.finish(interrupted = isPaused())
         cancelNavigation()
         // Once ticks stop, persistence and the maze's native login recovery own the unfinished run.
         if (!live()) return

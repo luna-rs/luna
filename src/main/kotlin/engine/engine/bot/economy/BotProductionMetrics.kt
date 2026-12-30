@@ -167,6 +167,25 @@ object BotProductionMetrics {
 
     fun prayerCounts(): Map<PrayerStage, Long> = PrayerStage.entries.associateWith { prayer[it.ordinal] }
 
+    /**
+     * Course time uses online ticks only. Native XP counts exclude event bots.
+     *
+     * @author lare96
+     */
+    enum class AgilityStage {
+        ELIGIBLE_ROLL, PRIORITY, SELECTED, NO_SAFE_COURSE, FALLBACK, STARTED, INTERRUPTED, NO_REWARD, PRODUCTIVE,
+        TICKS, XP_TENTHS, NO_ADMISSION, BOSS_WINDOW, BOSS_MISSING, DIALOGUE, NO_BALL, BALL_STARTED,
+        NO_STANCE, NAVIGATION, KICK_REJECTED, NO_MOVEMENT, LAP_RESULT, LATE_LAP, LAP_ABORTED
+    }
+
+    private val agility = LongArray(AgilityStage.entries.size)
+
+    fun recordAgility(stage: AgilityStage, amount: Long = 1L) {
+        if (amount > 0L) agility[stage.ordinal] += minOf(amount, Long.MAX_VALUE - agility[stage.ordinal])
+    }
+
+    fun agilityCounts(): Map<AgilityStage, Long> = AgilityStage.entries.associateWith { agility[it.ordinal] }
+
     fun runecraftingCounts(): Map<RunecraftingStage, Long> =
         RunecraftingStage.entries.associateWith { runecrafting[it.ordinal] }
 

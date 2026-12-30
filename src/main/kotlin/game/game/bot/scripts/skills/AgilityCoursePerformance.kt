@@ -4,6 +4,8 @@ import api.attr.Attr
 import api.attr.getValue
 import api.attr.setValue
 import api.bot.zone.SubZone
+import engine.bot.economy.BotProductionMetrics.recordAgility
+import engine.bot.economy.BotProductionMetrics.AgilityStage
 import api.predef.SKILL_AGILITY
 import game.skill.Skills
 import game.skill.agility.AgilityCourse
@@ -21,22 +23,48 @@ import io.luna.game.model.mob.bot.Bot
 internal object AgilityCoursePerformance {
     private var Bot.agilityCourseResults by Attr.string().persist("bot_agility_course_results")
 
-    private data class Result(val level: Int, val xp: Double, val ticks: Long) {
+    private var Bot.waitingForAgility by Attr.long().persist("bot_waiting_for_agility")
+
+    private data class Result(val level: Int, val xp: Double, val ticks: Long, val misses: Int, val retryAt: Long) {
         val rate: Double get() = xp / ticks
     }
 
     private fun results(bot: Bot): MutableMap<String, Result> =
         bot.agilityCourseResults.split(';').mapNotNull { entry ->
             val values = entry.split(',')
-            if (values.size != 4) return@mapNotNull null
+            if (values.size != 4 && values.size != 6) return@mapNotNull null
             val level = values[1].toIntOrNull() ?: return@mapNotNull null
             val xp = values[2].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
                 ?: return@mapNotNull null
             val ticks = values[3].toLongOrNull()?.takeIf { it > 0L } ?: return@mapNotNull null
-            values[0] to Result(level, xp, ticks)
+            val misses = values.getOrNull(4)?.toIntOrNull()?.coerceIn(0, 3) ?: 0
+            val retryAt = values.getOrNull(5)?.toLongOrNull() ?: 0L
+            values[0] to Result(level, xp, ticks, misses, retryAt)
         }.toMap().toMutableMap()
 
-    fun measured(bot: Bot, zone: SubZone): Double? = results(bot)[zone.name]?.rate
+    // A legacy zero has no completion evidence. Use the native estimate until a real sample is available.
+    fun measured(bot: Bot, zone: SubZone): Double? = results(bot)[zone.name]?.takeIf {
+        it.level == bot.skill(SKILL_AGILITY).staticLevel && it.xp > 0.0
+    }?.rate
+
+    fun coolingDown(bot: Bot, zone: SubZone): Boolean {
+        val last = results(bot)[zone.name] ?: return false
+        return last.level == bot.skill(SKILL_AGILITY).staticLevel && last.retryAt > bot.memory.now()
+    }
+
+    /**
+     * Applied to eligible general training rolls before the bot's chosen skill goal. Offline time does not count.
+     */
+    fun overdue(bot: Bot): Boolean {
+        if (bot.isEventBot) return false
+        val now = bot.memory.now()
+        if (bot.waitingForAgility <= 0L || bot.waitingForAgility > now + 1L) bot.waitingForAgility = now + 1L
+        return now + 1L - bot.waitingForAgility >= 2 * 60 * 60_000L
+    }
+
+    fun defer(bot: Bot) {
+        if (!bot.isEventBot) bot.waitingForAgility = bot.memory.now() + 1L
+    }
 
     fun estimate(bot: Bot, course: AgilityBotCourse): Double =
         measured(bot, course.zone) ?: nativeRate(course, bot.skill(SKILL_AGILITY).staticLevel)
@@ -105,23 +133,37 @@ internal object AgilityCoursePerformance {
 
         fun start() {
             if (startTick != null || bot.isEventBot) return
+            recordAgility(AgilityStage.STARTED)
             startTick = bot.world.currentTick
             startXp = bot.skill(SKILL_AGILITY).experience
         }
 
-        fun finish() {
+        fun finish(interrupted: Boolean = false) {
             val began = startTick ?: return
             startTick = null
             val ticks = bot.world.currentTick - began
+            if (interrupted) recordAgility(AgilityStage.INTERRUPTED)
             if (ticks <= 0L) return
+            recordAgility(AgilityStage.TICKS, ticks)
             val skill = bot.skill(SKILL_AGILITY)
             val xp = (skill.experience - startXp).coerceAtLeast(0.0)
+            if (interrupted && xp == 0.0) return
             val results = results(bot)
             val previous = results[zone.name]?.takeIf { it.level == skill.staticLevel }
+            if (xp > 0) {
+                defer(bot)
+                recordAgility(AgilityStage.PRODUCTIVE)
+                recordAgility(AgilityStage.XP_TENTHS, (xp * 10).toLong())
+            } else if (!interrupted) recordAgility(AgilityStage.NO_REWARD)
+            val misses = if (xp > 0) 0 else minOf(3, (previous?.misses ?: 0) + 1)
+            val retryAt = if (misses == 0) 0L else bot.memory.now() + misses * 10 * 60_000L
+            // A failed visit costs time, but it cannot turn a previously good course into a permanent zero.
+            val priorTicks = previous?.let { if (it.xp > 0.0) it.ticks else minOf(it.ticks, 400L) } ?: 0L
+            val cost = if (xp > 0) ticks else minOf(ticks, 400L)
             results[zone.name] = Result(skill.staticLevel, (previous?.xp ?: 0.0) + xp,
-                (previous?.ticks ?: 0L) + ticks)
+                priorTicks + cost, misses, retryAt)
             bot.agilityCourseResults = results.entries.joinToString(";") { (name, result) ->
-                "$name,${result.level},${result.xp},${result.ticks}"
+                "$name,${result.level},${result.xp},${result.ticks},${result.misses},${result.retryAt}"
             }
         }
     }

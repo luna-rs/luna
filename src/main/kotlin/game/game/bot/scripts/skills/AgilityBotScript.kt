@@ -12,6 +12,12 @@ import api.bot.webwalk.plan.BankAccess
 import api.bot.script.ZonedBotScript.Companion.ZonedBotScriptData
 import api.predef.*
 import api.bot.zone.SubZone
+import engine.bot.economy.BotProductionMetrics.AgilityStage
+import engine.bot.economy.BotProductionMetrics.recordAgility
+import engine.bot.coordinator.skill.AgilityScriptFactory
+import api.bot.script.BotAim
+import engine.controllers.Controllers.inWilderness
+import api.bot.script.VoidBotScript
 import api.predef.ext.allSuitableFood
 import game.skill.agility.AgilityCourse
 import game.skill.agility.AgilityObstacle
@@ -69,9 +75,9 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
 
     private val coursePerformance = AgilityCoursePerformance.Tracker(bot, course.zone)
 
-    override fun onPaused() = coursePerformance.finish()
+    override fun onPaused() = coursePerformance.finish(interrupted = true)
 
-    override suspend fun finish() = coursePerformance.finish()
+    override suspend fun finish() = coursePerformance.finish(interrupted = isPaused())
 
     override val actionSafety: ActionSafety get() = if (course.isYanille) ActionSafety.COMBAT else ActionSafety.NON_COMBAT
     override val allowsCombatResponse: Boolean get() = !course.isYanille
@@ -971,45 +977,51 @@ class SkullballBotScript(bot: Bot, duration: Duration, private val canStartLap: 
     constructor(bot: Bot, data: SkullballData) : this(bot, data.duration) { failures = data.failures }
 
     override suspend fun equipment() = null
-    override suspend fun onInit(resumed: Boolean): Boolean = eligible(bot) && failures < 3
+    override suspend fun onInit(resumed: Boolean): Boolean {
+        if (!eligible(bot)) {
+            if (!bot.isEventBot) recordAgility(AgilityStage.NO_ADMISSION)
+            return false
+        }
+        return failures < 3
+    }
     override suspend fun onBankRequested(initial: Boolean): Boolean = false
 
     override suspend fun executeInZone(): Boolean {
         coursePerformance.start()
-        if (!eligible(bot)) return false
+        if (!eligible(bot)) return failed(AgilityStage.NO_ADMISSION, terminal = true)
         val game = Skullball.game(bot)
         if (game == null) {
-            if (observedGame != null && bot.overlays.getOverlay(StandardInterface::class.java)?.id == Skullball.RESULT) {
-                handler.widgets.clickCloseInterface()
-                observedGame = null
+            if (collectResult()) {
                 failures = 0
                 return !bot.isEventBot
             }
             if (!canStartLap()) return false
-            if (bot.overlays.hasWindow()) return record(false)
+            if (bot.overlays.hasWindow()) return failed(AgilityStage.BOSS_WINDOW)
             return record(startGame())
         }
+        if (game !== observedGame && !bot.isEventBot) recordAgility(AgilityStage.BALL_STARTED)
         observedGame = game
         if (game.finishIn > 0 || game.resultIn > 0 || game.moves > 0 || game.delay > 0) return true
         if (bot.position !in stanceTiles) stanceTiles = reachableStances()
         val shot = SkullballBotPlanner.plan(game.ball.position, game.goals,
             { from, direction -> Skullball.rollable(from, direction) },
             { stand -> stand in stanceTiles && !world.collisionManager.isBlocked(stand, false) })
-            ?: return record(false)
+            ?: return failed(AgilityStage.NO_STANCE)
         val ball = game.ball
         val before = ball.position
         if (!walk(shot.stand) || Skullball.game(bot) !== game || ball.position != before ||
-            game.moves != 0 || !isActionSafe()) return record(false)
+            game.moves != 0 || !isActionSafe()) return failed(AgilityStage.NAVIGATION)
         val goals = game.goals
         if (!handler.interactions.interact(when (shot.shot) {
                 Skullball.Shot.TAP -> 1
                 Skullball.Shot.KICK -> 2
                 Skullball.Shot.SHOOT -> 3
-            }, ball) { isActionSafe() && Skullball.game(bot) === game && bot.position == shot.stand }) return record(false)
-        return record(waitFor(12.seconds) {
+            }, ball) { isActionSafe() && Skullball.game(bot) === game && bot.position == shot.stand }) return failed(AgilityStage.KICK_REJECTED)
+        val moved = waitFor(12.seconds) {
             Skullball.game(bot) !== game || game.finishIn > 0 || game.resultIn > 0 ||
                 game.moves == 0 && game.delay == 0 && (game.goals != goals || ball.position != before)
-        })
+        }
+        return if (moved) record(true) else failed(AgilityStage.NO_MOVEMENT)
     }
 
     /**
@@ -1018,17 +1030,31 @@ class SkullballBotScript(bot: Bot, duration: Duration, private val canStartLap: 
     private suspend fun startGame(): Boolean {
         val boss = world.locator.findNpcs(SubZone.WEREWOLF_SKULLBALL.inside, 20) {
             it.id == Skullball.BOSS && it.state == EntityState.ACTIVE
-        }.firstOrNull() ?: return false
+        }.firstOrNull() ?: return startFailure(AgilityStage.BOSS_MISSING)
         val response = "I would like to do the skullball course."
         if (!handler.interactions.interact(1, boss) { isActionSafe() && canStartLap() && Skullball.game(bot) == null } ||
             !waitFor(6.seconds) { bot.overlays.getOverlay(OptionDialogue::class.java)?.options?.contains(response) == true })
-            return false
-        val page = bot.overlays.getOverlay(OptionDialogue::class.java) ?: return false
+            return startFailure(AgilityStage.DIALOGUE)
+        val page = bot.overlays.getOverlay(OptionDialogue::class.java) ?: return startFailure(AgilityStage.DIALOGUE)
         ownedOptions = page
-        if (!isActionSafe() || !canStartLap() || !handler.widgets.clickDialogueOption(response)) return false
-        return waitFor(8.seconds) { Skullball.game(bot) != null }.also {
-            if (it) observedGame = Skullball.game(bot)
-        }
+        if (!isActionSafe() || !canStartLap() || !handler.widgets.clickDialogueOption(response))
+            return startFailure(AgilityStage.DIALOGUE)
+        if (!waitFor(8.seconds) { Skullball.game(bot) != null }) return startFailure(AgilityStage.NO_BALL)
+        observedGame = Skullball.game(bot)
+        if (!bot.isEventBot) recordAgility(AgilityStage.BALL_STARTED)
+        return true
+    }
+
+    private fun startFailure(stage: AgilityStage): Boolean {
+        if (!bot.isEventBot) recordAgility(stage)
+        return false
+    }
+
+    private fun failed(stage: AgilityStage, terminal: Boolean = false): Boolean {
+        if (!bot.isEventBot) recordAgility(stage)
+        // A blocked tile or a moving player can invalidate the cached stance component.
+        stanceTiles = emptySet()
+        return !terminal && record(false)
     }
 
     /**
@@ -1072,6 +1098,16 @@ class SkullballBotScript(bot: Bot, duration: Duration, private val canStartLap: 
         return reached
     }
 
+    private suspend fun collectResult(): Boolean {
+        val completed = observedGame ?: return false
+        if (bot.overlays.getOverlay(StandardInterface::class.java)?.id != Skullball.RESULT) return false
+        observedGame = null
+        handler.widgets.clickCloseInterface()
+        if (!bot.isEventBot) recordAgility(if (Skullball.xpFor(completed.lapTicks) > 0)
+            AgilityStage.LAP_RESULT else AgilityStage.LATE_LAP)
+        return true
+    }
+
     private fun record(success: Boolean): Boolean {
         failures = if (success) 0 else failures + 1
         return failures < 3
@@ -1080,8 +1116,13 @@ class SkullballBotScript(bot: Bot, duration: Duration, private val canStartLap: 
     override suspend fun beforeLeavingZone(): Boolean {
         val game = Skullball.game(bot)
         if (game == null) {
-            if (observedGame != null && bot.overlays.getOverlay(StandardInterface::class.java)?.id == Skullball.RESULT)
-                handler.widgets.clickCloseInterface()
+            collectResult()
+            return true
+        }
+        // A finishing shot is already committed. Let the native result arrive even if the outing just expired.
+        if (game.finishIn > 0 || game.resultIn > 0) {
+            waitFor(12.seconds) { Skullball.game(bot) !== game }
+            if (Skullball.game(bot) == null) collectResult()
             return true
         }
         if (game !== observedGame || failures >= 3 || game.started < 0) return true
@@ -1092,17 +1133,31 @@ class SkullballBotScript(bot: Bot, duration: Duration, private val canStartLap: 
     }
 
     override suspend fun finish() {
-        coursePerformance.finish()
+        coursePerformance.finish(interrupted = isPaused())
         navigation?.let { if (bot.navigator.currentPending === it) { bot.navigator.cancel(); bot.walking.clear() } }
         navigation = null
         if (ownedOptions != null && bot.overlays.getOverlay(OptionDialogue::class.java) === ownedOptions)
             bot.overlays.closeWindows()
         val game = Skullball.game(bot)
-        if (game != null && game === observedGame && game.finishIn == 0 && game.resultIn == 0 && !isPaused())
+        if (game != null && game === observedGame && game.finishIn == 0 && game.resultIn == 0 && !isPaused()) {
+            if (!bot.isEventBot) recordAgility(AgilityStage.LAP_ABORTED)
             Skullball.giveUp(bot)
+        }
+        if (failures < 3 || isPaused() || bot.isEventBot || !isActionSafe() || bot.inWilderness() ||
+            bot.scriptStack.current() !== this || BotAim.ownsStep(bot, this) || trainingGoal != SKILL_AGILITY ||
+            Skullball.game(bot) != null) return
+        val left = remainingDuration()
+        if (left < 600.seconds) return
+        val other = AgilityScriptFactory.chooseCourse(bot, bot.skill(SKILL_AGILITY).staticLevel,
+            mutableListOf(), left, allowSkullball = false)
+        if (other !is VoidBotScript) {
+            other.trainingGoal = trainingGoal
+            bot.scriptStack.softPushHead(other)
+            recordAgility(AgilityStage.FALLBACK)
+        }
     }
 
-    override fun onPaused() = coursePerformance.finish()
+    override fun onPaused() = coursePerformance.finish(interrupted = true)
 
     override fun snapshot() = SkullballData().also {
         it.duration = duration

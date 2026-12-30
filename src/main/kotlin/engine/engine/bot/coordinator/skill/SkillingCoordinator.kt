@@ -8,6 +8,8 @@ import api.bot.script.BotGoals
 import api.bot.script.BotScript
 import api.bot.script.ProductionMode
 import api.bot.script.VoidBotScript
+import api.predef.SKILL_AGILITY
+import game.bot.scripts.skills.AgilityCoursePerformance
 import api.predef.SKILL_MAGIC
 import api.predef.SKILL_HERBLORE
 import api.predef.SKILL_SMITHING
@@ -201,6 +203,13 @@ class SkillingCoordinator(private val training: Boolean) : BotCoordinator {
             }
             if (skills.keys.any { it in ProductionCoordinator.productionSkills }) {
                 remaining[PRODUCTION] = maxOf(0.1, 1.5 * gatherTimeWeight / productionDuration.inWholeMinutes)
+            }
+        }
+        if (training && SKILL_AGILITY in remaining && !bot.isEventBot) {
+            BotProductionMetrics.recordAgility(BotProductionMetrics.AgilityStage.ELIGIBLE_ROLL)
+            if (AgilityCoursePerformance.overdue(bot)) {
+                remaining.computeIfPresent(SKILL_AGILITY) { _, weight -> weight * 2.0 }
+                BotProductionMetrics.recordAgility(BotProductionMetrics.AgilityStage.PRIORITY)
             }
         }
         BotGoals.pullSkillWeights(bot, remaining, profit = !training)
