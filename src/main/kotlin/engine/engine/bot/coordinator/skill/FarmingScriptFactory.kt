@@ -97,7 +97,7 @@ object FarmingScriptFactory : SkillingScriptFactory(SKILL_FARMING) {
         Farming.update(bot)
         val visits = aimVisits(bot, duration).sortedWith(compareByDescending<FarmingBotScript> {
             it.patch.harvestReady() || it.patch.diseased || it.patch.dead
-        }.thenBy { FarmingBotScript.SITES.getValue(it.location).inside.computeLongestDistance(bot.position) })
+        }.thenBy { FarmingBotScript.SITES.getValue(it.location).travelDistance(bot) })
         val supplies = ProductionTrainingSupplies(bot)
         val budget = if (acquire) BotAimJobs.purchaseBudget(bot) else 0L
         for (visit in visits) {

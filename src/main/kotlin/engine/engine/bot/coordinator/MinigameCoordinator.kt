@@ -211,7 +211,7 @@ object MinigameCoordinator : ProgressiveCoordinator() {
      */
     private fun chooseJoinTick(bot: Bot, now: Long, countdownTicks: Int): Long {
         if (bot.scriptStack.current() is DropPartyBotScript) return 0L
-        val distance = bot.position.computeLongestDistance(SubZone.PARTY_ROOM.inside)
+        val distance = SubZone.PARTY_ROOM.travelDistance(bot)
         val latest = latestDeparture(distance, countdownTicks)
         if (latest < NOTICE_TICKS.first) return 0L
         val chance = attendChance(bot, distance)
@@ -237,7 +237,7 @@ object MinigameCoordinator : ProgressiveCoordinator() {
             }
             val joinTick = player.partyJoinTick
             if (joinTick == 0L || now < joinTick) continue
-            val distance = player.position.computeLongestDistance(SubZone.PARTY_ROOM.inside)
+            val distance = SubZone.PARTY_ROOM.travelDistance(player.position)
             if (latestDeparture(distance, countdownTicks) < 0) {
                 player.partyJoinTick = 0L
                 continue

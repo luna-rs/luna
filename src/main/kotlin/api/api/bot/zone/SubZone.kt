@@ -14,6 +14,7 @@ import game.skill.thieving.lockedDoor.ChaosDruidTowerDoorAction
 import io.luna.game.model.Position
 import io.luna.game.model.area.SimpleBoxArea
 import io.luna.game.model.mob.bot.Bot
+import kotlin.math.abs
 
 /**
  * A smaller rectangular bot activity area within a broader [Zone].
@@ -3510,6 +3511,19 @@ enum class SubZone(
             ImmutableSetMultimap.copyOf(map)
         }
 
+        private const val OFF_SURFACE_Y = 4000
+        private const val UNDERGROUND_Y_OFFSET = 6400
+
+        /**
+         * Computes Chebyshev tile distance between [from] and [to], projecting underground coordinates (`y >= 6400`)
+         * back onto the surface (`y - 6400`) so cave/dungeon positions compare fairly with surface locations.
+         */
+        fun surfaceDistance(from: Position, to: Position): Int {
+            val fromY = if (from.y >= UNDERGROUND_Y_OFFSET) from.y - UNDERGROUND_Y_OFFSET else from.y
+            val toY = if (to.y >= UNDERGROUND_Y_OFFSET) to.y - UNDERGROUND_Y_OFFSET else to.y
+            return maxOf(abs(from.x - to.x), abs(fromY - toY))
+        }
+
         /**
          * Updates the cached local subzone list for a bot after its region changes.
          *
@@ -3558,6 +3572,28 @@ enum class SubZone(
         val outsidePosition = entrance(bot)
         return outsidePosition != null && outsidePosition.isWithinDistance(bot, distance)
     }
+
+    /**
+     * Estimates surface-equivalent tile distance from [pos] (or [bot]) to this subzone.
+     *
+     * Returns `0` when already inside the subzone. Otherwise prefers [entrance] when approaching from outside,
+     * except when both positions are already nearby (`< 256` tiles) in the same underground (`y >= 6400`) or
+     * off-surface (`4000 <= y < 6400`, e.g. Rogues' Den) map band, where it measures straight to [inside].
+     * Underground coordinates (`y >= 6400`) are projected onto the surface via [surfaceDistance].
+     */
+    fun travelDistance(pos: Position, bot: Bot? = null): Int {
+        if (area.contains(pos) || (bot != null && this in bot.subZones)) return 0
+        val sameArea = pos.y >= OFF_SURFACE_Y && inside.y >= OFF_SURFACE_Y &&
+            (pos.y >= UNDERGROUND_Y_OFFSET) == (inside.y >= UNDERGROUND_Y_OFFSET) &&
+            pos.computeLongestDistance(inside) < 256
+        val target = if (sameArea) inside else (bot?.let { entrance(it) } ?: inside)
+        return surfaceDistance(pos, target)
+    }
+
+    /**
+     * Estimates surface-equivalent tile distance from [bot]'s current position to this subzone.
+     */
+    fun travelDistance(bot: Bot): Int = travelDistance(bot.position, bot)
 
     /**
      * Finds what keeps a [Bot] out of this subzone, for zones behind a door that not every bot can open.

@@ -904,7 +904,7 @@ abstract class ZonedBotScript(bot: Bot, var duration: Duration, val zones: Mutab
      */
     protected open fun selectWorkZone(): SubZone? =
         if (bot.personality.isDextrous) zones.minByOrNull {
-            bot.position.computeLongestDistance(it.inside) / bot.memory.places.preference(it.name, resource)
+            it.travelDistance(bot) / bot.memory.places.preference(it.name, resource)
         }
         else zones.firstOrNull()
 
