@@ -151,8 +151,9 @@ object ShiloVillage {
                 plr.sendText("You have completed the Shilo Village Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, BEADS))
                 plr.sendText("2 Quest Points", 12150)
-                plr.sendText("3,875 Crafting XP", 12151)
-                for (id in 12152..12155) plr.sendText("", id)
+                plr.sendText("Access to Shilo Village", 12151)
+                plr.sendText("3,875 Crafting XP", 12152)
+                for (id in 12153..12155) plr.sendText("", id)
             }
         })
     }
@@ -167,55 +168,213 @@ object ShiloVillage {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Shilo Village")
         val stage = stage(player)
-        if (stage == NOT_STARTED) {
-            journal.addLine("@dbl@I can start by speaking to @dre@Mosol Rei@dbl@ near Shilo Village.")
-            journal.addLine("@dbl@I need to complete @dre@Jungle Potion@dbl@ before he can help.")
-            journal.addLine("@dbl@I will need @dre@32 Agility@dbl@ and @dre@20 Crafting@dbl@, and must")
-            journal.addLine("@dbl@be able to defeat a @dre@level 86 monster@dbl@.")
-            if (owns(player, BELT)) {
-                journal.newLine()
-                journal.addLine("@dbl@Mosol asked me to take his @dre@Wampum belt@dbl@ to @dre@Trufitus@dbl@.")
+        val text = buildString {
+            if (stage >= COMPLETE) {
+                append("@str@I discovered Shilo Village was being overrun by zombies|")
+                append("@str@from Rashiliyia the 'Queen of the Dead'. To save Shilo|")
+                append("@str@village I need to stop Rashiliyia from completing her evil|")
+                append("@str@plans. I searched the dolmen in Rashiliyia's tomb and I|")
+                append("@str@found Rashiliyia's remains.|")
+                append("|@str@I took the remains to the tomb of her son Bervirius so that|")
+                append("@str@they could be together in the afterlife. This seemed to|")
+                append("@str@break the curse and free Rashiliyia and Shilo Village is no|")
+                append("@str@longer under attack from Zombies.|")
+                append("|@dbl@I can now get access to all the features of @dre@Shilo Village@dbl@.|")
+                append("@red@QUEST COMPLETE!")
+                return@buildString
             }
-        } else {
-            journal.addLine("@str@I took Mosol Rei's belt to Trufitus to learn about")
-            journal.addLine("@str@Rashiliyia and the attack on Shilo Village.")
-            if (stage >= ENTERED_TEMPLE) journal.addLine("@str@I entered the ruins of Ah Za Rhoon.")
-            if (hasClue(player, Clue.PLAQUE)) journal.addLine("@str@Trufitus translated the plaque about Zadimus.")
-            if (hasClue(player, Clue.TATTERED)) journal.addLine("@str@A tattered scroll led me to Bervirius' tomb on Cairn Isle.")
-            if (hasClue(player, Clue.CRUMPLED)) journal.addLine("@str@A crumpled scroll described a ward against Rashiliyia.")
-            if (hasClue(player, Clue.NOTES)) journal.addLine("@str@I searched Bervirius' dolmen and copied its inscription.")
-            if (hasClue(player, Clue.DOOR)) journal.addLine("@str@I found a door with a lock made of bone.")
-            if (stage >= ENTERED_WITH_BEADS) journal.addLine("@str@My Beads of the Dead glowed in Rashiliyia's tomb.")
-            if (stage >= OFFERED_BONES) journal.addLine("@str@I filled the three recesses in the skeletal door with bones.")
-            if (stage >= RETRIEVED_REMAINS) journal.addLine("@str@I defeated Nazastarool\nand recovered Rashiliyia's remains.")
-            journal.newLine()
-            when (stage) {
-                STARTED, FOUND_MOUND -> journal.addLine("@dbl@I must look for @dre@Ah Za Rhoon@dbl@ by the river.")
-                SEARCHED_MOUND -> journal.addLine("@dbl@I should dig at the @dre@mound of earth@dbl@ with a spade.")
-                DUG_MOUND -> journal.addLine("@dbl@I should drop a @dre@lit candle or torch@dbl@ into the fissure.")
-                LIT_MOUND -> journal.addLine("@dbl@I need to secure a @dre@rope@dbl@ to the anchor in the fissure.")
-                ROPED_MOUND -> journal.addLine("@dbl@I can follow the @dre@rope@dbl@ down into the cavern.")
-                ENTERED_TEMPLE, LEFT_TEMPLE -> {
-                    journal.addLine("@dbl@I should investigate the ruins\nand show @dre@Trufitus@dbl@ what I find.")
-                    if (hasClue(player, Clue.TATTERED)) journal.addLine("@dbl@I should explore the @dre@tomb on Cairn Isle@dbl@.")
+
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by speaking to @dre@Mosol Rei@dbl@ deep in the|")
+                append("@dbl@unexplored jungles of @dre@Southern Karamja@dbl@.|")
+                append("@dbl@To start this quest I need to complete the following:-|")
+                append("@dre@Jungle Potion|")
+                append("@dbl@To complete this quest I'll need the following:-|")
+                append("@dre@Level 20 Crafting|")
+                append("@dre@Level 32 Agility|")
+                append("@dbl@I also need to be able to defeat a @dre@level 86 Monster@dbl@.")
+                return@buildString
+            }
+            append("@str@I spoke to Mosol Rei in South Karamja, and have agreed to|")
+            append("@str@help his village. He gave me a 'Wampum belt'. I took the|")
+            append("@str@belt to Trufitus in Tai Bwo Wannai.|")
+            append("@str@After speaking to Trufitus I found that there is a legend|")
+            append("@str@about a place called Ah Za Rhoon that may contain the key|")
+            append("@str@to defeating Rashiliyia and the zombies invading Shilo Village.|")
+            if (stage == STARTED || stage == FOUND_MOUND) {
+                append("|@dbl@I need to find the location of '@dre@Ah Za Rhoon@dbl@'.")
+                return@buildString
+            }
+            append("@str@I need to find the location of 'Ah Za Rhoon'.|")
+            if (stage == SEARCHED_MOUND) {
+                append("@dbl@I've found a @dre@mound of earth@dbl@ in the jungle which seems|")
+                append("@dbl@curious.")
+                return@buildString
+            }
+            append("@str@I've found a mound of earth in the jungle which seems|")
+            append("@str@curious. I've used a spade to excavate the mound of earth.|")
+            if (stage == DUG_MOUND) {
+                append("@dbl@After using the spade on the @dre@mound of earth@dbl@ I hit granite|")
+                append("@dbl@and discovered a dark @dre@fissure@dbl@.")
+                return@buildString
+            }
+            append("@str@After using the spade on the mound of earth I hit granite|")
+            append("@str@and discovered a dark fissure. I illuminated the fissure|")
+            append("@str@and saw it was a long way down.|")
+            if (stage == LIT_MOUND) {
+                append("@dbl@I need to find the entrance to @dre@Ah Za Rhoon@dbl@, perhaps this|")
+                append("@dre@fissure@dbl@ could be the way in?")
+                return@buildString
+            }
+            append("@str@I attached a rope to the start of the fissure.|")
+            if (stage == ROPED_MOUND) {
+                append("@dbl@I need to find @dre@Ah Za Rhoon@dbl@, perhaps this @dre@rope@dbl@ down this|")
+                append("@dre@fissure@dbl@ will give me some clues as to where it is.")
+                return@buildString
+            }
+            append("@str@I climbed down the rope into some sort of underground cavern|")
+            append("@str@system, I need to identify this place.|")
+            if (stage >= ENTERED_TEMPLE && !hasClue(player, Clue.NOTES)) {
+                append("@dbl@The @dre@cavern system@dbl@ I found might be @dre@Ah Za Rhoon@dbl@, if I could|")
+                append("@dre@identify@dbl@ the @dre@cavern@dbl@ it would help a lot.|")
+                if (hasClue(player, Clue.PLAQUE)) {
+                    append("@str@Trufitus identified the plaque as coming from Ah Za Rhoon.|")
+                    append("@str@The plaque also mentioned something about Zadimus.|")
+                } else if (player.inventory.contains(PLAQUE)) {
+                    append("@dbl@I've found a @dre@plaque@dbl@ which might be worth @dre@researching@dbl@.|")
+                    append("@dbl@Perhaps @dre@Trufitus@dbl@ can give me a hand with this?|")
                 }
-                ENTERED_BERVIRIUS -> {
-                    journal.addLine("@dbl@I need to find @dre@Rashiliyia's tomb@dbl@\nand examine the entrance.")
-                    if (owns(player, ZADIMUS_REMAINS)) journal.addLine("@dbl@Zadimus needs to be buried in @dre@sacred ground@dbl@.")
-                    if (owns(player, SHARD)) journal.addLine("@dbl@Zadimus told me he was the @dre@key@dbl@.")
+                if (hasClue(player, Clue.TATTERED)) {
+                    append("@str@I've read the tattered scroll, it gives details about Bervirius|")
+                    append("@str@who was Rashiliyia's son.|")
+                } else if (player.inventory.contains(TATTERED)) {
+                    append("@dbl@I've found a @dre@tattered scroll@dbl@ behind a hidden bookcase this|")
+                    append("@dbl@may help me to uncover some history of @dre@Rashiliyia@dbl@.|")
                 }
-                KEY_USED -> journal.addLine("@dbl@I need to wear the @dre@Beads of the Dead@dbl@ at the ancient gate.")
-                ENTERED_WITH_BEADS -> journal.addLine("@dbl@The skeletal door has three recesses for @dre@bones@dbl@.")
-                OFFERED_BONES -> journal.addLine("@dbl@I should search the @dre@dolmen@dbl@ and defeat Nazastarool.")
-                RETRIEVED_REMAINS -> journal.addLine("@dbl@I must lay the remains on @dre@Bervirius' dolmen@dbl@.")
-                in COMPLETE..TRUFITUS_LAST_FOLLOW_UP -> {
-                    journal.addLine("@str@I laid Rashiliyia to rest with her son Bervirius.")
-                    journal.addLine("@red@QUEST COMPLETE!")
+                if (hasClue(player, Clue.CRUMPLED)) {
+                    append("@str@I read the crumpled scroll, it said that Rashiliyia attacked|")
+                    append("@str@people, it also said something about a ward.|")
+                } else if (player.inventory.contains(CRUMPLED)) {
+                    append("@dbl@I've found a @dre@crumbled scroll@dbl@ in a sack, this might help me to|")
+                    append("@dbl@uncover some history of @dre@Rashiliyia@dbl@.|")
                 }
+                if (player.inventory.contains(SHARD)) {
+                    append("@str@I buried Zadimus' remains and got a bone shard.|")
+                } else if (player.inventory.contains(ZADIMUS_REMAINS)) {
+                    append("@dbl@I've discovered the grisly @dre@remains @dbl@of some poor soul.|")
+                }
+                return@buildString
+            }
+            append("|@str@I'm pretty sure that the cavern accessed by the fissure is|")
+            append("@str@the destroyed temple of Ah Za Rhoon. While in Ah Za|")
+            append("@str@Rhoon I found a scroll which gave details of Bervirius and|")
+            append("@str@where he was buried. I found his tomb on Cairn isle.|")
+            if (hasClue(player, Clue.NOTES) && !hasClue(player, Clue.DOOR)) {
+                append("@dbl@I should check this place out for possible clues about|")
+                append("@dre@Rashiliyia @dbl@and her final@dre@ resting place@dbl@.|")
+                append("@str@I searched the dolmen in Bervirius tomb and found a crystal,|")
+                append("@str@some notes and a bone sword pommel. These items may help|")
+                append("@str@me to locate Rashiliyia's Tomb.|")
+                append("|@dbl@I need to look for @dre@Rashiliyia's@dbl@ final @dre@resting place@dbl@ perhaps|")
+                append("@dbl@then I can find a way to stop her reign of terror.|")
+                return@buildString
+            }
+
+            if (stage < KEY_USED && hasClue(player, Clue.DOOR)) {
+                append("@dbl@I should check this place out for possible clues about|")
+                append("@dre@Rashiliyia @dbl@and her final@dre@ resting place@dbl@.|")
+                append("@str@I've found a door in the jungle to the North of Ah Za Rhoon|")
+                append("@str@which I cannot get past. The lock is made out of bone!|")
+                append("@dbl@If this is @dre@Rashiliyia's@dbl@ final resting place I'll probably need to|")
+                append("@dbl@find a suitable @dre@key@dbl@ to get in.|")
+                append("@str@I searched the dolmen in Bervirius tomb and found a crystal,|")
+                append("@str@some notes and a bone sword pommel. These items may help|")
+                append("@str@me to locate Rashiliyia's Tomb.|")
+                append("|@dbl@I need to look for @dre@Rashiliyia's@dbl@ final @dre@resting place@dbl@ perhaps|")
+                append("@dbl@then I can find a way to stop her reign of terror.|")
+                append("@str@I've found a door in the jungle to the North of Ah Za Rhoon|")
+                append("@str@which I cannot get past. The lock is made out of bone!||")
+                append("@dbl@If this is @dre@Rashiliyia's@dbl@ final resting place I'll probably need to|")
+                append("@dbl@find a suitable @dre@key@dbl@ to get in.|")
+                return@buildString
+            }
+            append("@str@I've found a door in the jungle to the North of Ah Za Rhoon|")
+            append("@str@which I cannot get past. The lock is made out of bone! I|")
+            append("@str@made a bone key from the bone shard that Zadimus gave|")
+            append("@str@me and I managed to get past the door.|")
+            if (stage == KEY_USED) {
+                append("@dbl@If this is @dre@Rashiliyia's@dbl@ final resting place I'd better search it|")
+                append("@dbl@thoroughly and see if I can find her @dre@remains@dbl@.|")
+                if ((player.inventory.contains(BEADS)) || (player.equipment.contains(BEADS))) {
+                    append("@dbl@I've made a @dre@necklace@dbl@ which I've named '@dre@Beads of the dead@dbl@',|")
+                    append("@dbl@hopefully these will protect me from @dre@Rashiliyia@dbl@|")
+                }
+                return@buildString
+            }
+            append("@str@I've made a necklace which I've named 'Beads of the dead',|")
+            append("@str@hopefully these will protect me from Rashiliyia.|")
+            if (stage <= ENTERED_WITH_BEADS) {
+                val bones = bonesOffered(player)
+                if (bones > 0) {
+                    append("@str@I've found a door with skeletal carvings in it, in some places|")
+                    append("@str@the door has recesses where bones should be.|")
+                    if (bones == 1) {
+                        append("@dbl@I've placed one @dre@bone@dbl@ in one of the @dre@recesses@dbl@.|")
+                        append("@dbl@There are @dre@two recesses@dbl@ left.|")
+                    } else {
+                        append("@dbl@I've placed two @dre@bones@dbl@ in the door @dre@recesses@dbl@.|")
+                        append("@dbl@There is @dre@one recess@dbl@ left.|")
+                    }
+                }
+                append("|@dbl@If this is @dre@Rashiliyia's@dbl@ final resting place I'd better search it|")
+                append("@dbl@thoroughly and see if I can find her @dre@remains@dbl@.|")
+                return@buildString
+            }
+            append("@str@I found a door with skeletal carvings, some places in the door|")
+            append("@str@had recesses. I've placed three bones in each of the|")
+            append("@str@recesses this seemed to unlock the door.|")
+            if (stage == OFFERED_BONES) {
+                if (hasClue(player, Clue.ZOMBIE)) {
+                    append("|@str@When I investigated the Dolmen in Rashiliya's Tomb room a|")
+                    append("@str@Zombie Nazastarool attacked me. I managed to slay the|")
+                    append("@str@Nazastarool.|")
+                }
+                if (hasClue(player, Clue.SKELETON)) {
+                    append("@str@When I investigated the Dolmen in Rashiliya's Tomb room a|")
+                    append("@str@Zombie Nazastarool attacked me which I slayed. A skeletal|")
+                    append("@str@Nazastarool appeared after this but I managed to slay this|")
+                    append("@str@guardian too.|")
+                }
+                if (hasClue(player, Clue.GHOST)) {
+                    append("@str@When I investigated the Dolmen in Rashiliya's Tomb room a|")
+                    append("@str@Zombie Nazastarool attacked me which I slayed. A skeletal|")
+                    append("@str@Nazastarool appeared after this but I managed to slay this|")
+                    append("@str@guardian too. The third and final guardian was a ghostly|")
+                    append("@str@Nazastarool and after an epic battle, I defeated it.|")
+                }
+                append("@dbl@I need to find @dre@Rashiliya's remains@dbl@ so that I can put her|")
+                append("@dre@spirit@dbl@ to rest.|")
+                return@buildString
+            }
+            append("@str@When I investigated the Dolmen in Rashiliya's Tomb room a|")
+            append("@str@Zombie Nazastarool attacked me which I slayed. A skeletal|")
+            append("@str@Nazastarool appeared after this but I managed to slay this|")
+            append("@str@guardian too.|")
+            append("@str@The third and final guardian was a ghostly Nazastarool and|")
+            append("@str@after an epic battle, I defeated it.|")
+            if (player.inventory.contains(REMAINS)) {
+                append("@str@I searched the dolmen in Rashiliyia's tomb and I found|")
+                append("@str@Rashiliyia's remains.|")
+                append("@dbl@I have @dre@Rashiliyia's remains@dbl@. I need to find a way to put|")
+                append("@dbl@her @dre@spirit@dbl@ to @dre@rest@dbl@.")
+            } else {
+                append("@dbl@I need to find @dre@Rashiliya's remains@dbl@ so that I can put her|")
+                append("@dre@spirit@dbl@ to rest.|")
             }
         }
+        val journal = QuestJournalInterface("Shilo Village")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

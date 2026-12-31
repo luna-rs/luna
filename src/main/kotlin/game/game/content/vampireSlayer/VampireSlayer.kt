@@ -73,40 +73,47 @@ object VampireSlayer {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Vampire Slayer")
         val stage = stage(player)
-        if (stage == 0) {
-            journal.addLine("@dbl@I can start by speaking to @dre@Morgan@dbl@ in @dre@Draynor Village@dbl@.")
-            journal.newLine()
-            journal.addLine("@dbl@I must be able to defeat a level 34 vampire.")
-        } else {
-            journal.addLine("@str@Morgan told me a vampire is terrorising Draynor Village.")
-            journal.newLine()
-            if (stage == STARTED) {
-                journal.addLine("@dbl@Morgan sent me to see @dre@Dr Harlow@dbl@ at the")
-                journal.addLine("@dre@Blue Moon Inn@dbl@ in Varrock.")
-            } else {
-                journal.addLine("@str@I spoke to Dr Harlow. He asked me to buy him a beer.")
-                journal.newLine()
-                if (stage == COMPLETE) {
-                    journal.addLine("@str@I defeated Count Draynor. The village is safe again!")
-                    journal.newLine()
-                    journal.addLine("@red@QUEST COMPLETE!")
-                    journal.addLine("${progress.questPoints} Quest Points")
-                    journal.addLine("4,825 Attack XP")
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to @dre@Morgan@dbl@ who is in|@dre@Draynor Village.||")
+                append("@dbl@Requirements:|@dbl@Must be able to kill a level 34 @dre@Vampire@dbl@.")
+            } else if (stage == STARTED) {
+                append("@str@I spoke to Morgan in Draynor Village. He told me that the|@str@locals are being attacked by a terrifying Vampire!||")
+                append("@dbl@I need to speak to @dre@Dr Harlow@dbl@ who can normally be found in|@dbl@the @dre@Jolly Boar Inn@dbl@ North East of @dre@Varrock@dbl@.")
+            } else if (stage == SPOKE_TO_HARLOW) {
+                append("@str@I spoke to Morgan in Draynor Village. He told me that the|@str@locals are being attacked by a terrifying Vampire!||")
+                append("@str@I have spoken to Dr Harlow. He seemed terribly drunk, and|@str@he kept asking me to buy him drinks.||")
+                if (player.inventory.computeAmountForId(STAKE) < 1) {
+                    append("@dbl@I should see what advice @dre@Dr Harlow@dbl@ can give me about killing|@dre@Vampires@dbl@.|")
                 } else {
-                    if (player.inventory.contains(STAKE)) {
-                        journal.addLine("@str@I have a stake to drive into the vampire's chest.")
-                    } else {
-                        journal.addLine("@dbl@I should bring @dre@Dr Harlow@dbl@ a beer and ask for a stake.")
+                    if (player.inventory.contains(GARLIC) && player.inventory.computeAmountForId(HAMMER) < 1) {
+                        append("@str@Dr Harlow gave me a stake to finish off the Vampire when|@str@I'm fighting it, and I have some garlic which should weaken|@str@the Vampire.||")
+                        append("@dbl@I'll need a hammer to drive the stake deeply into the|@dre@Vampire's@dbl@ chest. I can get a hammer from any general|@dbl@store.|")
+                    } else if (player.inventory.computeAmountForId(GARLIC) < 1 && player.inventory.computeAmountForId(HAMMER) < 1) {
+                        append("@str@Dr Harlow gave me a stake to finish off the Vampire when|@str@I'm fighting it.||")
+                        append("@dbl@Dr Harlow said I should get some @dre@garlic@dbl@ to weaken the|@dre@Vampire@dbl@. He thought I might find some @dre@garlic@dbl@ somewhere|")
+                        append("@dbl@in @dre@Morgan's@dbl@ house.|")
+                        append("@dbl@I'll also need a @dre@hammer@dbl@ to drive the stake deeply into the|@dre@Vampire's@dbl@ chest. I can get a @dre@hammer@dbl@ from any general store.|")
+                    } else if (player.inventory.contains(GARLIC) && player.inventory.contains(HAMMER)) {
+                        append("@str@Dr Harlow gave me a stake to finish off the Vampire when|@str@I'm fighting it. I've got a hammer to drive the stake deep|")
+                        append("@str@into the Vampire's chest, and I have some garlic which|@str@should weaken the Vampire.|")
+                    } else if (player.inventory.computeAmountForId(GARLIC) < 1 && player.inventory.contains(HAMMER)) {
+                        append("@str@Dr Harlow gave me a stake to finish off the Vampire when|@str@I'm fighting it. I've got a hammer to drive the stake deep|@str@into the Vampire's chest.||")
+                        append("@dbl@Dr Harlow said I should get some @dre@garlic@dbl@ to weaken the|@dre@Vampire@dbl@. He thought I might find some @dre@garlic@dbl@ somewhere|")
+                        append("@dbl@in @dre@Morgan's@dbl@ house.|")
                     }
-                    if (!player.inventory.contains(HAMMER)) journal.addLine("@dbl@I need a hammer from a general store.")
-                    if (!player.inventory.contains(GARLIC)) journal.addLine("@dbl@Garlic from Morgan's cupboard can weaken the vampire.")
-                    journal.newLine()
-                    journal.addLine("@dbl@Count Draynor sleeps in the basement of @dre@Draynor Manor@dbl@.")
                 }
+                append("@dbl@When I'm ready, I should go to @dre@Draynor Manor@dbl@, north of|@dbl@Draynor to kill the @dre@Vampire@dbl@ that's living in the basement.")
+            } else {
+                append("@str@I spoke to Morgan in Draynor Village. He told me that|@str@the locals are being attacked by a terrifying vampire!||")
+                append("@str@I have spoken to Dr Harlow. He seemed terribly drunk, and|@str@he kept asking me to buy him drinks.||")
+                append("@str@I have killed the Vampire, Count Draynor. Draynor|@str@Village is now safe!|")
+                append("@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface("Vampire Slayer")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

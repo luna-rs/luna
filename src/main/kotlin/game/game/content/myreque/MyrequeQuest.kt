@@ -146,8 +146,8 @@ object MyrequeQuest {
                 plr.sendText("600 Attack & Defence XP", 12151)
                 plr.sendText("600 Strength & Hitpoints XP", 12152)
                 plr.sendText("600 Crafting XP", 12153)
-                plr.sendText("Discovered the route to Mort'ton", 12154)
-                plr.sendText("", 12155)
+                plr.sendText("Discovered the route", 12154)
+                plr.sendText("to Mort'ton", 12155)
             }
         })
     }

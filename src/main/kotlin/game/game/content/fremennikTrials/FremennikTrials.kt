@@ -104,13 +104,14 @@ object FremennikTrials {
         player.sendMessage("Brundt welcomes you into the Fremennik. Your Fremennik name is $name.")
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed The\\nFremennik Trials!", 12144)
+                plr.sendText("You have completed the\\nTrials Of The Fremennik Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 150, 3748))
                 plr.sendText("3 Quest Points", 12150)
                 plr.sendText("2,812.4 XP in ten skills", 12151)
-                plr.sendText("Fremennik name: $name", 12152)
-                plr.sendText(if (blade) "Fremennik blade" else "", 12153)
-                for (id in 12154..12155) plr.sendText("", id)
+                plr.sendText("Fremennik name:", 12152)
+                plr.sendText(name, 12153)
+                plr.sendText(if (blade) "Fremennik blade" else "", 12154)
+                plr.sendText("", 12155)
             }
         })
     }
@@ -168,36 +169,160 @@ object FremennikTrials {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("The Fremennik Trials")
-        when (stage(player)) {
-            0 -> {
-                journal.addLine("@dbl@I can start this quest by speaking to @dre@Brundt the Chieftain@dbl@")
-                journal.addLine("@dbl@in the longhall in @dre@Rellekka@dbl@.")
-                journal.newLine()
-                journal.addLine("@dbl@Making a lyre requires 40 Woodcutting, 40 Crafting")
-                journal.addLine("@dbl@and 25 Fletching. The trials also involve combat.")
+        val stage = stage(player)
+        fun owns(id: Int) = id in player.inventory || id in player.bank || id in player.equipment
+
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to @dre@Chieftain Brundt@dbl@ in the @dre@Fremennik Longhall@dbl@, which is in the town of @dre@Rellekka@dbl@ to the north of @dre@Sinclair Mansion@dbl@.|")
+                append("@dbl@To complete the quest I need:|")
+                append("@dre@Level 40 Woodcutting|Level 40 Crafting|Level 25 Fletching|")
+                append("@dbl@I must also be able to defeat a @dre@level 69 enemy@dbl@ and must not be afraid of @dre@combat without any weapons or armour")
+                return@buildString
             }
-            COMPLETE -> {
-                journal.addLine("@str@I earned seven council votes and became a Fremennik.")
-                journal.addLine("@dbl@My Fremennik name is @dre@${Fremennik.nameOf(player)}@dbl@.")
-                journal.newLine()
-                journal.addLine("@red@QUEST COMPLETE!")
+
+            if (stage == COMPLETE) {
+                append("@str@I made my way to the far north of Kandarin and found the|")
+                append("@str@Barbarian hometown of Rellekka. The tribe that live there|")
+                append("@str@call themselves the Fremennik, and offered me the chance|")
+                append("@str@to join them if I could pass their trials.|")
+                append("@str@I managed to persuade seven of the twelve council of|")
+                append("@str@elders to vote for me at their next meeting, and became|")
+                append("@str@an honorary member of the Fremennik.||")
+                append("@red@QUEST COMPLETE!|")
+                append("@dbl@They also gave me a new name:|")
+                append("@dre@${Fremennik.nameOf(player)}")
+                return@buildString
             }
-            else -> {
-                journal.addLine("@str@Brundt told me I need seven votes from the council.")
-                journal.addLine("@dbl@I have ${stage(player) - 1} of the seven votes.")
-                journal.newLine()
-                for (trial in Trial.entries) {
-                    journal.addLine(if (hasVote(player, trial)) "@str@${trial.councillor} will vote for me."
-                        else "@dbl@I still need ${trial.councillor}'s vote.")
+
+            if (stage < COMPLETE) {
+                val votes = Trial.entries.count { hasVote(player, it) }
+                append("@str@I spoke to Brundt the Fremennik chieftan, and he told me|@str@that I could join their tribe if I could pass some trials|@str@and get seven of the twelve council members votes.|")
+                if (votes == 7) {
+                    append("@dbl@I have @dre@seven votes@dbl@! I should go speak to @dre@Brundt@dbl@ again|")
+                } else if (votes == 6) {
+                    append("@dbl@I have @dre@six@dbl@ votes so far|")
+                } else if (votes == 5) {
+                    append("@dbl@I have @dre@five@dbl@ votes so far|")
+                } else if (votes == 4) {
+                    append("@dbl@I have @dre@four@dbl@ votes so far|")
+                } else if (votes == 3) {
+                    append("@dbl@I have @dre@three@dbl@ votes so far|")
+                } else if (votes == 2) {
+                    append("@dbl@I have @dre@two@dbl@ votes so far|")
+                } else if (votes == 1) {
+                    append("@dbl@I have @dre@one@dbl@ vote so far|")
+                } else if (votes == 0) {
+                    append("@dbl@I don't have any votes yet|")
+                    append("@dbl@I should try and find some of the @dre@council members|")
                 }
-                MerchantTrial.hint(player)?.let { journal.newLine(); journal.addLine("@dbl@$it") }
-                if (stage(player) == COUNCIL_READY) {
-                    journal.newLine()
-                    journal.addLine("@dbl@I should tell @dre@Brundt@dbl@ that I have seven votes.")
+                if (hasVote(player, Trial.SWENSEN)) {
+                    append("@str@I now have the Navigator's vote at the council.|")
+                } else if (trialStage(player, Trial.SWENSEN) == 1) {
+                    append("@dbl@The @dre@Navigator@dbl@ will vote for me if I can pass his trial|")
+                    append("@dbl@I need to get from one end of his @dre@maze@dbl@ to the other|")
+                } else if (trialStage(player, Trial.SWENSEN) == 0) {
+                    append("|")
+                }
+                if (trialStage(player, Trial.SIGMUND) < 15 && trialStage(player, Trial.SIGMUND) > 0) {
+                    append("@dbl@The @dre@Merchant@dbl@ will vote for me if I can pass his trial.|")
+                    append("@dbl@Someone in this town has a @dre@rare flower@dbl@ that he wants.|")
+                } else {
+                    append("|")
+                }
+                if (trialStage(player, Trial.SIGMUND) == 3) {
+                    append("@dbl@The @dre@bard@dbl@ is looking for some @dre@new boots@dbl@...||")
+                } else if (trialStage(player, Trial.SIGMUND) == 4) {
+                    append("@dbl@The @dre@shopkeeper@dbl@ is looking for a @dre@tax reduction@dbl@...||")
+                } else if (trialStage(player, Trial.SIGMUND) == 5) {
+                    append("|@dbl@The @dre@chieftan@dbl@ wants a @dre@map of new hunting grounds@dbl@...||")
+                } else if (trialStage(player, Trial.SIGMUND) == 6) {
+                    append("|@dbl@The @dre@hunter@dbl@ is looking for a @dre@custom bowstring@dbl@...||")
+                } else if (trialStage(player, Trial.SIGMUND) == 7) {
+                    append("|@dbl@The @dre@armourer@dbl@ is looking for a @dre@rare inedible fish@dbl@...||")
+                } else if (trialStage(player, Trial.SIGMUND) == 8) {
+                    append("|@dbl@The @dre@fisherman@dbl@ is looking for a @dre@map of fishing spots@dbl@...||")
+                } else if (trialStage(player, Trial.SIGMUND) == 9) {
+                    append("|@dbl@The @dre@navigator@dbl@ is looking for a @dre@weather forecast@dbl@...||")
+                } else if (trialStage(player, Trial.SIGMUND) == 10) {
+                    append("|@dbl@The @dre@seer@dbl@ is looking for a @dre@warrior to be his bodyguard@dbl@...||")
+                } else if (trialStage(player, Trial.SIGMUND) == 11) {
+                    append("|@dbl@The @dre@warrior@dbl@ is looking for a @dre@champions token@dbl@...||")
+                } else if (trialStage(player, Trial.SIGMUND) == 12) {
+                    append("|@dbl@The @dre@reveller@dbl@ is looking for a @dre@legendary cocktail@dbl@...||")
+                } else if (trialStage(player, Trial.SIGMUND) == 13) {
+                    append("|@dbl@All @dre@Askeladden@dbl@ wants is @dre@some money@dbl@!||")
+                } else {
+                    append("|")
+                }
+                if (trialStage(player, Trial.SIGMUND) < 5 || trialStage(player, Trial.SIGMUND) > 13) {
+                    if ((3699..3710).any(::owns)) {
+                        append("@dbl@I should use my @dre@trade goods@dbl@ to try and get the @dre@flower|")
+                    }
+                }
+                if (hasVote(player, Trial.SIGMUND)) {
+                    append("@str@I now have the Merchant's vote at the council.|")
+                } else if (trialStage(player, Trial.SIGMUND) < 15 && trialStage(player, Trial.SIGMUND) > 0) {
+                    append("|")
+                }
+                if (hasVote(player, Trial.SIGLI)) {
+                    append("@str@I now have the Hunter's vote at the council.|")
+                } else if (trialStage(player, Trial.SIGLI) > 0) {
+                    append("@dbl@The @dre@Hunter@dbl@ will vote for me if I can pass his trial.|")
+                    append("@dbl@I need to @dre@track and defeat@dbl@ a creature called the @dre@Draugen|")
+                } else if (trialStage(player, Trial.SIGLI) == 0) {
+                    append("|")
+                }
+                if (hasVote(player, Trial.PEER)) {
+                    append("@str@I now have the Seer's vote at the council|")
+                } else if (trialStage(player, Trial.PEER) > 0) {
+                    append("@dbl@The @dre@Seer@dbl@ will vote for me if I can pass his trial|")
+                    append("@dbl@I need to get from @dre@one side@dbl@ of his house to @dre@the other|")
+                } else if (trialStage(player, Trial.PEER) == 0) {
+                    append("|")
+                }
+                if (hasVote(player, Trial.THORVALD)) {
+                    append("@str@I now have the Warrior's vote at the council|")
+                } else if (trialStage(player, Trial.THORVALD) == 1) {
+                    append("@dbl@The @dre@Warrior@dbl@ will vote for me if I can pass his trial|")
+                    append("@dbl@I need to fight @dre@Koschei@dbl@ to the @dre@death@dbl@ in @dre@unarmed combat|")
+                } else if (trialStage(player, Trial.THORVALD) == 0) {
+                    append("|")
+                }
+                if (hasVote(player, Trial.MANNI)) {
+                    append("@str@I now have the Reveller's vote at the council|")
+                } else if (trialStage(player, Trial.MANNI) == 1) {
+                    append("@dbl@The @dre@Reveller@dbl@ will vote for me if I can pass his trial|")
+                    append("@dbl@I need to defeat him in a @dre@drinking contest@dbl@ somehow!|")
+                } else if (trialStage(player, Trial.MANNI) == 0) {
+                    append("|")
+                }
+                if (hasVote(player, Trial.OLAF)) {
+                    append("@str@I now have the Bard's vote at the council.|")
+                } else if (trialStage(player, Trial.OLAF) > 0) {
+                    append("@dbl@The @dre@Bard@dbl@ will vote for me if I can pass his trial|")
+                    append("@dbl@I must make myself @dre@a lyre@dbl@ and play it in the @dre@longhall|")
+                    append("@dbl@First I need to get some @dre@wood@dbl@ from a @dbl@special musical tree|")
+                    append("@dbl@Next I need to get some @dre@Golden Wool@dbl@ from a local troll|")
+                    append("@dbl@Finally I need to get the @dre@Lake Spirit@dbl@ to @dre@enchant my lyre|")
+                    if (owns(3690)) {
+                        append("@dbl@Now I have an enchanted @dre@Lyre@dbl@ I should go play it at the @dre@long hall@dbl@ to pass the @dre@Bard's trial|")
+                    } else if (owns(3689)) {
+                        append("@dbl@Now I have my lyre, I should get it @dre@enchanted@dbl@|")
+                    } else if (owns(3693) || owns(3694)) {
+                        append("@dbl@I now have some @dre@golden wool@dbl@ to string my lyre|")
+                    } else if (owns(3688)) {
+                        append("@dbl@Now I have an unstrung lyre, I should get it @dre@strung@dbl@|")
+                    } else if (owns(3692)) {
+                        append("@dbl@Now I have musical wood, I should @dre@craft@dbl@ it into a @dre@lyre|")
+                    }
+                } else if (trialStage(player, Trial.OLAF) == 0) {
+                    append("|")
                 }
             }
         }
+        val journal = QuestJournalInterface("The Fremennik Trials")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

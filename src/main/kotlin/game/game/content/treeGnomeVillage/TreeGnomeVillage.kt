@@ -145,8 +145,11 @@ object TreeGnomeVillage {
             override fun onOpen(plr: Player) {
                 plr.sendText("You have completed the\\nTree Gnome Village Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 260, AMULET))
-                listOf("2 Quest Points", "${numF(xp)} Attack XP", "A Gnome Amulet", "", "", "")
-                    .forEachIndexed { index, line -> plr.sendText(line, 12150 + index) }
+                plr.sendText("2 Quest Points", 12150)
+                plr.sendText("${numF(xp)} Attack XP", 12151)
+                plr.sendText("Spirit Tree Access", 12152)
+                plr.sendText("A Gnome Amulet", 12153)
+                for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }
@@ -162,34 +165,82 @@ object TreeGnomeVillage {
 
     internal fun journal(player: Player) {
         val stage = stage(player)
-        val journal = QuestJournalInterface("Tree Gnome Village")
-        val entries = listOf(
-            "Speak to King Bolren in the Tree Gnome maze,\nwest of Port Khazard." to
-                "King Bolren told me Khazard's troops had stolen\none of the village's three orbs of protection.",
-            "Speak to Commander Montai north of the maze." to
-                "Montai told me the orb was held in the stronghold\nnorth of the battlefield.",
-            "Bring Montai six normal logs to fortify his defences." to
-                "I brought Montai six logs for his battlements.",
-            "Speak to Montai again about breaching the stronghold." to
-                "The gnomes were ready to use their ballista\nto break down the enemy's defences.",
-            "Find the three tracker gnomes and fire the\nballista at the stronghold." to
-                "I used the trackers' coordinates to fire the ballista\nand breach the Khazard stronghold.",
-            "Recover the orb from the Khazard stronghold." to
-                "I climbed inside the breached stronghold\nand recovered the stolen orb of protection.",
-            "Return the orb to King Bolren." to
-                "I returned the orb, but Khazard's men had invaded\nthe village and stolen the other two orbs.",
-            "Defeat the Khazard warlord north of the battlefield\nand recover the other orbs." to
-                "I defeated the warlord and recovered the other orbs.",
-            "Return the orbs to King Bolren." to
-                "I returned the orbs to King Bolren, and the gnomes\nrestored them to the spirit tree."
-        )
-        for (index in 0..minOf(stage, entries.lastIndex)) {
-            val (instruction, completed) = entries[index]
-            journal.addLine(if (index < stage) "@str@$completed" else "@dbl@$instruction")
-            journal.newLine()
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to @dre@Bolren@dbl@ at the center")
+                append("|@dbl@of the @dre@Tree Gnome maze@dbl@, West of @dre@Port Khazard")
+                append("||@dbl@I need to be able to defeat a @dre@level 112 Warlord")
+                return@buildString
+            }
+            append("@str@I spoke to King Bolren who told me that one of their orbs of")
+            append("|@str@protection has been stolen by Khazard troops.")
+            if (stage > STARTED) {
+                append("||@str@I spoke to Montai. The orb was in the Khazard stronghold")
+                append("|@str@North of the battlefield, but it was secure in there.")
+            } else if (stage == STARTED) {
+                append("||@dre@Commander Montai@dbl@, @dre@North@dbl@ of the maze, can help me get it")
+            }
+
+            if (stage > SPOKEN_MONTAI) {
+                append("||@str@I brought Montai logs to help fortify their defences.")
+            } else if (stage == SPOKEN_MONTAI) {
+                append("||@dbl@I need to bring Montai @dre@logs@dbl@ to fortify their defences")
+            }
+
+            if (stage > GIVEN_LOGS) {
+                append("|@str@Now their defences were secure, they were ready to use the")
+                append("|@str@Gnome Ballista to break through the enemy defences.")
+            } else if (stage == GIVEN_LOGS) {
+                append("|@dbl@I should speak to @dre@Montai@dbl@ again and see what to do next")
+            }
+
+            if (stage > FIND_TRACKERS) {
+                append("||@str@I found the three trackers and used their coordinates to fire")
+                append("|@str@the ballista straight into the Khazard stronghold.")
+            } else if (stage == FIND_TRACKERS) {
+                append("||@dbl@I need to head into the @dre@Battlefield@dbl@ and find the @dre@three Gnome")
+                append("|@dre@trackers@dbl@ who have the @dre@firing coordinates@dbl@ and then fire the")
+                append("|@dre@ballista!")
+            }
+
+            if (stage > FIRED) {
+                append("|@str@With the stronghold breached by ballista fire, I was able to")
+                append("|@str@make my way inside and recover the orb of protection.")
+            } else if (stage == FIRED) {
+                append("|@dbl@With the @dre@Khazard stronghold@dbl@ exposed I should get inside")
+                append("|@dbl@and retrieve the gnomes' @dre@orb of protection.")
+            }
+
+            if (stage > RECOVERED) {
+                append("||@str@I returned the orb to King Bolren, but while I was busy getting")
+                append("|@str@it the Khazard troops invaded the village and stole the")
+                append("|@str@remaining two orbs before heading north.")
+            } else if (stage == RECOVERED) {
+                append("||@dbl@I should return the @dre@orb@dbl@ to @dre@King Bolren@dbl@ immediately")
+            }
+
+            if (stage > RETURNED) {
+                append("||@str@After a fierce battle I defeated the warlord who'd stolen")
+                append("|@str@the orbs, and reclaimed them for the gnome people.")
+            } else if (stage == RETURNED) {
+                append("||@dbl@I should retrieve the @dre@two remaining orbs@dbl@ from the @dre@warlord")
+            }
+
+            if (stage > DEFEATED) {
+                append("||@str@I returned them to King Bolren, and was rewarded for all")
+                append("|@str@of my help to the Gnome people in recovering the orbs.")
+            } else if (stage == DEFEATED) {
+                append("||@dbl@I should return them now to @dre@King Bolren@dbl@ where they @dbl@belong")
+            }
+
+            if (stage == COMPLETE) {
+                append("||@str@I can now use the gnome's spirit tree to teleport around the")
+                append("|@str@world to places that are linked to the spirit tree!")
+                append("||@red@QUEST COMPLETE!")
+            }
         }
-        if (stage == 0) journal.addLine("@dbl@I need to be able to defeat a level 112 Warlord.")
-        if (stage == COMPLETE) journal.addLine("@dre@QUEST COMPLETE!")
+        val journal = QuestJournalInterface("Tree Gnome Village")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

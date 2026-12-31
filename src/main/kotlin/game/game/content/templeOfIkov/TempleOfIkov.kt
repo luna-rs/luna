@@ -76,12 +76,12 @@ object TempleOfIkov {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the Temple of Ikov for $faction!", 12144)
+                plr.sendText("You have completed the\\nTemple of Ikov Quest for $faction!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, YEW_LONGBOW))
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("10,500 Ranged XP", 12151)
                 plr.sendText("8,000 Fletching XP", 12152)
-                for (row in 12153..12155) plr.sendText("", row)
+                for (id in 12153..12155) plr.sendText("", id)
             }
         })
     }
@@ -97,51 +97,76 @@ object TempleOfIkov {
     }
 
     internal fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
         val stage = stage(player)
-        if (stage == NOT_STARTED) {
-            journal.addLine("@dbl@I can start this quest by speaking to @dre@Lucien@dbl@ at")
-            journal.addLine("@dbl@the @dre@Flying Horse Inn@dbl@ in Ardougne.")
-            journal.newLine()
-            journal.addLine("@dbl@I need @dre@42 Thieving@dbl@ and @dre@40 Ranged@dbl@.")
-        } else {
-            val colour = if (stage > STARTED) "@str@" else "@dbl@"
-            journal.addLine("${colour}Lucien asked me to retrieve the Staff of Armadyl")
-            journal.addLine("${colour}from the Temple of Ikov near Hemenster.")
-            if (stage >= TRAP_DISABLED) journal.addLine("@str@I disarmed the trap in the Chamber of Fear.")
-            if (stage >= LEVER_PULLED) journal.addLine("@str@I pulled the disarmed lever.")
-            if (stage >= WARRIOR_DEFEATED) {
-                journal.addLine("@str@I defeated the Fire Warrior with ice arrows.")
+        val text = buildString {
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest at the @dre@Flying Horse Inn@dbl@ in|")
+                append("@dre@Ardougne@dbl@ by speaking to @dbl@Lucien||")
+                append("@dbl@I must have:|")
+                append("@dre@Level 42 thieving|")
+                append("@dre@Level 40 ranged|")
+                return@buildString
             }
-            if (stage >= WINELDA_PAID) journal.addLine("@str@I brought Winelda twenty limpwurt roots.")
-            journal.newLine()
-            when (stage) {
-                STARTED -> journal.addLine("@dbl@Search the lever in the @dre@Chamber of Fear@dbl@ for traps.")
-                TRAP_DISABLED -> journal.addLine("@dbl@I should pull the lever now that it is safe.")
-                LEVER_PULLED -> journal.addLine("@dbl@Find ice arrows and confront the Fire Warrior.")
-                WARRIOR_DEFEATED -> journal.addLine("@dbl@I should speak to @dre@Winelda@dbl@ near the lava.")
-                WINELDA_SPOKEN -> journal.addLine("@dbl@Winelda needs @dre@twenty limpwurt roots@dbl@ for her pot.")
-                WINELDA_PAID -> {
-                    if (player.inventory.contains(STAFF) || player.bank.contains(STAFF)) {
-                        journal.addLine("@dbl@I have the staff. Lucien is at his house north of Varrock.")
-                    } else {
-                        journal.addLine("@dbl@I should find the Guardians and the Staff of Armadyl.")
-                    }
-                }
-                HELPING_ARMADYL -> {
-                    journal.addLine("@dbl@I agreed to help the Guardians of Armadyl.")
-                    journal.addLine("@dbl@I must wear their pendant to defeat Lucien.")
-                }
-                COMPLETED_ARMADYL -> {
-                    journal.addLine("@str@I defeated Lucien and banished him from this plane.")
-                    journal.addLine("@dre@QUEST COMPLETE!")
-                }
-                COMPLETED_LUCIEN -> {
-                    journal.addLine("@str@I delivered the Staff of Armadyl to Lucien.")
-                    journal.addLine("@dre@QUEST COMPLETE!")
-                }
+
+            if (stage == STARTED) {
+                append("@dre@Lucien@dbl@ has asked me to retrieve the @dre@Staff of Armadyl@dbl@ from|")
+                append("@dbl@the @dre@Temple of Ikov@dbl@. The entrance is near @dre@Hemenster@dbl@. He has|")
+                append("@dbl@given me a @dre@pendant@dbl@ so I can enter the @dre@chamber of fear.")
+                return@buildString
             }
+            append("@str@Lucien has asked me to retrieve the Staff of Armadyl from|")
+            append("@str@the Temple of Ikov. The entrance is near Hemenster. He has|")
+            append("@str@given me a pendant so I can enter the chamber of fear.|")
+            if (stage == TRAP_DISABLED || stage == LEVER_PULLED) {
+                append("@str@I have entered the chamber of fear. I found a trap on a|")
+                append("@str@lever and have disabled it. I pulled the lever.|")
+                append("@str@I have found some boots of lightness. I have entered the|")
+                append("@str@Ice Cavern and found some arrows made of ice.")
+                return@buildString
+            }
+
+            if (stage < COMPLETED_ARMADYL) {
+                if (stage >= WARRIOR_DEFEATED) {
+                    append("@str@I have entered the chamber of fear. I found a trap on a|")
+                    append("@str@lever and have disabled it. I pulled the lever; I went into|")
+                    append("@str@another chamber and was attacked by a Fire Warrior! I|")
+                    append("@str@killed it using arrows made of ice and my trusty bow.|")
+                }
+                if (stage == WARRIOR_DEFEATED) {
+                    return@buildString
+                }
+                if (stage == WINELDA_SPOKEN) {
+                    append("|@dbl@My path is blocked by lava. @dre@Winelda@dbl@ will teleport me across|")
+                    append("@dbl@if I first get her @dre@twenty limpwurt roots")
+                    return@buildString
+                }
+                if (stage == WINELDA_PAID) {
+                    append("|@str@My path was blocked by lava. Winelda teleported me across|")
+                    append("@str@after I got her twenty limpwurt roots.|")
+                }
+                if (stage == HELPING_ARMADYL) {
+                    append("|@dbl@I agreed to help the @dre@Guardians of Armadyl@dbl@, I will kill|")
+                    append("@dre@Lucien@dbl@. The guardians gave me a @dre@pendant@dbl@ that I will need|")
+                    append("@dbl@to enable me to attack him")
+                } else if (STAFF in player.inventory || STAFF in player.bank || STAFF in player.equipment) {
+                    append("|@dbl@I now have the staff. @dre@Lucien@dbl@ said that he would be staying|")
+                    append("@dbl@in his @dre@house north of Varrock")
+                }
+                return@buildString
+            }
+
+            if (stage == COMPLETED_ARMADYL) {
+                append("|@str@I agreed to help the Guardians of Armadyl. I killed|")
+                append("@str@Lucien and banished him from this plane!|")
+            } else if (stage == COMPLETED_LUCIEN) {
+                append("|@str@I recovered the Staff of Armadyl from the Temple of Ikov.|")
+                append("@str@Lucien was staying at his house north of Varrock. He said|")
+                append("@str@that the staff had made him more powerful!|")
+            }
+            append("|@dre@QUEST COMPLETE!")
         }
+        val journal = QuestJournalInterface(TITLE)
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

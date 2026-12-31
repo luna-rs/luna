@@ -122,11 +122,11 @@ object RecruitmentDrive {
                 plr.sendText("You have completed\\nRecruitment Drive!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 220, 5574))
                 plr.sendText("1 Quest Point", 12150)
-                plr.sendText("1,000 Prayer, Agility and Herblore XP", 12151)
-                plr.sendText("Gaze of Saradomin", 12152)
-                plr.sendText("Initiate helm and armoury access", 12153)
-                plr.sendText(if (refund) "3,000 coins and a makeover voucher" else "", 12154)
-                plr.sendText("", 12155)
+                plr.sendText("1,000 Prayer, Agility and", 12151)
+                plr.sendText("Herblore XP", 12152)
+                plr.sendText("Gaze of Saradomin", 12153)
+                plr.sendText("Initiate helm, armoury access", 12154)
+                plr.sendText(if (refund) "3,000 gp + makeover voucher" else "", 12155)
             }
         })
     }

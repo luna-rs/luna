@@ -131,12 +131,13 @@ object PriestInPeril {
             player.playJingle(Jingles.QUEST_COMPLETE_1)
             player.overlays.open(object : StandardInterface(REWARD_INTERFACE) {
                 override fun onOpen(plr: Player) {
-                    plr.sendText("You have completed Priest in Peril!", 12144)
+                    plr.sendText("You have completed the\\nPriest In Peril Quest!", 12144)
                     plr.queue(WidgetItemModelMessageWriter(12145, 250, WOLFBANE))
                     plr.sendText("1 Quest Point", 12150)
-                    plr.sendText("1,406 Prayer XP", 12151)
+                    plr.sendText("1406 Prayer XP", 12151)
                     plr.sendText("Wolfbane dagger", 12152)
-                    for (row in 12153..12155) plr.sendText("", row)
+                    plr.sendText("Route to Canifis", 12153)
+                    for (id in 12154..12155) plr.sendText("", id)
                 }
             })
         } else if (advance(player, current, current + amount)) {
@@ -162,30 +163,82 @@ object PriestInPeril {
 
     fun journal(player: Player) {
         val stage = stage(player)
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to @dre@King Roald@dbl@ in @dre@Varrock|@dre@Palace||@dbl@I must be able to defeat a @dre@level 30 enemy")
+            } else if (stage == STARTED) {
+                append("@str@I spoke to King Roald who asked me to investigate why his|@str@friend Priest Drezel has stopped communicating with him.||")
+                append("@dre@Drezel@dbl@ lives in a @dre@temple@dbl@ to the @dre@east@dbl@ of Varrock Palace. I|@dbl@should head there and @dre@investigate@dbl@ what's happened to him")
+            } else if (stage == AGREED) {
+                append("@str@I spoke to King Roald who asked me to investigate why his|@str@friend Priest Drezel has stopped communicating with him.|")
+                append("@str@I headed to the temple where Drezel lives, but it was all|@str@locked shut. I spoke through the locked door to Drezel.|")
+                append("@dbl@He told me that there was an annoying @dre@dog@dbl@ below the|@dbl@temple, and has asked me to @dre@kill it@dbl@ for him")
+            } else if (stage == DOG_KILLED) {
+                append("@str@I spoke to King Roald who asked me to investigate why his|@str@friend Priest Drezel has stopped communicating with him.|")
+                append("@str@I headed to the temple where Drezel lives, but it was all|@str@locked shut. I spoke through the locked door to Drezel.|")
+                append("@str@He told me that there was an annoying dog below the|@str@temple, and asked me to kill it, which I did easily.||")
+                append("@dbl@I should tell @dre@King Roald@dbl@ everything's fine with @dre@Drezel@dbl@ now I|@dbl@have killed that @dre@dog@dbl@ for him, and claim my @dre@reward")
+            } else if (stage == RETURN_TO_TEMPLE) {
+                append("@str@I spoke to King Roald who asked me to investigate why his|@str@friend Priest Drezel has stopped communicating with him.|")
+                append("@str@I headed to the temple where Drezel lives, but it was all|@str@locked shut. I spoke through the locked door to Drezel.|")
+                append("@str@He told me that there was an annoying dog below the|@str@temple, and asked me to kill it, which I did easily.|")
+                append("@str@When I told Roald what I had done, he was furious. The|@str@person who told me to kill the dog wasn't Drezel at all!||")
+                append("@dbl@I must return to the @dre@temple@dbl@ and find out what happened to|@dbl@the real @dre@Drezel@dbl@, or the King will have me executed!")
+            } else if (stage == FIND_KEY) {
+                append("@str@I spoke to King Roald who asked me to investigate why his|@str@friend Priest Drezel has stopped communicating with him.|")
+                append("@str@I headed to the temple where Drezel lives, but it was all|@str@locked shut. I spoke through the locked door to Drezel.|")
+                append("@str@He told me that there was an annoying dog below the|@str@temple, and asked me to kill it, which I did easily.|")
+                append("@str@When I told Roald what I had done, he was furious. The|@str@person who told me to kill the dog wasn't Drezel at all!|")
+                append("@str@I returned to the temple and found the real Drezel locked|@str@in a makeshift cell upstairs, guarded by a vampire.||")
+                append("@dbl@I need to find the @dre@key@dbl@ to his cell and free him!|")
+            } else if (stage == UNLOCKED) {
+                append("@str@I spoke to King Roald who asked me to investigate why his|@str@friend Priest Drezel has stopped communicating with him.|")
+                append("@str@I headed to the temple where Drezel lives, but it was all|@str@locked shut. I spoke through the locked door to Drezel.|")
+                append("@str@He told me that there was an annoying dog below the|@str@temple, and asked me to kill it, which I did easily.|")
+                append("@str@When I told Roald what I had done, he was furious. The|@str@person who told me to kill the dog wasn't Drezel at all!|")
+                append("@str@I returned to the temple and found the real Drezel locked|@str@in a makeshift cell upstairs, guarded by a vampire.|")
+                append("@str@I used a key from the monument to open the cell door|")
+                append("@dbl@but I still have to do something about that @dre@vampire||")
+            } else if (stage == COFFIN_SEALED) {
+                append("@str@I spoke to King Roald who asked me to investigate why his|@str@friend Priest Drezel has stopped communicating with him.|")
+                append("@str@I headed to the temple where Drezel lives, but it was all|@str@locked shut. I spoke through the locked door to Drezel.|")
+                append("@str@He told me that there was an annoying dog below the|@str@temple, and asked me to kill it, which I did easily.|")
+                append("@str@When I told Roald what I had done, he was furious. The|@str@person who told me to kill the dog wasn't Drezel at all!|")
+                append("@str@I returned to the temple and found the real Drezel locked|@str@in a makeshift cell upstairs, guarded by a vampire.|")
+                append("@str@I used a key from the monument to open the cell door and|@str@used Holy Water to trap the vampire in his coffin.|")
+                append("@dbl@I should speak to @dre@Drezel@dbl@ again")
+            } else if (stage == MEET_DREZEL) {
+                append("@str@I spoke to King Roald who asked me to investigate why his|@str@friend Priest Drezel has stopped communicating with him.|")
+                append("@str@I headed to the temple where Drezel lives, but it was all|@str@locked shut. I spoke through the locked door to Drezel.|")
+                append("@str@He told me that there was an annoying dog below the|@str@temple, and asked me to kill it, which I did easily.|")
+                append("@str@When I told Roald what I had done, he was furious. The|@str@person who told me to kill the dog wasn't Drezel at all!|")
+                append("@str@I returned to the temple and found the real Drezel locked|@str@in a makeshift cell upstairs, guarded by a vampire.|")
+                append("@str@I used a key from the monument to open the cell door and|@str@and used Holy Water to trap the vampire in his coffin.|")
+                append("@dbl@I should head downstairs to the @dre@monument@dbl@ like @dre@Drezel|@dbl@asked me to, and assess what @dre@damage@dbl@ has been done")
+            } else if (stage >= ESSENCE_START && stage < COMPLETE) {
+                append("@str@I spoke to King Roald who asked me to investigate why his|@str@friend Priest Drezel has stopped communicating with him.|")
+                append("@str@I headed to the temple where Drezel lives, but it was all|@str@locked shut. I spoke through the locked door to Drezel.|")
+                append("@str@He told me that there was an annoying dog below the|@str@temple, and asked me to kill it, which I did easily.|")
+                append("@str@When I told Roald what I had done, he was furious. The|@str@person who told me to kill the dog wasn't Drezel at all!|")
+                append("@str@I returned to the temple and found the real Drezel locked|@str@in a makeshift cell upstairs, guarded by a vampire.|")
+                append("@str@I used a key from the monument to open the cell door and|@str@and used Holy Water to trap the vampire in his coffin.|")
+                append("@str@I followed Drezel downstairs only to find that the Salve|@str@had been contaminated and now needed purifying.|")
+                append("@dbl@I need to bring Drezel @dre@fifty rune essences@dbl@ to undo the|@dbl@damage done by the Zamorakians and @dre@purify the|@dre@Salve")
+            } else {
+                append("@str@I spoke to King Roald who asked me to investigate why his|@str@friend Priest Drezel has stopped communicating with him.|")
+                append("@str@I headed to the temple where Drezel lives, but it was all|@str@locked shut. I spoke through the locked door to Drezel.|")
+                append("@str@He told me that there was an annoying dog below the|@str@temple, and asked me to kill it, which I did easily.|")
+                append("@str@When I told Roald what I had done, he was furious. The|@str@person who told me to kill the dog wasn't Drezel at all!|")
+                append("@str@I returned to the temple and found the real Drezel locked|@str@in a makeshift cell upstairs, guarded by a vampire.|")
+                append("@str@I used a key from the monument to open the cell door and|@str@and used Holy Water to trap the vampire in his coffin.|")
+                append("@str@I followed Drezel downstairs only to find that the Salve|@str@had been contaminated and now needed purifying.|")
+                append("@str@I brought Drezel fifty rune essences and the contaminants|@str@were dissolved from the Salve, and Drezel rewarded me|")
+                append("@str@for all of my help with an ancient holy weapon to fight|@str@with.||")
+                append("@red@QUEST COMPLETE!")
+            }
+        }
         val journal = QuestJournalInterface("Priest in Peril")
-        if (stage >= STARTED) journal.addLine("@str@King Roald sent me to investigate Paterdomus.")
-        if (stage >= AGREED) journal.addLine("@str@A voice at the temple door asked me to kill the guard dog.")
-        if (stage >= DOG_KILLED) journal.addLine("@str@I defeated the guard dog beneath the temple.")
-        if (stage >= RETURN_TO_TEMPLE) journal.addLine("@str@Roald told me I had been tricked and sent me back.")
-        if (stage >= FIND_KEY) journal.addLine("@str@The real Drezel was imprisoned upstairs by Zamorakian monks.")
-        if (stage >= UNLOCKED) journal.addLine("@str@I opened Drezel's cell with the key from the monument.")
-        if (stage >= COFFIN_SEALED) journal.addLine("@str@I sealed the vampire in its coffin with blessed water.")
-        if (stage >= MEET_DREZEL) journal.addLine("@str@Drezel escaped and went down to the mausoleum.")
-        if (stage >= COMPLETE) journal.addLine("@str@I gave Drezel enough rune essence to cleanse the Salve.")
-        journal.newLine()
-        journal.addLine(when (stage) {
-            0 -> "@dbl@Speak to @dre@King Roald@dbl@ at Varrock Palace.\nI must be able to defeat a level 30 enemy."
-            STARTED -> "@dbl@Go to Paterdomus east of Varrock and knock on the temple doors."
-            AGREED -> "@dbl@Defeat the guard dog in the mausoleum beneath the temple."
-            DOG_KILLED -> "@dbl@Tell King Roald what happened at the temple."
-            RETURN_TO_TEMPLE -> "@dbl@Find the real Drezel upstairs in the temple."
-            FIND_KEY -> "@dbl@Find a key to Drezel's cell and free him."
-            UNLOCKED -> "@dbl@Get water from the well, have Drezel bless it and pour it over the coffin."
-            COFFIN_SEALED -> "@dbl@Speak to Drezel upstairs again."
-            MEET_DREZEL -> "@dbl@Meet Drezel in the mausoleum."
-            in ESSENCE_START until COMPLETE -> "@dbl@Bring Drezel ${COMPLETE - stage} more unnoted rune essence."
-            else -> "@dre@QUEST COMPLETE!"
-        })
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

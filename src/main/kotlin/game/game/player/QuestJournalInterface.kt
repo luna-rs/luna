@@ -66,15 +66,22 @@ class QuestJournalInterface(private val title: String) : StandardInterface(8134)
     }
 
     /**
+     * Adds a Lost City entry with explicit row separators, including intentional blank rows.
+     */
+    fun addText(text: String) {
+        text.trimEnd('|').split('|').forEach(::addLine)
+    }
+
+    /**
      * Adds text to the journal. Authored line breaks start new centered rows and carry the inline formatting forward.
      */
     fun addLine(obj: Any) {
-        val rows = if (obj is String && '\n' in obj) {
+        val rows = if (obj is String) {
             var formatting = ""
-            obj.split('\n').map { row ->
+            obj.split('\n').flatMap { row ->
                 val styled = formatting + row
                 formatting += INLINE_FORMATTING.findAll(row).joinToString("") { it.value }
-                styled
+                QuestText.wrap(styled, 326)
             }
         } else {
             listOf(obj)

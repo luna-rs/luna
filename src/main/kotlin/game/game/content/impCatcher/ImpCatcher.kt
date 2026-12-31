@@ -50,11 +50,11 @@ object ImpCatcher {
         player.sendMessage("The Wizard hands you an amulet.")
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\\nImp Catcher Quest!", 12144)
+                plr.sendText("You have completed the Imp Catcher Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 200, AMULET))
                 plr.sendText("${progress.questPoints} Quest Point", 12150)
                 plr.sendText("875 Magic XP", 12151)
-                plr.sendText("Amulet of accuracy", 12152)
+                plr.sendText("Amulet of Accuracy", 12152)
                 for (id in 12153..12155) plr.sendText("", id)
             }
         })
@@ -70,35 +70,43 @@ object ImpCatcher {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Imp Catcher")
-        when (stage(player)) {
-            0 -> {
-                journal.addLine("@dbl@I can start this quest by talking to @dre@Wizard Mizgog@dbl@ in the")
-                journal.addLine("@dre@Wizards' Tower@dbl@.")
-            }
-            STARTED -> {
-                journal.addLine("@str@I have spoken to Wizard Mizgog.")
-                journal.newLine()
-                val missing = missingBeads(player)
-                if (missing.isEmpty()) {
-                    journal.addLine("@dbl@I have collected all the missing beads and need to return")
-                    journal.addLine("@dbl@them to @dre@Wizard Mizgog@dbl@.")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by talking to @dre@Wizard Mizgog@dbl@ in the|@dre@Wizards' Tower@dbl@.")
+            } else if (stage == STARTED) {
+                append("@str@I have spoken to Wizard Mizgog.||")
+                if (player.inventory.contains(1474) && player.inventory.contains(1470) && player.inventory.contains(1476) && player.inventory.contains(1472)) {
+                    append("@dbl@I have collected all the missing beads and need to return|@dbl@them to @dre@Wizard Mizgog@dbl@.")
                 } else {
-                    journal.addLine("@dbl@I can collect the missing beads by killing @dre@Imps@dbl@.")
-                    journal.addLine("@dbl@I can find Imps all over the kingdom.")
-                    for ((id, colour) in beadNames) {
-                        journal.addLine("${if (id in missing) "@dre@" else "@str@"}1 $colour bead.")
+                    append("@dbl@I need to collect some items by killing @dre@Imps@dbl@, I can find|@dbl@Imps all over the kingdom.|")
+                    if (player.inventory.contains(1474)) {
+                        append("@str@1 Black Bead.|")
+                    } else {
+                        append("@dre@1 Black Bead.|")
+                    }
+                    if (player.inventory.contains(1470)) {
+                        append("@str@1 Red Bead.|")
+                    } else {
+                        append("@dre@1 Red Bead.|")
+                    }
+                    if (player.inventory.contains(1476)) {
+                        append("@str@1 White Bead.|")
+                    } else {
+                        append("@dre@1 White Bead.|")
+                    }
+                    if (player.inventory.contains(1472)) {
+                        append("@str@1 Yellow Bead.|")
+                    } else {
+                        append("@dre@1 Yellow Bead.|")
                     }
                 }
-            }
-            COMPLETE -> {
-                journal.addLine("@str@I spoke to Wizard Mizgog and collected his four beads.")
-                journal.newLine()
-                journal.addLine("@str@Wizard Mizgog thanked me\\n@str@and gave me an Amulet of accuracy.")
-                journal.newLine()
-                journal.addLine("@red@QUEST COMPLETE!")
+            } else {
+                append("@str@I have spoken to Wizard Mizgog.||@str@I have collected all the beads.||@str@Wizard Mizgog thanked me for finding his beads and gave|@str@me an Amulet of Accuracy.|@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface("Imp Catcher")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

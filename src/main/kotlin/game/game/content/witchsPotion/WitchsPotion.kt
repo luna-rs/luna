@@ -91,7 +91,7 @@ object WitchsPotion {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed\\nWitch's Potion!", 12144)
+                plr.sendText("You have completed the\\nWitches Potion Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, EYE_OF_NEWT))
                 plr.sendText("${progress.questPoints} Quest Point", 12150)
                 plr.sendText("325 Magic XP", 12151)
@@ -110,33 +110,42 @@ object WitchsPotion {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
-        when (stage(player)) {
-            0 -> {
-                journal.addLine("@dbl@I can start this quest by talking to @dre@Hetty@dbl@ in her house")
-                journal.addLine("@dbl@in @dre@Rimmington@dbl@.")
-            }
-            STARTED -> {
-                journal.addLine("@str@Hetty offered to improve my magic with a potion.")
-                journal.newLine()
-                journal.addLine("@dbl@I need to bring Hetty the following ingredients:")
-                for ((id, name) in ingredientNames) {
-                    journal.addLine(if (player.inventory.contains(id)) "@str@I have $name." else "@dre@${name.replaceFirstChar { it.uppercaseChar() }}.")
-                }
-            }
-            else -> {
-                journal.addLine("@str@I brought Hetty an onion, a rat's tail, some burnt")
-                journal.addLine("@str@meat and an eye of newt. She made a potion.")
-                journal.newLine()
-                if (stage(player) == POTION_READY) {
-                    journal.addLine("@dbl@I should drink from Hetty's @dre@cauldron@dbl@.")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by talking to @dre@Hetty@dbl@ in her house in @dre@Rimmington@dbl@.")
+            } else if (stage == STARTED) {
+                append("@str@I spoke to Hetty in her house in Rimmington. Hetty told me|@str@she could increase my magic power if I can bring her|@str@certain ingredients for a potion.||")
+                append("@dbl@Hetty needs me to bring her the following:|")
+                if (player.inventory.contains(ONION)) {
+                    append("@str@I have an onion with me|")
                 } else {
-                    journal.addLine("@str@I drank the potion and improved my magic.")
-                    journal.newLine()
-                    journal.addLine("@red@QUEST COMPLETE!")
+                    append("@dre@An onion|")
                 }
+                if (player.inventory.contains(RATS_TAIL)) {
+                    append("@str@I have a rat's tail with me|")
+                } else {
+                    append("@dre@A rat's tail|")
+                }
+                if (player.inventory.contains(BURNT_MEAT)) {
+                    append("@str@I have a piece of burnt meat with me|")
+                } else {
+                    append("@dre@A piece of burnt meat|")
+                }
+                if (player.inventory.contains(EYE_OF_NEWT)) {
+                    append("@str@I have an eye of newt with me|")
+                } else {
+                    append("@dre@An eye of newt|")
+                }
+            } else if (stage == POTION_READY) {
+                append("@str@I brought her an onion, a rat's tail, a piece of burnt meat|@str@and an eye of newt which she used to make a potion.||")
+                append("@dbl@I should drink from the @dre@cauldron@dbl@ and improve my magic!")
+            } else {
+                append("@str@I brought her an onion, a rat's tail, a piece of burnt meat|@str@and an eye of newt which she used to make a potion.||@str@I drank from the cauldron and my magic power increased!||@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface(TITLE)
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

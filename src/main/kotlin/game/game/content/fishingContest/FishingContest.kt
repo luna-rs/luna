@@ -7,6 +7,7 @@ import game.player.Jingles
 import game.player.QuestJournalInterface
 import io.luna.game.model.Position
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.overlay.StandardInterface
 import io.luna.game.model.mob.varp.PersistentVarp
 import io.luna.net.msg.out.WidgetColourMessageWriter
@@ -65,11 +66,13 @@ object FishingContest {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed\\n$TITLE!", 12144)
+                plr.sendText("You have completed the\\nFishing Competition Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 180, TROPHY))
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("2,437 Fishing XP", 12151)
-                for (line in 12152..12155) plr.sendText("", line)
+                plr.sendText("Access to the", 12152)
+                plr.sendText("White Wolf Mountain Tunnel", 12153)
+                for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }
@@ -84,39 +87,45 @@ object FishingContest {
     }
 
     internal fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
-        when (stage(player)) {
-            NOT_STARTED -> {
-                journal.addLine("@dbl@I can speak to the @dre@dwarves@dbl@ at either tunnel entrance")
-                journal.addLine("@dbl@on @dre@White Wolf Mountain@dbl@ to start this quest.")
-                val colour = if (player.fishing.staticLevel >= REQUIRED_FISHING) "@str@" else "@dre@"
-                journal.addLine("${colour}I need level 10 Fishing to catch fish in the contest.")
-            }
-            COMPLETE -> {
-                journal.addLine("@str@I won the Hemenster Fishing Contest for the dwarves.")
-                journal.addLine("@str@I used garlic to drive away the Sinister Stranger and")
-                journal.addLine("@str@caught a giant carp. I brought the trophy to a dwarf.")
-                journal.newLine()
-                journal.addLine("@dre@QUEST COMPLETE!")
-            }
-            WON -> {
-                journal.addLine("@str@I won the Hemenster Fishing Contest.")
-                journal.addLine("@dbl@I should take the @dre@fishing trophy@dbl@ to a dwarf")
-                journal.addLine("@dbl@by the tunnel under @dre@White Wolf Mountain@dbl@.")
-            }
-            else -> {
-                journal.addLine("@str@A dwarf asked me to win the Hemenster Fishing Contest.")
-                journal.newLine()
-                if (!HemensterContest.inRound(player)) {
-                    journal.addLine("@dbl@I can enter the contest by speaking to @dre@Bonzo@dbl@.")
-                    journal.addLine("@dbl@The entry fee is @dre@5 coins@dbl@.")
-                } else {
-                    val landmark = if (stage(player) == PIPES) "the pipes" else "the willow tree"
-                    journal.addLine("@dbl@My fishing spot is beside @dre@$landmark@dbl@.")
-                    journal.addLine("@dbl@I need to catch the biggest fish and show @dre@Bonzo@dbl@.")
+        val stage = stage(player)
+        val text = buildString {
+            when (stage) {
+                NOT_STARTED -> {
+                    append("@dbl@I can start this quest by speaking to the @dre@Dwarves@dbl@ at the|@dbl@tunnel entrances on either side of @dre@White Wolf Mountain@dbl@.|")
+                    if (player.skill(Skill.FISHING).staticLevel < 10) {
+                        append("@dre@I must have level 10 fishing.")
+                    } else {
+                        append("@str@I must have level 10 fishing.")
+                    }
+                }
+                STARTED -> {
+                    append("@str@The Dwarves will let me use the tunnel through White Wolf|@str@Mountain if I can win the Hemenster Fishing Competition.|")
+                    append("@dbl@They gave me a @dre@Fishing Contest Pass@dbl@ to enter the contest.|@dbl@I need to bring them back the @dre@Hemenster Fishing Trophy")
+                }
+                WILLOW -> {
+                    append("@str@The Dwarves will let me use the tunnel through White Wolf|@str@Mountain if I can win the Hemenster Fishing Competition.|")
+                    append("@dbl@My @dre@fishing spot@dbl@ in the contest is @dre@next to the willow tree|@dbl@I need to catch the @dre@biggest fish@dbl@ to win!")
+                }
+                PIPES -> {
+                    append("@str@The Dwarves will let me use the tunnel through White Wolf|@str@Mountain if I can win the Hemenster Fishing Competition.|")
+                    append("@dbl@My @dre@fishing spot@dbl@ in the contest is @dre@next to the pipes|@dbl@I need to catch the @dre@biggest fish@dbl@ to win!")
+                }
+                WON -> {
+                    append("@str@The Dwarves will let me use the tunnel through White Wolf|@str@Mountain if I can win the Hemenster Fishing Competition.|")
+                    append("@str@I easily won the contest by catching some Giant Carp.|")
+                    append("@dbl@I should take the @dre@Trophy@dbl@ back to the @dre@Dwarf@dbl@ at the side of|@dre@White Wolf Mountain@dbl@ and claim my @dre@reward")
+                }
+                COMPLETE -> {
+                    append("@dbl@The Dwarves wanted me to earn their friendship by|@dbl@winning the Hemenster Fishing Competition.|")
+                    append("@dbl@I scared away a vampire with some garlic and easily won the|@dbl@contest by catching some Giant Carp.|")
+                    append("@dbl@As a reward for getting the Fishing Competition Trophy the|@dbl@Dwarves will let me use their tunnel to travel quickly and|")
+                    append("@dbl@safely under White Wolf Mountain anytime I wish.||")
+                    append("@red@QUEST COMPLETE!")
                 }
             }
         }
+        val journal = QuestJournalInterface(TITLE)
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

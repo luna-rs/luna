@@ -204,12 +204,13 @@ object GertrudesCat {
         // The historical Fluffs scroll ID is a Rogues' Den interface in the loaded 377 cache.
         player.overlays.open(object : StandardInterface(REWARD_INTERFACE) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed Gertrude's Cat!", 12144)
+                plr.sendText("You have completed Gertrude's Cat.", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, CHOCOLATE_CAKE))
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("1,525 Cooking XP", 12151)
-                plr.sendText("A chocolate cake and some stew", 12152)
-                for (row in 12153..12155) plr.sendText("", row)
+                plr.sendText("A Chocolate Cake", 12152)
+                plr.sendText("Some Stew", 12153)
+                for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }
@@ -224,27 +225,53 @@ object GertrudesCat {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
         val stage = stage(player)
-        if (stage == NOT_STARTED) {
-            journal.addLine("@dbl@Speak to @dre@Gertrude@dbl@ in her house west of Varrock.")
-        } else {
-            journal.addLine("@str@I agreed to find Gertrude's lost cat, Fluffs.")
-            if (stage >= PAID) journal.addLine("@str@I paid for directions to the children's play area.")
-            if (stage >= FED_MILK) journal.addLine("@str@I found Fluffs and gave her a bucket of milk.")
-            if (stage >= FED_SARDINE) journal.addLine("@str@I fed Fluffs a seasoned sardine.")
-            if (stage >= RESCUED) journal.addLine("@str@I found Fluffs' kitten and brought it back to her.")
-            journal.newLine()
-            journal.addLine(when (stage) {
-                STARTED -> "@dbl@Talk to @dre@Shilop or Wilough@dbl@ in Varrock marketplace."
-                PAID -> "@dbl@Find Fluffs upstairs in the @dre@Lumber Yard@dbl@ northeast of Varrock."
-                FED_MILK -> "@dbl@Fluffs likes raw sardines seasoned with @dre@doogle leaves@dbl@."
-                FED_SARDINE -> if (LOST_KITTEN in player.inventory) "@dbl@Take the kitten back to Fluffs upstairs."
-                              else "@dbl@Search the crates downstairs for @dre@Fluffs' kitten@dbl@."
-                RESCUED -> "@dbl@Fluffs ran home. I should speak to @dre@Gertrude@dbl@."
-                else -> "@dre@QUEST COMPLETE!"
-            })
+        val text = buildString {
+            when (stage) {
+                NOT_STARTED -> {
+                    append("@dbl@I can start this quest by talking to @dre@Gertrude@dbl@.|@dbl@She can be found in a house south of the road leading|")
+                    append("@dre@west out of Varrock@dbl@.")
+                }
+                STARTED -> {
+                    append("@str@I accepted the challenge of finding Gertrude's lost cat.||")
+                    append("@dbl@I need to @dre@speak to Shilop and Wilough@dbl@ at the @dre@marketplace@dbl@.")
+                }
+                PAID -> {
+                    append("@str@I accepted the challenge of finding Gertrude's lost cat.|")
+                    append("@str@I spoke to Shilop, Gertrude's Son.||")
+                    append("@dbl@I need to @dre@go to their play area@dbl@ and @dre@find the lost cat and|@dre@return it to Gertrude@dbl@.")
+                }
+                FED_MILK -> {
+                    append("@str@I accepted the challenge of finding Gertrude's lost cat.|")
+                    append("@str@I spoke to Shilop, Gertrude's Son.|")
+                    append("@str@I found the lost cat but it won't come back.||")
+                    append("@dbl@I still need to @dre@get her to follow me home@dbl@.")
+                }
+                FED_SARDINE -> {
+                    append("@str@I accepted the challenge of finding Gertrude's lost cat.|")
+                    append("@str@I spoke to Shilop, Gertrude's Son.|")
+                    append("@str@I found the lost cat but it won't come back.|")
+                    append("@str@I gave the cat milk and sardines.||")
+                    append("@dbl@I still need to @dre@get her to follow me home@dbl@.")
+                }
+                RESCUED -> {
+                    append("@str@I accepted the challenge of finding Gertrude's lost cat.|")
+                    append("@str@I spoke to Shilop, Gertrude's Son.|")
+                    append("@str@The cat didn't follow me back.|")
+                    append("@str@I gave the cat milk and sardines.|")
+                    append("@str@I gave Fluffs her kitten back.||")
+                    append("@dbl@She ran off home.")
+                }
+                COMPLETE -> {
+                    append("@str@I helped Gertrude to find her lost cat,|")
+                    append("@str@I fed it and returned her missing kitten,|")
+                    append("@str@Gertrude gave me my very own pet for a reward.||")
+                    append("@red@QUEST COMPLETE!")
+                }
+            }
         }
+        val journal = QuestJournalInterface(TITLE)
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

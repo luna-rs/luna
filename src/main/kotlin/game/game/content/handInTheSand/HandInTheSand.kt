@@ -248,8 +248,8 @@ object HandInTheSand {
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("1,000 Thieving XP", 12151)
                 plr.sendText("9,000 Crafting XP", 12152)
-                plr.sendText("Daily sand deliveries from Bert", 12153)
-                plr.sendText("", 12154)
+                plr.sendText("Daily sand deliveries", 12153)
+                plr.sendText("from Bert", 12154)
                 plr.sendText("", 12155)
             }
         })

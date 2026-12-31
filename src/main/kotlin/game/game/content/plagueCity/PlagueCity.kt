@@ -208,56 +208,104 @@ object PlagueCity {
 
     fun journal(player: Player) {
         val stage = stage(player)
-        val journal = QuestJournalInterface("Plague City")
-        if (stage == 0) {
-            journal.addLine("@dbl@I can start by speaking to @dre@Edmond @dbl@in his garden")
-            journal.addLine("@dbl@in northwest @dre@East Ardougne@dbl@.")
-        } else {
-            val entries = listOf(
-                STARTED to "I agreed to find Edmond and Alrena's daughter, Elena.",
-                MASK_MADE to "Alrena made me a gas mask using dwellberries.",
-                SOFTENED to "I softened the soil with four buckets of water.",
-                DUG to "I dug through to the sewers underneath the garden.",
-                TIED to "I tied a rope to the sewer grill.",
-                PIPE_OPEN to "Edmond helped me pull the grill off the pipe.",
-                PICTURE_SHOWN to "Jethick recognised Elena from her picture.",
-                BOOK_RETURNED to "I returned Jethick's book to the Rehnisons.",
-                MILLI_TOLD to "Milli saw Elena dragged into a plague house.",
-                CLERK_TOLD to "The clerk agreed to let me speak to Bravek.",
-                BRAVEK_CURED to "I gave Bravek a hangover cure.",
-                RESCUED to "I freed Elena and sent her home through the sewers.")
-            entries.filter { it.first <= stage }.forEach { journal.addLine("@str@" + it.second) }
-            journal.newLine()
-            when {
-                stage >= COMPLETE -> {
-                    journal.addLine("@dbl@Edmond gave me a magic scroll and 2,425 Mining XP.")
-                    journal.addLine("@dbl@I earned 1 Quest Point.")
-                    journal.addLine("@red@QUEST COMPLETE!")
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to @dre@Edmond @dbl@who is in @dre@East|@dre@Ardougne|")
+                append("|@dbl@There aren't any requirements for this Quest.")
+                return@buildString
+            }
+            append("@str@I've spoken to Edmond, he's asked me to help find his|@str@daughter Elena.|")
+            if (stage == STARTED) {
+                append("|@dbl@I need to get some Dwellberries for @dre@Alrena @dbl@so she can|@dbl@make me a @dre@Gasmask|@dbl@I'm told I'll find some in @dre@McGrubor's wood")
+            }
+
+            if (stage >= MASK_MADE) {
+                append("|@str@Alrena has given me a Gasmask to protect me from the|@str@plague while in West Ardougne.|@str@She's making a spare which will be in the cupboard.|")
+            }
+
+            if (stage == MASK_MADE) {
+                append("|@dbl@I need to talk to @dre@Edmond @dbl@about getting into @dre@West|@dre@Ardougne")
+            }
+
+            if (stage >= SOFTENING) {
+                append("|@str@I've spoken to Edmond about getting into West Ardougne.|")
+            }
+
+            if (stage >= SOFTENED) {
+                append("|@str@I've softened the ground in Edmond's garden enough to|@str@dig.|")
+                if (stage == SOFTENED) {
+                    append("|@dbl@Now I need to dig a tunnel into @dre@West Ardougne")
                 }
-                stage == BRAVEK_CURED -> {
-                    journal.addLine("@dbl@Show Bravek's warrant at the plague house, then")
-                    journal.addLine("@dbl@search for the key to Elena's cell.")
+            } else if (stage >= SOFTENING) {
+                append("|@dbl@I need to use @dre@Water @dbl@to soften the ground in Edmond's|@dbl@garden before I can dig into it.")
+            }
+
+            if (stage >= DUG) {
+                append("|@str@I've dug a tunnel into the sewers.|")
+                if (stage == DUG) {
+                    append("|@dbl@I need to find a way out of the sewers and into @dre@West|@dre@Ardougne")
                 }
-                else -> journal.addLine("@dbl@" + when (stage) {
-                    STARTED -> "Bring dwellberries from McGrubor's Wood to Alrena."
-                    MASK_MADE -> "Talk to Edmond about digging into the sewers."
-                    in SOFTENING until SOFTENED -> "Soften the soil in Edmond's garden with water."
-                    SOFTENED -> "Dig into the soft soil with a spade."
-                    DUG -> "Tie a rope to the grill at the sewer's far end."
-                    TIED -> "Ask Edmond to help pull the grill off the pipe."
-                    PIPE_OPEN -> "Wear the mask through the pipe and find Jethick."
-                    PICTURE_SHOWN -> "Take Jethick's book to the house in the north."
-                    BOOK_RETURNED -> "Ask Ted or Martha about Elena."
-                    FAMILY_TOLD -> "Speak to Milli upstairs."
-                    MILLI_TOLD -> "Investigate the plague house in the southeast."
-                    MOURNER_TOLD -> "Ask the civic clerk for an audience with Bravek."
-                    CLERK_TOLD -> "Speak to Bravek about entering the plague house."
-                    RECIPE_GIVEN -> "Make the hangover cure described in Bravek's note."
-                    RESCUED -> "Return to Edmond in East Ardougne."
-                    else -> ""
-                })
+            }
+
+            if (stage >= PIPE_OPEN) {
+                append("|@str@I've managed to clear the way into West Ardougne.|")
+                if (stage == PIPE_OPEN) {
+                    append("|@dbl@Edmond told me to look out for an old family friend|@dbl@named @dre@Jethick.")
+                }
+            } else if (stage == TIED) {
+                append("|@dbl@I've tied a rope to the sewer grill but I need help to pull it|@dbl@off.")
+            }
+
+            if (stage > BOOK_RETURNED) {
+                append("|@str@I've spoken to Jethick, he thinks Elena was staying with|@str@the Rehnison Family, in a timber house to the north of the|@str@city.|")
+            } else if (stage >= PICTURE_SHOWN) {
+                append("|@dbl@I've spoken to @dre@Jethick@dbl@, he thinks @dre@Elena @dbl@was staying with|@dbl@the @dre@Rehnison Family@dbl@, in a timber house to the north of the|@dbl@city.|")
+            }
+
+            if (stage == FAMILY_TOLD) {
+                append("|@dbl@The @dre@Rehnisons' daughter Milli @dbl@may have seen @dre@Elena.")
+            }
+
+            if (stage >= MILLI_TOLD) {
+                append("|@str@I've spoken to Milli about Elena, she says Elena was taken|@str@into one of the Plague Houses.|")
+            }
+
+            if (stage == MILLI_TOLD) {
+                append("|@dbl@I need to get access to the @dre@Plague House.|@dre@Milli @dbl@said it was to the south of the city.")
+            } else if (stage == MOURNER_TOLD || stage == CLERK_TOLD) {
+                append("|@dbl@I need clearance from either the @dre@Head Mourner @dbl@or @dre@Bravek|@dbl@to get into the @dre@Plague House")
+            }
+
+            if (stage >= RECIPE_GIVEN) {
+                append("|@str@Bravek might give me clearance if I make his Hangover|@str@Cure.|")
+            }
+
+            if (stage == RECIPE_GIVEN) {
+                append("|@dbl@I need to bring @dre@Bravek @dbl@the @dre@Hangover Cure @dbl@when I work it|@dbl@out.")
+            }
+
+            if (stage > BRAVEK_CURED) {
+                append("|@str@I've given Bravek the Hangover Cure and he has given me|@str@a warrant to enter the plague House.|")
+            } else if (stage == BRAVEK_CURED) {
+                append("|@str@I've given Bravek the Hangover Cure and he has given me|@str@a warrant to enter the plague House.|")
+                append("|@dbl@I need to get into the @dre@Plague House @dbl@and find @dre@Elena@dbl@.")
+            }
+
+            if (stage >= RESCUED) {
+                append("|@str@I've freed Elena from the Plague House.|")
+            }
+
+            if (stage == RESCUED) {
+                append("|@dbl@I should go and talk to @dre@Edmond @dbl@again.")
+            }
+
+            if (stage >= COMPLETE) {
+                append("|@str@I've spoken to Edmond and he thanked me for rescuing his|@str@daughter Elena. He's given me a spell to learn as a reward.|")
+                append("@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface("Plague City")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

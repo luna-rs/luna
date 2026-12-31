@@ -97,7 +97,7 @@ object ShadesOfMortton {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed Shades of Mort'ton!", 12144)
+                plr.sendText("'Shades of Mort'ton' Quest Complete!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, 3469))
                 plr.sendText("3 Quest Points", 12150)
                 plr.sendText("2,000 Crafting XP", 12151)
@@ -117,17 +117,154 @@ object ShadesOfMortton {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
         val stage = stage(player)
-        for ((milestone, entry) in history) {
-            if (stage >= milestone) journal.addLine("@str@$entry")
+        val text = buildString {
+            if (stage == UNSTARTED) {
+                append("@dbl@I can start this quest by exploring the town of @dre@Mort'ton@dbl@ which is accessible from the southern edge of @dre@Mort Myre@dbl@.")
+                return@buildString
+            } else if (stage == COMPLETE) {
+                append("@str@I travelled to the town of Mort'ton where the people had an|@str@affliction. I found the diary of 'Herbi Flax' and managed to|@str@work out the ingredients for a special serum. The serum|@str@worked on the afflicted and I was able to speak to several|@str@villagers.|@str@After slaying five shades and helping to rebuild a sacred|@str@temple, I was able to put the shades spirits to rest. The|@str@town has pretty much returned to normal, except for all the|@str@shade activity, but now I have a way to put the shades|@str@spirits to rest and gain access to their treasure filled lairs!|")
+                append("@red@QUEST COMPLETE!")
+                return@buildString
+            }
+
+            if (stage >= READ_DIARY) {
+                append("@str@I can start this quest by exploring the town of Mort'ton|@str@which is accessible from the southern edge of Mort Myre.|")
+            }
+
+            if (stage >= MADE_SERUM) {
+                append("@str@I made my way down through Mort Myre and found the town|@str@of Mort'ton. I discovered a diary which had some notes on|@str@a special serum in it. I made the serum.|")
+            }
+
+            if (stage >= HUNTING) {
+                append("@str@I made serum 207 from tarromin, water and ashes by using|@str@Herbi Flax's diary. I wonder what the serum is used for?|")
+                append("@str@I used the serum on a local NPC and I've been able to ask|@str@a few questions about the place.|")
+                if (stage == HUNTING) {
+                    append("@dbl@I talked to @dre@Razmire Keelgan@dbl@ and he asked me to kill @dre@five shades@dbl@ for him. He seems to hate them!|")
+                } else {
+                    append("@str@I talked to Razmire Keelgan and he asked me to kill five|@str@shades for him. He seems to hate them!|")
+                }
+            }
+
+            if (stage >= HELPED_RAZMIRE) {
+                append("@str@I've killed five shades and showed the remains to Razmire.|")
+                append("@str@Razmire told me to show the remains to Ulsquire.|")
+            }
+
+            if (stage >= HELPED_ULSQUIRE) {
+                append("@str@I showed Ulsquire the shade remains and he gave me some|@str@information which may be useful.|")
+            }
+
+            if (stage >= REPAIRING) {
+                append("@str@Ulsquire seems to know a lot about this area, he's quite|@str@interested in 'Flaemtaer temple' and wishes he could|@str@rebuild it.|")
+            }
+
+            if (stage >= CAN_LIGHT_ALTAR) {
+                append("@str@I helped rebuild the temple using limestone bricks, wooden|@str@planks and nails.|")
+            }
+
+            if (stage >= BLESSED_OIL) {
+                append("@str@When all of the temple walls were rebuilt, a fire altar|@str@appeared. The flame from the altar was sacred.|@str@I placed a flask of olive oil in the flame and it became|@str@sacred oil.|")
+            }
+
+            if (stage >= MADE_PYRE_LOGS) {
+                append("@str@I used sacred oil on logs turning them into pyre logs.|")
+            }
+
+            if (stage >= LOADED_PYRE) {
+                append("@str@I placed some pyre logs onto a funeral pyre.|")
+            }
+
+            if (stage >= CREMATED) {
+                append("@str@I placed the shade remains on the pyre and set it on fire in|@str@order to put the Shades to rest.|")
+            }
+
+            if (stage == READ_DIARY) {
+                append("@dbl@I made my way down through @dre@Mort Myre@dbl@ and I found the town of @dre@Mort'ton@dbl@. ")
+                if (DIARY !in player.inventory && DIARY !in player.bank) {
+                    append("I discovered a @dre@diary@dbl@ which had some interesting @dre@notes@dbl@ in it. @dbl@Maybe it was important?")
+                } else if (DIARY in player.bank) {
+                    append("I discovered a @dre@diary@dbl@ which had some interesting @dre@notes@dbl@ in it, I placed the book in my @dre@bank@dbl@.")
+                } else {
+                    append("I've found a @dre@diary@dbl@ which has some interesting @dre@notes@dbl@ in it. Perhaps this can help me?")
+                }
+            }
+
+            if (stage == MADE_SERUM) {
+                if (MorttonSerum.cured(player, true) || MorttonSerum.cured(player, false)) {
+                    append("@str@I made serum 207 from tarromin, water and ashes by|@str@using Herbi Flax's diary. I wonder what the serum is used|@str@for?|")
+                    append("@dbl@I used the @dre@serum@dbl@ on a local NPC and I've been able to ask a few questions about the place.")
+                } else {
+                    append("@dbl@I made @dre@serum 207@dbl@ from tarromin, water and ashes by using @dre@Herbi Flax's@dbl@ diary. I wonder what the @dre@serum@dbl@ is used for?")
+                }
+            }
+
+            if (stage == HUNTING) {
+                append("@dbl@I have to kill @dre@five@dbl@ shades.")
+            } else if (stage == 20) {
+                append("@dbl@I've killed @dre@one@dbl@ shade, I need to kill another @dre@four@dbl@.")
+            } else if (stage == 25) {
+                append("@dbl@I've killed @dre@two@dbl@ shades, I need to kill another @dre@three@dbl@.")
+            } else if (stage == 30) {
+                append("@dbl@I've killed @dre@three@dbl@ shades, I need to kill another @dre@two@dbl@.")
+            } else if (stage == 35) {
+                append("@dbl@I've killed @dre@four@dbl@ shades, I need to kill another @dre@one@dbl@.")
+            } else if (stage == FIVE_SHADES) {
+                append("@dbl@I've killed all @dre@five shades@dbl@, I should return to @dre@Razmire@dbl@ now.")
+            }
+
+            if (stage == HELPED_RAZMIRE) {
+                append("@dbl@I should show the @dre@shade@dbl@ remains to @dre@Ulsquire@dbl@.")
+            }
+
+            if (stage == HELPED_ULSQUIRE) {
+                append("@dre@Ulsquire@dbl@ seems to know a lot about this area, maybe if I @dre@investigate@dbl@ around here a little more I can help the locals.")
+            }
+
+            if (stage == LEARNED_ABOUT_TEMPLE) {
+                append("@dre@Ulsquire@dbl@ seems to know a lot about this area, he's quite interested in @dre@'Flaemtaer temple'@dbl@ and wishes he could rebuild it.")
+            }
+
+            if (stage == REPAIRING) {
+                append("@dbl@I've started @dre@rebuilding@dbl@ the @dre@temple@dbl@ using @dre@limestone bricks@dbl@, @dre@wooden planks@dbl@ and @dre@nails@dbl@. I wonder what @dre@power@dbl@ the @dre@temple@dbl@ has, if any?|")
+                if (MorttonSerum.temporary.any(player.inventory::contains) || MorttonSerum.permanent.any(player.inventory::contains)) {
+                    append("@dbl@I have some @dre@olive oil@dbl@ which @dre@Ulsquire@dbl@ said may be useful when the @dre@temple@dbl@ is constructed.")
+                }
+            }
+
+            if (stage == CAN_LIGHT_ALTAR) {
+                append("@dbl@There must be some way to make use of the @dre@altar@dbl@ that appears in the @dre@middle@dbl@ of the @dre@temple@dbl@.")
+            }
+
+            if (stage == BLESSED_OIL) {
+                append("@dre@Ulsquire@dbl@ said something about putting the @dre@Shades@dbl@ to rest by giving them a @dre@holy cremation@dbl@, maybe this @dre@oil@dbl@ can help?")
+            }
+
+            if (stage == MADE_PYRE_LOGS) {
+                val shadeCount = ShadeRewards.remains.count { it in player.inventory }
+                val pyreLogCount = PyreLogs.entries.count { it.item in player.inventory }
+                if (shadeCount == 0 && pyreLogCount == 0) {
+                    append("@dbl@Maybe the @dre@pyre logs@dbl@ are connected to the @dre@Shade@dbl@ remains?|")
+                } else if (shadeCount > 0 && pyreLogCount == 0) {
+                    append("@dbl@I have some @dre@Shade@dbl@ remains, I need to find a way to put its @dre@spirit@dbl@ to rest.")
+                } else if (shadeCount == 0 && pyreLogCount > 0) {
+                    append("@dbl@I have some @dre@pyre logs@dbl@, perhaps I can use these somehow to put a @dre@Shades spirit@dbl@ to rest.")
+                } else {
+                    append("@str@Maybe the pyre logs are connected to the Shade remains?|")
+                    append("@dbl@I have some @dre@Shade@dbl@ remains and I have some @dre@pyre logs@dbl@, I can now try to put a @dre@shades@dbl@ spirit to rest.")
+                }
+            }
+
+            if (stage == LOADED_PYRE) {
+                append("@dbl@I need to put the @dre@shade remains@dbl@ on the @dre@funeral pyre@dbl@ and then @dre@light@dbl@ it in order to put the@dre@ shade spirit@dbl@ to rest.")
+            }
+
+            if (stage == CREMATED) {
+                append("@dbl@The @dre@shades spirit@dbl@ was released, I should tell @dre@Ulsquire@dbl@.")
+            }
         }
-        if (stage > UNSTARTED) journal.newLine()
-        journal.addLine(when (stage) {
-            in HUNTING until FIVE_SHADES -> "@dbl@I have defeated " + ((stage - HUNTING) / 5) +
-                " of the five Loar Shades."
-            else -> hints.entries.lastOrNull { it.key <= stage }?.value.orEmpty()
-        })
+        val journal = QuestJournalInterface("Shades of Mort'ton")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 
@@ -138,37 +275,4 @@ object ShadesOfMortton {
         val varps = player.varpManager
         varps.setValue(PersistentVarp.MORTTON_FLAGS, varps.getValue(PersistentVarp.MORTTON_FLAGS) or flag)
     }
-
-    private val history = listOf(
-        READ_DIARY to "I read the diary that Herbi Flax left in Mort'ton.",
-        MADE_SERUM to "I brewed the serum described in the diary.",
-        HUNTING to "Razmire asked me to defeat five Loar Shades.",
-        FIVE_SHADES to "I defeated five Loar Shades.",
-        HELPED_RAZMIRE to "Razmire took two of the remains to examine.",
-        HELPED_ULSQUIRE to "I took a sample to Ulsquire Shauncy.",
-        LEARNED_ABOUT_TEMPLE to "Ulsquire told me about the old temple.",
-        REPAIRING to "I helped repair the walls at Flamtaer.",
-        CAN_LIGHT_ALTAR to "The temple was ready for the sacred flame.",
-        BLESSED_OIL to "I sanctified olive oil in the flame.",
-        MADE_PYRE_LOGS to "I treated logs with sacred oil.",
-        LOADED_PYRE to "I set logs on a funeral pyre.",
-        CREMATED to "I laid a shade to rest with a funeral rite."
-    )
-
-    private val hints = mapOf(
-        UNSTARTED to "@dbl@Search the shelf in the ruined house in south-west Mort'ton.",
-        READ_DIARY to "@dbl@Try making Serum 207 with tarromin, ashes and a vial of water.",
-        MADE_SERUM to "@dbl@Try the serum on Razmire and ask him about the shadow creatures.",
-        FIVE_SHADES to "@dbl@Take five Loar remains to Razmire.",
-        HELPED_RAZMIRE to "@dbl@Use the serum on Ulsquire and show him one of the remains.",
-        HELPED_ULSQUIRE to "@dbl@Ask Ulsquire about the ruined temple.",
-        LEARNED_ABOUT_TEMPLE to "@dbl@Bring a hammer, planks, limestone bricks and swamp paste to Flamtaer.",
-        REPAIRING to "@dbl@Help finish repairing the temple so that the altar can be lit.",
-        CAN_LIGHT_ALTAR to "@dbl@Use olive oil on the sacred flame once you have built up Sanctity.",
-        BLESSED_OIL to "@dbl@Use the sacred oil to prepare pyre logs.",
-        MADE_PYRE_LOGS to "@dbl@Put the pyre logs on a funeral pyre.",
-        LOADED_PYRE to "@dbl@Lay Loar remains on the logs and light the pyre.",
-        CREMATED to "@dbl@Tell Ulsquire the funeral rite worked.",
-        COMPLETE to "@red@QUEST COMPLETE!"
-    )
 }

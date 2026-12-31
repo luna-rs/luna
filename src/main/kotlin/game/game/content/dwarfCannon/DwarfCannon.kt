@@ -144,11 +144,13 @@ object DwarfCannon {
         player.sendMessage("You hand the Dwarf Commander the mould and Nulodion's notes.")
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\\nDwarf Cannon Quest!", 12144)
+                plr.sendText("You have finished the Dwarf Cannon Quest.", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 200, CANNONBALL))
                 plr.sendText("${progress.questPoints} Quest Point", 12150)
                 plr.sendText("750 Crafting XP", 12151)
-                for (id in 12152..12155) plr.sendText("", id)
+                plr.sendText("Ability to use a", 12152)
+                plr.sendText("Dwarf Multicannon", 12153)
+                for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }
@@ -175,43 +177,74 @@ object DwarfCannon {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Dwarf Cannon")
         val stage = stage(player)
-        if (stage == 0) {
-            journal.addLine("@dbl@I can start this quest\nby speaking to the @dre@Dwarf Commander@dbl@.")
-            journal.addLine("@dbl@His camp is @dre@north-west of the Fishing Guild@dbl@.")
-        } else {
-            journal.addLine("@str@The Commander recruited me to help the Black Guard.")
-            if (stage > REPAIR_RAILINGS) journal.addLine("@str@I repaired the six broken railings around the camp.")
-            if (stage > CHECK_TOWER) journal.addLine("@str@I found Gilob's remains in the watchtower.")
-            if (stage > RESCUE_CHILD) journal.addLine("@str@I rescued Gilob's son from the goblins.")
-            if (stage > REPAIR_CANNON) journal.addLine("@str@I repaired the broken multicannon in the shed.")
-            if (stage > VISIT_ENGINEER) journal.addLine("@str@Nulodion explained how to make cannonballs.")
-            journal.newLine()
+        val text = buildString {
             when (stage) {
+                0 -> {
+                    append("@dbl@I can start this quest by speaking to the @dre@Commander|@dre@of the Black Watch@dbl@. He is defending an area @dre@north-|")
+                    append("@dre@west of the Fishing Guild@dbl@ against @dre@goblin@dbl@ attack.")
+                }
                 REPAIR_RAILINGS -> {
-                    val fixed = railings.keys.count { repairedRailing(player, it) }
-                    journal.addLine(if (fixed == 6) "@dbl@I should report the repairs to the @dre@Commander@dbl@."
-                                    else "@dbl@I have repaired $fixed of the six broken railings.")
+                    append("@str@I have spoken to the Commander, he recruited me|@str@into the Black Guard and asked me to help the dwarves.||")
+                    if ((5..10).all { hasRepair(player, it) }) {
+                        append("@str@I have repaired all the broken railings,|@dbl@I should report back to the Commander.")
+                    } else {
+                        append("@dbl@My first task is to @dre@fix the broken railings|@dbl@in the dwarves defensive perimeter.")
+                    }
                 }
-                CHECK_TOWER -> journal.addLine(
-                    if (player.inventory.contains(REMAINS)) "@dbl@I should take the remains to the @dre@Commander@dbl@."
-                    else "@dbl@I should look for Gilob in the @dre@watchtower@dbl@ south of camp."
-                )
-                FIND_CAVE -> journal.addLine("@dbl@I should find the @dre@goblin cave@dbl@ near the Fishing Guild.")
-                RESCUE_CHILD -> journal.addLine("@dbl@I should search the cave for @dre@Gilob's son@dbl@.")
-                REPORT_RESCUE -> journal.addLine("@dbl@I should tell the @dre@Commander@dbl@ the child is safe.")
-                INSPECT_CANNON, REPAIR_CANNON ->
-                    journal.addLine("@dbl@I should use the toolkit to fix the @dre@cannon in the shed@dbl@.")
-                REPORT_REPAIR -> journal.addLine("@dbl@I should tell the @dre@Commander@dbl@ the cannon is working.")
+                CHECK_TOWER -> {
+                    append("@str@I have spoken to the Commander, he recruited me|@str@into the Black Guard and asked me to help the dwarves.||")
+                    if (player.inventory.contains(REMAINS)) {
+                        append("@str@I went to the watchtower where I found some dwarf|@str@remains.|@dbl@I should take them back to @dre@the Commander@dbl@.")
+                    } else {
+                        append("@str@I have repaired all the broken railings,|@dbl@The Commander has asked me to check up on his|@dbl@guards at @dre@the watchtower@dbl@ to the South of his camp.")
+                    }
+                }
+                FIND_CAVE -> {
+                    append("@str@I have spoken to the Commander, he recruited me|@str@into the Black Guard and asked me to help the dwarves.||")
+                    append("@str@I gave the remains to the Commander.|@dbl@He sent me to find the @dre@Goblin base@dbl@.")
+                }
+                RESCUE_CHILD -> {
+                    append("@str@I have spoken to the Commander, he recruited me|@str@into the Black Guard and asked me to help the dwarves.||")
+                    append("@str@I found the Goblin's base.|@dbl@Next I need to find the @dre@Dwarf child@dbl@.")
+                }
+                REPORT_RESCUE -> {
+                    append("@str@I have spoken to the Commander, he recruited me|@str@into the Black Guard and asked me to help the dwarves.||")
+                    append("@str@I have rescued the dwarf child and sent him back to the|@str@Commander.|@dbl@I need to @dre@speak to the Commander@dbl@ again.")
+                }
+                INSPECT_CANNON -> {
+                    append("@str@I have spoken to the Commander, he recruited me|@str@into the Black Guard and asked me to help the dwarves.||")
+                    append("@dbl@The Commander has asked me to @dre@fix the multicannon@dbl@.")
+                }
+                REPAIR_CANNON -> {
+                    append("@str@I have spoken to the Commander, he recruited me|@str@into the Black Guard and asked me to help the dwarves.||")
+                    append("@dbl@The Commander has asked me to @dre@fix the multicannon@dbl@.")
+                }
+                REPORT_REPAIR -> {
+                    append("@str@I have spoken to the Commander, he recruited me|@str@into the Black Guard and asked me to help the dwarves.||")
+                    append("@str@I've fixed the broken multicannon,|")
+                    append("@dbl@I need to @dre@speak to the Commander@dbl@ again.")
+                }
                 VISIT_ENGINEER -> {
-                    journal.addLine("@dbl@I should ask @dre@Nulodion@dbl@ what the cannon fires.")
-                    journal.addLine("@dbl@He is at the Black Guard base south of Ice Mountain.")
+                    append("@str@I have spoken to the Commander, he recruited me|@str@into the Black Guard and asked me to help the dwarves.||")
+                    append("@dbl@The Commander asked me to find @dre@Nulodion the Cannon|@dre@Engineer@dbl@, he needs to know what @dre@ammunition the|@dre@multicannon@dbl@ fires.")
                 }
-                RETURN_SUPPLIES -> journal.addLine("@dbl@I should take the mould and notes to the @dre@Commander@dbl@.")
-                COMPLETE -> journal.addLine("@red@QUEST COMPLETE!")
+                RETURN_SUPPLIES -> {
+                    append("@str@I have spoken to the Commander, he recruited me|@str@into the Black Guard and asked me to help the dwarves.||")
+                    append("@str@I've spoken to Nulodion,|@str@He gave me an ammo mould and notes,|")
+                    append("@dbl@I need to @dre@speak to the Commander@dbl@ again.")
+                }
+                COMPLETE -> {
+                    append("@str@I have spoken to the Commander, he recruited me|@str@into the Black Guard and asked me to help the dwarves.||")
+                    append("@str@I've helped the dwarves keep out the Goblins, and found|@str@the remains of their friend.|")
+                    append("@str@I fixed the cannon and got a mould for the Commander.|")
+                    append("@dbl@I can now @dre@buy a multicannon@dbl@ from @dre@Nulodion@dbl@ as a reward.||")
+                    append("@red@QUEST COMPLETE!")
+                }
             }
         }
+        val journal = QuestJournalInterface("Dwarf Cannon")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 

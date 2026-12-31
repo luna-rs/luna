@@ -131,8 +131,8 @@ object FamilyCrestQuest {
                 plr.sendText("You have completed the\\nFamily Crest Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, FamilyCrest.STEEL_GAUNTLETS))
                 plr.sendText("1 Quest Point", 12150)
-                plr.sendText("Steel gauntlets", 12151)
-                plr.sendText("Gauntlet skill imbues", 12152)
+                plr.sendText("Some Steel Gauntlets", 12151)
+                plr.sendText("Gauntlet Skill Imbues", 12152)
                 for (id in 12153..12155) plr.sendText("", id)
             }
         })
@@ -148,48 +148,132 @@ object FamilyCrestQuest {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Family Crest")
-        val current = stage(player)
-        if (current == 0) {
-            journal.addLine("@dbl@Speak to @dre@Dimintheis@dbl@ in southeast @dre@Varrock@dbl@.")
-            journal.newLine()
-            journal.addLine("@dbl@I need level 40 Mining, Smithing and Crafting,")
-            journal.addLine("@dbl@level 59 Magic, and to defeat a level 170 demon.")
-        } else {
-            val entries = listOf(
-                STARTED to "I agreed to restore the Fitzharmon family crest.",
-                CALEB_MET to "Caleb told me the three brothers each took one piece.",
-                CALEB_PAID to "Caleb gave me his piece in return for cooked fish.",
-                AVAN_HINT to "Caleb told me Avan was looking for gold in the desert.",
-                TRADER_MET to "The Gem trader saw Avan heading towards the scorpions.",
-                AVAN_MET to "Avan asked for a ruby ring and necklace of perfect gold.",
-                BOOT_MET to "Boot told me the gold is underground east of Ardougne.",
-                AVAN_PAID to "Avan gave me his piece in return for the jewellery.",
-                JOHNATHON_MET to "I found Johnathon poisoned at the Jolly Boar Inn.",
-                JOHNATHON_CURED to "I cured Johnathon with an antipoison potion.")
-            entries.filter { it.first <= current }.forEach { journal.addLine("@str@" + it.second) }
-            journal.newLine()
-            val next = when (current) {
-                STARTED -> listOf("Find Caleb, a chef in Catherby.")
-                CALEB_MET -> listOf("Bring Caleb cooked swordfish,\nbass, tuna, salmon and shrimps.")
-                CALEB_PAID -> listOf("Ask Caleb where his brothers went.")
-                AVAN_HINT -> listOf("Ask the Al Kharid Gem trader about Avan.")
-                TRADER_MET -> listOf("Find Avan at the mine north of Al Kharid.")
-                AVAN_MET -> listOf("Ask Boot in the Dwarven Mine about perfect gold.")
-                BOOT_MET -> listOf("Mine, smelt and craft the perfect ruby ring and necklace.")
-                AVAN_PAID -> listOf("Find Johnathon upstairs in the Jolly Boar Inn.")
-                JOHNATHON_MET -> listOf("Give Johnathon an antipoison potion.")
-                JOHNATHON_CURED -> when {
-                    QuestRewards.owns(player, CREST) -> listOf("Return the restored crest to Dimintheis.")
-                    QuestRewards.owns(player, JOHNATHON_PART) -> listOf("Put the three fragments together.")
-                    else -> listOf("Chronozon has the last piece, below the Air Obelisk.",
-                        "Hit him with Wind, Water, Earth\nand Fire Blast, then defeat him.")
-                }
-                else -> listOf("I returned the crest and received steel gauntlets.", "I earned 1 Quest Point.")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to @dre@Dimintheis@dbl@ in @dre@East|")
+                append("@dre@Varrock|")
+                append("@dbl@To complete this quest I need:|")
+                append("@dre@Level 40 Mining|")
+                append("@dre@Level 40 Crafting|")
+                append("@dre@Level 40 Smithing|")
+                append("@dre@Level 59 Magic|")
+                append("@dbl@I also need to be able to defeat a @dre@level 170 Demon")
+                return@buildString
             }
-            next.forEach { journal.addLine("@dbl@$it") }
-            if (current == COMPLETE) journal.addLine("@red@QUEST COMPLETE!")
+            append("@str@I have agreed to restore Dimintheis' family crest to him.|")
+            if (stage > STARTED) {
+                append("@str@I found Caleb working as a Chef in Catherby and told him of|")
+                append("@str@my Quest for his father to restore his Family Crest.|")
+                append("@str@I discovered the Crest had been split into three with each|")
+                append("@str@of Dimintheis' three sons taking a piece each.|")
+            } else if (stage == STARTED) {
+                append("@dbl@I need to find his son @dre@Caleb@dbl@. The last Dimintheis heard of|")
+                append("@dbl@him he was a great @dre@chef@dbl@ beyond @dre@White Wolf Mountain")
+            }
+
+            if (stage > CALEB_MET) {
+                append("@str@I gave Caleb the Swordfish, Bass, Tuna, Salmon and Shrimp|")
+                append("@str@he needed for his salad in return for his crest piece.|")
+            } else if (stage == CALEB_MET) {
+                append("@dre@Caleb@dbl@ will let me have @dre@his piece@dbl@ in return for:|")
+                if (player.inventory.contains(361)) {
+                    append("@str@I have cooked Tuna with me|")
+                } else {
+                    append("@dre@one cooked Tuna|")
+                }
+                if (player.inventory.contains(365)) {
+                    append("@str@I have cooked Bass with me|")
+                } else {
+                    append("@dre@one cooked Bass|")
+                }
+                if (player.inventory.contains(329)) {
+                    append("@str@I have cooked Salmon with me|")
+                } else {
+                    append("@dre@one cooked Salmon|")
+                }
+                if (player.inventory.contains(315)) {
+                    append("@str@I have cooked Shrimp with me|")
+                } else {
+                    append("@dre@one cooked Shrimp|")
+                }
+                if (player.inventory.contains(373)) {
+                    append("@str@I have cooked Swordfish with me")
+                } else {
+                    append("@dre@one cooked Swordfish")
+                }
+            }
+
+            if (stage == CALEB_PAID) {
+                append("@dbl@I have @dre@one@dbl@ crest piece, I need to find the other @dre@two")
+            }
+
+            if (stage == AVAN_HINT) {
+                append("@dre@Caleb@dbl@ told me his brother @dre@Avan@dbl@ is on a treasure hunt in the|")
+                append("@dre@desert@dbl@ somewhere - I should search for him there")
+            }
+
+            if (stage == TRADER_MET) {
+                append("@dbl@The @dre@Al-Kharid Gem Trader@dbl@ told me that @dre@Avan@dbl@ is wearing a|")
+                append("@dre@yellow cape@dbl@, and headed into the @dre@desert@dbl@ by the @dre@scorpions")
+            }
+
+            if (stage > AVAN_MET) {
+                append("@str@I found Avan by some gold rocks North of Al-Kharid.|")
+            } else if (stage == AVAN_MET) {
+                append("@dbl@I should find a dwarf named @dre@Boot@dbl@ who lives somewhere in|")
+                append("@dre@the mountains@dbl@ and knows where to find @dre@'Perfect Gold'")
+            }
+
+            if (stage > BOOT_MET) {
+                append("@str@Avan gave me his crest piece in return for a ruby ring and|")
+                append("@str@ruby necklace made of high quality 'perfect gold'.|")
+            } else if (stage == BOOT_MET) {
+                append("@dre@Avan@dbl@ will give me his @dre@crest piece@dbl@ if I can bring him a @dre@ruby|")
+                append("@dre@ring@dbl@ and @dre@ruby necklace@dbl@ made from @dre@'perfect gold'|")
+                append("@dre@Boot@dbl@ told me @dre@'perfect gold'@dbl@ can be found @dre@underground|")
+                append("@dbl@somewhere @dre@East@dbl@ of @dre@Ardougne@dbl@, but is difficult to get to|")
+                if (player.inventory.contains(PERFECT_RING)) {
+                    append("@str@I have a ruby ring made of 'perfect gold' with me|")
+                } else {
+                    append("@dbl@I need to make a @dre@ruby ring@dbl@ made of @dre@'perfect gold'|")
+                }
+                if (player.inventory.contains(PERFECT_NECKLACE)) {
+                    append("@str@I have a ruby necklace made of 'perfect gold' with me|")
+                } else {
+                    append("@dbl@I need to make a @dre@ruby necklace@dbl@ made of @dre@'perfect gold'|")
+                }
+            }
+
+            if (stage == AVAN_PAID) {
+                append("@dbl@The @dre@final crest@dbl@ piece is with their brother @dre@Johnathon@dbl@ who is|")
+                append("@dbl@a magical demon hunter at a @dre@tavern@dbl@ near the @dre@wilderness")
+            }
+
+            if (stage > JOHNATHON_MET) {
+                append("@str@I found Johnathan looking very ill at the Jolly Boar Inn.|")
+                append("@str@He soon recovered when I used an antipoison potion on|")
+                append("@str@him.|")
+            } else if (stage == JOHNATHON_MET) {
+                append("@dbl@I found @dre@Johnathon@dbl@ looking very ill at the @dre@Jolly Boar Inn")
+            }
+
+            if (stage > JOHNATHON_CURED) {
+                append("@str@I took all three pieces of the crest back to Dimintheis in|")
+                append("@str@Varrock. As a reward Dimintheis gave me some magical|")
+                append("@str@gauntlets that could be enchanted by his sons to give|")
+                append("@str@them bonuses in specific skills, and would always return|")
+                append("@str@to Dimintheis for me to reclaim if I ever lost them||")
+                append("@red@QUEST COMPLETE!")
+            } else if (stage == JOHNATHON_CURED) {
+                append("@dre@Johnathon@dbl@ lost his piece of the family crest to a demon|")
+                append("@dbl@named @dre@Chronozon@dbl@ under the @dre@Air Obelisk@dbl@ in the @dre@Wilderness|")
+                append("@dre@Chronozon@dbl@ is very powerful. I need to hit him with each of|")
+                append("@dbl@the @dre@four spells of death@dbl@ before he can be defeated")
+            }
         }
+        val journal = QuestJournalInterface("Family Crest")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

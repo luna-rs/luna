@@ -83,8 +83,9 @@ object DruidicRitual {
                 plr.sendText("You have completed the\\nDruidic Ritual Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 220, 251))
                 plr.sendText("${progress.questPoints} Quest Points", 12150)
-                plr.sendText("250 Herblore XP", 12151)
-                for (id in 12152..12155) plr.sendText("", id)
+                plr.sendText("Access to the Herblore Skill", 12151)
+                plr.sendText("250 Herblore XP", 12152)
+                for (id in 12153..12155) plr.sendText("", id)
             }
 
             override fun onClose(plr: Player) {
@@ -96,41 +97,24 @@ object DruidicRitual {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Druidic Ritual")
         val stage = stage(player)
-        if (stage == NOT_STARTED) {
-            journal.addLine("@dbl@I can start by speaking to @dre@Kaqemeex@dbl@ at the")
-            journal.addLine("@dre@Druids' Circle@dbl@ just north of @dre@Taverley@dbl@.")
-        } else {
-            journal.addLine("@str@I told Kaqemeex I would help prepare the ceremony.")
-            journal.newLine()
-            when (stage) {
-                STARTED -> {
-                    journal.addLine("@dbl@I should speak to @dre@Sanfew@dbl@ upstairs in the village")
-                    journal.addLine("@dbl@to the south.")
-                }
-                SPOKE_TO_SANFEW -> {
-                    journal.addLine("@dre@Sanfew@dbl@ needs four raw meats for the ritual.")
-                    journal.addLine("@dbl@I should dip @dre@beef@dbl@, @dre@rat meat@dbl@, @dre@bear meat@dbl@ and @dre@chicken@dbl@")
-                    journal.addLine("@dbl@in the @dre@Cauldron of Thunder@dbl@ in the dungeon")
-                    journal.addLine("@dbl@south of @dre@Taverley@dbl@ and take them back to him.")
-                }
-                else -> {
-                    journal.addLine("@str@I dipped the four meats in the Cauldron of Thunder")
-                    journal.addLine("@str@and gave them to Sanfew.")
-                    journal.newLine()
-                    if (stage == COMPLETE) {
-                        journal.addLine("@str@Kaqemeex shared his knowledge of Herblore with me.")
-                        journal.newLine()
-                        journal.addLine("@red@QUEST COMPLETE!")
-                        journal.addLine("${progress.questPoints} Quest Points")
-                        journal.addLine("250 Herblore XP")
-                    } else {
-                        journal.addLine("@dbl@I should speak to @dre@Kaqemeex@dbl@ again for my reward.")
-                    }
-                }
+        val text = buildString {
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by speaking to @dre@Kaqemeex@dbl@ who is at|@dbl@the @dre@Druids Circle@dbl@ just @dre@North@dbl@ of @dre@Taverley")
+            } else if (stage == STARTED) {
+                append("@str@I told Kaqemeex I would help them prepare their ceremony.|@dbl@I should speak to @dre@Sanfew@dbl@ in the village to the @dre@South")
+            } else if (stage == SPOKE_TO_SANFEW) {
+                append("@str@I told Kaqemeex I would help them prepare their ceremony.||")
+                append("@dre@Sanfew@dbl@ told me for the ritual they would need me to place|@dre@raw bear meat@dbl@, @dre@raw chicken@dbl@, @dre@raw rat meat@dbl@ and @dre@raw beef@dbl@ in|@dbl@the@dre@ Cauldron of Thunder@dbl@ in the @dre@dungeon South@dbl@ of @dre@Taverley")
+            } else if (stage == DELIVERED_MEATS) {
+                append("@str@I told Kaqemeex I would help them prepare their ceremony.|")
+                append("@str@The ceremony required various meats being placed in the|@str@Cauldron of Thunder. I did this and gave them to Sanfew.|@dbl@I should speak to @dre@Kaqemeex@dbl@ again and claim my @dre@reward@dbl@.")
+            } else {
+                append("@str@I told Kaqemeex I would help them prepare their ceremony.|@str@The ceremony required various meats being placed in the|@str@Cauldron of Thunder. I did this and gave them to Sanfew.|@str@Kaqemeex then taught me the basics of the skill Herblore.||@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface("Druidic Ritual")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

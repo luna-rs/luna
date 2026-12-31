@@ -59,8 +59,12 @@ object1(Quest.BROKEN_CANNON) {
 
 item1(Quest.NOTES) {
     val notes = QuestJournalInterface("Nulodion's notes")
-    notes.addLine("@dbl@Ammo for the dwarf multicannon is made from steel bars.")
-    notes.addLine("@dbl@Heat the steel in a furnace and pour it into the ammo mould.")
+    notes.addLine("@dbl@Ammo for the Dwarf Multi Cannon must be made from steel bars.")
+    notes.newLine()
+    notes.addLine("@dbl@The bars must be heated in a furnace and used with the ammo mould.")
+    notes.newLine()
+    notes.addLine("@dbl@Due to the cannon ball's extreme weight only so many can be")
+    notes.addLine("@dbl@carried before one must rest.")
     plr.overlays.open(notes)
 }
 

@@ -74,7 +74,7 @@ object RomeoJuliet {
         player.sendMessage("Congratulations! Quest complete!")
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\\n$TITLE Quest!", 12144)
+                plr.sendText("You have completed the\\nRomeo & Juliet Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, POTION))
                 plr.sendText("${progress.questPoints} Quest Points", 12150)
                 for (id in 12151..12155) plr.sendText("", id)
@@ -84,49 +84,71 @@ object RomeoJuliet {
 
     fun journal(player: Player) {
         val stage = stage(player)
+        val text = buildString {
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by talking to @dre@Romeo@dbl@ in @dre@Varrock|@dre@Square@dbl@.")
+            } else if (stage == SPOKEN_ROMEO) {
+                append("@str@I have agreed to find Juliet for Romeo and tell her how he|@str@feels. For some reason he can't just do this himself.|")
+                append("@dbl@I should go and speak to @dre@Juliet@dbl@. I can find her @dre@west@dbl@ of|@dre@Varrock@dbl@.")
+            } else if (stage == SPOKEN_JULIET) {
+                append("@str@I have agreed to find Juliet for Romeo and tell her how he|@str@feels. For some reason he can't just do this himself.|")
+                append("@str@I found Juliet on the Western edge of Varrock, and told her|@str@about Romeo. She gave me a message to take back.|")
+                append("@dbl@I should take the @dre@message@dbl@ from @dre@Juliet@dbl@ to @dre@Romeo@dbl@ in @dre@Varrock|@dbl@central square.")
+            } else if (stage == PASSED_MESSAGE) {
+                append("@str@I have agreed to find Juliet for Romeo and tell her how he|@str@feels. For some reason he can't just do this himself.|")
+                append("@str@I found Juliet on the Western edge of Varrock, and told her|@str@about Romeo. She gave me a message to take back.|")
+                append("@str@I delivered the message to Romeo, and he was sad to hear|@str@that Juliet's father opposed their marriage. However, he|")
+                append("@str@said that Father Lawrence might be able to overcome this.|")
+                append("@dbl@I should find @dre@Father Lawrence@dbl@ and see how we can help")
+            } else if (stage == SPOKEN_FATHER) {
+                append("@str@I have agreed to find Juliet for Romeo and tell her how he|@str@feels. For some reason he can't just do this himself.|")
+                append("@str@I found Juliet on the Western edge of Varrock, and told her|@str@about Romeo. She gave me a message to take back.|")
+                append("@str@I delivered the message to Romeo, and he was sad to hear|@str@that Juliet's father opposed their marriage. However, he|")
+                append("@str@said that Father Lawrence might be able to overcome this.|")
+                append("@str@I found Father Lawrence and he suggested the use of a|@str@potion to fool Juliet's father that she is dead so that|")
+                append("@str@Romeo and Juliet can be together in peace.|")
+                append("@dbl@I need to find the @dre@Apothecary@dbl@ to make a @dre@cadava potion@dbl@.")
+            } else if (stage == SPOKEN_APOTHECARY) {
+                append("@str@I have agreed to find Juliet for Romeo and tell her how he|@str@feels. For some reason he can't just do this himself.|")
+                append("@str@I found Juliet on the Western edge of Varrock, and told her|@str@about Romeo. She gave me a message to take back.|")
+                append("@str@I delivered the message to Romeo, and he was sad to hear|@str@that Juliet's father opposed their marriage. However, he|")
+                append("@str@said that Father Lawrence might be able to overcome this.|")
+                append("@str@I found Father Lawrence and he suggested the use of a|@str@potion to fool Juliet's father that she is dead so that|")
+                append("@str@Romeo and Juliet can be together in peace.|")
+                append("@str@I went to the Apothecary regarding making this cadava|@str@potion, and he told me to bring him some cadava berries.|")
+                if (player.inventory.contains(POTION)) {
+                    append("@dbl@I should take this @dre@cadava potion@dbl@ to @dre@Juliet@dbl@.")
+                } else if (player.inventory.contains(BERRIES)) {
+                    append("@dbl@I should take these @dre@cadava berries@dbl@ to the @dre@Apothecary@dbl@.")
+                } else {
+                    append("@dbl@I will have to find some @dre@cadava berries@dbl@.")
+                }
+            } else if (stage == JULIET_CRYPT) {
+                append("@str@I have agreed to find Juliet for Romeo and tell her how he|@str@feels. For some reason he can't just do this himself.|")
+                append("@str@I found Juliet on the Western edge of Varrock, and told her|@str@about Romeo. She gave me a message to take back.|")
+                append("@str@I delivered the message to Romeo, and he was sad to hear|@str@that Juliet's father opposed their marriage. However, he|")
+                append("@str@said that Father Lawrence might be able to overcome this.|")
+                append("@str@I found Father Lawrence and he suggested the use of a|@str@potion to fool Juliet's father that she is dead so that|")
+                append("@str@Romeo and Juliet can be together in peace.|")
+                append("@str@I went to the Apothecary regarding making this cadava|@str@potion, and he told me to bring him some cadava berries.|")
+                append("@str@After the Apothecary made me the potion, I delivered it to|@str@Juliet. She asked me to tell Romeo the plan.|")
+                append("@dbl@I have to find @dre@Romeo@dbl@ and tell him what's happened.")
+            } else {
+                append("@str@I have agreed to find Juliet for Romeo and tell her how he|@str@feels. For some reason he can't just do this himself.|")
+                append("@str@I found Juliet on the Western edge of Varrock, and told her|@str@about Romeo. She gave me a message to take back.|")
+                append("@str@I delivered the message to Romeo, and he was sad to hear|@str@that Juliet's father opposed their marriage. However, he|")
+                append("@str@said that Father Lawrence might be able to overcome this.|")
+                append("@str@I found Father Lawrence and he suggested the use of a|@str@potion to fool Juliet's father that she is dead so that|")
+                append("@str@Romeo and Juliet can be together in peace.|")
+                append("@str@I went to the Apothecary regarding making this cadava|@str@potion, and he told me to bring him some cadava berries.|")
+                append("@str@After the Apothecary made me the potion, I delivered it to|@str@Juliet. She asked me to tell Romeo the plan.|")
+                append("@str@I told Romeo what was going to happen, but I'm not exactly|@str@sure he understood what was happening. Ah well, I was|")
+                append("@str@rewarded for all of my help regardless.|")
+                append("@red@QUEST COMPLETE!")
+            }
+        }
         val journal = QuestJournalInterface(TITLE)
-        if (stage >= SPOKEN_ROMEO) {
-            journal.addLine("@str@I agreed to help Romeo and Juliet get in touch.")
-        }
-        if (stage >= SPOKEN_JULIET) journal.addLine("@str@Juliet gave me a message for Romeo.")
-        if (stage >= PASSED_MESSAGE) {
-            journal.addLine("@str@I delivered Juliet's message.\nHer father opposes the marriage.")
-            journal.addLine("@str@Romeo asked me to consult Father Lawrence.")
-        }
-        if (stage >= SPOKEN_FATHER) {
-            journal.addLine("@str@Father Lawrence suggested a potion\nto make Juliet seem dead.")
-            journal.addLine("@str@He sent me to the Apothecary to have it made.")
-        }
-        if (stage >= SPOKEN_APOTHECARY) {
-            journal.addLine("@str@The Apothecary asked me to find some Cadava berries.")
-        }
-        if (stage >= JULIET_CRYPT) {
-            journal.addLine("@str@I gave Juliet the potion.\nShe asked me to explain the plan to Romeo.")
-        }
-        val next = when (stage) {
-            NOT_STARTED -> listOf("@dbl@I can start by talking to @dre@Romeo@dbl@ in @dre@Varrock Square@dbl@.")
-            SPOKEN_ROMEO -> listOf("@dbl@I should find @dre@Juliet@dbl@ upstairs in the house west of Varrock.")
-            SPOKEN_JULIET -> listOf(when {
-                player.inventory.contains(MESSAGE) -> "@dbl@I should take the message to @dre@Romeo@dbl@ in Varrock Square."
-                player.bank.contains(MESSAGE) -> "@dbl@I should withdraw Juliet's message and take it to @dre@Romeo@dbl@."
-                else -> "@dbl@I should ask @dre@Juliet@dbl@ for another copy of her message."
-            })
-            PASSED_MESSAGE -> listOf("@dbl@I should see @dre@Father Lawrence@dbl@\nin the church in northeast Varrock.")
-            SPOKEN_FATHER -> listOf("@dbl@I need to speak to the @dre@Apothecary@dbl@ in southwest Varrock.")
-            SPOKEN_APOTHECARY -> listOf(when {
-                player.inventory.contains(POTION) -> "@dbl@I should take the @dre@Cadava potion@dbl@ to Juliet."
-                player.bank.contains(POTION) -> "@dbl@I should withdraw the @dre@Cadava potion@dbl@ and take it to Juliet."
-                player.inventory.contains(BERRIES) -> "@dbl@I should take the @dre@Cadava berries@dbl@ to the Apothecary."
-                player.bank.contains(BERRIES) -> "@dbl@I should withdraw my @dre@Cadava berries@dbl@ for the Apothecary."
-                else -> "@dbl@I can find @dre@Cadava berries@dbl@ southeast of Varrock."
-            })
-            JULIET_CRYPT -> listOf("@dbl@I should tell @dre@Romeo@dbl@ the plan in Varrock Square.")
-            COMPLETE -> listOf("@str@Romeo came to the crypt,\nthen left with Juliet's cousin Phillipa.", "", "@red@QUEST COMPLETE!",
-                "${progress.questPoints} Quest Points")
-            else -> emptyList()
-        }
-        if (stage != NOT_STARTED) journal.newLine()
-        next.forEach(journal::addLine)
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

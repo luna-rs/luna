@@ -132,49 +132,40 @@ object RestlessGhost {
     }
 
     internal fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
         val stage = stage(player)
-        if (stage >= STARTED) {
-            journal.addLine("@str@Father Aereck asked me to help with the ghost in the")
-            journal.addLine("@str@graveyard next to the church.")
-        }
-        if (stage >= SPOKE_TO_URHNEY) {
-            journal.addLine("@str@Father Urhney told me to wear a Ghostspeak amulet")
-            journal.addLine("@str@to speak to the ghost.")
-        }
-        if (stage >= SPOKE_TO_GHOST) {
-            journal.addLine("@str@The ghost cannot rest because a warlock stole his skull.")
-        }
-        if (stage >= TOOK_SKULL) {
-            journal.addLine("@str@I found the skull in the basement of the Wizards' Tower.")
-        }
-        journal.newLine()
-        when (stage) {
-            NOT_STARTED -> {
-                journal.addLine("@dbl@I can start this quest by speaking to @dre@Father Aereck@dbl@")
-                journal.addLine("@dbl@in the church next to @dre@Lumbridge Castle@dbl@.")
-                journal.addLine("@dbl@I must be unafraid of a @dre@level 13 skeleton@dbl@.")
-            }
-            STARTED -> {
-                journal.addLine("@dbl@I should find @dre@Father Urhney@dbl@ in his shack in")
-                journal.addLine("@dre@Lumbridge Swamp@dbl@.")
-            }
-            SPOKE_TO_URHNEY -> journal.addLine("@dbl@I should wear the amulet and speak to the @dre@ghost@dbl@.")
-            SPOKE_TO_GHOST -> {
-                journal.addLine("@dbl@I should find the @dre@skull@dbl@ in the basement of the")
-                journal.addLine("@dre@Wizards' Tower@dbl@, south-west of Lumbridge.")
-            }
-            TOOK_SKULL -> if (QuestRewards.owns(player, SKULL)) {
-                journal.addLine("@dbl@I should put the skull in the @dre@ghost's coffin@dbl@.")
+        val text = buildString {
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by speaking to @dre@Father Aereck@dbl@ in the|@dre@church@dbl@ next to @dre@Lumbridge Castle|")
+                append("@dbl@I must be unafraid of a @dre@Level 13 Skeleton")
+            } else if (stage == STARTED) {
+                append("@str@Father Aereck asked me to help him deal with the Ghost in|@str@the graveyard next to the church.|")
+                append("@dbl@I should find @dre@Father Urhney@dbl@ who is an expert on @dre@ghosts@dbl@.|@dbl@He lives in a @dre@shack@dbl@ in @dre@Lumbridge Swamp@dbl@.")
+            } else if (stage == SPOKE_TO_URHNEY) {
+                append("@str@Father Aereck asked me to help him deal with the Ghost in|@str@the graveyard next to the church.|")
+                append("@str@I found Father Urhney in the swamp south of Lumbridge. He|@str@gave me an Amulet of Ghostspeak to talk to the ghost.|")
+                append("@dbl@I should talk to the @dre@Ghost@dbl@ to find out why it is haunting the|@dre@graveyard crypt@dbl@.")
+            } else if (stage == SPOKE_TO_GHOST) {
+                append("@str@Father Aereck asked me to help him deal with the Ghost in|@str@the graveyard next to the church.|")
+                append("@str@I found Father Urhney in the swamp south of Lumbridge. He|@str@gave me an Amulet of Ghostspeak to talk to the ghost.|")
+                append("@str@I spoke to the Ghost and he told me he could not rest in|@str@peace because an evil wizard had stolen his skull.|")
+                append("@dbl@I should go and search the @dre@Wizard's Tower South West of|@dre@Lumbridge@dbl@ for the @dre@Ghost's Skull@dbl@.")
+            } else if (stage == TOOK_SKULL) {
+                append("@str@Father Aereck asked me to help him deal with the Ghost in|@str@the graveyard next to the church.|")
+                append("@str@I found Father Urhney in the swamp south of Lumbridge. He|@str@gave me an Amulet of Ghostspeak to talk to the ghost.|")
+                append("@str@I spoke to the Ghost and he told me he could not rest in|@str@peace because an evil wizard had stolen his skull.|")
+                append("@str@I found the Ghost's Skull in the basement of the Wizards'|@str@Tower. It was guarded by a skeleton, but I took it anyway.|")
+                append("@dbl@I should take the @dre@Skull@dbl@ back to the @dre@Ghost@dbl@ so it can rest")
             } else {
-                journal.addLine("@dbl@I should get the skull again from the @dre@Wizards' Tower@dbl@.")
-            }
-            COMPLETE -> {
-                journal.addLine("@str@I put the skull in the coffin and the ghost is at peace.")
-                journal.newLine()
-                journal.addLine("@dre@QUEST COMPLETE!")
+                append("@str@Father Aereck asked me to help him deal with the Ghost in|@str@the graveyard next to the church.|")
+                append("@str@I found Father Urhney in the swamp south of Lumbridge. He|@str@gave me an Amulet of Ghostspeak to talk to the ghost.|")
+                append("@str@I spoke to the Ghost and he told me he could not rest in|@str@peace because an evil wizard had stolen his skull.|")
+                append("@str@I found the Ghost's Skull in the basement of the Wizards'|@str@Tower. It was guarded by a skeleton, but I took it anyway.|")
+                append("@str@I placed the Skull in the Ghost's coffin, and allowed it to rest|@str@in peace once more, with gratitude for my help.||")
+                append("@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface(TITLE)
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

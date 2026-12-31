@@ -132,80 +132,205 @@ object HeroesQuest {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed\\nHeroes' Quest!", 12144)
+                plr.sendText("You have completed the Hero's Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, REWARD_MODEL))
                 plr.sendText("1 Quest Point", 12150)
-                plr.sendText("Experience in twelve skills", 12151)
-                for (id in 12152..12155) plr.sendText("", id)
+                plr.sendText("Access to the Heroes' Guild", 12151)
+                plr.sendText("A total of 29,250 XP", 12152)
+                plr.sendText("spread over twelve skills", 12153)
+                for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
-        val current = stage(player)
-        when (current) {
-            NOT_STARTED -> {
-                journal.addLine("@dbl@I can speak to @dre@Achietties@dbl@ outside the Heroes' Guild")
-                journal.addLine("@dbl@in Burthorpe to ask about the quest.")
-                journal.newLine()
-                journal.addLine("@dbl@I need 55 quest points and must have finished\nDragon Slayer, Lost City,\nMerlin's Crystal and Shield of Arrav.")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage > BLACK_ARM_OBTAINED_ARMBAND) {
+                append("@str@I gave Achietties an Entranan firebird feather, a cooked|")
+                append("@str@lava eel from a dangerous fishing spot and (after some|")
+                append("@str@difficulty) a master thief's armband, and proved myself|")
+                append("@str@worthy of entrance to the Heroes' Guild.|")
+                append("@dre@QUEST COMPLETE!")
+                return@buildString
             }
-            COMPLETE -> {
-                journal.addLine("@str@I gave Achietties the fire feather, lava eel and armband.")
-                journal.addLine("@str@I earned recognition as a hero.")
-                journal.newLine()
-                journal.addLine("@red@QUEST COMPLETE!")
-                journal.addLine("1 Quest Point")
-                journal.addLine("Experience in twelve skills")
+
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by speaking to @dre@Achietties@dbl@ at the|")
+                append("@dbl@entrance to the @dre@Heroes' Guild@dbl@ in @dre@Burthorpe@dbl@.")
+                return@buildString
             }
-            else -> {
-                journal.addLine("@str@Achietties asked me to prove myself with three items.")
-                journal.newLine()
-                proof(journal, player, FIRE_FEATHER, "An Entranan firebird feather")
-                if (!owns(player, FIRE_FEATHER)) {
-                    journal.addLine("@dbl@Ice gloves from the Ice Queen\nwill protect me from the heat.")
-                    journal.addLine("@dbl@The Ice Queen lives under White Wolf Mountain.")
+            append("@dre@Achietties@dbl@ will let me into the @dre@Heroes' Guild@dbl@ if I can get:|")
+            if (owns(player, FIRE_FEATHER)) {
+                append("@str@1) An Entranan firebird feather - I now have one!|")
+                append("@str@The high priest on Entrana confirmed that a firebird exists|")
+                append("@str@on their island. I needed to equip ice gloves (from the|")
+                append("@str@Ice Queen within White Wolf Mountain) to pick up the|")
+                append("@str@feather from the firebird I defeated on Entrana.|")
+            } else {
+                append("@dbl@1) An @dre@Entranan firebird feather@dbl@.|")
+                if (owns(player, ICE_GLOVES)) {
+                    append("@str@The high priest of Entrana confirmed that a firebird exists|")
+                    append("@str@on their island and I obtained ice gloves from the Ice Queen|")
+                    append("@str@within White Wolf Mountain to pick up the feather.|")
+                    append("@dbl@I need to defeat the @dre@firebird@dbl@ on @dre@Entrana@dbl@ and retrieve|")
+                    append("@dbl@an @dre@Entranan firebird feather@dbl@ with the @dre@ice gloves@dbl@ equipped.|")
+                } else {
+                    append("@dbl@I should check if anyone important on @dre@Entrana@dbl@ knows|")
+                    append("@dbl@where I can find an Entrana firebird.|")
                 }
-                journal.newLine()
-                proof(journal, player, LAVA_EEL, "A cooked lava eel")
-                if (!owns(player, LAVA_EEL)) {
-                    journal.addLine("@dbl@Gerrant in Port Sarim knows\nhow to prepare an oily fishing rod.")
-                    journal.addLine("@dbl@I can bait lava eels in Taverley Dungeon and cook one.")
+            }
+
+            if (owns(player, LAVA_EEL)) {
+                append("@str@2) A cooked lava eel - I now have one!|")
+                append("@str@Gerrant, the fishing shop owner in Port Sarim, told me I'll|")
+                append("@str@need a lava-proof fishing rod. I can make this oily fishing|")
+                append("@str@rod by covering an ordinary fishing rod with fire-proof|")
+                append("@str@blamish oil. To make the oil he gave me a jar of blamish|")
+                append("@str@slime to mix with harralander and water.|")
+                append("@str@I oiled a fishing rod and used it to catch a lava eel.|")
+            } else {
+                append("@dbl@2) A @dre@cooked lava eel.|")
+                if (owns(player, RAW_LAVA_EEL) || owns(player, 1585) || owns(player, 1581) || owns(player, 1582)) {
+                    append("@str@Gerrant, the fishing shop owner in Port Sarim, told me I'll|")
+                    append("@str@need a lava-proof fishing rod. I can make this oily fishing|")
+                    append("@str@rod by covering an ordinary fishing rod with fire-proof|")
+                    append("@str@blamish oil. To make the oil he gave me a jar of blamish|")
+                    append("@str@slime to mix with harralander and water.|")
                 }
-                journal.newLine()
-                proof(journal, player, ARMBAND, "A master thief's armband")
-                when (current) {
-                    STARTED -> journal.addLine("@dbl@I should ask my gang contact in Varrock\nabout the armband.")
-                    PHOENIX_BRIEFED -> journal.addLine("@dbl@I need to give Alfonse in Brimhaven the gang password.")
-                    PHOENIX_SPOKE_TO_ALFONSE -> journal.addLine("@dbl@Alfonse sent me to Charlie in the kitchen.")
-                    PHOENIX_SPOKE_TO_CHARLIE -> journal.addLine("@dbl@A Black Arm partner can help me ambush Grip.")
-                    PHOENIX_KILLED_GRIP -> journal.addLine("@dbl@My partner can get a candlestick for Straven.")
-                    BLACK_ARM_BRIEFED -> journal.addLine("@dbl@I need to give Grubor the password in Brimhaven.")
-                    BLACK_ARM_GAVE_PASSWORD -> journal.addLine("@dbl@I should ask Trobert how to get into Pete's mansion.")
-                    BLACK_ARM_OBTAINED_PAPERS -> journal.addLine("@dbl@I need to present myself to Garv in black armour.")
-                    BLACK_ARM_PASSED_DISGUISE -> journal.addLine("@dbl@I should report to Grip and hand over the papers.")
-                    BLACK_ARM_GAVE_PAPERS -> {
-                        journal.addLine("@dbl@I need a Phoenix partner to ambush Grip for his key.")
-                        journal.addLine("@dbl@Pete keeps the candlesticks in his treasure room.")
+                if (owns(player, RAW_LAVA_EEL)) {
+                    append("@dbl@I now have a @dre@raw lava eel@dbl@, but I need to @dre@cook@dbl@ it.|")
+                } else if (owns(player, 1585)) {
+                    append("@dbl@I can catch a @dre@lava eel@dbl@ with my @dre@oily fishing rod.|")
+                } else if (owns(player, 1581) || owns(player, 1582)) {
+                    append("@dbl@I can make an @dre@oily fishing rod@dbl@ with Gerrant's @dre@slime@dbl@.|")
+                } else {
+                    append("@dbl@I should speak to a @dre@fishing expert@dbl@.|")
+                }
+            }
+
+            if (owns(player, ARMBAND)) {
+                append("@str@3) A master thief's armband - I now have one!|")
+            } else {
+                append("@dbl@3) A @dre@master thief's armband.|")
+            }
+
+            if (stage == BLACK_ARM_OBTAINED_ARMBAND) {
+                append("@str@I spoke to Katrine about the master thief's armband. She|")
+                append("@str@told me I can get one by stealing one of Pete's candlesticks.|")
+                append("@str@I used the Black Arm password to enter the Brimhaven Black|")
+                append("@str@Arm hideout, south-east of the Shrimp and Parrot.|")
+                append("@str@Trobert, the Brimhaven Black Arm leader, told me that the|")
+                append("@str@key to the treasure room is carried by Grip, Scarface Pete's|")
+                append("@str@head guard. He provided me with the ID papers of Grip's new|")
+                append("@str@deputy, a deserter from the Black Knight's Fortress.|")
+                append("@str@I managed to pass myself off as Hartigen the Black|")
+                append("@str@Knight and enter Scarface Pete's mansion.|")
+                append("@str@I presented myself to Grip, who has the key to the|")
+                append("@str@treasure room.|")
+                append("@str@With the help of a Phoenix Gang member who killed Grip|")
+                append("@str@for me, I managed to get a candlestick from the chest in|")
+                append("@str@the treasure room of Scarface Pete's mansion.|")
+                append("@str@I gave Scarface Pete's candlestick to Katrine, and in|")
+                append("@str@reward she gave me a master thief's armband.|")
+            } else if (stage == PHOENIX_OBTAINED_ARMBAND) {
+                append("@str@I spoke to Straven about the Master Thieves Armband.|")
+                append("@str@Then I told Alfonse the password 'Gherkin'.|")
+                append("@str@Charlie told me about a secret door into Scarface Pete's|")
+                append("@str@hideout, but he couldn't find a way of getting through it.|")
+                append("@str@A rival gang member collected a candlestick for me after I|")
+                append("@str@killed Grip and got the Treasure Room key for them.|")
+                append("@str@I gave Straven Scarface Pete's candlestick, and in reward|")
+                append("@str@he gave me a Master Thieves Armband to prove my skills.|")
+            } else {
+                if (ShieldOfArrav.phoenixStage(player) >= ShieldOfArrav.PHOENIX_JOINED) {
+                    append("@dbl@I worked with the @dre@Phoenix Gang@dbl@ when I was searching for the|")
+                    append("@dre@Shield of Arrav@dbl@. I should visit their hideout, maybe they can|")
+                    append("@dbl@help me.|")
+                    if (stage < PHOENIX_BRIEFED) {
+                        return@buildString
                     }
-                    BLACK_ARM_LOOTED_CHEST -> journal.addLine("@dbl@I should share the loot and take a candlestick to Katrine.")
-                    PHOENIX_OBTAINED_ARMBAND, BLACK_ARM_OBTAINED_ARMBAND ->
-                        if (!owns(player, ARMBAND)) {
-                            journal.addLine("@dbl@My gang contact can replace the armband.")
-                        }
+                    append("@str@I spoke to Straven about the Master Thieves Armband.|")
+                    if (stage == PHOENIX_BRIEFED) {
+                        append("@dbl@He told me that I can get one by stealing @dre@Pete's Candlestick|")
+                        append("@dbl@I should use the password he gave me at @dre@Brimhaven")
+                        return@buildString
+                    }
+                    append("@str@Then I told Alfonse the password 'Gherkin'.|")
+                    if (stage == PHOENIX_SPOKE_TO_ALFONSE) {
+                        append("@dbl@He said I should speak to @dre@Charlie@dbl@ round the back")
+                        return@buildString
+                    }
+                    append("@str@Charlie told me about a secret door into Scarface Pete's|")
+                    append("@str@hideout, but he couldn't find a way of getting through it.|")
+                    if (stage == PHOENIX_SPOKE_TO_CHARLIE) {
+                        append("@dbl@Maybe @dre@another player@dbl@ can help me get through this @dre@door@dbl@?")
+                        return@buildString
+                    }
+                    append("@str@A rival gang member collected a candlestick for me after I|")
+                    append("@str@killed Grip and got the Treasure Room key for them.|")
+                    append("@dbl@As soon as they have given me my @dre@candlestick@dbl@ I should|")
+                    append("@dbl@head back to @dre@Varrock@dbl@ and give it to @dre@Straven@dbl@ for my @dre@reward|")
+                } else {
+                    if (stage < BLACK_ARM_BRIEFED) {
+                        append("@dre@Katrine@dbl@ (the leader of the @dre@Black Arm Gang@dbl@ in @dre@south-west|")
+                        append("@dre@Varrock@dbl@) can help me.")
+                        return@buildString
+                    }
+                    append("@str@I spoke to Katrine about the master thief's armband. She|")
+                    append("@str@told me I can get one by stealing one of Pete's candlesticks.|")
+                    if (stage == BLACK_ARM_BRIEFED) {
+                        append("@dbl@I should say the password she gave me at @dbl@the @dre@Black|")
+                        append("@dre@Arm hideout@dbl@ in @dre@Brimhaven@dbl@. @dbl@It's located @dre@south-east@dbl@ of|")
+                        append("@dbl@the @dre@Shrimp and Parrot@dbl@.")
+                        return@buildString
+                    }
+                    append("@str@I used the Black Arm password to enter the Brimhaven Black|")
+                    append("@str@Arm hideout, south-east of the Shrimp and Parrot.|")
+                    if (stage == BLACK_ARM_GAVE_PASSWORD) {
+                        append("@dbl@I should speak to other gang members in the hideout for")
+                        append("@dbl@help.")
+                        return@buildString
+                    }
+                    append("@str@Trobert, the Brimhaven Black Arm leader, told me that the|")
+                    append("@str@key to the treasure room is carried by Grip, Scarface Pete's|")
+                    append("@str@head guard. He provided me with the ID papers of Grip's new|")
+                    append("@str@deputy, a deserter from the Black Knight's Fortress.|")
+                    if (stage == BLACK_ARM_OBTAINED_PAPERS) {
+                        append("@dbl@I need to disguise myself as @dre@Hartigen the Black Knight@dbl@ in|")
+                        append("@dbl@order to get inside @dre@Scarface Pete's mansion.")
+                        return@buildString
+                    }
+                    append("@str@I managed to pass myself off as Hartigen the Black|")
+                    append("@str@Knight and enter Scarface Pete's mansion.|")
+                    if (stage == BLACK_ARM_PASSED_DISGUISE) {
+                        append("@dbl@Now I need to present myself to @dre@Grip@dbl@, the head guard.")
+                        return@buildString
+                    }
+                    append("@str@I presented myself to Grip, who has the key to the|")
+                    append("@str@treasure room.|")
+                    if (stage == BLACK_ARM_GAVE_PAPERS) {
+                        append("@dbl@I can move around the hideout, but now I need @dre@Grip's key|")
+                        append("@dbl@ to get into the @dre@treasure room@dbl@ and get the @dre@candlestick@dbl@.|")
+                        append("@dbl@Maybe @dre@another player@dbl@ can help me discreetly defeat @dre@Grip@dbl@?|")
+                        return@buildString
+                    }
+                    append("@str@With the help of a Phoenix Gang member who killed Grip|")
+                    append("@str@for me, I managed to get a candlestick from the chest in|")
+                    append("@str@the treasure room of Scarface Pete's mansion.|")
+                    append("@dbl@After rewarding the player who assisted me, I should take|")
+                    append("@dre@the Pete's candlestick@dbl@ to @dre@Katrine@dbl@ for my @dre@master thief's|")
+                    append("@dre@armband@dbl@.|")
                 }
-                if (proofs.all { owns(player, it) }) {
-                    journal.newLine()
-                    journal.addLine("@dbl@I should bring all three proofs to Achietties.")
-                }
+            }
+
+            if (owns(player, ARMBAND) && owns(player, LAVA_EEL) && owns(player, FIRE_FEATHER)) {
+                append("@dbl@I have @dre@all required items@dbl@. I should give them to @dre@Achietties@dbl@ at|")
+                append("@dbl@the entrance to the @dre@Heroes' Guild@dbl@ in @dre@Burthorpe@dbl@.")
             }
         }
+        val journal = QuestJournalInterface(TITLE)
+        journal.addText(text)
         player.overlays.open(journal)
-    }
-
-    private fun proof(journal: QuestJournalInterface, player: Player, id: Int, name: String) {
-        val marker = if (owns(player, id)) "@str@" else "@dbl@"
-        journal.addLine("$marker$name")
     }
 }

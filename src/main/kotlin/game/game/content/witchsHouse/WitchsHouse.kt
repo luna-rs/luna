@@ -196,7 +196,7 @@ object WitchsHouse {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed\\nWitch's House!", 12144)
+                plr.sendText("You have completed the\\nWitches' House Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 180, BALL))
                 plr.sendText("4 Quest Points", 12150)
                 plr.sendText("6,325 Hitpoints XP", 12151)
@@ -214,29 +214,41 @@ object WitchsHouse {
     }
 
     internal fun journal(player: Player) {
-        val journal = QuestJournalInterface("Witch's House")
         val stage = stage(player)
-        if (stage == 0) {
-            journal.addLine("@dbl@I can start by speaking to the @dre@little boy")
-            journal.addLine("@dbl@beside the long garden north of @dre@Taverley@dbl@.")
-            journal.addLine("@dbl@I must be able to defeat a level 53 enemy.")
-        } else {
-            journal.addLine("@str@I agreed to retrieve a boy's ball from the witch's shed.")
-            if (stage >= FOUND_MAGNET) journal.addLine("@str@I found a magnet in the cellar.")
-            if (openedMouseDoor(player)) journal.addLine("@str@I worked out how to open the garden door.")
-            if (stage >= DEFEATED) journal.addLine("@str@I defeated the witch's shapeshifting Experiment.")
-            journal.newLine()
-            when {
-                stage == COMPLETE -> {
-                    journal.addLine("@str@I returned the ball and the boy thanked me.")
-                    journal.addLine("@red@QUEST COMPLETE!")
+        val text = buildString {
+            when (stage) {
+                0 -> {
+                    append("@dbl@I can start this quest by speaking to the @dre@little boy|@dbl@standing by the long garden just @dre@north of taverley|")
+                    append("@dbl@I must be able to defeat a @dre@level 53 enemy")
                 }
-                stage == DEFEATED -> journal.addLine("@dbl@I should return the ball to the boy.")
-                openedMouseDoor(player) -> journal.addLine("@dbl@I should look for the ball in the garden shed.")
-                stage >= FOUND_MAGNET -> journal.addLine("@dbl@I should work out how to use the magnet.")
-                else -> journal.addLine("@dbl@I should investigate the house and its security.")
+                STARTED -> {
+                    append("@str@A small boy has kicked his ball over the fence into the|@str@nearby garden, and I have agreed to retrieve it for him.|")
+                    append("@dbl@I should find a way into the @dre@garden@dbl@ where the @dre@ball@dbl@ is")
+                }
+                FOUND_MAGNET -> {
+                    append("@str@A small boy has kicked his ball over the fence into the|@str@nearby garden, and I have agreed to retrieve it for him.|")
+                    append("@dbl@I have found a @dre@magnet@dbl@ in a cupboard in the basement")
+                }
+                MOUSE_DOOR, READ_DIARY -> {
+                    append("@str@A small boy has kicked his ball over the fence into the|@str@nearby garden, and I have agreed to retrieve it for him.|")
+                    append("@str@I have found a magnet in a cupboard in the basement.|")
+                    append("@dbl@I have worked out how to unlock the back door to the|@dre@garden")
+                }
+                DEFEATED -> {
+                    append("@str@A small boy has kicked his ball over the fence into the|@str@nearby garden, and I have agreed to retrieve it for him.|")
+                    append("@dbl@Now the @dre@shapeshifter@dbl@ is dead I should return the boy's @dre@ball")
+                }
+                COMPLETE -> {
+                    append("@str@A small boy has kicked his ball over the fence into the|@str@nearby garden, and I have agreed to retrieve it for him.|")
+                    append("@str@After puzzling through the strangely elaborate security|")
+                    append("@str@system, and defeating a very strange monster, I returned|")
+                    append("@str@the child's ball to him, and he thanked me for my help.||")
+                    append("@red@QUEST COMPLETE!")
+                }
             }
         }
+        val journal = QuestJournalInterface("Witch's House")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

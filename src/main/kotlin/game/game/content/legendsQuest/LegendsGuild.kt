@@ -186,8 +186,10 @@ object LegendsGuild {
                 plr.sendText("You have completed the\\nLegends Guild Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, Quest.GILDED_TOTEM))
                 plr.sendText("4 Quest Points", 12150)
-                plr.sendText("Four lots of 30,000 XP", 12151)
-                for (id in 12152..12155) plr.sendText("", id)
+                plr.sendText("Access to the Legends' Guild", 12151)
+                plr.sendText("Four lots of 30,000 XP", 12152)
+                plr.sendText("in any skill", 12153)
+                for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }

@@ -119,8 +119,9 @@ object TearsQuest {
                 plr.queue(WidgetItemModelMessageWriter(12145, 180, TearsOfGuthix.BOWL))
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("1,000 Crafting XP", 12151)
-                plr.sendText("Access to the Tears of Guthix cave", 12152)
-                for (line in 12153..12155) plr.sendText("", line)
+                plr.sendText("Access to the Tears of", 12152)
+                plr.sendText("Guthix cave", 12153)
+                for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }

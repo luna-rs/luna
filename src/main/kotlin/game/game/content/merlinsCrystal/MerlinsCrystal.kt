@@ -246,32 +246,114 @@ object MerlinsCrystal {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed\\nMerlin's Crystal!", 12144)
+                plr.sendText("You have completed the\\nMerlins' Crystal Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, EXCALIBUR))
                 plr.sendText("6 Quest Points", 12150)
-                for (id in 12151..12155) plr.sendText("", id)
+                plr.sendText("Excalibur", 12151)
+                for (id in 12152..12155) plr.sendText("", id)
             }
         })
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Merlin's Crystal")
-        val instruction = when (stage(player)) {
-            0 -> "I can start by speaking to King Arthur at Camelot."
-            STARTED -> "I should ask Sir Gawain what happened to Merlin."
-            SPOKE_GAWAIN -> "Sir Lancelot may know how to reach Keep Le Faye."
-            SPOKE_LANCELOT -> "Arhein's shipment leaves from Catherby.\nI need to confront Mordred."
-            SPOKE_MORGAN -> "I need bat bones, a lit black candle and the binding words."
-            SPIRIT_BOUND -> "I can shatter Merlin's crystal with Excalibur."
-            FREED_MERLIN -> "Merlin is free. I should tell King Arthur."
-            else -> "@red@QUEST COMPLETE!"
+        val stage = stage(player)
+        val text = buildString {
+            when (stage) {
+                0 -> {
+                    append("@dbl@I can start this quest by speaking to @dre@King Arthur@dbl@ at|@dre@Camelot Castle@dbl@, just @dre@North West of Catherby|")
+                    append("@dbl@I must be able to defeat a @dre@level 39 enemy")
+                }
+                STARTED -> {
+                    append("@str@I spoke to King Arthur and he said I would be worth of|@str@becoming a Knight of the Round Table if I could free Merlin|")
+                    append("@str@from a giant crystal that he has been trapped in.||")
+                    append("@dbl@I should ask the @dre@other Knights@dbl@ if they have any @dre@advice@dbl@ for|@dbl@me on how I should go about doing this.")
+                }
+                SPOKE_GAWAIN -> {
+                    append("@str@I spoke to King Arthur and he said I would be worth of|@str@becoming a Knight of the Round Table if I could free Merlin|")
+                    append("@str@from a giant crystal that he has been trapped in.|")
+                    append("@dre@Gawain@dbl@ think this was the work of @dre@Morgan Le Faye|@dbl@who lives in an @dre@impenetrable fortress@dbl@ south of here full|")
+                    append("@dbl@of @dre@renegade knights@dbl@ led by the evil @dre@Sir Mordred")
+                }
+                SPOKE_LANCELOT -> {
+                    append("@str@I spoke to King Arthur and he said I would be worth of|@str@becoming a Knight of the Round Table if I could free Merlin|")
+                    append("@str@from a giant crystal that he has been trapped in.|")
+                    append("@str@Gawain told me it was the work of Morgan Le Faye.|")
+                    append("@str@I told Lancelot of Gawain's suspicions, and he told me that|@str@Mordred's Fortress is not completely impenetrable.|")
+                    append("@dbl@There might be a way to enter with a @dre@delivery by sea@dbl@...")
+                }
+                SPOKE_MORGAN -> {
+                    append("@str@I spoke to King Arthur and he said I would be worth of|@str@becoming a Knight of the Round Table if I could free Merlin|")
+                    append("@str@from a giant crystal that he has been trapped in.|")
+                    append("@str@Gawain told me it was the work of Morgan Le Faye.|")
+                    append("@str@I told Lancelot of Gawain's suspicions, and he told me that|@str@Mordred's Fortress is not completely impenetrable.|")
+                    append("@str@I stowed away in a shipment of candles and reached the|@str@Stronghold of Sir Mordred, and bested him in combat.|")
+                    append("@str@In return for sparing her son, Morgan Le Faye told me|@str@how I could break the spell that had imprisoned Merlin.|")
+                    append("@dbl@I need to summon the spirit @dre@Thrantax@dbl@ at a @dre@magic symbol@dbl@ as|@dbl@close to the Crystal as I can possibly find.|")
+                    append("@dbl@To bind @dre@Thrantax@dbl@ to my will I will need the following:|")
+                    if (knowsWords(player)) {
+                        append("@str@I have the magic words from the Chaos Altar memorised|")
+                    } else {
+                        append("@dbl@Some @dre@magic words@dbl@ from a @dre@Chaos Altar|")
+                    }
+                    if (player.inventory.contains(LIT_CANDLE)) {
+                        append("@str@I have a lit black candle with me|")
+                    } else {
+                        append("@dbl@A @dre@lit Black Candle|")
+                    }
+                    if (player.inventory.contains(EXCALIBUR)) {
+                        append("@str@I have the Holy Sword Excalibur with me|")
+                    } else {
+                        append("@dbl@The @dre@Holy Sword Excalibur@dbl@ from the @dre@Lady of the Lake|")
+                    }
+                    if (player.inventory.contains(BAT_BONES)) {
+                        append("@str@I have some bat bones with me")
+                    } else {
+                        append("@dbl@Some @dre@bat bones")
+                    }
+                }
+                SPIRIT_BOUND -> {
+                    append("@str@I spoke to King Arthur and he said I would be worth of|@str@becoming a Knight of the Round Table if I could free Merlin|")
+                    append("@str@from a giant crystal that he has been trapped in.|")
+                    append("@str@Gawain told me it was the work of Morgan Le Faye.|")
+                    append("@str@I told Lancelot of Gawain's suspicions, and he told me that|@str@Mordred's Fortress is not completely impenetrable.|")
+                    append("@str@I stowed away in a shipment of candles and reached the|@str@Stronghold of Sir Mordred, and bested him in combat.|")
+                    append("@str@In return for sparing her son, Morgan Le Faye told me|@str@how I could break the spell that had imprisoned Merlin.|")
+                    append("@str@I need to summon the spirit Thrantax at a magic symbol as|@str@close to the Crystal as I can possibly find.|")
+                    append("@str@I summoned the Spirit Thrantax and forced him to aid me in|@str@breaking Morgan Le Fayes curse upon Merlin. He used his|")
+                    append("@str@magic to weaken the crystal so that a blow from Excalibur|@str@would be able to shatter it for good.|")
+                    append("@dbl@I should free @dre@Merlin@dbl@ by using @dre@Excalibur@dbl@ on the @dre@crystal")
+                }
+                FREED_MERLIN -> {
+                    append("@str@I spoke to King Arthur and he said I would be worth of|@str@becoming a Knight of the Round Table if I could free Merlin|")
+                    append("@str@from a giant crystal that he has been trapped in.|")
+                    append("@str@Gawain told me it was the work of Morgan Le Faye.|")
+                    append("@str@I told Lancelot of Gawain's suspicions, and he told me that|@str@Mordred's Fortress is not completely impenetrable.|")
+                    append("@str@I stowed away in a shipment of candles and reached the|@str@Stronghold of Sir Mordred, and bested him in combat.|")
+                    append("@str@In return for sparing her son, Morgan Le Faye told me|@str@how I could break the spell that had imprisoned Merlin.|")
+                    append("@str@I need to summon the spirit Thrantax at a magic symbol as|@str@close to the Crystal as I can possibly find.|")
+                    append("@str@I summoned the Spirit Thrantax and forced him to aid me in|@str@breaking Morgan Le Fayes curse upon Merlin. He used his|")
+                    append("@str@magic to weaken the crystal so that a blow from Excalibur|@str@would be able to shatter it for good.|")
+                    append("@str@I freed Merlin by shattering the Crystal that trapped him|")
+                    append("@dbl@Now that @dre@Merlin@dbl@ is freed I should speak to @dre@King Arthur@dbl@ to|@dbl@claim my @dre@reward@dbl@ and become a @dre@Knight of the Round|@dre@Table")
+                }
+                COMPLETE -> {
+                    append("@str@I spoke to King Arthur and he said I would be worth of|@str@becoming a Knight of the Round Table if I could free Merlin|")
+                    append("@str@from a giant crystal that he has been trapped in.|")
+                    append("@str@Gawain told me it was the work of Morgan Le Faye.|")
+                    append("@str@I told Lancelot of Gawain's suspicions, and he told me that|@str@Mordred's Fortress is not completely impenetrable.|")
+                    append("@str@I stowed away in a shipment of candles and reached the|@str@Stronghold of Sir Mordred, and bested him in combat.|")
+                    append("@str@In return for sparing her son, Morgan Le Faye told me|@str@how I could break the spell that had imprisoned Merlin.|")
+                    append("@str@I need to summon the spirit Thrantax at a magic symbol as|@str@close to the Crystal as I can possibly find.|")
+                    append("@str@I summoned the Spirit Thrantax and forced him to aid me in|@str@breaking Morgan Le Fayes curse upon Merlin. He used his|")
+                    append("@str@magic to weaken the crystal so that a blow from Excalibur|@str@would be able to shatter it for good.|")
+                    append("@str@I freed Merlin by shattering the Crystal that trapped him|@str@and when I told King Arthur how I had singlehandedly freed|")
+                    append("@str@Merlin from his prison when his other Knights had failed|@str@he immediately made me a Knight of the Round Table||")
+                    append("@red@QUEST COMPLETE!")
+                }
+            }
         }
-        journal.addLine(instruction)
-        if (stage(player) == SPOKE_MORGAN) {
-            journal.addLine(if (knowsWords(player)) "The words are $WORDS."
-                            else "The Chaos altar in Varrock has the binding words.")
-            journal.addLine("The Lady of the Lake can help me obtain Excalibur.")
-        } else if (stage(player) == COMPLETE) journal.addLine("6 Quest Points")
+        val journal = QuestJournalInterface("Merlin's Crystal")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 

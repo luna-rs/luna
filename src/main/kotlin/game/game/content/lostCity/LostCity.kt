@@ -217,9 +217,10 @@ object LostCity {
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
                 plr.sendText("You have completed the\\nLost City of Zanaris Quest!", 12144)
-                plr.sendText("${progress.questPoints} Quest Points", 12150)
-                for (id in 12151..12155) plr.sendText("", id)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, 995))
+                plr.sendText("${progress.questPoints} Quest Points", 12150)
+                plr.sendText("Access to Zanaris", 12151)
+                for (id in 12152..12155) plr.sendText("", id)
             }
         })
         return true
@@ -239,22 +240,72 @@ object LostCity {
      * Shows useful progress from the native Lost City quest-list button.
      */
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Lost City")
-        val lines = when (stage(player)) {
-            0 -> listOf("@dbl@I can start this quest by speaking to the adventurers in",
-                "@dbl@the swamp just south of Lumbridge.", "", "@dbl@To complete this quest I need:",
-                "@dre@Level 31 Crafting", "@dre@Level 36 Woodcutting",
-                "@dbl@and to defeat a level 101 Spirit without weapons.")
-            STARTED -> listOf("@dbl@A leprechaun hiding in a tree near the adventurers",
-                "@dbl@can tell me how to enter the Lost City of Zanaris.")
-            SPOKEN_SHAMUS -> listOf("@dbl@Shamus told me to enter the shed in Lumbridge Swamp",
-                "@dbl@while holding a Dramen staff.", "@dbl@A Dramen tree grows in a cave on Entrana.")
-            SPIRIT_DEFEATED -> listOf("@str@I defeated the Tree Spirit.", "@dbl@I can now cut a branch from the Dramen tree.")
-            TREE_CHOPPED -> listOf("@str@I cut a branch from the Dramen tree.", "@dbl@I should carve it into a staff using a knife.")
-            STAFF_MADE -> listOf("@str@I crafted a Dramen staff.", "@dbl@I should enter the shed\nin Lumbridge Swamp with it equipped.")
-            else -> listOf("@str@I found and entered the Lost City of Zanaris.", "", "@red@QUEST COMPLETE!", "${progress.questPoints} Quest Points")
+        val stage = stage(player)
+        val text = buildString {
+            when (stage) {
+                0 -> {
+                    append("@dbl@I can start this quest by speaking to the Adventurers in|@dbl@the Swamp just south of Lumbridge.|")
+                    append("@dbl@To complete this quest I need:|")
+                    if (player.skill(Skill.CRAFTING).staticLevel < 31) {
+                        append("@dre@Level 31 Crafting|")
+                    } else {
+                        append("@str@Level 31 Crafting|")
+                    }
+                    if (player.skill(Skill.WOODCUTTING).staticLevel < 36) {
+                        append("@dre@Level 36 Woodcutting|")
+                    } else {
+                        append("@str@Level 36 Woodcutting|")
+                    }
+                    append("@dbl@and be able to defeat a @dre@Level 101 Spirit without weapons")
+                }
+                STARTED -> {
+                    append("@str@According to one of the adventurers in Lumbridge Swamp|@str@the entrance to Zanaris is somewhere around there.|")
+                    append("@dbl@Apparently there is a @dre@leprechaun@dbl@ hiding in a @dre@tree@dbl@ nearby|@dbl@who can tell me how to enter the @dre@Lost City of Zanaris")
+                }
+                SPOKEN_SHAMUS -> {
+                    append("@str@According to one of the adventurers in Lumbridge Swamp|@str@the entrance to Zanaris is somewhere around there.|")
+                    append("@str@I found a Leprechaun hiding in a nearby tree.|")
+                    append("@dbl@He told me that the entrance to @dre@Zanaris@dbl@ is in the @dre@shed@dbl@ in|@dre@Lumbridge swamp@dbl@ but only if I am carrying a @dre@Dramen Staff|")
+                    append("@dbl@I can find a @dre@Dramen Tree@dbl@ in a cave on @dre@Entrana|@dbl@somewhere")
+                }
+                SPIRIT_DEFEATED -> {
+                    append("@str@According to one of the adventurers in Lumbridge Swamp|@str@the entrance to Zanaris is somewhere around there.|")
+                    append("@str@I found a Leprechaun hiding in a nearby tree.|")
+                    append("@str@He told me that the entrance to Zanaris is in the shed in|@str@Lumbridge swamp but only if I am carrying a Dramen Staff.|")
+                    append("@str@The Dramen Tree was guarded by a powerful Tree Spirit.|")
+                    append("@dbl@With the @dre@Spirit@dbl@ defeated I can cut a @dre@branch@dbl@ from the tree")
+                }
+                TREE_CHOPPED -> {
+                    append("@str@According to one of the adventurers in Lumbridge Swamp|@str@the entrance to Zanaris is somewhere around there.|")
+                    append("@str@I found a Leprechaun hiding in a nearby tree.|")
+                    append("@str@He told me that the entrance to Zanaris is in the shed in|@str@Lumbridge swamp but only if I am carrying a Dramen Staff.|")
+                    append("@str@The Dramen Tree was guarded by a powerful Tree Spirit.|")
+                    append("@str@I cut a branch from the tree.|")
+                    append("@dbl@I should @dre@craft@dbl@ the @dre@branch@dbl@ from the tree into a @dre@staff")
+                }
+                STAFF_MADE -> {
+                    append("@str@According to one of the adventurers in Lumbridge Swamp|@str@the entrance to Zanaris is somewhere around there.|")
+                    append("@str@I found a Leprechaun hiding in a nearby tree.|")
+                    append("@str@He told me that the entrance to Zanaris is in the shed in|@str@Lumbridge swamp but only if I am carrying a Dramen Staff.|")
+                    append("@str@The Dramen Tree was guarded by a powerful Tree Spirit.|")
+                    append("@str@I cut a branch from the tree and crafted a Dramen Staff.|")
+                    append("@dbl@I should enter @dre@Zanaris@dbl@ by going to the @dre@shed@dbl@ in @dre@Lumbridge|@dre@Swamp@dbl@ while keeping the @dre@Dramen staff@dbl@ with me")
+                }
+                COMPLETE -> {
+                    append("@str@According to one of the adventurers in Lumbridge Swamp|@str@the entrance to Zanaris is somewhere around there.|")
+                    append("@str@I found a Leprechaun hiding in a nearby tree.|")
+                    append("@str@He told me that the entrance to Zanaris is in the shed in|@str@Lumbridge swamp but only if I am carrying a Dramen Staff.|")
+                    append("@str@The Dramen Tree was guarded by a powerful Tree Spirit.|")
+                    append("@str@I cut a branch from the tree and crafted a Dramen Staff.|")
+                    append("@str@With the mystical Dramen Staff in my possession I was|")
+                    append("@str@able to enter Zanaris through the shed in Lumbridge|")
+                    append("@str@swamp||")
+                    append("@red@QUEST COMPLETE!")
+                }
+            }
         }
-        lines.forEach(journal::addLine)
+        val journal = QuestJournalInterface("Lost City")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

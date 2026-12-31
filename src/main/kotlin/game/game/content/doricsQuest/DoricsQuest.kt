@@ -26,7 +26,6 @@ object DoricsQuest {
     const val NOT_STARTED = 0
     const val STARTED = 10
     const val COMPLETE = 100
-    private const val TITLE = "Doric's Quest"
     private const val MINING_XP = 1300.0
     private val coins = Item(Currency.COINS.id, 180)
     private val progress = QuestProgress(PersistentVarp.DORICS_QUEST, COMPLETE, 1)
@@ -58,12 +57,13 @@ object DoricsQuest {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed\\n$TITLE!", 12144)
+                plr.sendText("You have completed\\nDoric's Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, Pickaxe.STEEL.id))
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("1,300 Mining XP", 12151)
-                plr.sendText("180 coins", 12152)
-                for (id in 12153..12155) plr.sendText("", id)
+                plr.sendText("180 Coins", 12152)
+                plr.sendText("Use of Doric's Anvils", 12153)
+                for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }
@@ -78,28 +78,34 @@ object DoricsQuest {
     }
 
     internal fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
-        when (stage(player)) {
-            NOT_STARTED -> {
-                journal.addLine("@dbl@I can start this quest by talking to @dre@Doric@dbl@ at his home")
-                journal.addLine("@dbl@north of @dre@Falador@dbl@.")
-            }
-            COMPLETE -> {
-                journal.addLine("@str@I spoke to Doric\nand brought him clay, copper ore and iron ore.")
-                journal.addLine("@str@Doric rewarded me for my work.")
-                journal.newLine()
-                journal.addLine("@dre@QUEST COMPLETE!")
-            }
-            else -> {
-                journal.addLine("@str@I have spoken to Doric.")
-                journal.newLine()
-                journal.addLine("@dbl@I need to collect these materials for @dre@Doric@dbl@:")
-                for (item in delivery) {
-                    val colour = if (player.inventory.computeAmountForId(item.id) >= item.amount) "@str@" else "@dre@"
-                    journal.addLine("$colour${item.amount} ${item.itemDef.name}")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by talking to @dre@Doric@dbl@ at his home|@dbl@north of @dre@Falador@dbl@.")
+            } else if (stage == STARTED) {
+                append("@str@I have spoken to @dre@Doric||")
+                append("@dbl@I need to collect some items and bring them to @dre@Doric|")
+                if (player.inventory.computeAmountForId(Ore.CLAY.item) >= 6) {
+                    append("@str@6 Clay|")
+                } else {
+                    append("@dre@6 Clay|")
                 }
+                if (player.inventory.computeAmountForId(Ore.COPPER.item) >= 4) {
+                    append("@str@4 Copper Ore|")
+                } else {
+                    append("@dre@4 Copper Ore|")
+                }
+                if (player.inventory.computeAmountForId(Ore.IRON.item) >= 2) {
+                    append("@str@2 Iron Ore|")
+                } else {
+                    append("@dre@2 Iron Ore|")
+                }
+            } else {
+                append("@str@I have spoken to @dre@Doric||@str@I have collected some Clay, Copper Ore, and Iron Ore.||@str@Doric rewarded me for all my hard work.|@str@I can now use Doric's Anvils whenever I want.|@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface("Dorics' Quest")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

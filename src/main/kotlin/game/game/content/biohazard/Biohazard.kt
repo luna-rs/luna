@@ -171,51 +171,114 @@ object Biohazard {
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, DISTILLATOR))
                 plr.sendText("${progress.questPoints} Quest Points", 12150)
                 plr.sendText("1,250 Thieving XP", 12151)
-                for (id in 12152..12155) plr.sendText("", id)
+                plr.sendText("Full West Ardougne Access", 12152)
+                plr.sendText("Full Training Camp Access", 12153)
+                for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }
 
     internal fun journal(player: Player) {
         val stage = stage(player)
-        val journal = QuestJournalInterface("Biohazard")
-        if (stage == 0) {
-            journal.addLine("@dbl@I can start by speaking to @dre@Elena @dbl@at her home")
-            journal.addLine("@dbl@in @dre@East Ardougne @dbl@after completing Plague City.")
-        } else {
-            val history = listOf(
-                STARTED to "Elena asked me to get her distillator back.",
-                SPOKE_TO_JERICO to "Jerico put me in touch with Omart and Kilron.",
-                CROSSED_WALL to "I distracted the tower guards and crossed the wall.",
-                FOUND_DISTILLATOR to "I retrieved the distillator from the mourners.",
-                DELIVERED_DISTILLATOR to "Elena gave me three vials and a sample.",
-                FOUND_SECRET to "Guidor tested the sample. There is no plague!",
-                TOLD_ELENA to "I reported Guidor's findings to Elena.",
-                COMPLETE to "King Lathas admitted the plague was a hoax.")
-            history.filter { it.first <= stage }.forEach { journal.addLine("@str@" + it.second) }
-            journal.newLine()
-            val objective = when (stage) {
-                STARTED -> listOf("Speak to Jerico near the East Ardougne chapel.")
-                SPOKE_TO_JERICO -> listOf("Find bird feed in Jerico's cupboard and throw it",
-                    "onto the watchtower. His pigeons are out back.")
-                FED_TOWER -> listOf("Release Jerico's pigeons beside the watchtower.")
-                RELEASED_PIGEONS -> listOf("Meet Omart at the south end of the wall.")
-                CROSSED_WALL -> listOf("Put a rotten apple in the mourners' stew.")
-                SPOILED_STEW -> listOf("Find a gown at Nurse Sarah's, then investigate",
-                    "the sick mourner upstairs at headquarters.")
-                FOUND_DISTILLATOR -> listOf("Return the distillator to Elena.")
-                DELIVERED_DISTILLATOR -> listOf("Ask the Rimmington chemist for touch paper for Guidor.")
-                SPOKE_TO_CHEMIST -> listOf("Send the three vials through the chemist's errand boys.",
-                    "Collect them at the Dancing Donkey Inn in Varrock.",
-                    "See Guidor with the vials, sample and touch paper.",
-                    "His wife is only expecting a priest.")
-                FOUND_SECRET -> listOf("Tell Elena what Guidor found.")
-                TOLD_ELENA -> listOf("Confront King Lathas at East Ardougne Castle.")
-                else -> emptyList()
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to @dre@Elena @dbl@who is in @dre@East|@dre@Ardougne")
+                return@buildString
             }
-            objective.forEach { journal.addLine("@dbl@$it") }
-            if (stage == COMPLETE) journal.addLine("@red@QUEST COMPLETE!")
+            append("@str@I've spoken to Elena, the Mourners stole her distillator|")
+            if (stage > STARTED) {
+                append("|@str@I've spoken to Jerico about getting into West Ardougne|")
+            } else if (stage == STARTED) {
+                append("|@dbl@I need to talk to @dre@Jerico @dbl@about getting over the wall and|@dbl@into @dre@West Ardougne")
+            }
+
+            if (stage == SPOKE_TO_JERICO) {
+                append("|@dre@Omart @dbl@will be able to get me over the wall")
+                append("|@dbl@He's waiting at the @dre@South @dbl@end of the wall")
+            }
+
+            if (stage == FED_TOWER) {
+                append("|@dbl@I've chucked some birdfeed onto the Watch Tower")
+            }
+
+            if (stage == RELEASED_PIGEONS) {
+                append("|@dbl@The Watch Tower is now surrounded by flapping pigeons!")
+                append("|@dbl@Maybe I can sneak over the wall while the mourners are|@dbl@distracted")
+            }
+
+            if (stage >= CROSSED_WALL) {
+                append("|@str@I've crossed the wall into West Ardougne")
+                append("|@str@Omart and Kilron will stay to help me out again|")
+                if (stage < FOUND_DISTILLATOR) {
+                    append("|@dbl@Somewhere in this city is @dre@Elena's distillator @dbl@- I must find|@dbl@it and return it to her|")
+                }
+            }
+
+            if (stage == SPOILED_STEW) {
+                append("|@dbl@I have rather unkindly poisoned the mourners' stew by|@dbl@putting rotten apples into it!")
+                append("|@dbl@At least the mourners aren't very nice people, so I don't|@dbl@feel bad about this")
+            }
+
+            if (stage > FOUND_DISTILLATOR) {
+                append("|@str@I've found Elena's Distillator and returned it to her|")
+            } else if (stage == FOUND_DISTILLATOR) {
+                append("|@str@I managed to find Elena's distillator")
+                if (player.inventory.contains(DISTILLATOR)) {
+                    append("|@dbl@Now I can return the @dre@distillator @dbl@to @dre@Elena")
+                } else {
+                    append("|@dbl@I seem to have mislaid the @dre@distillator")
+                    append("|@dbl@I had better try to find another, or @dre@Elena @dbl@will be upset")
+                }
+            }
+
+            if (stage > DELIVERED_DISTILLATOR) {
+                append("|@str@Elena gave me some chemicals to take to Guidor|")
+            } else if (stage == DELIVERED_DISTILLATOR) {
+                append("|@dbl@Elena's asked me to take the following items to @dre@Guidor @dbl@who|@dbl@lives in @dre@Varrock")
+                append("|@dre@Plague Sample @dbl@from @dre@Elena")
+                if (player.inventory.contains(SAMPLE)) {
+                    append("|@str@Elena gave me the Plague Sample")
+                }
+                append("|@dre@Liquid Honey")
+                if (player.inventory.contains(HONEY)) {
+                    append("|@str@I have the Liquid Honey")
+                }
+                append("|@dre@Sulphuric Broline")
+                if (player.inventory.contains(BROLINE)) {
+                    append("|@str@I have the Sulphuric Broline")
+                }
+                append("|@dre@Ethenea")
+                if (player.inventory.contains(ETHENEA)) {
+                    append("|@str@I have the Ethenea")
+                }
+                append("|@dre@Touch Paper @dbl@from the @dre@Chemist @dbl@in @dre@Rimmington")
+            }
+
+            if (stage > SPOKE_TO_CHEMIST) {
+                append("|@str@I've given all the items to Guidor|")
+            } else if (stage == SPOKE_TO_CHEMIST) {
+                append("|@dbl@The Varrock guards are out looking for someone carrying|@dbl@suspicious materials. I must smuggle the items to @dre@Guidor|@dbl@secretly")
+            }
+
+            if (stage == FOUND_SECRET) {
+                append("|@dre@Guidor's @dbl@findings were very interesting")
+                append("|@dbl@Apparently there is no @dre@Plague@dbl@!")
+                append("|@dbl@I should see what Elena thinks of this")
+            }
+
+            if (stage == TOLD_ELENA) {
+                append("|@str@I've told Elena Guidor's findings, she was horrified!|")
+                append("|@dbl@I need to confront the @dre@King of East Ardougne")
+            }
+
+            if (stage == COMPLETE) {
+                append("|@str@I've spoken to King Lathas, he admits the Plague was fake!|")
+                append("|@str@I have been given permission to use the Royal Training|@str@Gounds which are located North West of Ardougne|")
+                append("@red@QUEST COMPLETE!")
+            }
         }
+        val journal = QuestJournalInterface("Biohazard")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

@@ -397,11 +397,14 @@ object WaterfallQuest {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\\nWaterfall Quest!", 12144)
+                plr.sendText("You have completed the Waterfall Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, DIAMOND))
-                val lines = listOf("1 Quest Point", "13,750 Strength XP", "13,750 Attack XP",
-                    "2 Diamonds", "2 Gold Bars", "40 Mithril Seeds")
-                lines.forEachIndexed { index, line -> plr.sendText(line, 12150 + index) }
+                plr.sendText("1 Quest Point", 12150)
+                plr.sendText("13,750 Strength XP", 12151)
+                plr.sendText("13,750 Attack XP", 12152)
+                plr.sendText("2 Diamonds", 12153)
+                plr.sendText("2 Gold Bars", 12154)
+                plr.sendText("40 Mithril Seeds", 12155)
             }
         })
     }
@@ -416,35 +419,125 @@ object WaterfallQuest {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Waterfall Quest")
-        val current = stage(player)
-        if (current == 0) {
-            journal.addLine("@dbl@I can start by talking to @dre@Almera@dbl@ in her house")
-            journal.addLine("@dbl@next to the @dre@Baxtorian Falls@dbl@.")
-            journal.newLine()
-            journal.addLine("@dbl@I should be able to survive\nencounters with level 84 giants.")
-        } else {
-            fun entry(done: Boolean, text: String) {
-                text.lines().forEach { journal.addLine((if (done) "@str@" else "@dbl@") + it) }
-                journal.newLine()
+        val stage = stage(player)
+        val text = buildString {
+            when (stage) {
+                0 -> {
+                    append("@dbl@I can start this quest by speaking to @dre@Almera@dbl@ in her house|@dbl@next to the @dre@Baxtorian Falls@dbl@.||")
+                    append("@dbl@I need to be able to fight @dre@Level 84 Giants@dbl@.")
+                }
+                STARTED -> {
+                    append("@dbl@I spoke to @dre@Almera@dbl@ in a house close to the Baxtorian|@dbl@waterfall. Her son was missing so I offered to help find|")
+                    append("@dbl@him. The boy, @dre@Hudon's@dbl@ looking for treasure in the|@dbl@waterfall.")
+                }
+                SPOKE_TO_HUDON -> {
+                    append("@str@I spoke to Almera in a house close to the Baxtorian|@str@waterfall. Her son was missing so I offered to help find|")
+                    append("@str@him. The boy, Hudon's looking for treasure in the waterfall.||")
+                    append("@dbl@I found Hudon a short raft ride down the river. He is|@dbl@convinced there is treasure here somewhere. Maybe I|")
+                    append("@dbl@need to do a little research.")
+                }
+                READ_BOOK -> {
+                    append("@str@I spoke to Almera in a house close to the Baxtorian|@str@waterfall. Her son was missing so I offered to help find|")
+                    append("@str@him. The boy, Hudon's looking for treasure in the waterfall.||")
+                    append("@str@I found Hudon a short raft ride down the river. He is|@str@convinced there is treasure here somewhere. Maybe I|")
+                    append("@str@need to do a little research.||")
+                    append("@str@I found a book in the tourist office about Baxtorian. The|@str@book tells of a sad love story about 2 elf lovers. It ends|")
+                    append("@str@with Baxtorian withdrawing to his home under the waterfall|@str@after his wife dies. It is told that only Glarial could enter|")
+                    append("@str@their home.||")
+                    append("@dbl@The book also mentions @dre@Glarial's tomb@dbl@ and a pebble, it|@dbl@appears that the pebble is used to enter the tomb.|")
+                    if ((flags(player) and GOLRIE_FLAG != 0)) {
+                        append("@str@From what I understand Glarial's pebble was hidden in a|@str@cave under the Tree Gnome Village by Golrie's ancestors.")
+                    } else {
+                        append("@dbl@From what I understand @dre@Glarial's pebble@dbl@ was hidden in a|@dbl@cave under the @dre@Tree Gnome Village@dbl@ by @dre@Golrie's@dbl@ ancestors.")
+                    }
+                }
+                ENTERED_TOMB -> {
+                    append("@str@I spoke to Almera in a house close to the Baxtorian|@str@waterfall. Her son was missing so I offered to help find|")
+                    append("@str@him. The boy, Hudon's looking for treasure in the waterfall.||")
+                    append("@str@I found Hudon a short raft ride down the river. He is|@str@convinced there is treasure here somewhere. Maybe I|")
+                    append("@str@need to do a little research.||")
+                    append("@str@I found a book in the tourist office about Baxtorian. The|@str@book tells of a sad love story about 2 elf lovers. It ends|")
+                    append("@str@with Baxtorian withdrawing to his home under the waterfall|@str@after his wife dies. It is told that only Glarial could enter|")
+                    append("@str@their home.||")
+                    append("@str@The book also mentions Glarial's tomb and a pebble, it|@str@appears that the pebble is used to enter the tomb.|")
+                    append("@str@From what I understand Glarial's pebble was hidden in a|@str@cave under the Tree Gnome Village by Golrie's ancestors.||")
+                    append("@str@I have managed to enter the tomb of Glarial.")
+                    if (player.inventory.contains(ASHES) && player.inventory.computeAmountForId(295) < 1) {
+                        append("|@dbl@I found Glarial's Urn within the tomb.|@dbl@I should keep looking to see what else I can find.")
+                    }
+                    if (player.inventory.contains(295)) {
+                        append("|@str@There must be something that will help me down here.")
+                        append("||@dbl@Inside the tomb I found Glarial's amulet and|@dbl@ashes. I wonder if I can find my way into|")
+                        append("@dbl@Baxtorian's home through the waterfall?")
+                    } else {
+                        append("|@dbl@There must be something that will help me down here.")
+                    }
+                }
+                ENTERED_DUNGEON -> {
+                    append("@str@I spoke to Almera in a house close to the Baxtorian|@str@waterfall. Her son was missing so I offered to help find|")
+                    append("@str@him. The boy, Hudon's looking for treasure in the waterfall.||")
+                    append("@str@I found Hudon a short raft ride down the river. He is|@str@convinced there is treasure here somewhere. Maybe I|")
+                    append("@str@need to do a little research.||")
+                    append("@str@I found a book in the tourist office about Baxtorian. The|@str@book tells of a sad love story about 2 elf lovers. It ends|")
+                    append("@str@with Baxtorian withdrawing to his home under the waterfall|@str@after his wife dies. It is told that only Glarial could enter|")
+                    append("@str@their home.||")
+                    append("@str@The book also mentions Glarial's tomb and a pebble, it|@str@appears that the pebble is used to enter the tomb.|")
+                    append("@str@From what I understand Glarial's pebble was hidden in a|@str@cave under the Tree Gnome Village by Golrie's ancestors.||")
+                    append("@str@I have managed to enter the tomb of Glarial.||")
+                    append("@dbl@Inside the tomb I found @dre@Glarial's Amulet@dbl@ and used it to|@dbl@enter @dre@Baxtorian Falls@dbl@. I should look around and see if I|")
+                    append("@dbl@can find the treasure.")
+                }
+                ENTERED_PUZZLE -> {
+                    append("@str@I spoke to Almera in a house close to the Baxtorian|@str@waterfall. Her son was missing so I offered to help find|")
+                    append("@str@him. The boy, Hudon's looking for treasure in the waterfall.||")
+                    append("@str@I found Hudon a short raft ride down the river. He is|@str@convinced there is treasure here somewhere. Maybe I|")
+                    append("@str@need to do a little research.||")
+                    append("@str@I found a book in the tourist office about Baxtorian. The|@str@book tells of a sad love story about 2 elf lovers. It ends|")
+                    append("@str@with Baxtorian withdrawing to his home under the waterfall|@str@after his wife dies. It is told that only Glarial could enter|")
+                    append("@str@their home.||")
+                    append("@str@The book also mentions Glarial's tomb and a pebble, it|@str@appears that the pebble is used to enter the tomb.|")
+                    append("@str@From what I understand Glarial's pebble was hidden in a|@str@cave under the Tree Gnome Village by Golrie's ancestors.||")
+                    append("@str@I have managed to enter the tomb of Glarial.||")
+                    append("@str@Inside the tomb I found Glarial's Amulet and used it to|@str@enter Baxtorian Falls.||")
+                    append("@dbl@I found a @dre@Chalice@dbl@ within @dre@Baxtorian Falls@dbl@ which looks like it|@dbl@contains @dre@Baxtorian's Treasure@dbl@. However, it is floating out|")
+                    append("@dbl@of reach. I'll need to work out how to get to it.")
+                }
+                RAISED_ROOM -> {
+                    append("@str@I spoke to Almera in a house close to the Baxtorian|@str@waterfall. Her son was missing so I offered to help find|")
+                    append("@str@him. The boy, Hudon's looking for treasure in the waterfall.||")
+                    append("@str@I found Hudon a short raft ride down the river. He is|@str@convinced there is treasure here somewhere. Maybe I|")
+                    append("@str@need to do a little research.||")
+                    append("@str@I found a book in the tourist office about Baxtorian. The|@str@book tells of a sad love story about 2 elf lovers. It ends|")
+                    append("@str@with Baxtorian withdrawing to his home under the waterfall|@str@after his wife dies. It is told that only Glarial could enter|")
+                    append("@str@their home.||")
+                    append("@str@The book also mentions Glarial's tomb and a pebble, it|@str@appears that the pebble is used to enter the tomb.|")
+                    append("@str@From what I understand Glarial's pebble was hidden in a|@str@cave under the Tree Gnome Village by Golrie's ancestors.||")
+                    append("@str@I have managed to enter the tomb of Glarial.||")
+                    append("@str@Inside the tomb I found Glarial's Amulet and used it to|@str@enter Baxtorian Falls.||")
+                    append("@dbl@I found a @dre@Chalice@dbl@ within @dre@Baxtorian Falls@dbl@ which looks like it|@dbl@contains @dre@Baxtorian's Treasure@dbl@. The @dre@Chalice@dbl@ was floating|")
+                    append("@dbl@out of reach but I worked out how to raise the floor to get|@dbl@to it. Now I just need to retrieve the treasure from it.")
+                }
+                COMPLETE -> {
+                    append("@str@I spoke to Almera in a house close to the Baxtorian|@str@waterfall. Her son was missing so I offered to help find|")
+                    append("@str@him. The boy, Hudon's looking for treasure in the waterfall.||")
+                    append("@str@I found Hudon a short raft ride down the river. He is|@str@convinced there is treasure here somewhere. Maybe I|")
+                    append("@str@need to do a little research.||")
+                    append("@str@I found a book in the tourist office about Baxtorian. The|@str@book tells of a sad love story about 2 elf lovers. It ends|")
+                    append("@str@with Baxtorian withdrawing to his home under the waterfall|@str@after his wife dies. It is told that only Glarial could enter|")
+                    append("@str@their home.||")
+                    append("@str@The book also mentions Glarial's tomb and a pebble, it|@str@appears that the pebble is used to enter the tomb.|")
+                    append("@str@From what I understand Glarial's pebble was hidden in a|@str@cave under the Tree Gnome Village by Golrie's ancestors.||")
+                    append("@str@I have managed to enter the tomb of Glarial.||")
+                    append("@str@Inside the tomb I found Glarial's Amulet and used it to|@str@enter Baxtorian Falls.||")
+                    append("@str@I found a Chalice within Baxtorian Falls which contained|@str@Baxtorian's Treasure. The Chalice was floating out of reach|")
+                    append("@str@but I worked out how to raise the floor to get to it. I then|@str@managed to obtain the treasure by swapping it for Glarial's|")
+                    append("@str@Ashes.||")
+                    append("@red@QUEST COMPLETE!")
+                }
             }
-            entry(current >= SPOKE_TO_HUDON, "I offered to find Almera's son, Hudon.\nHe went looking for treasure downriver.")
-            if (current >= SPOKE_TO_HUDON) entry(current >= READ_BOOK,
-                "Hudon refused to come home. The tourist centre\nmight have something about Baxtorian's treasure.")
-            if (current >= READ_BOOK) entry(current >= ENTERED_TOMB,
-                if (flags(player) and GOLRIE_FLAG != 0) "Golrie gave me Glarial's pebble.\nIt fits the indentation in her tombstone."
-                else "The book says Golrie has Glarial's pebble.\nHe is in the caves under the Tree Gnome Village.")
-            if (current >= ENTERED_TOMB) entry(current >= ENTERED_DUNGEON,
-                "Glarial's tomb holds her amulet and ashes.\nI should take the amulet to the door behind the falls.")
-            if (current >= ENTERED_DUNGEON) entry(current >= ENTERED_PUZZLE,
-                "I entered the waterfall with Glarial's amulet.\nI should search the cavern for the key\nto Baxtorian's chamber.")
-            if (current >= ENTERED_PUZZLE) entry(current >= RAISED_ROOM,
-                "The chalice is out of reach. Baxtorian used runes\nto control the elements,\nand Glarial's statue has no amulet.")
-            if (current >= RAISED_ROOM) entry(current == COMPLETE,
-                if (current == COMPLETE) "I exchanged Glarial's ashes for Baxtorian's treasure."
-                else "I raised the floor and can reach the chalice.\nI should return Glarial's ashes\nbefore taking the treasure.")
-            if (current == COMPLETE) journal.addLine("@red@QUEST COMPLETE!")
         }
+        val journal = QuestJournalInterface("Waterfall Quest")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

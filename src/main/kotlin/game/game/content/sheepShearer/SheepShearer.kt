@@ -66,7 +66,7 @@ object SheepShearer {
         player.sendMessage("Congratulations! Quest complete!")
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\\n$TITLE Quest!", 12144)
+                plr.sendText("You have completed the Sheep Shearer Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, SheepShearing.SHEARS))
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("150 Crafting XP", 12151)
@@ -86,30 +86,27 @@ object SheepShearer {
     }
 
     internal fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
-        when (stage(player)) {
-            NOT_STARTED -> {
-                journal.addLine("@dbl@I can start this quest by speaking to @dre@Farmer Fred@dbl@ at his")
-                journal.addLine("@dre@farm@dbl@ just a little way @dre@North West of Lumbridge@dbl@.")
-            }
-            COMPLETE -> {
-                journal.addLine("@str@I brought Farmer Fred 20 balls of wool,\nand he paid me for it!")
-                journal.newLine()
-                journal.addLine("@dre@QUEST COMPLETE!")
-            }
-            else -> {
-                journal.addLine("@str@I asked Farmer Fred, near Lumbridge, for a quest.")
-                journal.addLine("@str@Fred said he'd pay me for shearing his sheep for him!")
-                journal.newLine()
-                val needed = ballsRemaining(player) - player.inventory.computeAmountForId(ball.id)
-                if (needed <= 0) {
-                    journal.addLine("@dbl@I have enough @dre@balls of wool @dbl@to give @dre@Fred\n@dbl@and get my reward!")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by speaking to @dre@Farmer Fred@dbl@ at his|@dre@farm@dbl@ just a little way @dre@North West of Lumbridge")
+            } else if (stage == COMPLETE) {
+                append("@str@I brought Farmer Fred 20 balls of wool, and he paid me for|@str@it!")
+                append("|@dre@QUEST COMPLETE!")
+            } else {
+                append("@str@I asked Farmer Fred, near Lumbridge, for a quest. Fred|@str@said he'd pay me for shearing his sheep for him!")
+                val remaining = ballsRemaining(player) - player.inventory.computeAmountForId(ball.id)
+                if (remaining <= 0) {
+                    append("|@dbl@I have enough @dre@balls of wool @dbl@to give @dre@Fred @dbl@and get my @dre@reward|@dre@money!")
+                } else if (remaining > 1) {
+                    append("|@dbl@I need to collect $remaining more @dre@balls of wool.")
                 } else {
-                    val wool = if (needed == 1) "ball" else "balls"
-                    journal.addLine("@dbl@I need to collect $needed more @dre@$wool of wool@dbl@.")
+                    append("|@dbl@I need to collect $remaining more @dre@ball of wool.")
                 }
             }
         }
+        val journal = QuestJournalInterface(TITLE)
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

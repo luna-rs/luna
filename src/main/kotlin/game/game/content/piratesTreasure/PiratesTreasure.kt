@@ -4,6 +4,8 @@ import api.predef.ext.playJingle
 import api.predef.ext.scheduleOnce
 import api.quest.QuestProgress
 import game.content.sailing.Sailing
+import game.npc.spawn.karamja.bananaCrateBananas
+import game.npc.spawn.karamja.bananaCrateJob
 import game.player.Jingles
 import game.player.QuestJournalInterface
 import io.luna.game.model.EntityState
@@ -187,47 +189,101 @@ object PiratesTreasure {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
         val stage = stage(player)
-        if (stage == NOT_STARTED) {
-            journal.addLine("@dbl@Speak to @dre@Redbeard Frank@dbl@ at the docks in @dre@Port Sarim@dbl@.")
-            journal.addLine("@dbl@There are no requirements for this quest.")
-        } else {
-            journal.addLine(if (stage >= RECEIVED_KEY) "@str@I traded Karamjan rum to Redbeard Frank for a key."
-                            else "@dbl@Frank will tell me about the treasure in exchange for @dre@Karamjan rum@dbl@.")
-            journal.newLine()
-            when (stage) {
-                FETCH_RUM -> when (shipment(player)) {
-                    PACKED -> journal.addLine("@dbl@I hid the rum in Luthas's crate. Fill it with bananas and tell Luthas.")
-                    SHIPPED -> {
-                        journal.addLine("@str@Luthas shipped my rum to Port Sarim.")
-                        journal.addLine(if (employed(player)) "@dbl@Wear a white apron and search Wydin's crate."
-                                        else "@dbl@Ask @dre@Wydin@dbl@ for a job at his food shop.")
+        val workingAtStore = employed(player)
+        val workingAtPlantation = player.bananaCrateJob
+        val bananas = player.bananaCrateBananas
+        val text = buildString {
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by speaking to @dre@Redbeard Frank@dbl@ who|@dbl@is at @dre@Port Sarim@dbl@.||")
+                append("@dbl@There aren't any requirements for this quest.")
+            } else if (stage == FETCH_RUM) {
+                append("@dbl@I have spoken to @dre@Redbeard Frank@dbl@. He has agreed to tell me|@dbl@the location of some @dre@treasure@dbl@ for some @dre@Karamja Rum@dbl@.||")
+                if (!workingAtStore && !workingAtPlantation && shipment(player) < SHIPPED) {
+                    if (player.inventory.contains(RUM)) {
+                        append("@dbl@I have the @dre@rum@dbl@, and now I need to find a way to get the rum|@dbl@off @dre@Karamja@dbl@. This might be tricky, as the @dre@Customs Officers|")
+                        append("@dbl@are searching people for it.")
+                    } else {
+                        append("@dbl@I need to go to @dre@Karamja@dbl@ and buy some @dre@rum@dbl@. I hope it is not|@dbl@too expensive.")
                     }
-                    else -> if (RUM in player.inventory) {
-                        journal.addLine("@dbl@Take the rum to Frank once it is off Karamja.")
-                        journal.addLine("@dbl@Luthas's export crate can conceal rum from customs.")
-                    } else journal.addLine("@dbl@Buy rum on @dre@Karamja@dbl@ and hide it in @dre@Luthas's@dbl@ export crate.")
+                } else if (!workingAtStore && shipment(player) == SHIPPED) {
+                    append("@str@I have taken employment on the banana plantation, as the|@str@Customs Officers might not notice the rum if it is covered in|@str@bananas.||")
+                    append("@str@I have hidden my rum in the crate. I should fill it with|@str@bananas and speak to Luthas to have it shipped over.||")
+                    append("@dbl@I have spoken to @dre@Luthas@dbl@, and the crate has been shipped|@dbl@to @dre@Wydin's store@dbl@ in @dre@Port Sarim@dbl@. Now all I have to do is|")
+                    append("@dbl@get to it.")
+                } else if (!workingAtStore) {
+                    append("@dbl@I have taken employment on the @dre@banana plantation@dbl@, as the|@dre@Customs Officers@dbl@ might not notice the @dre@rum@dbl@ if it is covered|")
+                    append("@dbl@in @dre@bananas@dbl@.||")
+                    if (player.inventory.contains(RUM) && shipment(player) == NO_RUM) {
+                        append("@dbl@I'm sure I will be able to hide my @dre@rum@dbl@ in the next crate|@dbl@destined for @dre@Wydin's store@dbl@.")
+                    } else {
+                        if (shipment(player) == PACKED) {
+                            if (bananas < 10) {
+                                append("@dbl@I have hidden my @dre@rum@dbl@ in the crate. I should fill it with|@dre@bananas@dbl@ and speak to @dre@Luthas@dbl@ and have it shipped over.")
+                            } else {
+                                append("@dbl@I have hidden my @dre@rum@dbl@ in the crate and filled it with|@dre@bananas@dbl@. I should speak to @dre@Luthas@dbl@ and have it shipped|")
+                                append("@dbl@over.")
+                            }
+                        } else {
+                            append("@dbl@Now all I need is some @dre@rum@dbl@ to hide in the next crate destined|@dbl@for @dre@Wydin's store@dbl@.")
+                        }
+                    }
+                } else if (!workingAtPlantation) {
+                    if (shipment(player) == SHIPPED) {
+                        append("@str@I have taken employment on the banana plantation, as the|@str@Customs Officers might not notice the rum if it is covered in|@str@bananas.||")
+                        append("@str@I have hidden my rum in the crate. I should fill it with|@str@bananas and speak to Luthas to have it shipped over.||")
+                        append("@str@I have spoken to Luthas, and the crate has been shipped to|@str@to Wydin's store in Port Sarim. Now all I have to do is|")
+                        append("@str@get to it.||")
+                        append("@dbl@I have taken a job at @dre@Wydin's store@dbl@. I now have access to|@dbl@the back room of his shop where the @dre@rum@dbl@ is hidden.")
+                    } else if (shipment(player) == NO_RUM) {
+                        if (player.inventory.contains(RUM)) {
+                            append("@dbl@I have the @dre@Karamja Rum@dbl@. I should take it to @dre@Redbeard|@dre@Frank@dbl@.")
+                        } else {
+                            append("@dbl@I had some @dre@rum@dbl@, but I seem to have lost it. I will need to|@dbl@smuggle some more off @dre@Karamja@dbl@.")
+                        }
+                    }
+                } else {
+                    if (shipment(player) == NO_RUM) {
+                        if (player.inventory.contains(RUM)) {
+                            append("@dbl@I have the @dre@Karamja Rum@dbl@. I should take it to @dre@Redbeard|@dre@Frank@dbl@.")
+                        } else {
+                            append("@dbl@I had some @dre@rum@dbl@, but I seem to have lost it. I will need to|@dbl@smuggle some more off @dre@Karamja@dbl@.")
+                        }
+                    } else {
+                        append("@dbl@I have taken a job at @dre@Wydin's store@dbl@. I now have access to|@dbl@the back room of his shop where the @dre@rum@dbl@ is hidden.")
+                    }
                 }
-                RECEIVED_KEY -> {
-                    journal.addLine("@dbl@Hector's chest is upstairs at the @dre@Blue Moon Inn@dbl@ in Varrock.")
-                    journal.addLine(when {
-                        MESSAGE in player.inventory -> "@dbl@Read the message from the chest."
-                        KEY in player.inventory -> "@dbl@Use the chest key to open it."
-                        else -> "@dbl@Ask Frank for another key if you have lost it."
-                    })
+            } else if (stage == RECEIVED_KEY) {
+                append("@str@I have spoken to Redbeard Frank. He has agreed to tell me|@str@the location of some treasure for some Karamja Rum.||")
+                append("@str@I have smuggled some rum off Karamja, and retrieved it|@str@from the back room of Wydin's shop.||")
+                append("@dbl@I have given the rum to @dre@Redbeard Frank@dbl@. He has told me|@dbl@that the @dre@treasure@dbl@ is hidden in the chest in the upstairs|")
+                append("@dbl@room of the @dre@Blue Moon Inn@dbl@ in @dre@Varrock@dbl@.||")
+                if (player.inventory.contains(MESSAGE)) {
+                    append("@dbl@I have opened the chest in the @dre@Blue Moon@dbl@, and found a|@dre@note @dbl@inside. I think it will tell me where to dig.")
+                } else if (player.inventory.contains(KEY)) {
+                    append("@dbl@I have a @dre@key@dbl@ that can be used to unlock the chest that|@dbl@hold the treasure.")
+                } else {
+                    append("@dbl@I have lost the @dre@key@dbl@ that @dre@Redbeard Frank@dbl@ gave me. I|@dbl@should see if he has another.")
                 }
-                READ_NOTE -> {
-                    journal.addLine("@str@I found a message in Hector's chest.")
-                    clue.forEach { journal.addLine("@dbl@$it") }
-                }
-                COMPLETE -> {
-                    journal.addLine("@str@I followed the clue to Falador Park and found Hector's treasure.")
-                    journal.newLine()
-                    journal.addLine("@dre@QUEST COMPLETE!")
-                }
+            } else if (stage == READ_NOTE) {
+                append("@str@I have spoken to Redbeard Frank. He has agreed to tell me|@str@the location of some treasure for some Karamja Rum.||")
+                append("@str@I have smuggled some rum off Karamja, and retrieved it|@str@from the back room of Wydin's shop.||")
+                append("@str@I have given the rum to Redbeard Frank. He has told me|@str@that the treasure is hidden in the chest in the upstairs|")
+                append("@str@room of the Blue Moon Inn in Varrock.||")
+                append("@str@I have opened the chest in the Blue Moon, and found a|@str@note inside. I think it will tell me where to dig.||")
+                append("@dbl@The note reads @dre@'Visit the city of the White Knights. In the|@dre@park, Saradomin points to the X which marks the spot.'")
+            } else {
+                append("@str@I have spoken to Redbeard Frank. He has agreed to tell me|@str@the location of some treasure for some Karamja Rum.||")
+                append("@str@I have smuggled some rum off Karamja, and retrieved it|@str@from the back room of Wydin's shop.||")
+                append("@str@I have given the rum to Redbeard Frank. He has told me|@str@that the treasure is hidden in the chest in the upstairs|")
+                append("@str@room of the Blue Moon Inn in Varrock.||")
+                append("@str@I have opened the chest in the Blue Moon, and found a|@str@note inside. I think it will tell me where to dig.||")
+                append("@str@The note reads 'Visit the city of the White Knights. In the|@str@park, Saradomin points to the X which marks the spot.'||")
+                append("@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface(TITLE)
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

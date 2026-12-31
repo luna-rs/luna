@@ -83,37 +83,23 @@ object ArenaBook {
     )
 
     /**
-     * The widest line the journal shows comfortably.
-     */
-    private const val WIDTH = 58
-
-    /**
-     * Opens the book for [plr].
+     * Each half of the book fits the journal's 100 rows when wrapped with the client font.
      */
     fun read(plr: Player) {
-        val lines = ArrayList<String>()
-        for ((heading, paragraphs) in CHAPTERS) {
-            lines += "@dbl@$heading"
-            paragraphs.forEach { lines += wrap(it) }
-            lines += ""
-        }
-        val journal = QuestJournalInterface("Arena Book")
-        lines.take(100).forEach { journal.addLine(it) }
-        plr.overlays.open(journal)
+        plr.newDialogue().options(
+            "Read chapters 1 to 3.", { openChapters(it, 0..2) },
+            "Read chapters 4 to 6.", { openChapters(it, 3..5) }
+        ).open()
     }
 
-    private fun wrap(text: String): List<String> {
-        val lines = ArrayList<String>()
-        var line = StringBuilder()
-        for (word in text.split(' ')) {
-            if (line.isNotEmpty() && line.length + 1 + word.length > WIDTH) {
-                lines += line.toString()
-                line = StringBuilder()
-            }
-            if (line.isNotEmpty()) line.append(' ')
-            line.append(word)
+    private fun openChapters(plr: Player, chapters: IntRange) {
+        val journal = QuestJournalInterface("Arena Book")
+        for (index in chapters) {
+            val (heading, paragraphs) = CHAPTERS[index]
+            journal.addLine("@dbl@$heading")
+            paragraphs.forEach(journal::addLine)
+            journal.newLine()
         }
-        if (line.isNotEmpty()) lines += line.toString()
-        return lines
+        plr.overlays.open(journal)
     }
 }

@@ -131,63 +131,86 @@ object PrinceAliRescue {
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, COINS))
                 plr.sendText("${progress.questPoints} Quest Points", 12150)
                 plr.sendText("$CASH_REWARD Coins", 12151)
-                plr.sendText("Free passage through", 12152)
-                plr.sendText("the Al Kharid toll gate", 12153)
+                plr.sendText("Free use of the", 12152)
+                plr.sendText("Al Kharid Toll Gate", 12153)
                 for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("The Rescue of Prince Ali")
         val stage = stage(player)
-        if (stage == 0) {
-            journal.addLine("@dbl@I can start this quest by speaking to @dre@Hassan@dbl@")
-            journal.addLine("@dbl@in the @dre@Al Kharid palace@dbl@.")
-        } else {
-            journal.addLine("@str@Hassan hired me and sent me to speak to Osman.")
-            journal.newLine()
-            if (stage == STARTED) {
-                journal.addLine("@dbl@I should speak to @dre@Osman@dbl@ outside the palace.")
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to @dre@Hassan@dbl@ in @dre@Al-Kharid|@dre@Palace@dbl@.")
+            } else if (stage == STARTED) {
+                append("@str@I started this quest by speaking to Hassan in Al-Kharid|@str@Palace. He told me I should speak to Osman the spy master.|")
+                append("@dbl@I should go and speak to @dre@Osman@dbl@ for details on the quest.")
+            } else if (stage == BRIEFED) {
+                append("@str@Prince Ali has been kidnapped but luckily the spy Leela|@str@has found he is being held near draynor village. I will|")
+                append("@str@need to disguise the Prince and tie up his captor to free|@str@him from their clutches. To do this I should:||")
+                append("@dbl@Talk to @dre@Leela@dbl@ near @dre@Draynor Village@dbl@ for advice|")
+                if (player.inventory.contains(BRONZE_KEY)) {
+                    append("@str@I have a duplicate of the key with me|")
+                } else {
+                    append("@dbl@Get a duplicate of the key that is imprisoning the prince|")
+                }
+                if (player.inventory.contains(ROPE)) {
+                    append("@str@I have some rope with me|")
+                } else {
+                    append("@dbl@Get some rope to tie up the Princes' kidnapper|")
+                }
+                if (player.inventory.contains(SKIN_PASTE)) {
+                    append("@str@I have some skin paste with me|")
+                } else {
+                    append("@dbl@Get something to colour the Princes' skin as disguise|")
+                }
+                if (player.inventory.contains(PINK_SKIRT)) {
+                    append("@str@I have a skirt suitable for a disguise with me|")
+                } else {
+                    append("@dbl@Get a skirt similar to his kidnapper as disguise|")
+                }
+                if (player.inventory.contains(BLONDE_WIG)) {
+                    append("@str@I have a wig suitable for a disguise with me")
+                } else {
+                    append("@dbl@Get a Wig to help disguise the prince")
+                }
+            } else if (stage == PREPARED) {
+                append("@str@Prince Ali has been kidnapped but luckily the spy Leela|@str@has found he is being held near draynor village. I will|")
+                append("@str@need to disguise the Prince and tie up his captor to free|@str@him from their clutches.|")
+                append("@dbl@Before I can free @dre@Prince Ali@dbl@, I need to deal with the @dre@Guard@gbl@. @dre@Leela@dbl@ suggested I speak with the @dre@Guard@dbl@ to try and|@dbl@determine any weaknesses he might have.|")
+            } else if (stage == JOE_DRUNK) {
+                append("@str@Prince Ali has been kidnapped but luckily the spy Leela|@str@has found he is being held near draynor village. I will|")
+                append("@str@need to disguise the Prince and tie up his captor to free|@str@him from their clutches.|")
+                append("@str@I also had to prevent the Guard from seeing what I was up|@str@to, by getting him drunk.|")
+                append("@dbl@The last thing I need to do is deal with @dre@Lady Keli@dbl@.|@dre@Leela@dbl@ suggested I use some @dre@Rope@dbl@ to tie her up.")
+            } else if (stage == KELI_TIED) {
+                append("@str@Prince Ali has been kidnapped but luckily the spy Leela|@str@has found he is being held near draynor village. I will|")
+                append("@str@need to disguise the Prince and tie up his captor to free|@str@him from their clutches.|")
+                append("@str@I also had to prevent the Guard from seeing what I was up|@str@to, by getting him drunk.|")
+                append("@str@With the guard disposed of, I used my rope to tie up Lady|@str@Keli in a cupboard, so I could disguise the Prince.|")
+                append("@dbl@I can now free @dre@Prince Ali@dbl@. I'll need to make sure I|@dbl@give him his disguise when I do.")
+            } else if (stage == ALI_RESCUED) {
+                append("@str@Prince Ali has been kidnapped but luckily the spy Leela|@str@has found he is being held near draynor village. I will|")
+                append("@str@need to disguise the Prince and tie up his captor to free|@str@him from their clutches.|")
+                append("@str@I also had to prevent the Guard from seeing what I was up|@str@to, by getting him drunk.|")
+                append("@str@With the guard disposed of, I used my rope to tie up Lady|@str@Keli in a cupboard, so I could disguise the Prince.|")
+                append("@str@I then used a wig, a skirt and some skin paste to make the|@str@prince look like Lady Keli so he could escape to his|@str@freedom with Leela after unlocking his cell door.|")
+                append("@dbl@I should return to @dre@Hassan@dbl@ to claim my reward.")
             } else {
-                journal.addLine("@str@Osman told me that Lady Keli kidnapped Prince Ali.")
-                journal.addLine("@str@Leela tracked him to the jail near Draynor Village.")
-                journal.newLine()
-                addRescueNotes(journal, player, stage)
+                append("@str@I started this quest by speaking to Hassan in Al-Kharid|@str@Palace. He told me I should speak to Osman the spy master.|")
+                append("@str@I should go and speak to Osman for details on the quest.|")
+                append("@str@Prince Ali has been kidnapped but luckily the spy Leela|@str@has found he is being held near draynor village. I will|")
+                append("@str@need to disguise the Prince and tie up his captor to free|@str@him from their clutches.|")
+                append("@str@I also had to prevent the Guard from seeing what I was up|@str@to, by getting him drunk.|")
+                append("@str@With the guard disposed of, I used my rope to tie up Lady|@str@Keli in a cupboard, so I could disguise the Prince.|")
+                append("@str@I then used a wig, a skirt and some skin paste to make the|@str@prince look like Lady Keli so he could escape to his|@str@freedom with Leela after unlocking his cell door.|")
+                append("@str@I returned to Al-Kharid where Hassan rewarded me for|@str@my work.||")
+                append("@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface("The Rescue of Prince Ali")
+        journal.addText(text)
         player.overlays.open(journal)
-    }
-
-    private fun addRescueNotes(journal: QuestJournalInterface, player: Player, stage: Int) {
-        if (stage == BRIEFED) {
-            journal.addLine("@dbl@I should speak to @dre@Leela@dbl@ near @dre@Draynor Village@dbl@.")
-            val supplies = mapOf(BRONZE_KEY to "A copy of the jail key", ROPE to "Rope to tie up Lady Keli",
-                SKIN_PASTE to "Skin paste from Aggie", PINK_SKIRT to "A pink skirt", BLONDE_WIG to "A blonde wig")
-            supplies.forEach { (id, description) ->
-                journal.addLine((if (player.inventory.contains(id)) "@str@" else "@dre@") + description)
-            }
-            return
-        }
-        journal.addLine("@str@I collected the duplicate key and disguise.")
-        if (stage >= JOE_DRUNK) journal.addLine("@str@I distracted Joe with three beers.")
-        if (stage >= KELI_TIED) journal.addLine("@str@I tied up Lady Keli and hid her in a cupboard.")
-        if (stage >= ALI_RESCUED) journal.addLine("@str@I gave Ali his disguise and helped him escape.")
-        journal.newLine()
-        when (stage) {
-            PREPARED -> journal.addLine("@dbl@I should speak to @dre@Joe@dbl@ and find a way to distract him.")
-            JOE_DRUNK -> journal.addLine("@dbl@I should use @dre@rope@dbl@ to tie up @dre@Lady Keli@dbl@.")
-            KELI_TIED -> {
-                journal.addLine("@dbl@I should unlock @dre@Ali's cell@dbl@ with the bronze key.")
-                journal.addLine("@dbl@I need to give him the wig, skirt, paste and key.")
-            }
-            ALI_RESCUED -> journal.addLine("@dbl@I should return to @dre@Hassan@dbl@ for my reward.")
-            COMPLETE -> {
-                journal.addLine("@red@QUEST COMPLETE!")
-                journal.addLine("${progress.questPoints} Quest Points")
-                journal.addLine("$CASH_REWARD Coins")
-                journal.addLine("Free passage through the Al Kharid toll gate")
-            }
-        }
     }
 }

@@ -188,67 +188,163 @@ object UndergroundPassQuest {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the\\nUnderground Pass Quest!", 12144)
+                plr.sendText("You have completed the\\n'Underground Pass Quest'!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, DOLL))
                 plr.sendText("5 Quest Points", 12150)
                 plr.sendText("3,000 Agility XP", 12151)
                 plr.sendText("3,000 Attack XP", 12152)
-                plr.sendText("Iban's staff", 12153)
-                plr.sendText("15 death runes", 12154)
-                plr.sendText("and 30 fire runes", 12155)
+                plr.sendText("Use of the Iban Blast spell", 12153)
+                plr.sendText("Iban's Staff", 12154)
+                plr.sendText("", 12155)
             }
         })
     }
 
     fun journal(player: Player) {
-        val current = stage(player)
-        val journal = QuestJournalInterface("Underground Pass")
-        fun line(text: String, finished: Boolean = false) {
-            journal.addLine((if (finished) "@str@" else "@dbl@") + text)
-        }
-        if (current == COMPLETE) {
-            line("I reported Iban's defeat to King Lathas.", true)
-            line("He will send his mages to restore the Well of Voyage.", true)
-            journal.newLine()
-            journal.addLine("@dre@QUEST COMPLETE!")
-        } else if (!has(player, COMMISSIONED) && current == 0) {
-            line("Speak to @dre@King Lathas@dbl@ in East Ardougne to start.")
-            line("I need to complete Biohazard.", Biohazard.stage(player) == Biohazard.COMPLETE)
-            line("I need level 25 Ranged.", player.ranged.staticLevel >= RANGED_LEVEL)
-        } else {
-            line("The King asked me to find his scout, Koftik.", current >= KOFTIK_MET)
-            if (current >= BRIDGE_CROSSED) line("I lowered the drawbridge with a burning arrow.", true)
-            if (current >= WELL_DESCENDED) line("I burned four orbs and descended the well.", true)
-            if (current >= UNICORN_CRUSHED) line("I used a boulder to crush the unicorn.", true)
-            if (current >= CAVERN_ENTERED) line("I offered three crests and a horn at the blood well.", true)
-            if (current >= NILOOF_MET) line("Niloof told me about the witch Kardia.", true)
-            if (current >= DOLL_FOUND) line("I distracted the witch and took a doll and a book.", true)
-            journal.newLine()
-            when (current) {
-                0 -> line("Koftik is at the cave west of West Ardougne.")
-                KOFTIK_MET -> line("I should meet Koftik by the drawbridge inside the pass.")
-                BRIDGE_CROSSED -> {
-                    if (has(player, READ_RANDAS)) line("Randas's journal describes the well and four orbs.")
-                    line("I have destroyed ${PassObstacles.ORBS.count { has(player, orbFlag(it)) }} of the orbs.")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == COMPLETE) {
+                append("@str@I have informed King Lathas that I have destroyed Iban.|")
+                append("@str@He told me that he would send magi to restore the well.|")
+                append("|@dre@QUEST COMPLETE!")
+                return@buildString
+            }
+
+            if (stage == 0) {
+                if (!has(player, COMMISSIONED)) {
+                    append("@dbl@I can start this quest by speaking to @dre@King Lathas@dbl@ who is|")
+                    append("@dbl@in @dre@East Ardougne@dbl@.")
+                } else {
+                    append("@dbl@King Lathas asked me to meet a tracker named @dre@Koftik@dbl@. He|")
+                    append("@dbl@can be found by a @dre@cave entrance@dbl@ in far @dre@West Ardougne.")
                 }
-                WELL_DESCENDED -> line("The unicorn's cage may help me get past this cavern.")
-                UNICORN_CRUSHED -> line("The well of blood asks for three crests and a horn.")
-                CAVERN_ENTERED -> line("I should seek the dwarves below the platforms.")
-                NILOOF_MET -> line("Kardia's cat may give me the chance to search her house.")
-                DOLL_FOUND, IBAN_CONFRONTED -> {
-                    if (has(player, DOLL_COMPONENTS)) {
-                        line("The doll is complete. I must cast it into Iban's well.")
-                    } else {
-                        if (has(player, HISTORY_READ)) line("The book describes four parts of Iban's being.")
-                        line("Kalrag's blood", has(player, BLOOD))
-                        line("The dove's bones", has(player, DOVE))
-                        line("The ashes from the tomb", has(player, ASHES))
-                        line("Iban's shadow", has(player, SHADOW))
+                return@buildString
+            }
+            append("@str@King Lathas asked me to meet a tracker named Koftik. He|")
+            append("@str@can be found by a cave entrance in far West Ardougne.|")
+            if (stage == KOFTIK_MET) {
+                val hasArrowParts = UndergroundPass.DAMP_CLOTH in player.inventory ||
+                    PassBridge.LIT.any { (wrapped, lit) ->
+                        wrapped in player.inventory || lit in player.inventory ||
+                            wrapped in player.equipment || lit in player.equipment
                     }
+                if (!hasArrowParts) {
+                    append("|@dbl@I have met Koftik. He fears these caves, but he agreed to|")
+                    append("@dbl@help. He said to meet him at the @dre@bridge@dbl@ inside the cave.|")
+                } else {
+                    append("|@str@I have met Koftik. He fears these caves, but he agreed to|")
+                    append("@str@help. He said to meet him at the bridge inside the cave.|")
+                    append("|@dbl@I have met Koftik at an underground river where there is a|")
+                    append("@dbl@drawbridge. But it's held up by @dre@ropes@dbl@ and pulleys. Koftik|")
+                    append("@dbl@found a damp cloth amongst the charred remains of some|@dbl@arrows.")
                 }
-                IBAN_DEFEATED -> line("I defeated Iban. I must report back to King Lathas.")
+                return@buildString
+            }
+            append("|@str@I have met Koftik. He fears these caves, but he agreed to|")
+            append("@str@help. He said to meet him at the bridge inside the cave.|")
+            append("|@str@I have met Koftik at an underground river where there is a|")
+            append("@str@drawbridge. But it's held up by ropes and pulleys. Koftik|")
+            append("@str@found a damp cloth amongst the charred remains of some|@str@arrows.|")
+            append("|@str@I managed to cross the bridge by shooting the stay rope|")
+            append("@str@with a burning arrow. I guess the only way now is onwards.|")
+            if (stage == BRIDGE_CROSSED) {
+                append("|@dbl@I must work my way deeper into these caverns.|")
+                if (has(player, READ_RANDAS)) {
+                    append("|@dbl@I have found a journal, it tells of a @dre@well@dbl@ that I must enter,|")
+                    append("@dbl@but it's blocked due to too much holy energy in the area.")
+                }
+                return@buildString
+            }
+            append("|@str@After destroying four orbs I was able to climb down a well.|")
+            if (stage == WELL_DESCENDED) {
+                append("@dbl@Something is watching me, I'm starting to understand|@dbl@Koftik's fear.|")
+                append("|@dbl@I must work my way deeper into these caverns.")
+                return@buildString
+            }
+            append("@str@Something is watching me, I'm starting to understand|@str@Koftik's fear.|")
+            if (stage == UNICORN_CRUSHED) {
+                if (!has(player, INSCRIPTION_READ)) {
+                    append("|@dbl@I must work my way deeper into these caverns.")
+                } else {
+                    append("|@dbl@I have found yet another @dre@well@dbl@. Upon it an inscription says|")
+                    append("@dbl@that I must 'feed' it @dre@three crests@dbl@ and a @dre@creature's remains@dbl@.")
+                }
+                return@buildString
+            }
+            append("|@str@I have found yet another well. Upon it an inscription says|")
+            append("@str@that I must 'feed' it three crests and a creature's remains.|")
+            if (stage == CAVERN_ENTERED) {
+                if (!has(player, KOFTIK_INSANE)) {
+                    append("|@dbl@After 'feeding' crests and a horn to the well I was able to|")
+                    append("@dbl@pass through the double doors that lead to a huge cavern.|")
+                    append("|@dbl@Maybe I should do a little exploration down here.")
+                } else {
+                    append("|@str@After 'feeding' crests and a horn to the well I was able to|")
+                    append("@str@pass through the double doors that lead to a huge cavern.|")
+                    append("|@dbl@I have seen Koftik again, I fear for his sanity. In his raving|")
+                    append("@dbl@he did mention @dre@dwarfs@dbl@ that live in the south of this cavern.")
+                }
+                return@buildString
+            }
+            append("|@str@After 'feeding' crests and a horn to the well I was able to|")
+            append("@str@pass through the double doors that lead to a huge cavern.|")
+            append("|@str@I have seen Koftik again, I fear for his sanity. In his raving|")
+            append("@str@he did mention dwarfs that live in the south of this cavern.|")
+            if (stage == NILOOF_MET) {
+                append("|@dbl@I have met some dwarfs living here, the group leader said|")
+                append("@dbl@to seek Iban's advisor: a @dre@witch@dbl@ living on a platform above.")
+                return@buildString
+            }
+            append("|@str@I have met some dwarfs living here, the group leader said|")
+            append("@str@to seek Iban's advisor: a witch living on a platform above.|")
+            val blood = has(player, BLOOD)
+            val dove = has(player, DOVE)
+            val ashes = has(player, ASHES)
+            val shadow = has(player, SHADOW)
+            if (stage == DOLL_FOUND && !blood && !dove && !ashes && !shadow) {
+                append("|@dbl@After distracting the witch with her cat I was able to steal a|")
+                append("@dbl@doll and a book. The book may give some clues.")
+                if (has(player, HISTORY_READ)) {
+                    append("|@dbl@The book tells of four elements that brought Iban back|@dbl@from the dead:|")
+                    append("@dbl@Flesh|@dbl@Blood|@dbl@Shadow|@dbl@Conscience")
+                }
+                return@buildString
+            }
+            append("|@str@After distracting the witch with her cat I was able to steal a|")
+            append("@str@doll and a book. The book may give some clues.|")
+            if (stage == DOLL_FOUND || stage == IBAN_CONFRONTED) {
+                if (ashes) {
+                    append("|@dbl@Having burned Iban's tomb, I was able to collect some of|")
+                    append("@dbl@ his ashes. I rubbed some of the ash into the doll.|")
+                }
+                if (blood) {
+                    append("|@dbl@I killed the huge blood-drinking spider, Kalrag. As it died I|")
+                    append("@dbl@managed to smear some of its fluids onto the doll.|")
+                }
+                if (shadow) {
+                    append("|@dbl@Collecting Shadow was tough, but after defeating 3 demons|")
+                    append("@dbl@I was able to open a chest. The doll now has Iban's|@dbl@shadow.|")
+                }
+                if (dove) {
+                    append("|@dbl@After searching some cages I found some dove bones.|")
+                    append("@dbl@Crushing these over the doll imbued it with Iban's|@dbl@conscience|")
+                }
+                if (blood && dove && ashes && shadow) {
+                    append("|@dbl@I have completed the doll, all that remains is to face @dre@Iban@dbl@.|")
+                    append("@dbl@Even with the doll, how do I kill something that's dead?|")
+                }
+                return@buildString
+            }
+
+            if (stage == IBAN_DEFEATED) {
+                append("|@dbl@Throwing Iban's doll into the Well of the Damned, I sent him|")
+                append("@dbl@to meet his god. Knowing how forgiving Zamorak is, I|")
+                append("@dbl@ doubt I'll be seeing anything from him again.|")
+                append("@dbl@I must report back to @dre@the king@dbl@ and tell him about all this.|")
             }
         }
+        val journal = QuestJournalInterface("Underground Pass")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

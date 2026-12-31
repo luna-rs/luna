@@ -2,6 +2,7 @@ package game.obj.doors
 
 import api.predef.*
 import api.predef.ext.*
+import game.content.dragonSlayer.DragonSlayer
 import game.content.clockTower.ClockTowerDungeon
 import game.content.priestInPeril.PriestInPeril
 import game.content.templeOfIkov.IkovDungeon
@@ -374,6 +375,7 @@ object QuestDoors {
                          private val afterPassage: (() -> Unit)?) : DoorPassageAction(plr, door, type) {
 
         private val leafTile = across(door)
+        private val crandorPassage = type.closed == CRANDOR_SECRET_WALL && door.position == crandorSecretWall
 
         override fun checkAccess(entering: Boolean): Boolean =
             when (type.closed) {
@@ -383,6 +385,9 @@ object QuestDoors {
             }
 
         override fun onPassage(entering: Boolean) {
+            if (crandorPassage) {
+                DragonSlayer.discoveredPassage(mob)
+            }
             if (type.closed == 2341) mob.sendMessage("You push against the wall and find a secret passage.")
             swung += leafTile
             world.scheduleOnce(OPEN_TICKS) { swung -= leafTile }

@@ -102,42 +102,47 @@ object MonksFriend {
 
     internal fun journal(player: Player) {
         val stage = stage(player)
-        val journal = QuestJournalInterface(TITLE)
-        if (stage == NOT_STARTED) {
-            journal.addLine("@dbl@I can start this quest by speaking to @dre@Brother Omad@dbl@ in the")
-            journal.addLine("@dre@Monastery@dbl@ south of @dre@Ardougne@dbl@.")
-        } else if (stage == FIND_BLANKET) {
-            journal.addLine("@dre@Brother Omad@dbl@ asked me to recover a @dre@child's blanket@dbl@.")
-            journal.addLine("@dbl@I need to find a @dre@secret cave@dbl@ beneath a @dre@ring of stones@dbl@.")
-            journal.addLine("@dbl@It is in the forest south of @dre@Ardougne@dbl@.")
-        } else {
-            journal.addLine("@str@Brother Omad asked me to recover a child's blanket.")
-            journal.addLine("@str@I found the secret cave and returned the blanket.")
-            journal.newLine()
+        val text = buildString {
             when (stage) {
-                RETURNED_BLANKET -> Unit
-                FIND_CEDRIC -> journal.addLine("@dbl@I agreed to find @dre@Brother Cedric@dbl@ in the forest south of Ardougne.")
-                else -> {
-                    journal.addLine("@str@I found Brother Cedric in the forest south of Ardougne.")
-                    if (stage == FIND_WATER) {
-                        journal.addLine("@dbl@I need to take him a @dre@jug of water@dbl@.")
-                    } else {
-                        journal.addLine("@str@I sobered him up.")
-                        if (stage < FIXED_CART) journal.addLine("@dbl@He needs some @dre@wood@dbl@ for his cart.")
-                        else {
-                            journal.addLine("@str@I helped him fix his cart.")
-                            if (stage == FIXED_CART) journal.addLine("@dbl@I should tell @dre@Brother Omad@dbl@ that Cedric is on his way.")
-                            else {
-                                journal.newLine()
-                                journal.addLine("@str@I had a party with the monks and we danced the night away!")
-                                journal.newLine()
-                                journal.addLine("@red@QUEST COMPLETE!")
-                            }
-                        }
-                    }
+                NOT_STARTED -> {
+                    append("@dbl@I can start this quest by speaking to @dre@Brother Omad@dbl@ in the|@dre@Monastery@dbl@ south of @dre@Ardougne")
+                }
+                FIND_BLANKET -> {
+                    append("@dre@Brother Omad@dbl@ asked me to recover a @dre@child's blanket@dbl@.|@dbl@I need to find a @dre@secret cave@dbl@ that is hidden under a @dre@ring of")
+                    append("|@dre@stones@dbl@ in the @dre@forest@dbl@ south of @dre@Ardougne")
+                }
+                RETURNED_BLANKET -> {
+                    append("@str@Brother Omad asked me to recover a child's blanket.|@str@I found the secret cave and gave back the blanket.")
+                }
+                FIND_CEDRIC -> {
+                    append("@str@Brother Omad asked me to recover a child's blanket.|@str@I found the secret cave and gave back the blanket.||")
+                    append("@dbl@I agreed to find @dre@Brother Cedric@dbl@. He is somewhere in the|@dre@forest@dbl@ south of @dre@Ardougne")
+                }
+                FIND_WATER -> {
+                    append("@str@Brother Omad asked me to recover a child's blanket.|@str@I found the secret cave and gave back the blanket.||")
+                    append("@str@I found Brother Cedric in the forest south of Ardougne.|")
+                    append("@dbl@I need to take him a @dre@jug of water")
+                }
+                GIVEN_WATER, FIX_CART -> {
+                    append("@str@Brother Omad asked me to recover a child's blanket.|@str@I found the secret cave and gave back the blanket.||")
+                    append("@str@I found Brother Cedric in the forest south of Ardougne. I|@str@sobered him up.|")
+                    append("@dbl@He needs some @dre@wood@dbl@ for his cart")
+                }
+                FIXED_CART -> {
+                    append("@str@Brother Omad asked me to recover a child's blanket.|@str@I found the secret cave and gave back the blanket.||")
+                    append("@str@I found Brother Cedric in the forest south of Ardougne. I|@str@sobered him up and I helped him fix his cart.|")
+                    append("@dre@Brother Cedric@dbl@ said that I should tell @dre@Brother Omad@dbl@ that|@dbl@he is on the way.")
+                }
+                COMPLETE -> {
+                    append("@str@Brother Omad asked me to recover a child's blanket.|@str@I found the secret cave and gave back the blanket.||")
+                    append("@str@I found Brother Cedric in the forest south of Ardougne. I|@str@sobered him up and I helped him fix his cart.||")
+                    append("@str@I had a party with the Monks. There were party balloons|@str@and we danced the night away!||")
+                    append("@red@QUEST COMPLETE!")
                 }
             }
         }
+        val journal = QuestJournalInterface(TITLE)
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

@@ -18,6 +18,7 @@ import io.luna.game.model.mob.Npc
 import io.luna.game.model.mob.block.Animation
 import io.luna.game.model.mob.block.Graphic
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.overlay.StandardInterface
 import io.luna.game.model.mob.varp.PersistentVarp
 import io.luna.net.msg.out.WidgetColourMessageWriter
@@ -132,50 +133,124 @@ object ChompyQuest {
         plr.playJingle(Jingles.QUEST_COMPLETE_1)
         plr.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed\\nBig Chompy Bird Hunting!", 12144)
+                plr.sendText("You have completed the 'Chompy Bird' Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, OGRE_BOW))
-                val rewards = listOf("2 Quest Points", "1,470 Cooking XP", "735 Ranged XP", "262 Fletching XP",
-                    "You keep the ogre bow")
-                rewards.forEachIndexed { index, line -> plr.sendText(line, 12150 + index) }
+                plr.sendText("2 Quest Points", 12150)
+                plr.sendText("1,470 Cooking XP", 12151)
+                plr.sendText("735 Ranged XP", 12152)
+                plr.sendText("262 Fletching XP", 12153)
+                plr.sendText("An Ogre Bow", 12154)
+                plr.sendText("Ability to make Ogre Arrows", 12155)
             }
         })
     }
 
     fun journal(plr: Player) {
-        val book = QuestJournalInterface("Big Chompy Bird Hunting")
         val stage = stage(plr)
-        fun entry(at: Int, text: String) {
-            val prefix = if (stage >= at) "@str@" else "@dbl@"
-            ChompyHunting.lines(text, 46).forEach { book.addLine(prefix + it) }
-            book.newLine()
-        }
-        if (stage == 0) {
-            entry(STARTED, "I can start by talking to Rantz east of the ogre city, north of the swamp in the Feldip Hills.")
-            for (skill in listOf(plr.fletching, plr.ranged, plr.cooking)) {
-                val level = if (skill == plr.fletching) 5 else 30
-                book.addLine((if (skill.staticLevel >= level) "@str@" else "@dre@") + "Level " + level + " " + skill.name)
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to the ogre @dre@Rantz @dbl@who|@dbl@lives @dre@East @dbl@of the @dre@Ogre City@dbl@, @dre@North @dbl@of the @dre@Swamp Pool.|")
+                append("@dbl@To complete this quest I need:|")
+                if (plr.skill(Skill.FLETCHING).staticLevel >= 5) {
+                    append("@str@Level 5 Fletching|")
+                } else {
+                    append("@dre@Level 5 Fletching|")
+                }
+                if (plr.skill(Skill.COOKING).staticLevel >= 30) {
+                    append("@str@Level 30 Cooking|")
+                } else {
+                    append("@dre@Level 30 Cooking|")
+                }
+                if (plr.skill(Skill.RANGED).staticLevel >= 30) {
+                    append("@str@Level 30 Ranging|")
+                } else {
+                    append("@dre@Level 30 Ranging|")
+                }
+                if (plr.skill(Skill.FLETCHING).staticLevel >= 5 && plr.skill(Skill.COOKING).staticLevel >= 30 && plr.skill(Skill.RANGED).staticLevel >= 30) {
+                    append("@dbl@I have all the @dre@stats @dbl@needed to complete this quest.")
+                }
+                return@buildString
             }
-        } else if (stage == COMPLETE) {
-            entry(COMPLETE, "I used swamp toads to hunt a chompy and cooked a meal for Rantz, Bugs and Fycie.")
-            entry(COMPLETE, "I kept the ogre bow and earned Cooking, Ranged and Fletching experience.")
-            book.addLine("@red@QUEST COMPLETE!")
-        } else {
-            entry(STARTED, "I offered to help Rantz hunt a chompy.")
-            entry(ARROWS, "I need to finish making ogre arrows myself and bring six to Rantz. I need achey shafts, feathers and wolfbone arrowtips.")
-            if (stage >= ARROWS) entry(CHILDREN, "I should ask Rantz how to attract chompies.")
-            if (stage >= CHILDREN) entry(CHEST, "The children play with toads. The bellows are in the chest in their cave.")
-            if (stage >= ARROWS) entry(SHOWN, "I must fill the bellows at the swamp bubbles, inflate a swamp toad and show Rantz.")
-            if (stage >= SHOWN) entry(BAITED, "I should place a bloated toad in the clearing south of Rantz.")
-            if (stage >= BAITED) entry(MISSED, "I should watch Rantz shoot when a bird eats the bait. I can replace lost bait.")
-            if (stage >= MISSED) entry(BOW, "Rantz missed. I should ask to try his bow.")
-            if (stage >= BOW) entry(KILLED, "I need to shoot a chompy with an ogre bow and ogre arrows.")
-            if (stage >= KILLED) entry(MEAL, "I should pluck the bird and show Rantz the raw chompy.")
+
+            if (stage == COMPLETE) {
+                append("@str@Once I had Rantz's bow, it was easy to hunt chompy birds|@str@using the nearby swamp toads. I cooked and seasoned a|@str@Chompy Bird for Rantz and his family.")
+                append("|@str@In return for this I got some experience in :|@str@Fletching, cooking and ranged. Plus I kept an ogre bow.|")
+                append("|@red@QUEST COMPLETE!")
+                return@buildString
+            }
+            append("@str@I found an ogre named Rantz near a cave just East of|@str@the Ogre City. When I spoke to him he seemed obsessed|@str@with using things called 'stabbers' to hunt 'Chompy Birds'.|")
+            if (stage == STARTED) {
+                append("|@dbl@I agreed to get @dre@Rants @dbl@some @dre@'stabbers'")
+            }
+
+            if (stage >= ARROWS) {
+                append("|@str@It turned out that 'stabbers' are a kind of specially made|@str@ogre arrow that are quite sturdily constructed. I brought|@str@Rantz some so that he could catch 'chompy'.|")
+                if (stage == ARROWS) {
+                    append("|@dbl@Rantz says I need to get some '@dre@fatsy toadies@dbl@' to make the|@dre@chompy @dbl@come.")
+                }
+            }
+
+            if (stage >= CHILDREN) {
+                append("|@str@Rantz told me 'fatsy toadies' grow fat on swamp gas...|")
+                if (stage < SHOWN) {
+                    append("|@dbl@I need to bring @dre@Rantz @dbl@a '@dre@fatsy toady@dbl@' to catch @dre@chompy@dbl@.")
+                }
+            }
+
+            if (stage >= SHOWN) {
+                append("|@str@I managed to trap some 'fatsy toadies' by using some gas|@str@filled ogre bellows. I took the 'fatsy toady' to Rantz.|")
+                if (stage == SHOWN) {
+                    append("|@dbl@I should @dre@drop a toad @dbl@in the spot @dre@Rantz @dbl@showed to me")
+                }
+            }
+
+            if (stage >= BAITED) {
+                append("|@str@I dropped a fatsy toady on the spot Rantz showed me.|")
+                if (stage < MISSED) {
+                    append("|@dbl@I should see how @dre@Rantz @dbl@catches a @dre@Chompy Bird.")
+                }
+            }
+
+            if (stage > BOW) {
+                append("|@str@Rantz doesn't seem to be a very good shot... maybe I|@str@should try to shoot a chompy for him?|")
+            } else if (stage == MISSED || stage == BOW) {
+                if (plr.inventory.contains(ChompyHunting.OGRE_BOW)) {
+                    append("|@str@Rantz doesn't seem to be a very good shot... maybe I|@str@should try to shoot a chompy for him?|")
+                    append("|@dre@Rantz @dbl@has lent me an @dre@Ogre bow @dbl@so I can kill a @dre@chompy|@dre@bird.")
+                } else {
+                    append("|@dre@Rantz @dbl@doesn't seem to be a very good shot... maybe I|@dbl@should try to shoot a @dre@chompy @dbl@for him?")
+                }
+            }
+
+            if (stage >= KILLED) {
+                append("|@str@Rantz taught me how to use bloated swamp toads to lure|@str@Chompy Birds and hunt them. I've killed a chompy bird!|")
+            }
+
+            if (stage == KILLED) {
+                if (plr.inventory.contains(ChompyHunting.RAW_CHOMPY)) {
+                    append("|@str@Rantz stands no chance of shooting a chompy bird - he'll|@str@starve to death if I don't help him.|")
+                    append("|@dbl@I should take this @dre@raw chompy @dbl@to @dre@Rantz.")
+                } else {
+                    append("|@dre@Rantz @dbl@stands no chance of shooting a @dre@chompy bird @dbl@- he'll|@dbl@starve to death if I don't @dre@help him.")
+                }
+            }
+
             if (stage >= MEAL) {
-                entry(COOKED, "I should ask the family what they want and roast the bird on the spit north of Rantz.")
-                ChompyMeal.orders(plr).forEach { book.addLine("@dbl@" + it) }
+                append("|@str@I showed Rantz the chompy. He seemed quite impressed.|")
+                if (stage == MEAL) {
+                    append("|@dbl@That cheeky ogre @dre@Rantz @dbl@has asked me to @dre@cook @dbl@the @dre@chompy|@dbl@for him and his kids, and they want it @dre@seasoning @dbl@as well!")
+                }
             }
-            if (stage == COOKED) entry(COMPLETE, "I should give the seasoned chompy to Rantz.")
+
+            if (stage >= COOKED) {
+                append("|@str@That cheeky ogre Rantz has asked me to cook the chompy|@str@for him and his kids, and they want it seasoning as well!|")
+                if (stage == COOKED) {
+                    append("|@dbl@I've @dre@cooked @dbl@the @dre@chompy @dbl@for that cheeky @dre@ogre @dbl@and his @dre@kids@dbl@,|@dbl@I'd better take it to them before they @dre@starve@dbl@!")
+                }
+            }
         }
-        plr.overlays.open(book)
+        val journal = QuestJournalInterface("Big Chompy Bird Hunting")
+        journal.addText(text)
+        plr.overlays.open(journal)
     }
 }

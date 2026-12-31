@@ -153,10 +153,11 @@ object ShieldOfArrav {
 
     fun readBook(player: Player) {
         val journal = QuestJournalInterface("The Shield of Arrav")
-        journal.addLine("Arrav was a hero of Avarrocka. His shield\nwas kept in the city for generations\nuntil thieves stole it from the museum.")
-        journal.addLine("The Phoenix Gang took it. A feud split the gang and left")
-        journal.addLine("the gang's former allies in possession of half the shield.")
-        journal.addLine("The king offered a reward for the shield's safe return.")
+        journal.addText("The Shield of Arrav||by A. R. Wright||||Arrav is probably the best known hero of the 4th age. Many legends are told of his heroics. One surviving artefact from the 4th age is a fabulous|shield.||This shield is believed to have once belonged to Arrav and is now indeed known as the Shield of Arrav. For over 150 years it was the prize piece in the royal museum of Varrock.")
+        journal.newLine()
+        journal.addText("However, in the year 143 of the fifth age a gang of thieves called the Phoenix Gang broke into the museum and stole the shield in a daring raid. As a result, the current ruler, King Roald, put a 1200 gold bounty (a massive sum of money in those days) on the return of the shield, hoping that one of the culprits would betray his fellows out of greed.")
+        journal.newLine()
+        journal.addText("This tactic did not work however, and the thieves who stole the shield have since gone on to become the most powerful crime gang in Varrock, despite making an enemy of the Royal Family many years ago.|||The reward for the return of the shield still stands.")
         advance(player, phoenix, 1, READ_BOOK)
         player.overlays.open(journal)
     }
@@ -342,75 +343,194 @@ object ShieldOfArrav {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Shield of Arrav")
-        val phoenixStage = phoenixStage(player)
-        val blackArmStage = blackArmStage(player)
-
-        if (phoenixStage >= READ_BOOK && blackArmStage < BLACK_ARM_JOINED) {
-            journal.addLine("@str@I read about the stolen Shield of Arrav.")
-        }
-        if (phoenixStage >= PAID_BARAEK && blackArmStage < BLACK_ARM_JOINED) {
-            journal.addLine("@str@Baraek told me where to find the Phoenix Gang.")
-        }
-        if (blackArmStage > 0 && phoenixStage < PHOENIX_JOINED) {
-            journal.addLine("@str@The tramp told me where to find the Black Arm Gang.")
-        }
-        if (phoenixStage >= PHOENIX_JOINED) {
-            journal.addLine("@str@I gave Jonny's report to Straven\nand joined the Phoenix Gang.")
-        } else if (blackArmStage >= BLACK_ARM_JOINED) {
-            journal.addLine("@str@I gave Katrine two Phoenix crossbows\nand joined the Black Arm Gang.")
-        }
-
-        val certificateCount = player.inventory.computeAmountForId(CERTIFICATE) +
-            player.bank.computeAmountForId(CERTIFICATE).toLong()
-        val ownHalf = if (phoenixStage >= PHOENIX_JOINED) PHOENIX_HALF else BLACK_ARM_HALF
-        val instructions = when {
-            completed(player) -> listOf(
-                "@str@We returned both pieces to the Varrock Museum.",
-                "@str@King Roald rewarded me for returning the Shield of Arrav.",
-                "", "@red@QUEST COMPLETE!", "1 Quest Point", "600 Coins")
-            certificateCount >= 2 -> listOf(
-                "The curator wrote two certificates for the shield.",
-                "I should give one to my partner\nand take one to King Roald.")
-            certificateCount == 1L -> listOf(
-                "I should take my certificate to King Roald\nin Varrock Palace.")
-            joined(player) && owns(player, PHOENIX_HALF) && owns(player, BLACK_ARM_HALF) -> listOf(
-                "I have both shield halves.",
-                "I should take them to the curator at the Varrock Museum.")
-            joined(player) && owns(player, ownHalf) -> listOf(
-                "I found my gang's half of the shield.",
-                "I need an adventurer from the other gang",
-                "to help me bring both halves to the curator.")
-            joined(player) -> listOf(
-                if (ownHalf == PHOENIX_HALF) "I can search the chest in the Phoenix Gang hideout."
-                else "I can search the upstairs cupboard\nin the Black Arm hideout.",
-                "If my partner has both halves,\nI should ask them for a certificate.")
-            blackArmStage == ASSIGNED_CROSSBOWS -> when {
-                player.inventory.computeAmountForId(CROSSBOW) >= 2 ->
-                    listOf("I should take the two Phoenix crossbows to Katrine.")
-                owns(player, STORE_KEY) -> listOf(
-                    "I have a key to the Phoenix weapons store\neast of the inn.",
-                    "The crossbows Katrine asked for are upstairs.")
-                else -> listOf(
-                    "Katrine wants two crossbows\nfrom the Phoenix weapons store.",
-                    "A Phoenix Gang member can help me\nget a key to the store.")
+        val phoenix = phoenixStage(player)
+        val blackArm = blackArmStage(player)
+        val text = buildString {
+            if (blackArm == 0 && phoenix == 0) {
+                append("@dbl@I can start this quest by speaking to @dre@Reldo@dbl@ in @dre@Varrock's|@dre@Palace Library@dbl@, or by speaking to the @dre@Tramp@dbl@ near|")
+                append("@dbl@the @dre@Blue Moon Inn@dbl@ in @dre@Varrock@dbl@.|")
+                append("@dbl@I will need the help of a @dre@Fellow Adventurer@dbl@ and some|@dbl@combat experience may be an advantage.|")
             }
-            blackArmStage == 1 -> listOf("I should speak to Katrine down the alley.")
-            phoenixStage == ASSIGNED_REPORT -> listOf(
-                if (owns(player, REPORT)) "I should take Jonny's intelligence report to Straven."
-                else "I need Jonny the Beard's report from the Blue Moon Inn.")
-            phoenixStage == PAID_BARAEK -> listOf(
-                "The Phoenix Gang poses as the VTAM Corporation.",
-                "I should speak to Straven\nin the hideout south-east of the inn.")
-            phoenixStage == ASKED_RELDO -> listOf("Baraek in Varrock Square\nmight know where to find the gang.")
-            phoenixStage == READ_BOOK -> listOf("I should tell Reldo what I learned about the shield.")
-            phoenixStage == 1 -> listOf("Reldo sent me to look for a book about the shield.")
-            else -> listOf(
-                "I can speak to Reldo in the Varrock Palace library or to",
-                "the tramp near the Blue Moon Inn. I will need help from",
-                "another adventurer to recover the whole shield.")
+
+            if (blackArm < BLACK_ARM_JOINED) {
+                if (phoenix == 1) {
+                    append("@dre@Reldo@dbl@ says there is a @dre@quest@dbl@ hidden in one of the books in|@dbl@his @dre@library somewhere. I should look for it and see.|")
+                }
+                if (phoenix == READ_BOOK) {
+                    append("@str@I read about a valuable shield stolen long ago by a gang of|@str@thieves with an outstanding reward upon it.|")
+                    append("@dbl@I should ask @dre@Reldo@dbl@ in the @dre@Varrock palace library@dbl@ if he|@dbl@knows anything more about this.|")
+                }
+                if (phoenix == ASKED_RELDO) {
+                    append("@str@I read about a valuable shield stolen long ago by a gang of|@str@thieves with an outstanding reward upon it.|")
+                    append("@dbl@Reldo told me that the fur trader in @dre@Varrock@dbl@, named|@dre@Baraek@dbl@, knows about the @dre@Phoenix Gang@dbl@. I should speak to|@dbl@him next.|")
+                }
+                if (phoenix == PAID_BARAEK) {
+                    append("@str@I read about a valuable shield stolen long ago by a gang of|@str@thieves with an outstanding reward upon it.|")
+                    append("@dbl@Baraek told me that the @dre@'Phoenix Gang'@dbl@ have a hideout in|@dbl@the @dre@south-eastern part of Varrock@dbl@, disguising themselves|")
+                    append("@dbl@as the @dre@VTAM Corporation@dbl@. I should find them and join.|")
+                }
+                if (phoenix == ASSIGNED_REPORT) {
+                    append("@str@I read about a valuable shield stolen long ago by a gang of|@str@thieves with an outstanding reward upon it.|")
+                    append("@str@Baraek told me that the 'Phoenix Gang' have a hideout in|@str@the south-eastern part of Varrock, disguising themselves|")
+                    append("@str@as the VTAM Corporation.|")
+                    if (player.inventory.contains(REPORT)) {
+                        append("@str@I spoke to Straven in the Phoenix Gang Headquarters|@str@south east of the Blue Moon Inn. He offered to let me|")
+                        append("@str@join the Gang in return for killing Jonny the Beard and|@str@recovering an Intelligence Report from him.|")
+                        append("@dbl@I confronted and killed @dre@Jonny the Beard@dbl@ in the @dre@Blue|@dre@Moon Inn@dbl@ and took an @dre@Intelligence Report@dbl@ from him. I|")
+                        append("@dbl@should take this @dre@Report@dbl@ to @dre@Straven@dbl@.|")
+                    } else {
+                        append("@dbl@I spoke to @dre@Straven@dbl@ in the @dre@Phoenix Gang Headquarters|@dbl@south east of the @dre@Blue Moon Inn@dbl@. He offered to let me|")
+                        append("@dbl@join the @dre@Gang@dbl@ in return for killing @dre@Jonny the Beard@dbl@ and|@dbl@recovering an @dre@Intelligence Report@dbl@ from him. I can find|")
+                        append("@dre@Jonny@dbl@ in the @dre@Blue Moon Inn@dbl@.|")
+                    }
+                }
+                if (phoenix == PHOENIX_JOINED) {
+                    append("@str@I read about a valuable shield stolen long ago by a gang of|@str@thieves with an outstanding reward upon it.|")
+                    append("@str@Baraek told me that the 'Phoenix Gang' have a hideout in|@str@the south-eastern part of Varrock, disguising themselves|")
+                    append("@str@as the VTAM Corporation.|")
+                    if (player.inventory.computeAmountForId(CERTIFICATE) > 1) {
+                        append("@str@I spoke to Straven in the Phoenix Gang Headquarters|@str@south east of the Blue Moon Inn. He offered to let me|")
+                        append("@str@join the Gang in return for killing Jonny the Beard and|@str@recovering an Intelligence Report from him.|")
+                        append("@str@I confronted and killed Jonny the Beard in the Blue|@str@Moon Inn and took an Intelligence Report from him. I|")
+                        append("@str@gave this Report to Straven and he allowed me to join the|@str@Phoenix Gang.|")
+                        append("@dbl@I searched the @dre@Phoenix Gang Headquarters@dbl@ and found|@dbl@what seemed to be half of the @dre@Shield of Arrav@dbl@. A|")
+                        append("@dre@Fellow Adventurer@dbl@ also found a @dre@Shield Half@dbl@ and gave it to|@dbl@me. I took them both to the @dre@Curator@dbl@ in @dre@Varrock Museum|")
+                        append("@dbl@who confirmed they were genuine. The @dre@Curator@dbl@ gave me|@dbl@two @dre@Certificates@dbl@. I should now give one to a @dre@Fellow|")
+                        append("@dre@Adventurer@dbl@ and take my @dre@Certificate@dbl@ to @dre@King Roald|@dbl@in @dre@Varrock Palace@dbl@ to collect my reward.")
+                    } else if (player.inventory.computeAmountForId(CERTIFICATE) == 1) {
+                        append("@str@I spoke to Straven in the Phoenix Gang Headquarters|@str@south east of the Blue Moon Inn. He offered to let me|")
+                        append("@str@join the Gang in return for killing Jonny the Beard and|@str@recovering an Intelligence Report from him.|")
+                        append("@str@I confronted and killed Jonny the Beard in the Blue|@str@Moon Inn and took an Intelligence Report from him. I|")
+                        append("@str@gave this Report to Straven and he allowed me to join the|@str@Phoenix Gang.|")
+                        append("@dbl@I searched the @dre@Phoenix Gang Headquarters@dbl@ and found|@dbl@what seemed to be half of the @dre@Shield of Arrav@dbl@. A|")
+                        append("@dre@Fellow Adventurer@dbl@ also found a @dre@Shield Half@dbl@ and gave it to|@dbl@me. We took them both to the @dre@Curator@dbl@ in @dre@Varrock Museum|")
+                        append("@dbl@who confirmed they were genuine. The @dre@Curator@dbl@ gave us a|@dre@Certificate@dbl@ each. I should now take my @dre@Certificate|")
+                        append("@dbl@to @dre@King Roald@dbl@ in @dre@Varrock Palace@dbl@ to collect my reward.")
+                    } else if (player.inventory.contains(BLACK_ARM_HALF) && player.inventory.contains(PHOENIX_HALF)) {
+                        append("@str@I spoke to Straven in the Phoenix Gang Headquarters|@str@south east of the Blue Moon Inn. He offered to let me|")
+                        append("@str@join the Gang in return for killing Jonny the Beard and|@str@recovering an Intelligence Report from him.|")
+                        append("@str@I confronted and killed Jonny the Beard in the Blue|@str@Moon Inn and took an Intelligence Report from him. I|")
+                        append("@str@gave this Report to Straven and he allowed me to join the|@str@Phoenix Gang.|")
+                        append("@dbl@I searched the @dre@Phoenix Gang Headquarters@dbl@ and found|@dbl@what seems to be half of the @dre@Shield of Arrav@dbl@. A|")
+                        append("@dre@Fellow Adventurer@dbl@ also found a @dre@Shield Half@dbl@ and gave it to|@dbl@me. I should take them both to the @dre@Curator@dbl@ in @dre@Varrock|")
+                        append("@dre@Museum@dbl@ to see if they're genuine.")
+                    } else if (player.inventory.computeAmountForId(BLACK_ARM_HALF) < 1 && player.inventory.contains(PHOENIX_HALF)) {
+                        append("@str@I spoke to Straven in the Phoenix Gang Headquarters|@str@south east of the Blue Moon Inn. He offered to let me|")
+                        append("@str@join the Gang in return for killing Jonny the Beard and|@str@recovering an Intelligence Report from him.|")
+                        append("@str@I confronted and killed Jonny the Beard in the Blue|@str@Moon Inn and took an Intelligence Report from him. I|")
+                        append("@str@gave this Report to Straven and he allowed me to join the|@str@Phoenix Gang.|")
+                        append("@dbl@I searched the @dre@Phoenix Gang Headquarters@dbl@ and found|@dbl@what seems to be half of the @dre@Shield of Arrav@dbl@. I should|")
+                        append("@dbl@see if a @dre@Fellow Adventurer@dbl@ can find the other @dre@Shield Half@dbl@|@dbl@and take them both to the @dre@Curator@dbl@ in @dre@Varrock Museum|")
+                        append("@dbl@to see if they're genuine.")
+                    } else {
+                        append("@dbl@I confronted and killed @dre@Jonny the Beard@dbl@ in the @dre@Blue|@dre@Moon Inn@dbl@ and took an @dre@Intelligence Report@dbl@ from him. I|")
+                        append("@dbl@gave this @dre@Report@dbl@ to @dre@Straven@dbl@ and he allowed me to join the|@dre@Phoenix Gang@dbl@. I can now search the @dre@Gang Headquarters|")
+                        append("@dbl@ for the @dre@Shield of Arrav@dbl@.")
+                    }
+                }
+                if (phoenix == PHOENIX_COMPLETE) {
+                    append("@str@I read about a valuable shield stolen long ago by a gang of|@str@thieves with an outstanding reward upon it.|")
+                    append("@str@Baraek told me that the 'Phoenix Gang' have a hideout in|@str@the south-eastern part of Varrock, disguising themselves|")
+                    append("@str@as the VTAM Corporation.|")
+                    append("@str@I spoke to Straven in the Phoenix Gang Headquarters|@str@south east of the Blue Moon Inn. He offered to let me|")
+                    append("@str@join the Gang in return for killing Jonny the Beard and|@str@recovering an Intelligence Report from him.|")
+                    append("@str@I confronted and killed Jonny the Beard in the Blue|@str@Moon Inn and took an Intelligence Report from him. I|")
+                    append("@str@gave this Report to Straven and he allowed me to join the|@str@Phoenix Gang.|")
+                    append("@str@I searched the Phoenix Gang Headquarters and found|@str@half of the Shield of Arrav.|")
+                    append("@str@A Fellow Adventurer found the other Shield Half and we|@str@took both Shield Halves to the Curator at the Varrock|")
+                    append("@str@Museum who confirmed they were genuine.|@str@The Curator gave me and a Fellow Adventurer a|@str@Certificate each.|")
+                    append("@str@I took my Certificate to King Roald in Varrock Palace|@str@and he rewarded me for helping to return the Shield of|@str@Arrav.||")
+                }
+            }
+
+            if (phoenix < PHOENIX_JOINED) {
+                if (blackArm == 1) {
+                    if (phoenix >= 1) {
+                        append("|@str@I also spoke to the Tramp in Varrock.|")
+                        append("@dbl@According to him there is a criminal organisation known as|@dbl@the '@dre@Black Arm Gang@dbl@' down an alley near to him. I should|")
+                        append("@dbl@speak to their @dre@leader, Katrine@dbl@, about joining.|")
+                    } else {
+                        append("@str@To start this quest, I spoke to the Tramp in Varrock.|@str@He gave me the location of the Black Arm Gang HQ.|")
+                        append("@dbl@He directed me to speak to @dre@Katrine@dbl@ in the @dre@gang HQ@dbl@.|")
+                    }
+                }
+                if (blackArm == ASSIGNED_CROSSBOWS) {
+                    if (phoenix >= 1) {
+                        append("|@str@I also spoke to the Tramp in Varrock.|")
+                        append("@str@According to him there is a criminal organisation known as|@str@the 'Black Arm Gang' down an alley near to him. I should|")
+                        append("@str@speak to their leader, Katrine, about joining.|")
+                    } else {
+                        append("@str@To start this quest, I spoke to the Tramp in Varrock.|@str@He gave me the location of the Black Arm Gang HQ.|")
+                        append("@str@He directed me to speak to Katrine in the Gang|@str@Headquarters.|")
+                    }
+                    append("@dbl@I spoke to @dre@Katrine@dbl@ in the @dre@Black Arm Gang Headquarters.|@dbl@She offered to let me join the gang in return for|")
+                    append("@dbl@stealing two @dre@Phoenix Crossbows@dbl@ from the @dre@Phoenix Gang.@dbl@|")
+                    if (player.inventory.computeAmountForId(CROSSBOW) > 1) {
+                        append("@dbl@With the help of a @dre@Fellow Adventurer@dbl@, I was able to obtain|@dbl@these @dre@Crossbows@dbl@. @dbl@I should now return them to @dre@Katrine@dbl@.|")
+                    } else if (player.inventory.contains(STORE_KEY)) {
+                        append("@dbl@With the help of a @dre@Fellow Adventurer@dbl@, I was able to obtain a|@dre@Key@dbl@ to the @dre@Phoenix Gang's Weapon Stash@dbl@ south east of|")
+                        append("@dbl@the @dre@Blue Moon Inn@dbl@. I should now be able to steal the @dre@Crossbows|")
+                    } else {
+                        append("@dbl@I should seek help by asking a @dre@Fellow Adventurer@dbl@ to|@dbl@infiltrate the Phoenix Gang@dbl@.|")
+                    }
+                }
+                if (blackArm == BLACK_ARM_JOINED) {
+                    append("@str@To start this quest, I spoke to the Tramp in Varrock.|@str@He gave me the location of the Black Arm Gang HQ.|")
+                    append("@str@He directed me to speak to Katrine in the Gang|@str@Headquarters.|")
+                    append("@str@I spoke to Katrine in the Black Arm Gang Headquarters.|@str@She offered to let me join the gang in return for|")
+                    append("@str@stealing two Phoenix Crossbows from the Phoenix Gang.|")
+                    if (player.inventory.computeAmountForId(CERTIFICATE) > 1) {
+                        append("@str@With the help of a Fellow Adventurer, I was able to obtain|@str@two Phoenix Crossbows. I gave them to Katrine and she|")
+                        append("@str@allowed me to join the Black Arm Gang.|")
+                        append("@dbl@I searched the @dre@Black Arm Gang Headquarters@dbl@ and found|@dbl@what seemed to be half of the @dre@Shield of Arrav@dbl@. A|")
+                        append("@dre@Fellow Adventurer @dbl@also found a @dre@Shield Half@dbl@ and gave it to|@dbl@me. I took them both to the @dre@Curator@dbl@ in @dre@Varrock|")
+                        append("@dre@Museum@dbl@ who confirmed they @dbl@were genuine.|@dbl@The @dre@Curator@dbl@ gave me two @dre@Certificates@dbl@. I @dbl@should now give|")
+                        append("@dbl@one to a @dre@Fellow Adventurer@dbl@ and take my @dre@Certificate|")
+                        append("@dbl@to @dre@King Roald@dbl@ in @dre@Varrock Palace@dbl@ to collect my reward.")
+                    } else if (player.inventory.computeAmountForId(CERTIFICATE) == 1) {
+                        append("@str@With the help of a Fellow Adventurer, I was able to obtain|@str@two Phoenix Crossbows. I gave them to Katrine and she|")
+                        append("@str@allowed me to join the Black Arm Gang.|")
+                        append("@dbl@I searched the @dre@Black Arm Gang Headquarters@dbl@ and found|@dbl@what seemed to be half of the @dre@Shield of Arrav@dbl@. A|")
+                        append("@dre@Fellow Adventurer @dbl@also found a @dre@Shield Half@dbl@ and gave it to|@dbl@me. We took them both to the @dre@Curator@dbl@ in @dre@Varrock|")
+                        append("@dre@Museum@dbl@ who confirmed they were genuine.|@dbl@The @dre@Curator@dbl@ gave us a @dre@Certificate@dbl@ each. I should now|")
+                        append("@dbl@take my @dre@Certificate@dbl@ to @dre@King Roald@dbl@ in @dre@Varrock Palace|@dbl@ to collect my reward.")
+                    } else if (player.inventory.contains(PHOENIX_HALF) && player.inventory.contains(BLACK_ARM_HALF)) {
+                        append("@str@With the help of a Fellow Adventurer, I was able to obtain|@str@two Phoenix Crossbows. I gave them to Katrine and she|")
+                        append("@str@allowed me to join the Black Arm Gang.|")
+                        append("@dbl@I searched the @dre@Black Arm Gang Headquarters@dbl@ and found|@dbl@what seems to be half of the @dre@Shield of Arrav@dbl@. A|")
+                        append("@dre@Fellow Adventurer @dbl@also found a @dre@Shield Half@dbl@ and gave it to|@dbl@me. I should take them both to the @dre@Curator@dbl@ in @dre@Varrock|")
+                        append("@dre@Museum@dbl@ to see if they're genuine.")
+                    } else if (player.inventory.computeAmountForId(PHOENIX_HALF) < 1 && player.inventory.contains(BLACK_ARM_HALF)) {
+                        append("@str@With the help of a Fellow Adventurer, I was able to obtain|@str@two Phoenix Crossbows. I gave them to Katrine and she|")
+                        append("@str@allowed me to join the Black Arm Gang.|")
+                        append("@dbl@I searched the @dre@Black Arm Gang Headquarters@dbl@ and found|@dbl@what seems to be half of the @dre@Shield of Arrav@dbl@. I should|")
+                        append("@dbl@see if a @dre@Fellow Adventurer@dbl@ can find the other @dre@Shield Half|@dbl@and take them both to the @dre@Curator@dbl@ in @dre@Varrock|")
+                        append("@dre@Museum@dbl@ to see if they're genuine.")
+                    } else {
+                        append("@dbl@With the help of a @dre@Fellow Adventurer@dbl@, I was able to obtain|@dbl@two @dre@Phoenix Crossbows@dbl@. @dbl@I gave them to @dre@Katrine@dbl@ and she|")
+                        append("@dbl@allowed me to join the @dre@Black Arm Gang@dbl@. I can now search|@dbl@the @dre@Gang Headquarters@dbl@ for the @dre@Shield of Arrav@dbl@.|")
+                    }
+                }
+                if (blackArm == BLACK_ARM_COMPLETE) {
+                    append("@str@To start this quest, I spoke to the Tramp in Varrock.|@str@He gave me the location of the Black Arm Gang HQ.|")
+                    append("@str@He directed me to speak to Katrine in the Gang|@str@Headquarters.|")
+                    append("@str@I spoke to Katrine in the Black Arm Gang Headquarters.|@str@She offered to let me join the gang in return for|")
+                    append("@str@stealing two Phoenix Crossbows from the Phoenix Gang.|")
+                    append("@str@With the help of a Fellow Adventurer, I was able to obtain|@str@two Phoenix Crossbows. I gave them to Katrine and she|")
+                    append("@str@allowed me to join the Black Arm Gang.|@str@I searched the Black Arm Gang Headquarters and found|@str@half of the Shield of Arrav.|")
+                    append("@str@A Fellow Adventurer found the other Shield Half and we|@str@took both Shield Halves to the Curator at the Varrock|")
+                    append("@str@Museum who confirmed they were genuine.|@str@The Curator gave me and a Fellow Adventurer a|")
+                    append("@str@Certificate each.|@str@I took my Certificate to King Roald in Varrock Palace|")
+                    append("@str@and he rewarded me for helping to return the Shield of|@str@Arrav.||")
+                }
+            }
+
+            if (blackArm == BLACK_ARM_COMPLETE || phoenix == PHOENIX_COMPLETE) {
+                append("@red@QUEST COMPLETE!")
+            }
         }
-        instructions.forEach(journal::addLine)
+        val journal = QuestJournalInterface("Shield of Arrav")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

@@ -5,11 +5,6 @@ import game.content.dwarfMulticannon.DwarfMulticannon.INSTRUCTION_MANUAL
 import game.player.QuestJournalInterface
 
 /**
- * The longest line the scroll fits.
- */
-val LINE_LENGTH = 55
-
-/**
  * The manual's pages, each a heading and its paragraphs.
  */
 val PAGES = listOf(
@@ -38,33 +33,13 @@ val PAGES = listOf(
     )
 )
 
-/**
- * Splits [text] into lines of at most [LINE_LENGTH] characters.
- */
-fun wrap(text: String): List<String> {
-    val lines = ArrayList<String>()
-    var line = StringBuilder()
-    for (word in text.split(' ')) {
-        if (line.isNotEmpty() && line.length + 1 + word.length > LINE_LENGTH) {
-            lines += line.toString()
-            line = StringBuilder()
-        }
-        if (line.isNotEmpty()) {
-            line.append(' ')
-        }
-        line.append(word)
-    }
-    lines += line.toString()
-    return lines
-}
-
 item1(INSTRUCTION_MANUAL) {
     val manual = QuestJournalInterface("Dwarven Multi Cannon")
     for ((heading, paragraphs) in PAGES) {
         manual.addLine("@red@$heading")
         for (paragraph in paragraphs) {
             manual.newLine()
-            wrap(paragraph).forEach(manual::addLine)
+            manual.addLine(paragraph)
         }
         manual.newLine()
     }

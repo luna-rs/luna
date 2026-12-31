@@ -89,40 +89,56 @@ object GoblinDiplomacy {
 
     fun journal(player: Player) {
         val stage = stage(player)
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by talking to the @dre@Bartender@dbl@ in|@dre@Port Sarim@dbl@.")
+            } else if (stage == STARTED) {
+                append("@str@I spoke to the bartender in Port Sarim who heard a|@str@rumour that the goblins up by the mountain are arguing|@str@about the colour of their armour.|")
+                append("@dbl@I should @dre@investigate@dbl@ before it turns into a full blown war.")
+            } else if (stage == NEED_ORANGE) {
+                append("@str@I spoke to the bartender in Port Sarim who heard a|@str@rumour that the goblins up by the mountain are arguing|@str@about the colour of their armour.|")
+                append("@str@I spoke to Generals Wartface and Bentnoze in the Goblin|@str@Village and found that the goblins were on the brink of civil|")
+                append("@str@war over the colour of their armour. I offered to help the|@str@generals by finding another colour that they both like.||")
+                append("@dbl@I should bring the goblins some @dre@Orange Goblin Armour@dbl@.")
+            } else if (stage == NEED_BLUE) {
+                append("@str@I spoke to the bartender in Port Sarim who heard a|@str@rumour that the goblins up by the mountain are arguing|@str@about the colour of their armour.|")
+                append("@str@I spoke to Generals Wartface and Bentnoze in the Goblin|@str@Village and found that the goblins were on the brink of civil|")
+                append("@str@war over the colour of their armour. I offered to help the|@str@generals by finding another colour that they both like.|")
+                append("@str@I gave some Orange Goblin Armour to General Wartface|@str@and General Bentnoze, but they didn't like it.||")
+                append("@dbl@They asked me to bring them some @dre@Blue Goblin Armour@dbl@|@dbl@to try out instead.")
+            } else if (stage == NEED_BROWN) {
+                append("@str@I spoke to the bartender in Port Sarim who heard a|@str@rumour that the goblins up by the mountain are arguing|@str@about the colour of their armour.|")
+                append("@str@I spoke to Generals Wartface and Bentnoze in the Goblin|@str@Village and found that the goblins were on the brink of civil|")
+                append("@str@war over the colour of their armour. I offered to help the|@str@generals by finding another colour that they both like.|")
+                append("@str@I gave some Orange Goblin Armour to General Wartface|@str@and General Bentnoze, but they didn't like it.|")
+                append("@str@They asked me to bring them some Blue Goblin Armour to|@str@try out instead.|")
+                append("@str@I gave some Blue Goblin Armour to General Wartface|@str@and General Bentnoze, but they didn't like it.||")
+                append("@dbl@They asked me to bring them some of their original @dre@Brown|@dre@Goblin Armour@dbl@ to try out instead.")
+            } else if (stage == GAVE_BROWN) {
+                append("@str@I spoke to the bartender in Port Sarim who heard a|@str@rumour that the goblins up by the mountain are arguing|@str@about the colour of their armour.|")
+                append("@str@I spoke to Generals Wartface and Bentnoze in the Goblin|@str@Village and found that the goblins were on the brink of civil|")
+                append("@str@war over the colour of their armour. I offered to help the|@str@generals by finding another colour that they both like.|")
+                append("@str@I gave some Orange Goblin Armour to General Wartface|@str@and General Bentnoze, but they didn't like it.|")
+                append("@str@They asked me to bring them some Blue Goblin Armour to|@str@try out instead.|")
+                append("@str@I gave some Blue Goblin Armour to General Wartface|@str@and General Bentnoze, but they didn't like it.|")
+                append("@str@They asked me to bring them some of their original Brown|@str@Goblin Armour to try out instead.|")
+                append("@str@I gave General Wartface and General Bentnoze some of|@str@their original Brown Goblin Armour.||")
+                append("@dbl@I should see if they liked the @dre@Brown Goblin Armour@dbl@.")
+            } else {
+                append("@str@I spoke to the bartender in Port Sarim who heard a|@str@rumour that the goblins up by the mountain are arguing|@str@about the colour of their armour.|")
+                append("@str@I spoke to Generals Wartface and Bentnoze in the Goblin|@str@Village and found that the goblins were on the brink of civil|")
+                append("@str@war over the colour of their armour. I offered to help the|@str@generals by finding another colour that they both like.|")
+                append("@str@I gave some Orange Goblin Armour to General Wartface|@str@and General Bentnoze, but they didn't like it.|")
+                append("@str@They asked me to bring them some Blue Goblin Armour to|@str@try out instead.|")
+                append("@str@I gave some Blue Goblin Armour to General Wartface|@str@and General Bentnoze, but they didn't like it.|")
+                append("@str@They asked me to bring them some of their original Brown|@str@Goblin Armour to try out instead.|")
+                append("@str@I gave General Wartface and General Bentnoze some of|@str@their original Brown Goblin Armour, and it turned out to be|")
+                append("@str@their favourite. They're clearly not the smartest, but that's|@str@goblins for you.||")
+                append("@red@QUEST COMPLETE!")
+            }
+        }
         val journal = QuestJournalInterface("Goblin Diplomacy")
-        if (stage >= STARTED) {
-            journal.addLine("@str@The Rusty Anchor bartender told me the goblins were")
-            journal.addLine("@str@arguing over the colour of their armour.")
-        }
-        if (stage >= NEED_ORANGE) {
-            journal.addLine("@str@I offered to find a colour both generals could agree on.")
-        }
-        if (stage >= NEED_BLUE) {
-            journal.addLine("@str@General Bentnoze and General Wartface rejected orange.")
-        }
-        if (stage >= NEED_BROWN) {
-            journal.addLine("@str@They rejected blue\nand asked for their original brown armour.")
-        }
-        if (stage >= GAVE_BROWN) {
-            journal.addLine("@str@I gave the generals some of their original brown armour.")
-        }
-        if (stage > 0) journal.newLine()
-        when (stage) {
-            0 -> {
-                journal.addLine("@dbl@I can start by talking to the @dre@Bartender@dbl@ at the")
-                journal.addLine("@dre@Rusty Anchor@dbl@ in @dre@Port Sarim@dbl@.")
-            }
-            STARTED -> journal.addLine("@dbl@I should visit the generals in the @dre@Goblin Village@dbl@.")
-            NEED_ORANGE -> journal.addLine("@dbl@I should bring the generals @dre@orange goblin armour@dbl@.")
-            NEED_BLUE -> journal.addLine("@dbl@I should bring the generals @dre@blue goblin armour@dbl@.")
-            NEED_BROWN -> journal.addLine("@dbl@I should bring the generals @dre@brown goblin armour@dbl@.")
-            GAVE_BROWN -> journal.addLine("@dbl@I should see what the generals\nthought of the brown armour.")
-            COMPLETE -> {
-                journal.addLine("@str@The generals agreed to keep their brown armour.")
-                journal.newLine()
-                journal.addLine("@red@QUEST COMPLETE!")
-            }
-        }
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

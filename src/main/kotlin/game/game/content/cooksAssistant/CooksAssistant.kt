@@ -31,7 +31,6 @@ object CooksAssistant {
     const val COMPLETE = 2
     private const val COOKING_XP = 300
     private const val CAKE = 1891
-    private const val TITLE = "Cook's Assistant"
 
     private val progress = QuestProgress(PersistentVarp.COOKS_ASSISTANT, COMPLETE, 1)
     private val handIn = listOf(Item(MILK), Item(EGG), Item(FLOUR))
@@ -75,29 +74,33 @@ object CooksAssistant {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
-        when (stage(player)) {
-            NOT_STARTED -> {
-                journal.addLine("@dbl@I can start by speaking to the @dre@Cook@dbl@ in the kitchen")
-                journal.addLine("@dbl@on the ground floor of @dre@Lumbridge Castle@dbl@.")
-            }
-            STARTED -> {
-                journal.addLine("@dbl@The @dre@Duke of Lumbridge@dbl@ is celebrating his birthday.")
-                journal.addLine("@dbl@I agreed to bring the Cook ingredients for his cake.")
-                journal.newLine()
-                for ((id, ingredient) in listOf(MILK to "a bucket of milk", EGG to "an egg", FLOUR to "a pot of flour")) {
-                    val colour = if (player.inventory.contains(id)) "@str@" else "@dre@"
-                    journal.addLine("$colour$ingredient")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by speaking to the @dre@Cook@dbl@ in the|@dre@Kitchen@dbl@ on the ground floor of @dre@Lumbridge Castle@dbl@.")
+            } else if (stage == STARTED) {
+                append("@dbl@It's the @dre@Duke of Lumbridges'@dbl@ birthday and I have to help @dbl@his @dre@Cook@dbl@ make him a birthday cake. To do this I need to @dbl@bring him the following ingredients:|")
+                if (player.inventory.contains(MILK)) {
+                    append("@str@I have a bucket of milk with me|")
+                } else {
+                    append("@dbl@a @dre@bucket@dbl@ of @dre@milk|")
                 }
-            }
-            COMPLETE -> {
-                journal.addLine("@str@I brought milk, an egg and flour to the Cook, who")
-                journal.addLine("@str@made a birthday cake for the Duke of Lumbridge.")
-                journal.newLine()
-                journal.addLine("@dbl@I earned ${progress.questPoints} Quest Point and $COOKING_XP Cooking XP.")
-                journal.addLine("@red@QUEST COMPLETE!")
+                if (player.inventory.contains(EGG)) {
+                    append("@str@I have an egg with me|")
+                } else {
+                    append("@dbl@an @dre@egg|")
+                }
+                if (player.inventory.contains(FLOUR)) {
+                    append("@str@I have a pot of flour with me")
+                } else {
+                    append("@dbl@a @dre@pot@dbl@ of @dre@flour|")
+                }
+            } else {
+                append("@str@It was the Duke of Lumbridge's birthday, but his cook had @str@forgotten to buy the ingredients he needed to make him a @str@cake. I brought the cook an egg, some flour and some milk @str@and the cook made a delicious looking cake with them.||@str@As a reward he now lets me use his high quality range which|@str@lets me burn things less whenever I wish to cook there.|@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface("The Cook's Quest")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

@@ -123,45 +123,117 @@ object JunglePotion {
 
     fun journal(player: Player) {
         val stage = stage(player)
-        val journal = QuestJournalInterface("Jungle Potion")
-        when {
-            stage == NOT_STARTED -> {
-                journal.addLine("@dbl@I can start by speaking to @dre@Trufitus Shakaya@dbl@ in the")
-                journal.addLine("@dbl@main hut in @dre@Tai Bwo Wannai@dbl@ on @dre@Karamja@dbl@.")
-                journal.newLine()
-                val requirement = if (canStart(player)) "@str@" else "@dbl@"
-                journal.addLine("${requirement}I must complete Druidic Ritual before I can help him.")
+        val text = buildString {
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by speaking to @dre@Trufitus Shakaya|")
+                append("@dbl@who lives in the main hut in @dre@Tai Bwo Wannai|")
+                append("@dbl@village on the island of @dre@Karamja.")
+                return@buildString
             }
-            stage >= COMPLETE -> {
-                journal.addLine("@str@I gathered five jungle herbs for Trufitus.")
-                journal.addLine("@str@He brewed a potion and communed with the gods.")
-                journal.addLine("@str@He taught me some Herblore techniques in return.")
-                journal.newLine()
-                journal.addLine("@red@QUEST COMPLETE!")
+            append("@str@I spoke to Trufitus, he needs to commune with the|")
+            append("@str@gods, he's asked me to help him by collecting herbs.||")
+            if (stage == 1) {
+                append("@dbl@I need to pick some fresh @dre@Snakeweed@dbl@ for @dre@Trufitus@dbl@.")
             }
-            else -> {
-                journal.addLine("@str@Trufitus asked me to gather herbs for his potion.")
-                journal.newLine()
-                Find.entries.filter { it.foundStage < stage }.forEach {
-                    journal.addLine("@str@I gave Trufitus ${it.title}.")
+
+            if (stage == 2) {
+                if (player.inventory.contains(1526)) {
+                    append("@str@I picked some fresh Snakeweed for Trufitus.||")
+                    append("@dbl@I need to give the @dre@Snake Weed@dbl@ to @dre@Trufitus@dbl@.")
+                } else if (player.inventory.computeAmountForId(1525) == 0) {
+                    append("@dbl@I need to pick some fresh @dre@Snakeweed@dbl@ for @dre@Trufitus@dbl@.")
                 }
-                if (stage == ALL_HERBS_DELIVERED) {
-                    journal.newLine()
-                    journal.addLine("@dbl@I should speak to @dre@Trufitus@dbl@ about the potion.")
+            }
+
+            if (stage == 3) {
+                append("@str@I've given Snakeweed to Trufitus.||")
+                append("@dbl@I need to pick some fresh @dre@Ardrigal@dbl@ for @dre@Trufitus@dbl@.")
+            }
+
+            if (stage == 4) {
+                if (player.inventory.contains(1528)) {
+                    append("@str@I've given Snakeweed to Trufitus.|")
+                    append("@str@I picked some fresh Ardrigal for Trufitus.||")
+                    append("@dbl@I need to give the @dre@Ardrigal@dbl@ to @dre@Trufitus@dbl@.")
                 } else {
-                    val find = checkNotNull(currentFind(stage))
-                    val next = when {
-                        stage == find.foundStage && player.inventory.contains(find.herb.identified) ->
-                            "I need to give @dre@${find.title}@dbl@ to @dre@Trufitus@dbl@."
-                        stage == find.foundStage && player.inventory.contains(find.herb.id) ->
-                            "I need to identify the @dre@${find.title}@dbl@ before handing it in."
-                        else -> "I need to pick fresh @dre@${find.title}@dbl@ for @dre@Trufitus@dbl@."
-                    }
-                    journal.newLine()
-                    journal.addLine("@dbl@$next")
+                    append("@str@I've given Snakeweed to Trufitus.||")
+                    append("@dbl@I need to pick some fresh @dre@Ardrigal@dbl@ for @dre@Trufitus@dbl@.")
                 }
+            }
+
+            if (stage == 5) {
+                append("@str@I've given Snakeweed and Ardrigal to Trufitus.||")
+                append("@dbl@I need to pick some fresh @dre@Sito Foil@dbl@ for @dre@Trufitus@dbl@.")
+            }
+
+            if (stage == 6) {
+                if (player.inventory.contains(1530)) {
+                    append("@str@I've given Snakeweed and Ardrigal to Trufitus.|")
+                    append("@str@I picked some fresh Sito Foil for Trufitus.||")
+                    append("@dbl@I need to give the @dre@Sito Foil@dbl@ to @dre@Trufitus@dbl@.")
+                } else {
+                    append("@str@I've given Snakeweed and Ardrigal to Trufitus.||")
+                    append("@dbl@I need to pick some fresh @dre@Sito Foil@dbl@ for @dre@Trufitus@dbl@.")
+                }
+            }
+
+            if (stage == 7) {
+                append("@str@I've given Snakeweed, Ardrigal and Sito Foil|")
+                append("@str@to Trufitus.||")
+                append("@dbl@I need to pick some fresh @dre@Volencia Moss@dbl@ for @dre@Trufitus@dbl@.")
+            }
+
+            if (stage == 8) {
+                if (player.inventory.contains(1532)) {
+                    append("@str@I've given Snakeweed, Ardrigal and Sito Foil|")
+                    append("@str@to Trufitus.||")
+                    append("@str@I picked some fresh Volencia Moss for Trufitus.||")
+                    append("@dbl@I need to give the @dre@Volencia Moss@dbl@ to @dre@Trufitus@dbl@.")
+                } else {
+                    append("@str@I've given Snakeweed, Ardrigal and Sito Foil|")
+                    append("@str@to Trufitus.||")
+                    append("@dbl@I need to pick some fresh @dre@Volencia Moss@dbl@ for @dre@Trufitus@dbl@.")
+                }
+            }
+
+            if (stage == 9) {
+                append("@str@I've given Snakeweed, Ardrigal, Sito Foil|")
+                append("@str@and Volencia Moss to Trufitus.||")
+                append("@dbl@I need to pick some fresh @dre@Rogues Purse@dbl@ for @dre@Trufitus@dbl@.")
+            }
+
+            if (stage == 10) {
+                if (player.inventory.contains(1534)) {
+                    append("@str@I've given Snakeweed, Ardrigal, Sito Foil|")
+                    append("@str@and Volencia Moss to Trufitus.||")
+                    append("@str@I picked some fresh Rogues Purse for Trufitus.||")
+                    append("@dbl@I need to give the @dre@Rogue Purse@dbl@ to @dre@Trufitus@dbl@.")
+                } else {
+                    append("@str@I've given Snakeweed, Ardrigal, Sito Foil|")
+                    append("@str@and Volencia Moss to Trufitus.||")
+                    append("@dbl@I need to pick some fresh @dre@Rogues Purse@dbl@ for @dre@Trufitus@dbl@.")
+                }
+            }
+
+            if (stage == ALL_HERBS_DELIVERED) {
+                append("@str@I have given Trufitus Snakeweed, Ardrigal,|")
+                append("@str@Sito Foil,Volencia moss and Rogues purse.||")
+                append("@str@Trufitus needs to commune with the gods.||")
+                append("@dbl@I should speak to @dre@Trufitus@dbl@.")
+            }
+
+            if (stage >= COMPLETE) {
+                append("@str@Trufitus Shakaya of the Tai Bwo Wannai village needed|")
+                append("@str@some jungle herbs in order to make a potion which would|")
+                append("@str@help him commune with the gods. I collected five lots|")
+                append("@str@of jungle herbs for him and he was able to|")
+                append("@str@commune with the gods.||")
+                append("@str@As a reward he showed me some herblore techniques.||")
+                append("@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface("Jungle Potion")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

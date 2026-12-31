@@ -197,34 +197,51 @@ object ClockTower {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Clock Tower")
-        val current = stage(player)
-        if (current == 0) {
-            journal.addLine("@dbl@I can start by talking to @dre@Brother Kojo@dbl@ at")
-            journal.addLine("@dbl@the @dre@Clock Tower@dbl@ south of Ardougne.")
-        } else {
-            journal.addLine("@str@I agreed to help Brother Kojo repair the clock.")
-            journal.newLine()
-            when (current) {
+        val stage = stage(player)
+        val text = buildString {
+            when (stage) {
+                0 -> {
+                    append("@dbl@I can start this quest by talking to @dre@Brother Kojo@dbl@ at the|@dre@Clock Tower@dbl@ which is located @dre@South@dbl@ of @dre@Ardougne|")
+                }
+                STARTED, 2, 3, 4 -> {
+                    append("@str@I spoke to Brother Kojo at the Clock Tower South of|@str@Argougne and agreed to help him repair the clock.|")
+                    append("@dbl@To repair the clock I need to find the four coloured cogs|@dbl@and place them on the four correctly coloured spindles.|")
+                    if (!placed(player, Cog.BLUE)) {
+                        append("@dbl@I haven't placed the @dre@Blue Cog@dbl@ on its @dre@spindle@dbl@ yet|")
+                    } else {
+                        append("@str@I have successfully placed the Blue Cog on its spindle|")
+                    }
+                    if (!placed(player, Cog.BLACK)) {
+                        append("@dbl@I haven't placed the @dre@Black Cog@dbl@ on its @dre@spindle@dbl@ yet|")
+                    } else {
+                        append("@str@I have successfully placed the Black Cog on its spindle|")
+                    }
+                    if (!placed(player, Cog.WHITE)) {
+                        append("@dbl@I haven't placed the @dre@White Cog@dbl@ on its @dre@spindle@dbl@ yet|")
+                    } else {
+                        append("@str@I have successfully placed the White Cog on its spindle|")
+                    }
+                    if (!placed(player, Cog.RED)) {
+                        append("@dbl@I haven't placed the @dre@Red Cog@dbl@ on its @dre@spindle@dbl@ yet")
+                    } else {
+                        append("@str@I have successfully placed the Red Cog on its spindle")
+                    }
+                }
                 ALL_PLACED -> {
-                    journal.addLine("@str@I placed all four cogs on their spindles.")
-                    journal.addLine("@dbl@I should speak to @dre@Brother Kojo@dbl@ for my reward.")
+                    append("@str@I spoke to Brother Kojo at the Clock Tower South of|@str@Argougne and agreed to help him repair the clock.|")
+                    append("@str@I have placed all four cogs successfully on the spindles.|")
+                    append("@dbl@I should speak to @dre@Brother Kojo@dbl@ and claim my @dre@reward")
                 }
                 COMPLETE -> {
-                    journal.addLine("@str@I placed all four cogs on their spindles.")
-                    journal.addLine("@str@Brother Kojo thanked me and paid me 500 coins.")
-                    journal.newLine()
-                    journal.addLine("@red@QUEST COMPLETE!")
-                }
-                else -> {
-                    journal.addLine("@dbl@I need to fit each coloured cog on the correct spindle.")
-                    for (cog in Cog.entries) {
-                        journal.addLine(if (placed(player, cog)) "@str@I fitted the ${cog.colour} cog."
-                            else "@dbl@I still need to fit the @dre@${cog.colour} cog@dbl@.")
-                    }
+                    append("@str@I spoke to Brother Kojo at the Clock Tower South of|@str@Argougne and agreed to help him repair the clock.|")
+                    append("@str@I have placed all four cogs successfully on the spindles.|")
+                    append("@str@Brother Kojo was grateful for all my help and rewarded me.||")
+                    append("@red@QUEST COMPLETE!")
                 }
             }
         }
+        val journal = QuestJournalInterface("Clock Tower")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

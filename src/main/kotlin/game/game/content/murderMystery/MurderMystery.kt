@@ -119,41 +119,57 @@ object MurderMystery {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Murder Mystery")
-        when (stage(player)) {
-            0 -> {
-                journal.addLine("@dbl@I can start this quest by speaking to a @dre@Guard@dbl@ at")
-                journal.addLine("@dre@Sinclair Mansion@dbl@, north of @dre@Seers' Village@dbl@.")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to one of the @dre@Guards@dbl@ at|")
+                append("@dbl@the @dre@Sinclair Mansion@dbl@, North of the @dre@Seer's Village@dbl@")
+                return@buildString
             }
-            STARTED -> {
-                journal.addLine("@str@Lord Sinclair was murdered at his mansion.")
-                journal.addLine("@str@The guards asked me to help with their investigation.")
-                journal.newLine()
-                if (hasProof(player)) {
-                    journal.addLine("@dbl@I have enough @dre@evidence@dbl@ to identify the murderer.")
-                    journal.addLine("@dbl@I should report back to one of the @dre@Guards@dbl@.")
+
+            if (stage == STARTED) {
+                append("@str@Lord Sinclair, a prominent nobleman, had been horribly|")
+                append("@str@murdered at his mansion. The guards had been sent to|")
+                append("@str@investigate his murder, but have been completely stuck.|")
+                if (poisonProgress(player) < 3) {
+                    append("@dbl@One of the @dre@guards@dbl@ has asked me for my help in solving the|")
+                    append("@dbl@murder. I should @dre@examine the crime scene@dbl@ very closely for|")
+                    append("@dbl@evidence, and @dre@investigate everybody@dbl@ in the area carefully||")
+                    if (foundThread(player)) {
+                        append("@dbl@I have found some @dre@coloured thread@dbl@. It might be useful.|")
+                    } else {
+                        append("|")
+                    }
+                    if (player.inventory.contains(MurderEvidence.DAGGER) || player.bank.contains(MurderEvidence.DAGGER)) {
+                        append("@dbl@I have taken the @dre@murder weapon@dbl@. I think it might help me.|")
+                    } else {
+                        append("|")
+                    }
+                    if (player.inventory.contains(MurderEvidence.POISON_POT) || player.bank.contains(MurderEvidence.POISON_POT)) {
+                        append("@dbl@I have a @dre@strange smelling pot@dbl@. It seems like a clue.")
+                    }
                 } else {
-                    journal.addLine("@dbl@I should examine the @dre@crime scene@dbl@ and question")
-                    journal.addLine("@dbl@the people around the mansion.")
-                    if (foundThread(player)) journal.addLine("@dbl@I found coloured @dre@thread@dbl@ on the study window.")
-                    if (matchedPrint(player)) journal.addLine("@dbl@I matched a suspect's @dre@fingerprints@dbl@ to the dagger.")
-                    if (poisonProgress(player) == POISON_DISPROVED) {
-                        journal.addLine("@dbl@I found proof that a suspect lied about the @dre@poison@dbl@.")
-                    }
-                    if (MurderEvidence.hasDagger(player)) journal.addLine("@dbl@I took the @dre@murder weapon@dbl@.")
-                    if (MurderEvidence.owns(player, MurderEvidence.POISON_POT)) {
-                        journal.addLine("@dbl@I found a @dre@strange-smelling pot@dbl@ at the crime scene.")
-                    }
+                    append("@str@One of the guards asked me for my help in solving the|")
+                    append("@str@murder. After careful examination of the crime scene and|")
+                    append("@str@interrogating all suspects, I worked out who was guilty.|")
+                    append("@dbl@I have @dre@indisputable evidence@dbl@ of who the murderer must be.|")
+                    append("@dbl@I should take it to one of the @dre@Guards@dbl@ immediately.")
                 }
             }
-            COMPLETE -> {
-                journal.addLine("@str@I investigated the murder at Sinclair Mansion.")
-                journal.addLine("@str@I showed the guards the evidence\nthat identified the killer.")
-                journal.addLine("@str@The guards arrested the killer\nand the family rewarded me.")
-                journal.newLine()
-                journal.addLine("@red@QUEST COMPLETE!")
+
+            if (stage == COMPLETE) {
+                append("@str@One of the guards asked me for my help in solving the|")
+                append("@str@murder. After careful examination of the crime scene and|")
+                append("@str@interrogating all suspects, I worked out who was guilty. I|")
+                append("@str@took the evidence I had collected to the Guards and|")
+                append("@str@explained how it could identify the killer. Impressed with|")
+                append("@str@my deductions, the killer was arrested and I was given a|")
+                append("@str@fair reward for my help in solving the crime.||")
+                append("@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface("Murder Mystery")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

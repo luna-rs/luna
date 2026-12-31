@@ -13,6 +13,7 @@ import io.luna.game.model.Position
 import io.luna.game.model.item.GroundItem
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.overlay.StandardInterface
 import io.luna.game.model.mob.varp.PersistentVarp
 import io.luna.net.msg.out.WidgetColourMessageWriter
@@ -186,14 +187,13 @@ object NatureSpirit {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(REWARD_INTERFACE) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed the Nature Spirit Quest!", 12144)
+                plr.sendText("You have completed the 'Nature Spirit' Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, MortMyre.BLESSED_SICKLE))
                 plr.sendText("2 Quest Points", 12150)
                 plr.sendText("3,000 Crafting XP", 12151)
                 plr.sendText("2,000 Hitpoints XP", 12152)
                 plr.sendText("2,000 Defence XP", 12153)
-                plr.sendText("", 12154)
-                plr.sendText("", 12155)
+                for (id in 12154..12155) plr.sendText("", id)
             }
         })
     }
@@ -208,68 +208,265 @@ object NatureSpirit {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
-        val current = stage(player)
-        if (current == UNSTARTED) {
-            journal.addLine("@dbl@Speak to @dre@Drezel@dbl@ in the mausoleum beneath Paterdomus.")
-            journal.newLine()
-            journal.addLine("@dbl@Story requirements")
-            journal.addLine(if (restlessGhostDone(player)) "@str@The Restless Ghost" else "@dre@The Restless Ghost")
-            journal.addLine(if (priestInPerilDone(player)) "@str@Priest in Peril" else "@dre@Priest in Peril")
-            journal.addLine("@dbl@Level 18 Crafting is recommended to make a silver sickle.")
-        } else {
-            for ((stage, line) in history) {
-                if (current >= stage) journal.addLine("@str@${line}")
+        val stage = stage(player)
+        val text = buildString {
+            val enteredGrotto = StringBuilder()
+            enteredGrotto.append("@str@After talking to Drezel in the temple of Saradomin I've|@str@agreed to look for a Druid called Filliman Tarlock.|")
+            enteredGrotto.append("@str@I've found a spirit in the swamp which I think might be|@str@Filliman Tarlock.|")
+            enteredGrotto.append("@str@I've communicated with Filliman using the amulet of|@str@ghostspeak.|")
+            enteredGrotto.append("@str@I managed to convince Filliman that he's a ghost.|@str@Filliman is looking for his journal to help him plan what his|")
+            enteredGrotto.append("@str@next step is.|")
+            enteredGrotto.append("@str@I've given Filliman his journal. I wonder what he plans to do|@str@now?|")
+            enteredGrotto.append("@str@I've agreed to help Filliman become a nature spirit.|@str@I need to find 'something from nature', 'something of|")
+            enteredGrotto.append("@str@faith' and 'something of the spirit-to-become freely given'.|")
+            enteredGrotto.append("@str@Filliman gave me a 'bloom' spell to cast in the swamp.|@str@With the bloom spell I can collect 'Something of nature.'|")
+            enteredGrotto.append("@str@I've been blessed at the temple by Drezel.|")
+            enteredGrotto.append("@str@I've cast the bloom spell in the swamp.|")
+            enteredGrotto.append("@str@I collected a Mort Myre Fungi.|")
+            enteredGrotto.append("@str@I mannaged to get all the required items that Filliman|@str@asked for.|")
+            enteredGrotto.append("@str@He says that he can cast the spell now which will transform|@str@him into a Nature Spirit.|")
+            enteredGrotto.append("@str@I entered Fillimans grotto as he asked me to.|")
+            when (stage) {
+                UNSTARTED -> {
+                    append("@dbl@I can start this quest by speaking to @dre@Drezel@dbl@ in the|@dre@Mausoleum@dbl@ beneath @dre@Paterdomus@dbl@.||")
+                    append("@dbl@This quest has the following requirements:|")
+                    if (restlessGhostDone(player)) {
+                        append("@str@The Restless Ghost|")
+                    } else {
+                        append("@dre@The Restless Ghost|")
+                    }
+                    if (priestInPerilDone(player)) {
+                        append("@str@Priest in Peril||")
+                    } else {
+                        append("@dre@Priest in Peril||")
+                    }
+                    append("@dbl@The following are also recommended:|")
+                    if (player.skill(Skill.CRAFTING).staticLevel >= 18) {
+                        append("@str@Level 18 Crafting")
+                    } else {
+                        append("@dre@Level 18 Crafting")
+                    }
+                }
+                STARTED, ENTERED_SWAMP -> {
+                    append("@str@After talking to Drezel in the temple of Saradomin I've|@str@agreed to look for a Druid called Filliman Tarlock.|")
+                    append("@dbl@I need to look for @dre@Filliman Tarlock@dbl@ in the @dre@Swamps@dbl@ of Mort|@dbl@Myre. I should be wary of the @dre@Ghasts@dbl@.")
+                }
+                FAILED_TALK -> {
+                    append("@str@After talking to Drezel in the temple of Saradomin I've|@str@agreed to look for a Druid called Filliman Tarlock.|")
+                    append("@str@I've found a spirit in the swamp which I think might be|@str@Filliman Tarlock.|")
+                    append("@dbl@I can't really communicate with this @dre@spirit@dbl@.")
+                }
+                SPOKEN -> {
+                    append("@str@After talking to Drezel in the temple of Saradomin I've|@str@agreed to look for a Druid called Filliman Tarlock.|")
+                    append("@str@I've found a spirit in the swamp which I think might be|@str@Filliman Tarlock.|")
+                    append("@str@I've communicated with Filliman using the amulet of|@str@ghostspeak.|")
+                    append("@dbl@I think I need to convince this poor fellow @dre@Tarlock@dbl@ that he's|@dbl@actually @dre@dead@dbl@!")
+                }
+                REFLECTION -> {
+                    append("@str@After talking to Drezel in the temple of Saradomin I've|@str@agreed to look for a Druid called Filliman Tarlock.|")
+                    append("@str@I've found a spirit in the swamp which I think might be|@str@Filliman Tarlock.|")
+                    append("@str@I've communicated with Filliman using the amulet of|@str@ghostspeak.|")
+                    append("@str@I managed to convince Filliman that he's a ghost.|@str@Filliman is looking for his journal to help him plan what his|")
+                    append("@str@next step is:|")
+                    if (player.inventory.contains(JOURNAL)) {
+                        append("@str@Perhaps I should try to help Filliman to find his journal?|")
+                        append("@dbl@I've found @dre@Filliman's journal@dbl@, perhaps @dre@Filliman@dbl@ is still|@dbl@looking for it?")
+                    } else {
+                        append("@dbl@Perhaps I should try to help @dre@Filliman@dbl@ to find his @dre@journal@dbl@?")
+                    }
+                }
+                RETURNED_JOURNAL -> {
+                    append("@str@After talking to Drezel in the temple of Saradomin I've|@str@agreed to look for a Druid called Filliman Tarlock.|")
+                    append("@str@I've found a spirit in the swamp which I think might be|@str@Filliman Tarlock.|")
+                    append("@str@I've communicated with Filliman using the amulet of|@str@ghostspeak.|")
+                    append("@str@I managed to convince Filliman that he's a ghost.|@str@Filliman is looking for his journal to help him plan what his|")
+                    append("@str@next step is.|")
+                    append("@str@I've given Filliman his journal. I wonder what he plans to do|@str@now?|")
+                    append("@dre@Filliman@dbl@ might need @dre@my help@dbl@ with his @dre@plan@dbl@.")
+                }
+                RECEIVED_SCROLL -> {
+                    append("@str@After talking to Drezel in the temple of Saradomin I've|@str@agreed to look for a Druid called Filliman Tarlock.|")
+                    append("@str@I've found a spirit in the swamp which I think might be|@str@Filliman Tarlock.|")
+                    append("@str@I've communicated with Filliman using the amulet of|@str@ghostspeak.|")
+                    append("@str@I managed to convince Filliman that he's a ghost.|@str@Filliman is looking for his journal to help him plan what his|")
+                    append("@str@next step is.|")
+                    append("@str@I've given Filliman his journal. I wonder what he plans to do|@str@now?|")
+                    append("@str@I've agreed to help Filliman become a nature spirit.|@str@I need to find 'something from nature', 'something of|")
+                    append("@str@faith' and 'something of the spirit-to-become freely given'.|")
+                    append("@dre@Filliman@dbl@ gave me a '@dre@bloom'@dbl@ spell but I need to be @dre@blessed@dbl@ at|@dbl@the @dre@temple@dbl@ before I can cast it. I am supposed to collect|")
+                    append("@dbl@'@dre@something from nature@dbl@'.")
+                }
+                BLESSED -> {
+                    append("@str@After talking to Drezel in the temple of Saradomin I've|@str@agreed to look for a Druid called Filliman Tarlock.|")
+                    append("@str@I've found a spirit in the swamp which I think might be|@str@Filliman Tarlock.|")
+                    append("@str@I've communicated with Filliman using the amulet of|@str@ghostspeak.|")
+                    append("@str@I managed to convince Filliman that he's a ghost.|@str@Filliman is looking for his journal to help him plan what his|")
+                    append("@str@next step is.|")
+                    append("@str@I've given Filliman his journal. I wonder what he plans to do|@str@now?|")
+                    append("@str@I've agreed to help Filliman become a nature spirit.|@str@I need to find 'something from nature', 'something of|")
+                    append("@str@faith' and 'something of the spirit-to-become freely given'.|")
+                    append("@str@Filliman gave me a 'bloom' spell to cast in the swamp.|@str@With the bloom spell I can collect 'Something of nature.'|")
+                    append("@str@I've been blessed at the temple by Drezel.|")
+                    append("@dbl@I need to collect '@dre@something of nature.@dbl@'")
+                }
+                CAST_SCROLL -> {
+                    append("@str@After talking to Drezel in the temple of Saradomin I've|@str@agreed to look for a Druid called Filliman Tarlock.|")
+                    append("@str@I've found a spirit in the swamp which I think might be|@str@Filliman Tarlock.|")
+                    append("@str@I've communicated with Filliman using the amulet of|@str@ghostspeak.|")
+                    append("@str@I managed to convince Filliman that he's a ghost.|@str@Filliman is looking for his journal to help him plan what his|")
+                    append("@str@next step is.|")
+                    append("@str@I've given Filliman his journal. I wonder what he plans to do|@str@now?|")
+                    append("@str@I've agreed to help Filliman become a nature spirit.|@str@I need to find 'something from nature', 'something of|")
+                    append("@str@faith' and 'something of the spirit-to-become freely given'.|")
+                    append("@str@Filliman gave me a 'bloom' spell to cast in the swamp.|@str@With the bloom spell I can collect 'Something of nature.'|")
+                    append("@str@I've been blessed at the temple by Drezel.|")
+                    append("@str@I've cast the bloom spell in the swamp.|")
+                    append("@dbl@I need to collect '@dre@something of nature.@dbl@'")
+                }
+                PICKED_FUNGUS, IDENTIFIED_FUNGUS -> {
+                    append("@str@After talking to Drezel in the temple of Saradomin I've|@str@agreed to look for a Druid called Filliman Tarlock.|")
+                    append("@str@I've found a spirit in the swamp which I think might be|@str@Filliman Tarlock.|")
+                    append("@str@I've communicated with Filliman using the amulet of|@str@ghostspeak.|")
+                    append("@str@I managed to convince Filliman that he's a ghost.|@str@Filliman is looking for his journal to help him plan what his|")
+                    append("@str@next step is.|")
+                    append("@str@I've given Filliman his journal. I wonder what he plans to do|@str@now?|")
+                    append("@str@I've agreed to help Filliman become a nature spirit.|@str@I need to find 'something from nature', 'something of|")
+                    append("@str@faith' and 'something of the spirit-to-become freely given'.|")
+                    append("@str@Filliman gave me a 'bloom' spell to cast in the swamp.|@str@With the bloom spell I can collect 'Something of nature.'|")
+                    append("@str@I've been blessed at the temple by Drezel.|")
+                    append("@str@I've cast the bloom spell in the swamp.|")
+                    append("@str@I collected a Mort Myre Fungi.|")
+                    if (offerings(player) and NATURE_OFFERED != 0) {
+                        append("@str@The Mort Myre Fungi was absorbed into the nature stone|@str@I think I have collected 'something of nature.'|")
+                    } else if (player.inventory.contains(MortMyre.FUNGUS)) {
+                        append("@dbl@I have a @dre@Mort Myre Fungi@dbl@, I hope this is what @dre@Filliman|@dbl@wanted.|")
+                    } else {
+                        append("@dbl@I need to collect '@dre@something of nature@dbl@'.|")
+                    }
+                    append("@dbl@I need to find '@dre@Something with faith@dbl@'|")
+                    if (offerings(player) and SPIRIT_OFFERED != 0) {
+                        append("@str@The spell scroll was absorbed into the spirit stone I think I|@str@have collected 'something of spirit-to-become freely|")
+                        append("@str@given.'")
+                    } else {
+                        append("@dbl@I need to find :|@dbl@'@dre@Something of the spirit-to-become freely given.@dbl@'")
+                    }
+                }
+                RITUAL -> {
+                    append("@str@After talking to Drezel in the temple of Saradomin I've|@str@agreed to look for a Druid called Filliman Tarlock.|")
+                    append("@str@I've found a spirit in the swamp which I think might be|@str@Filliman Tarlock.|")
+                    append("@str@I've communicated with Filliman using the amulet of|@str@ghostspeak.|")
+                    append("@str@I managed to convince Filliman that he's a ghost.|@str@Filliman is looking for his journal to help him plan what his|")
+                    append("@str@next step is.|")
+                    append("@str@I've given Filliman his journal. I wonder what he plans to do|@str@now?|")
+                    append("@str@I've agreed to help Filliman become a nature spirit.|@str@I need to find 'something from nature', 'something of|")
+                    append("@str@faith' and 'something of the spirit-to-become freely given'.|")
+                    append("@str@Filliman gave me a 'bloom' spell to cast in the swamp.|@str@With the bloom spell I can collect 'Something of nature.'|")
+                    append("@str@I've been blessed at the temple by Drezel.|")
+                    append("@str@I've cast the bloom spell in the swamp.|")
+                    append("@str@I collected a Mort Myre Fungi.|")
+                    append("@str@I managed to get all the required items that Filliman|@str@asked for.|")
+                    append("@str@He says that he can cast the spell now which will transform|@str@him into a Nature Spirit.|")
+                    append("@dre@Filliman@dbl@ asked me to meet him in his @dre@grotto@dbl@.")
+                }
+                ENTERED_GROTTO -> {
+                    append(enteredGrotto)
+                    append("@dre@Filliman@dbl@ asked me to meet him in his @dre@grotto@dbl@.")
+                }
+                TRANSFORMED -> {
+                    append(enteredGrotto)
+                    append("@str@Filliman has turned into a nature spirit, it was an impressive|@str@transformation!|")
+                    append("@str@Filliman says he can help me to defeat the ghasts.|")
+                    if (player.inventory.contains(MortMyre.SILVER_SICKLE)) {
+                        append("@str@I have the silver sickle that Filliman asked me to get.|")
+                        append("@dbl@I need to take this @dre@silver sickle@dbl@ back to @dre@Filliman@dbl@.")
+                    } else {
+                        append("@dre@Filliman@dbl@ asked me to get a @dre@silver sickle@dbl@.")
+                    }
+                }
+                BLESSED_SICKLE -> {
+                    append(enteredGrotto)
+                    append("@str@Filliman has turned into a nature spirit, it was an impressive|@str@transformation!|")
+                    append("@str@Filliman says he can help me to defeat the ghasts.|")
+                    append("@str@Filliman has blessed the silver sickle for me.|")
+                    append("@dbl@I need to use the @dre@sickle@dbl@ to make the swamp bloom.")
+                }
+                CAST_SICKLE -> {
+                    append(enteredGrotto)
+                    append("@str@Filliman has turned into a nature spirit, it was an impressive|@str@transformation!|")
+                    append("@str@Filliman says he can help me to defeat the ghasts.|")
+                    append("@str@Filliman has blessed the silver sickle for me.|")
+                    append("@str@I cast the bloom spell in the swamp.|")
+                    append("@dre@Filliman@dbl@ said something about collecting '@dre@natures bounty@dbl@'.")
+                }
+                PICKED_BLOOM -> {
+                    append(enteredGrotto)
+                    append("@str@Filliman has turned into a nature spirit, it was an impressive|@str@transformation!|")
+                    append("@str@Filliman says he can help me to defeat the ghasts.|")
+                    append("@str@Filliman has blessed the silver sickle for me.|")
+                    append("@str@I cast the bloom spell in the swamp.|")
+                    append("@str@I collected some bloomed items from the swamp.|")
+                    append("@dre@Filliman@dbl@ said something about a '@dre@druid pouch@dbl@' perhaps this|@dbl@will help with the @dre@ghasts@dbl@.")
+                }
+                FILLED_POUCH -> {
+                    append(enteredGrotto)
+                    append("@str@Filliman has turned into a nature spirit, it was an impressive|@str@transformation!|")
+                    append("@str@Filliman says he can help me to defeat the ghasts.|")
+                    append("@str@Filliman has blessed the silver sickle for me.|")
+                    append("@str@I cast the bloom spell in the swamp.|")
+                    append("@str@I collected some bloomed items from the swamp.|")
+                    append("@str@I collected some bloomed items from the swamp and put|@str@them into a druid pouch.|")
+                    append("@dre@Filliman@dbl@ asked me to kill @dre@three ghasts@dbl@.")
+                }
+                FIRST_GHAST -> {
+                    append(enteredGrotto)
+                    append("@str@Filliman has turned into a nature spirit, it was an impressive|@str@transformation!|")
+                    append("@str@Filliman says he can help me to defeat the ghasts.|")
+                    append("@str@Filliman has blessed the silver sickle for me.|")
+                    append("@str@I cast the bloom spell in the swamp.|")
+                    append("@str@I collected some bloomed items from the swamp.|")
+                    append("@str@I collected some bloomed items from the swamp and put|@str@them into a druid pouch.|")
+                    append("@str@The druid pouch made a ghast appear which I attacked and|@str@killed.|")
+                    append("@dre@Filliman@dbl@ asked me to kill @dre@three ghasts@dbl@.|")
+                    append("@dbl@I've killed @dre@one@dbl@ ghast, I have another @dre@two@dbl@ to kill.")
+                }
+                SECOND_GHAST -> {
+                    append(enteredGrotto)
+                    append("@str@Filliman has turned into a nature spirit, it was an impressive|@str@transformation!|")
+                    append("@str@Filliman says he can help me to defeat the ghasts.|")
+                    append("@str@Filliman has blessed the silver sickle for me.|")
+                    append("@str@I cast the bloom spell in the swamp.|")
+                    append("@str@I collected some bloomed items from the swamp.|")
+                    append("@str@I collected some bloomed items from the swamp and put|@str@them into a druid pouch.|")
+                    append("@str@The druid pouch made a ghast appear which I attacked and|@str@killed.|")
+                    append("@str@I've killed two ghasts now.|")
+                    append("@dre@Filliman@dbl@ asked me to kill @dre@three ghasts@dbl@.|")
+                    append("@dbl@I've killed @dre@two@dbl@ ghasts, I have another @dre@one@dbl@ to kill.")
+                }
+                THIRD_GHAST -> {
+                    append(enteredGrotto)
+                    append("@str@Filliman has turned into a nature spirit, it was an impressive|@str@transformation!|")
+                    append("@str@Filliman says he can help me to defeat the ghasts.|")
+                    append("@str@Filliman has blessed the silver sickle for me.|")
+                    append("@str@I cast the bloom spell in the swamp.|")
+                    append("@str@I collected some bloomed items from the swamp.|")
+                    append("@str@I collected some bloomed items from the swamp and put|@str@them into a druid pouch.|")
+                    append("@str@The druid pouch made a ghast appear which I attacked and|@str@killed.|")
+                    append("@str@I've killed two ghasts now.|")
+                    append("@str@I've killed three ghasts now.|")
+                    append("@dbl@I should tell @dre@Filliman@dbl@ that I've killed the @dre@three ghasts@dbl@.")
+                }
+                COMPLETE -> {
+                    append("@str@Drezel, a priest of Saradomin, asked me to look for the|@str@druid Filliman Tarlock in the swamps of Mort Myre. However|")
+                    append("@str@Filliman had been slain and appeared as a ghost. After|@str@pesuading Filliman that he was in fact dead I helped him to|")
+                    append("@str@make a transformation into a Nature Spirit.||")
+                    append("@str@In return for this help Filliman blessed a silver sickle and|@str@showed me how to defeat the ghasts of Mort Myre.|")
+                    append("@str@He also gave me some skill experience in crafting,|@str@hitpoints and defence.|")
+                    append("@red@QUEST COMPLETE!")
+                }
             }
-            journal.newLine()
-            if (current == IDENTIFIED_FUNGUS) {
-                if (offerings(player) and NATURE_OFFERED != 0) journal.addLine("@str@I placed the fungus on the nature stone.")
-                if (offerings(player) and SPIRIT_OFFERED != 0) journal.addLine("@str@I placed the scroll on the spirit stone.")
-            }
-            journal.addLine(hints.getValue(current))
         }
+        val journal = QuestJournalInterface(TITLE)
+        journal.addText(text)
         player.overlays.open(journal)
     }
-
-    private val history = listOf(
-        STARTED to "I agreed to look for Drezel's friend Filliman Tarlock.",
-        SPOKEN to "I spoke to Filliman with a Ghostspeak amulet.",
-        REFLECTION to "The mirror convinced Filliman that he was a ghost.",
-        RETURNED_JOURNAL to "I returned Filliman's journal.",
-        RECEIVED_SCROLL to "Filliman gave me a spell to make the swamp bloom.",
-        BLESSED to "Drezel blessed me.",
-        CAST_SCROLL to "I cast the druidic spell beside a rotting log.",
-        PICKED_FUNGUS to "I picked a Mort Myre fungus.",
-        RITUAL to "Filliman performed the ritual at the three stones.",
-        TRANSFORMED to "Filliman became a Nature Spirit.",
-        BLESSED_SICKLE to "Filliman blessed my sickle and gave me a druid pouch.",
-        FILLED_POUCH to "I filled my pouch with Mort Myre's harvest.",
-        THIRD_GHAST to "I released the spirits of three ghasts.",
-        COMPLETE to "Filliman made the grotto an Altar of Nature."
-    )
-
-    private val hints = mapOf(
-        STARTED to "@dbl@Find @dre@Filliman@dbl@ in Mort Myre, south of the gate.",
-        ENTERED_SWAMP to "@dbl@Look for Filliman by his grotto in southern Mort Myre.",
-        FAILED_TALK to "@dbl@Wear a Ghostspeak amulet to understand Filliman.",
-        SPOKEN to "@dbl@Find something that can show Filliman he has no reflection.",
-        REFLECTION to "@dbl@Search the grotto tree for Filliman's journal.",
-        RETURNED_JOURNAL to "@dbl@Ask Filliman how you can help him.",
-        RECEIVED_SCROLL to "@dbl@Ask Drezel to bless you before using the spell.",
-        BLESSED to "@dbl@Cast the druidic spell beside a rotting log in Mort Myre.",
-        CAST_SCROLL to "@dbl@Pick a fresh fungus from a bloomed log.",
-        PICKED_FUNGUS to "@dbl@Tell Filliman about the fungus you picked.",
-        IDENTIFIED_FUNGUS to "@dbl@Place the nature and spirit offerings. Stand on the faith stone.",
-        RITUAL to "@dbl@Enter the grotto for the rest of Filliman's transformation.",
-        ENTERED_GROTTO to "@dbl@Speak to Filliman inside the grotto.",
-        TRANSFORMED to "@dbl@Bring a silver sickle to the Nature Spirit.",
-        BLESSED_SICKLE to "@dbl@Cast Bloom with the blessed sickle near swamp plants.",
-        CAST_SICKLE to "@dbl@Pick the plants that bloomed.",
-        PICKED_BLOOM to "@dbl@Use three swamp harvests to fill the druid pouch.",
-        FILLED_POUCH to "@dbl@Use the pouch to reveal ghasts. Defeat three in Mort Myre.",
-        FIRST_GHAST to "@dbl@One ghast defeated. Defeat two more.",
-        SECOND_GHAST to "@dbl@Two ghasts defeated. Defeat one more.",
-        THIRD_GHAST to "@dbl@Return to the Nature Spirit in the grotto.",
-        COMPLETE to "@dre@QUEST COMPLETE!"
-    )
 }

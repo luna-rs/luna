@@ -66,20 +66,35 @@ object ErnestTheChicken {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Ernest the Chicken")
-        val lines = when (stage(player)) {
-            0 -> listOf("@dbl@I can start by speaking to @dre@Veronica@dbl@ outside",
-                "@dbl@Draynor Manor. There are no requirements.")
-            STARTED -> listOf("@str@I spoke to Veronica.", "", "@dbl@I need to find @dre@Ernest@dbl@ inside Draynor Manor.")
-            FIND_PARTS -> listOf("@str@I spoke to Veronica.", "@str@Professor Oddenstein turned Ernest into a chicken.", "",
-                "@dbl@I need to bring the professor three machine parts:") + parts.map { (id, name) ->
-                (if (player.inventory.contains(id)) "@str@" else "@dre@") + name
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to @dre@Veronica@dbl@ who is|@dbl@outside @dre@Draynor Manor||@dbl@There aren't any requirements for this quest")
+            } else if (stage == STARTED) {
+                append("@str@I have spoken to Veronica||@dbl@I need to find @dre@Ernest|@dbl@He went into @dre@Draynor Manor@dbl@ and hasn't returned")
+            } else if (stage == FIND_PARTS) {
+                append("@str@I have spoken to Veronica||@str@I've spoken to Dr Oddenstein, and discovered Ernest is a|@str@chicken||@dbl@I need to bring @dre@Dr Oddenstein@dbl@ parts for his machine|")
+                if (player.inventory.contains(OIL_CAN)) {
+                    append("@str@1 Oil Can|")
+                } else {
+                    append("@dre@1 Oil Can|")
+                }
+                if (player.inventory.contains(PRESSURE_GAUGE)) {
+                    append("@str@1 Pressure Gauge|")
+                } else {
+                    append("@dre@1 Pressure Gauge|")
+                }
+                if (player.inventory.contains(RUBBER_TUBE)) {
+                    append("@str@1 Rubber Tube")
+                } else {
+                    append("@dre@1 Rubber Tube")
+                }
+            } else {
+                append("@str@I have spoken to Veronica||@str@I have collected all the parts for the machine||@str@Dr Oddenstein thanked me for helping fix his machine|@str@We turned Ernest back to normal and he rewarded me|@red@QUEST COMPLETE!")
             }
-            else -> listOf("@str@I found the missing parts for Professor Oddenstein.",
-                "@str@His machine turned Ernest back into a man.", "@str@Ernest gave me 300 coins.", "",
-                "@red@QUEST COMPLETE!", "4 Quest Points", "300 Coins")
         }
-        lines.forEach(journal::addLine)
+        val journal = QuestJournalInterface("Ernest the Chicken")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 
@@ -160,7 +175,7 @@ object ErnestTheChicken {
         player.sendMessage("Congratulations! Quest complete!")
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed Ernest the Chicken!", 12144)
+                plr.sendText("You have completed the\\nErnest The Chicken Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, FEATHER))
                 plr.sendText("4 Quest Points", 12150)
                 plr.sendText("300 Coins", 12151)

@@ -164,7 +164,7 @@ object DemonSlayer {
         player.sendMessage("Congratulations! Quest complete!")
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed Demon Slayer!", 12144)
+                plr.sendText("You have completed the\\nDemon Slayer Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, SILVERLIGHT))
                 plr.sendText("${progress.questPoints} Quest Points", 12150)
                 plr.sendText("Silverlight", 12151)
@@ -184,52 +184,45 @@ object DemonSlayer {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Demon Slayer")
         val stage = stage(player)
-        if (stage == 0) {
-            journal.addLine("@dbl@I can start this quest by speaking to the Gypsy")
-            journal.addLine("@dbl@in the tent in Varrock Square.")
-        } else {
-            journal.addLine("@str@Gypsy Aris foresaw the return of the demon Delrith.")
-            journal.addLine("@str@I must use Silverlight to stop him as Wally did.")
-            journal.newLine()
-            when (stage) {
-                ARIS_SPOKEN_TO -> journal.addLine("@dbl@Sir Prysin in Varrock Palace has Silverlight.")
-                in KEY_HUNT..TRAIBORN_RITUAL -> {
-                    journal.addLine("@dbl@Sir Prysin needs three keys to open the sword's box.")
-                    journal.addLine(keyLine(player, DRAIN_KEY, "Prysin's key", "Look in the palace kitchen drain for Prysin's key."))
-                    journal.addLine(keyLine(player, ROVIN_KEY, "Rovin's key", "Rovin is upstairs in the palace guards' quarters."))
-                    journal.addLine(keyLine(player, TRAIBORN_KEY, "Traiborn's key", "Traiborn is upstairs in the Wizards' Tower."))
-                    if (!QuestRewards.owns(player, TRAIBORN_KEY) && stage >= FIND_BONES && bonesRemaining(player) > 0) {
-                        journal.addLine("@dbl@Traiborn needs ${bonesRemaining(player)} more sets of bones.")
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to the @dre@Gypsy@dbl@ in the @dre@tent|@dbl@in @dre@Varrock's main square||@dbl@I must be able to defeat an apocalyptic demon!")
+            } else if (stage == ARIS_SPOKEN_TO) {
+                append("@str@I spoke to the Gypsy in Varrock Square who saw my future.|@str@Unfortunately it involved killing a demon who nearly|@str@destroyed Varrock over 150 years ago.||")
+                append("@dbl@To defeat the @dre@demon@dbl@ I need the magical sword of @dre@Silverlight@dbl@.|@dbl@I should ask @dre@Sir Prysin@dbl@ in @dre@Varrock Palace@dbl@ where it is.")
+            } else if (stage == KEY_HUNT || (stage >= FIND_BONES && stage <= TRAIBORN_RITUAL)) {
+                append("@str@I spoke to the Gypsy in Varrock Square who saw my future.|@str@Unfortunately it involved killing a demon who nearly|@str@destroyed Varrock over 150 years ago.||")
+                if (player.inventory.contains(DRAIN_KEY) && player.inventory.contains(ROVIN_KEY) && player.inventory.contains(TRAIBORN_KEY)) {
+                    append("@dbl@To defeat the @dre@demon@dbl@ I need the magical sword of @dre@Silverlight@dbl@.|@dbl@Now I have @dre@all 3 keys@dbl@ I should go and speak to @dre@Sir|@dre@Prysin@dbl@ and @dbl@collect the magical sword @dre@Silverlight@dbl@ from him.||")
+                } else {
+                    append("@dbl@To defeat the @dre@demon@dbl@ I need the magical sword of @dre@Silverlight@dbl@.|@dre@Sir Prysin@dbl@ needs @dre@3 keys@dbl@ before he can give me @dre@Silverlight@dbl@.||")
+                    if (player.inventory.contains(DRAIN_KEY)) {
+                        append("@str@I have the 1st Key with me.|")
+                    } else {
+                        append("@dbl@The @dre@1st Key@dbl@ was dropped down the @dre@palace kitchen drains@dbl@.|@dbl@Maybe some water can dislodge it.|")
                     }
-                    if (player.inventory.containsAll(*keys.toIntArray())) {
-                        journal.addLine("@dbl@I should bring all three keys to Sir Prysin.")
+                    if (player.inventory.contains(ROVIN_KEY)) {
+                        append("@str@I have the 2nd Key with me.|")
+                    } else {
+                        append("@dbl@The @dre@2nd Key@dbl@ is with Captain Rovin in Varrock Palace.|")
+                    }
+                    if (player.inventory.contains(TRAIBORN_KEY)) {
+                        append("@str@I have the 3rd Key with me.|")
+                    } else {
+                        append("@dbl@The @dre@3rd Key@dbl@ is with Wizard Traiborn at the Wizards' Tower,|@dbl@south of Draynor Village.|")
                     }
                 }
-                SILVERLIGHT_RECLAIMED -> {
-                    journal.addLine("@str@I unlocked Silverlight with the three keys.")
-                    journal.addLine("@dbl@I must wield Silverlight at the stone circle")
-                    journal.addLine("@dbl@south of Varrock and use Aris's incantation.")
-                    if (!QuestRewards.owns(player, SILVERLIGHT)) {
-                        journal.addLine("@dbl@Sir Prysin can replace my lost Silverlight.")
-                    }
-                }
-                COMPLETE -> {
-                    journal.addLine("@str@I weakened Delrith with Silverlight and banished him")
-                    journal.addLine("@str@by speaking the correct incantation.")
-                    journal.newLine()
-                    journal.addLine("@red@QUEST COMPLETE!")
-                    journal.addLine("${progress.questPoints} Quest Points")
-                }
+            } else if (stage == SILVERLIGHT_RECLAIMED) {
+                append("@str@I spoke to the Gypsy in Varrock Square who saw my future.|@str@Unfortunately it involved killing a demon who nearly|@str@destroyed Varrock over 150 years ago.|")
+                append("@str@I reclaimed the magical sword Silverlight from Sir Prysin.||")
+                append("@dbl@Now I should go to the stone circle south of the city and|@dbl@destroy @dre@Delrith@dbl@ using @dre@Silverlight@dbl@!")
+            } else {
+                append("@str@I spoke to the Gypsy in Varrock Square who saw my future.|@str@Unfortunately it involved killing a demon who nearly|@str@destroyed Varrock over 150 years ago.||@str@I reclaimed the magical sword Silverlight from Sir Prysin.|@str@Using its power I managed to destroy the demon Delrith|@str@like the great hero Wally did many years before.||@red@QUEST COMPLETE!")
             }
         }
+        val journal = QuestJournalInterface("Demon Slayer")
+        journal.addText(text)
         player.overlays.open(journal)
-    }
-
-    private fun keyLine(player: Player, id: Int, name: String, hint: String): String = when {
-        player.inventory.contains(id) -> "@str@I am carrying $name."
-        player.bank.contains(id) -> "@dbl@$name is in my bank."
-        else -> "@dbl@$hint"
     }
 }

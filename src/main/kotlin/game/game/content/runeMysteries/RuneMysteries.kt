@@ -58,43 +58,57 @@ object RuneMysteries {
                 plr.sendText("You have completed the Rune Mysteries Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, AIR_TALISMAN))
                 plr.sendText("${progress.questPoints} Quest Point", 12150)
-                plr.sendText("Air talisman", 12151)
-                plr.sendText("Ask a wizard to visit", 12152)
-                plr.sendText("the Rune Essence mine.", 12153)
-                plr.sendText("Take the essence to an", 12154)
-                plr.sendText("altar to craft runes.", 12155)
+                plr.sendText("Runecrafting skill", 12151)
+                plr.sendText("Air talisman", 12152)
+                for (id in 12153..12155) plr.sendText("", id)
             }
         })
     }
 
     fun journal(player: Player) {
-        val current = stage(player)
-        val journal = QuestJournalInterface("Rune Mysteries")
-        val history = listOf(
-            "Duke Horacio found a strange talisman and asked me|" +
-                "to take it to the head wizard at the Wizards' Tower.",
-            "I delivered the talisman to Sedridor, the head wizard.",
-            "I agreed to take Sedridor's research package to Aubury.",
-            "I delivered the research package to Aubury in Varrock.",
-            "Aubury gave me his own research notes\nto take back to Sedridor.",
-            "I returned the notes. Sedridor explained how|" +
-                "he and Aubury rediscovered Runecrafting|" +
-                "and gave me back the air talisman."
-        )
-        history.take(current).flatMap { it.split('|') }.forEach { journal.addLine("@str@$it") }
-        if (current != NOT_STARTED) journal.newLine()
-        val next = when (current) {
-            NOT_STARTED -> listOf("@dbl@I can start this quest by speaking to @dre@Duke Horacio@dbl@,",
-                "@dbl@upstairs in @dre@Lumbridge Castle@dbl@.")
-            STARTED -> listOf("@dbl@Take the @dre@air talisman@dbl@ to the head wizard in the",
-                "@dre@Wizards' Tower@dbl@, south-west of Lumbridge.")
-            TALISMAN_DELIVERED -> listOf("@dbl@Talk to @dre@Sedridor@dbl@ again about his research.")
-            PACKAGE_RECEIVED -> listOf("@dbl@Take the @dre@research package@dbl@ to @dre@Aubury@dbl@ in @dre@Varrock@dbl@.")
-            PACKAGE_DELIVERED -> listOf("@dbl@Speak to @dre@Aubury@dbl@ again\nafter he has examined the package.")
-            NOTES_RECEIVED -> listOf("@dbl@Return @dre@Aubury's notes@dbl@ to @dre@Sedridor@dbl@ at the Wizards' Tower.")
-            else -> listOf("@red@QUEST COMPLETE!")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by speaking to @dre@Duke Horacio of|@dre@Lumbridge@dbl@, upstairs in @dre@Lumbridge Castle@dbl@")
+            } else if (stage == STARTED) {
+                append("@str@I spoke to Duke Horacio and he showed me a strange|@str@talisman that had been found by one of his subjects.|")
+                append("@str@I agreed to take it to the Wizards' Tower, South West of|@str@Lumbridge for further examination by the wizards.|")
+                append("@dbl@I need to find the @dre@Head Wizard@dbl@ and give him the @dre@Talisman")
+            } else if (stage == TALISMAN_DELIVERED) {
+                append("@str@I spoke to Duke Horacio and he showed me a strange|@str@talisman that had been found by one of his subjects.|")
+                append("@str@I agreed to take it to the Wizards' Tower, South West of|@str@Lumbridge for further examination by the wizards.|")
+                append("@str@I gave the Talisman to the Head Wizard of the Tower and|@str@agreed to help him with his research into rune stones.|")
+                append("@dbl@I should talk to the @dre@Head Wizard@dbl@ again")
+            } else if (stage == PACKAGE_RECEIVED) {
+                append("@str@I spoke to Duke Horacio and he showed me a strange|@str@talisman that had been found by one of his subjects.|")
+                append("@str@I agreed to take it to the Wizards' Tower, South West of|@str@Lumbridge for further examination by the wizards.||")
+                append("@str@I gave the Talisman to the Head Wizard of the Tower and|@str@agreed to help him with his research into rune stones.|")
+                append("@dbl@I should take this @dre@Research Package@dbl@ to @dre@Aubury@dbl@ in @dre@Varrock")
+            } else if (stage == PACKAGE_DELIVERED) {
+                append("@str@I spoke to Duke Horacio and he showed me a strange|@str@talisman that had been found by one of his subjects.|")
+                append("@str@I agreed to take it to the Wizards' Tower, South West of|@str@Lumbridge for further examination by the wizards.|")
+                append("@str@I gave the Talisman to the Head Wizard of the Tower and|@str@agreed to help him with his research into rune stones.|")
+                append("@str@I took the research package to Varrock and delivered it.|")
+                append("@dbl@I should speak to @dre@Aubury@dbl@ again when he has finished|@dbl@examining the @dre@research package@dbl@ I have delivered him.")
+            } else if (stage == NOTES_RECEIVED) {
+                append("@str@I spoke to Duke Horacio and he showed me a strange|@str@talisman that had been found by one of his subjects.|")
+                append("@str@I agreed to take it to the Wizards' Tower, South West of|@str@Lumbridge for further examination by the wizards.|")
+                append("@str@I gave the Talisman to the Head Wizard of the Tower and|@str@agreed to help him with his research into rune stones.|")
+                append("@str@I took the research package to Varrock and delivered it.|")
+                append("@str@Aubury was interested in the research package and gave|@str@me his own research notes to deliver to Sedridor.|")
+                append("@dbl@I should take the @dre@notes@dbl@ to @dre@Sedridor@dbl@ and see what he says")
+            } else {
+                append("@str@I spoke to Duke Horacio and he showed me a strange|@str@talisman that had been found by one of his subjects.|")
+                append("@str@I agreed to take it to the Wizards' Tower, South West of|@str@Lumbridge for further examination by the wizards.|")
+                append("@str@I gave the Talisman to the Head Wizard of the Tower and|@str@agreed to help him with his research into rune stones.|")
+                append("@str@I took the research package to Varrock and delivered it.|")
+                append("@str@Aubury was interested in the research package and gave|@str@me his own research notes to deliver to Sedridor.|")
+                append("@str@I delivered the notes to Sedridor. As a thank you|@str@for my help, he granted me permission to use the Rune|@str@Essence Mine whenever I please.||")
+                append("@red@QUEST COMPLETE!")
+            }
         }
-        next.forEach(journal::addLine)
+        val journal = QuestJournalInterface("Rune Mysteries")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

@@ -14,6 +14,7 @@ import game.player.QuestJournalInterface
 import io.luna.game.model.Position
 import io.luna.game.model.item.Item
 import io.luna.game.model.mob.Player
+import io.luna.game.model.mob.Skill
 import io.luna.game.model.mob.overlay.StandardInterface
 import io.luna.game.model.mob.varp.PersistentVarp
 import io.luna.net.msg.out.WidgetColourMessageWriter
@@ -116,7 +117,9 @@ object ElementalWorkshop {
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("5,000 Crafting XP", 12151)
                 plr.sendText("5,000 Smithing XP", 12152)
-                for (id in 12153..12155) plr.sendText("", id)
+                plr.sendText("Ability to make", 12153)
+                plr.sendText("Elemental Shields", 12154)
+                plr.sendText("", 12155)
             }
         })
     }
@@ -131,55 +134,62 @@ object ElementalWorkshop {
     }
 
     fun journal(player: Player) {
-        val journal = QuestJournalInterface("Elemental Workshop")
-        val current = stage(player)
-        fun line(text: String) = journal.addLine(text)
-        if (current == 0) {
-            line("@dbl@I can start this quest by reading a @dre@book@dbl@ in Seers' Village.")
-            journal.newLine()
-            line("@dbl@Minimum requirements:")
-            for (skill in listOf(player.mining, player.smithing, player.crafting)) {
-                val colour = if (skill.staticLevel >= LEVEL) "@str@" else "@dre@"
-                line(colour + "Level $LEVEL " + skill.name)
-            }
-        } else {
-            line("@str@I found a battered book in a house in Seers' Village.")
-            line("@str@It tells of a magical ore and a workshop built to shape it.")
-            journal.newLine()
-            if (current >= CUT) line("@str@I cut the book's spine and found a key under its binding.")
-            when (current) {
-                READ -> line("@dbl@Perhaps there is a clue hidden in the book's binding.")
-                CUT -> line("@dbl@Where is the workshop and how do I get in?")
-                UNLOCKED -> {
-                    line("@str@I unlocked a secret door in the Seers' Village smithy.")
-                    line("@dbl@I should go down the staircase behind the wall.")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == COMPLETE) {
+                append("@str@I have found a battered book in a house in Seers Village.|@str@It tells of magic ore and a workshop created to fashion it.||")
+                append("@str@After fixing up the old workshop machinery, collecting ore|@str@and smelting it I was able to create an Elemental Shield.||")
+                append("@red@QUEST COMPLETE!")
+            } else if (stage and ENTERED == ENTERED) {
+                append("@str@I have found a battered book in a house in Seers Village.|@str@It tells of magic ore and a workshop created to fashion it.||")
+                append("@str@Cutting open the spine of the book with a blade,|@str@I found a key hidden under the leather binding.||")
+                append("@str@I have found a secret door in the Seers Village smithy.||")
+                append("@str@Where is this workshop and how do I get in?||")
+                if (WorkshopMachinery.flag(player, WorkshopMachinery.WATER_FLOWING)) {
+                    append("@str@I managed to get the waterwheel in the northern water|@str@area going by turning some valves and pulling a lever.||")
                 }
-                ENTERED -> {
-                    line("@str@I entered the workshop beneath the smithy.")
-                    if (WorkshopMachinery.flag(player, WorkshopMachinery.WATER_FLOWING)) {
-                        line("@str@I started the waterwheel in the northern room.")
-                    }
-                    if (WorkshopMachinery.flag(player, WorkshopMachinery.BELLOWS_FIXED)) {
-                        line("@str@I repaired the bellows in the eastern room.")
-                    }
-                    if (WorkshopMachinery.flag(player, WorkshopMachinery.FURNACE_LIT)) {
-                        line("@str@I lit the furnace with lava from the trough.")
-                    }
-                    journal.newLine()
-                    if (player.inventory.contains(WorkshopMachinery.BAR)) {
-                        line("@str@I have a bar of elemental metal.")
-                        line("@dbl@I can use the workbench and the book to make a shield.")
-                    } else {
-                        line("@dbl@I should get the machinery working and smelt some ore.")
-                    }
+                if (WorkshopMachinery.flag(player, WorkshopMachinery.BELLOWS_FIXED)) {
+                    append("@str@The bellows in the eastern air area are now fixed,|@str@I just needed to stitch some leather over that hole.||")
                 }
-                COMPLETE -> {
-                    line("@str@I explored the workshop and made an Elemental shield.")
-                    journal.newLine()
-                    line("@red@QUEST COMPLETE!")
+                if (WorkshopMachinery.flag(player, WorkshopMachinery.FURNACE_LIT)) {
+                    append("@str@I lit the furnace with lava taken from the trough,|@str@using the stone bowl I found.||")
+                }
+                if (player.inventory.contains(WorkshopMachinery.BAR)) {
+                    append("@str@I have made a bar from the elemental ore.|")
+                    append("@dbl@Now I just need to make something from it.||")
+                    append("@dbl@All I need to do now is make the shield.|")
+                } else {
+                    append("@dbl@There is obviously lots to do here.")
+                }
+            } else if (stage and CUT == CUT) {
+                append("@str@I have found a battered book in a house in Seers Village.|@str@It tells of magic ore and a workshop created to fashion it.||")
+                append("@str@Cutting open the spine of the book with a blade,|@str@I found a key hidden under the leather binding.||")
+                append("@dbl@Where is this workshop and how do I get in?")
+            } else if (stage and READ != 0) {
+                append("@str@I have found a battered book in a house in Seers Village.|@str@It tells of magic ore and a workshop created to fashion it.||")
+                append("@dbl@Where is this workshop and how do I get in?")
+            } else {
+                append("@dbl@I can start this quest by reading a|@dre@book@dbl@ found in @dre@Seers village@dbl@.||")
+                append("@dbl@Minimum requirements:|")
+                if (player.skill(Skill.MINING).staticLevel < 20) {
+                    append("@dre@Level 20 Mining|")
+                } else {
+                    append("@str@Level 20 Mining|")
+                }
+                if (player.skill(Skill.SMITHING).staticLevel < 20) {
+                    append("@dre@Level 20 Smithing|")
+                } else {
+                    append("@str@Level 20 Smithing|")
+                }
+                if (player.skill(Skill.CRAFTING).staticLevel < 20) {
+                    append("@dre@Level 20 Crafting")
+                } else {
+                    append("@str@Level 20 Crafting")
                 }
             }
         }
+        val journal = QuestJournalInterface("Elemental Workshop")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

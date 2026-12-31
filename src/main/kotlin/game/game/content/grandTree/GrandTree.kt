@@ -196,47 +196,149 @@ object GrandTree {
             override fun onOpen(plr: Player) {
                 plr.sendText("You have completed the\\nGrand Tree Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, DACONIA))
-                listOf("5 Quest Points", "18,400 Attack XP", "7,900 Agility XP", "2,150 Magic XP", "", "")
-                    .forEachIndexed { index, line -> plr.sendText(line, 12150 + index) }
+                plr.sendText("5 Quest Points", 12150)
+                plr.sendText("18,400 Attack XP", 12151)
+                plr.sendText("7,900 Agility XP", 12152)
+                plr.sendText("2,150 Magic XP", 12153)
+                plr.sendText("Gnome Glider Access", 12154)
+                plr.sendText("", 12155)
             }
         })
     }
 
     internal fun journal(player: Player) {
         val stage = stage(player)
-        val journal = QuestJournalInterface("The Grand Tree")
-        if (stage == 0) {
-            journal.addLine("Speak to King Narnode Shareen in the Grand Tree.")
-            journal.newLine()
-            journal.addLine(if (player.skill(Skill.AGILITY).staticLevel >= 25) "@str@Level 25 Agility" else "Level 25 Agility")
-            journal.addLine("I must defeat a level 172 Black Demon.")
-        } else {
-            val steps = listOf(
-                "Take the King's bark sample to Hazelmere, east of Yanille.",
-                "Translate Hazelmere's message\nand report to King Narnode.",
-                "Tell Glough about the Daconia rocks.",
-                "Report back to King Narnode.",
-                "Speak to Charlie at the top of the Grand Tree.",
-                "Search the cupboard in Glough's tree house.",
-                "Confront Glough about his journal.",
-                "Take the glider to Karamja and speak to the foreman.",
-                "Tell Charlie what the lumber order reveals.",
-                "Ask Anita for the key and search Glough's chest.",
-                "Show King Narnode the invasion plans.",
-                "Find out what the twigs from Glough's house open.",
-                "Investigate the trapdoor in Glough's tree house.",
-                "Tell King Narnode about the demon, below the Grand Tree.",
-                if (player.inventory.contains(DACONIA)) "Give the Daconia rock to King Narnode."
-                else "Search the roots below the Grand Tree for a Daconia rock.")
-            steps.take(stage / 10).forEachIndexed { index, line ->
-                journal.addLine(if ((index + 1) * 10 < stage) "@str@$line" else line)
-                if (index == 7 && stage == RELEASED) journal.addLine("Charlie says the password is Ka-Lu-Min.")
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest at the @dre@Grand Tree@dbl@ in the @dre@Gnome|")
+                append("@dre@Stronghold@dbl@ by speaking to @dre@King Narnode Shareen@dbl@.|")
+                append("|")
+                append("@dbl@I must have:|")
+                if (player.skill(Skill.AGILITY).staticLevel < 25) {
+                    append("@dre@Level 25 Agility.|")
+                } else {
+                    append("@str@Level 25 Agility.|")
+                }
+                append("@dre@High enough combat to defeat a level 172 demon.")
+                return@buildString
             }
-            if (stage == COMPLETE) {
-                journal.newLine()
-                journal.addLine("The Grand Tree is safe. @gre@QUEST COMPLETE!")
+
+            if (stage == STARTED) {
+                append("@dre@King Narnode@dbl@ has told me that the Grand Tree is dying and|")
+                append("@dbl@has asked me to help. He has asked me to take a @dre@sample of|")
+                append("@dre@bark@dbl@ to the gnome @dre@Hazelmere@dbl@ who lives on an island east|")
+                append("@dbl@of @dre@Yanille.@dbl@ I will need to @dre@translate@dbl@ what he says using the|")
+                append("@dre@translation book@dbl@ Narnode gave me.")
+                return@buildString
             }
+            append("@str@King Narnode has told me that the Grand Tree is dying and|")
+            append("@str@has asked me to help. I have taken a bark sample from the|")
+            append("@str@Grand tree from King Narnode to Hazelmere.|")
+            if (stage == HAZELMERE) {
+                append("@dre@Hazelmere@dbl@ took the bark sample and gave me a @dre@message|")
+                append("@dbl@that I need to @dre@translate@dbl@ using the @dre@translation book.@dbl@ I then|")
+                append("@dbl@need to give the message to @dre@King Narnode.")
+                return@buildString
+            }
+            append("@str@Hazelmere took the bark sample and gave me a message|")
+            append("@str@that I translated and passed on to Kind Narnode. It seems|")
+            append("@str@that Daconia rocks are killing the Grand tree!||")
+            if (stage == TRANSLATED) {
+                append("@dbl@The King wants me to tell @dre@Glough@dbl@ about the Daconia rocks.|")
+                append("@dbl@He lives in a @dre@tree house@dbl@ just in front of the @dre@Grand Tree.")
+                return@buildString
+            }
+            append("@str@On instructions from the King, I found Glough to tell him|")
+            append("@str@about the Daconia rocks.|")
+            if (stage == GLOUGH_TOLD) {
+                append("@dbl@I told @dre@Glough@dbl@ about the Daconia rocks and he blames it on|")
+                append("@dbl@humans. Maybe I should have a chat with @dre@King Narnode@dbl@.")
+                return@buildString
+            }
+            append("@str@I told Glough about the Daconia rocks and he blames it on|")
+            append("@str@humans.|")
+            if (stage == PRISONER_FOUND) {
+                append("@dre@King Narnode@dbl@ said I can speak to @dre@Charlie@dbl@, the prisoner at|")
+                append("@dbl@the @dre@top@dbl@ of the @dre@Grand Tree.")
+                return@buildString
+            }
+            append("@str@I found Charlie, the prisoner, and talked to him.|")
+            if (stage == PRISONER_SPOKEN) {
+                append("@dbl@I spoke to @dre@Charlie@dbl@ and agreed to @dre@search Glough's house@dbl@,|")
+                append("@dbl@which is just in front of the @dre@Grand Tree@dbl@.")
+                return@buildString
+            }
+            append("@str@I spoke to Charlie and agreed to search Glough's house,|")
+            append("@str@which is just in front of the Grand Tree.|")
+            if (stage == JOURNAL_FOUND) {
+                append("@dbl@I found @dre@Glough's journal@dbl@ in his tree house.|")
+                append("@dbl@I should go speak to him again.")
+                return@buildString
+            }
+            append("@str@Glough threw me in prison but the King freed me!||")
+            if (stage == RELEASED) {
+                append("@dre@King Narnode@dbl@ has told me to use the @dre@glider. Charlie@dbl@ told me|")
+                append("@dbl@to go to the @dre@shipyard@dbl@ in the @dre@Karamja jungle@dbl@ and speak to|")
+                append("@dbl@the @dre@foreman@dbl@. The password is @dre@Ka-Lu-Min")
+                return@buildString
+            }
+            append("@str@I crash landed in Karamja jungle and made my way to the|")
+            append("@str@shipyard.|")
+            if (stage == ORDER_FOUND) {
+                append("@dbl@I have an @dre@invoice@dbl@ that the foreman had. I need to find|")
+                append("@dbl@more proof of Glough's plans.")
+                return@buildString
+            }
+            append("@str@I have an invoice that the foreman had. I need to find|")
+            append("@str@more proof of Glough's plans.|")
+            if (stage == ANITA_CLUE) {
+                append("@dre@Charlie@dbl@ has suggested I ask @dre@Anita@dbl@ for the @dre@keys|")
+                append("@dbl@to @dre@Glough's chest.@dbl@ She lives west of the @dre@toad swamp.")
+                return@buildString
+            }
+            append("@str@I asked Anita, Glough's girlfriend, for the keys to Glough's|")
+            append("@str@chest.|")
+            append("@str@I found invasion plans in Glough's chest!|")
+            if (stage == PLANS_FOUND) {
+                append("@dbl@I should talk to the King and see what he says...")
+                return@buildString
+            }
+
+            if (stage == TWIGS_GIVEN) {
+                append("@dbl@King Narnode@dbl@ isn't convinced but gave me some @dre@twigs|")
+                append("@dbl@found at Glough's house. I wonder what they are for?")
+                return@buildString
+            }
+            append("@str@I used the twigs to open a trap door in Glough's house.||")
+            if (stage == TRAPDOOR_SOLVED) {
+                append("@dbl@I should investigate what's behind the @dre@trap door@dbl@ in Glough's|")
+                append("@dbl@house.")
+                return@buildString
+            }
+            append("@str@I defeated the Black Demon that Glough set on me! Glough|")
+            append("@str@fled like the coward he really is.||")
+            if (stage == DEMON_DEFEATED) {
+                append("@dbl@I should talk to @dre@King Narnode@dbl@ and tell him what happened.|")
+                append("@dbl@He should be in these caves somewhere.")
+                return@buildString
+            }
+            append("@str@I should talk the King and tell him what happened.||")
+            if (stage == SEARCHING_ROOTS) {
+                if (player.inventory.contains(DACONIA)) {
+                    append("@dre@King Narnode@dbl@ has seen the light. I have found a @dre@Daconia|")
+                    append("@dre@rock@dbl@ that was hidden amongst the @dre@Grand Tree's roots.|")
+                    append("@dre@I need to give it to the King.")
+                } else {
+                    append("@dre@King Narnode@dbl@ has seen the light. I need to find a @dre@Daconia|")
+                    append("@dre@rock@dbl@ that is hidden amongst the @dre@Grand Tree's roots.")
+                }
+            }
+            append("@str@King Narnode has seen the light. I found the last of the|")
+            append("@str@Daconia rocks and the Grand Tree is safe.||")
+            append("@dre@QUEST COMPLETE!")
         }
+        val journal = QuestJournalInterface("The Grand Tree")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

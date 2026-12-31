@@ -124,7 +124,7 @@ object RagAndBoneMan {
         player.playJingle(Jingles.QUEST_COMPLETE_1)
         player.overlays.open(object : StandardInterface(12140) {
             override fun onOpen(plr: Player) {
-                plr.sendText("You have completed\nRag and Bone Man!", 12144)
+                plr.sendText("You have completed\\nRag and Bone Man!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 220, Bone.GOBLIN.clean))
                 plr.sendText("1 Quest Point", 12150)
                 plr.sendText("500 Cooking XP", 12151)

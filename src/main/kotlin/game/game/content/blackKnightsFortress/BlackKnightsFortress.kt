@@ -218,27 +218,51 @@ object BlackKnightsFortress {
      * Shows the objective for the player's saved stage on the native quest journal.
      */
     fun journal(player: Player) {
-        val journal = QuestJournalInterface(TITLE)
-        val lines = when (stage(player)) {
-            0 -> listOf("@dbl@I can start by speaking to @dre@Sir Amik Varze@dbl@ at the",
-                "@dre@White Knights' Castle@dbl@ in @dre@Falador@dbl@.",
-                if (canStart(player)) "@str@I have at least $REQUIRED_POINTS Quest Points."
-                else "@dbl@I need at least @dre@$REQUIRED_POINTS@dbl@ Quest Points.")
-            ASSIGNED -> listOf("@dre@Sir Amik Varze@dbl@ asked me to investigate the",
-                "@dre@Black Knights' Fortress@dbl@ near @dre@Ice Mountain@dbl@.",
-                "@dbl@I should wear the guards' uniform to spy at the grill.",
-                "@dbl@It consists of a @dre@bronze med helm@dbl@ and an @dre@iron chainbody@dbl@.")
-            OVERHEARD -> listOf("@str@I disguised myself as a guard and listened at the grill.",
-                "@dbl@The Black Knights are making an invincibility potion.",
-                "@dbl@I can ruin it with an ordinary @dre@cabbage@dbl@.",
-                "@dbl@I should find the hole above the witch's cauldron.")
-            SABOTAGED -> listOf("@str@I overheard the witch\nand ruined the potion with a cabbage.",
-                "@dbl@I should return to @dre@Sir Amik Varze@dbl@ in @dre@White Knights' Castle@dbl@.")
-            else -> listOf("@str@I spied on the Black Knights in a guard's uniform.",
-                "@str@I ruined the witch's potion and claimed my reward.", "",
-                "@red@QUEST COMPLETE!", "@dbl@${progress.questPoints} Quest Points", "@dbl@2,500 Coins")
+        val stage = stage(player)
+        val text = buildString {
+            if (stage == 0) {
+                append("@dbl@I can start this quest by speaking to @dre@Sir Amik Varze@dbl@ at the|")
+                append("@dre@White Knights' Castle@dbl@ in @dre@Falador.|")
+                if (player.varpManager.getValue(PersistentVarp.QUEST_POINTS) >= 12) {
+                    append("@str@I have a total of at least 12 Quest Points|")
+                } else {
+                    append("@dbl@I need a total of at least @dre@12@dbl@ Quest Points|")
+                }
+                append("@dbl@I would have an advantage if I could fight @dre@Level 33 Knights|")
+                append("@dbl@and if I had a smithing level of @dre@26.")
+                return@buildString
+            }
+
+            if (stage == 1) {
+                append("@dre@Sir Amik Varze @dbl@asked me to investigate the @dre@Black|")
+                append("@dre@Knights' Fortress @dbl@which is located on @dre@Ice Mountain.|")
+                return@buildString
+            }
+            append("@str@Sir Amik Varze asked me to investigate the Black Knights'|")
+            append("@str@Fortress. I sneaked inside disguised as a Guard.|")
+            if (stage == 2) {
+                append("@dbl@I eavesdropped on a Witch and the Black Knight Captain|")
+                append("@dbl@and discovered that their invincibility potion can be|")
+                append("@dbl@destroyed with a normal @dre@cabbage.")
+                return@buildString
+            }
+            append("@str@I eavesdropped on a Witch and the Black Knight Captain|")
+            append("@str@and discovered that their invincibility potion can be|")
+            append("@str@destroyed with a normal cabbage.|")
+            if (stage == 3) {
+                append("@dbl@Now that I have sabotaged the witch's potion, I can claim my|")
+                append("@dre@reward @dbl@from @dre@Sir Amik Varze @dbl@in the @dre@White Knights' Castle")
+                return@buildString
+            }
+            append("@str@I found a cabbage, and used it to destroy the potion, then|")
+            append("@str@claimed my reward for a job well done.||")
+            append("@red@QUEST COMPLETE!|")
+            append("@dre@Reward:|")
+            append("@dbl@3 Quest Points|")
+            append("@dbl@2500gp")
         }
-        lines.forEach(journal::addLine)
+        val journal = QuestJournalInterface(TITLE)
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }

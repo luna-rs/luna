@@ -340,23 +340,12 @@ object ThroneOfMiscellania {
                 plr.sendText("You have completed the\\nThrone of Miscellania Quest!", 12144)
                 plr.queue(WidgetItemModelMessageWriter(12145, 250, PEN))
                 plr.sendText("1 Quest Point", 12150)
-                plr.sendText("10,000 coins in the royal coffers", 12151)
-                for (id in 12152..12155) plr.sendText("", id)
+                plr.sendText("10,000 coins in the", 12151)
+                plr.sendText("royal coffers", 12152)
+                for (id in 12153..12155) plr.sendText("", id)
             }
         })
     }
-
-    private val milestones = linkedMapOf(
-        MET_VARGAS to "I offered to become Regent of Miscellania.",
-        MET_SIGRID to "Queen Sigrid requested recognition for Etceteria.",
-        RECOGNITION to "King Vargas agreed, on condition she replace the anthem.",
-        NEED_ANTHEM to "The Queen agreed to consider a new anthem.",
-        BRAND_ANTHEM to "Prince Brand composed an anthem for Etceteria.",
-        GHRIM_ANTHEM to "Advisor Ghrim corrected Prince Brand's anthem.",
-        GOT_TREATY to "Queen Sigrid accepted the anthem and gave me a treaty.",
-        NEED_PEN to "I gave the King the treaty to sign.",
-        SIGNED to "The King signed the treaty with the giant pen."
-    )
 
     private fun nextStep(stage: Int): String = when (stage) {
         MET_VARGAS -> "Speak to Queen Sigrid in Etceteria."
@@ -372,32 +361,115 @@ object ThroneOfMiscellania {
     }
 
     fun journal(player: Player) {
-        val current = stage(player)
-        val journal = QuestJournalInterface(TITLE)
-        if (current == NOT_STARTED) {
-            journal.addLine("@dbl@I can start this quest by talking to @dre@King Vargas@dbl@ in Miscellania.")
-            journal.addLine(if (HeroesQuest.stage(player) == HeroesQuest.COMPLETE) "@str@Heroes' Quest" else "@dre@Heroes' Quest")
-            journal.addLine(if (FremennikTrials.stage(player) == FremennikTrials.COMPLETE) {
-                "@str@The Fremennik Trials"
-            } else "@dre@The Fremennik Trials")
-            journal.addLine("@dbl@Helping the islanders will require the tools and levels for their work.")
-        } else {
-            milestones.filterKeys { it <= current }.values.forEach { journal.addLine("@str@${it}") }
-            journal.newLine()
-            val partner = MiscellaniaCourtship.partnerName(player)
-            if (MiscellaniaCourtship.engaged(player)) journal.addLine("@str@${partner} agreed to marry me.")
-            else journal.addLine("@dbl@I need to persuade @dre@${partner}@dbl@ to marry me.")
-            if (current == SIGNED && approval(player) < REQUIRED_APPROVAL) {
-                journal.addLine("@dbl@I need the support of at least 75% of the population.")
+        val stage = stage(player)
+        fun marriage() = buildString {
+            if (stage < COMPLETE) {
+                append("|")
             }
-            if (current < COMPLETE) journal.addLine("@dbl@${nextStep(current)}")
-            else {
-                journal.addLine("@str@I gained the people's support and became Regent.")
-                journal.addLine("@red@QUEST COMPLETE!")
-                journal.addLine("1 Quest Point")
-                journal.addLine("10,000 coins in the royal coffers")
+
+            if (MiscellaniaCourtship.engaged(player)) {
+                if (player.appearance.isMale) {
+                    append("@str@The Princess agreed to marry me.|")
+                } else {
+                    append("@str@The Prince agreed to marry me.|")
+                }
+            } else {
+                if (player.appearance.isMale) {
+                    append("@dbl@I need to get the @dre@Princess@dbl@ to agree to marry me.|")
+                } else {
+                    append("@dbl@I need to get the @dre@Prince@dbl@ to agree to marry me.|")
+                }
             }
         }
+        val text = buildString {
+            if (stage == NOT_STARTED) {
+                append("@dbl@I can start this quest by talking to @dre@King Vargas@dbl@ in|")
+                append("@dre@Miscellania@dbl@. To start this quest I need to have completed:|")
+                if (HeroesQuest.stage(player) < HeroesQuest.COMPLETE) {
+                    append("@dre@Hero's Quest|")
+                } else {
+                    append("@str@Hero's Quest|")
+                }
+                if (FremennikTrials.stage(player) < FremennikTrials.COMPLETE) {
+                    append("@dre@The Fremennik Trials|")
+                } else {
+                    append("@str@The Fremennik Trials|")
+                }
+                append("|")
+                append("@dbl@It would be an advantage to have at least one of the|")
+                append("@dbl@following skills:|")
+                append("@dre@Level 35 Herblore|")
+                append("@dre@Level 45 Woodcutting|")
+                return@buildString
+            }
+            append("@str@I offered to become the new ruler of Miscellania.|")
+            if (stage == MET_VARGAS) {
+                append("|@dbl@I need to negotiate peace with @dre@Etceteria@dbl@.|")
+                append(marriage())
+                return@buildString
+            }
+            append("@str@I talked to Queen Sigrid.|")
+            if (stage == MET_SIGRID) {
+                append("|@dbl@She wants @dre@King Vargas@dbl@ to recognise Etceteria as a|")
+                append("@dbl@sovereign nation.|")
+                append(marriage())
+                return@buildString
+            }
+            append("@str@She wants King Vargas to recognise Etceteria as a|")
+            append("@str@sovereign nation. I talked to King Vargas.|")
+            if (stage == RECOGNITION) {
+                append("|@dbl@King Vargas will recognise Etceteria if it changes its|")
+                append("@dre@national anthem@dbl@.|")
+                append(marriage())
+                return@buildString
+            }
+            append("@str@King Vargas will recognise Etceteria if it changes its|")
+            append("@str@national anthem. I talked to Queen Sigrid.|")
+            if (stage == NEED_ANTHEM) {
+                append("|@dbl@I need to find a @dre@bard@dbl@ to compose the anthem.|")
+                append(marriage())
+                return@buildString
+            }
+            append("@str@Prince Brand composed an anthem, but it's not very good.|")
+            if (stage == BRAND_ANTHEM) {
+                append("|@dbl@Maybe I should find someone to correct it.|")
+                append(marriage())
+                return@buildString
+            }
+            append("@str@Advisor Ghrim made a better version.|")
+            if (stage == GHRIM_ANTHEM) {
+                append("|@dbl@I should show the anthem to @dre@Queen Sigrid@dbl@.|")
+                append(marriage())
+                return@buildString
+            }
+            append("@str@Queen Sigrid gave me the treaty for the King to sign.|")
+            if (stage == GOT_TREATY) {
+                append("|@dbl@I should show this to @dre@King Vargas@dbl@.|")
+                append(marriage())
+                return@buildString
+            }
+            append("|")
+            append("@str@I gave the King the treaty.|")
+            if (stage == NEED_PEN) {
+                append("|@dbl@The King needs a @dre@large pen@dbl@ to sign the treaty.|")
+                append(marriage())
+                return@buildString
+            }
+            append("@str@I gave the King the giant pen, and he signed the treaty.|")
+            if (stage == SIGNED) {
+                if (approval(player) < REQUIRED_APPROVAL) {
+                    append("|@dbl@I need to get the @dre@support@dbl@ of the population.|")
+                } else {
+                }
+                append(marriage())
+                return@buildString
+            }
+            append(marriage())
+            append("@str@I got the support of the population.|")
+            append("@red@QUEST COMPLETE!")
+        }
+        val journal = QuestJournalInterface("Throne of Miscellania")
+        journal.addText(text)
         player.overlays.open(journal)
     }
 }
