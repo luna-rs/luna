@@ -2,6 +2,7 @@ package game.skill.farming
 
 import api.predef.*
 import game.skill.farming.action.*
+import game.skill.farming.allotment.*
 import game.skill.farming.bush.*
 import game.skill.farming.flower.*
 import game.skill.farming.patch.*
@@ -23,11 +24,13 @@ Farming.LOCATIONS.forEach { location ->
         plr.submitAction(RakePatchAction(plr, gameObject))
     }
 
-    // Hook for clearing dead crops, digging up tree stumps, scarecrows and bushes
+    // Hook for clearing dead crops, digging up allotments, tree stumps, scarecrows and bushes
     useItem(Farming.SPADE).onObject(objectId) {
         val patch = Farming.findPatch(objectId, plr)
         if (patch != null && patch.dead) {
             clearDead(plr, patch)
+        } else if (patch is AllotmentPatch) {
+            digUpAllotment(plr, patch)
         } else if (patch is AbstractTreePatch) {
             digStump(plr, patch)
         } else if (patch is FlowerPatch && patch.scarecrow) {
