@@ -5,6 +5,7 @@ import api.bot.bank.BankFetch
 import api.bot.script.BotScript.ActionSafety
 import api.bot.isRealBot
 import api.bot.social.BotDirectedNotices
+import api.bot.social.BotRequestWords
 import api.bot.action.trading.PlayerTradeAdvertisementPayment.Plan
 import api.bot.action.trading.PlayerTradeAdvertisementPolicy.Quote
 import api.bot.script.BotScript
@@ -17,6 +18,8 @@ import engine.bot.speech.BotItemNames
 import engine.trade.tradingWith
 import game.bot.scripts.trading.TradeBotScript
 import io.luna.game.model.Entity
+import game.bot.scripts.MakeCrystalKeyBotScript.Companion.LOOP_HALF
+import game.bot.scripts.MakeCrystalKeyBotScript.Companion.TOOTH_HALF
 import io.luna.game.model.EntityState
 import io.luna.game.model.item.shop.Currency
 import io.luna.game.model.mob.Player
@@ -60,6 +63,8 @@ internal class PlayerTradeAdvertisementMarket(
         private val COINS = Currency.COINS.id
         private const val SELLER_PROBES_PER_TICK = 8
         private const val SELLER_RETRY_TICKS = 10L
+        private val KEY_HALVES = setOf(LOOP_HALF, TOOTH_HALF)
+        private const val KEY_QUESTION = "Loop or tooth? Say 'loop' or 'tooth' in public chat within 30 seconds."
         val live = PlayerTradeAdvertisementMarket(tradeArea = PlayerTradeArea::contains)
     }
 
@@ -127,11 +132,19 @@ internal class PlayerTradeAdvertisementMarket(
     private data class CachedPricing(val inputs: Any?, val pricing: Pricing?)
 
     /**
+     * Only the player who received the question may clarify this particular buying clause.
+     *
+     * @author lare96
+     */
+    private data class KeyQuestion(val bot: Bot, val offer: PlayerTradeAdvertisement, val until: Instant)
+
+    /**
      * Audience and quote memory for one live advertisement identity.
      *
      * @author lare96
      */
     private class Heard(val tieSample: Double) {
+        var keyQuestion: KeyQuestion? = null
         val audience = ArrayList<Bot>()
         val membership: MutableSet<Bot> = Collections.newSetFromMap(IdentityHashMap())
         val quotes = IdentityHashMap<Bot, MutableMap<Pair<PlayerTradeAdvertisement, Int>, CachedPricing>>()
@@ -166,7 +179,8 @@ internal class PlayerTradeAdvertisementMarket(
         val player = message.speaker
         if (!BotDirectedNotices.acceptsTradingRequests(player) || player.isRealBot() || player.state != EntityState.ACTIVE ||
             player.world.getPlayer(player.usernameHash).orElse(null) !== player) return false
-        val offers = parser.parseAdvertisement(message.text) { allowsTradeAt(player) } ?: return false
+        val offers = parser.parseAdvertisement(message.text) { allowsTradeAt(player) }
+            ?: return answerKeyQuestion(message)
         prune()
         val entry = registry.publish(player, offers)
         heard.entries.removeIf { it.key.player == player && it.key !== entry }
@@ -181,8 +195,55 @@ internal class PlayerTradeAdvertisementMarket(
                     }
                 }
             }
+            askKeyQuestion(entry, memory, message)
             dispatchReactive(entry, memory)
         }
+        return true
+    }
+
+    /**
+     * A successful directed notice starts one reply window, even if several nearby bots heard the request.
+     */
+    private fun askKeyQuestion(entry: PlayerTradeAdvertisementRegistry.Entry, memory: Heard, message: BotChatMessage) {
+        val offer = entry.offers.firstOrNull {
+            it.direction == PlayerTradeAdvertisement.Direction.BUY && it.itemIds == KEY_HALVES
+        } ?: return
+        val now = clock()
+        if (memory.keyQuestion?.until?.isAfter(now) == true) return
+        val bot = message.hearers.firstOrNull {
+            it in memory.membership && PlayerTradeAdvertisementMessages.allowsTrade(it, entry.player) &&
+                    BotDirectedNotices.white(it, entry.player, KEY_QUESTION)
+        } ?: return
+        memory.keyQuestion = KeyQuestion(bot, offer, now.plusSeconds(30))
+    }
+
+    /**
+     * Accepts only a standalone choice heard by the original speaker. Other chat continues through the router.
+     */
+    private fun answerKeyQuestion(message: BotChatMessage): Boolean {
+        if (heard.isEmpty() || message.text.length > 32) return false
+        val id = when (BotRequestWords.normalize(message.text)?.trimEnd('.', '!')) {
+            "loop", "loop half", "loop half of a key" -> LOOP_HALF
+            "tooth", "tooth half", "tooth half of a key" -> TOOTH_HALF
+            else -> return false
+        }
+        val player = message.speaker
+        val entry = registry.find(player) ?: return false
+        val memory = heard[entry] ?: return false
+        val question = memory.keyQuestion ?: return false
+        if (!question.until.isAfter(clock())) {
+            memory.keyQuestion = null
+            return false
+        }
+        if (!allowsTradeAt(player) || !allowsTradeAt(question.bot) || question.bot !in message.hearers ||
+            !PlayerTradeAdvertisementMessages.allowsTrade(question.bot, player) ||
+            !BotDirectedNotices.canContact(question.bot, player)) return false
+
+        memory.keyQuestion = null
+        entry.clarify(question.offer, id, if (id == LOOP_HALF) "loop half" else "tooth half")
+        memory.sellerCursor = 0
+        memory.sellerProbes.clear()
+        dispatchReactive(entry, memory)
         return true
     }
 

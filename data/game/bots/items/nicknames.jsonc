@@ -168,6 +168,48 @@
   },
   {
     "ids": [
+      985
+    ],
+    "nicknames": [
+      "tooth half",
+      "tooth halves",
+      "tooth half of a key",
+      "tooth half of key",
+      "tooth half key",
+      "tooth key half",
+      "tooth key halves",
+      "half of a key (tooth)",
+      "half of a key",
+      "half a key",
+      "key half",
+      "key halves",
+      "crystal key half",
+      "crystal key halves"
+    ]
+  },
+  {
+    "ids": [
+      987
+    ],
+    "nicknames": [
+      "loop half",
+      "loop halves",
+      "loop half of a key",
+      "loop half of key",
+      "loop half key",
+      "loop key half",
+      "loop key halves",
+      "half of a key (loop)",
+      "half of a key",
+      "half a key",
+      "key half",
+      "key halves",
+      "crystal key half",
+      "crystal key halves"
+    ]
+  },
+  {
+    "ids": [
       2366
     ],
     "nicknames": [

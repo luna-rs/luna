@@ -812,7 +812,7 @@ class TradeBotScript(bot: Bot,
             if (bot.inventory.computeRemainingSize() <= 1) return null
             val banks = PlayerTradeArea.fetchBanks(buyer)
             if (banks.isEmpty()) return null
-            val name = itemName(id)
+            val name = tradeItemName(id)
             if (!PlayerTradeAdvertisementMessages.counteroffer(bot, buyer, "I'll fetch $name from my bank.")) return null
             var fetched: BankFetch.Result = BankFetch.Result.NoBank
             for (bank in banks) {
@@ -1593,7 +1593,7 @@ class TradeBotScript(bot: Bot,
                 val messages = mutableListOf(BotTradeMessage(BotMerchantSpecialty.forBot(bot).advertisement,
                     format.color, format.effect))
                 if (urgent.isNotEmpty()) {
-                    val entries = urgent.map { "${itemName(it.item.id)} ${NumberUtils.formatPrice(it.price)} ea" }
+                    val entries = urgent.map { "${tradeItemName(it.item.id)} ${NumberUtils.formatPrice(it.price)} ea" }
                     val both = "Buying: ${entries.joinToString(" / ")}"
                     val text = if (both.length <= 80) both else "Buying: ${entries.first()}"
                     messages += BotTradeMessage(text, format.color, format.effect)
@@ -1609,11 +1609,11 @@ class TradeBotScript(bot: Bot,
                 if (category != null) {
                     listOf(BotTradeMessage(category, generated.color, generated.effect))
                 } else if (buying && priority == WantedItemPriority.LOW && BotEquipmentPreferences.isCosmetic(item.item.id)) {
-                    listOf(BotTradeMessage("Collecting: ${itemName(item.item.id)} ${NumberUtils.formatPrice(item.price)} ea",
+                    listOf(BotTradeMessage("Collecting: ${tradeItemName(item.item.id)} ${NumberUtils.formatPrice(item.price)} ea",
                         generated.color, generated.effect))
                 } else if (buying && priority != WantedItemPriority.URGENT && purchaseTarget == null) {
                     val header = listOf("Buying", "WTB:", "B:").random()
-                    listOf(BotTradeMessage("$header ${itemName(item.item.id)} ${NumberUtils.formatPrice(item.price)} ea",
+                    listOf(BotTradeMessage("$header ${tradeItemName(item.item.id)} ${NumberUtils.formatPrice(item.price)} ea",
                         generated.color, generated.effect))
                 } else listOf(generated)
             }
@@ -2032,7 +2032,7 @@ class TradeBotScript(bot: Bot,
             val suffix = "; up to ${numF(plan.quantity)}. Trade me."
             val room = 80 - prefix.length - suffix.length
             if (room <= 0) return false
-            val name = itemDef(pricing.itemId).name.take(room)
+            val name = tradeItemName(pricing.itemId).take(room)
             if (!PlayerTradeAdvertisementMessages.counteroffer(bot, context.entry.player, prefix + name + suffix)) return false
             context.counterSent = true
         }
@@ -2050,7 +2050,7 @@ class TradeBotScript(bot: Bot,
         val id = context.pricing?.itemId ?: return
         if (!PlayerTradeAdvertisementMessages.notice(bot, context.entry.player,
                 "$ADVERTISEMENT_NOTICE_COLOR${bot.username} wants up to ${numF(plan.quantity)} " +
-                        "${itemDef(id).name}.@bla@")) return
+                        "${tradeItemName(id)}.@bla@")) return
         context.lastNotifiedQuantity = plan.quantity
         if (previous != null) context.quantityShrinkNotified = true
     }
@@ -2522,7 +2522,7 @@ class TradeBotScript(bot: Bot,
     /**
      * Keeps complete quantity instructions short enough for the client's directed trade-notice packet.
      */
-    private fun tradeItemName(id: Int): String = itemDef(unnotedId(id)).name.take(40)
+    private fun tradeItemName(id: Int): String = BotTradeManager.tradeItemName(unnotedId(id)).take(40)
 
     /**
      * Waits for the player's initial opportunity or a quiet period after their latest native offer edit.

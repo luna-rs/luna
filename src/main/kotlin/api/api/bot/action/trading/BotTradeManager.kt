@@ -18,6 +18,8 @@ import io.luna.game.model.mob.bot.io.BotOutputMessageHandler.ChatEffect
 import io.luna.util.NumberUtils
 import io.luna.util.StringUtils
 import game.player.item.consume.potion.PotionFamily
+import game.bot.scripts.MakeCrystalKeyBotScript.Companion.LOOP_HALF
+import game.bot.scripts.MakeCrystalKeyBotScript.Companion.TOOTH_HALF
 
 /**
  * Prepares trade advertisements, candidate offers, and expected trade returns for bots.
@@ -31,6 +33,18 @@ import game.player.item.consume.potion.PotionFamily
  * @author lare96
  */
 object BotTradeManager {
+
+    /**
+     * Names both ends of the crystal key explicitly, including when the bot carries bank notes.
+     */
+    internal fun tradeItemName(id: Int): String {
+        val definition = itemDef(id)
+        return when (definition.unnotedId.orElse(id)) {
+            LOOP_HALF -> "Loop half"
+            TOOTH_HALF -> "Tooth half"
+            else -> definition.name
+        }
+    }
 
     private var catalogueEconomy: WorldEconomy? = null
     private var catalogueUpdatedAt = 0L
@@ -138,8 +152,13 @@ object BotTradeManager {
                 val price = NumberUtils.formatPrice(tradeItem.price)
                 val header = BotTradeSpeechPool.take(bot, speechContext)
                 val suffix = BotTradeSpeechPool.take(bot, BotTradeSpeech.PER_ITEM)
-                val name =  StringUtils.capitalize(itemName(tradeItem.item.id))
-                "$header ${if(tradeItem.item.amount > 1) StringUtils.addPlural(name) else name} $price $suffix"
+                val name = StringUtils.capitalize(tradeItemName(tradeItem.item.id))
+                val label = when {
+                    tradeItem.item.amount == 1 -> name
+                    name.endsWith(" half") -> name.dropLast(1) + "ves"
+                    else -> StringUtils.addPlural(name)
+                }
+                "$header $label $price $suffix"
             } else {
                 throw IllegalStateException(
                     "If <saleItem> is <null> then <purpose> must be <MERCHANT_BUY> or <MERCHANT_SELL>."

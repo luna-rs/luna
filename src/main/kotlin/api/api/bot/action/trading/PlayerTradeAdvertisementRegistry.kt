@@ -24,8 +24,11 @@ class PlayerTradeAdvertisementRegistry(private val clock: () -> Instant = { Inst
      * @author lare96
      */
     class Entry internal constructor(val player: Player,
-                                     val offers: List<PlayerTradeAdvertisement>,
+                                     offers: List<PlayerTradeAdvertisement>,
                                      expiresAt: Instant) {
+
+        var offers: List<PlayerTradeAdvertisement> = offers
+            private set
 
         var expiresAt: Instant = expiresAt
             internal set
@@ -36,6 +39,24 @@ class PlayerTradeAdvertisementRegistry(private val clock: () -> Instant = { Inst
         internal val attemptedBuyers = HashSet<Long>()
         private val attemptedOffers = HashMap<Long, MutableSet<PlayerTradeAdvertisement>>()
         private val remainingQuantities = offers.associateWith { it.quantity }.toMutableMap()
+
+        /**
+         * Narrows an unanswered group in place so other clauses keep their deliveries and response ownership.
+         * An identical explicit clause already in the advertisement keeps its own remaining quantity.
+         */
+        internal fun clarify(offer: PlayerTradeAdvertisement, id: Int, name: String) {
+            require(offer in remainingQuantities && offer.itemIds.size > 1 && id in offer.itemIds)
+            val exact = offer.copy(itemName = name, itemIds = setOf(id))
+            val duplicate = offers.any {
+                it.itemIds == exact.itemIds && it.direction == exact.direction &&
+                        it.quantity == exact.quantity && it.price == exact.price
+            }
+            remainingQuantities.remove(offer)
+            if (!duplicate) remainingQuantities[exact] = exact.quantity
+            offers = Collections.unmodifiableList(if (duplicate) offers - offer else offers.map {
+                if (it == offer) exact else it
+            })
+        }
 
         /**
          * Offers with stock still available. Original quantities remain unchanged for total-price calculations.
