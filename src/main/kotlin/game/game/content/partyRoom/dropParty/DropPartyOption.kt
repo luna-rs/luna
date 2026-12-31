@@ -29,6 +29,7 @@ import io.luna.game.task.Task
 import java.time.Duration
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * Handles the lever option for the "Drop Party" event.
@@ -387,13 +388,47 @@ object DropPartyOption : PartyRoomOption(1_000, "Drop Party") {
     }
 
     /**
+     * Splits a stack into random portions between 50% and 150% of the average, rounded to whole items.
+     */
+    private fun addPrizeBalloons(item: Item, balloons: MutableList<Item>) {
+        val amount = item.amount
+        val count = when {
+            amount < 10 -> 1
+            amount < 100 -> 2
+            amount < 1_000 -> 4
+            amount < 100_000 -> 6
+            else -> 10
+        }
+        if (count == 1 || !item.itemDef.isStackable && !item.itemDef.isNoted) {
+            balloons += item
+            return
+        }
+
+        val average = amount.toDouble() / count
+        val minimum = (average * 0.5).roundToLong()
+        val maximum = (average * 1.5).roundToLong()
+        var remaining = amount.toLong()
+        // Leave enough for every later balloon without forcing the final prize above the maximum.
+        for (left in count - 1 downTo 1) {
+            val low = maxOf(minimum, remaining - left * maximum)
+            val high = minOf(maximum, remaining - left * minimum)
+            val portion = rand(low.toInt(), high.toInt())
+            balloons += item.withAmount(portion)
+            remaining -= portion
+        }
+        balloons += item.withAmount(remaining.toInt())
+    }
+
+    /**
      * Starts the party after a successful lever pull.
      */
     private fun startParty(countdown: Duration) {
         currentPartyId = maxOf(System.currentTimeMillis(), currentPartyId + 1)
         // Add all user-placed items.
         val balloonItems = mutableListOf<Item>()
-        balloonItems.addAll(chest.items.filterNotNull())
+        for (item in chest.items.filterNotNull()) {
+            addPrizeBalloons(item, balloonItems)
+        }
 
         // Add junk items.
         val junkCount = floor(chest.items.size() * JUNK_MULTIPLIER).roundToInt()
