@@ -152,7 +152,7 @@ class CookFoodBotScript(
     }
 
     override fun selectWorkZone(): SubZone? {
-        if (mealBatch > 0) zones.sortBy { bot.position.computeLongestDistance(it.inside) }
+        if (mealBatch > 0) zones.sortBy { it.travelDistance(bot) }
         return super.selectWorkZone()
     }
 

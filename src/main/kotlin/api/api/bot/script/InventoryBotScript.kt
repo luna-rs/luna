@@ -464,7 +464,7 @@ abstract class InventoryBotScript(
         // Zoned travel recovery can rebuild original candidates; exhausted work sites stay retired.
         zones.removeAll(failedProductionZones)
         if (preferNearbyWorkZone)
-            return zones.minByOrNull { it.inside.computeLongestDistance(bot.position) }
+            return zones.minByOrNull { it.travelDistance(bot) }
         return super.selectWorkZone()
     }
 

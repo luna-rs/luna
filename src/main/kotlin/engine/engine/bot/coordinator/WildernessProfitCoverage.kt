@@ -135,7 +135,7 @@ internal object WildernessProfitCoverage {
             var starts = minOf(2, targets[id] - committed[id])
             if (starts <= 0) continue
             val candidates = eligible.asSequence().filter { route.eligible(it) }
-                .sortedBy { it.position.computeLongestDistance(route.zone.inside) }
+                .sortedBy { route.zone.travelDistance(it) }
             var attempts = 8
             for (bot in candidates) {
                 if (starts <= 0 || attempts <= 0) break

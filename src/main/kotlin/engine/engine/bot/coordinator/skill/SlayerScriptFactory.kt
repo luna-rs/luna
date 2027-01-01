@@ -425,7 +425,7 @@ object SlayerScriptFactory : SkillingScriptFactory(SKILL_SLAYER) {
             if (exact.isNotEmpty()) {
                 val choice = rand(exact.size + camps.size - 1)
                 if (choice < exact.size) {
-                    val (camp, kit) = exact.minBy { bot.position.computeLongestDistance(it.first.zone.inside) }
+                    val (camp, kit) = exact.minBy { it.first.zone.travelDistance(bot) }
                     return NpcCombatScript(bot, duration, mutableListOf(camp.zone), purpose = purpose,
                         spell = kit.spell?.spell, slayerTask = task.task, slayerMaster = task.assignee,
                         monsterRequirement = camp.encounter, exactSlayerCamp = true, magicOnly = goal == SKILL_MAGIC)

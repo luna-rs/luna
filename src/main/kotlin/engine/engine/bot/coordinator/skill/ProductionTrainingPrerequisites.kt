@@ -74,7 +74,7 @@ internal object ProductionTrainingPrerequisites {
             else -> return 0.0
         }
         val nearest = zones.filter { it.entryBlocker(bot) == null }
-            .minOfOrNull { it.inside.computeLongestDistance(bot.position) } ?: return null
+            .minOfOrNull { it.travelDistance(bot) } ?: return null
         return visitTicks(nearest.toLong())
     }
 

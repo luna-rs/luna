@@ -369,7 +369,7 @@ class CombatCoordinator(private val training: Boolean) : BotCoordinator {
                 it.minimum <= readiness && it.zone.entryBlocker(bot) == null &&
                     bot.recentEscape?.avoids(it.zone) != true && !bot.findsDangerous(it.zone) &&
                     canUseCamp(it.zone, BotGearPurpose.MELEE, shieldReady) && CampRules.suppliesOwned(bot, it.zone)
-            }.sortedBy { bot.position.computeLongestDistance(it.zone.inside) }.take(3)
+            }.sortedBy { it.zone.travelDistance(bot) }.take(3)
 
             val dragonCamps = camps.filter { it.zone == SubZone.TAVERLY_DUNGEON_BLUE_DRAGONS || it.zone == SubZone.GREEN_DRAGONS }
             val babyCamps = listOf(Camp(SubZone.TAVERLY_DUNGEON_BLUE_DRAGONS, 55, setOf("Baby blue dragon")))

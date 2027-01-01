@@ -141,7 +141,7 @@ class BotFarmingActionHandler(private val bot: Bot, private val handler: BotActi
             if (bot.inventory.computeRemainingSize() < missing.sumOf { it.amount } &&
                 (!handler.banking.travelToBankDepositAll() || !allowed())) return@withTimeoutOrNull false
             val zone = preferred?.takeIf { leprechaun(it) != null } ?: SERVICES.filter { leprechaun(it) != null }
-                .minByOrNull { bot.position.computeLongestDistance(it.inside) } ?: return@withTimeoutOrNull false
+                .minByOrNull { it.travelDistance(bot) } ?: return@withTimeoutOrNull false
             if (!open(zone, true, allowed)) return@withTimeoutOrNull false
             try {
                 for (item in missing) {

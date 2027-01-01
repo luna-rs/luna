@@ -28,7 +28,7 @@ object BossRecruitment : BotChatHandler {
     fun meetingBank(bot: Bot, target: BossTarget): SubZone = when (target) {
         BossTarget.MOLE -> SubZone.FALADOR_EAST_BANK
         BossTarget.KBD -> listOf(SubZone.EDGEVILLE_MAIN, SubZone.VARROCK_MARKETPLACE)
-            .minBy { bot.position.computeLongestDistance(it.inside) }
+            .minBy { it.travelDistance(bot) }
         BossTarget.CHAOS_ELEMENTAL -> SubZone.EDGEVILLE_MAIN
         BossTarget.KALPHITE_QUEEN -> SubZone.AL_KHARID_BANK
     }

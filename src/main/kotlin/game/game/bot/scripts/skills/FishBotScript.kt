@@ -430,7 +430,7 @@ class FishBotScript(
     }
 
     override fun selectWorkZone(): SubZone? {
-        if (reserveCatchTarget > 0) zones.sortBy { bot.position.computeLongestDistance(it.inside) }
+        if (reserveCatchTarget > 0) zones.sortBy { it.travelDistance(bot) }
         return super.selectWorkZone()
     }
 

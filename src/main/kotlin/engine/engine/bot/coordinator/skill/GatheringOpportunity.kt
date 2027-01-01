@@ -29,7 +29,7 @@ internal class GatheringOpportunity(
     fun start(zones: MutableList<SubZone>, maximumDuration: Duration = duration): BotScript {
         val destinations = when {
             !reorder -> locations
-            bot.personality.isDextrous -> locations.sortedBy { bot.position.computeLongestDistance(it.inside) }
+            bot.personality.isDextrous -> locations.sortedBy { it.travelDistance(bot) }
             else -> locations.shuffled()
         }
         zones.clear()

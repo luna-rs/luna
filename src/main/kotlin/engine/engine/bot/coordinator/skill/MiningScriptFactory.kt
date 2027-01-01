@@ -150,7 +150,7 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
         val guild = options.firstOrNull { SubZone.MINING_GUILD in it.zones && prefersGuild(bot) }
         val powerMethod = if (powerMining) options
             .filter { method -> method.zones.none { bot.recentEscape?.avoids(it) == true } }.ifEmpty { options }
-            .sortedBy { method -> method.zones.minOf { bot.position.computeLongestDistance(it.inside) } }
+            .sortedBy { method -> method.zones.minOf { it.travelDistance(bot) } }
             .take(3).randomOrNull() else null
         val activity = powerMethod ?: guild ?: getBestSkillingActivity(bot, level, { it.level }, options)
             ?: error("No mining activity is available at level $level.")
@@ -163,7 +163,7 @@ object MiningScriptFactory : SkillingScriptFactory(SKILL_MINING) {
         zones.clear()
         zones.addAll(activity.zones)
         zones.addAll(if (bot.personality.isDextrous)
-            alternatives.sortedBy { bot.position.computeLongestDistance(it.inside) }
+            alternatives.sortedBy { it.travelDistance(bot) }
         else alternatives.shuffled())
         return MineBotScript(bot, activity.tokens, getDuration(bot, skillId), zones, preferred, powerMining)
     }

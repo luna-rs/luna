@@ -254,7 +254,7 @@ class AgilityBotScript(bot: Bot, val course: AgilityBotCourse, duration: Duratio
     override suspend fun equipment() = null
 
     override suspend fun travelToWorkZone(zone: SubZone, bank: BankAccess): Boolean {
-        handler.potions.drinkTravelEnergy(bot.position.computeLongestDistance(zone.inside))
+        handler.potions.drinkTravelEnergy(zone.travelDistance(bot))
         return handler.webWalkTo(zone = zone, attempts = if (course.isYanille) 4 else 1,
             bank = bank, fallback = !course.isYanille)
     }

@@ -10,6 +10,7 @@ import api.bot.action.trading.BotTradeManager
 import api.bot.script.BotAim
 import api.bot.script.BotScript.ActionSafety
 import api.bot.script.standing
+import api.bot.zone.SubZone
 import api.predef.ext.totalItemAmount
 import engine.bot.gear.BotItemTracker.Companion.itemTracker
 import engine.controllers.Controllers.inWilderness
@@ -33,7 +34,6 @@ import io.luna.game.model.mob.bot.brain.BotBrain.BotCoordinator
 import io.luna.game.model.mob.bot.brain.BotPersonalityManager.PersonalityTemplateType
 import io.luna.game.model.mob.bot.memory.BotToolsMemory
 import java.util.WeakHashMap
-import kotlin.math.abs
 import kotlin.random.Random
 
 /**
@@ -129,11 +129,6 @@ object BotTools {
      * How many times the guide price an upgrade may cost at a market.
      */
     const val PRICE_FACTOR = 3L
-
-    /**
-     * How far up the map a place underground is from the surface above it.
-     */
-    private const val UNDERGROUND = 6_400
 
     private val WAY_NAMES = Way.entries.map { it.name }.toSet()
 
@@ -239,10 +234,7 @@ object BotTools {
      * @return The distance in a straight line from [from] to [to] for ruling out shops that are too far to walk to.
      * Underground, a place is 6,400 tiles up the map from the surface above it, so that is taken off.
      */
-    fun distance(from: Position, to: Position): Int {
-        fun surface(position: Position) = if (position.y >= UNDERGROUND) position.y - UNDERGROUND else position.y
-        return maxOf(abs(from.x - to.x), abs(surface(from) - surface(to)))
-    }
+    fun distance(from: Position, to: Position): Int = SubZone.surfaceDistance(from, to)
 
     /**
      * @return The skill's tools, best first, or empty if the drive does not cover the skill.

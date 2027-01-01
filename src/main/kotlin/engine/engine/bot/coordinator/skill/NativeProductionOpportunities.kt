@@ -83,7 +83,7 @@ internal object NativeProductionOpportunities {
             SKILL_SMITHING -> if (recipe.key.startsWith("smelt:")) ProductionZones.FURNACES else ProductionZones.ANVILS
             else -> emptyList()
         }
-        val distance = stations.minOfOrNull { it.inside.computeLongestDistance(bot.position) } ?: 36
+        val distance = stations.minOfOrNull { it.travelDistance(bot) } ?: 36
         return 25.0 + distance.coerceIn(0, 160) * 0.6
     }
 }
