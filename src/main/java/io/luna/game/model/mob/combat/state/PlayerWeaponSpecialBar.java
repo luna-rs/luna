@@ -102,7 +102,13 @@ public final class PlayerWeaponSpecialBar {
      * Toggles the current special attack activation state.
      */
     public void toggle() {
-        if (activated) {
+        // Before the first targeted maul hit launches, a second click buys the queued hit.
+        if (activated && prepaidHits == 1 && !isLocked() && combat.getTarget() != null && matchesWeapon()) {
+            int cost = selection.getDrain();
+            if (checkEnergy(cost)) {
+                prepayHit(cost);
+            }
+        } else if (activated) {
             toggleOff();
         } else {
             toggleOn();
