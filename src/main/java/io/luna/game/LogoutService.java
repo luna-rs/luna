@@ -201,7 +201,8 @@ public final class LogoutService extends AuthenticationService<LogoutRequest> {
                 return request.isTimeout();
             }
         }
-        return (player.getControllers().checkLogout() && !player.isLocked() && !player.getCombat().isLogoutBlocked())
+        return (player.getControllers().checkLogout() && !player.isLocked() &&
+                !player.getControllers().getPrimary().isCombatLogoutBlocked())
                 || request.isTimeout();
     }
 

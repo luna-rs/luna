@@ -16,7 +16,7 @@ object1(FightCave.EXIT) {
     FightCave.leave(plr)
 }
 
-// A run saved between waves picks up again in a new cave.
+// Restart the saved wave in a fresh cave.
 on(LoginEvent::class) {
     if (plr.fightCaveWave > 0) FightCave.enter(plr, plr.fightCaveWave)
 }

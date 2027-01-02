@@ -68,7 +68,7 @@ object FightCave {
     val OUTSIDE = Position(2438, 5168)
 
     /**
-     * The wave a run saved between waves resumes at, or 0 if there's none.
+     * The wave to start on login, or 0 if there's no active run.
      */
     var Player.fightCaveWave by Attr.int().persist("fight_cave_wave")
 

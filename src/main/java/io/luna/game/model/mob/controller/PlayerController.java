@@ -111,6 +111,13 @@ public class PlayerController {
     }
 
     /**
+     * @return Whether recent combat prevents an ordinary logout in this activity.
+     */
+    public boolean isCombatLogoutBlocked() {
+        return player.getCombat().isLogoutBlocked();
+    }
+
+    /**
      * @return Whether this activity should run during the reconnect window after a lost connection.
      */
     public boolean retainOnDisconnect() {

@@ -45,18 +45,6 @@ class FightCaveController(plr: Player, startWave: Int) : DynamicMapController(pl
          * The monsters that count towards a wave: every cave monster but Jad's healers, which come and go with him.
          */
         val WAVE_MONSTERS = 2734..2745
-
-        /**
-         * What a first Logout click during a wave says, broken into chat lines where the game broke them.
-         */
-        val PAUSE_LINES = listOf(
-            "Your logout request has been received. The minigame will be",
-            "paused after this wave.",
-            "- Clicking logout BEFORE finishing this wave will log you out without",
-            "saving your progress.",
-            "- Clicking logout AFTER finishing this wave will log you out and save",
-            "your progress."
-        )
     }
 
     /**
@@ -89,12 +77,6 @@ class FightCaveController(plr: Player, startWave: Int) : DynamicMapController(pl
         private set
 
     /**
-     * Set by a Logout click during a wave: no new wave comes once it's over.
-     */
-    var pauseAsked = false
-        private set
-
-    /**
      * Set once Jad's wave is over; the player is taken out [WIN_DELAY] ticks later.
      */
     var finished = false
@@ -121,6 +103,7 @@ class FightCaveController(plr: Player, startWave: Int) : DynamicMapController(pl
     private var chunks: List<Chunk> = emptyList()
 
     override fun enter(player: Player) {
+        player.fightCaveWave = wave
         val map = player.dynamicMap
         chunks = DynamicMapPalette.getAllChunksInRegion(FightCave.REGION.id)
             .map { map.getInstancePosition(it.absPosition).chunk }
@@ -136,7 +119,7 @@ class FightCaveController(plr: Player, startWave: Int) : DynamicMapController(pl
             return
         }
         if (!fighting) {
-            if (!pauseAsked && --countdown == 0) spawn(map)
+            if (--countdown == 0) spawn(map)
             return
         }
         val monsters = monsters()
@@ -147,22 +130,15 @@ class FightCaveController(plr: Player, startWave: Int) : DynamicMapController(pl
         }
     }
 
-    override fun logout(): Boolean {
-        if (ending == Ending.LOGGED_OUT || !fighting) return !finished
-        if (!pauseAsked) {
-            pauseAsked = true
-            PAUSE_LINES.forEach(player::sendMessage)
-            return false
-        }
-        // A second click before the wave is over logs out without saving, once combat allows it.
-        return true
-    }
+    override fun logout(): Boolean = !finished
+
+    override fun isCombatLogoutBlocked(): Boolean = false
 
     override fun beforeLogout() {
         ending = Ending.LOGGED_OUT
     }
 
-    override fun retainOnDisconnect(): Boolean = ending == null && !pauseAsked
+    override fun retainOnDisconnect(): Boolean = ending == null
 
     override fun exit(player: Player): Position {
         val map = player.dynamicMap
@@ -235,9 +211,7 @@ class FightCaveController(plr: Player, startWave: Int) : DynamicMapController(pl
     }
 
     /**
-     * Ends the wave just cleared with its jingle and readies the next one, which a run saved now resumes at. Before
-     * Jad's, Mej-Jal warns the player as the last monster goes. After a Logout click, no wave comes, and the game
-     * logs the player out if combat allows it.
+     * Advances the saved wave only after the last monster disappears. Mej-Jal warns the player before Jad.
      */
     private fun waveOver() {
         fighting = false
@@ -253,17 +227,14 @@ class FightCaveController(plr: Player, startWave: Int) : DynamicMapController(pl
         if (wave == FightCaveWaves.LAST) {
             player.newDialogue().npc(FightCave.MEJ_JAL, "Look out, here comes TzTok-Jad!").open()
         }
-        if (pauseAsked && !player.combat.isLogoutBlocked) player.logout(false)
     }
 
     /**
-     * Brings in the current wave's monsters, each at one of the spawn points picked at random for this wave. From
-     * now until the wave is over, logging out loses the run.
+     * Spawns the full wave at random points, including when restarting an interrupted wave.
      */
     private fun spawn(map: DynamicMap) {
         fighting = true
         reached = wave
-        player.fightCaveWave = 0
         val points = FightCaveWaves.SPAWN_POINTS.shuffled(rand())
         for ((index, id) in FightCaveWaves.MONSTERS[wave - 1].withIndex()) {
             val tile = FightCaveWaves.spawnTile(points[index % points.size], npcDef(id).size)

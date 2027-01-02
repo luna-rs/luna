@@ -715,7 +715,7 @@ public class Player extends Mob {
         if (!force) {
             if (!controllers.checkLogout()) {
                 return;
-            } else if (combat.isLogoutBlocked()) {
+            } else if (controllers.getPrimary().isCombatLogoutBlocked()) {
                 sendMessage("You must wait until " + CombatContext.COMBAT_TIMER_DURATION + " seconds after combat before logging out.");
                 return;
             }
