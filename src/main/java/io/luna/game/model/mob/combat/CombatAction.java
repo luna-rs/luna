@@ -255,6 +255,10 @@ public final class CombatAction extends Action<Mob> {
      */
     private boolean tryAttack(CombatAttack<?> attack) {
         Mob target = combat.getTarget();
+        if (mob instanceof Player attacker && target instanceof Player opponent &&
+                attacker.getCombat().waitForOpponentStep(opponent, attack.getInteractionPolicy())) {
+            return false;
+        }
         // Run final close-range combat checks before attacking.
         if (!check()) {
             return clearTarget();

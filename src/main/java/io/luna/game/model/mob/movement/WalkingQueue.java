@@ -658,6 +658,18 @@ public final class WalkingQueue {
     }
 
     /**
+     * Checks the next ordinary step against the same movement restrictions and collision as walking.
+     */
+    public boolean hasTraversableStep() {
+        Position step = current.peekFirst();
+        if (step == null || forced || locked || mob.getStatus().isImmobilized()) {
+            return false;
+        }
+        Position from = mob.getPosition();
+        return isAdjacent(from, step) && allowsStep(from, Direction.between(from, step));
+    }
+
+    /**
      * Checks whether a player has movement queued or has already stepped this tick.
      * Using both states keeps a final walking step from depending on mob processing order.
      *

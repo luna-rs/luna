@@ -1,6 +1,7 @@
 package io.luna.game.model.mob.combat.state;
 
 import io.luna.game.model.mob.interact.InteractionPolicy;
+import io.luna.game.model.mob.interact.InteractionType;
 
 import api.combat.player.PlayerCombatHandler;
 import api.combat.specialAttack.dsl.SpecialAttackBuilderReceiver;
@@ -107,6 +108,11 @@ public final class PlayerCombatContext extends CombatContext<Player> {
     private Mob pursuitTarget;
     private BooleanSupplier pursuitActive;
     private long pursuitLeaseTick;
+
+    /**
+     * Navigation and attack validation must agree on the one tick allowed for an opponent to walk off our tile.
+     */
+    private long separationTick = -1;
 
     /**
      * A staged PK switch, with the approach rules from before any item was changed.
@@ -270,8 +276,33 @@ public final class PlayerCombatContext extends CombatContext<Player> {
         magic = new PlayerMagicCombat(player);
     }
 
+    /**
+     * Allows a melee opponent with a valid queued step to separate the players before we step away.
+     * If that step is cancelled, normal separation resumes on the next tick.
+     */
+    public boolean waitForOpponentStep(Player opponent, InteractionPolicy policy) {
+        if (policy.getType() != InteractionType.SIZE || policy.getDistance() != 1 ||
+                player.isBot() || opponent.isBot() || getTarget() != opponent ||
+                !player.getPosition().equals(opponent.getPosition()) || player.getStatus().isImmobilized()) {
+            return false;
+        }
+        long tick = player.getWorld().getCurrentTick();
+        if (separationTick == tick) {
+            return true;
+        }
+        if (separationTick >= 0 || !opponent.getWalking().hasTraversableStep()) {
+            return false;
+        }
+        separationTick = tick;
+        player.getWalking().clear();
+        return true;
+    }
+
     @Override
     public boolean onCombatProcess(boolean reached) {
+        if (separationTick >= 0 && (getTarget() == null || !player.getPosition().equals(getTarget().getPosition()))) {
+            separationTick = -1;
+        }
         // Handle combat hooks and check controllers to make sure we can attack.
         PlayerCombatHandler.INSTANCE.consumeCombat(player);
         return canAttackCurrentTarget();
@@ -368,6 +399,7 @@ public final class PlayerCombatContext extends CombatContext<Player> {
 
     @Override
     public void onCombatFinished() {
+        separationTick = -1;
         if (firstAttackOwner == null) {
             setFirstAttack(null);
         }
@@ -376,6 +408,7 @@ public final class PlayerCombatContext extends CombatContext<Player> {
 
     @Override
     public void reset() {
+        separationTick = -1;
         tacticalWithdrawal = null;
         equipmentSwitch = null;
         releasePursuit(pursuitOwner);

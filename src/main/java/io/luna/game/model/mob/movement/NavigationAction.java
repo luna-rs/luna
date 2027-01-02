@@ -143,6 +143,13 @@ final class NavigationAction extends Action<Mob> {
         }
 
         if (sourcePos.equals(targetPos) && isTargetMob && request.getPolicy().getDistance() > 0) {
+            if (request.isContinuous() && mob instanceof Player attacker && target instanceof Player opponent &&
+                    attacker.getCombat().waitForOpponentStep(opponent, request.getPolicy())) {
+                if (current != null || journey != null) {
+                    cancelCurrent();
+                }
+                return false;
+            }
             // Step away if occupying same tile and interaction policy isn't equal position.
             boolean stepped = navigator.stepRandom(false);
             if (stepped && current != null) {
